@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.IdentifiableAuthorizationSubscription;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
@@ -63,7 +64,8 @@ class SecretsInContainingTypesTests {
 
     private static AttributeFinderInvocation invocation(AttributeAccessContext context) {
         return new AttributeFinderInvocation("pdp", "configuration", "archive.catalogue", List.of(),
-                Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1), 0, false, context);
+                new AttributeOptions(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1), 0, false),
+                context);
     }
 
     @Nested

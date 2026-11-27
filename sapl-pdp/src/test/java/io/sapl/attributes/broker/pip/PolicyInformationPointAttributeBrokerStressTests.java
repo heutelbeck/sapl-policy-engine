@@ -19,6 +19,7 @@ package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeSnapshot;
 import io.sapl.api.model.SubscriptionKey;
@@ -660,8 +661,9 @@ class PolicyInformationPointAttributeBrokerStressTests {
     }
 
     private static AttributeFinderInvocation invocation(String fqn) {
-        return new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(), Duration.ofSeconds(10),
-                Duration.ofSeconds(30), Duration.ofMillis(50), 1L, false, EMPTY_CTX);
+        return new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(),
+                new AttributeOptions(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofMillis(50), 1L, false),
+                EMPTY_CTX);
     }
 
     // recorder types --------------------------------------------------------

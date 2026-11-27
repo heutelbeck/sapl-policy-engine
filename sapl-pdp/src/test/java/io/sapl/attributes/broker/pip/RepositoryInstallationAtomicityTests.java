@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Timeout;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeSnapshot;
@@ -161,8 +162,10 @@ class RepositoryInstallationAtomicityTests {
 
     private static SubscriptionKey key(String name, List<Value> arguments) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        return new SubscriptionKey(new AttributeFinderInvocation("installation", "default", name, arguments,
-                Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMillis(100), 0L, false, context), false);
+        return new SubscriptionKey(
+                new AttributeFinderInvocation("installation", "default", name, arguments, new AttributeOptions(
+                        Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMillis(100), 0L, false), context),
+                false);
     }
 
     private static final class ProjectionBarrier {

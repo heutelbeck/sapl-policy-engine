@@ -197,6 +197,8 @@ The `AttributeAccessContext` provides access to:
 | `pdpSecrets()`         | Operator-level secrets configured in `pdp.json`                  |
 | `subscriptionSecrets()`| Per-request secrets provided by the application                  |
 
+Both secrets accessors return `Secrets`. Its printed form is `NO SECRETS` or `SECRETS REDACTED` and never shows a name or a value. Read the named secrets with `expose()`, for example `ctx.pdpSecrets().expose().get("apiKey")`.
+
 The context is injected automatically by the PDP and is invisible to policy authors.
 
 **Entity attribute:**

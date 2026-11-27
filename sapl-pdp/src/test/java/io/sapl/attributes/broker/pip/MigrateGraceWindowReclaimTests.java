@@ -19,6 +19,7 @@ package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.SubscriptionKey;
@@ -65,8 +66,8 @@ class MigrateGraceWindowReclaimTests {
     }
 
     private static SubscriptionKey envKey(String fqn) {
-        val invocation = new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(), Duration.ofSeconds(1),
-                Duration.ofMillis(100), Duration.ofMillis(100), 0L, false,
+        val invocation = new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(),
+                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, false),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
         return new SubscriptionKey(invocation, false);
     }

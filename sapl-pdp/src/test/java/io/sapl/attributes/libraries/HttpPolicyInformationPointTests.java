@@ -19,6 +19,7 @@ package io.sapl.attributes.libraries;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.SubscriptionKey;
@@ -529,7 +530,7 @@ class HttpPolicyInformationPointTests {
                 .with("http.get", Value.of("ok")).onlyInvocation();
 
         assertThat(invocation.attributeName()).isEqualTo("http.get");
-        assertThat(invocation.pollInterval()).isEqualTo(Duration.ofMillis(250));
+        assertThat(invocation.options().pollInterval()).isEqualTo(Duration.ofMillis(250));
     }
 
     @Test
@@ -549,7 +550,9 @@ class HttpPolicyInformationPointTests {
             val request    = ObjectValue.builder().put("baseUrl", Value.of("http://localhost:" + server.getPort()))
                     .build();
             val invocation = new AttributeFinderInvocation("test-pdp", "default", "http.get", List.of(request),
-                    Duration.ofSeconds(1), Duration.ofMillis(50), Duration.ofMillis(50), 0L, false, EMPTY_CTX);
+                    new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(50), Duration.ofMillis(50), 0L,
+                            false),
+                    EMPTY_CTX);
             val key        = new SubscriptionKey(invocation, false);
 
             val subscription = broker.open("poll-e2e", Set.of(key), snapshot -> Set.of(key));

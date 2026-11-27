@@ -54,7 +54,7 @@ when "Dr. Smith" attempts "read" on "patient_record"
     with secrets { "oauth_token": "eyJhbGciOi..." }
 ```
 
-Secrets are available to PIPs through `AttributeAccessContext.subscriptionSecrets()` but are not accessible from within policies.
+Secrets are available to PIPs through `AttributeAccessContext.subscriptionSecrets().expose()` but are not accessible from within policies.
 
 ### Complete Example
 

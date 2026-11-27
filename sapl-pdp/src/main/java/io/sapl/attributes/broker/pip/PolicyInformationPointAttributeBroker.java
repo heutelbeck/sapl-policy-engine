@@ -49,6 +49,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.attributes.Attribute;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.documentation.LibraryDocumentation;
@@ -766,7 +767,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         val normalizedInvocation = normalizeInvocation(invocation);
         val activeInvocations    = activeInvocationsByInvocation.computeIfAbsent(normalizedInvocation,
                 key2 -> new ArrayList<>());
-        if (!invocation.fresh()) {
+        if (!invocation.options().fresh()) {
             // Attempt to reuse an existing active invocation.
             for (val candidate : activeInvocations) {
                 // Defensive. Every tear-down path removes from this list under the broker
@@ -806,12 +807,15 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * list.
      */
     private static AttributeFinderInvocation normalizeInvocation(AttributeFinderInvocation invocation) {
-        if (!invocation.fresh()) {
+        val options = invocation.options();
+        if (!options.fresh()) {
             return invocation;
         }
         return new AttributeFinderInvocation(invocation.pdpId(), invocation.configurationId(),
-                invocation.attributeName(), invocation.entity(), invocation.arguments(), invocation.initialTimeOut(),
-                invocation.pollInterval(), invocation.backoff(), invocation.retries(), false, invocation.ctx());
+                invocation.attributeName(), invocation.entity(), invocation.arguments(),
+                new AttributeOptions(options.initialTimeOut(), options.pollInterval(), options.backoff(),
+                        options.retries(), false),
+                invocation.ctx());
     }
 
     private Instant observationTime() {
@@ -1783,7 +1787,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                 val invocation = normalizeInvocation(key.invocation());
                 val route      = repositoryObservations.get(new RepositoryRoute(invocation));
                 if (route != null && route.registration != null
-                        && (key.invocation().fresh() || !activeInvocationsByInvocation.containsKey(invocation))
+                        && (key.invocation().options().fresh()
+                                || !activeInvocationsByInvocation.containsKey(invocation))
                         && resolve(invocation).isEmpty()) {
                     return true;
                 }

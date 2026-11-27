@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.expressions;
 
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.ast.AttributeStep;
@@ -31,9 +32,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static io.sapl.compiler.expressions.AttributeCompiler.DEFAULT_OPTIONS;
 import static io.sapl.compiler.expressions.AttributeCompiler.compileAttributeStep;
 import static io.sapl.compiler.expressions.AttributeCompiler.compileEnvironmentAttribute;
 import static io.sapl.util.SaplTesting.TEST_LOCATION;
@@ -138,8 +141,8 @@ class AttributeCompilerTests {
         var invocation = evaluate("<test.attr[{initialTimeOutMs: 5000, fresh: true}]>")
                 .with("test.attr", Value.of("ok")).onlyInvocation();
 
-        assertThat(invocation.initialTimeOut().toMillis()).isEqualTo(5000);
-        assertThat(invocation.fresh()).isTrue();
+        assertThat(invocation.options()).isEqualTo(new AttributeOptions(Duration.ofMillis(5000),
+                DEFAULT_OPTIONS.pollInterval(), DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.retries(), true));
     }
 
     @Test

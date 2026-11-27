@@ -158,7 +158,7 @@ final class AttributeStream implements Stream<Value> {
         while (!closed) {
             try {
                 attemptWithRetries();
-                sleepIfNotClosed(invocation.pollInterval());
+                sleepIfNotClosed(invocation.options().pollInterval());
             } catch (Throwable t) {
                 // The pump must be immortal. attemptWithRetries already handles transient PIP
                 // failures, so
@@ -190,7 +190,7 @@ final class AttributeStream implements Stream<Value> {
     }
 
     private void attemptWithRetries() {
-        long             retriesLeft = invocation.retries();
+        long             retriesLeft = invocation.options().retries();
         int              retryIndex  = 0;
         RuntimeException lastCause;
         while (!closed) {
@@ -199,7 +199,7 @@ final class AttributeStream implements Stream<Value> {
                 return;
             } catch (TimeoutException e) {
                 publishInitialAbsence();
-                lastCause = new RuntimeException("timeout after " + invocation.initialTimeOut());
+                lastCause = new RuntimeException("timeout after " + invocation.options().initialTimeOut());
             } catch (RuntimeException e) {
                 log.debug(DEBUG_ATTEMPT_FAILED, invocation.attributeName(), e.getMessage());
                 lastCause = e;
@@ -221,7 +221,7 @@ final class AttributeStream implements Stream<Value> {
                 return;
             }
             retriesLeft--;
-            if (!sleepIfNotClosed(jitteredBackoff(invocation.backoff(), retryIndex))) {
+            if (!sleepIfNotClosed(jitteredBackoff(invocation.options().backoff(), retryIndex))) {
                 return;
             }
             retryIndex++;
@@ -289,7 +289,7 @@ final class AttributeStream implements Stream<Value> {
     }
 
     private Value firstValue(Stream<Value> inner) throws InterruptedException, TimeoutException {
-        return inner.awaitNext(invocation.initialTimeOut());
+        return inner.awaitNext(invocation.options().initialTimeOut());
     }
 
     private void drain(Stream<Value> inner) throws InterruptedException {

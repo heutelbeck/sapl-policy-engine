@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.expressions;
 
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.CompiledExpression;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -34,6 +35,7 @@ import org.mockito.MockedStatic;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.Duration;
 import java.util.stream.Stream;
 
 import static io.sapl.compiler.expressions.AttributeCompiler.*;
@@ -57,14 +59,9 @@ class AttributeOptionsCompilerTests {
             val ctx    = compilationContext();
             val result = AttributeCompiler.compileOptions(null, ctx);
 
-            assertThat(result).isInstanceOf(ObjectValue.class).satisfies(r -> {
-                val obj = (ObjectValue) r;
-                assertThat(obj.get(OPTION_INITIAL_TIMEOUT)).isEqualTo(Value.of(DEFAULT_TIMEOUT_MS));
-                assertThat(obj.get(OPTION_POLL_INTERVAL)).isEqualTo(Value.of(DEFAULT_POLL_INTERVAL_MS));
-                assertThat(obj.get(OPTION_BACKOFF)).isEqualTo(Value.of(DEFAULT_BACKOFF_MS));
-                assertThat(obj.get(OPTION_RETRIES)).isEqualTo(Value.of(DEFAULT_RETRIES));
-                assertThat(obj.get(OPTION_FRESH)).isEqualTo(Value.FALSE);
-            });
+            assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(DEFAULT_TIMEOUT_MS),
+                    Duration.ofMillis(DEFAULT_POLL_INTERVAL_MS), Duration.ofMillis(DEFAULT_BACKOFF_MS), DEFAULT_RETRIES,
+                    false)).isEqualTo(DEFAULT_OPTIONS);
         }
 
         @Test
@@ -76,12 +73,8 @@ class AttributeOptionsCompilerTests {
             val ctx        = compilationContext(variables);
             val result     = AttributeCompiler.compileOptions(null, ctx);
 
-            assertThat(result).isInstanceOf(ObjectValue.class).satisfies(r -> {
-                val obj = (ObjectValue) r;
-                assertThat(obj.get(OPTION_INITIAL_TIMEOUT)).isEqualTo(Value.of(9999L));
-                assertThat(obj.get(OPTION_RETRIES)).isEqualTo(Value.of(10L));
-                assertThat(obj.get(OPTION_POLL_INTERVAL)).isEqualTo(Value.of(DEFAULT_POLL_INTERVAL_MS));
-            });
+            assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(9999L), DEFAULT_OPTIONS.pollInterval(),
+                    DEFAULT_OPTIONS.backoff(), 10L, false));
         }
 
         @Test
@@ -103,8 +96,8 @@ class AttributeOptionsCompilerTests {
     class WhenOptionsExpressionProvided {
 
         @Test
-        @DisplayName("with all options returns merged ObjectValue")
-        void withAllOptionsReturnsMergedObjectValue() {
+        @DisplayName("with all options returns exactly these options")
+        void withAllOptionsReturnsTheseOptions() {
             val allOptions = ObjectValue.builder().put(OPTION_INITIAL_TIMEOUT, Value.of(5000L))
                     .put(OPTION_POLL_INTERVAL, Value.of(60000L)).put(OPTION_BACKOFF, Value.of(2000L))
                     .put(OPTION_RETRIES, Value.of(5L)).put(OPTION_FRESH, Value.TRUE).build();
@@ -113,11 +106,8 @@ class AttributeOptionsCompilerTests {
 
             val result = compileWithMockedExpression(expr, ctx, allOptions);
 
-            assertThat(result).isInstanceOf(ObjectValue.class).satisfies(r -> {
-                val obj = (ObjectValue) r;
-                assertThat(obj.get(OPTION_INITIAL_TIMEOUT)).isEqualTo(Value.of(5000L));
-                assertThat(obj.get(OPTION_FRESH)).isEqualTo(Value.TRUE);
-            });
+            assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(5000L), Duration.ofMillis(60000L),
+                    Duration.ofMillis(2000L), 5L, true));
         }
 
         @Test
@@ -129,11 +119,8 @@ class AttributeOptionsCompilerTests {
 
             val result = compileWithMockedExpression(expr, ctx, partialOptions);
 
-            assertThat(result).isInstanceOf(ObjectValue.class).satisfies(r -> {
-                val obj = (ObjectValue) r;
-                assertThat(obj.get(OPTION_INITIAL_TIMEOUT)).isEqualTo(Value.of(5000L));
-                assertThat(obj.get(OPTION_POLL_INTERVAL)).isEqualTo(Value.of(DEFAULT_POLL_INTERVAL_MS));
-            });
+            assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(5000L), DEFAULT_OPTIONS.pollInterval(),
+                    DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.retries(), false));
         }
 
         @Test
@@ -148,11 +135,8 @@ class AttributeOptionsCompilerTests {
 
             val result = compileWithMockedExpression(expr, ctx, policyOptions);
 
-            assertThat(result).isInstanceOf(ObjectValue.class).satisfies(r -> {
-                val obj = (ObjectValue) r;
-                assertThat(obj.get(OPTION_INITIAL_TIMEOUT)).isEqualTo(Value.of(1111L));
-                assertThat(obj.get(OPTION_RETRIES)).isEqualTo(Value.of(10L));
-            });
+            assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(1111L), DEFAULT_OPTIONS.pollInterval(),
+                    DEFAULT_OPTIONS.backoff(), 10L, false));
         }
     }
 
@@ -281,7 +265,7 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 val result = AttributeCompiler.compileOptions(expr, ctx);
-                assertThat(((ObjectValue) result).get(OPTION_RETRIES)).isEqualTo(Value.of(0L));
+                assertThat(result.retries()).isZero();
             }
         }
     }
@@ -361,7 +345,7 @@ class AttributeOptionsCompilerTests {
         }
     }
 
-    private static CompiledExpression compileWithMockedExpression(Expression expr, CompilationContext ctx,
+    private static AttributeOptions compileWithMockedExpression(Expression expr, CompilationContext ctx,
             CompiledExpression returnValue) {
         try (MockedStatic<ExpressionCompiler> mockedCompiler = mockStatic(ExpressionCompiler.class)) {
             mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(returnValue);

@@ -255,7 +255,7 @@ class SharedPipObservationTests {
                 .filter(round -> round.keySet().stream().anyMatch(SharedPipObservationTests::isTick)).toList();
         val initial          = complete.getFirst();
         val firstKey         = initial.keySet().stream().filter(SharedPipObservationTests::isValue)
-                .filter(key -> usesHead ? key.head() : key.invocation().fresh()).findFirst().orElseThrow();
+                .filter(key -> usesHead ? key.head() : key.invocation().options().fresh()).findFirst().orElseThrow();
         val liveKey          = initial.keySet().stream().filter(SharedPipObservationTests::isValue)
                 .filter(key -> !key.equals(firstKey)).findFirst().orElseThrow();
         val firstObservation = initial.get(firstKey);
@@ -284,7 +284,7 @@ class SharedPipObservationTests {
 
     private static String shortName(SubscriptionKey key) {
         return key.invocation().attributeName() + (key.head() ? " head" : "")
-                + (key.invocation().fresh() ? " fresh" : "");
+                + (key.invocation().options().fresh() ? " fresh" : "");
     }
 
     private static final class ReadCheckpoint extends AbstractMap<SubscriptionKey, ActiveInvocation> {

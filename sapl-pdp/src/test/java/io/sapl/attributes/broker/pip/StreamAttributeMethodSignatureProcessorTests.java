@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
@@ -47,8 +48,9 @@ class StreamAttributeMethodSignatureProcessorTests {
 
     private static AttributeFinderInvocation invocationFor(String attributeName) {
         val ctx = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        return new AttributeFinderInvocation("test-pdp", "config", attributeName, List.of(), Duration.ofSeconds(1),
-                Duration.ofSeconds(1), Duration.ofSeconds(1), 3, false, ctx);
+        return new AttributeFinderInvocation("test-pdp", "config", attributeName, List.of(),
+                new AttributeOptions(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1), 3, false),
+                ctx);
     }
 
     @Test

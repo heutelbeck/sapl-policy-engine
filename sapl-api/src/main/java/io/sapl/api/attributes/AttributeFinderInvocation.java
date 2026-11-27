@@ -19,7 +19,6 @@ package io.sapl.api.attributes;
 
 import static io.sapl.api.shared.NameValidator.requireValidName;
 
-import java.time.Duration;
 import java.util.List;
 
 import io.sapl.api.model.Value;
@@ -31,25 +30,16 @@ public record AttributeFinderInvocation(
         @NonNull String attributeName,
         Value entity,
         @NonNull List<Value> arguments,
-        @NonNull Duration initialTimeOut,
-        @NonNull Duration pollInterval,
-        @NonNull Duration backoff,
-        long retries,
-        boolean fresh,
+        @NonNull AttributeOptions options,
         @NonNull AttributeAccessContext ctx) {
 
     public AttributeFinderInvocation(@NonNull String pdpId,
             @NonNull String configurationId,
             @NonNull String attributeName,
             @NonNull List<Value> arguments,
-            @NonNull Duration initialTimeOut,
-            @NonNull Duration pollInterval,
-            @NonNull Duration backoff,
-            long retries,
-            boolean fresh,
+            @NonNull AttributeOptions options,
             @NonNull AttributeAccessContext ctx) {
-        this(pdpId, configurationId, attributeName, null, arguments, initialTimeOut, pollInterval, backoff, retries,
-                fresh, ctx);
+        this(pdpId, configurationId, attributeName, null, arguments, options, ctx);
     }
 
     public AttributeFinderInvocation {

@@ -19,6 +19,7 @@ package io.sapl.pdp.interceptors;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.AttributeSnapshot;
 import io.sapl.api.model.ObjectValue;
@@ -303,7 +304,8 @@ class ReportBuilderUtilTests {
 
     private static SubscriptionKey environmentKey(String attributeName) {
         val invocation = new AttributeFinderInvocation("test-pdp", "test-config", attributeName, List.of(),
-                Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(1), 3, false, EMPTY_CTX);
+                new AttributeOptions(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(1), 3, false),
+                EMPTY_CTX);
         return new SubscriptionKey(invocation, false);
     }
 

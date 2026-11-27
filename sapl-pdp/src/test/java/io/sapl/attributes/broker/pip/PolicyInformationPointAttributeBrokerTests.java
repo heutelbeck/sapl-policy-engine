@@ -19,6 +19,7 @@ package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeSnapshot;
@@ -100,8 +101,8 @@ class PolicyInformationPointAttributeBrokerTests {
     }
 
     private static AttributeFinderInvocation envInvocation(String fqn, boolean fresh, List<Value> arguments) {
-        return new AttributeFinderInvocation("test-pdp", "default", fqn, arguments, Duration.ofSeconds(1),
-                Duration.ofMillis(100), Duration.ofMillis(100), 0L, fresh,
+        return new AttributeFinderInvocation("test-pdp", "default", fqn, arguments,
+                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, fresh),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
     }
 
@@ -837,11 +838,8 @@ class PolicyInformationPointAttributeBrokerTests {
             try {
                 val ok        = envKey("fallback.ok");
                 val requested = envInvocation("fallback.boom");
-                val boom      = new SubscriptionKey(
-                        new AttributeFinderInvocation(requested.pdpId(), "unavailable", requested.attributeName(),
-                                requested.arguments(), requested.initialTimeOut(), requested.pollInterval(),
-                                requested.backoff(), requested.retries(), requested.fresh(), requested.ctx()),
-                        false);
+                val boom      = new SubscriptionKey(new AttributeFinderInvocation(requested.pdpId(), "unavailable",
+                        requested.attributeName(), requested.arguments(), requested.options(), requested.ctx()), false);
                 // Ordered so the good dependency attaches before the failing one throws.
                 val orderedDeps = new LinkedHashSet<>(List.of(ok, boom));
 
@@ -1036,6 +1034,20 @@ class PolicyInformationPointAttributeBrokerTests {
 
             s1.close();
             s2.close();
+        }
+
+        @Test
+        @DisplayName("a fresh read keeps its own poll interval")
+        void whenFreshReadThenPolledAtItsOwnInterval() {
+            CountingPip.READS.set(0);
+            broker.load(new CountingPip());
+            val freshKey = envKey("counting.reads", true, false);
+            val recorder = new Recorder(Set.of(freshKey));
+
+            try (val sub = broker.open("s1", Set.of(freshKey), recorder.asCallback())) {
+                Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(recorder.snapshots)
+                        .anySatisfy(snapshot -> assertThat(snapshot.get(freshKey).value()).isEqualTo(Value.of(2))));
+            }
         }
     }
 
@@ -1344,6 +1356,16 @@ class PolicyInformationPointAttributeBrokerTests {
                 assertThat(PromoteRacePip.STREAM_CLOSED)
                         .as("promoted replacement's PIP stream must be closed, not leaked").isTrue();
             });
+        }
+    }
+
+    @PolicyInformationPoint(name = "counting")
+    static class CountingPip {
+        static final AtomicInteger READS = new AtomicInteger();
+
+        @EnvironmentAttribute
+        public static Value reads() {
+            return Value.of(READS.incrementAndGet());
         }
     }
 

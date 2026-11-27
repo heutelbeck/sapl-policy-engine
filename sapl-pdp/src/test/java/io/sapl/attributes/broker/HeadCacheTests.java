@@ -19,6 +19,7 @@ package io.sapl.attributes.broker;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.AttributeSnapshot;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
@@ -47,8 +48,9 @@ class HeadCacheTests {
             Value.EMPTY_OBJECT);
 
     private static AttributeFinderInvocation invocation(String fqn) {
-        return new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(), Duration.ofSeconds(1),
-                Duration.ofMillis(100), Duration.ofMillis(100), 0L, false, CTX);
+        return new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(),
+                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, false),
+                CTX);
     }
 
     private static SubscriptionKey headKey(String fqn) {

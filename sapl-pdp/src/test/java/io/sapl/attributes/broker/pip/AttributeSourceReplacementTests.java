@@ -42,6 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.SubscriptionKey;
@@ -181,7 +182,8 @@ class AttributeSourceReplacementTests {
     static SubscriptionKey key(String attribute) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         return new SubscriptionKey(new AttributeFinderInvocation("tenant", "configuration", attribute, List.of(),
-                Duration.ofMinutes(1), Duration.ofHours(1), Duration.ofSeconds(1), 0L, false, context), false);
+                new AttributeOptions(Duration.ofMinutes(1), Duration.ofHours(1), Duration.ofSeconds(1), 0L, false),
+                context), false);
     }
 
     static Object mailboxMonitor(ActiveInvocation active) throws ReflectiveOperationException {

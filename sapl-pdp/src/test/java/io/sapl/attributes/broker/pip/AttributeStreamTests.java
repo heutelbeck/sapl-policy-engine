@@ -19,6 +19,7 @@ package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Poll;
 import io.sapl.api.model.Value;
@@ -61,8 +62,8 @@ class AttributeStreamTests {
 
     private static AttributeFinderInvocation invocation(String name, Duration initialTimeOut, Duration pollInterval,
             Duration backoff, long retries) {
-        return new AttributeFinderInvocation("test-pdp", "default", "test." + name, List.of(), initialTimeOut,
-                pollInterval, backoff, retries, false, EMPTY_CONTEXT);
+        return new AttributeFinderInvocation("test-pdp", "default", "test." + name, List.of(),
+                new AttributeOptions(initialTimeOut, pollInterval, backoff, retries, false), EMPTY_CONTEXT);
     }
 
     private static Value valueOrNull(Poll<Value> poll) {

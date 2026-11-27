@@ -19,6 +19,7 @@ package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeSnapshot;
@@ -68,6 +69,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AttributeBrokerDemoTests {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2025-01-01T00:00:00Z"), ZoneOffset.UTC);
+
+    private static final AttributeOptions OPTIONS = new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100),
+            Duration.ofMillis(100), 0L, false);
 
     @Test
     @DisplayName("load a PIP, observe a value, hot-swap to a new version, observe the new value, unload")
@@ -139,8 +143,7 @@ class AttributeBrokerDemoTests {
     }
 
     private static SubscriptionKey key(String fqn) {
-        val invocation = new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(), Duration.ofSeconds(1),
-                Duration.ofMillis(100), Duration.ofMillis(100), 0L, false,
+        val invocation = new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(), OPTIONS,
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
         return new SubscriptionKey(invocation, false);
     }
@@ -177,8 +180,7 @@ class AttributeBrokerDemoTests {
             assertThat(jwtHandle.isLoaded()).isTrue();
 
             // Sanity: an environment attribute on the time PIP resolves.
-            val timeNow = new AttributeFinderInvocation("test-pdp", "default", "time.now", List.of(),
-                    Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, false,
+            val timeNow = new AttributeFinderInvocation("test-pdp", "default", "time.now", List.of(), OPTIONS,
                     new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
             assertThat(broker.resolve(timeNow)).isPresent();
 

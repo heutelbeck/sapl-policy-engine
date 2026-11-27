@@ -19,6 +19,7 @@ package io.sapl.attributes.broker.repository;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
@@ -71,8 +72,8 @@ class InMemoryAttributeRepositoryTests {
     }
 
     private static AttributeFinderInvocation invocation(String fqn, String pdpId) {
-        return new AttributeFinderInvocation(pdpId, "default", fqn, List.of(), Duration.ofSeconds(1),
-                Duration.ofMillis(100), Duration.ofMillis(100), 0L, false,
+        return new AttributeFinderInvocation(pdpId, "default", fqn, List.of(),
+                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, false),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
     }
 

@@ -36,6 +36,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeSnapshot;
@@ -117,8 +118,9 @@ class BrokerShutdownTests {
 
     private static SubscriptionKey key(String name) {
         val context    = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        val invocation = new AttributeFinderInvocation("test-pdp", "default", name, List.of(), Duration.ofSeconds(30),
-                Duration.ofSeconds(30), Duration.ofMillis(100), 0L, false, context);
+        val invocation = new AttributeFinderInvocation("test-pdp", "default", name, List.of(),
+                new AttributeOptions(Duration.ofSeconds(30), Duration.ofSeconds(30), Duration.ofMillis(100), 0L, false),
+                context);
         return new SubscriptionKey(invocation, false);
     }
 
