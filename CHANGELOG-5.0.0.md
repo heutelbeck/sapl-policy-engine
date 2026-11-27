@@ -25,3 +25,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `compilerOptions` are validated when a configuration is loaded. A configuration is rejected if it sets an unknown option, a value of the wrong type, or a number that is not a whole number in range. Limits must be at least 1, `minPoliciesForIndexing` at least 0. `CompilationContext` holds a typed `CompilerOptions` record, and its `OPTION_`, `DEFAULT_` constants and option reader methods are removed.
 - An error found while folding constants at compile time reports the source location of its own expression. Two equal expressions that fail the same way no longer both report the location of the first one.
 - `keys.jwkFromPublicKey` writes EC coordinates at the full field width of the curve, including leading zero bytes, as RFC 7518 requires.
+- The `signature` functions accept signatures in URL-safe Base64 as documented. Before, only the standard alphabet was decoded.

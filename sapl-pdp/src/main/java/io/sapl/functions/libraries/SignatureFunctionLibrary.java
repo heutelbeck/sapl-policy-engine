@@ -436,11 +436,18 @@ public class SignatureFunctionLibrary {
             return HexFormat.of().parseHex(cleanedSignature);
         } catch (IllegalArgumentException hexParsingFailed) {
             try {
-                return Base64.getDecoder().decode(cleanedSignature);
+                return parseSignatureBase64(cleanedSignature);
             } catch (IllegalArgumentException base64ParsingFailed) {
                 throw new CryptoException(ERROR_SIGNATURE_FORMAT_INVALID.formatted(hexParsingFailed.getMessage(),
                         base64ParsingFailed.getMessage()), base64ParsingFailed);
             }
         }
+    }
+
+    private static byte[] parseSignatureBase64(String text) {
+        if (text.indexOf('-') >= 0 || text.indexOf('_') >= 0) {
+            return Base64.getUrlDecoder().decode(text);
+        }
+        return Base64.getDecoder().decode(text);
     }
 }
