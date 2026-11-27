@@ -354,7 +354,9 @@ class X509FunctionLibraryTests {
             // RFC 9525: single leftmost-label substitution, exactly one extra label.
             "*.example.com,   a.example.com,   true",
             // RFC 9525: wildcard substitutes exactly one label, never multiple.
-            "*.example.com,   a.b.example.com, false" })
+            "*.example.com,   a.b.example.com, false",
+            // RFC 9525: the wildcard substitutes a label, which is never empty.
+            "*.example.com,   .example.com,    false" })
     void whenHasDnsNameWithWildcardThenFollowsRfc9525LabelRules(String wildcardName, String targetName,
             boolean expectedMatch) throws OperatorCreationException, CertificateException, IOException {
         val now      = REFERENCE;

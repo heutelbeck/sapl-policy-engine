@@ -257,8 +257,9 @@ public class X509FunctionLibrary {
             ```extractCommonName(TEXT certPem)```: Extracts the Common Name from the subject.
 
             Returns just the CN field from the certificate subject, which typically contains
-            the hostname or entity name. This is simpler than parsing the full DN when only
-            the CN is needed.
+            the hostname or entity name. If several relative names contain a CN, the most
+            specific one is returned, last in encoding order. This is simpler than parsing
+            the full DN when only the CN is needed.
 
             Example - Verify service identity in mTLS:
             ```sapl
@@ -687,7 +688,7 @@ public class X509FunctionLibrary {
     private static String extractCnFromDn(String dn) {
         try {
             val ldapName = new LdapName(dn);
-            for (var rdn : ldapName.getRdns()) {
+            for (var rdn : ldapName.getRdns().reversed()) {
                 val commonName = rdn.toAttributes().get("CN");
                 if (commonName != null) {
                     return commonName.get().toString();
@@ -735,7 +736,7 @@ public class X509FunctionLibrary {
             // RFC 9525: the wildcard substitutes exactly one leftmost label, so the
             // target must have exactly one more label than the wildcard base.
             val targetParts = target.split("\\.", 2);
-            return targetParts.length == 2 && targetParts[1].equals(certBaseDomain);
+            return targetParts.length == 2 && !targetParts[0].isEmpty() && targetParts[1].equals(certBaseDomain);
         }
 
         return false;

@@ -26,3 +26,5 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - An error found while folding constants at compile time reports the source location of its own expression. Two equal expressions that fail the same way no longer both report the location of the first one.
 - `keys.jwkFromPublicKey` writes EC coordinates at the full field width of the curve, including leading zero bytes, as RFC 7518 requires.
 - The `signature` functions accept signatures in URL-safe Base64 as documented. Before, only the standard alphabet was decoded.
+- Breaking: `x509.extractCommonName` returns the CN of the most specific relative name when a subject contains several common names. Before, it returned the most general one.
+- `x509.hasDnsName` no longer matches a name with an empty leftmost label such as `.example.com` against a wildcard name such as `*.example.com`.
