@@ -21,3 +21,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - `math.clamp` compares exact values and returns the selected number unchanged. Numbers beyond double precision are no longer rounded, and reversed bounds that are equal as doubles are rejected.
 - `string.join` keeps empty elements as fields. `string.join(["", "a"], ",")` returns `",a"` instead of `"a"`.
 - Breaking: `string.length`, `indexOf`, `lastIndexOf`, `substring`, `substringRange`, `leftPad`, `rightPad` and `standard.length` on text count Unicode code points instead of UTF-16 code units. Characters outside the Basic Multilingual Plane count once and are never split.
+- `filter.blacken` counts the disclosed prefix and suffix and the automatic number of replacements in Unicode code points. Characters outside the Basic Multilingual Plane are masked once and never split.
