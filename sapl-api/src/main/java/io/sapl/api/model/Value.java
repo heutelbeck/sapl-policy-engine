@@ -22,6 +22,7 @@ import lombok.NonNull;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -299,9 +300,8 @@ public sealed interface Value extends Serializable, CompiledExpression
     /**
      * Creates an error value with a formatted message.
      * <p>
-     * Uses {@link String#format(String, Object...)} to construct the error message
-     * from the format string and
-     * arguments.
+     * Formats the message with {@link Locale#ROOT}, so numbers appear in the same
+     * digits on every host.
      * <p>
      * Example:
      *
@@ -321,7 +321,7 @@ public sealed interface Value extends Serializable, CompiledExpression
      * if the format string is invalid
      */
     static ErrorValue error(@NonNull String message, Object... args) {
-        return new ErrorValue(String.format(message, args), null);
+        return new ErrorValue(String.format(Locale.ROOT, message, args), null);
     }
 
     /**
@@ -377,7 +377,7 @@ public sealed interface Value extends Serializable, CompiledExpression
      * @return an ErrorValue with the formatted message and location
      */
     static ErrorValue errorAt(SourceLocation location, @NonNull String message, Object... args) {
-        return new ErrorValue(String.format(message, args), null, location);
+        return new ErrorValue(String.format(Locale.ROOT, message, args), null, location);
     }
 
     /**

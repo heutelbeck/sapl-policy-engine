@@ -15,3 +15,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - The size limit messages of the text format functions (JSON, CSV, XML, YAML, TOML, sanitization) name the limit in ASCII digits under every JVM default locale.
 - `array.range` and `array.rangeStepped` accept bounds and steps written as whole decimals such as `4.0`.
 - The `bitwise` functions accept operands and positions written as whole decimals such as `4.0`.
+- Error messages created with `Value.error(format, args)` and `Value.errorAt(location, format, args)` are formatted with the root locale, so numbers appear in ASCII digits under every JVM default locale.
