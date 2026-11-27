@@ -26,12 +26,18 @@ import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * Tests for ArrayFunctionLibrary using the new Value model.
@@ -185,6 +191,30 @@ class ArrayFunctionLibraryTests {
         val result = ArrayFunctionLibrary.range(new NumberValue(new BigDecimal("2.1")), Value.of(4));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
+    }
+
+    @MethodSource
+    @DisplayName("sort orders numbers by their exact value")
+    @ParameterizedTest(name = "{0} sorts to {1}")
+    void whenSortingNumbersThenComparisonIsExact(List<String> input, List<String> expected) {
+        val builder = ArrayValue.builder();
+        input.forEach(number -> builder.add(Value.of(new BigDecimal(number))));
+
+        val result = ArrayFunctionLibrary.sort(builder.build());
+
+        assertThat(result).isInstanceOfSatisfying(ArrayValue.class,
+                sorted -> assertThat(sorted.stream().map(value -> ((NumberValue) value).value().toPlainString()))
+                        .containsExactlyElementsOf(expected));
+    }
+
+    private static Stream<Arguments> whenSortingNumbersThenComparisonIsExact() {
+        return Stream.of(
+                arguments(List.of("9007199254740993", "9007199254740992"),
+                        List.of("9007199254740992", "9007199254740993")),
+                arguments(List.of("-9007199254740992", "-9007199254740993"),
+                        List.of("-9007199254740993", "-9007199254740992")),
+                arguments(List.of("1.00000000000000000002", "1.00000000000000000001"),
+                        List.of("1.00000000000000000001", "1.00000000000000000002")));
     }
 
     @Test

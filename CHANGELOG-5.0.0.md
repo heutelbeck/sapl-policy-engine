@@ -17,3 +17,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - The `bitwise` functions accept operands and positions written as whole decimals such as `4.0`.
 - Error messages created with `Value.error(format, args)` and `Value.errorAt(location, format, args)` are formatted with the root locale, so numbers appear in ASCII digits under every JVM default locale.
 - The `permissions` functions accept permission values written as whole decimals such as `6.00`.
+- `array.sort` orders numbers by their exact value. Integers beyond 2^53 and decimals that differ past double precision no longer end up in the wrong order.
