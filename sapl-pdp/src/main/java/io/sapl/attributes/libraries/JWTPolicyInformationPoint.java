@@ -360,7 +360,7 @@ public class JWTPolicyInformationPoint {
     }
 
     private Stream<Value> tokenFromSecrets(String secretsKey, AttributeAccessContext ctx) {
-        val tokenValue = ctx.subscriptionSecrets().get(secretsKey);
+        val tokenValue = ctx.subscriptionSecrets().expose().get(secretsKey);
 
         if (!(tokenValue instanceof TextValue(String value))) {
             return Streams.just(buildTokenValue(null, ValidityState.MISSING_TOKEN));

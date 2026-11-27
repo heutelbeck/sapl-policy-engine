@@ -26,6 +26,7 @@ import com.google.protobuf.CodedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.HexFormat;
 import java.util.stream.Stream;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -288,6 +289,30 @@ class SaplProtobufCodecTests {
     @DisplayName("AuthorizationSubscription serialization")
     class AuthorizationSubscriptionSerializationTests {
 
+        static Stream<Arguments> wireForms() {
+            val secrets = ObjectValue.builder().put("archiveKey", Value.of("miskatonic-restricted-section-7731"))
+                    .build();
+            return Stream.of(arguments("without secrets",
+                    new AuthorizationSubscription(Value.of("librarian"), Value.of("read"), Value.of("necronomicon"),
+                            Value.UNDEFINED, Value.EMPTY_OBJECT),
+                    "0a0b22096c696272617269616e12062204726561641a0e220c6e6563726f6e6f6d69636f6e220238012a023200"),
+                    arguments("with secrets",
+                            new AuthorizationSubscription(Value.of("librarian"), Value.of("read"),
+                                    Value.of("necronomicon"), Value.of("night"), secrets),
+                            "0a0b22096c696272617269616e12062204726561641a0e220c6e6563726f6e6f6d69636f6e220722056e696768742a3632340a320a0a617263686976654b6579122422226d69736b61746f6e69632d726573747269637465642d73656374696f6e2d37373331"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("wireForms")
+        @DisplayName("writes and reads the established binary wire form")
+        void whenEncodedThenBytesAreTheEstablishedWireForm(String description, AuthorizationSubscription subscription,
+                String hexBytes) throws IOException {
+            assertThat(HexFormat.of().formatHex(SaplProtobufCodec.writeAuthorizationSubscription(subscription)))
+                    .isEqualTo(hexBytes);
+            assertThat(SaplProtobufCodec.readAuthorizationSubscription(HexFormat.of().parseHex(hexBytes)))
+                    .isEqualTo(subscription);
+        }
+
         @Test
         @DisplayName("should round-trip subscription with all fields")
         void shouldRoundTripSubscriptionWithAllFields() throws IOException {
@@ -319,7 +344,7 @@ class SaplProtobufCodecTests {
             assertThat(deserialized).satisfies(d -> {
                 assertThat(d.resource()).isEqualTo(Value.UNDEFINED);
                 assertThat(d.environment()).isEqualTo(Value.UNDEFINED);
-                assertThat(d.secrets()).isEqualTo(Value.EMPTY_OBJECT);
+                assertThat(d.secrets().expose()).isEqualTo(Value.EMPTY_OBJECT);
             });
         }
 
@@ -332,7 +357,7 @@ class SaplProtobufCodecTests {
 
             val deserialized = SaplProtobufCodec.readAuthorizationSubscription(bytes);
 
-            assertThat(deserialized.secrets()).isEqualTo(Value.EMPTY_OBJECT);
+            assertThat(deserialized.secrets().expose()).isEqualTo(Value.EMPTY_OBJECT);
         }
 
         private static byte[] subscriptionWithNonObjectSecrets(String secretText) throws IOException {

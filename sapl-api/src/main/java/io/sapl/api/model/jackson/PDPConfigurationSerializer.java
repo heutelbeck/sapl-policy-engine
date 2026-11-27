@@ -97,7 +97,7 @@ public class PDPConfigurationSerializer extends StdSerializer<PDPConfiguration> 
         serializeValueMap(configuration.data().variables(), generator, serializers);
 
         generator.writeName("secrets");
-        serializeValueMap(configuration.data().secrets(), generator, serializers);
+        serializeValueMap(configuration.data().secrets().expose(), generator, serializers);
 
         if (!configuration.extensions().isEmpty()) {
             generator.writeName("extensions");

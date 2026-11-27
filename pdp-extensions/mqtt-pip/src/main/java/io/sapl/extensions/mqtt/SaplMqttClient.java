@@ -186,7 +186,7 @@ public class SaplMqttClient implements Closeable {
                 return Streams.error(ERROR_INLINE_BROKER_CONFIG_NOT_ALLOWED);
             }
             val variables    = ctx.variables();
-            val pdpSecrets   = ctx.pdpSecrets();
+            val pdpSecrets   = ctx.pdpSecrets().expose();
             val pipConfig    = resolvePipConfig(variables);
             val brokerConfig = getMqttBrokerConfig(pipConfig, brokerSelector);
             val effectiveQos = getQos(

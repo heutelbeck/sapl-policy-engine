@@ -417,7 +417,7 @@ public class SaplProtobufCodec {
         writeValueField(SUBSCRIPTION_ACTION, sub.action(), output);
         writeValueField(SUBSCRIPTION_RESOURCE, sub.resource(), output);
         writeValueField(SUBSCRIPTION_ENVIRONMENT, sub.environment(), output);
-        writeValueField(SUBSCRIPTION_SECRETS, sub.secrets(), output);
+        writeValueField(SUBSCRIPTION_SECRETS, sub.secrets().expose(), output);
     }
 
     private static void writeValueField(int fieldNumber, Value value, CodedOutputStream output) throws IOException {
@@ -431,7 +431,7 @@ public class SaplProtobufCodec {
                 + computeValueFieldSize(SUBSCRIPTION_ACTION, sub.action())
                 + computeValueFieldSize(SUBSCRIPTION_RESOURCE, sub.resource())
                 + computeValueFieldSize(SUBSCRIPTION_ENVIRONMENT, sub.environment())
-                + computeValueFieldSize(SUBSCRIPTION_SECRETS, sub.secrets());
+                + computeValueFieldSize(SUBSCRIPTION_SECRETS, sub.secrets().expose());
     }
 
     private static int computeValueFieldSize(int fieldNumber, Value value) {

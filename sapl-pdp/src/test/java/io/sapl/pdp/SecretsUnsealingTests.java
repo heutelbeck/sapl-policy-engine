@@ -60,11 +60,11 @@ class SecretsUnsealingTests {
                 .sealSecretsWith(recipient.toPublicJWK()).build();
         val sealed    = BundleParser.parse(bundle, "pdp",
                 BundleSecurityPolicy.builder().disableSignatureVerification().build());
-        assertThat(ValueJsonMarshaller.toJsonString(sealed.data().secrets())).contains("ENC[")
+        assertThat(ValueJsonMarshaller.toJsonString(sealed.data().secrets().expose())).contains("ENC[")
                 .doesNotContain("TOP-SECRET-VALUE");
 
         val unsealed = SecretsUnsealing.process(recipient, false, sealed);
-        assertThat(ValueJsonMarshaller.toJsonString(unsealed.data().secrets()))
+        assertThat(ValueJsonMarshaller.toJsonString(unsealed.data().secrets().expose()))
                 .contains("TOP-SECRET-VALUE", "http", "X-API-Key").doesNotContain("ENC[");
         assertThat(unsealed.configurationId()).isEqualTo(sealed.configurationId());
     }
@@ -104,7 +104,7 @@ class SecretsUnsealingTests {
 
         val unsealed = SecretsUnsealing.process(Keyring.of(current, previous), false, configuration);
 
-        assertThat(unsealed.data().secrets()).containsEntry("old", Value.of("old-secret")).containsEntry("new",
+        assertThat(unsealed.data().secrets().expose()).containsEntry("old", Value.of("old-secret")).containsEntry("new",
                 Value.of("new-secret"));
         assertThat(unsealed.extensionSecrets()).containsEntry("gateway", Value.of("extension-secret"));
     }

@@ -720,7 +720,7 @@ public class HttpPolicyInformationPoint {
             return null;
         }
         val baseUrl = baseUrlOf(requestSettings);
-        for (val secrets : List.of(ctx.pdpSecrets(), ctx.subscriptionSecrets())) {
+        for (val secrets : List.of(ctx.pdpSecrets().expose(), ctx.subscriptionSecrets().expose())) {
             if (!resolveHttpHeaders(secrets, secretsKey).isEmpty() && !destinationPermitted(secrets, name, baseUrl)) {
                 return Value.error(ERROR_SECRET_DESTINATION_NOT_PERMITTED, name, String.valueOf(baseUrl));
             }
@@ -813,9 +813,9 @@ public class HttpPolicyInformationPoint {
 
     static ObjectValue mergeHeaders(AttributeAccessContext ctx, ObjectValue requestSettings) {
         val secretsKey          = extractSecretsKey(requestSettings);
-        val subscriptionHeaders = resolveHttpHeaders(ctx.subscriptionSecrets(), secretsKey);
+        val subscriptionHeaders = resolveHttpHeaders(ctx.subscriptionSecrets().expose(), secretsKey);
         val policyHeaders       = extractPolicyHeaders(requestSettings);
-        val pdpHeaders          = resolveHttpHeaders(ctx.pdpSecrets(), secretsKey);
+        val pdpHeaders          = resolveHttpHeaders(ctx.pdpSecrets().expose(), secretsKey);
 
         if (subscriptionHeaders.isEmpty() && policyHeaders.isEmpty() && pdpHeaders.isEmpty()) {
             return stripSecretsKey(requestSettings);

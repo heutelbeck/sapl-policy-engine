@@ -89,7 +89,7 @@ public final class ConfigurationIds {
         }
         entries.put("compilerOptions", utf8(ValueJsonMarshaller.toJsonString(configuration.compilerOptions())));
         entries.put("variables", utf8(ValueJsonMarshaller.toJsonString(configuration.data().variables())));
-        entries.put("secrets", utf8(ValueJsonMarshaller.toJsonString(configuration.data().secrets())));
+        entries.put("secrets", utf8(ValueJsonMarshaller.toJsonString(configuration.data().secrets().expose())));
         val sortedDocuments = configuration.saplDocuments().stream().sorted().toList();
         for (var i = 0; i < sortedDocuments.size(); i++) {
             entries.put("document-%05d".formatted(i), utf8(sortedDocuments.get(i)));

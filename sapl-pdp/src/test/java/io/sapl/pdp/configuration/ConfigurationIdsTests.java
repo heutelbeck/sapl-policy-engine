@@ -158,6 +158,18 @@ class ConfigurationIdsTests {
         }
 
         @Test
+        @DisplayName("a configuration with secrets keeps its established id")
+        void whenConfigurationCarriesSecretsThenDerivedIdIsTheEstablishedOne() {
+            val secrets       = ObjectValue.builder().put("archiveKey", Value.of("miskatonic-restricted-section-7731"))
+                    .build();
+            val configuration = new PDPConfiguration("pdp-a", "id-a", CombiningAlgorithm.DEFAULT, Value.EMPTY_OBJECT,
+                    List.of(POLICY_A), new PdpData(Value.EMPTY_OBJECT, secrets), Map.of(), Map.of(), Set.of());
+
+            assertThat(ConfigurationIds.derive("embedded", ConfigurationIds.entriesOf(configuration)))
+                    .isEqualTo("embedded@df517a6bdc22f8c3");
+        }
+
+        @Test
         @DisplayName("document order does not change the derived id")
         void whenDocumentsPermutedThenDerivedIdIsIdentical() {
             val forward  = configurationWith(List.of(POLICY_A, POLICY_B), Value.EMPTY_OBJECT);

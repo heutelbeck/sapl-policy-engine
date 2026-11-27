@@ -216,7 +216,7 @@ class BundleParserTests {
 
             val config = BundleParser.parse(bundleBytes, TEST_PDP_ID, matchPolicy);
 
-            assertThat(config.data().secrets()).containsKey("apiKey");
+            assertThat(config.data().secrets().expose()).containsKey("apiKey");
         }
 
         @Test
@@ -226,7 +226,7 @@ class BundleParserTests {
 
             val config = BundleParser.parse(bundleBytes, TEST_PDP_ID, developmentPolicy);
 
-            assertThat(config.data().secrets()).containsKey("apiKey");
+            assertThat(config.data().secrets().expose()).containsKey("apiKey");
         }
 
         @Test
@@ -270,7 +270,7 @@ class BundleParserTests {
 
             val configuration = BundleParser.parse(bundleBytes, TEST_PDP_ID, developmentPolicy);
 
-            assertThat(configuration.data().secrets()).isEmpty();
+            assertThat(configuration.data().secrets().expose()).isEmpty();
         }
     }
 
@@ -545,7 +545,7 @@ class BundleParserTests {
 
         val config = BundleParser.parse(bundleBytes, TEST_PDP_ID, developmentPolicy);
 
-        assertThat(config.data().secrets()).containsKey("apiKey");
+        assertThat(config.data().secrets().expose()).containsKey("apiKey");
     }
 
     @Test

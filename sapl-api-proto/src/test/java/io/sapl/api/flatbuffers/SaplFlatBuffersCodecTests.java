@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.math.BigDecimal;
+import java.util.HexFormat;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -154,6 +155,30 @@ class SaplFlatBuffersCodecTests {
     @DisplayName("AuthorizationSubscription serialization")
     class AuthorizationSubscriptionSerializationTests {
 
+        static Stream<Arguments> wireForms() {
+            val secrets = ObjectValue.builder().put("archiveKey", Value.of("miskatonic-restricted-section-7731"))
+                    .build();
+            return Stream.of(arguments("without secrets",
+                    new AuthorizationSubscription(Value.of("librarian"), Value.of("read"), Value.of("necronomicon"),
+                            Value.UNDEFINED, Value.EMPTY_OBJECT),
+                    "1400000000000e001800140010000c00080004000e0000001400000028000000380000006400000088000000acffffff08000000000000067effffff0400000000000000c4ffffff0c000000000000070400040004000000d8ffffff0800000000000004aaffffff040000000c0000006e6563726f6e6f6d69636f6e0000000008000c000b000400080000000800000000000004daffffff0400000004000000726561640000000008000a0009000400080000000c00000000040600080004000600000004000000090000006c696272617269616e000000"),
+                    arguments("with secrets",
+                            new AuthorizationSubscription(Value.of("librarian"), Value.of("read"),
+                                    Value.of("necronomicon"), Value.of("night"), secrets),
+                            "1400000000000e001800140010000c00080004000e000000140000008c000000a8000000d4000000f80000003cffffff08000000000000060effffff04000000010000000c00000008000c00080004000800000008000000400000006cffffff08000000000000043effffff04000000220000006d69736b61746f6e69632d726573747269637465642d73656374696f6e2d3737333100000a000000617263686976654b65790000b8ffffff08000000000000048affffff04000000050000006e69676874000000d8ffffff0800000000000004aaffffff040000000c0000006e6563726f6e6f6d69636f6e0000000008000c000b000400080000000800000000000004daffffff0400000004000000726561640000000008000a0009000400080000000c00000000040600080004000600000004000000090000006c696272617269616e000000"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("wireForms")
+        @DisplayName("writes and reads the established binary wire form")
+        void whenEncodedThenBytesAreTheEstablishedWireForm(String description, AuthorizationSubscription subscription,
+                String hexBytes) {
+            assertThat(HexFormat.of().formatHex(SaplFlatBuffersCodec.writeAuthorizationSubscription(subscription)))
+                    .isEqualTo(hexBytes);
+            assertThat(SaplFlatBuffersCodec.readAuthorizationSubscription(HexFormat.of().parseHex(hexBytes)))
+                    .isEqualTo(subscription);
+        }
+
         @Test
         @DisplayName("should round-trip subscription with all fields")
         void shouldRoundTripSubscriptionWithAllFields() {
@@ -185,7 +210,7 @@ class SaplFlatBuffersCodecTests {
             assertThat(deserialized).satisfies(d -> {
                 assertThat(d.resource()).isEqualTo(Value.UNDEFINED);
                 assertThat(d.environment()).isEqualTo(Value.UNDEFINED);
-                assertThat(d.secrets()).isEqualTo(Value.EMPTY_OBJECT);
+                assertThat(d.secrets().expose()).isEqualTo(Value.EMPTY_OBJECT);
             });
         }
     }

@@ -1043,7 +1043,7 @@ public class TraccarPolicyInformationPoint {
         if (serverOrError instanceof ErrorValue) {
             return Streams.just(serverOrError);
         }
-        return withResolvedServer.apply((ObjectValue) serverOrError, ctx.pdpSecrets());
+        return withResolvedServer.apply((ObjectValue) serverOrError, ctx.pdpSecrets().expose());
     }
 
     private static Value resolveServer(ObjectValue variables, TextValue requestedName) {

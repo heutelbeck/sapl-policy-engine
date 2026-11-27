@@ -66,7 +66,7 @@ class PDPConfigurationLoaderTests {
         assertThat(config.combiningAlgorithm()).isEqualTo(CombiningAlgorithm.DEFAULT);
         assertThat(config.configurationId()).matches("^dir:[^@/\\\\]+@[0-9a-f]{16}$");
         assertThat(config.data().variables()).isEmpty();
-        assertThat(config.data().secrets()).isEmpty();
+        assertThat(config.data().secrets().expose()).isEmpty();
     }
 
     @Test
@@ -96,7 +96,7 @@ class PDPConfigurationLoaderTests {
 
         val config = PDPConfigurationLoader.loadFromDirectory(tempDir, "arkham-pdp");
 
-        assertThat(config.data().secrets()).containsKey("apiKey");
+        assertThat(config.data().secrets().expose()).containsKey("apiKey");
     }
 
     @Test
@@ -108,7 +108,7 @@ class PDPConfigurationLoaderTests {
 
         val config = PDPConfigurationLoader.loadFromDirectory(tempDir, "arkham-pdp");
 
-        assertThat(config.data().secrets()).containsKey("apiKey");
+        assertThat(config.data().secrets().expose()).containsKey("apiKey");
     }
 
     @Test

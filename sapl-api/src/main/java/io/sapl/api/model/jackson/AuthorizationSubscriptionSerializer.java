@@ -61,7 +61,7 @@ public class AuthorizationSubscriptionSerializer extends StdSerializer<Authoriza
 
         if (!subscription.secrets().isEmpty()) {
             generator.writeName("secrets");
-            valueSerializer.serialize(subscription.secrets(), generator, serializers);
+            valueSerializer.serialize(subscription.secrets().expose(), generator, serializers);
         }
 
         generator.writeEndObject();

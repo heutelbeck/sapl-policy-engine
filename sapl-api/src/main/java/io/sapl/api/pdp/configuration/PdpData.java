@@ -18,11 +18,24 @@
 package io.sapl.api.pdp.configuration;
 
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Secrets;
 
-public record PdpData(ObjectValue variables, ObjectValue secrets) {
-    @Override
-    public String toString() {
-        return "PdpData[variables=" + variables + ", secrets="
-                + (secrets.isEmpty() ? "NO SECRETS]" : "SECRETS REDACTED]");
+/**
+ * The variables and secrets of a PDP configuration. The printed form never
+ * shows a secret.
+ *
+ * @param variables the variables of the PDP configuration
+ * @param secrets the secrets of the PDP configuration
+ */
+public record PdpData(ObjectValue variables, Secrets secrets) {
+
+    /**
+     * Creates PDP data from the plain object of named secrets.
+     *
+     * @param variables the variables of the PDP configuration
+     * @param secrets the secrets of the PDP configuration
+     */
+    public PdpData(ObjectValue variables, ObjectValue secrets) {
+        this(variables, new Secrets(secrets));
     }
 }

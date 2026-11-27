@@ -136,7 +136,7 @@ public class SecretsUnsealing {
 
     private static PDPConfiguration unseal(Keyring keyring, PDPConfiguration configuration) {
         val data            = configuration.data();
-        val unsealedSecrets = ValueSealer.unseal(keyring, data.secrets());
+        val unsealedSecrets = ValueSealer.unseal(keyring, data.secrets().expose());
         val unsealedExtras  = new LinkedHashMap<String, Value>();
         for (val entry : configuration.extensionSecrets().entrySet()) {
             unsealedExtras.put(entry.getKey(), ValueSealer.unseal(keyring, entry.getValue()));
@@ -148,7 +148,7 @@ public class SecretsUnsealing {
     }
 
     private static void requireSealed(PDPConfiguration configuration) {
-        if (!ValueSealer.hasSealedShape(configuration.data().secrets())) {
+        if (!ValueSealer.hasSealedShape(configuration.data().secrets().expose())) {
             throw new PDPConfigurationException(ERROR_UNENCRYPTED_SECRETS);
         }
         for (val secret : configuration.extensionSecrets().values()) {

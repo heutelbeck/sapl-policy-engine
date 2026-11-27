@@ -262,7 +262,7 @@ public class SaplFlatBuffersCodec {
         int               actionOffset      = createValue(builder, subscription.action());
         int               resourceOffset    = createValue(builder, subscription.resource());
         int               environmentOffset = createValue(builder, subscription.environment());
-        int               secretsOffset     = createValue(builder, subscription.secrets());
+        int               secretsOffset     = createValue(builder, subscription.secrets().expose());
         int               subOffset         = FbAuthorizationSubscription.createFbAuthorizationSubscription(builder,
                 subjectOffset, actionOffset, resourceOffset, environmentOffset, secretsOffset);
         builder.finish(subOffset);
@@ -393,7 +393,7 @@ public class SaplFlatBuffersCodec {
         int actionOffset      = createValue(builder, sub.action());
         int resourceOffset    = createValue(builder, sub.resource());
         int environmentOffset = createValue(builder, sub.environment());
-        int secretsOffset     = createValue(builder, sub.secrets());
+        int secretsOffset     = createValue(builder, sub.secrets().expose());
         return FbAuthorizationSubscription.createFbAuthorizationSubscription(builder, subjectOffset, actionOffset,
                 resourceOffset, environmentOffset, secretsOffset);
     }

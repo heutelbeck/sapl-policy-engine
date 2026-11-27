@@ -18,6 +18,7 @@
 package io.sapl.api.pdp;
 
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Secrets;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
@@ -56,12 +57,29 @@ public record AuthorizationSubscription(
         @NonNull Value action,
         @NonNull Value resource,
         @NonNull Value environment,
-        @NonNull ObjectValue secrets) {
+        @NonNull Secrets secrets) {
 
     private static final ObjectMapper DEFAULT_MAPPER = JsonMapper.builder().build();
     private static final String ERROR_SECRETS_NOT_OBJECT = "secrets must be a JSON object, but marshalled to %s.";
     private static final String SECRETS_KEY = "secrets";
-    private static final Value SECRETS_REDACTED = Value.of("SECRETS REDACTED");
+
+    /**
+     * Creates an AuthorizationSubscription from the plain object of named
+     * secrets.
+     *
+     * @param subject the subject requesting access
+     * @param action the action being requested
+     * @param resource the resource being accessed
+     * @param environment contextual environment data
+     * @param secrets the named secrets for policy information points
+     */
+    public AuthorizationSubscription(@NonNull Value subject,
+            @NonNull Value action,
+            @NonNull Value resource,
+            @NonNull Value environment,
+            @NonNull ObjectValue secrets) {
+        this(subject, action, resource, environment, new Secrets(secrets));
+    }
 
     /**
      * Creates an AuthorizationSubscription with the given subject, action, and
@@ -152,7 +170,7 @@ public record AuthorizationSubscription(
             asObject.put(ENVIRONMENT, environment);
         }
         if (!secrets.isEmpty()) {
-            asObject.put(SECRETS_KEY, SECRETS_REDACTED);
+            asObject.put(SECRETS_KEY, Value.of(secrets.toString()));
         }
         return asObject.build().toString();
     }

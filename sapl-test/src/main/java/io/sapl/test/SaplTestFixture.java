@@ -1036,7 +1036,7 @@ public class SaplTestFixture {
         var result = new HashMap<String, Value>();
         if (loadedConfiguration != null && loadedConfiguration.data() != null
                 && loadedConfiguration.data().secrets() != null) {
-            result.putAll(loadedConfiguration.data().secrets());
+            result.putAll(loadedConfiguration.data().secrets().expose());
         }
         result.putAll(secrets);
         return result;
