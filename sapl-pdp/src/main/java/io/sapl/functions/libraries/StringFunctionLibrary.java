@@ -542,6 +542,7 @@ public class StringFunctionLibrary {
 
         val result   = new StringBuilder();
         val iterator = elements.iterator();
+        var first    = true;
 
         while (iterator.hasNext()) {
             val element = iterator.next();
@@ -549,9 +550,10 @@ public class StringFunctionLibrary {
                 return Value.error(ERROR_ALL_ARRAY_ELEMENTS_MUST_BE_TEXT);
             }
 
-            if (!result.isEmpty()) {
+            if (!first) {
                 result.append(delimiterText);
             }
+            first = false;
             result.append(text.value());
             if (result.length() > TextOutputLimits.MAX_OUTPUT_CHARS) {
                 return Value.error(ERROR_OUTPUT_EXCEEDS_MAXIMUM, TextOutputLimits.MAX_OUTPUT_CHARS);

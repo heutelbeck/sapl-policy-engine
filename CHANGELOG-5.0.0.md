@@ -19,3 +19,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - The `permissions` functions accept permission values written as whole decimals such as `6.00`.
 - `array.sort` orders numbers by their exact value. Integers beyond 2^53 and decimals that differ past double precision no longer end up in the wrong order.
 - `math.clamp` compares exact values and returns the selected number unchanged. Numbers beyond double precision are no longer rounded, and reversed bounds that are equal as doubles are rejected.
+- `string.join` keeps empty elements as fields. `string.join(["", "a"], ",")` returns `",a"` instead of `"a"`.
