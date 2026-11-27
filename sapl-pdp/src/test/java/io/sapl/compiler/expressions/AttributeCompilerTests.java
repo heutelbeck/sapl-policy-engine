@@ -40,11 +40,9 @@ import static io.sapl.compiler.expressions.AttributeCompiler.DEFAULT_OPTIONS;
 import static io.sapl.compiler.expressions.AttributeCompiler.compileAttributeStep;
 import static io.sapl.compiler.expressions.AttributeCompiler.compileEnvironmentAttribute;
 import static io.sapl.util.SaplTesting.TEST_LOCATION;
-import static io.sapl.util.SaplTesting.compileExpression;
 import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.evaluate;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 

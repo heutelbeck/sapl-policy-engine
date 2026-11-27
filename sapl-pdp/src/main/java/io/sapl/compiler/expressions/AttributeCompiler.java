@@ -68,7 +68,7 @@ public class AttributeCompiler {
     private static final String ERROR_OPTION_MUST_BE_POSITIVE                 = "Attribute option '%s' must be positive, but was: %s.";
     private static final String ERROR_OPTION_MUST_BE_WHOLE_NUMBER             = "Attribute option '%s' must be a whole number within long range, but was: %s.";
     private static final String ERROR_OPTIONS_MUST_BE_OBJECT                  = "Attribute options must be an object, but was: %s.";
-    private static final String ERROR_OPTIONS_MUST_NOT_DEPEND_ON_SUBSCRIPTION = "Attribute options must not depend on any element of the authorization subscription";
+    private static final String ERROR_OPTIONS_MUST_NOT_DEPEND_ON_SUBSCRIPTION = "Attribute options must not depend on any element of the authorization subscription.";
     private static final String ERROR_PDP_DEFAULTS_MUST_BE_OBJECT             = "If defined, PDP wide defaults (%s) for attribute options must be an object, but was: %s.";
     private static final String ERROR_UNDEFINED_ENTITY_IN_ATTRIBUTE_ACCESS    = "Undefined entity in attribute access.";
 
