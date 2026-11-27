@@ -197,8 +197,7 @@ public class FilterFunctionLibrary {
         result.append(replacementText.repeat(blackenFinalLength));
 
         if (discloseRight > 0) {
-            result.append(
-                    originalString.substring(originalString.offsetByCodePoints(0, discloseLeft + replacedChars)));
+            result.append(originalString.substring(originalString.offsetByCodePoints(0, discloseLeft + replacedChars)));
         }
 
         return result.toString();

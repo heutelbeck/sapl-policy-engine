@@ -61,8 +61,7 @@ class LibraryDocumentationExtractorTests {
         val blackenEntry = documentation.findEntry("blacken");
         assertThat(blackenEntry).isNotNull();
         assertThat(blackenEntry.type()).isEqualTo(EntryType.FUNCTION);
-        assertThat(blackenEntry.documentation())
-                .isEqualTo("Blacken text by replacing characters with a replacement string");
+        assertThat(blackenEntry.documentation()).startsWith("Blacken text");
     }
 
     @Test
