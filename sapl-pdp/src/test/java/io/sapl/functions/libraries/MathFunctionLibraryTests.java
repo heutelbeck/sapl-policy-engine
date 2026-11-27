@@ -289,4 +289,36 @@ class MathFunctionLibraryTests {
                 arguments("logb(10, 0) - zero base", MathFunctionLibrary.logb(num(10.0), num(0.0)),
                         "Logarithm base must be positive and not equal to 1"));
     }
+
+    private static NumberValue exact(String number) {
+        return (NumberValue) Value.of(new BigDecimal(number));
+    }
+
+    @MethodSource
+    @DisplayName("clamp compares exactly and returns the selected number unchanged")
+    @ParameterizedTest(name = "clamp({0}, {1}, {2}) = {3}")
+    void whenClampingNumbersBeyondDoublePrecisionThenResultIsExact(String value, String minimum, String maximum,
+            String expected) {
+        val actual = MathFunctionLibrary.clamp(exact(value), exact(minimum), exact(maximum));
+
+        assertThat(actual).isInstanceOfSatisfying(NumberValue.class,
+                number -> assertThat(number.value().toPlainString()).isEqualTo(expected));
+    }
+
+    private static Stream<Arguments> whenClampingNumbersBeyondDoublePrecisionThenResultIsExact() {
+        return Stream.of(
+                arguments("9007199254740993", "0", "9007199254740999", "9007199254740993"),
+                arguments("1.23456789012345678901", "0", "10", "1.23456789012345678901"),
+                arguments("9007199254740992", "9007199254740993", "9007199254740995", "9007199254740993"),
+                arguments("9007199254740997", "9007199254740993", "9007199254740995", "9007199254740995"));
+    }
+
+    @Test
+    @DisplayName("clamp rejects reversed bounds that are equal as doubles")
+    void whenClampBoundsDifferBeyondDoublePrecisionThenTheirOrderIsStillValidated() {
+        val actual = MathFunctionLibrary.clamp(exact("9007199254740992"), exact("9007199254740993"),
+                exact("9007199254740992"));
+
+        assertThat(actual).isInstanceOf(ErrorValue.class);
+    }
 }
