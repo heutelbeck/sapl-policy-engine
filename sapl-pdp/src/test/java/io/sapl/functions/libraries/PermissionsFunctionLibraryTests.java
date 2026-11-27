@@ -38,6 +38,22 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class PermissionsFunctionLibraryTests {
 
     @Test
+    @DisplayName("A permission value written as a whole decimal has the bits of its integer")
+    void whenPermissionValueIsAWholeDecimalThenItsBitsMatchTheMasks() {
+        val permissions = new NumberValue(new BigDecimal("6.00"));
+        val masks       = ArrayValue.builder().add(Value.of(4)).add(Value.of(2)).build();
+        assertThat(PermissionsFunctionLibrary.hasAll(permissions, masks)).isEqualTo(Value.TRUE);
+    }
+
+    @Test
+    @DisplayName("A permission value with a fractional part is rejected")
+    void whenPermissionValueHasAFractionalPartThenItIsRejected() {
+        val permissions = new NumberValue(new BigDecimal("6.5"));
+        val masks       = ArrayValue.builder().add(Value.of(4)).build();
+        assertThat(PermissionsFunctionLibrary.hasAll(permissions, masks)).isInstanceOf(ErrorValue.class);
+    }
+
+    @Test
     void whenLoadedIntoBrokerThenNoError() {
         val functionBroker = new DefaultFunctionBroker();
         assertThatCode(() -> functionBroker.load(new PermissionsFunctionLibrary())).doesNotThrowAnyException();

@@ -1009,14 +1009,10 @@ public class PermissionsFunctionLibrary {
      */
     private static Long toLongSafe(NumberValue number) {
         val value = number.value();
-        if (value.scale() > 0) {
+        if (!isIntegral(value)) {
             return null;
         }
-        if (value.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0
-                || value.compareTo(BigDecimal.valueOf(Long.MIN_VALUE)) < 0) {
-            return null;
-        }
-        return value.longValue();
+        return integralToLongInRange(value);
     }
 
     // Accepts integral values with non-zero scale (2.00), rejects
