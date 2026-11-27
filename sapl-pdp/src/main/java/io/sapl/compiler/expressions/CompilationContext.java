@@ -25,7 +25,6 @@ import java.util.Set;
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.model.*;
 import io.sapl.api.pdp.configuration.PdpData;
-import io.sapl.compiler.document.Document;
 import io.sapl.compiler.util.DummyEvaluationContextFactory;
 
 import lombok.Getter;
@@ -35,16 +34,13 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 /**
- * Mutable context for SAPL compilation. Tracks imports, variable scopes, and
- * constant deduplication during document compilation.
+ * Mutable context for SAPL compilation. Tracks variable scopes and constant
+ * deduplication during document compilation.
  * <p>
  * Variable scopes: Document-level variables persist across policies in a policy
  * set. Local policy variables are cleared between policies via
  * {@link #resetForNextPolicy()}. The context is reused across documents via
  * {@link #resetForNextDocument()}.
- * <p>
- * Trace level: Controls granularity of trace information gathered during
- * evaluation. This is a compile-time vote affecting generated expressions.
  */
 @Slf4j
 @Getter
@@ -71,8 +67,6 @@ public class CompilationContext {
 
     private String                          pdpId                    = "defaultPdp";
     private String                          configurationId          = "defaultConfiguration";
-    private Document                        document;
-    private String                          documentSource;
     final FunctionBroker                    functionBroker;
     final PdpData                           data;
     private Map<String, CompiledExpression> documentVariablesInScope = new HashMap<>();
