@@ -140,6 +140,34 @@ class DefaultFunctionBrokerTests {
                 .hasMessageContaining("Function collision error for 'cthulhu.summonEntity'");
     }
 
+    static Stream<Arguments> librariesWithRefusedFunction() {
+        return Stream.of(arguments("dotted library name", new DottedNameLibrary(), "a.b"),
+                arguments("dotted library name without functions", new EmptyDottedNameLibrary(), "a.b"),
+                arguments("dotted function name", new DottedFunctionNameLibrary(), "partial.nested.refused"),
+                arguments("function colliding within the library", new SelfCollidingLibrary(), "partial.f1"),
+                arguments("function with an invalid parameter type", new BadSignatureLibrary(), "String"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("librariesWithRefusedFunction")
+    @DisplayName("A library with a refused name or function is refused as a whole")
+    void whenLibraryHasRefusedNameOrFunctionThenNothingOfItIsRegistered(String description, Object library,
+            String offendingName) {
+        broker.load(new AzathothLibrary());
+        val registeredBefore = List.copyOf(broker.getRegisteredLibraries());
+
+        assertThatThrownBy(() -> broker.load(library))
+                .isInstanceOfAny(IllegalArgumentException.class, IllegalStateException.class)
+                .hasMessageContaining(offendingName);
+        assertThat(broker.getRegisteredLibraries()).isEqualTo(registeredBefore);
+        assertThat(broker.evaluateFunction(new FunctionInvocation("partial.f1", List.of())))
+                .isInstanceOf(ErrorValue.class);
+        assertThat(broker.evaluateFunction(new FunctionInvocation("partial.f2", List.of())))
+                .isInstanceOf(ErrorValue.class);
+        assertThat(broker.evaluateFunction(new FunctionInvocation("azathoth.chaos", List.of())))
+                .isEqualTo(Value.of("The daemon sultan stirs"));
+    }
+
     @Test
     void whenLoadingOverloadedFunctionsWithDifferentArityThenSucceeds() {
         broker.load(new YogSothothLibrary());
@@ -484,6 +512,76 @@ class DefaultFunctionBrokerTests {
         @Function(docs = "Duplicate function for testing collision detection")
         public static Value summonEntity() {
             return Value.of("This should never execute");
+        }
+    }
+
+    @FunctionLibrary(name = "a.b")
+    public static class DottedNameLibrary {
+
+        @Function
+        public static Value f1() {
+            return Value.TRUE;
+        }
+    }
+
+    @FunctionLibrary(name = "a.b")
+    public static class EmptyDottedNameLibrary {
+    }
+
+    @FunctionLibrary(name = "partial")
+    public static class DottedFunctionNameLibrary {
+
+        @Function
+        public static Value f1() {
+            return Value.TRUE;
+        }
+
+        @Function
+        public static Value f2() {
+            return Value.TRUE;
+        }
+
+        @Function(name = "nested.refused")
+        public static Value refused() {
+            return Value.TRUE;
+        }
+    }
+
+    @FunctionLibrary(name = "partial")
+    public static class SelfCollidingLibrary {
+
+        @Function
+        public static Value f1() {
+            return Value.TRUE;
+        }
+
+        @Function
+        public static Value f2() {
+            return Value.TRUE;
+        }
+
+        @Function(name = "f1")
+        public static Value secondF1() {
+            return Value.FALSE;
+        }
+    }
+
+    @FunctionLibrary(name = "partial")
+    public static class BadSignatureLibrary {
+
+        @Function
+        public static Value f1() {
+            return Value.TRUE;
+        }
+
+        @Function
+        public static Value f2() {
+            return Value.TRUE;
+        }
+
+        @Function
+        public static Value refused(String notAValue) {
+            return Value.of(notAValue);
         }
     }
 

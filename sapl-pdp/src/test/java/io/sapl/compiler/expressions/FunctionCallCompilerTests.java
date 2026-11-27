@@ -255,7 +255,7 @@ class FunctionCallCompilerTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "bad-name.fn", "lib.bad-name", "1lib.fn", "lib.1fn", "lib..fn" })
+    @ValueSource(strings = { "bad-name.fn", "lib.bad-name", "1lib.fn", "lib.1fn", "lib..fn", "a.b.c" })
     @DisplayName("Invalid function names fail at compile time before evaluation")
     void whenFunctionNameIsSyntacticallyInvalidThenCompilerExceptionIsRaisedBeforeEvaluation(String invalidName) {
         val                    ctx       = compilationContext();

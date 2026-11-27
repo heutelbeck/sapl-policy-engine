@@ -17,6 +17,7 @@
  */
 package io.sapl.grammar.antlr;
 
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -25,6 +26,7 @@ import java.util.stream.Stream;
 
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -58,6 +60,37 @@ class SAPLValidatorTests {
 
         assertThat(errors).as("Should detect attribute in schema: %s", description).isNotEmpty()
                 .anyMatch(e -> e.message().contains("Attribute access is forbidden in schema"));
+    }
+
+    static Stream<Arguments> importsWithMoreThanTwoSegments() {
+        return Stream.of(arguments("three segments", """
+                import a.b.c
+                policy "test" permit
+                """, "a.b.c", "a.b.c", 1, 7), arguments("four segments with alias after a valid import", """
+                import filter.blacken
+                import a.b.c.deep as d
+                policy "test" permit
+                """, "a.b.c.deep", "a.b.c.deep", 2, 7), arguments("five segments with alias", """
+                import very.deeply.nested.module.function as shortName
+                policy "test" permit
+                """, "very.deeply.nested.module.function", "very.deeply.nested.module.function", 1, 7),
+                arguments("escaped identifiers", """
+                        import `set`.`policy`.name
+                        policy "test" permit
+                        """, "`set`.`policy`.name", "`set`.`policy`.name", 1, 7),
+                arguments("spaces around the separator", """
+                        import  some . nested.name
+                        policy "test" permit
+                        """, "some.nested.name", "some . nested.name", 1, 8));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("importsWithMoreThanTwoSegments")
+    @DisplayName("An import with more than library and name is refused at the imported name")
+    void whenImportHasMoreThanTwoSegmentsThenValidationErrorNamesImportAndLocation(String description, String document,
+            String importedName, String highlightedText, int line, int column) {
+        assertThat(validatePolicy(document)).containsExactly(
+                new ValidationError(ERROR_INVALID_IMPORT.formatted(importedName), line, column, highlightedText));
     }
 
     // Valid Policy Tests (no validation errors expected)
@@ -106,6 +139,12 @@ class SAPLValidatorTests {
                     action.action == "read";
                     resource.resource == "data";
                     environment.environment == "prod";
+                """), arguments("imports of library and name with and without alias", """
+                import filter.blacken
+                import time.now as currentTime
+                import `set`.`policy`
+
+                policy "test" permit
                 """), arguments("complex policy with all features", """
                 import filter.blacken
 

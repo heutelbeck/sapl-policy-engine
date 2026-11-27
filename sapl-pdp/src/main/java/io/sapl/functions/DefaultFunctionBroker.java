@@ -17,12 +17,15 @@
  */
 package io.sapl.functions;
 
+import static io.sapl.api.shared.NameValidator.requireValidLibraryName;
+
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.locks.ReentrantLock;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -70,8 +73,11 @@ public class DefaultFunctionBroker implements FunctionBroker {
 
     private static final int DEFAULT_CACHE_SIZE = 10_000;
 
-    private final Map<String, List<FunctionSpecification>> functionIndex = new ConcurrentHashMap<>();
-    private final Cache<FunctionInvocation, Value>         functionCache;
+    // Immutable snapshot, replaced as a whole under loadLock so that evaluations
+    // observe either none or all functions of a library.
+    private volatile Map<String, List<FunctionSpecification>> functionIndex = Map.of();
+    private final ReentrantLock                               loadLock      = new ReentrantLock();
+    private final Cache<FunctionInvocation, Value>            functionCache;
 
     public DefaultFunctionBroker() {
         this(DEFAULT_CACHE_SIZE);
@@ -92,14 +98,19 @@ public class DefaultFunctionBroker implements FunctionBroker {
      * methods annotated as functions are registered. Static and instance
      * methods are both supported.
      * <p>
+     * Atomic: either every function of the library is registered, or the call
+     * throws and nothing of the library is registered.
+     * <p>
      * Thread-safety: safe to call during initialization. Concurrent loading
      * of different libraries is supported. Collision detection ensures
      * duplicate function signatures are rejected.
      *
      * @param libraryInstance the object instance containing function methods
      * @throws IllegalStateException if the class lacks {@link FunctionLibrary}
-     * @throws IllegalArgumentException if {@code libraryInstance} is null or
-     * a function signature collides with one already registered
+     * or a function method has an invalid signature
+     * @throws IllegalArgumentException if {@code libraryInstance} is null, the
+     * library name or a function name is invalid, or a function signature
+     * collides with one already registered
      */
     @Override
     public void load(Object libraryInstance) {
@@ -118,25 +129,47 @@ public class DefaultFunctionBroker implements FunctionBroker {
             libName = libraryType.getSimpleName();
         }
 
+        requireValidLibraryName(libName);
+
+        val specifications = new ArrayList<FunctionSpecification>();
         for (Method method : libraryType.getDeclaredMethods()) {
             val spec = MethodSignatureProcessor.functionSpecification(libraryInstance, libName, method);
             if (spec != null) {
-                loadFunction(spec);
+                specifications.add(spec);
             }
         }
-        registeredLibraries.add(libraryType);
+        loadLock.lock();
+        try {
+            register(specifications);
+            registeredLibraries.add(libraryType);
+        } finally {
+            loadLock.unlock();
+        }
     }
 
     void loadFunction(FunctionSpecification functionSpecification) {
-        functionIndex.compute(functionSpecification.functionName(), (functionName, functions) -> {
-            val existing = functions != null ? functions : List.<FunctionSpecification>of();
+        loadLock.lock();
+        try {
+            register(List.of(functionSpecification));
+        } finally {
+            loadLock.unlock();
+        }
+    }
 
-            validateNoCollision(existing, functionSpecification);
-
-            val updated = new ArrayList<FunctionSpecification>(existing);
-            updated.add(functionSpecification);
-            return List.copyOf(updated);
-        });
+    // Caller holds loadLock. Validates all specifications against the current
+    // index and each other before publishing the extended index.
+    private void register(List<FunctionSpecification> specifications) {
+        val updated = new HashMap<String, List<FunctionSpecification>>(functionIndex);
+        for (val specification : specifications) {
+            updated.compute(specification.functionName(), (functionName, functions) -> {
+                val existing = functions != null ? functions : List.<FunctionSpecification>of();
+                validateNoCollision(existing, specification);
+                val extended = new ArrayList<FunctionSpecification>(existing);
+                extended.add(specification);
+                return List.copyOf(extended);
+            });
+        }
+        functionIndex = Map.copyOf(updated);
     }
 
     private void validateNoCollision(List<FunctionSpecification> existingFunctions, FunctionSpecification newFunction) {

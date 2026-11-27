@@ -17,6 +17,7 @@
  */
 package io.sapl.lsp.sapl;
 
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -77,6 +78,27 @@ class SAPLDiagnosticsProviderTests {
             var range = diagnostic.getRange();
             assertThat(range.getStart().getCharacter()).isEqualTo(7);
             assertThat(range.getEnd().getCharacter()).isEqualTo(14);
+        });
+    }
+
+    @Test
+    @DisplayName("when an import names more than library and name then the editor marks the imported name")
+    void whenImportHasThreeSegmentsThenDiagnosticMarksImportedName() {
+        var document = new SAPLParsedDocument("test.sapl", """
+                import filter.blacken
+                import a.b.c
+                policy "p" permit c(1);
+                """);
+
+        var diagnostics = provider.provideDiagnostics(document);
+
+        assertThat(diagnostics).singleElement().satisfies(diagnostic -> {
+            assertThat(diagnostic.getMessage().getLeft()).isEqualTo(ERROR_INVALID_IMPORT.formatted("a.b.c"));
+            assertThat(diagnostic.getRange().getStart()).satisfies(start -> {
+                assertThat(start.getLine()).isEqualTo(1);
+                assertThat(start.getCharacter()).isEqualTo(7);
+            });
+            assertThat(diagnostic.getRange().getEnd().getCharacter()).isEqualTo(12);
         });
     }
 

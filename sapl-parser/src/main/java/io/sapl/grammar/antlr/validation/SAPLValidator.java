@@ -20,14 +20,19 @@ package io.sapl.grammar.antlr.validation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.RuleContext;
+import org.antlr.v4.runtime.misc.Interval;
 import org.antlr.v4.runtime.tree.ParseTreeWalker;
 
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentHeadAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.HeadAttributeFinderStepContext;
+import io.sapl.grammar.antlr.SAPLParser.ImportStatementContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicyContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicySetContext;
@@ -44,6 +49,7 @@ import io.sapl.grammar.antlr.SAPLParserBaseListener;
 public class SAPLValidator {
 
     public static final String ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA = "Attribute access is forbidden in schema expressions.";
+    public static final String ERROR_INVALID_IMPORT                  = "Invalid import '%s': an import names a library and a function or attribute, separated by '.'.";
 
     /**
      * Validates a SAPL document parse tree.
@@ -58,6 +64,10 @@ public class SAPLValidator {
 
         var errors = new ArrayList<ValidationError>();
 
+        for (var importStatement : sapl.importStatement()) {
+            validateImport(importStatement, errors::add);
+        }
+
         for (var schema : sapl.schemaStatement()) {
             validateNoAttributes(schema.schemaExpression, ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA, errors::add);
         }
@@ -69,6 +79,21 @@ public class SAPLValidator {
         }
 
         return errors;
+    }
+
+    // The grammar accepts any number of library segments so that a longer import
+    // is reported here with the imported name instead of as a syntax error.
+    private void validateImport(ImportStatementContext importStatement, Consumer<ValidationError> errorConsumer) {
+        if (importStatement.libSteps.size() <= 1 || importStatement.functionName == null) {
+            return;
+        }
+        var importedName = Stream.concat(importStatement.libSteps.stream(), Stream.of(importStatement.functionName))
+                .map(RuleContext::getText).collect(Collectors.joining("."));
+        var firstSegment = importStatement.libSteps.getFirst().getStart();
+        var nameInSource = firstSegment.getInputStream().getText(
+                Interval.of(firstSegment.getStartIndex(), importStatement.functionName.getStop().getStopIndex()));
+        errorConsumer.accept(new ValidationError(ERROR_INVALID_IMPORT.formatted(importedName), firstSegment.getLine(),
+                firstSegment.getCharPositionInLine(), nameInSource));
     }
 
     private void validatePolicy(PolicyContext policy, Consumer<ValidationError> errorConsumer) {

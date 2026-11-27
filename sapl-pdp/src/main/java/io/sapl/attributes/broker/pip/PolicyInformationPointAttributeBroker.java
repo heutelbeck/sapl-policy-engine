@@ -68,6 +68,8 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
+import static io.sapl.api.shared.NameValidator.requireValidLibraryName;
+
 /**
  * In-memory {@link AttributeBroker} backed by a runtime catalog of Policy
  * Information Points, with an optional
@@ -296,9 +298,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * @return a handle the caller may use to unload or swap this PIP
      *
      * @throws PipLoadException
-     * if the class is not annotated, if any annotated method has an invalid
-     * signature, or if any of the
-     * instance's specs collides with an already-registered spec
+     * if the class is not annotated, if its declared name is not a single
+     * identifier, if any annotated method has an invalid signature, or if any of
+     * the instance's specs collides with an already-registered spec
      */
     public PipHandle load(@NonNull Object pipInstance) {
         val namespace = readNamespace(pipInstance);
@@ -664,11 +666,17 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (annotation == null) {
             throw new PipLoadException(ERROR_ANNOTATION_MISSING.formatted(instance.getClass().getName()));
         }
-        val declared = annotation.name();
+        val declared  = annotation.name();
+        var namespace = declared;
         if (declared == null || declared.isBlank()) {
-            return instance.getClass().getSimpleName();
+            namespace = instance.getClass().getSimpleName();
         }
-        return declared;
+        try {
+            requireValidLibraryName(namespace);
+        } catch (IllegalArgumentException e) {
+            throw new PipLoadException(ERROR_LOAD_PROCESSOR_FAILED.formatted(namespace, e.getMessage()), e);
+        }
+        return namespace;
     }
 
     private static List<StreamAttributeFinderSpecification> extractSpecs(Object instance, String namespace) {

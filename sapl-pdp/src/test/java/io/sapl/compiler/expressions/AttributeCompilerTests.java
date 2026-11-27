@@ -24,6 +24,7 @@ import io.sapl.ast.EnvironmentAttribute;
 import io.sapl.ast.Literal;
 import io.sapl.ast.QualifiedName;
 import lombok.val;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,6 +42,7 @@ import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.evaluate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("AttributeCompiler")
@@ -60,23 +62,33 @@ class AttributeCompilerTests {
         });
     }
 
-    @Test
-    void whenEnvironmentAttributeNameIsInvalidThenCompilationReturnsErrorWithoutThrowing() {
-        val attribute = new EnvironmentAttribute(QualifiedName.of("bad-name", "attr"), List.of(), null, false,
-                TEST_LOCATION);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidAttributeNames")
+    @DisplayName("Invalid attribute finder names abort compilation like invalid function names")
+    void whenAttributeNameIsInvalidThenCompilationIsRefused(String description, QualifiedName name,
+            boolean withEntity) {
+        val                    ctx = compilationContext();
+        final ThrowingCallable compile;
+        if (withEntity) {
+            val attribute = new AttributeStep(new Literal(Value.of("alice"), TEST_LOCATION), name, List.of(), null,
+                    false, TEST_LOCATION);
+            compile = () -> compileAttributeStep(attribute, ctx);
+        } else {
+            val attribute = new EnvironmentAttribute(name, List.of(), null, false, TEST_LOCATION);
+            compile = () -> compileEnvironmentAttribute(attribute, ctx);
+        }
 
-        assertThat(compileEnvironmentAttribute(attribute, compilationContext())).isInstanceOfSatisfying(
-                ErrorValue.class, error -> assertThat(error.message()).contains("bad-name.attr"));
+        assertThatThrownBy(compile).isInstanceOfSatisfying(SaplCompilerException.class,
+                exception -> assertThat(exception).hasMessage("Invalid attribute finder name '%s'.", name.full())
+                        .extracting(SaplCompilerException::getLocation).isEqualTo(TEST_LOCATION));
     }
 
-    @Test
-    void whenEntityAttributeNameIsInvalidThenCompilationReturnsErrorWithoutThrowing() {
-        val entity    = new Literal(Value.of("alice"), TEST_LOCATION);
-        val attribute = new AttributeStep(entity, QualifiedName.of("user-lib", "role"), List.of(), null, false,
-                TEST_LOCATION);
-
-        assertThat(compileAttributeStep(attribute, compilationContext())).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("user-lib.role"));
+    static Stream<Arguments> invalidAttributeNames() {
+        return Stream.of(
+                arguments("environment attribute with invalid library", QualifiedName.of("bad-name", "attr"), false),
+                arguments("attribute step with invalid library", QualifiedName.of("user-lib", "role"), true),
+                arguments("environment attribute with three segments", QualifiedName.of("a", "b", "c"), false),
+                arguments("attribute step with three segments", QualifiedName.of("a", "b", "c"), true));
     }
 
     static Stream<Arguments> validAttributeAccesses() {

@@ -44,6 +44,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -70,6 +73,7 @@ import static java.lang.invoke.MethodHandles.privateLookupIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("PolicyInformationPointAttributeBroker")
 class PolicyInformationPointAttributeBrokerTests {
@@ -599,6 +603,34 @@ class PolicyInformationPointAttributeBrokerTests {
                     .hasMessageContaining("collides");
             assertThat(broker.catalog()).containsExactly(handleA);
             assertThat(handleA.isLoaded()).isTrue();
+        }
+
+        static List<Arguments> pipsWithDottedName() {
+            return List.of(arguments("with an attribute", new DottedNamePip()),
+                    arguments("without attributes", new EmptyDottedNamePip()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("pipsWithDottedName")
+        @DisplayName("PIP whose declared name contains a dot is refused and leaves catalog unchanged")
+        void whenPipNameContainsDotThenLoadIsRefusedAndCatalogUnchanged(String description, Object pip) {
+            val handle = broker.load(new StaticPip());
+
+            assertThatThrownBy(() -> broker.load(pip)).isInstanceOf(PipLoadException.class)
+                    .hasMessageContaining("Name was: 'dotted.name'.");
+            assertThat(broker.catalog()).containsExactly(handle);
+        }
+
+        @Test
+        @DisplayName("swap to a PIP whose declared name contains a dot is refused and leaves the original loaded")
+        void whenSwappingToPipWithDottedNameThenSwapIsRefusedAndOriginalIntact() {
+            val handle = broker.load(new StaticPip());
+            val dotted = new DottedNamePip();
+
+            assertThatThrownBy(() -> broker.swap(handle, dotted)).isInstanceOf(PipLoadException.class)
+                    .hasMessageContaining("Name was: 'dotted.name'.");
+            assertThat(handle.isLoaded()).isTrue();
+            assertThat(broker.resolve(envInvocation("static.greeting"))).isPresent();
         }
 
         @Test
@@ -1366,6 +1398,18 @@ class PolicyInformationPointAttributeBrokerTests {
         public Stream<Value> instancePart() {
             return Streams.just(Value.of(2));
         }
+    }
+
+    @PolicyInformationPoint(name = "dotted.name")
+    static class DottedNamePip {
+        @EnvironmentAttribute
+        public static Value value() {
+            return Value.of("dotted");
+        }
+    }
+
+    @PolicyInformationPoint(name = "dotted.name")
+    static class EmptyDottedNamePip {
     }
 
     @PolicyInformationPoint(name = "empty")

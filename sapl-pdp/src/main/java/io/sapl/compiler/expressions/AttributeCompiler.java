@@ -56,6 +56,7 @@ public class AttributeCompiler {
     public static final String OPTION_FRESH           = "fresh";
 
     private static final String ERROR_ATTRIBUTE_ACCESS_NOT_PERMITTED          = "Attribute access not permitted in attribute options.";
+    private static final String ERROR_INVALID_ATTRIBUTE_NAME                  = "Invalid attribute finder name '%s'.";
     private static final String ERROR_OPTION_BELOW_MINIMUM                    = "Attribute option '%s' must be at least %d ms, but was: %s.";
     private static final String ERROR_OPTION_MUST_BE_BOOLEAN                  = "Attribute option '%s' must be a boolean, but was: %s.";
     private static final String ERROR_OPTION_MUST_BE_NON_NEGATIVE             = "Attribute option '%s' must be non-negative, but was: %s.";
@@ -87,11 +88,11 @@ public class AttributeCompiler {
             @NonNull List<Expression> arguments, Expression optionsExpr, boolean head, @NonNull SourceLocation location,
             CompilationContext ctx) {
 
-        // Reject identifiers that are not valid attribute names.
+        // Parsed documents only carry valid names. This guards hand-built ASTs.
         try {
             requireValidName(attributeName);
         } catch (IllegalArgumentException e) {
-            return Value.errorAt(location, "%s", e.getMessage());
+            throw new SaplCompilerException(ERROR_INVALID_ATTRIBUTE_NAME.formatted(attributeName), e, location);
         }
 
         val options = compileOptions(optionsExpr, ctx);

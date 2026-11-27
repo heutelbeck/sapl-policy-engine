@@ -54,18 +54,17 @@ class FunctionSpecificationTests {
 
     static Stream<Arguments> validNames() {
         return Stream.of(arguments("time", "dayOfWeek", "time.dayOfWeek"),
-                arguments("geo.traccar", "distance2", "geo.traccar.distance2"),
                 arguments("digest", "sha3_256", "digest.sha3_256"),
                 arguments("graph", "reachable_paths", "graph.reachable_paths"),
-                arguments("_library", "$function2", "_library.$function2"),
-                arguments("a.b.c.d.e.f.g.h.i", "j", "a.b.c.d.e.f.g.h.i.j"));
+                arguments("_library", "$function2", "_library.$function2"));
     }
 
     static Stream<Arguments> invalidNames() {
         return Stream.of(arguments("bad namespace!", "bad function!"), arguments("", "read"), arguments("library", ""),
                 arguments("", ""), arguments("1library", "read"), arguments("library", "1function"),
                 arguments("library..nested", "read"), arguments("library", "read!"),
-                arguments("a.b.c.d.e.f.g.h.i", "j.k"));
+                arguments("geo.traccar", "distance2"), arguments("library", "nested.read"),
+                arguments("a.b.c.d.e.f.g.h.i", "j"), arguments("a.b.c.d.e.f.g.h.i", "j.k"));
     }
 
     private static FunctionSpecification specification(String namespace, String functionName) {

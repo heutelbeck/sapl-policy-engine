@@ -148,9 +148,9 @@ A basic function expression consists of a function name and any number of argume
 library.a_function(subject.name, (environment.day_of_week + 1))
 ```
 
-Each function is available under its fully qualified name. The fully qualified name starts with the library name, consisting of one or more identifiers separated by periods `.` (e.g., `sapl.functions.simple`). The library name is followed by a period `.` and an identifier for the function name (e.g., `sapl.functions.simple.append`). Which function libraries are available depends on the configuration of the PDP.
+Each function is available under its fully qualified name. The fully qualified name consists of exactly two identifiers separated by a period `.`: the library name (e.g., `string`) followed by the function name (e.g., `string.append`). A name with more than two parts is an error. Which function libraries are available depends on the configuration of the PDP.
 
-[Imports](../2_9_Imports/) at the beginning of a SAPL document can be used to make functions available under shorter names. A basic import makes a function available under its simple name (e.g., `import sapl.functions.simple.append` makes `append` available). An aliased import provides an alternative name (e.g., `import sapl.functions.simple.append as add` makes it available as `add`).
+[Imports](../2_9_Imports/) at the beginning of a SAPL document can be used to make functions available under shorter names. A basic import makes a function available under its simple name (e.g., `import string.append` makes `append` available). An aliased import provides an alternative name (e.g., `import string.append as add` makes it available as `add`).
 
 If there are no arguments passed to the function, empty parentheses have to be denoted (e.g., `random_number()`).
 
@@ -557,9 +557,9 @@ All attribute finders may be followed by arbitrary selection steps.
 In some scenarios, it may not be the right thing to subscribe to attributes, but to just retrieve the data once on subscription time. For this, SAPL offers the head operator for both standard and environment attributes. Prepending the pipe symbol `|` in front of an attribute finder step will only return the first value returned by the attribute finder. E.g.: `subject.id.|<geo.location>`. However, such an attribute may still return a stream if used with nested attributes which do not employ the head operator.
 
 
-> Assuming a doctor should only be allowed to access patient data from patients on her unit. The following expression retrieves the unit (attribute finder `pip.hospital_units.by_patientid`) by the requested patient id (`action.patientid`) and selects the id of the supervising doctor (`.doctorid`):
+> Assuming a doctor should only be allowed to access patient data from patients on her unit. The following expression retrieves the unit (attribute finder `hospital_units.by_patientid`) by the requested patient id (`action.patientid`) and selects the id of the supervising doctor (`.doctorid`):
 >
-> action.patientid.<pip.hospital_units.by_patientid>.doctorid
+> action.patientid.<hospital_units.by_patientid>.doctorid
 
 
 For the conceptual model of attribute finders, streaming, and the attribute broker, see [Functions and Attribute Finders](../2_8_FunctionsAndAttributes/).

@@ -628,11 +628,9 @@ class SAPLParserTests {
                 arguments("simple import", "import simple.append policy \"test\" permit"),
                 arguments("import with alias", "import simple.append as concat policy \"test\" permit"),
                 arguments("multiple imports", "import simple.length import simple.append policy \"test\" permit"),
-                arguments("nested library imports", """
+                arguments("several imports with and without alias", """
                         import filter.blacken
                         import filter.replace as rep
-                        import some.nested.library.function
-                        import very.deeply.nested.module.function as shortName
                         policy "imports" permit
                         """),
 

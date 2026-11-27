@@ -27,7 +27,7 @@ import <library>.<name>
 import <library>.<name> as <alias>
 ```
 
-All identifiers in an import statement (library segments, function name, and alias) follow the [identifier rules](2_7_Expressions.md#identifiers), including [reserved identifiers](2_7_Expressions.md#reserved-identifiers).
+An import names exactly one library and one function or attribute finder. An import with more parts, such as `import a.b.c`, is an error. All identifiers in an import statement (library name, function name, and alias) follow the [identifier rules](2_7_Expressions.md#identifiers), including [reserved identifiers](2_7_Expressions.md#reserved-identifiers).
 
 #### Basic Import
 

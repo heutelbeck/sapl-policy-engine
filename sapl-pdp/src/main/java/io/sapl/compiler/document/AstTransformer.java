@@ -31,15 +31,19 @@ import io.sapl.grammar.antlr.SAPLParser.*;
 import io.sapl.grammar.antlr.SAPLParserBaseVisitor;
 import lombok.val;
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.RuleContext;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static io.sapl.compiler.util.SourceLocationUtil.fromContext;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 
 /**
  * Transforms ANTLR parse tree contexts into AST nodes.
@@ -192,9 +196,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
                         ERROR_IMPORT_CONFLICT.formatted(shortName, existing.fullName(), imp.fullName()),
                         imp.location());
             }
-            val fullPath = new ArrayList<>(imp.libraryPath());
-            fullPath.add(imp.functionName());
-            map.put(shortName, fullPath);
+            map.put(shortName, List.of(imp.libraryName(), imp.functionName()));
             importedBy.put(shortName, imp);
         }
         return map;
@@ -202,10 +204,17 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
     @Override
     public Import visitImportStatement(ImportStatementContext ctx) {
-        val libraryPath  = ctx.libSteps.stream().map(this::idText).toList();
+        // SAPLValidator refuses these imports when a document is parsed. This guard
+        // keeps a transformer run without the validator from dropping segments.
+        if (ctx.libSteps.size() != 1) {
+            val importedName = Stream.concat(ctx.libSteps.stream(), Stream.of(ctx.functionName))
+                    .map(RuleContext::getText).collect(Collectors.joining("."));
+            throw new SaplCompilerException(ERROR_INVALID_IMPORT.formatted(importedName), fromContext(ctx));
+        }
+        val libraryName  = idText(ctx.libSteps.getFirst());
         val functionName = idText(ctx.functionName);
         val alias        = ctx.functionAlias != null ? idText(ctx.functionAlias) : null;
-        return new Import(libraryPath, functionName, alias, fromContext(ctx));
+        return new Import(libraryName, functionName, alias, fromContext(ctx));
     }
 
     @Override
