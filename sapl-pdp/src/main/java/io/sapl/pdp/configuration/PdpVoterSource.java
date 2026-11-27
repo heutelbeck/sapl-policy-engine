@@ -40,6 +40,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.compiler.expressions.CompilationContext;
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.pdp.CompiledPdp;
 import io.sapl.compiler.pdp.PdpCompiler;
@@ -317,9 +318,10 @@ public class PdpVoterSource implements AutoCloseable {
             PluginsBundle plugins) {
         val compilationContext = new CompilationContext(pdpConfiguration.pdpId(), pdpConfiguration.configurationId(),
                 pdpConfiguration.data(), plugins.functionBroker());
-        compilationContext.setCompilerOptions(pdpConfiguration.compilerOptions());
+
         CompiledPdp newConfiguration;
         try {
+            compilationContext.setCompilerOptions(CompilerOptions.of(pdpConfiguration.compilerOptions()));
             newConfiguration = PdpCompiler.compilePDPConfiguration(pdpConfiguration, compilationContext, plugins);
         } catch (SaplCompilerException compilerException) {
             handleCompileFailure(pdpConfiguration, onCompileError, plugins, compilerException);

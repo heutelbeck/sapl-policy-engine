@@ -25,6 +25,7 @@ import java.util.Set;
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.model.*;
 import io.sapl.api.pdp.configuration.PdpData;
+import io.sapl.compiler.expressions.CompilerOptions.IndexingStrategy;
 import io.sapl.compiler.util.DummyEvaluationContextFactory;
 
 import lombok.Getter;
@@ -47,24 +48,6 @@ import lombok.val;
 @Setter
 @ToString
 public class CompilationContext {
-    public static final String OPTION_INDEXING                  = "indexing";
-    public static final String OPTION_LOW_LATENCY_MODE          = "lowLatencyMode";
-    public static final String OPTION_MAX_DNF_CLAUSES           = "maxDnfClauses";
-    public static final String OPTION_MAX_INDEX_NODES           = "maxIndexNodes";
-    public static final String OPTION_MAX_POLICY_DOCUMENTS      = "maxPolicyDocuments";
-    public static final String OPTION_MAX_TOTAL_SIZE_MEGABYTES  = "maxTotalSizeMegabytes";
-    public static final String OPTION_MIN_POLICIES_FOR_INDEXING = "minPoliciesForIndexing";
-    public static final String OPTION_UNROLL_IN_OPERATOR        = "unrollInOperator";
-
-    public static final String  DEFAULT_INDEXING                  = "AUTO";
-    public static final boolean DEFAULT_LOW_LATENCY_MODE          = true;
-    public static final boolean DEFAULT_UNROLL_IN_OPERATOR        = false;
-    public static final int     DEFAULT_MAX_TOTAL_SIZE_MEGABYTES  = 1024;
-    public static final int     DEFAULT_MAX_DNF_CLAUSES           = 10_000;
-    public static final int     DEFAULT_MAX_INDEX_NODES           = 500_000;
-    public static final int     DEFAULT_MAX_POLICY_DOCUMENTS      = 10_000;
-    public static final int     DEFAULT_MIN_POLICIES_FOR_INDEXING = 10;
-
     private String                          pdpId                    = "defaultPdp";
     private String                          configurationId          = "defaultConfiguration";
     final FunctionBroker                    functionBroker;
@@ -72,7 +55,7 @@ public class CompilationContext {
     private Map<String, CompiledExpression> documentVariablesInScope = new HashMap<>();
     private Set<String>                     localVariableNames       = new HashSet<>();
     private final Map<Value, Value>         valueDedup               = new HashMap<>();
-    private ObjectValue                     compilerOptions          = Value.EMPTY_OBJECT;
+    private CompilerOptions                 compilerOptions          = CompilerOptions.DEFAULTS;
     private Map<IndexPredicate, Value>      foldingCache             = new HashMap<>();
 
     public CompilationContext(String pdpId, String configurationId, PdpData data, FunctionBroker functionBroker) {
@@ -205,92 +188,6 @@ public class CompilationContext {
     }
 
     /**
-     * Reads a boolean-valued option from any {@link ObjectValue}, returning the
-     * supplied default when the key is absent or the stored value is not a
-     * {@link BooleanValue}. Forgiving by design: a misconfigured non-boolean
-     * value behaves as if the option were not set.
-     *
-     * @param options the options object to read from
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's boolean value, or {@code defaultValue}
-     */
-    public static boolean booleanOption(ObjectValue options, String key, boolean defaultValue) {
-        return options.getOrDefault(key, Value.of(defaultValue)) instanceof BooleanValue(var v) ? v : defaultValue;
-    }
-
-    /**
-     * Reads an integer-valued option from any {@link ObjectValue}, returning the
-     * supplied default when the key is absent or the stored value is not a
-     * {@link NumberValue}.
-     *
-     * @param options the options object to read from
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's integer value, or {@code defaultValue}
-     */
-    public static int intOption(ObjectValue options, String key, int defaultValue) {
-        return options.get(key) instanceof NumberValue(var n) ? n.intValue() : defaultValue;
-    }
-
-    /**
-     * Reads a string-valued option from any {@link ObjectValue}, returning the
-     * supplied default when the key is absent or the stored value is not a
-     * {@link TextValue}.
-     *
-     * @param options the options object to read from
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's string value, or {@code defaultValue}
-     */
-    public static String stringOption(ObjectValue options, String key, String defaultValue) {
-        return options.get(key) instanceof TextValue(var t) ? t : defaultValue;
-    }
-
-    /**
-     * Instance shortcut for {@link #booleanOption(ObjectValue, String, boolean)}
-     * bound to this context's {@code compilerOptions}.
-     *
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's boolean value, or {@code defaultValue}
-     */
-    public boolean booleanCompilerOption(String key, boolean defaultValue) {
-        return booleanOption(compilerOptions, key, defaultValue);
-    }
-
-    /**
-     * Instance shortcut for {@link #intOption(ObjectValue, String, int)} bound
-     * to this context's {@code compilerOptions}.
-     *
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's integer value, or {@code defaultValue}
-     */
-    public int intCompilerOption(String key, int defaultValue) {
-        return intOption(compilerOptions, key, defaultValue);
-    }
-
-    /**
-     * Instance shortcut for
-     * {@link #stringOption(ObjectValue, String, String)} bound to this context's
-     * {@code compilerOptions}.
-     *
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's string value, or {@code defaultValue}
-     */
-    public String stringCompilerOption(String key, String defaultValue) {
-        return stringOption(compilerOptions, key, defaultValue);
-    }
-
-    /**
      * Whether the compiler should emit eager operator variants that subscribe
      * all children in parallel for the lowest end-to-end decision latency, at
      * the cost of subscribing to children whose values may turn out to be
@@ -316,7 +213,7 @@ public class CompilationContext {
      * {@code false} for lazy subscription (minimal subscription cost)
      */
     public boolean lowLatencyMode() {
-        return booleanCompilerOption(OPTION_LOW_LATENCY_MODE, DEFAULT_LOW_LATENCY_MODE);
+        return compilerOptions.lowLatencyMode();
     }
 
     /**
@@ -326,7 +223,7 @@ public class CompilationContext {
      * @return {@code true} to enable in-array unrolling, {@code false} otherwise
      */
     public boolean unrollInOperator() {
-        return booleanCompilerOption(OPTION_UNROLL_IN_OPERATOR, DEFAULT_UNROLL_IN_OPERATOR);
+        return compilerOptions.unrollInOperator();
     }
 
     /**
@@ -335,8 +232,8 @@ public class CompilationContext {
      *
      * @return the indexing strategy name
      */
-    public String indexing() {
-        return stringCompilerOption(OPTION_INDEXING, DEFAULT_INDEXING);
+    public IndexingStrategy indexing() {
+        return compilerOptions.indexing();
     }
 
     /**
@@ -346,7 +243,7 @@ public class CompilationContext {
      * @return the minimum-policy threshold
      */
     public int minPoliciesForIndexing() {
-        return intCompilerOption(OPTION_MIN_POLICIES_FOR_INDEXING, DEFAULT_MIN_POLICIES_FOR_INDEXING);
+        return compilerOptions.minPoliciesForIndexing();
     }
 
     /**
@@ -358,7 +255,7 @@ public class CompilationContext {
      * @return the DNF clause budget
      */
     public int maxDnfClauses() {
-        return intCompilerOption(OPTION_MAX_DNF_CLAUSES, DEFAULT_MAX_DNF_CLAUSES);
+        return compilerOptions.maxDnfClauses();
     }
 
     /**
@@ -368,7 +265,7 @@ public class CompilationContext {
      * @return the SMTDD node budget
      */
     public int maxIndexNodes() {
-        return intCompilerOption(OPTION_MAX_INDEX_NODES, DEFAULT_MAX_INDEX_NODES);
+        return compilerOptions.maxIndexNodes();
     }
 
     /**

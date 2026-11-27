@@ -150,16 +150,14 @@ The benchmark exercises the compiler flags from `pdp.json`:
   "compilerOptions": {
     "indexing": "AUTO",
     "unrollInOperator": false,
-    "minPoliciesForCanonical": 10,
-    "minSharingForCanonical": 1.5
+    "minPoliciesForIndexing": 10
   }
 }
 ```
 
 - **indexing**: `NAIVE` (linear scan), `CANONICAL` (SACMAT '21 count-and-eliminate), `AUTO` (heuristic selection based on policy count and predicate sharing)
 - **unrollInOperator**: Transforms `EXPR in [a, b, c]` into `EXPR == a || EXPR == b || EXPR == c` for improved index matching
-- **minPoliciesForCanonical**: AUTO mode threshold - use NAIVE below this count
-- **minSharingForCanonical**: AUTO mode threshold - use NAIVE if predicate sharing ratio is below this
+- **minPoliciesForIndexing**: AUTO mode threshold - use NAIVE below this count
 
 ## Smoke Tests
 

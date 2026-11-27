@@ -37,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
@@ -123,7 +124,7 @@ class ErroringPolicySetCombinerTests {
 
     private static CompiledPdp compileNaivePdp(VotingMode mode, List<String> documents) {
         val ctx = compilationContext();
-        ctx.setCompilerOptions(ObjectValue.builder().put("indexing", Value.of("NAIVE")).build());
+        ctx.setCompilerOptions(CompilerOptions.of(ObjectValue.builder().put("indexing", Value.of("NAIVE")).build()));
         val config = new PDPConfiguration("test-pdp", "config", new CombiningAlgorithm(mode, ABSTAIN, PROPAGATE),
                 documents, new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
         return PdpCompiler.compilePDPConfiguration(config, ctx);

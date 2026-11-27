@@ -19,7 +19,7 @@ package io.sapl.compiler.index;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
-import io.sapl.compiler.expressions.SaplCompilerException;
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.index.canonical.CanonicalPolicyIndex;
 import io.sapl.compiler.index.naive.NaivePolicyIndex;
 import io.sapl.compiler.index.smtdd.SmtddPolicyIndex;
@@ -38,7 +38,6 @@ import static io.sapl.compiler.index.IndexTestFixtures.andOfOrs;
 import static io.sapl.compiler.index.IndexTestFixtures.documentWithApplicability;
 import static io.sapl.compiler.index.IndexTestFixtures.stubDocument;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("IndexFactory")
@@ -49,7 +48,7 @@ class IndexFactoryTests {
     void whenStrategyThenCorrectImplementation(String strategy, Class<?> expectedType) {
         val docs = List.of(stubDocument("p1"));
         val ctx  = SaplTesting.compilationContext();
-        ctx.setCompilerOptions(ObjectValue.builder().put("indexing", Value.of(strategy)).build());
+        ctx.setCompilerOptions(CompilerOptions.of(ObjectValue.builder().put("indexing", Value.of(strategy)).build()));
         val index = IndexFactory.createIndex(docs, ctx);
         assertThat(index).isInstanceOf(expectedType);
     }
@@ -60,20 +59,12 @@ class IndexFactoryTests {
     }
 
     @Test
-    @DisplayName("unknown strategy throws")
-    void whenUnknownStrategyThenThrows() {
-        val docs = List.of(stubDocument("p1"));
-        val ctx  = SaplTesting.compilationContext();
-        ctx.setCompilerOptions(ObjectValue.builder().put("indexing", Value.of("BOGUS")).build());
-        assertThatThrownBy(() -> IndexFactory.createIndex(docs, ctx)).isInstanceOf(SaplCompilerException.class);
-    }
-
-    @Test
     @DisplayName("explicit CANONICAL degrades to the naive index when an applicability exceeds the DNF clause limit")
     void whenCanonicalApplicabilityExceedsClauseLimitThenFallsBackToNaive() {
         val docs = List.of(documentWithApplicability("p1", andOfOrs(20)));
         val ctx  = SaplTesting.compilationContext();
-        ctx.setCompilerOptions(ObjectValue.builder().put("indexing", Value.of("CANONICAL")).build());
+        ctx.setCompilerOptions(
+                CompilerOptions.of(ObjectValue.builder().put("indexing", Value.of("CANONICAL")).build()));
 
         val index = IndexFactory.createIndex(docs, ctx);
 

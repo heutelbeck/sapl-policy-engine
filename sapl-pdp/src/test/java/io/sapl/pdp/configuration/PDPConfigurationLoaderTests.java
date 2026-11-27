@@ -386,6 +386,39 @@ class PDPConfigurationLoaderTests {
                 .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("File count exceeds maximum");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a bundle whose pdp.json holds an invalid compiler option is not loaded")
+    @ValueSource(strings = { """
+            { "maxPolicyDocuments": 0 }""", """
+            { "maxPolicyDocuments": 2.9 }""", """
+            { "maxTotalSizeMegabytes": 4294967297 }""", """
+            { "indexing": "BOGUS" }""", """
+            { "lowLatencyMode": "yes" }""", """
+            { "indexng": "AUTO" }""" })
+    void whenCompilerOptionIsInvalidThenBundleIsRejected(String compilerOptions) {
+        val pdpJson       = """
+                { "compilerOptions": %s }""".formatted(compilerOptions);
+        val saplDocuments = Map.of("one.sapl", "policy \"one\" permit");
+
+        assertThatThrownBy(
+                () -> PDPConfigurationLoader.loadFromBundle(pdpJson, null, saplDocuments, "test-pdp", "bundle-v1"))
+                .isInstanceOf(PDPConfigurationException.class).hasMessageStartingWith("The compiler option '");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a bundle whose pdp.json holds compilerOptions that are not an object is not loaded")
+    @ValueSource(strings = { "5", "null", "true", "\"AUTO\"", "[]" })
+    void whenCompilerOptionsAreNotAnObjectThenBundleIsRejected(String compilerOptions) {
+        val pdpJson       = """
+                { "compilerOptions": %s }""".formatted(compilerOptions);
+        val saplDocuments = Map.of("one.sapl", "policy \"one\" permit");
+
+        assertThatThrownBy(
+                () -> PDPConfigurationLoader.loadFromBundle(pdpJson, null, saplDocuments, "test-pdp", "bundle-v1"))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage("pdp.json field 'compilerOptions' must be an object.");
+    }
+
     @Test
     @DisplayName("the resource id equals the independently recomputed content derivation")
     void whenLoadingFromContentThenIdEqualsRecomputedDerivation() {

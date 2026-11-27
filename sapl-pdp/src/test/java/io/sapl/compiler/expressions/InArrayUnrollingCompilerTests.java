@@ -44,7 +44,8 @@ class InArrayUnrollingCompilerTests {
     }
 
     private static CompilationContext unrollingContext(CompilationContext ctx) {
-        ctx.setCompilerOptions(Value.ofObject(Map.of(CompilationContext.OPTION_UNROLL_IN_OPERATOR, Value.TRUE)));
+        ctx.setCompilerOptions(
+                CompilerOptions.of(Value.ofObject(Map.of(CompilerOptions.OPTION_UNROLL_IN_OPERATOR, Value.TRUE))));
         return ctx;
     }
 

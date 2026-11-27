@@ -114,7 +114,7 @@ The Java configuration exposes these names through `PDPConfiguration.requiredExt
 
 #### Compiler Options
 
-The `compilerOptions` object and all its fields are optional. Omitted fields use the defaults listed below:
+The `compilerOptions` object and all its fields are optional. Omitted fields use the defaults listed below. A configuration is rejected if it sets an option that is not listed, a value of the wrong type, or a number that is not a whole number in the valid range. Limits must be at least `1`, `minPoliciesForIndexing` at least `0`, and no number may exceed `2147483647`.
 
 * <span id="indexing"></span>`indexing`: policy index strategy: `AUTO` (heuristic selection), `NAIVE` (linear scan), `CANONICAL` (count-and-eliminate algorithm), or `SMTDD` (semantic multi-terminal BDD with equality grouping). Default: `AUTO`. In AUTO mode, the PDP selects NAIVE for small policy sets and attempts SMTDD for larger ones, falling back to CANONICAL if the diagram exceeds the node limit.
 * <span id="unrollInOperator"></span>`unrollInOperator`: when `true`, transforms `EXPR in [a, b, c]` into equality chains for improved index matching. Default: `false`.

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.api.model.BooleanExpression;
 import io.sapl.api.model.BooleanExpression.And;
 import io.sapl.api.model.BooleanExpression.Atom;
@@ -66,7 +67,7 @@ class SemanticAnalysisDiagnosticTests {
         val components = scenario.buildPdp(flags);
         val pdpData    = new PdpData(scenario.variables(), Value.EMPTY_OBJECT);
         val ctx        = new CompilationContext(pdpData, components.functionBroker());
-        ctx.setCompilerOptions(flags);
+        ctx.setCompilerOptions(CompilerOptions.of(flags));
 
         val policies  = scenario.policies().get();
         val documents = new ArrayList<CompiledDocument>();

@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.index;
 
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.compiler.document.CompiledDocument;
@@ -58,7 +59,8 @@ class IndexPredicateCollisionTests {
     @ValueSource(strings = { "NAIVE", "CANONICAL", "SMTDD" })
     void whenCollidingTextTargetsThenOnlyTheMatchingDocumentApplies(String strategy) {
         val compileCtx = SaplTesting.compilationContext();
-        compileCtx.setCompilerOptions(ObjectValue.builder().put("indexing", Value.of(strategy)).build());
+        compileCtx.setCompilerOptions(
+                CompilerOptions.of(ObjectValue.builder().put("indexing", Value.of(strategy)).build()));
         val documents = List.of(DocumentCompiler.compileDocument(POLICY_AA, compileCtx),
                 DocumentCompiler.compileDocument(POLICY_BB, compileCtx));
 

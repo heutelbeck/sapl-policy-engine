@@ -37,7 +37,8 @@ import io.sapl.api.pdp.configuration.ConfigurationProvenance;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.api.pdp.configuration.UnknownProvenance;
-import io.sapl.compiler.expressions.CompilationContext;
+import io.sapl.compiler.expressions.CompilerOptions;
+import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.secrets.ValueSealer;
 
 import lombok.experimental.UtilityClass;
@@ -112,6 +113,7 @@ public class PDPConfigurationLoader {
     private static final String ERROR_FAILED_TO_READ_SAPL_DOCUMENT      = "Failed to read SAPL document '%s'.";
     private static final String ERROR_FILE_COUNT_EXCEEDS_MAXIMUM        = "File count exceeds maximum of %d files.";
     private static final String ERROR_MIXED_SEALING_IN_DIRECTORY        = "The directory mixes sealed and plaintext secrets files. Seal all secrets or none.";
+    private static final String ERROR_PDP_JSON_COMPILER_OPTIONS_TYPE    = "pdp.json field 'compilerOptions' must be an object.";
     private static final String ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED = "pdp.json must not contain a 'configurationId' field. The configurationId moved to the bundle manifest and is derived from content for directory and resource sources. Remove the field.";
     private static final String ERROR_PDP_JSON_CONTENT_REQUIRED         = "pdp.json content must not be empty.";
     private static final String ERROR_PDP_JSON_ENGINE_VERSION_TYPE      = "pdp.json field 'requiredEngineVersion' must be a string or null.";
@@ -159,17 +161,13 @@ public class PDPConfigurationLoader {
      * if loading fails
      */
     public static PDPConfiguration loadFromDirectory(Path path, String pdpId) {
-        val pdpJsonPath           = path.resolve(PDP_JSON);
-        val pdpJsonFile           = loadPdpJson(pdpJsonPath);
-        val pdpJson               = pdpJsonFile.parsed();
-        val maxDocuments          = CompilationContext.intOption(pdpJson.compilerOptions(),
-                CompilationContext.OPTION_MAX_POLICY_DOCUMENTS, CompilationContext.DEFAULT_MAX_POLICY_DOCUMENTS);
-        val maxTotalSizeMegabytes = CompilationContext.intOption(pdpJson.compilerOptions(),
-                CompilationContext.OPTION_MAX_TOTAL_SIZE_MEGABYTES,
-                CompilationContext.DEFAULT_MAX_TOTAL_SIZE_MEGABYTES);
-        val saplContents          = loadSaplDocumentsAsMap(path, maxDocuments, maxTotalSizeMegabytes);
-        val documents             = new ArrayList<>(saplContents.values());
-        val supplements           = loadSupplementsFromDirectory(path);
+        val pdpJsonPath  = path.resolve(PDP_JSON);
+        val pdpJsonFile  = loadPdpJson(pdpJsonPath);
+        val pdpJson      = pdpJsonFile.parsed();
+        val limits       = pdpJson.validatedCompilerOptions();
+        val saplContents = loadSaplDocumentsAsMap(path, limits.maxPolicyDocuments(), limits.maxTotalSizeMegabytes());
+        val documents    = new ArrayList<>(saplContents.values());
+        val supplements  = loadSupplementsFromDirectory(path);
         validateIntegrity(pdpJson.requiredExtensions(), supplements.extensions().keySet(),
                 supplements.extensionSecrets().keySet());
 
@@ -359,9 +357,7 @@ public class PDPConfigurationLoader {
         val secrets = secretsJsonContent != null ? parseSecretsObject(ExtensionFiles.SECRETS_FILE, secretsJsonContent)
                 : Value.EMPTY_OBJECT;
 
-        val maxDocuments = CompilationContext.intOption(pdpJson.compilerOptions(),
-                CompilationContext.OPTION_MAX_POLICY_DOCUMENTS, CompilationContext.DEFAULT_MAX_POLICY_DOCUMENTS);
-        enforceDocumentCount(saplDocuments.size(), maxDocuments);
+        enforceDocumentCount(saplDocuments.size(), pdpJson.validatedCompilerOptions().maxPolicyDocuments());
         val documents = new ArrayList<>(saplDocuments.values());
         return createConfiguration(pdpId, configurationId, pdpJson, documents, supplementsWithSecrets(secrets),
                 UnknownProvenance.INSTANCE);
@@ -387,7 +383,7 @@ public class PDPConfigurationLoader {
         if (!Files.exists(pdpJsonPath)) {
             log.warn(WARN_PDP_JSON_NOT_FOUND, pdpJsonPath, CombiningAlgorithm.DEFAULT.toCanonicalString());
             return new PdpJsonFile(null, new PdpJsonContent(CombiningAlgorithm.DEFAULT, Value.EMPTY_OBJECT,
-                    Value.EMPTY_OBJECT, null, Set.of()));
+                    CompilerOptions.DEFAULTS, Value.EMPTY_OBJECT, null, Set.of()));
         }
         try {
             val content = readCappedText(pdpJsonPath);
@@ -425,14 +421,25 @@ public class PDPConfigurationLoader {
                 throw new PDPConfigurationException(ERROR_PDP_JSON_SECRETS_NOT_ALLOWED);
             }
 
+            if (node.has(FIELD_COMPILER_OPTIONS) && !node.get(FIELD_COMPILER_OPTIONS).isObject()) {
+                throw new PDPConfigurationException(ERROR_PDP_JSON_COMPILER_OPTIONS_TYPE);
+            }
             val compilerOptions = parseValueSection(node, FIELD_COMPILER_OPTIONS);
 
             val variables = parseValueSection(node, "variables");
 
-            return new PdpJsonContent(algorithm, compilerOptions, variables, parseRequiredEngineVersion(node),
-                    parseRequiredExtensions(node));
+            return new PdpJsonContent(algorithm, compilerOptions, validate(compilerOptions), variables,
+                    parseRequiredEngineVersion(node), parseRequiredExtensions(node));
         } catch (JacksonException e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_PARSE_PDP_JSON, e);
+        }
+    }
+
+    private static CompilerOptions validate(ObjectValue compilerOptions) {
+        try {
+            return CompilerOptions.of(compilerOptions);
+        } catch (SaplCompilerException invalid) {
+            throw new PDPConfigurationException(invalid.getMessage(), invalid);
         }
     }
 
@@ -569,6 +576,7 @@ public class PDPConfigurationLoader {
     private record PdpJsonContent(
             CombiningAlgorithm algorithm,
             ObjectValue compilerOptions,
+            CompilerOptions validatedCompilerOptions,
             ObjectValue variables,
             @Nullable String requiredEngineVersion,
             Set<String> requiredExtensions) {}
