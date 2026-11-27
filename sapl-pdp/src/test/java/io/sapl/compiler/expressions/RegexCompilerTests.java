@@ -21,7 +21,7 @@ import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.compiler.util.Stratum;
+import io.sapl.util.Stratum;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

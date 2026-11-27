@@ -19,7 +19,7 @@ package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
-import io.sapl.compiler.util.Stratum;
+import io.sapl.util.Stratum;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

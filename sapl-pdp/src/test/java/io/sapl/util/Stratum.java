@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.compiler.util;
+package io.sapl.util;
 
 /**
  * Stratum levels for compiled expressions. Used to classify and verify the
