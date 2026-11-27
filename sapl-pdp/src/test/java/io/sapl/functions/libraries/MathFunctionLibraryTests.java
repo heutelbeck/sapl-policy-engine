@@ -306,8 +306,7 @@ class MathFunctionLibraryTests {
     }
 
     private static Stream<Arguments> whenClampingNumbersBeyondDoublePrecisionThenResultIsExact() {
-        return Stream.of(
-                arguments("9007199254740993", "0", "9007199254740999", "9007199254740993"),
+        return Stream.of(arguments("9007199254740993", "0", "9007199254740999", "9007199254740993"),
                 arguments("1.23456789012345678901", "0", "10", "1.23456789012345678901"),
                 arguments("9007199254740992", "9007199254740993", "9007199254740995", "9007199254740993"),
                 arguments("9007199254740997", "9007199254740993", "9007199254740995", "9007199254740995"));
