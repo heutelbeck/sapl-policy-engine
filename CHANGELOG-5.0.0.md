@@ -12,3 +12,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - The `units` functions recognize unit suffixes independently of the JVM default locale.
 - `time.timeBetween` resolves the unit name independently of the JVM default locale.
 - `x509.hasDnsName` compares DNS names independently of the JVM default locale.
+- The size limit messages of the text format functions (JSON, CSV, XML, YAML, TOML, sanitization) name the limit in ASCII digits under every JVM default locale.
