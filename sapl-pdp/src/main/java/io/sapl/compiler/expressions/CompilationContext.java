@@ -134,12 +134,14 @@ public class CompilationContext {
     /**
      * Central compile-time optimization: folds, caches, and deduplicates.
      * <ul>
-     * <li>Value: deduplicates via identity map</li>
+     * <li>Value: deduplicates via identity map. An error is returned as-is,
+     * because equal errors differ in their source location.</li>
      * <li>StreamOperator: returns as-is</li>
      * <li>PureOperator depending on subscription or relative context:
      * returns as-is (cannot fold outside its context)</li>
      * <li>PureOperator that is foldable: checks semantic hash cache,
-     * evaluates on miss, caches and deduplicates result</li>
+     * evaluates on miss, caches and deduplicates result. A result that is an
+     * error is not cached, so each operator reports its own source location.</li>
      * </ul>
      *
      * @param expression the compiled expression
@@ -158,6 +160,10 @@ public class CompilationContext {
     }
 
     private Value dedupeValue(Value value) {
+        if (value instanceof ErrorValue) {
+            // Equal errors differ in their source location.
+            return value;
+        }
         val existing = valueDedup.putIfAbsent(value, value);
         return existing != null ? existing : value;
     }
@@ -183,7 +189,9 @@ public class CompilationContext {
         }
         val foldingContext = DummyEvaluationContextFactory.dummyContext(this);
         val result         = dedupeValue(po.evaluate(foldingContext));
-        foldingCache.put(key, result);
+        if (!(result instanceof ErrorValue)) {
+            foldingCache.put(key, result);
+        }
         return result;
     }
 
