@@ -171,6 +171,23 @@ class ArrayFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("range accepts bounds and step written as whole decimals")
+    void whenRangeBoundsAndStepAreWholeDecimalsThenRangeIncludesEachInteger() {
+        val result = ArrayFunctionLibrary.rangeStepped(new NumberValue(new BigDecimal("4.0")),
+                new NumberValue(new BigDecimal("2.00")), new NumberValue(new BigDecimal("-1.0")));
+
+        assertThat(result).isEqualTo(array(4, 3, 2));
+    }
+
+    @Test
+    @DisplayName("range rejects a bound with a fractional part")
+    void whenRangeStartsAtAFractionThenItIsRejected() {
+        val result = ArrayFunctionLibrary.range(new NumberValue(new BigDecimal("2.1")), Value.of(4));
+
+        assertThat(result).isInstanceOf(ErrorValue.class);
+    }
+
+    @Test
     void whenCrossProductWouldExceedMaximumPairsThenError() {
         val result = ArrayFunctionLibrary.crossProduct(arrayWithSize(256), arrayWithSize(256));
 

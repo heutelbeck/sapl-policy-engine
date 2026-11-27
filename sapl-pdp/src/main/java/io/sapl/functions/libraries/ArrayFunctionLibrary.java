@@ -1072,8 +1072,8 @@ public class ArrayFunctionLibrary {
      */
     private static boolean isNonLongValue(NumberValue number) {
         val value = number.value();
-        return value.scale() > 0 || value.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0
-                || value.compareTo(BigDecimal.valueOf(Long.MIN_VALUE)) < 0;
+        return value.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0
+                || value.compareTo(BigDecimal.valueOf(Long.MIN_VALUE)) < 0 || value.stripTrailingZeros().scale() > 0;
     }
 
     /**
