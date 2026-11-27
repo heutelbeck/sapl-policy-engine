@@ -162,7 +162,7 @@ public class BitwiseFunctionLibrary {
      */
     private static Long toLongSafe(NumberValue number) {
         val value = number.value();
-        if (value.scale() > 0) {
+        if (value.stripTrailingZeros().scale() > 0) {
             return null;
         }
         if (value.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0
