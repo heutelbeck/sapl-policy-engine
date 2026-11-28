@@ -44,7 +44,7 @@ import reactor.netty.ChannelBindException;
 import reactor.netty.tcp.TcpServer;
 
 /**
- * Manages the lifecycle of the protobuf RSocket PDP server. Participates in
+ * Manages the lifecycle of the RSocket PDP server. Participates in
  * Spring's {@link SmartLifecycle} for ordered startup and shutdown alongside
  * the HTTP server.
  * <p>
@@ -53,7 +53,7 @@ import reactor.netty.tcp.TcpServer;
  */
 @Slf4j
 @RequiredArgsConstructor
-public class ProtobufRSocketServerLifecycle implements SmartLifecycle {
+public class RSocketPdpServerLifecycle implements SmartLifecycle {
 
     private static final Duration SHUTDOWN_TIMEOUT = Duration.ofSeconds(2);
 
@@ -122,7 +122,7 @@ public class ProtobufRSocketServerLifecycle implements SmartLifecycle {
                 log.warn("RSocket server has no authentication configured");
             }
             log.debug("RSocket max inbound payload size: {} bytes", maxInboundPayloadSize);
-            SocketAcceptor acceptor = new ProtobufRSocketAcceptor(blockingPdp, pdp, authenticator,
+            SocketAcceptor acceptor = new RSocketPdpAcceptor(blockingPdp, pdp, authenticator,
                     requirePositiveMax(maxMultiSubscriptionCount));
             if (limiter != null) {
                 acceptor = limiter.wrap(acceptor);
@@ -132,9 +132,9 @@ public class ProtobufRSocketServerLifecycle implements SmartLifecycle {
             running = true;
             val scheme = sslContext != null ? "tls" : "tcp";
             if (socketPath != null) {
-                log.debug("Protobuf RSocket PDP server started on Unix socket {} ({})", socketPath, scheme);
+                log.debug("RSocket PDP server started on Unix socket {} ({})", socketPath, scheme);
             } else {
-                log.debug("Protobuf RSocket PDP server started on {}:{} ({})", bindAddress, port, scheme);
+                log.debug("RSocket PDP server started on {}:{} ({})", bindAddress, port, scheme);
             }
             if (sslContext == null && socketPath == null) {
                 log.warn("RSocket server bound on {}:{} without TLS. Connection-setup credentials "
@@ -176,7 +176,9 @@ public class ProtobufRSocketServerLifecycle implements SmartLifecycle {
 
     private CloseableChannel bind(SocketAcceptor acceptor, TcpServerTransport transport) {
         try {
-            return RSocketServer.create(acceptor).maxInboundPayloadSize(maxInboundPayloadSize).bindNow(transport);
+            return RSocketServer.create(acceptor).maxInboundPayloadSize(maxInboundPayloadSize)
+                    .interceptors(registry -> registry.forConnection(new UnsupportedSetupInterceptor()))
+                    .bindNow(transport);
         } catch (RuntimeException e) {
             if (isAddressInUse(e)) {
                 val bindError  = channelBindExceptionOf(e);

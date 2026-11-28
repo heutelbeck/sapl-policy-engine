@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.io.Writer;
 
 import javax.net.ssl.SSLException;
@@ -28,9 +29,12 @@ import javax.net.ssl.SSLException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.node.cli.options.PdpOptions;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
+import io.sapl.node.cli.options.TransportOptions;
 import lombok.val;
 
 /**
@@ -95,13 +99,17 @@ class PdpSetupTests {
             val auth = new RemoteConnectionOptions.AuthOptions();
             auth.token = "a-token";
             val remote = new RemoteConnectionOptions();
-            remote.remote      = true;
-            remote.rsocket     = rsocket;
-            remote.insecure    = insecure;
-            remote.url         = "http://localhost:8080";
-            remote.rsocketHost = "localhost";
-            remote.rsocketPort = 7000;
-            remote.auth        = auth;
+            remote.remote            = true;
+            remote.transport         = new TransportOptions();
+            remote.transport.rsocket = rsocket;
+            remote.insecure          = insecure;
+            if (rsocket) {
+                remote.rsocketHost = "localhost";
+                remote.rsocketPort = 7000;
+            } else {
+                remote.url = "http://localhost:8080";
+            }
+            remote.auth = auth;
             val options = new PdpOptions();
             options.remoteConnection = remote;
             return options;
@@ -109,6 +117,19 @@ class PdpSetupTests {
 
         private static PrintWriter discardingWriter() {
             return new PrintWriter(Writer.nullWriter());
+        }
+
+        @ParameterizedTest(name = "rsocket: {0}")
+        @ValueSource(booleans = { false, true })
+        @DisplayName("options of the other transport are refused")
+        void whenOptionsOfTheOtherTransportAreGivenThenNoConnectionIsOpened(boolean rsocket) throws SSLException {
+            val options = remoteOptions(rsocket, true);
+            options.remoteConnection.url         = "http://localhost:8080";
+            options.remoteConnection.rsocketHost = "localhost";
+            val err = new StringWriter();
+            assertThat(PdpSetup.open(options, new PrintWriter(err, true))).isNull();
+            assertThat(err.toString().strip()).isEqualTo(rsocket ? RemoteConnectionOptions.ERROR_URL_WITH_RSOCKET
+                    : RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
         }
 
         @Test

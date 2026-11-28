@@ -54,7 +54,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * connect is in flight does not leak the connection that arrives afterwards.
  */
 @ExtendWith(MockitoExtension.class)
-class ProtobufRemoteReactivePolicyDecisionPointLivenessTests {
+class RSocketRemotePolicyDecisionPointLivenessTests {
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
@@ -76,7 +76,7 @@ class ProtobufRemoteReactivePolicyDecisionPointLivenessTests {
             ((Payload) invocation.getArgument(0)).release();
             return Flux.never();
         });
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
+        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
 
         StepVerifier.create(pdp.decide(MULTI_SUBSCRIPTION, "default").take(1))
                 .expectNext(IdentifiableAuthorizationDecision.INDETERMINATE).verifyComplete();
@@ -90,7 +90,7 @@ class ProtobufRemoteReactivePolicyDecisionPointLivenessTests {
             ((Payload) invocation.getArgument(0)).release();
             return Flux.never();
         });
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
+        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
 
         StepVerifier.create(pdp.decideAll(MULTI_SUBSCRIPTION, "default").take(1))
                 .expectNext(MultiAuthorizationDecision.indeterminate()).verifyComplete();
@@ -104,7 +104,7 @@ class ProtobufRemoteReactivePolicyDecisionPointLivenessTests {
             ((Payload) invocation.getArgument(0)).release();
             return Mono.never();
         });
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
+        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
 
         StepVerifier.create(pdp.decideOnce(SUBSCRIPTION, "default")).expectNext(AuthorizationDecision.INDETERMINATE)
                 .verifyComplete();
@@ -118,7 +118,7 @@ class ProtobufRemoteReactivePolicyDecisionPointLivenessTests {
             ((Payload) invocation.getArgument(0)).release();
             return Mono.never();
         });
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
+        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
 
         StepVerifier.create(pdp.decideAllOnce(MULTI_SUBSCRIPTION))
                 .expectNext(MultiAuthorizationDecision.indeterminate()).verifyComplete();
@@ -132,7 +132,7 @@ class ProtobufRemoteReactivePolicyDecisionPointLivenessTests {
             ((Payload) invocation.getArgument(0)).release();
             return Mono.empty();
         });
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
+        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
 
         StepVerifier.create(pdp.decideAllOnce(MULTI_SUBSCRIPTION))
                 .expectNext(MultiAuthorizationDecision.indeterminate()).verifyComplete();
@@ -151,7 +151,7 @@ class ProtobufRemoteReactivePolicyDecisionPointLivenessTests {
             ((Payload) invocation.getArgument(0)).release();
             return Mono.never();
         });
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(connect, 1, 2, 5000);
+        val pdp = new RSocketRemotePolicyDecisionPoint(connect, 1, 2, 5000);
 
         val inFlight = pdp.decideOnce(SUBSCRIPTION, "default").subscribe();
         await().atMost(Duration.ofSeconds(2)).untilTrue(connectStarted);

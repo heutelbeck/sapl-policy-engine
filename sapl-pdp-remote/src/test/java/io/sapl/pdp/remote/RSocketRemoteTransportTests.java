@@ -45,14 +45,14 @@ import reactor.test.StepVerifier;
 
 @Timeout(30)
 @DisplayName("RSocket remote PDP transport resources")
-class ProtobufRemoteTransportTests {
+class RSocketRemoteTransportTests {
 
-    private final List<ProtobufRemoteReactivePolicyDecisionPoint> clients = new ArrayList<>();
-    private CloseableChannel                                      server;
+    private final List<RSocketRemotePolicyDecisionPoint> clients = new ArrayList<>();
+    private CloseableChannel                             server;
 
     @AfterEach
     void disposeClientsAndServer() {
-        clients.forEach(ProtobufRemoteReactivePolicyDecisionPoint::dispose);
+        clients.forEach(RSocketRemotePolicyDecisionPoint::dispose);
         if (server != null) {
             server.dispose();
             server.onClose().block(Duration.ofSeconds(5));
@@ -93,7 +93,7 @@ class ProtobufRemoteTransportTests {
         val client       = createClient();
         val subscription = AuthorizationSubscription.of("subject", "action", "resource");
         try (val context = new GenericApplicationContext()) {
-            context.registerBean("remotePdp", ProtobufRemoteReactivePolicyDecisionPoint.class, () -> client);
+            context.registerBean("remotePdp", RSocketRemotePolicyDecisionPoint.class, () -> client);
             context.refresh();
             StepVerifier.create(client.decideOnce(subscription)).expectNext(AuthorizationDecision.PERMIT)
                     .expectComplete().verify(Duration.ofSeconds(5));
@@ -103,9 +103,9 @@ class ProtobufRemoteTransportTests {
                 .expectComplete().verify(Duration.ofSeconds(5));
     }
 
-    private ProtobufRemoteReactivePolicyDecisionPoint createClient() {
-        val client = ProtobufRemoteReactivePolicyDecisionPoint.builder().host("127.0.0.1")
-                .port(server.address().getPort()).build();
+    private RSocketRemotePolicyDecisionPoint createClient() {
+        val client = RSocketRemotePolicyDecisionPoint.builder().host("127.0.0.1").port(server.address().getPort())
+                .protobufFormat().build();
         clients.add(client);
         return client;
     }

@@ -7,7 +7,7 @@ nav_order: 601
 
 ## HTTP and RSocket API
 
-The SAPL PDP server exposes two network APIs for authorization decisions: HTTP/JSON and RSocket/protobuf. Both offer the same five operations with identical semantics. HTTP is the default and works with any HTTP client. RSocket is an optional high-performance transport using binary protobuf serialization over persistent TCP or Unix domain socket connections.
+The SAPL PDP server exposes two network APIs for authorization decisions: HTTP/JSON and RSocket. Both offer the same five operations with identical semantics. HTTP is the default and works with any HTTP client. RSocket is an optional high-performance transport over persistent TCP or Unix domain socket connections. Its payloads are in the SAPL binary format or in protobuf.
 
 ## HTTP API
 
@@ -404,16 +404,53 @@ The SAPL Policy Engine ships with **SAPL Node**, a standalone PDP server. SAPL N
 
 ## RSocket API
 
-The RSocket API provides the same five operations as HTTP using protobuf serialization over persistent TCP or Unix domain socket (UDS) connections. It is significantly faster than HTTP/JSON for high-throughput workloads. RSocket is enabled by default on port 7000, bound to `127.0.0.1`. For server configuration, see [Configuration](../7_2_Configuration/#rsocket-properties).
+The RSocket API provides the same five operations as HTTP with binary payloads over persistent TCP or Unix domain socket (UDS) connections. It is significantly faster than HTTP/JSON for high-throughput workloads. RSocket is enabled by default on port 7000, bound to `127.0.0.1`. For server configuration, see [Configuration](../7_2_Configuration/#rsocket-properties).
 
 ### Wire Format
 
 Each RSocket payload has two parts:
 
 - **Metadata**: the route name as a UTF-8 string (e.g., `"decide-once"`)
-- **Data**: the protobuf-encoded request or response message
+- **Data**: the request or response message, in the data format of the connection
 
-No composite metadata, no MIME type negotiation. The route string alone determines the operation.
+No composite metadata. The route string alone determines the operation.
+
+### Data Formats
+
+The data MIME type of the SETUP frame selects the data format of all payloads of a connection, requests and responses. It is compared byte for byte.
+
+| Data MIME type | Data format |
+|----------------|-------------|
+| `application/vnd.sapl.binary` | The SAPL binary format, version 1. A compact encoding that the server reads and writes faster than protobuf. Every payload starts with the byte `0x00`, the version of the format, which no protobuf message starts with. |
+| `application/binary` | Protobuf, see below. This is the default of rsocket-java, sent by clients that set no data MIME type. |
+| `application/x-protobuf` | Protobuf, the same as `application/binary`. |
+
+The server refuses a connection with any other data MIME type with an `UNSUPPORTED_SETUP` error frame.
+
+The SAPL clients choose the format in one of three ways:
+
+| Client format | Behavior |
+|---------------|----------|
+| automatic (default) | The client speaks the SAPL binary format. If the server does not speak it, the client falls back to protobuf. |
+| binary only | The client speaks the SAPL binary format and never falls back. A server that refuses the format yields `INDETERMINATE` decisions. |
+| protobuf only | The client speaks protobuf and never tries the SAPL binary format. |
+
+In the automatic format, a client takes two answers of the server as a refusal of the SAPL binary format. One is the `UNSUPPORTED_SETUP` error for the SETUP frame. The other is an `INVALID` error for the first request of a connection, which is how a server answers that reads protobuf whatever the data MIME type. The client then sends the request again in protobuf on a new connection and logs one warning. It decides this once per server and keeps protobuf for as long as it lives: every further connection is opened in protobuf and every request is encoded directly in protobuf. A new client tries the SAPL binary format again, so an application picks up the binary format of an upgraded server when it is restarted.
+
+A client keeps a pool of connections to the server, one unless configured. A request goes to the connection with the fewest requests in flight, and a stream stays on the connection it was opened on. A connection that is lost is reopened in the background while the others serve. A request whose connection ended before it answered is sent again at once on another connection, once more per connection of the pool at most and within the timeout of the request. This applies to one-shot requests and to the opening of a stream, and only to errors that end the connection, never to a timeout or to an error of the request itself. If that fails too, the decision is `INDETERMINATE`. A stream that fails after its first decision subscribes again with a backoff.
+
+The SAPL Node command line selects the transport and format of its remote commands with options that exclude each other:
+
+| Option | Transport and format |
+|--------|----------------------|
+| `--json` | HTTP with JSON. This is the default. |
+| `--rsocket` | RSocket with the automatic format. |
+| `--binary` | RSocket with the SAPL binary format only. |
+| `--protobuf` | RSocket with protobuf only. |
+
+`--host`, `--port` and `--rsocket-tls` require one of the three RSocket options, and `--url` cannot be combined with them.
+
+The `loadtest` command takes the same options. With `--rsocket` it asks the server once whether it speaks the SAPL binary format and then runs the whole test in one format.
 
 ### Protobuf Specification
 
@@ -516,9 +553,9 @@ All operations return `INDETERMINATE` on unparseable requests, encoding failures
 
 | Aspect | HTTP | RSocket |
 |--------|------|---------|
-| Serialization | JSON | Protobuf |
+| Serialization | JSON | SAPL binary format or protobuf |
 | Streaming | Server-Sent Events | Native RSocket streams |
 | Connection | Per-request or multiplexed | Persistent TCP or UDS |
 | Authentication | Per-request HTTP headers | Once at connection setup |
 | Backpressure | None (SSE) | Native flow control |
-| Interoperability | Any HTTP client | Requires RSocket + protobuf library |
+| Interoperability | Any HTTP client | Requires an RSocket library and protobuf or an implementation of the SAPL binary format |

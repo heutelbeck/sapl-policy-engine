@@ -20,8 +20,10 @@ package io.sapl.spring.config;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.jackson.autoconfigure.JsonFactoryBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.spring.serialization.SaplReactiveJacksonModule;
 import io.sapl.spring.serialization.SaplServletJacksonModule;
@@ -33,6 +35,10 @@ import io.sapl.spring.serialization.SaplServletJacksonModule;
  * Spring Boot automatically discovers JacksonModule beans and registers them
  * with all ObjectMapper instances, including
  * user-provided ones.
+ * <p>
+ * The JSON parser and generator of the application are given the limits of the
+ * value model, so that the application can read and write every value a policy
+ * decision may hold.
  */
 @AutoConfiguration
 public class ObjectMapperAutoConfiguration {
@@ -41,6 +47,13 @@ public class ObjectMapperAutoConfiguration {
     @ConditionalOnMissingBean
     SaplJacksonModule saplJacksonModule() {
         return new SaplJacksonModule();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "saplValueModelJsonLimits")
+    JsonFactoryBuilderCustomizer saplValueModelJsonLimits() {
+        return builder -> builder.streamReadConstraints(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS)
+                .streamWriteConstraints(ValueJsonMarshaller.STREAM_WRITE_CONSTRAINTS);
     }
 
     @Bean

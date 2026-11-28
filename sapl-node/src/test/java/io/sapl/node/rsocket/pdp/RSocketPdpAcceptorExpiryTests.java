@@ -17,7 +17,6 @@
  */
 package io.sapl.node.rsocket.pdp;
 
-import io.rsocket.ConnectionSetupPayload;
 import io.rsocket.RSocket;
 import io.sapl.node.rsocket.pdp.RSocketConnectionAuthenticator.AuthenticationResult;
 import io.sapl.pdp.BlockingPolicyDecisionPoint;
@@ -33,6 +32,7 @@ import reactor.core.publisher.Sinks;
 
 import java.time.Instant;
 
+import static io.sapl.node.rsocket.pdp.SetupPayloads.protobufSetup;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -40,8 +40,8 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("ProtobufRSocketAcceptor disposes connections at JWT expiry")
-class ProtobufRSocketAcceptorExpiryTests {
+@DisplayName("RSocketPdpAcceptor disposes connections at JWT expiry")
+class RSocketPdpAcceptorExpiryTests {
 
     @Mock
     private BlockingPolicyDecisionPoint blockingPdp;
@@ -54,10 +54,10 @@ class ProtobufRSocketAcceptorExpiryTests {
     private RSocket accept(Instant expiresAt) {
         RSocketConnectionAuthenticator authenticator = setup -> Mono
                 .just(new AuthenticationResult("tenant", expiresAt));
-        val                            acceptor      = new ProtobufRSocketAcceptor(blockingPdp, pdp, authenticator);
+        val                            acceptor      = new RSocketPdpAcceptor(blockingPdp, pdp, authenticator);
         val                            sendingSocket = mock(RSocket.class);
         lenient().when(sendingSocket.onClose()).thenReturn(connectionClosed.asMono());
-        acceptor.accept(mock(ConnectionSetupPayload.class), sendingSocket).block();
+        acceptor.accept(protobufSetup(), sendingSocket).block();
         return sendingSocket;
     }
 

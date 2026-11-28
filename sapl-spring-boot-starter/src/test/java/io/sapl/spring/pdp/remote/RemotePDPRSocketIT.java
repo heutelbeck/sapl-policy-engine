@@ -37,7 +37,7 @@ import org.testcontainers.utility.DockerImageName;
 
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.pdp.remote.ProtobufRemoteReactivePolicyDecisionPoint;
+import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 import reactor.test.StepVerifier;
@@ -102,7 +102,7 @@ class RemotePDPRSocketIT {
     private void runWithPdp(String[] properties, AuthorizationDecision expected) {
         contextRunner.withPropertyValues(properties).run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).hasSingleBean(ProtobufRemoteReactivePolicyDecisionPoint.class);
+            assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
             val pdp = context.getBean(ReactivePolicyDecisionPoint.class);
             StepVerifier.create(pdp.decide(PERMIT_SUBSCRIPTION)).expectNext(expected).thenCancel().verify(STEP_TIMEOUT);
         });

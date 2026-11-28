@@ -194,7 +194,7 @@ The [Embedded PDP Demo](https://github.com/heutelbeck/sapl-demos/tree/master/emb
 
 ### Remote PDP Client
 
-For a non-Spring application that connects to a SAPL Node or other remote PDP server. Both HTTP/JSON and RSocket/protobuf transports are supported:
+For a non-Spring application that connects to a SAPL Node or other remote PDP server. Both the HTTP/JSON and the RSocket transport are supported:
 
 ```xml
 <dependency>
@@ -216,7 +216,7 @@ ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().http()
         .basicAuth("clientKey", "clientSecret")
         .build();
 
-// RSocket (high-throughput protobuf transport)
+// RSocket (high-throughput binary transport)
 ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().rsocket()
         .host("localhost").port(7000)
         .secure()
@@ -225,6 +225,8 @@ ReactivePolicyDecisionPoint pdp = RemotePolicyDecisionPoint.builder().rsocket()
 ```
 
 Both builders expose `basicAuth(key, secret)`, `apiKey(key)`, and `oauth2(...)` for authentication. TLS differs by transport. The HTTP builder gets TLS from an `https://` base URL (it defaults to `https://localhost:8443`); use `secure(SslContext)` or `withUnsecureSSL()` only to customize certificate trust. The RSocket builder has no URL scheme, so it enables TLS via `secure()` (or `secure(SslContext)` / `withUnsecureSSL()`); it defaults `port` to `7000` and also accepts `socketPath(...)` and `keepAlive(...)`.
+
+The RSocket builder returns an `RSocketRemotePolicyDecisionPoint`. By default it speaks the SAPL binary format and falls back to protobuf for a server that does not speak it. The client decides this once per server and keeps protobuf for as long as it lives. A new client tries the SAPL binary format again. `binaryFormat()` pins the client to the SAPL binary format without the fallback, and `protobufFormat()` pins it to protobuf. `connections(n)` sets the number of connections to the server, 1 by default and at least 1. Requests go to the connection with the fewest in flight, a lost connection is reopened in the background, and a one-shot request whose connection ended before it answered is sent again on another connection. See [Data Formats](../6_1_HTTPApi/#data-formats) for the details.
 
 Sending credentials over a plaintext connection (an `http://` base URL, or an RSocket connection without TLS) is refused at `build()` time. Call `allowInsecureTransport()` to accept that risk for local development, or use an `https://` URL (or RSocket `secure()`) in production.
 
@@ -266,6 +268,8 @@ By default the embedded PDP is active. To connect to a remote PDP server instead
 | `port`               | `int`     | `7000`   | RSocket port.                                                           |
 | `socketPath`         | `String`  |          | RSocket Unix domain socket path, as an alternative to host and port.   |
 | `tls`                | `boolean` | `false`  | Enables TLS on the RSocket transport.                                   |
+| `connections`        | `int`     | `1`      | Number of RSocket connections to the server, at least 1.                |
+| `format`             | `String`  | `"auto"` | RSocket data format, `auto`, `binary` or `protobuf`.                    |
 | `key`                | `String`  |          | Client key for basic authentication. Requires `secret`.                 |
 | `secret`             | `String`  |          | Client secret for basic authentication. Requires `key`.                 |
 | `bearerToken`        | `String`  |          | A SAPL API key or bearer token sent as `Authorization: Bearer`.         |

@@ -1069,7 +1069,7 @@ io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp
 io.sapl.pdp.remote.token-relay=true
 ```
 
-For the RSocket transport, configure the hostname and port directly. TLS is opt-in via the `tls` property (or `ignore-certificates` for development with self-signed certificates).
+For the RSocket transport, configure the hostname and port directly. TLS is opt-in via the `tls` property (or `ignore-certificates` for development with self-signed certificates). The payloads are in the SAPL binary format, with a fallback to protobuf for a server that does not speak it. The `format` property pins the client to one format, and `connections` sets the size of its connection pool.
 
 ```properties
 io.sapl.pdp.remote.enabled=true
@@ -1129,6 +1129,8 @@ The token is cached and refreshed by Spring's `OAuth2AuthorizedClientManager`. O
 | `io.sapl.pdp.remote.port` | `7000` | TCP port. Used only when `type=rsocket`. |
 | `io.sapl.pdp.remote.socket-path` | empty | Unix domain socket path. When set, `host` and `port` are ignored. Used only when `type=rsocket`. |
 | `io.sapl.pdp.remote.tls` | `false` | Enable TLS for the connection. Used only when `type=rsocket`. The HTTP transport selects TLS via the `https://` scheme on `host`. |
+| `io.sapl.pdp.remote.connections` | `1` | Number of RSocket connections to the server, at least 1. Requests go to the connection with the fewest in flight, and a lost connection is reopened in the background while the others serve. Used only when `type=rsocket`. |
+| `io.sapl.pdp.remote.format` | `auto` | Data format of the RSocket payloads. `auto` speaks the SAPL binary format and falls back to protobuf for a server that does not speak it. `binary` speaks the SAPL binary format only, and a server that refuses it yields `INDETERMINATE` decisions. `protobuf` speaks protobuf only. Used only when `type=rsocket`. See [Data Formats](../6_1_HTTPApi/#data-formats). |
 | `io.sapl.pdp.remote.keep-alive` | `20s` | RSocket KEEPALIVE frame interval. Used only when `type=rsocket`. |
 | `io.sapl.pdp.remote.max-life-time` | `90s` | Maximum time without an inbound KEEPALIVE before the connection is considered dead. Used only when `type=rsocket`. |
 | `io.sapl.pdp.remote.key` | empty | Username for basic authentication. |

@@ -53,7 +53,7 @@ import reactor.test.StepVerifier;
  * still listening.
  */
 @ExtendWith(MockitoExtension.class)
-class ProtobufRemoteReactivePolicyDecisionPointReconnectTests {
+class RSocketRemotePolicyDecisionPointReconnectTests {
 
     private static final AuthorizationSubscription SUBSCRIPTION = AuthorizationSubscription.of("subject", "action",
             "resource");
@@ -82,7 +82,7 @@ class ProtobufRemoteReactivePolicyDecisionPointReconnectTests {
             return Flux.just(decisionPayload(AuthorizationDecision.DENY));
         }));
 
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.just(rSocket), 1, 2);
+        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2);
 
         StepVerifier.create(pdp.decide(SUBSCRIPTION).take(3)).expectNext(AuthorizationDecision.PERMIT,
                 AuthorizationDecision.INDETERMINATE, AuthorizationDecision.DENY).thenCancel().verify();
@@ -95,7 +95,7 @@ class ProtobufRemoteReactivePolicyDecisionPointReconnectTests {
     @DisplayName("A connect that never completes times out to INDETERMINATE instead of hanging the client")
     void whenConnectNeverCompletesThenDecideOnceTimesOutToIndeterminate() {
         // The connection timeout fails closed to INDETERMINATE rather than hanging.
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.never(), 1, 2, 200);
+        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.never(), 1, 2, 200);
 
         StepVerifier.create(pdp.decideOnce(SUBSCRIPTION, "default")).expectNext(AuthorizationDecision.INDETERMINATE)
                 .verifyComplete();
@@ -116,7 +116,7 @@ class ProtobufRemoteReactivePolicyDecisionPointReconnectTests {
             return Flux.just(decisionPayload(AuthorizationDecision.PERMIT));
         }));
 
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.just(rSocket), 1, 2);
+        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2);
 
         StepVerifier.create(pdp.decide(SUBSCRIPTION).take(2))
                 .expectNext(AuthorizationDecision.INDETERMINATE, AuthorizationDecision.PERMIT).thenCancel().verify();
@@ -141,7 +141,7 @@ class ProtobufRemoteReactivePolicyDecisionPointReconnectTests {
             return Flux.just(decisionPayload(AuthorizationDecision.PERMIT));
         }));
 
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.just(rSocket), 1, 2);
+        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2);
 
         StepVerifier.create(pdp.decide(SUBSCRIPTION).take(2))
                 .expectNext(AuthorizationDecision.INDETERMINATE, AuthorizationDecision.PERMIT).thenCancel().verify();
@@ -157,7 +157,7 @@ class ProtobufRemoteReactivePolicyDecisionPointReconnectTests {
             ((Payload) invocation.getArgument(0)).release();
             return Flux.never();
         });
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
+        val pdp = new RSocketRemotePolicyDecisionPoint(Mono.just(rSocket), 1, 2, 200);
 
         StepVerifier.create(pdp.decide(SUBSCRIPTION).take(1)).expectNext(AuthorizationDecision.INDETERMINATE)
                 .verifyComplete();
@@ -179,7 +179,7 @@ class ProtobufRemoteReactivePolicyDecisionPointReconnectTests {
             return Mono.just(decisionPayload(AuthorizationDecision.PERMIT));
         });
 
-        val pdp = new ProtobufRemoteReactivePolicyDecisionPoint(connect, 1, 2);
+        val pdp = new RSocketRemotePolicyDecisionPoint(connect, 1, 2);
 
         Mono.zip(pdp.decideOnce(SUBSCRIPTION, "default"), pdp.decideOnce(SUBSCRIPTION, "default"))
                 .block(Duration.ofSeconds(5));

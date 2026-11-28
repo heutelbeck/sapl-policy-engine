@@ -26,11 +26,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.jspecify.annotations.Nullable;
+
 import io.netty.channel.unix.DomainSocketAddress;
 import io.rsocket.RSocket;
 import io.rsocket.core.RSocketConnector;
+import io.rsocket.exceptions.InvalidException;
+import io.rsocket.exceptions.UnsupportedSetupException;
 import io.rsocket.transport.netty.client.TcpClientTransport;
 import io.rsocket.util.DefaultPayload;
+import io.sapl.api.binary.SaplBinaryCodec;
 import io.sapl.pdp.remote.RSocketClientResources;
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -40,14 +45,14 @@ import reactor.core.scheduler.Schedulers;
 import reactor.netty.tcp.TcpClient;
 
 /**
- * Reactive RSocket/protobuf load generator using multiple TCP connections.
+ * Reactive RSocket load generator using multiple TCP connections.
  * Saturation mode uses {@code Flux.range().flatMap()} for maximum
  * throughput with backpressure-driven concurrency. Paced mode uses
  * {@code Flux.interval()} for constant-rate sending with coordinated
  * omission correction.
  * <p>
  * Multiple connections distribute frame processing across kernel socket
- * buffers and Netty channels. The protobuf payload is pre-serialized to
+ * buffers and Netty channels. The payload is pre-serialized to
  * eliminate client-side serialization overhead from the measurement.
  */
 @UtilityClass
@@ -60,7 +65,15 @@ public class RSocketLoadGenerator {
     private static final String ROUTE                 = "decide-once";
     private static final int    WARMUP_INTERVAL_SECS  = 3;
 
-    private record LoadResources(List<RSocket> sockets, byte[] protoPayload, byte[] routeBytes) {}
+    static final String ERROR_FORMAT_REFUSED = "Error: The server refused the %s payload format. Choose the other format with %s.";
+
+    private static final Duration FIRST_REQUEST_TIMEOUT = Duration.ofSeconds(5);
+    private static final String   NAME_BINARY           = "SAPL binary";
+    private static final String   NAME_PROTOBUF         = "protobuf";
+    private static final String   OPTION_BINARY         = "--binary";
+    private static final String   OPTION_PROTOBUF       = "--protobuf";
+
+    private record LoadResources(List<RSocket> sockets, byte[] payload, byte[] routeBytes) {}
 
     /**
      * Runs an RSocket load test against a SAPL PDP server.
@@ -68,7 +81,9 @@ public class RSocketLoadGenerator {
      * @param host the RSocket server host
      * @param port the RSocket server port
      * @param socketPath Unix domain socket path (null for TCP)
-     * @param protoPayload pre-serialized protobuf subscription
+     * @param dataMimeType the data MIME type of the connections, which names the
+     * format of the payload, or null for protobuf
+     * @param payload pre-serialized subscription in that format
      * @param connections number of TCP connections
      * @param concurrencyPerConnection concurrency per connection
      * @param warmupSeconds warmup duration (convergence-based)
@@ -76,21 +91,24 @@ public class RSocketLoadGenerator {
      * @param targetRate target requests per second (0 = saturation)
      * @param out writer for progress output
      * @return the benchmark result with throughput and latency distribution
+     * @throws IllegalArgumentException if the server refuses the payload format
      */
-    public static LoadtestOutcome run(String host, int port, String socketPath, byte[] protoPayload, int connections,
-            int concurrencyPerConnection, int warmupSeconds, int measureSeconds, int targetRate, PrintWriter out) {
+    public static LoadtestOutcome run(String host, int port, String socketPath, @Nullable String dataMimeType,
+            byte[] payload, int connections, int concurrencyPerConnection, int warmupSeconds, int measureSeconds,
+            int targetRate, PrintWriter out) {
         try (val clientResources = RSocketClientResources.acquire()) {
             val totalConcurrency = connections * concurrencyPerConnection;
             val sockets          = connectAll(host, port, socketPath, connections,
-                    clientResources.configure(TcpClient.create()), out);
+                    clientResources.configure(TcpClient.create()), dataMimeType, out);
 
             if (sockets.isEmpty()) {
                 return new LoadtestOutcome(null, 0);
             }
 
-            val res = new LoadResources(sockets, protoPayload, ROUTE.getBytes(StandardCharsets.UTF_8));
+            val res = new LoadResources(sockets, payload, ROUTE.getBytes(StandardCharsets.UTF_8));
 
             try {
+                requireFormatAccepted(res, dataMimeType);
                 val endpoint = socketPath != null ? "unix://" + socketPath : host + ":" + port;
                 out.printf("  Connected %d socket(s) to %s, %d concurrent/conn = %d total%n", connections, endpoint,
                         concurrencyPerConnection, totalConcurrency);
@@ -140,20 +158,11 @@ public class RSocketLoadGenerator {
     }
 
     private static List<RSocket> connectAll(String host, int port, String socketPath, int connections, TcpClient client,
-            PrintWriter out) {
+            @Nullable String dataMimeType, PrintWriter out) {
         val endpoint = socketPath != null ? "unix://" + socketPath : "rsocket://" + host + ":" + port;
         val sockets  = new ArrayList<RSocket>(connections);
         for (int i = 0; i < connections; i++) {
-            val     transport = TcpClientTransport
-                    .create(socketPath != null ? client.remoteAddress(() -> new DomainSocketAddress(socketPath))
-                            : client.host(host).port(port));
-            RSocket rsocket;
-            try {
-                rsocket = RSocketConnector.create().connect(transport).block();
-            } catch (Exception ignored) {
-                // A refused or unreachable endpoint surfaces here as a connect exception.
-                rsocket = null;
-            }
+            val rsocket = connect(host, port, socketPath, client, dataMimeType);
             if (rsocket == null || rsocket.isDisposed()) {
                 out.println("  ERROR: could not connect to " + endpoint + ". Is the server running and reachable?");
                 sockets.forEach(RSocket::dispose);
@@ -164,9 +173,42 @@ public class RSocketLoadGenerator {
         return sockets;
     }
 
+    private static @Nullable RSocket connect(String host, int port, @Nullable String socketPath, TcpClient client,
+            @Nullable String dataMimeType) {
+        val transport = TcpClientTransport
+                .create(socketPath != null ? client.remoteAddress(() -> new DomainSocketAddress(socketPath))
+                        : client.host(host).port(port));
+        val connector = RSocketConnector.create();
+        if (dataMimeType != null) {
+            connector.dataMimeType(dataMimeType);
+        }
+        try {
+            return connector.connect(transport).block();
+        } catch (Exception ignored) {
+            // A refused or unreachable endpoint surfaces here as a connect exception.
+            return null;
+        }
+    }
+
+    // There is no fallback to the other format: a server that refuses the format
+    // of the first request ends the load test.
+    private static void requireFormatAccepted(LoadResources res, @Nullable String dataMimeType) {
+        try {
+            sendOnce(res, 0).block(FIRST_REQUEST_TIMEOUT);
+        } catch (UnsupportedSetupException | InvalidException refusal) {
+            if (SaplBinaryCodec.MIME_TYPE.equals(dataMimeType)) {
+                throw new IllegalArgumentException(ERROR_FORMAT_REFUSED.formatted(NAME_BINARY, OPTION_PROTOBUF),
+                        refusal);
+            }
+            throw new IllegalArgumentException(ERROR_FORMAT_REFUSED.formatted(NAME_PROTOBUF, OPTION_BINARY), refusal);
+        } catch (RuntimeException unanswered) {
+            // The measurement counts requests that fail for another reason.
+        }
+    }
+
     private static Mono<Void> sendOnce(LoadResources res, int workerIndex) {
         val rsocket = res.sockets().get(workerIndex % res.sockets().size());
-        val payload = DefaultPayload.create(res.protoPayload(), res.routeBytes());
+        val payload = DefaultPayload.create(res.payload(), res.routeBytes());
         return rsocket.requestResponse(payload).doOnNext(r -> r.release()).then();
     }
 

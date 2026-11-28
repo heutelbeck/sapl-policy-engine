@@ -74,3 +74,12 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: a protobuf text that is not valid UTF-8 is rejected. Before, the invalid bytes were replaced.
 - The protobuf codec leaves out fields that hold their default. A decision without obligations, advice and resource is two bytes.
 - New: `SaplBinaryCodec` in `sapl-api-proto` reads and writes authorization subscriptions and decisions in the SAPL binary format, MIME type `application/vnd.sapl.binary`.
+- New: the RSocket transport speaks the SAPL binary format. A connection selects it with the data MIME type `application/vnd.sapl.binary` in its SETUP.
+- Breaking: the RSocket client sends the SAPL binary format by default. If the node refuses it, the client speaks protobuf for as long as it lives. `binaryFormat()` and `protobufFormat()` on the builder pin one format.
+- Breaking: the node refuses an RSocket SETUP whose data MIME type is not `application/vnd.sapl.binary`, `application/binary` or `application/x-protobuf` with `UNSUPPORTED_SETUP`. Before, any MIME type was read as protobuf.
+- Breaking: `ProtobufRSocketAcceptor`, `ProtobufRSocketServerLifecycle`, `ProtobufRSocketServerConfiguration` and `ProtobufRemoteReactivePolicyDecisionPoint` are renamed to `RSocketPdpAcceptor`, `RSocketPdpServerLifecycle`, `RSocketPdpServerConfiguration` and `RSocketRemotePolicyDecisionPoint`. The server bean `protobufRSocketServer` is named `rsocketPdpServer`.
+- Breaking: in the node CLI `--rsocket` selects the SAPL binary format with fallback to protobuf. `--json`, `--protobuf` and `--binary` pin a format, and the four exclude each other. `--host`, `--port` and `--rsocket-tls` need an RSocket option, `--url` excludes them.
+- Breaking: `sapl loadtest --rsocket` sends the SAPL binary format and ends with an error if the server refuses it. `--protobuf` selects protobuf.
+- The RSocket client keeps a pool of connections, set with `connections(int)` on the builder. It sends a request again on another connection when its connection has ended, at most once per connection of the pool.
+- New properties `io.sapl.pdp.remote.connections` (default 1) and `io.sapl.pdp.remote.format` (`auto`, `binary` or `protobuf`, default `auto`) for the RSocket client of the starter.
+- The starter raises the read and write limits of the application's `JsonMapper` to those of the SAPL value model: values nested 500 deep and numbers of up to 1010 characters.

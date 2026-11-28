@@ -18,18 +18,23 @@
 package io.sapl.node.cli.commands;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
 import io.sapl.node.cli.benchmark.LoadtestContext;
+import io.sapl.node.cli.options.RemoteConnectionOptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import lombok.val;
 import picocli.CommandLine;
+import picocli.CommandLine.MutuallyExclusiveArgsException;
 
 @DisplayName("loadtest command")
 class LoadtestCommandTests {
@@ -55,8 +60,8 @@ class LoadtestCommandTests {
             val cmd = new LoadtestCommand();
             new CommandLine(cmd).parseArgs("-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"");
             assertThat(cmd).satisfies(c -> {
-                assertThat(c.rsocket).isFalse();
-                assertThat(c.url).isEqualTo("http://localhost:8080");
+                assertThat(c.transport).isNull();
+                assertThat(c.url).isNull();
                 assertThat(c.concurrency).isEqualTo(64);
             });
         }
@@ -68,12 +73,34 @@ class LoadtestCommandTests {
             new CommandLine(cmd).parseArgs("--rsocket", "--host", "pdp.example.com", "--port", "9000", "--connections",
                     "4", "--vt-per-connection", "256", "-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"");
             assertThat(cmd).satisfies(c -> {
-                assertThat(c.rsocket).isTrue();
-                assertThat(c.rsocketHost).isEqualTo("pdp.example.com");
-                assertThat(c.rsocketPort).isEqualTo(9000);
+                assertThat(c.transport.rsocket).isTrue();
+                assertThat(c.host).isEqualTo("pdp.example.com");
+                assertThat(c.port).isEqualTo(9000);
                 assertThat(c.connections).isEqualTo(4);
                 assertThat(c.vtPerConnection).isEqualTo(256);
             });
+        }
+
+        @Test
+        @DisplayName("refuses two transport options together")
+        void whenTwoTransportOptionsThenParsingFails() {
+            val commandLine = new CommandLine(new LoadtestCommand());
+            assertThatThrownBy(() -> commandLine.parseArgs("--protobuf", "--binary", "-s", "\"alice\""))
+                    .isInstanceOf(MutuallyExclusiveArgsException.class);
+        }
+
+        @ParameterizedTest(name = "{0} {1} {2}")
+        @CsvSource({ "--url, http://localhost:8080, --binary", "--host, pdp.example.com, --json" })
+        @DisplayName("refuses an address of the other transport")
+        void whenAddressOfTheOtherTransportThenExitsWithError(String option, String value, String transport) {
+            val err = new StringWriter();
+            val cmd = new CommandLine(new LoadtestCommand());
+            cmd.setErr(new PrintWriter(err, true));
+            val exitCode = cmd.execute(option, value, transport, "-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"");
+            assertThat(exitCode).isEqualTo(1);
+            assertThat(err.toString().strip())
+                    .isEqualTo("--binary".equals(transport) ? RemoteConnectionOptions.ERROR_URL_WITH_RSOCKET
+                            : RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
         }
 
         @Test

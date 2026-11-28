@@ -27,7 +27,7 @@ package io.sapl.pdp.remote;
  * var pdp = RemotePolicyDecisionPoint.builder().http().baseUrl("https://localhost:8443")
  *         .basicAuth("clientKey", "clientSecret").build();
  *
- * // RSocket with protobuf (high performance)
+ * // RSocket with the SAPL binary format (high performance)
  * var pdp = RemotePolicyDecisionPoint.builder().rsocket().host("localhost").port(7001)
  *         .basicAuth("clientKey", "clientSecret").build();
  * }</pre>
@@ -54,14 +54,15 @@ public class RemotePolicyDecisionPoint {
     }
 
     /**
-     * Configures the remote PDP to use RSocket transport with protobuf
-     * serialization. This is the high-performance path that bypasses HTTP
-     * and JSON overhead entirely.
+     * Configures the remote PDP to use RSocket transport with the SAPL binary
+     * format, falling back to protobuf serialization for a node that does not
+     * speak it. This is the high-performance path that bypasses HTTP and JSON
+     * overhead entirely.
      *
      * @return an RSocket-specific builder for further configuration
      */
-    public ProtobufRemoteReactivePolicyDecisionPoint.Builder rsocket() {
-        return ProtobufRemoteReactivePolicyDecisionPoint.builder();
+    public RSocketRemotePolicyDecisionPoint.Builder rsocket() {
+        return RSocketRemotePolicyDecisionPoint.builder();
     }
 
 }

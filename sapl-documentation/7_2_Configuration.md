@@ -87,7 +87,7 @@ All properties live under the prefix `sapl.pdp.rsocket`. The RSocket endpoint is
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `enabled` | `boolean` | `true` | Enables the protobuf RSocket PDP endpoint. |
+| `enabled` | `boolean` | `true` | Enables the RSocket PDP endpoint, which speaks the SAPL binary format and protobuf. |
 | `port` | `int` | `7000` | TCP port for RSocket connections. Ignored when `socket-path` is set. |
 | `socket-path` | `String` | | Unix domain socket path. When set, the server binds to this socket instead of TCP. Requires platform support (Linux epoll or macOS kqueue). |
 | `max-inbound-payload-size` | `int` | `16777215` | Maximum size in bytes of an inbound RSocket payload. The RSocket protocol fixes the per-frame ceiling at 16 MB; the configured value must be at least that, since any single frame must fit. Per-IP and per-account caps belong at an upstream load balancer or firewall. |

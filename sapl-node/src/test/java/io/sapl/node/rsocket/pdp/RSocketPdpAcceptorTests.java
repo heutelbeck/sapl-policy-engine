@@ -17,6 +17,7 @@
  */
 package io.sapl.node.rsocket.pdp;
 
+import static io.sapl.node.rsocket.pdp.SetupPayloads.protobufSetup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -39,7 +40,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.test.util.TestSocketUtils;
 
-import io.rsocket.ConnectionSetupPayload;
 import io.rsocket.Payload;
 import io.rsocket.RSocket;
 import io.rsocket.core.RSocketConnector;
@@ -52,7 +52,7 @@ import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.proto.SaplProtobufCodec;
-import io.sapl.node.rsocket.pdp.ProtobufRSocketAcceptor;
+import io.sapl.node.rsocket.pdp.RSocketPdpAcceptor;
 import io.sapl.node.rsocket.pdp.RSocketConnectionAuthenticator.AuthenticationResult;
 import lombok.val;
 import reactor.core.Disposable;
@@ -60,8 +60,8 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-@DisplayName("ProtobufRSocketAcceptor")
-class ProtobufRSocketAcceptorTests {
+@DisplayName("RSocketPdpAcceptor")
+class RSocketPdpAcceptorTests {
 
     @Nested
     @DisplayName("connection authentication")
@@ -77,7 +77,7 @@ class ProtobufRSocketAcceptorTests {
             when(blockingPdp.decideOnce(any(), any())).thenReturn(AuthorizationDecision.PERMIT);
             val pdp = mock(ReactivePolicyDecisionPoint.class);
 
-            val acceptor = new ProtobufRSocketAcceptor(blockingPdp, pdp, setup -> {
+            val acceptor = new RSocketPdpAcceptor(blockingPdp, pdp, setup -> {
                 val metadata = setup.metadata();
                 if (metadata.readableBytes() == 0) {
                     return Mono.error(new RuntimeException("No credentials"));
@@ -106,7 +106,7 @@ class ProtobufRSocketAcceptorTests {
                     .connect(TcpClientTransport.create(port)).block();
 
             val payload = createDecideOncePayload(AuthorizationSubscription.of("alice", "read", "doc"));
-            val result  = rsocket.requestResponse(payload).map(ProtobufRSocketAcceptorTests::decodeDecision);
+            val result  = rsocket.requestResponse(payload).map(RSocketPdpAcceptorTests::decodeDecision);
 
             StepVerifier.create(result).assertNext(d -> assertThat(d.decision()).isEqualTo(Decision.PERMIT))
                     .verifyComplete();
@@ -146,12 +146,12 @@ class ProtobufRSocketAcceptorTests {
         val blockingPdp = mock(BlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
         val authThread  = new AtomicReference<Thread>();
-        val acceptor    = new ProtobufRSocketAcceptor(blockingPdp, pdp, setup -> Mono.fromCallable(() -> {
+        val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, setup -> Mono.fromCallable(() -> {
                             authThread.set(Thread.currentThread());
                             return new AuthenticationResult("tenant-1", null);
                         }));
 
-        acceptor.accept(mock(ConnectionSetupPayload.class), mock(RSocket.class)).block();
+        acceptor.accept(protobufSetup(), mock(RSocket.class)).block();
 
         assertThat(authThread.get()).isNotNull();
         assertThat(authThread.get().isVirtual()).isTrue();
@@ -188,8 +188,8 @@ class ProtobufRSocketAcceptorTests {
     void whenRequestStreamMultiSubscriptionCountExceedsLimitThenInvalidErrorAndPdpNotCalled() throws IOException {
         val blockingPdp = mock(BlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
-        val acceptor    = new ProtobufRSocketAcceptor(blockingPdp, pdp, null, 1);
-        val rsocket     = acceptor.accept(mock(ConnectionSetupPayload.class), mock(RSocket.class)).block();
+        val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, null, 1);
+        val rsocket     = acceptor.accept(protobufSetup(), mock(RSocket.class)).block();
         val payload     = createMultiDecidePayload();
 
         val result = rsocket.requestStream(payload);
@@ -214,7 +214,7 @@ class ProtobufRSocketAcceptorTests {
             when(pdp.decide(any(AuthorizationSubscription.class), any()))
                     .thenReturn(Flux.just(AuthorizationDecision.PERMIT, AuthorizationDecision.DENY));
 
-            val acceptor = new ProtobufRSocketAcceptor(blockingPdp, pdp);
+            val acceptor = new RSocketPdpAcceptor(blockingPdp, pdp);
             server = RSocketServer.create(acceptor).bindNow(TcpServerTransport.create(port));
         }
 
@@ -230,7 +230,7 @@ class ProtobufRSocketAcceptorTests {
         void whenNoAuthenticatorThenAccepts() throws IOException {
             val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block();
             val payload = createDecideOncePayload(AuthorizationSubscription.of("alice", "read", "doc"));
-            val result  = rsocket.requestResponse(payload).map(ProtobufRSocketAcceptorTests::decodeDecision);
+            val result  = rsocket.requestResponse(payload).map(RSocketPdpAcceptorTests::decodeDecision);
 
             StepVerifier.create(result).assertNext(d -> assertThat(d.decision()).isEqualTo(Decision.DENY))
                     .verifyComplete();
@@ -243,7 +243,7 @@ class ProtobufRSocketAcceptorTests {
         void whenDecideStreamThenReturnsFlux() throws IOException {
             val rsocket = RSocketConnector.create().connect(TcpClientTransport.create(port)).block();
             val payload = createDecidePayload(AuthorizationSubscription.of("alice", "read", "doc"));
-            val result  = rsocket.requestStream(payload).map(ProtobufRSocketAcceptorTests::decodeDecision);
+            val result  = rsocket.requestStream(payload).map(RSocketPdpAcceptorTests::decodeDecision);
 
             StepVerifier.create(result).assertNext(d -> assertThat(d.decision()).isEqualTo(Decision.PERMIT))
                     .assertNext(d -> assertThat(d.decision()).isEqualTo(Decision.DENY)).verifyComplete();
@@ -301,8 +301,8 @@ class ProtobufRSocketAcceptorTests {
     private static RSocket rsocketWithoutAuthenticator() {
         val blockingPdp = mock(BlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
-        val acceptor    = new ProtobufRSocketAcceptor(blockingPdp, pdp);
-        return acceptor.accept(mock(ConnectionSetupPayload.class), mock(RSocket.class)).block();
+        val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp);
+        return acceptor.accept(protobufSetup(), mock(RSocket.class)).block();
     }
 
     private static Payload unknownRoutePayload() {

@@ -27,9 +27,9 @@ import org.junit.jupiter.api.Test;
 import lombok.val;
 
 @DisplayName("RSocket remote PDP builder transport security")
-class ProtobufRemoteBuilderSecurityTests {
+class RSocketRemoteBuilderSecurityTests {
 
-    private ProtobufRemoteReactivePolicyDecisionPoint remotePdp;
+    private RSocketRemotePolicyDecisionPoint remotePdp;
 
     @AfterEach
     void disposeClient() {
@@ -41,18 +41,18 @@ class ProtobufRemoteBuilderSecurityTests {
     @Test
     @DisplayName("credentials over plaintext are refused by default (fail closed)")
     void whenCredentialsWithoutTlsThenBuildFailsClosed() {
-        val builder = ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000).basicAuth("user",
+        val builder = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(7000).basicAuth("user",
                 "secret");
 
         assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
-                .hasMessage(ProtobufRemoteReactivePolicyDecisionPoint.ERROR_INSECURE_CREDENTIAL_TRANSPORT);
+                .hasMessage(RSocketRemotePolicyDecisionPoint.ERROR_INSECURE_CREDENTIAL_TRANSPORT);
     }
 
     @Test
     @DisplayName("credentials over TLS build successfully")
     void whenCredentialsWithTlsThenBuildSucceeds() {
-        remotePdp = ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000)
-                .basicAuth("user", "secret").secure().build();
+        remotePdp = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(7000).basicAuth("user", "secret")
+                .secure().build();
 
         assertThat(remotePdp).isNotNull();
     }
@@ -60,8 +60,8 @@ class ProtobufRemoteBuilderSecurityTests {
     @Test
     @DisplayName("credentials over plaintext build only with the explicit insecure opt-in")
     void whenCredentialsPlaintextWithOptInThenBuildSucceeds() {
-        remotePdp = ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000)
-                .basicAuth("user", "secret").allowInsecureTransport().build();
+        remotePdp = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(7000).basicAuth("user", "secret")
+                .allowInsecureTransport().build();
 
         assertThat(remotePdp).isNotNull();
     }
@@ -69,7 +69,7 @@ class ProtobufRemoteBuilderSecurityTests {
     @Test
     @DisplayName("a connection without credentials does not require TLS")
     void whenNoCredentialsThenBuildSucceedsWithoutTls() {
-        remotePdp = ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000).build();
+        remotePdp = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(7000).build();
 
         assertThat(remotePdp).isNotNull();
     }

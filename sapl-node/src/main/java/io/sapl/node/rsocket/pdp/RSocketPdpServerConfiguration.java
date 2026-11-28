@@ -36,7 +36,7 @@ import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 
 /**
- * Configuration for the protobuf-based RSocket PDP server.
+ * Configuration for the RSocket PDP server.
  * <p>
  * Enabled by default on port 7000. Set
  * {@code sapl.pdp.rsocket.enabled=false} to disable, or
@@ -56,11 +56,11 @@ import lombok.val;
  * {@code spring.ssl.bundle.*}. The same bundle definition can be shared
  * with the HTTP server, so a single keystore covers both transports.
  * <p>
- * The server lifecycle is managed by {@link ProtobufRSocketServerLifecycle}
+ * The server lifecycle is managed by {@link RSocketPdpServerLifecycle}
  * via Spring's {@link org.springframework.context.SmartLifecycle} interface.
  */
 @Configuration
-public class ProtobufRSocketServerConfiguration {
+public class RSocketPdpServerConfiguration {
 
     static final String         ERROR_BUNDLE_BUILD  = "SAPL Node refused to start. The SSL bundle '%s' for RSocket TLS could not be loaded.";
     private static final String ACTION_BUNDLE_BUILD = """
@@ -102,7 +102,7 @@ public class ProtobufRSocketServerConfiguration {
             not want TLS on the RSocket transport.""";
 
     @Bean
-    ProtobufRSocketServerLifecycle protobufRSocketServer(@Value("${sapl.pdp.rsocket.enabled:true}") boolean enabled,
+    RSocketPdpServerLifecycle rsocketPdpServer(@Value("${sapl.pdp.rsocket.enabled:true}") boolean enabled,
             @Value("${sapl.pdp.rsocket.address:127.0.0.1}") String bindAddress,
             @Value("${sapl.pdp.rsocket.port:7000}") int port,
             @Value("${sapl.pdp.rsocket.socket-path:#{null}}") @Nullable String socketPath,
@@ -118,7 +118,7 @@ public class ProtobufRSocketServerConfiguration {
         val sslContext = resolveSslContext(sslBundleName, sslBundles.getIfAvailable());
         val limiter    = RSocketLimiter.of(maxConnections, maxStreamsPerConnection, requestsPerSecond,
                 meterRegistry.getIfAvailable());
-        return new ProtobufRSocketServerLifecycle(enabled, bindAddress, port, socketPath, maxInboundPayloadSize,
+        return new RSocketPdpServerLifecycle(enabled, bindAddress, port, socketPath, maxInboundPayloadSize,
                 maxMultiSubscriptionCount, blockingPdp, pdp, authenticator.getIfAvailable(), limiter, sslContext);
     }
 

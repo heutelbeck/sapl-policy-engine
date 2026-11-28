@@ -30,7 +30,7 @@ import org.springframework.security.oauth2.client.registration.ReactiveClientReg
 
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.pdp.remote.DelegatingBlockingPolicyDecisionPoint;
-import io.sapl.pdp.remote.ProtobufRemoteReactivePolicyDecisionPoint;
+import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
 import io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint.RemoteHttpPolicyDecisionPointBuilder;
 import io.sapl.pdp.remote.RemotePolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
@@ -126,6 +126,12 @@ public class RemotePDPAutoConfiguration {
             builder.socketPath(configuration.getSocketPath());
         }
         builder.keepAlive(configuration.getKeepAlive(), configuration.getMaxLifeTime());
+        builder.connections(configuration.getConnections());
+        if (RemotePDPProperties.FORMAT_BINARY.equals(configuration.getFormat())) {
+            builder.binaryFormat();
+        } else if (RemotePDPProperties.FORMAT_PROTOBUF.equals(configuration.getFormat())) {
+            builder.protobufFormat();
+        }
         applyRSocketAuthentication(builder);
         // A unix domain socket is local IPC with no network hop, so it counts as a
         // secure channel.
@@ -143,7 +149,7 @@ public class RemotePDPAutoConfiguration {
         return builder.build();
     }
 
-    private void applyRSocketAuthentication(ProtobufRemoteReactivePolicyDecisionPoint.Builder builder) {
+    private void applyRSocketAuthentication(RSocketRemotePolicyDecisionPoint.Builder builder) {
         val registrationId = configuration.getOauth2().getClientRegistrationId();
         if (!registrationId.isEmpty()) {
             val principalName = configuration.getOauth2().getPrincipalName().isEmpty() ? registrationId
@@ -160,7 +166,7 @@ public class RemotePDPAutoConfiguration {
         }
     }
 
-    private void applyRSocketTls(ProtobufRemoteReactivePolicyDecisionPoint.Builder builder) throws SSLException {
+    private void applyRSocketTls(RSocketRemotePolicyDecisionPoint.Builder builder) throws SSLException {
         if (configuration.isIgnoreCertificates()) {
             builder.withUnsecureSSL();
         } else if (configuration.isTls()) {

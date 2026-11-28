@@ -332,7 +332,7 @@ When no `--dir` or `--bundle` flag is given, CLI commands look for policies in `
 
 #### Remote Mode
 
-All evaluation commands accept `--remote` to connect to a running SAPL Node instead of evaluating locally. By default, the connection uses HTTP/JSON. Add `--rsocket` to use RSocket/protobuf transport instead, which provides higher throughput and lower latency for high-volume workloads.
+All evaluation commands accept `--remote` to connect to a running SAPL Node instead of evaluating locally. By default, the connection uses HTTP/JSON (`--json`). Add `--rsocket` to use the RSocket transport instead, which provides higher throughput and lower latency for high-volume workloads. With `--rsocket` the payloads are in the SAPL binary format, and the client falls back to protobuf for a server that does not speak it. `--binary` selects RSocket with the SAPL binary format only, without the fallback, and `--protobuf` selects RSocket with protobuf only. The four options exclude each other.
 
 **HTTP (default):**
 
@@ -342,12 +342,15 @@ All evaluation commands accept `--remote` to connect to a running SAPL Node inst
 | `--token` | `SAPL_BEARER_TOKEN` | |
 | `--basic-auth` | `SAPL_BASIC_AUTH` | |
 
-**RSocket (`--rsocket`):**
+**RSocket (`--rsocket`, `--binary` or `--protobuf`):**
 
 | Flag | Default |
 |------|---------|
 | `--host` | `localhost` |
 | `--port` | `7000` |
+| `--rsocket-tls` | off |
+
+`--host`, `--port` and `--rsocket-tls` require one of the three RSocket options. `--url` cannot be combined with them.
 
 Sending credentials over a plaintext connection (an `http://` URL, or RSocket without `--rsocket-tls`) is refused by default. Use `--insecure` to accept that risk during development; it also skips TLS certificate verification. Flags take precedence over environment variables. For evaluation command details (`decide`, `decide-once`, `check`), see [Getting Started](../1_2_GettingStarted/). For `test`, see [Testing SAPL Policies](../5_0_TestingSAPLPolicies/).
 

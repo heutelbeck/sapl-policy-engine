@@ -45,7 +45,7 @@ import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 
 /**
- * Specifications for {@link ProtobufRSocketServerConfiguration}.
+ * Specifications for {@link RSocketPdpServerConfiguration}.
  * <p>
  * The configuration's job beyond plain wiring is to translate the
  * {@code sapl.pdp.rsocket.ssl.bundle} property into a Netty
@@ -55,9 +55,9 @@ import lombok.val;
  * unknown bundle name fails loudly, and a present bundle produces a
  * lifecycle with TLS wired in.
  */
-@DisplayName("ProtobufRSocketServerConfiguration")
+@DisplayName("RSocketPdpServerConfiguration")
 @ExtendWith(MockitoExtension.class)
-class ProtobufRSocketServerConfigurationTests {
+class RSocketPdpServerConfigurationTests {
 
     private static final String BIND_ADDRESS            = "127.0.0.1";
     private static final String BUNDLE_NAME             = "rsocket-tls";
@@ -80,7 +80,7 @@ class ProtobufRSocketServerConfigurationTests {
     @Mock
     private ObjectProvider<MeterRegistry> meterRegistryProvider;
 
-    private final ProtobufRSocketServerConfiguration sut = new ProtobufRSocketServerConfiguration();
+    private final RSocketPdpServerConfiguration sut = new RSocketPdpServerConfiguration();
 
     @Nested
     @DisplayName("SSL bundle resolution")
@@ -89,9 +89,8 @@ class ProtobufRSocketServerConfigurationTests {
         @Test
         @DisplayName("no bundle name configured leaves TLS off and the lifecycle starts in plain TCP mode")
         void whenNoBundleNameThenLifecycleBuiltWithoutSsl() {
-            val lifecycle = sut.protobufRSocketServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, null, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
-                    meterRegistryProvider);
+            val lifecycle = sut.rsocketPdpServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE, MAX_MULTI_SUBSCRIPTIONS,
+                    null, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider, meterRegistryProvider);
 
             assertThat(lifecycle).isNotNull().satisfies(l -> assertThat(l.isAutoStartup()).isTrue());
         }
@@ -99,9 +98,8 @@ class ProtobufRSocketServerConfigurationTests {
         @Test
         @DisplayName("blank bundle name is treated as not configured (operator-friendly default)")
         void whenBlankBundleNameThenLifecycleBuiltWithoutSsl() {
-            val lifecycle = sut.protobufRSocketServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, "   ", 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
-                    meterRegistryProvider);
+            val lifecycle = sut.rsocketPdpServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE, MAX_MULTI_SUBSCRIPTIONS,
+                    "   ", 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider, meterRegistryProvider);
 
             assertThat(lifecycle).isNotNull();
         }
@@ -111,10 +109,10 @@ class ProtobufRSocketServerConfigurationTests {
         void whenBundleNameSetButRegistryAbsentThenThrows() {
             when(sslBundlesProvider.getIfAvailable()).thenReturn(null);
 
-            assertThatThrownBy(() -> sut.protobufRSocketServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
+            assertThatThrownBy(() -> sut.rsocketPdpServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
                     MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
                     meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
-                    .hasMessage(ProtobufRSocketServerConfiguration.ERROR_BUNDLE_NO_REGISTRY.formatted(BUNDLE_NAME));
+                    .hasMessage(RSocketPdpServerConfiguration.ERROR_BUNDLE_NO_REGISTRY.formatted(BUNDLE_NAME));
         }
 
         @Test
@@ -124,10 +122,10 @@ class ProtobufRSocketServerConfigurationTests {
             when(registry.getBundle(BUNDLE_NAME))
                     .thenThrow(new NoSuchSslBundleException(BUNDLE_NAME, "not configured"));
 
-            assertThatThrownBy(() -> sut.protobufRSocketServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
+            assertThatThrownBy(() -> sut.rsocketPdpServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
                     MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
                     meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
-                    .hasMessage(ProtobufRSocketServerConfiguration.ERROR_BUNDLE_NOT_FOUND.formatted(BUNDLE_NAME))
+                    .hasMessage(RSocketPdpServerConfiguration.ERROR_BUNDLE_NOT_FOUND.formatted(BUNDLE_NAME))
                     .hasCauseInstanceOf(NoSuchSslBundleException.class);
         }
 
@@ -144,7 +142,7 @@ class ProtobufRSocketServerConfigurationTests {
             lenient().when(bundle.getManagers()).thenReturn(managers);
             lenient().when(managers.getKeyManagerFactory()).thenReturn(keyManagerFactory);
 
-            assertThatCode(() -> sut.protobufRSocketServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
+            assertThatCode(() -> sut.rsocketPdpServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
                     MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
                     meterRegistryProvider)).doesNotThrowAnyException();
         }

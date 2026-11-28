@@ -41,7 +41,13 @@ public class RemotePDPProperties implements Validator {
     private static final String TYPE_RSOCKET               = "rsocket";
     private static final String OAUTH2_CLIENT_REGISTRATION = "oauth2.clientRegistrationId";
 
+    static final String FORMAT_AUTO     = "auto";
+    static final String FORMAT_BINARY   = "binary";
+    static final String FORMAT_PROTOBUF = "protobuf";
+
     static final String ERROR_AUTHENTICATION_REQUIRED       = "At least one authentication mechanism is needed: \"key\" and \"secret\", \"bearer-token\", \"token-relay\", or \"oauth2.client-registration-id\".";
+    static final String ERROR_CONNECTIONS_INVALID           = "The number of connections must be at least 1 for the rsocket transport.";
+    static final String ERROR_FORMAT_INVALID                = "Invalid format specified, valid values are \"auto\", \"binary\" and \"protobuf\".";
     static final String ERROR_HOST_INVALID                  = "The host is not a valid URL.";
     static final String ERROR_HOST_REQUIRED_HTTP            = "The host containing the http URL is required.";
     static final String ERROR_HOST_REQUIRED_RSOCKET         = "The host (hostname) is required for the rsocket transport unless socketPath is set.";
@@ -68,6 +74,13 @@ public class RemotePDPProperties implements Validator {
     private String socketPath = "";
 
     private boolean tls = false;
+
+    // How many connections the rsocket transport keeps to the PDP server.
+    private int connections = 1;
+
+    // The payload format of the rsocket transport: "auto" speaks the SAPL binary
+    // format and falls back to protobuf, "binary" and "protobuf" speak only that.
+    private String format = FORMAT_AUTO;
 
     // Opt-in (development only) to send credentials over an unencrypted channel:
     // plain http for HTTP, or RSocket without TLS.
@@ -162,6 +175,14 @@ public class RemotePDPProperties implements Validator {
         }
         if (properties.tokenRelay) {
             errors.rejectValue("tokenRelay", "token-relay-rsocket", ERROR_TOKEN_RELAY_RSOCKET);
+        }
+        if (properties.connections < 1) {
+            errors.rejectValue("connections", "connections-invalid",
+                    new String[] { String.valueOf(properties.connections) }, ERROR_CONNECTIONS_INVALID);
+        }
+        if (!FORMAT_AUTO.equals(properties.format) && !FORMAT_BINARY.equals(properties.format)
+                && !FORMAT_PROTOBUF.equals(properties.format)) {
+            errors.rejectValue("format", "format-invalid", new String[] { properties.format }, ERROR_FORMAT_INVALID);
         }
     }
 

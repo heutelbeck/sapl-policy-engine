@@ -17,10 +17,18 @@
  */
 package io.sapl.spring.config;
 
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.model.jackson.SaplJacksonModule;
+import lombok.val;
+import org.junit.jupiter.api.DisplayName;
 import io.sapl.spring.serialization.SaplReactiveJacksonModule;
 import io.sapl.spring.serialization.SaplServletJacksonModule;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -32,6 +40,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 class ObjectMapperAutoConfigurationTests {
+
+    private static final int NUMBER_LENGTH = 1005;
 
     @Test
     void whenRan_thenModulesAreRegistered() {
@@ -66,6 +76,22 @@ class ObjectMapperAutoConfigurationTests {
             final var request = MockServerHttpRequest.get("/test").build();
             assertThatCode(() -> mapper.writeValueAsString(request)).doesNotThrowAnyException();
         });
+    }
+
+    @Test
+    @DisplayName("the JsonMapper of the application reads values at the limits of the value model")
+    void whenRanThenJsonMapperReadsValuesAtTheLimitsOfTheValueModel() {
+        val nested = "[".repeat(ValueJsonMarshaller.MAX_DEPTH) + "]".repeat(ValueJsonMarshaller.MAX_DEPTH);
+        val number = "-1." + "1".repeat(NUMBER_LENGTH - "-1.e+10".length()) + "e+10";
+        new ApplicationContextRunner()
+                .withConfiguration(
+                        AutoConfigurations.of(JacksonAutoConfiguration.class, ObjectMapperAutoConfiguration.class))
+                .run(context -> {
+                    val mapper = context.getBean(JsonMapper.class);
+                    assertThat(List.of(mapper.readValue(nested, Value.class), mapper.readValue(number, Value.class)))
+                            .satisfiesExactly(value -> assertThat(value).isInstanceOf(ArrayValue.class),
+                                    value -> assertThat(value).isInstanceOf(NumberValue.class));
+                });
     }
 
 }

@@ -17,7 +17,7 @@
  */
 package io.sapl.node.rsocket.pdp;
 
-import static io.sapl.node.rsocket.pdp.ProtobufRSocketServerLifecycle.PROTOCOL_PAYLOAD_CEILING;
+import static io.sapl.node.rsocket.pdp.RSocketPdpServerLifecycle.PROTOCOL_PAYLOAD_CEILING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,7 +40,7 @@ import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 
 /**
- * Specifications for {@link ProtobufRSocketServerLifecycle}.
+ * Specifications for {@link RSocketPdpServerLifecycle}.
  * <p>
  * The lifecycle's job is to bind the protobuf RSocket transport when
  * enabled and stay completely out of the way when disabled. The tests
@@ -50,9 +50,9 @@ import lombok.val;
  * stop must be safe to call without a prior successful start. Live
  * port-bind paths are exercised by {@code RSocketTransportIT}.
  */
-@DisplayName("ProtobufRSocketServerLifecycle")
+@DisplayName("RSocketPdpServerLifecycle")
 @ExtendWith(MockitoExtension.class)
-class ProtobufRSocketServerLifecycleTests {
+class RSocketPdpServerLifecycleTests {
 
     private static final String BIND_ADDRESS            = "127.0.0.1";
     private static final int    PORT                    = 7000;
@@ -77,7 +77,7 @@ class ProtobufRSocketServerLifecycleTests {
         @Test
         @DisplayName("start does nothing and isRunning stays false when enabled is false")
         void whenDisabledThenStartIsNoOp() {
-            val sut = new ProtobufRSocketServerLifecycle(false, BIND_ADDRESS, PORT, null, VALID_PAYLOAD,
+            val sut = new RSocketPdpServerLifecycle(false, BIND_ADDRESS, PORT, null, VALID_PAYLOAD,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             sut.start();
@@ -88,7 +88,7 @@ class ProtobufRSocketServerLifecycleTests {
         @Test
         @DisplayName("isAutoStartup mirrors the enabled flag so Spring will not try to start a disabled lifecycle")
         void whenDisabledThenIsAutoStartupFalse() {
-            val sut = new ProtobufRSocketServerLifecycle(false, BIND_ADDRESS, PORT, null, VALID_PAYLOAD,
+            val sut = new RSocketPdpServerLifecycle(false, BIND_ADDRESS, PORT, null, VALID_PAYLOAD,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             assertThat(sut.isAutoStartup()).isFalse();
@@ -97,7 +97,7 @@ class ProtobufRSocketServerLifecycleTests {
         @Test
         @DisplayName("a misconfigured maxInboundPayloadSize is ignored when disabled (no early validation)")
         void whenDisabledThenInvalidPayloadDoesNotThrow() {
-            val sut = new ProtobufRSocketServerLifecycle(false, BIND_ADDRESS, PORT, null, INVALID_PAYLOAD,
+            val sut = new RSocketPdpServerLifecycle(false, BIND_ADDRESS, PORT, null, INVALID_PAYLOAD,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             assertThatCode(sut::start).doesNotThrowAnyException();
@@ -106,7 +106,7 @@ class ProtobufRSocketServerLifecycleTests {
         @Test
         @DisplayName("start invoked twice on a disabled lifecycle still results in not-running, no exception")
         void whenDisabledAndStartCalledTwiceThenStillNotRunning() {
-            val sut = new ProtobufRSocketServerLifecycle(false, BIND_ADDRESS, PORT, null, VALID_PAYLOAD,
+            val sut = new RSocketPdpServerLifecycle(false, BIND_ADDRESS, PORT, null, VALID_PAYLOAD,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             sut.start();
@@ -123,22 +123,21 @@ class ProtobufRSocketServerLifecycleTests {
         @Test
         @DisplayName("a non-positive maxInboundPayloadSize throws IllegalStateException so the misconfig is visible at startup")
         void whenEnabledAndPayloadSizeNonPositiveThenStartThrows() {
-            val sut = new ProtobufRSocketServerLifecycle(true, BIND_ADDRESS, PORT, null, INVALID_PAYLOAD,
+            val sut = new RSocketPdpServerLifecycle(true, BIND_ADDRESS, PORT, null, INVALID_PAYLOAD,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
-            assertThatThrownBy(sut::start).isInstanceOf(IllegalStateException.class)
-                    .hasMessage(ProtobufRSocketServerLifecycle.ERROR_PAYLOAD_SIZE.formatted(INVALID_PAYLOAD,
-                            PROTOCOL_PAYLOAD_CEILING));
+            assertThatThrownBy(sut::start).isInstanceOf(IllegalStateException.class).hasMessage(
+                    RSocketPdpServerLifecycle.ERROR_PAYLOAD_SIZE.formatted(INVALID_PAYLOAD, PROTOCOL_PAYLOAD_CEILING));
         }
 
         @Test
         @DisplayName("a positive but sub-ceiling maxInboundPayloadSize is rejected at startup, as the message promises")
         void whenEnabledAndPayloadSizeBelowProtocolCeilingThenStartThrows() {
-            val sut = new ProtobufRSocketServerLifecycle(true, BIND_ADDRESS, PORT, null, SUB_CEILING_PAYLOAD,
+            val sut = new RSocketPdpServerLifecycle(true, BIND_ADDRESS, PORT, null, SUB_CEILING_PAYLOAD,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             assertThatThrownBy(sut::start).isInstanceOf(SaplStartupConfigurationException.class)
-                    .hasMessage(ProtobufRSocketServerLifecycle.ERROR_PAYLOAD_SIZE.formatted(SUB_CEILING_PAYLOAD,
+                    .hasMessage(RSocketPdpServerLifecycle.ERROR_PAYLOAD_SIZE.formatted(SUB_CEILING_PAYLOAD,
                             PROTOCOL_PAYLOAD_CEILING))
                     .satisfies(e -> assertThat(((SaplStartupConfigurationException) e).getAction())
                             .contains(String.valueOf(PROTOCOL_PAYLOAD_CEILING)));
@@ -151,7 +150,7 @@ class ProtobufRSocketServerLifecycleTests {
             try (val probe = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
                 freePort = probe.getLocalPort();
             }
-            val sut = new ProtobufRSocketServerLifecycle(true, BIND_ADDRESS, freePort, null, PROTOCOL_PAYLOAD_CEILING,
+            val sut = new RSocketPdpServerLifecycle(true, BIND_ADDRESS, freePort, null, PROTOCOL_PAYLOAD_CEILING,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             assertThatCode(sut::start).doesNotThrowAnyException();
@@ -162,7 +161,7 @@ class ProtobufRSocketServerLifecycleTests {
         @Test
         @DisplayName("isAutoStartup returns true when enabled, even with misconfigured maxInboundPayloadSize")
         void whenEnabledThenIsAutoStartupTrueRegardlessOfPayloadConfig() {
-            val sut = new ProtobufRSocketServerLifecycle(true, BIND_ADDRESS, PORT, null, INVALID_PAYLOAD,
+            val sut = new RSocketPdpServerLifecycle(true, BIND_ADDRESS, PORT, null, INVALID_PAYLOAD,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             assertThat(sut.isAutoStartup()).isTrue();
@@ -178,12 +177,12 @@ class ProtobufRSocketServerLifecycleTests {
         void whenPortOccupiedThenStartThrowsActionableStartupError() throws IOException {
             try (val occupier = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
                 val occupiedPort = occupier.getLocalPort();
-                val sut          = new ProtobufRSocketServerLifecycle(true, BIND_ADDRESS, occupiedPort, null,
+                val sut          = new RSocketPdpServerLifecycle(true, BIND_ADDRESS, occupiedPort, null,
                         PROTOCOL_PAYLOAD_CEILING, MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
                 assertThatThrownBy(sut::start).isInstanceOf(SaplStartupConfigurationException.class)
                         .satisfies(e -> assertThat(((SaplStartupConfigurationException) e).getAction())
-                                .isEqualTo(ProtobufRSocketServerLifecycle.ACTION_PORT_IN_USE));
+                                .isEqualTo(RSocketPdpServerLifecycle.ACTION_PORT_IN_USE));
             }
         }
 
@@ -193,7 +192,7 @@ class ProtobufRSocketServerLifecycleTests {
             val unrelated = new IllegalStateException("transport handshake failed",
                     new IOException("connection reset"));
 
-            assertThat(ProtobufRSocketServerLifecycle.isAddressInUse(unrelated)).isFalse();
+            assertThat(RSocketPdpServerLifecycle.isAddressInUse(unrelated)).isFalse();
         }
 
         @Test
@@ -201,7 +200,7 @@ class ProtobufRSocketServerLifecycleTests {
         void whenCauseChainHasBindExceptionThenRecognisedAsAddressInUse() {
             val wrapped = new IllegalStateException("failed to bind", new BindException("Address already in use"));
 
-            assertThat(ProtobufRSocketServerLifecycle.isAddressInUse(wrapped)).isTrue();
+            assertThat(RSocketPdpServerLifecycle.isAddressInUse(wrapped)).isTrue();
         }
 
         @Test
@@ -209,7 +208,7 @@ class ProtobufRSocketServerLifecycleTests {
         void whenCauseMessageCarriesErrno98ThenRecognisedAsAddressInUse() {
             val nativeStyle = new RuntimeException("bind(..) failed with error(-98): Address already in use");
 
-            assertThat(ProtobufRSocketServerLifecycle.isAddressInUse(nativeStyle)).isTrue();
+            assertThat(RSocketPdpServerLifecycle.isAddressInUse(nativeStyle)).isTrue();
         }
 
         @Test
@@ -218,7 +217,7 @@ class ProtobufRSocketServerLifecycleTests {
             val cannotAssign = new IllegalStateException("failed to bind",
                     new BindException("Cannot assign requested address"));
 
-            assertThat(ProtobufRSocketServerLifecycle.isAddressInUse(cannotAssign)).isFalse();
+            assertThat(RSocketPdpServerLifecycle.isAddressInUse(cannotAssign)).isFalse();
         }
     }
 
@@ -229,7 +228,7 @@ class ProtobufRSocketServerLifecycleTests {
         @Test
         @DisplayName("stop on a never-started lifecycle is a no-op and does not NPE")
         void whenStopWithoutStartThenNoException() {
-            val sut = new ProtobufRSocketServerLifecycle(true, BIND_ADDRESS, PORT, null, VALID_PAYLOAD,
+            val sut = new RSocketPdpServerLifecycle(true, BIND_ADDRESS, PORT, null, VALID_PAYLOAD,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             assertThatCode(sut::stop).doesNotThrowAnyException();
@@ -239,7 +238,7 @@ class ProtobufRSocketServerLifecycleTests {
         @Test
         @DisplayName("stop after a no-op disabled start is a no-op and leaves running false")
         void whenDisabledStartThenStopIsSafe() {
-            val sut = new ProtobufRSocketServerLifecycle(false, BIND_ADDRESS, PORT, null, VALID_PAYLOAD,
+            val sut = new RSocketPdpServerLifecycle(false, BIND_ADDRESS, PORT, null, VALID_PAYLOAD,
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             sut.start();
