@@ -121,7 +121,6 @@
 		<classgraph.version>5.0.1</classgraph.version>
 		<graphql-java.version>26.1</graphql-java.version>
 		<bouncycastle.version>1.86</bouncycastle.version>
-		<flatbuffers.version>25.2.10</flatbuffers.version>
 		<commons-lang.version>3.21.0</commons-lang.version>
 		<!--
 		  Reactor Netty 1.3.7 still skips every other client I/O loop on Netty 4.2.
@@ -175,11 +174,6 @@
 				<groupId>com.google.protobuf</groupId>
 				<artifactId>protobuf-java</artifactId>
 				<version>${protobuf.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>com.google.flatbuffers</groupId>
-				<artifactId>flatbuffers-java</artifactId>
-				<version>${flatbuffers.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.google.guava</groupId>
