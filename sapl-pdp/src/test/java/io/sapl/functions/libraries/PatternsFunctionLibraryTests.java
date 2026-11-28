@@ -17,8 +17,11 @@
  */
 package io.sapl.functions.libraries;
 
+import com.heutelbeck.rustregex4j.RegexError;
+import com.heutelbeck.rustregex4j.RegexErrorKind;
 import io.sapl.api.model.*;
 import io.sapl.api.functions.FunctionInvocation;
+import io.sapl.compiler.util.LinearRegex;
 import io.sapl.functions.DefaultFunctionBroker;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
@@ -62,14 +65,16 @@ class PatternsFunctionLibraryTests {
 
     @Test
     @Timeout(15)
-    @DisplayName("a backtracking regex that slips the static blacklist still aborts as an error")
-    void whenBacktrackingPatternSlipsBlacklistThenFindMatchesReturnsError() {
-        // A pattern that slips the static blacklist yet backtracks catastrophically
-        // must become an ErrorValue via the bounded matcher.
+    @DisplayName("a regex that backtracking engines take exponential time for finds no match in linear time")
+    void whenPatternWouldBacktrackCatastrophicallyThenFindMatchesAnswersQuickly() {
         val pattern = (TextValue) Value.of("(.*,){30}P");
-        val value   = (TextValue) Value.of("1,".repeat(30));
+        val value   = (TextValue) Value.of("1,".repeat(30_000));
         val result  = PatternsFunctionLibrary.findMatches(pattern, value);
-        assertThat(result).isInstanceOf(ErrorValue.class);
+        assertThat(result).isEqualTo(Value.EMPTY_ARRAY);
+    }
+
+    private static String reason(RegexErrorKind kind) {
+        return LinearRegex.describe(new RegexError(kind, ""));
     }
 
     private static ArrayValue createDelimitersArray(String... delimiters) {
@@ -285,10 +290,23 @@ class PatternsFunctionLibraryTests {
         val invalidPattern = PatternsFunctionLibrary.isValidRegex(Value.of("[a-z"));
         val tooLong        = PatternsFunctionLibrary
                 .isValidRegex(Value.of("a".repeat(PatternsFunctionLibrary.MAX_PATTERN_LENGTH + 1)));
+        val tooLarge       = PatternsFunctionLibrary.isValidRegex(Value.of("(?:a{1000}){1000}"));
 
         assertThat(validPattern).isEqualTo(Value.TRUE);
         assertThat(invalidPattern).isEqualTo(Value.FALSE);
         assertThat(tooLong).isEqualTo(Value.FALSE);
+        assertThat(tooLarge).isEqualTo(Value.FALSE);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "(a+)+", "(a*)*", ".*.*test", "(a|ab)*", "[a-z]+", "[a-z", "(?=a)b", "(a)\\1",
+            "(?:a{1000}){1000}" })
+    @DisplayName("isValidRegex accepts exactly the patterns that findMatches can use")
+    void whenValidatingRegexThenVerdictAgreesWithFindMatches(String pattern) {
+        val valid  = PatternsFunctionLibrary.isValidRegex(Value.of(pattern));
+        val usable = !(PatternsFunctionLibrary.findMatches(Value.of(pattern),
+                Value.of("aaa test")) instanceof ErrorValue);
+        assertThat(valid).isEqualTo(Value.of(usable));
     }
 
     @Test
@@ -426,19 +444,101 @@ class PatternsFunctionLibraryTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "(a+)+", "(a*)*", "(a|a)*", "(a|ab)*" })
-    @Timeout(value = 1, unit = TimeUnit.SECONDS)
-    void whenUsingDangerousRegexPatternsThenRejected(String pattern) {
-        val result = PatternsFunctionLibrary.findMatches(Value.of(pattern), Value.of("aaaaaaaaaaaaaaaaaaaaX"));
-        assertThat(result).isEqualTo(Value.error(PatternsFunctionLibrary.ERROR_DANGEROUS_PATTERN));
+    @ValueSource(strings = { "(a+)+", "(a*)*", "(a|a)*", "(a|ab)*", "(.*)*", "(a+)+b", ".*.*test" })
+    @Timeout(value = 5, unit = TimeUnit.SECONDS)
+    @DisplayName("nested quantifiers that backtracking engines take exponential time for are matched in linear time")
+    void whenNestedQuantifiersOnHostileInputThenMatchedInLinearTime(String pattern) {
+        val result = PatternsFunctionLibrary.findMatchesLimited(Value.of(pattern), Value.of("a".repeat(59_999) + "X"),
+                Value.of(1));
+        assertThat(result).isInstanceOf(ArrayValue.class);
     }
 
     @Test
-    @Timeout(value = 1, unit = TimeUnit.SECONDS)
-    void whenExcessiveAlternationsThenRejected() {
+    @DisplayName("a pattern with many alternatives is matched")
+    void whenManyAlternationsThenMatched() {
         val manyAlternations = "(" + "a|".repeat(101) + "b)";
-        val altResult        = PatternsFunctionLibrary.findMatches(Value.of(manyAlternations), Value.of("test"));
-        assertThat(altResult).isInstanceOf(ErrorValue.class);
+        val result           = PatternsFunctionLibrary.findMatches(Value.of(manyAlternations), Value.of("tbt"));
+        assertThat(result).isEqualTo(Value.ofArray(Value.of("b")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            a look-ahead                        | a(?=b)
+            a negative look-ahead               | a(?!b)
+            a look-behind                       | (?<=a)b
+            a backreference                     | (a)\\1
+            an atomic group                     | (?>a)
+            a repetition without an argument    | {5,10}{5,10}
+            a quoted section of Java            | \\Qa.b\\E
+            a program that is too large         | (?:a{1000}){1000}
+            """)
+    @DisplayName("a construct that needs backtracking or a too large program makes a regex invalid")
+    void whenRegexNeedsBacktrackingOrIsTooLargeThenInvalid(String description, String pattern) {
+        val refusal = LinearRegex.compile(pattern);
+        val result  = PatternsFunctionLibrary.findMatches(Value.of(pattern), Value.of("aab"));
+        assertThat(refusal).isInstanceOfSatisfying(RegexError.class, error -> assertThat(result).isEqualTo(Value
+                .error(PatternsFunctionLibrary.ERROR_INVALID_REGEX.formatted(pattern, LinearRegex.describe(error)))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            an ampersand pair is literal                 | [a&&b]  | &     | true
+            an ampersand pair excludes other characters  | [a&&b]  | x     | false
+            a tilde pair is literal                      | [~~]    | ~     | true
+            """)
+    @DisplayName("a glob class holds the characters written in it, never a set operation of the regex syntax")
+    void whenGlobClassHoldsSetOperatorsThenTheyAreLiterals(String description, String glob, String text,
+            boolean expected) {
+        assertThat(PatternsFunctionLibrary.matchGlobWithoutDelimiters(Value.of(glob), Value.of(text)))
+                .isEqualTo(Value.of(expected));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            a numbered group                    | (a)(b)     | ab   | $2$1       | ba
+            a named group                       | (?<x>a)b   | ab   | ${x}${x}   | aa
+            a group that did not participate    | (a)?b      | b    | [$1]       | []
+            a doubled dollar                    | a          | a    | $$1        | $1
+            a backslash stands for itself       | (a)        | a    | \\$1       | \\a
+            braces end a group number           | (a)        | a    | ${1}0      | a0
+            a name takes all following digits   | (a)        | a    | <$10>      | <>
+            a group the pattern does not have   | (a)        | a    | <$2>       | <>
+            an unknown group name               | (a)        | a    | <${y}>     | <>
+            """)
+    @DisplayName("a replacement inserts the groups of each match")
+    void whenReplacementReferencesGroupsThenGroupsAreInserted(String description, String pattern, String text,
+            String replacement, String expected) {
+        assertThat(PatternsFunctionLibrary.replaceAll(Value.of(text), Value.of(pattern), Value.of(replacement)))
+                .isEqualTo(Value.of(expected));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            a separator between parts           | ,     | a,b,c   | ["a","b","c"]
+            empty parts are kept                | ,     | a,,b,   | ["a","","b",""]
+            empty parts at both ends are kept   | ,     | ,a,     | ["","a",""]
+            empty matches split every character | x*    | ab      | ["","a","b",""]
+            no match keeps the text             | ;     | abc     | ["abc"]
+            """)
+    @DisplayName("split divides the text at each match")
+    void whenSplittingThenTextIsDividedAtMatches(String description, String pattern, String text, String expected) {
+        assertThat(ValueJsonMarshaller.toJsonString(PatternsFunctionLibrary.split(Value.of(pattern), Value.of(text))))
+                .isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            Unicode word characters             | \\w+          | caf\u00e9   | caf\u00e9
+            ASCII word characters on request    | (?-u:\\w)+    | caf\u00e9   | caf
+            Unicode letters by category         | \\p{L}+       | caf\u00e9   | caf\u00e9
+            case folding follows Unicode        | (?i)\u00e9     | \u00c9      | \u00c9
+            an escaped metacharacter is literal | a\\.b         | a.b         | a.b
+            """)
+    @DisplayName("regular expressions follow the syntax and the Unicode classes of the regex crate")
+    void whenRegexUsesClassesThenSemanticsOfRegexCrateApply(String description, String pattern, String text,
+            String firstMatch) {
+        val result = PatternsFunctionLibrary.findMatchesLimited(Value.of(pattern), Value.of(text), Value.of(1));
+        assertThat(result).isEqualTo(Value.ofArray(Value.of(firstMatch)));
     }
 
     @Test
@@ -507,14 +607,6 @@ class PatternsFunctionLibraryTests {
         assertThat(result).isEqualTo(Value.error(PatternsFunctionLibrary.ERROR_UNCLOSED_CHAR_CLASS.formatted(4)));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "(a+)+", "(a*)*", "(.*)*", "(a+)+b", "{5,10}{5,10}", ".*.*test" })
-    void whenImprovedRedosDetectionThenCatchesMorePatterns(String pattern) {
-        val result = PatternsFunctionLibrary.findMatches(Value.of(pattern), Value.of("test"));
-        assertThat(result).withFailMessage("Pattern '%s' should be detected as dangerous", pattern)
-                .isInstanceOf(ErrorValue.class);
-    }
-
     @Test
     void whenRealWorldUseCasesThenWorkCorrectly() {
         assertMatch("api.*.read", "api.users.read", true, ".");
@@ -545,20 +637,34 @@ class PatternsFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("a replacement whose result exceeds the text limit is an error")
     void whenReplaceAllOutputExceedsMaximumThenError() {
-        val value       = Value.of("a".repeat(100_000));
+        val value       = Value.of("a".repeat(60_000));
         val replacement = Value.of("X".repeat(200));
         val result      = PatternsFunctionLibrary.replaceAll(value, Value.of("a"), replacement);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
+        assertThat(result).isEqualTo(Value.error(
+                PatternsFunctionLibrary.ERROR_SEARCH_FAILED.formatted("a", reason(RegexErrorKind.RESULT_TOO_LONG))));
     }
 
     @Test
-    void whenReplacementTailPushesOutputOverLimitThenErrorValue() {
-        val value       = Value.of("a" + "b".repeat(99_999));
-        val replacement = Value.of("X".repeat(10_000_000));
+    @DisplayName("a replacement longer than the text limit is an error")
+    void whenReplacementExceedsTextLimitThenErrorValue() {
+        val value       = Value.of("a" + "b".repeat(59_999));
+        val replacement = Value.of("X".repeat(LinearRegex.DEFAULT_MAX_TEXT_BYTES + 1));
         val result      = PatternsFunctionLibrary.replaceAll(value, Value.of("a"), replacement);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
+        assertThat(result).isEqualTo(Value.error(
+                PatternsFunctionLibrary.ERROR_SEARCH_FAILED.formatted("a", reason(RegexErrorKind.TEXT_TOO_LONG))));
+    }
+
+    @Test
+    @DisplayName("a text within the length check but beyond the text limit in UTF-8 is an error of the search")
+    void whenTextExceedsTextLimitOnlyInBytesThenSearchFails() {
+        val value  = Value.of("\u00e9".repeat(PatternsFunctionLibrary.MAX_INPUT_LENGTH / 2 + 1));
+        val result = PatternsFunctionLibrary.findMatches(Value.of("a"), value);
+
+        assertThat(result).isEqualTo(Value.error(
+                PatternsFunctionLibrary.ERROR_SEARCH_FAILED.formatted("a", reason(RegexErrorKind.TEXT_TOO_LONG))));
     }
 }

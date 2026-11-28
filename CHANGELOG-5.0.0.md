@@ -86,3 +86,19 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - An application with an embedded PDP gets the raised Jackson limits of the SAPL value model from `sapl-spring-pdp`, with or without the starter. A bean named `saplValueModelJsonLimits` replaces them.
 - In the SAPL binary format a decision without obligations, advice and resource is one byte, its verdict with the highest bit set, and indeterminate on its own is the empty payload.
 - New: the documentation specifies the SAPL binary format.
+- Breaking: regular expressions in `=~`, the `patterns` library, JSON Schema `pattern` and `patternProperties`, the Spring content filter and the test language use the syntax of the Rust `regex` crate through rustregex4j and match in linear time.
+- Breaking: look-ahead, look-behind, backreferences, atomic groups, possessive quantifiers and `\Q..\E` are not valid in regular expressions.
+- Breaking: `\d`, `\w`, `\s`, `\b` and `(?i)` follow Unicode. `(?-u:...)` or explicit classes such as `[0-9]` restrict them to ASCII.
+- Breaking: `patterns.isValidRegex` agrees with the matching functions. Patterns such as `(a+)+` are valid and usable, patterns beyond the size limits are invalid.
+- Breaking: errors of regular expressions name the pattern and the reason.
+- Breaking: `patterns.replaceAll` uses the replacement syntax of the regex crate. `$$` is a dollar sign, a backslash is literal, a missing group inserts nothing, `$10` is group 10.
+- Breaking: `patterns.split` keeps empty parts, also at both ends and for empty matches.
+- Breaking: a text matched by a regular expression is limited to 64 KiB of UTF-8, a pattern to 1024 bytes and 256 KiB compiled, the result of `replaceAll` to 64 KiB.
+- Breaking: a text the engine cannot search, because it is too long or holds an unpaired surrogate, is an error and never a non-match. `=~` and schema validation return an error, `sanitize.assertNoSqlInjection` reports an injection, a condition of the content filter denies access.
+- Breaking: a JSON schema with a pattern the engine refuses is an error, at compile time for enforced schemas and in every `jsonschema` function, also if the subject never reaches the pattern.
+- Breaking: schema validation is an error if a property name of the subject exceeds the text limit.
+- Breaking: character classes of globs treat `&` and `~` as literals.
+- Breaking: `Matchers.textMatching` and `text with regex` in the test language match the whole text in the syntax of the regex crate.
+- Breaking: the engine needs the native library of rustregex4j, for now available for Linux x86_64 with glibc and musl.
+- New: the compiler options `regexMaxPatternBytes`, `regexSizeLimitKibibytes` and `regexMaxTextBytes` set the limits for `=~` and for enforced schemas.
+- The patterns library no longer logs refused patterns.

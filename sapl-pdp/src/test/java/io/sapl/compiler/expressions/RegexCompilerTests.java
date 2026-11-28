@@ -17,13 +17,21 @@
  */
 package io.sapl.compiler.expressions;
 
+import com.heutelbeck.rustregex4j.IsMatch;
+import com.heutelbeck.rustregex4j.RegexError;
+import com.heutelbeck.rustregex4j.RegexErrorKind;
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.compiler.util.LinearRegex;
 import io.sapl.util.Stratum;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -71,13 +79,11 @@ class RegexCompilerTests {
     }
 
     @Test
-    @org.junit.jupiter.api.Timeout(15)
-    @DisplayName("a catastrophically backtracking pattern aborts within the budget instead of hanging")
-    void whenCatastrophicBacktrackingThenReturnsError() {
-        // Catastrophic backtracking that would hang the thread must be aborted by the
-        // bounded matcher as an ErrorValue.
+    @Timeout(15)
+    @DisplayName("a pattern that a backtracking engine takes exponential time for answers in linear time")
+    void whenPatternWouldBacktrackCatastrophicallyThenAnswersWithoutDelay() {
         var input = "1,".repeat(30);
-        assertCompilesToError("\"" + input + "\" =~ \"(.*,){30}P\"");
+        assertCompilesTo("\"" + input + "\" =~ \"(.*,){30}P\"", Value.FALSE);
     }
 
     @MethodSource
@@ -118,6 +124,88 @@ class RegexCompilerTests {
     }
     // @formatter:on
 
+    private static String reason(RegexErrorKind kind) {
+        return LinearRegex.describe(new RegexError(kind, ""));
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a text the regex engine cannot search makes the match an error, never a decision")
+    void whenTextCannotBeSearchedThenMatchIsError(String description, String text, RegexErrorKind kind) {
+        val subscription = AuthorizationSubscription.of(Value.of(text), Value.NULL, Value.NULL, Value.NULL);
+        val compiled     = compileExpression("subject =~ \"[a-z]*\"");
+        assertThat(((PureOperator) compiled).evaluate(evaluationContext(subscription)))
+                .isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message())
+                        .isEqualTo(RegexCompiler.ERROR_REGEX_MATCH_FAILED.formatted("[a-z]*", reason(kind))));
+    }
+
+    private static Stream<Arguments> whenTextCannotBeSearchedThenMatchIsError() {
+        return Stream.of(
+                arguments("a text above the text limit", "a".repeat(LinearRegex.LIMITS.maxTextBytes() + 1),
+                        RegexErrorKind.TEXT_TOO_LONG),
+                arguments("an unpaired surrogate", "a\uD800", RegexErrorKind.MALFORMED_UNICODE));
+    }
+
+    private static CompilationContext contextWithOptions(String options) {
+        val context = compilationContext();
+        context.setCompilerOptions(CompilerOptions.of((ObjectValue) ValueJsonMarshaller.json(options)));
+        return context;
+    }
+
+    @Test
+    @DisplayName("a raised size limit admits a pattern the default refuses")
+    void whenSizeLimitIsRaisedThenLargerPatternCompiles() {
+        val expression = "subject =~ \"\\\\w{3,32}\"";
+        assertThatThrownBy(() -> compileExpression(expression)).isInstanceOf(SaplCompilerException.class).hasMessage(
+                RegexCompiler.ERROR_REGEX_INVALID.formatted("\\w{3,32}", reason(RegexErrorKind.PATTERN_TOO_LARGE)));
+        val subscription = AuthorizationSubscription.of(Value.of("Gr\u00fc\u00dfe"), Value.NULL, Value.NULL,
+                Value.NULL);
+        val compiled     = compileExpression(expression, contextWithOptions("{\"regexSizeLimitKibibytes\": 2048}"));
+        assertThat(((PureOperator) compiled).evaluate(evaluationContext(subscription))).isEqualTo(Value.TRUE);
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("lowered limits refuse what the defaults admit, for constant and computed patterns")
+    void whenLimitIsLoweredThenItApplies(String description, String options, String expression, String expected) {
+        val subscription = AuthorizationSubscription.of(Value.of("abcdefgh"), Value.NULL, Value.NULL,
+                Value.of("[a-z]{8}"));
+        val context      = contextWithOptions(options);
+        assertThat(evaluateOrCompilationError(expression, context, subscription)).isEqualTo(expected);
+    }
+
+    private static Stream<Arguments> whenLimitIsLoweredThenItApplies() {
+        return Stream.of(
+                arguments("a text limit on a constant pattern", "{\"regexMaxTextBytes\": 4}", "subject =~ \"[a-z]+\"",
+                        RegexCompiler.ERROR_REGEX_MATCH_FAILED.formatted("[a-z]+",
+                                reason(RegexErrorKind.TEXT_TOO_LONG))),
+                arguments("a pattern limit on a constant pattern", "{\"regexMaxPatternBytes\": 4}",
+                        "subject =~ \"[a-z]+\"",
+                        RegexCompiler.ERROR_REGEX_INVALID.formatted("[a-z]+", reason(RegexErrorKind.PATTERN_TOO_LONG))),
+                arguments("a pattern limit on a computed pattern", "{\"regexMaxPatternBytes\": 4}",
+                        "subject =~ environment",
+                        RegexCompiler.ERROR_REGEX_INVALID.formatted("[a-z]{8}",
+                                reason(RegexErrorKind.PATTERN_TOO_LONG))),
+                arguments("a text limit on a computed pattern", "{\"regexMaxTextBytes\": 4}", "subject =~ environment",
+                        RegexCompiler.ERROR_REGEX_MATCH_FAILED.formatted("[a-z]{8}",
+                                reason(RegexErrorKind.TEXT_TOO_LONG))),
+                arguments("a size limit on a computed pattern", "{\"regexSizeLimitKibibytes\": 1}",
+                        "subject =~ (environment + \"\\\\w\")", RegexCompiler.ERROR_REGEX_INVALID
+                                .formatted("[a-z]{8}\\w", reason(RegexErrorKind.PATTERN_TOO_LARGE))));
+    }
+
+    private static String evaluateOrCompilationError(String expression, CompilationContext context,
+            AuthorizationSubscription subscription) {
+        try {
+            val compiled = compileExpression(expression, context);
+            val result   = compiled instanceof PureOperator pure ? pure.evaluate(evaluationContext(subscription))
+                    : compiled;
+            return result instanceof ErrorValue error ? error.message() : result.toString();
+        } catch (SaplCompilerException refusal) {
+            return refusal.getMessage();
+        }
+    }
+
     @Test
     void whenPureRegexWithInvalidSubscriptionPatternThenReturnsError() {
         // Use subscription element so pattern is resolved at runtime
@@ -136,8 +224,8 @@ class RegexCompilerTests {
         var precompiled = (RegexCompiler.RegexPrecompiledPure) compiled;
         // Pattern is compiled at compile time. Same reference reused per evaluate call.
         assertThat(precompiled.pattern()).isNotNull().isSameAs(precompiled.pattern())
-                .satisfies(p -> assertThat(p.matcher("apple").matches()).isTrue())
-                .satisfies(p -> assertThat(p.matcher("banana").matches()).isFalse());
+                .satisfies(p -> assertThat(p.isMatch("apple")).isEqualTo(new IsMatch(true)))
+                .satisfies(p -> assertThat(p.isMatch("banana")).isEqualTo(new IsMatch(false)));
         assertThat(precompiled.patternSource()).isEqualTo("^a.*");
     }
 
@@ -148,8 +236,8 @@ class RegexCompilerTests {
         assertThat(compiled).isInstanceOf(RegexCompiler.RegexPrecompiledStream.class);
         var precompiled = (RegexCompiler.RegexPrecompiledStream) compiled;
         assertThat(precompiled.pattern()).isNotNull().isSameAs(precompiled.pattern())
-                .satisfies(p -> assertThat(p.matcher("apple").matches()).isTrue())
-                .satisfies(p -> assertThat(p.matcher("banana").matches()).isFalse());
+                .satisfies(p -> assertThat(p.isMatch("apple")).isEqualTo(new IsMatch(true)))
+                .satisfies(p -> assertThat(p.isMatch("banana")).isEqualTo(new IsMatch(false)));
     }
 
 }

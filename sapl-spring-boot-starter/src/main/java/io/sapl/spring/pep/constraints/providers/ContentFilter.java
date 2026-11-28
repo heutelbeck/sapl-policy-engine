@@ -26,12 +26,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.reactivestreams.Publisher;
 
+import com.heutelbeck.rustregex4j.Regex;
+import com.heutelbeck.rustregex4j.RegexError;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.MapFunction;
@@ -42,8 +43,8 @@ import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
-import io.sapl.compiler.util.BoundedRegex;
-import io.sapl.compiler.util.BoundedRegex.RegexBudgetExceededException;
+import io.sapl.compiler.util.LinearRegex;
+import io.sapl.compiler.util.RegexSearchFailedException;
 import org.springframework.security.access.AccessDeniedException;
 import io.sapl.spring.pep.constraints.ConstraintHandler.Mapper;
 import lombok.experimental.UtilityClass;
@@ -61,7 +62,7 @@ public class ContentFilter {
     static final String ERROR_CONSTRAINT_PATH_NOT_PRESENT_ENFORCEMENT = "Constraint enforcement failed. Error evaluating a constraint predicate. The path defined in the constraint is not present in the data.";
     static final String ERROR_CONVERTING_MODIFIED_OBJECT              = "Error converting modified object to original class type.";
     static final String ERROR_PREDICATE_CONDITION_INVALID             = "Not a valid predicate condition: %s.";
-    static final String ERROR_REGEX_UNSAFE                            = "Unsafe regex pattern rejected (potential ReDoS): %s.";
+    static final String ERROR_PREDICATE_REGEX_INVALID                 = "Invalid regular expression '%s' in a predicate condition: %s";
 
     private static final String     DISCLOSE_LEFT                  = "discloseLeft";
     private static final String     DISCLOSE_RIGHT                 = "discloseRight";
@@ -303,18 +304,19 @@ public class ContentFilter {
         if (!(conditionValue instanceof TextValue(var patternText))) {
             throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         }
-        val regex = Pattern.compile(patternText);
+        val regex = switch (LinearRegex.compileWholeText(patternText)) {
+        case Regex compiled   -> compiled;
+        case RegexError error -> throw new AccessDeniedException(
+                ERROR_PREDICATE_REGEX_INVALID.formatted(patternText, LinearRegex.describe(error)));
+        };
+        // A value the engine cannot search denies access: neither keeping nor
+        // transforming it would be safe.
         return original -> {
-            val value = getValueAtPath(original, path, objectMapper);
-            if (!(value instanceof String stringValue)) {
-                return false;
-            }
-            // Bound the match. A runaway pattern or hostile input aborts within
-            // the budget and denies, instead of hanging the request thread.
             try {
-                return BoundedRegex.matches(regex, stringValue);
-            } catch (RegexBudgetExceededException e) {
-                throw new AccessDeniedException(ERROR_REGEX_UNSAFE.formatted(patternText));
+                return getValueAtPath(original, path, objectMapper) instanceof String stringValue
+                        && LinearRegex.matches(regex, stringValue);
+            } catch (RegexSearchFailedException failure) {
+                throw new AccessDeniedException(failure.getMessage(), failure);
             }
         };
     }

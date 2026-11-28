@@ -19,10 +19,15 @@ package io.sapl.compiler.policy;
 
 import io.sapl.api.model.*;
 import io.sapl.ast.*;
+import io.sapl.compiler.expressions.CompilationContext;
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.policy.SchemaValidatorCompiler.CombinedElementValidator;
 import io.sapl.compiler.policy.SchemaValidatorCompiler.PrecompiledSchemaValidator;
+import io.sapl.compiler.util.LinearRegex;
+import io.sapl.compiler.util.RegexRefusedException;
 import com.networknt.schema.Schema;
+import com.networknt.schema.SchemaException;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -296,29 +301,70 @@ class SchemaValidatorCompilerTests {
     }
 
     @Nested
-    @DisplayName("Aggregate ReDoS budget")
-    class AggregateRegexBudgetTests {
+    @DisplayName("Patterns the regex engine refuses")
+    class RefusedPatternTests {
+
+        @ParameterizedTest(name = "when schema holds {0} then the document is refused at compile time")
+        @MethodSource
+        void whenSchemaHoldsPatternRefusedByTheRegexEngineThenThrowsCompilerException(String description,
+                String schema) {
+            val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, ValueJsonMarshaller.json(schema)));
+            val ctx     = compilationContext();
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
+                    .hasRootCauseInstanceOf(RegexRefusedException.class);
+        }
+
+        static Stream<Arguments> whenSchemaHoldsPatternRefusedByTheRegexEngineThenThrowsCompilerException() {
+            return Stream.of(arguments("a look-ahead", """
+                    {"type": "string", "pattern": "^(?=.*[0-9]).{8,}$"}
+                    """), arguments("a pattern too large to compile", """
+                    {"type": "string", "pattern": "(?:a{1000}){1000}"}
+                    """), arguments("a backreference in a nested pattern", """
+                    {"type": "object", "properties": {"code": {"type": "string", "pattern": "(a)\\\\1"}}}
+                    """), arguments("a look-behind in a patternProperties key", """
+                    {"type": "object", "patternProperties": {"(?<=x)y": {"type": "number"}}}
+                    """), arguments("a look-ahead in a branch a subject need not take", """
+                    {"anyOf": [{"type": "number"}, {"type": "string", "pattern": "(?!admin)"}]}
+                    """));
+        }
+
+        @Test
+        @DisplayName("when schema references a schema of the schemas variable whose pattern the regex engine refuses then the document is refused at compile time")
+        void whenReferencedSchemaHoldsPatternRefusedByTheRegexEngineThenThrowsCompilerException() {
+            val variables = (ObjectValue) ValueJsonMarshaller
+                    .json("""
+                            {"schemas": [{"$id": "https://example.com/password", "type": "string", "pattern": "^(?=.*[0-9]).{8,}$"}]}
+                            """);
+            val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, ValueJsonMarshaller.json("""
+                    {"$ref": "https://example.com/password"}
+                    """)));
+            val ctx       = compilationContext(variables);
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
+                    .hasRootCauseInstanceOf(RegexRefusedException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Patterns on hostile input")
+    class PatternsOnHostileInputTests {
 
         /**
          * A schema {@code pattern} keyword is matched once per element of the
-         * validated collection. With a backtracking pattern and an
-         * attacker-sized array, each individual element match stays under the
-         * single-match budget while the aggregate of all element matches would
-         * run far past it. A correct bound is per {@code schema.validate()} call,
-         * so the whole validation aborts once the shared budget is exhausted,
-         * rather than letting CPU cost scale linearly with the element count.
+         * validated collection. Patterns are matched in linear time, so a pattern
+         * that backtracking engines take exponential time for answers each element
+         * quickly, and the whole validation scales linearly with the element count.
          */
         @Test
         @Timeout(30)
-        @DisplayName("when many array elements each match a backtracking pattern then the aggregate validation is bounded and aborts")
-        void whenManyElementsMatchBacktrackingPatternThenAggregateIsBounded() {
+        @DisplayName("when many array elements are matched against a pattern that would backtrack catastrophically then the validation answers quickly")
+        void whenManyElementsMatchBacktrackingPatternThenValidationAnswersQuickly() {
             val arraySchema = (ObjectValue) obj("type", Value.of("array"), "items",
                     obj("type", Value.of("string"), "pattern", Value.of("(.*a){30}$")));
             val validator   = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, arraySchema)),
                     compilationContext());
             assertThat(validator).isNotNull();
             val hostileElement = "a".repeat(24);
-            val hostileArray   = ("\"" + hostileElement + "\",").repeat(8);
+            val hostileArray   = ("\"" + hostileElement + "\",").repeat(1_000);
             val ctx            = subscriptionContext("""
                     {
                         "subject": [%s"%s"],
@@ -329,7 +375,58 @@ class SchemaValidatorCompilerTests {
 
             val result = evaluate(validator, ctx);
 
-            assertThat(result).isInstanceOf(ErrorValue.class);
+            assertThat(result).isEqualTo(Value.FALSE);
+        }
+
+        private static CompilationContext contextWithOptions(String options) {
+            val context = compilationContext();
+            context.setCompilerOptions(CompilerOptions.of((ObjectValue) ValueJsonMarshaller.json(options)));
+            return context;
+        }
+
+        @Test
+        @DisplayName("when the size limit of the compiler options is raised then a schema pattern the default refuses is admitted")
+        void whenSizeLimitIsRaisedThenLargerSchemaPatternIsAdmitted() {
+            val schema   = (ObjectValue) obj("type", Value.of("string"), "pattern", Value.of("^\\w{3,32}$"));
+            val enforced = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema));
+            val defaults = compilationContext();
+            val raised   = contextWithOptions("""
+                    {"regexSizeLimitKibibytes": 2048}
+                    """);
+
+            assertThatThrownBy(() -> compileValidator(enforced, defaults)).isInstanceOf(SaplCompilerException.class)
+                    .hasRootCauseInstanceOf(RegexRefusedException.class);
+            assertThat(evaluate(compileValidator(enforced, raised), subscriptionContext("""
+                    {"subject": "Gr\u00fc\u00dfe", "action": "read", "resource": "data"}
+                    """))).isEqualTo(Value.TRUE);
+        }
+
+        @Test
+        @DisplayName("when the subject is a text the regex engine cannot search then a negated pattern yields an error, not a compliant subject")
+        void whenSubjectCannotBeSearchedThenNegatedPatternYieldsError() {
+            val schema    = (ObjectValue) obj("not", obj("pattern", Value.of(".*")));
+            val validator = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema)),
+                    compilationContext());
+            val ctx       = subscriptionContext("""
+                    {"subject": "%s", "action": "read", "resource": "data"}
+                    """.formatted("a".repeat(LinearRegex.LIMITS.maxTextBytes() + 1)));
+
+            assertThat(evaluate(validator, ctx)).isInstanceOf(ErrorValue.class);
+        }
+
+        @Test
+        @DisplayName("when the subject holds a property name beyond the text limit of the compiler options then the schema yields an error, whether a pattern reaches the name or not")
+        void whenSubjectHoldsPropertyNameBeyondTheTextLimitThenError() {
+            val schema    = (ObjectValue) obj("type", Value.of("object"));
+            val limited   = contextWithOptions("""
+                    {"regexMaxTextBytes": 8}
+                    """);
+            val validator = compileValidator(List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema)), limited);
+            val ctx       = subscriptionContext("""
+                    {"subject": {"Gr\u00fc\u00dfe a": {"12345678": 1}}, "action": "read", "resource": "data"}
+                    """);
+
+            assertThat(evaluate(validator, ctx)).isInstanceOf(ErrorValue.class);
         }
     }
 
@@ -585,19 +682,22 @@ class SchemaValidatorCompilerTests {
         }
 
         @Test
-        @DisplayName("a validator that throws at evaluation time yields ErrorValue, not a thrown exception")
+        @DisplayName("a validator that throws at evaluation time yields ErrorValue with the plain reason, not a thrown exception")
         void whenValidateThrowsAtEvalTimeThenReturnsErrorValue() {
             // A networknt throw on adversarial input must surface as an ErrorValue, not
             // crash the eval path.
             val throwingSchema = mock(Schema.class);
-            when(throwingSchema.validate(any(JsonNode.class))).thenThrow(new RuntimeException("boom"));
+            when(throwingSchema.validate(any(JsonNode.class)))
+                    .thenThrow(new SchemaException(new IllegalStateException("boom")));
             val validator = new PrecompiledSchemaValidator(SubscriptionElement.SUBJECT, STRING_SCHEMA, throwingSchema,
-                    TEST_LOCATION);
+                    LinearRegex.DEFAULT_MAX_TEXT_BYTES, TEST_LOCATION);
             val ctx       = subscriptionContext("""
                     { "subject": "anything", "action": "read", "resource": "data" }
                     """);
 
-            assertThat(validator.evaluate(ctx)).isInstanceOf(ErrorValue.class);
+            assertThat(validator.evaluate(ctx)).isInstanceOfSatisfying(ErrorValue.class,
+                    error -> assertThat(error.message())
+                            .isEqualTo(SchemaValidatorCompiler.ERROR_SCHEMA_VALIDATION_FAILED.formatted("boom")));
         }
     }
 }

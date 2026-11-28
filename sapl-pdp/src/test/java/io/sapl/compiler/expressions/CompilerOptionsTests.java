@@ -36,8 +36,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.heutelbeck.rustregex4j.RegexLimits;
+
 import io.sapl.api.model.ObjectValue;
 import io.sapl.compiler.expressions.CompilerOptions.IndexingStrategy;
+import io.sapl.compiler.util.LinearRegex;
 import lombok.val;
 
 @DisplayName("Compiler options of a PDP configuration")
@@ -52,8 +55,9 @@ class CompilerOptionsTests {
     @Test
     @DisplayName("a configuration that sets no option has the defaults")
     void whenNoOptionIsSetThenEveryOptionHasItsDefault() {
-        assertThat(CompilerOptions.of((ObjectValue) json("{}")))
-                .isEqualTo(new CompilerOptions(IndexingStrategy.AUTO, true, false, 10, 10_000, 500_000, 10_000, 1024));
+        assertThat(CompilerOptions.of((ObjectValue) json("{}"))).isEqualTo(new CompilerOptions(IndexingStrategy.AUTO,
+                true, false, 10, 10_000, 500_000, 10_000, 1024, LinearRegex.DEFAULT_MAX_PATTERN_BYTES,
+                LinearRegex.DEFAULT_SIZE_LIMIT_KIBIBYTES, LinearRegex.DEFAULT_MAX_TEXT_BYTES));
     }
 
     @Test
@@ -68,12 +72,15 @@ class CompilerOptionsTests {
                   "maxDnfClauses": 2,
                   "maxIndexNodes": 3,
                   "maxPolicyDocuments": 4,
-                  "maxTotalSizeMegabytes": 5
+                  "maxTotalSizeMegabytes": 5,
+                  "regexMaxPatternBytes": 6,
+                  "regexSizeLimitKibibytes": 7,
+                  "regexMaxTextBytes": 8
                 }
                 """);
 
         assertThat(CompilerOptions.of(configured))
-                .isEqualTo(new CompilerOptions(IndexingStrategy.SMTDD, false, true, 1, 2, 3, 4, 5));
+                .isEqualTo(new CompilerOptions(IndexingStrategy.SMTDD, false, true, 1, 2, 3, 4, 5, 6, 7, 8));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -87,13 +94,49 @@ class CompilerOptionsTests {
     }
 
     @Nested
+    @DisplayName("size limit of compiled regular expressions")
+    class RegexSizeLimitTests {
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a whole number of KiB up to the maximum is accepted")
+        @CsvSource({ "1, 1", "256.0, 256", "1048576, 1048576" })
+        void whenSizeLimitIsInRangeThenItIsAccepted(String jsonValue, int expected) {
+            assertThat(CompilerOptions.of(options("regexSizeLimitKibibytes", jsonValue)).regexSizeLimitKibibytes())
+                    .isEqualTo(expected);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a size limit outside the range, a fraction and a non-number are rejected")
+        @ValueSource(strings = { "0", "-1", "1048577", "1.5", "\"large\"", "null" })
+        void whenSizeLimitIsNotInRangeThenConfigurationIsRejected(String jsonValue) {
+            val configured = options("regexSizeLimitKibibytes", jsonValue);
+
+            assertThatThrownBy(() -> CompilerOptions.of(configured)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(CompilerOptions.ERROR_INTEGER_OPTION_INVALID.formatted("regexSizeLimitKibibytes", 1,
+                            CompilerOptions.MAX_REGEX_SIZE_LIMIT_KIBIBYTES, configured.get("regexSizeLimitKibibytes")));
+        }
+
+        @Test
+        @DisplayName("the options yield the limits of the regular expression engine")
+        void whenLimitsAreConfiguredThenRegexLimitsCarryThem() {
+            val configured = (ObjectValue) json("""
+                    { "regexMaxPatternBytes": 6, "regexSizeLimitKibibytes": 7, "regexMaxTextBytes": 8 }
+                    """);
+
+            assertThat(CompilerOptions.of(configured).regexLimits()).returns(6, RegexLimits::maxPatternBytes)
+                    .returns(7L * 1024, RegexLimits::sizeLimit).returns(8, RegexLimits::maxTextBytes);
+        }
+    }
+
+    @Nested
     @DisplayName("integer options")
     class IntegerOptionTests {
 
         static Stream<Arguments> integerOptions() {
             return Stream.of(arguments("minPoliciesForIndexing", 0), arguments("maxDnfClauses", 1),
                     arguments("maxIndexNodes", 1), arguments("maxPolicyDocuments", 1),
-                    arguments("maxTotalSizeMegabytes", 1));
+                    arguments("maxTotalSizeMegabytes", 1), arguments("regexMaxPatternBytes", 1),
+                    arguments("regexMaxTextBytes", 1));
         }
 
         private static int read(CompilerOptions options, String key) {
@@ -102,6 +145,8 @@ class CompilerOptionsTests {
             case "maxDnfClauses"          -> options.maxDnfClauses();
             case "maxIndexNodes"          -> options.maxIndexNodes();
             case "maxPolicyDocuments"     -> options.maxPolicyDocuments();
+            case "regexMaxPatternBytes"   -> options.regexMaxPatternBytes();
+            case "regexMaxTextBytes"      -> options.regexMaxTextBytes();
             default                       -> options.maxTotalSizeMegabytes();
             };
         }

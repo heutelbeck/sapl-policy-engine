@@ -22,6 +22,8 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
+import com.heutelbeck.rustregex4j.RegexLimits;
+
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.model.*;
 import io.sapl.api.pdp.configuration.PdpData;
@@ -274,6 +276,16 @@ public class CompilationContext {
      */
     public int maxIndexNodes() {
         return compilerOptions.maxIndexNodes();
+    }
+
+    /**
+     * The limits for the operator {@code =~} and the patterns of enforced
+     * schemas.
+     *
+     * @return the limits of the compiler options
+     */
+    public RegexLimits regexLimits() {
+        return compilerOptions.regexLimits();
     }
 
     /**

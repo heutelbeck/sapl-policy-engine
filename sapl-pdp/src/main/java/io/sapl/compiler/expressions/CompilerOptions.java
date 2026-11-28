@@ -21,10 +21,13 @@ import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Set;
 
+import com.heutelbeck.rustregex4j.RegexLimits;
+
 import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
+import io.sapl.compiler.util.LinearRegex;
 import lombok.val;
 
 /**
@@ -44,6 +47,12 @@ import lombok.val;
  * @param maxPolicyDocuments the limit on SAPL documents in one configuration
  * @param maxTotalSizeMegabytes the limit on the total size of the SAPL
  * documents in one configuration
+ * @param regexMaxPatternBytes the length limit in UTF-8 bytes of a regular
+ * expression of the operator {@code =~} or of an enforced schema
+ * @param regexSizeLimitKibibytes the size limit in KiB of such a regular
+ * expression once compiled
+ * @param regexMaxTextBytes the length limit in UTF-8 bytes of a text such a
+ * regular expression is matched against
  */
 public record CompilerOptions(
         IndexingStrategy indexing,
@@ -53,7 +62,10 @@ public record CompilerOptions(
         int maxDnfClauses,
         int maxIndexNodes,
         int maxPolicyDocuments,
-        int maxTotalSizeMegabytes) {
+        int maxTotalSizeMegabytes,
+        int regexMaxPatternBytes,
+        int regexSizeLimitKibibytes,
+        int regexMaxTextBytes) {
 
     public static final String OPTION_INDEXING = "indexing";
     public static final String OPTION_LOW_LATENCY_MODE = "lowLatencyMode";
@@ -62,11 +74,18 @@ public record CompilerOptions(
     public static final String OPTION_MAX_POLICY_DOCUMENTS = "maxPolicyDocuments";
     public static final String OPTION_MAX_TOTAL_SIZE_MEGABYTES = "maxTotalSizeMegabytes";
     public static final String OPTION_MIN_POLICIES_FOR_INDEXING = "minPoliciesForIndexing";
+    public static final String OPTION_REGEX_MAX_PATTERN_BYTES = "regexMaxPatternBytes";
+    public static final String OPTION_REGEX_MAX_TEXT_BYTES = "regexMaxTextBytes";
+    public static final String OPTION_REGEX_SIZE_LIMIT_KIBIBYTES = "regexSizeLimitKibibytes";
     public static final String OPTION_UNROLL_IN_OPERATOR = "unrollInOperator";
 
     /** The options of a configuration that sets none. */
     public static final CompilerOptions DEFAULTS = new CompilerOptions(IndexingStrategy.AUTO, true, false, 10, 10_000,
-            500_000, 10_000, 1024);
+            500_000, 10_000, 1024, LinearRegex.DEFAULT_MAX_PATTERN_BYTES, LinearRegex.DEFAULT_SIZE_LIMIT_KIBIBYTES,
+            LinearRegex.DEFAULT_MAX_TEXT_BYTES);
+
+    /** The size limit is passed on in bytes as a signed 64-bit number. */
+    public static final int MAX_REGEX_SIZE_LIMIT_KIBIBYTES = 1024 * 1024;
 
     static final String ERROR_BOOLEAN_OPTION_INVALID = "The compiler option '%s' must be true or false, but was: %s.";
     static final String ERROR_INDEXING_OPTION_INVALID = "The compiler option '%s' must be one of AUTO, NAIVE, CANONICAL or SMTDD, but was: %s.";
@@ -75,7 +94,8 @@ public record CompilerOptions(
 
     private static final Set<String> OPTIONS = Set.of(OPTION_INDEXING, OPTION_LOW_LATENCY_MODE, OPTION_MAX_DNF_CLAUSES,
             OPTION_MAX_INDEX_NODES, OPTION_MAX_POLICY_DOCUMENTS, OPTION_MAX_TOTAL_SIZE_MEGABYTES,
-            OPTION_MIN_POLICIES_FOR_INDEXING, OPTION_UNROLL_IN_OPERATOR);
+            OPTION_MIN_POLICIES_FOR_INDEXING, OPTION_REGEX_MAX_PATTERN_BYTES, OPTION_REGEX_MAX_TEXT_BYTES,
+            OPTION_REGEX_SIZE_LIMIT_KIBIBYTES, OPTION_UNROLL_IN_OPERATOR);
 
     /** The strategies for indexing the policies of a configuration. */
     public enum IndexingStrategy {
@@ -106,7 +126,22 @@ public record CompilerOptions(
                 integerOption(options, OPTION_MAX_DNF_CLAUSES, 1, DEFAULTS.maxDnfClauses),
                 integerOption(options, OPTION_MAX_INDEX_NODES, 1, DEFAULTS.maxIndexNodes),
                 integerOption(options, OPTION_MAX_POLICY_DOCUMENTS, 1, DEFAULTS.maxPolicyDocuments),
-                integerOption(options, OPTION_MAX_TOTAL_SIZE_MEGABYTES, 1, DEFAULTS.maxTotalSizeMegabytes));
+                integerOption(options, OPTION_MAX_TOTAL_SIZE_MEGABYTES, 1, DEFAULTS.maxTotalSizeMegabytes),
+                integerOption(options, OPTION_REGEX_MAX_PATTERN_BYTES, 1, DEFAULTS.regexMaxPatternBytes),
+                integerOption(options, OPTION_REGEX_SIZE_LIMIT_KIBIBYTES, 1, MAX_REGEX_SIZE_LIMIT_KIBIBYTES,
+                        DEFAULTS.regexSizeLimitKibibytes),
+                integerOption(options, OPTION_REGEX_MAX_TEXT_BYTES, 1, DEFAULTS.regexMaxTextBytes));
+    }
+
+    /**
+     * The limits for the operator {@code =~} and the patterns of enforced
+     * schemas. A larger size limit admits larger patterns at the price of
+     * compile time and of native memory per pattern and thread.
+     *
+     * @return the limits of these options
+     */
+    public RegexLimits regexLimits() {
+        return LinearRegex.limits(regexMaxPatternBytes, regexSizeLimitKibibytes, regexMaxTextBytes);
     }
 
     private static IndexingStrategy indexing(ObjectValue options) {
@@ -138,20 +173,23 @@ public record CompilerOptions(
     }
 
     private static int integerOption(ObjectValue options, String key, int minimum, int defaultValue) {
+        return integerOption(options, key, minimum, Integer.MAX_VALUE, defaultValue);
+    }
+
+    private static int integerOption(ObjectValue options, String key, int minimum, int maximum, int defaultValue) {
         val value = options.get(key);
         if (value == null) {
             return defaultValue;
         }
-        if (value instanceof NumberValue(var number) && isWholeNumberInRange(number, minimum)) {
+        if (value instanceof NumberValue(var number) && isWholeNumberInRange(number, minimum, maximum)) {
             return number.intValueExact();
         }
         throw new SaplCompilerException(
-                String.format(Locale.ROOT, ERROR_INTEGER_OPTION_INVALID, key, minimum, Integer.MAX_VALUE, value));
+                String.format(Locale.ROOT, ERROR_INTEGER_OPTION_INVALID, key, minimum, maximum, value));
     }
 
-    private static boolean isWholeNumberInRange(BigDecimal number, int minimum) {
-        return number.compareTo(BigDecimal.valueOf(minimum)) >= 0
-                && number.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) <= 0
+    private static boolean isWholeNumberInRange(BigDecimal number, int minimum, int maximum) {
+        return number.compareTo(BigDecimal.valueOf(minimum)) >= 0 && number.compareTo(BigDecimal.valueOf(maximum)) <= 0
                 && number.stripTrailingZeros().scale() <= 0;
     }
 }

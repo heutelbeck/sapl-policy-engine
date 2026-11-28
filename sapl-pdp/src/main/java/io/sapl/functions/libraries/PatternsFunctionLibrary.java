@@ -17,23 +17,27 @@
  */
 package io.sapl.functions.libraries;
 
+import com.heutelbeck.rustregex4j.AllCaptures;
+import com.heutelbeck.rustregex4j.IsMatch;
+import com.heutelbeck.rustregex4j.Matches;
+import com.heutelbeck.rustregex4j.Parts;
+import com.heutelbeck.rustregex4j.Regex;
+import com.heutelbeck.rustregex4j.RegexError;
+import com.heutelbeck.rustregex4j.Replaced;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
-import io.sapl.compiler.util.BoundedRegex;
-import io.sapl.compiler.util.BoundedRegex.RegexBudgetExceededException;
-import lombok.extern.slf4j.Slf4j;
+import io.sapl.compiler.util.LinearRegex;
 import lombok.val;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
+import java.util.function.BiFunction;
 
 /**
  * Pattern matching functions for authorization policies.
@@ -49,24 +53,19 @@ import java.util.regex.PatternSyntaxException;
  * structure matters. The syntax is simpler and
  * more intuitive for non-technical users than regular expressions.
  * <p>
- * <b>Regular Expressions</b> - Full pattern matching using standard regex
- * syntax following the same construction rules
- * as the Java Pattern class. Use regex when glob patterns are insufficient or
- * when advanced matching features like
- * lookahead, backreferences, or precise quantifiers are needed. Regular
- * expressions are more powerful but require
- * familiarity with regex syntax.
+ * <b>Regular Expressions</b> - Full pattern matching in the syntax of the regex
+ * crate of Rust, matched in linear time by {@link LinearRegex}. Use regex when
+ * glob patterns are insufficient. Regular expressions are more powerful but
+ * require familiarity with regex syntax.
  * <p>
  * For simple literal operations like checking prefixes, suffixes, or
  * substrings, use the string library instead. It is
  * faster and more straightforward for these common cases.
  * <p>
- * <b>Security</b>: All regex functions include protection against Regular
- * Expression Denial of Service attacks.
- * Patterns with dangerous constructs like nested quantifiers or excessive
- * alternations are rejected before evaluation.
+ * <b>Security</b>: Regular expressions never backtrack, so no pattern can
+ * make matching take time exponential in the length of the input. Limits on
+ * the size of patterns, inputs and results bound memory and computation.
  */
-@Slf4j
 @FunctionLibrary(name = PatternsFunctionLibrary.NAME, description = PatternsFunctionLibrary.DESCRIPTION, libraryDocumentation = PatternsFunctionLibrary.DOCUMENTATION)
 public class PatternsFunctionLibrary {
 
@@ -98,11 +97,19 @@ public class PatternsFunctionLibrary {
 
             ## Regular Expressions
 
-            Regular expressions provide full pattern matching power using standard regex syntax. Construction
-            rules follow the Java Pattern class specification. Use them when:
+            Regular expressions provide full pattern matching power in the syntax of the Rust regex crate
+            (https://docs.rs/regex/1.13.2/regex/#syntax), the same syntax as the `=~` operator. Use them when:
             - Glob patterns cannot express the required matching logic
-            - Advanced features like lookahead, backreferences, or precise quantifiers are needed
             - Complex validation rules require regex capabilities
+
+            Regular expressions are matched in time linear in the length of the input and never backtrack.
+            Look-around, backreferences and atomic groups do not exist in this syntax and make a pattern invalid.
+            The classes `\\d`, `\\w`, `\\s` and `\\b` follow Unicode. Use `(?-u:\\d)`, `(?-u:\\w)` or explicit
+            classes such as `[0-9]` to restrict them to ASCII. A text longer than 64 KiB in UTF-8 makes a
+            function return an error.
+
+            In the replacement of `replaceAll`, `$1` or `${1}` insert a group by number, `$name` or `${name}` by
+            name, and `$$` inserts `$`. Every other character, the backslash included, stands for itself.
 
             ## When to Use Simple String Operations
 
@@ -111,26 +118,30 @@ public class PatternsFunctionLibrary {
 
             ## Security
 
-            All regex functions include protection against Regular Expression Denial of Service attacks.
-            Patterns containing dangerous constructs like nested quantifiers `(a+)+`, excessive alternations,
-            or nested wildcards are rejected before evaluation.
+            Regular expressions never backtrack, so no pattern, not even one with nested quantifiers like `(a+)+`,
+            can make matching take time exponential in the length of the input. Glob patterns are translated to
+            regular expressions and are matched the same way.
 
             ## Limits
 
             To bound memory and computation on untrusted input, the following limits apply:
 
-            - The pattern or template argument may be at most 1000 characters. This applies to glob patterns,
-              regular expressions, and templates.
-            - The input value being matched, searched, replaced, or split may be at most 100000 characters.
+            - The pattern or template argument may be at most 1000 UTF-16 code units. This applies to glob
+              patterns, regular expressions, and templates.
+            - The regular expression passed to the compiler may be at most 1024 UTF-8 bytes, including
+              expressions translated from globs and templates.
+            - The input value being matched, searched, replaced, or split may be at most 64 KiB long in UTF-8.
             - Match-returning functions return at most 10000 matches. This caps `findMatches`, `findMatchesLimited`,
               `findAllSubmatch`, and `findAllSubmatchLimited`, and it caps the number of segments produced by `split`.
               A larger explicit limit is reduced to 10000.
             - Glob patterns may nest alternative groups at most 50 levels deep, and a single glob pattern may contain
               at most 30 alternative groups.
-            - Regular expressions may contain at most 100 top-level alternations. Patterns above this are rejected
-              as part of the denial-of-service protection.
-            - The output of `replaceAll` may be at most 10000000 characters. Replacement stops with an error once the
-              accumulated result exceeds this length.
+            - A regular expression may compile to at most 256 KiB and nest at most 64 levels deep. Bounded
+              repetitions can expand the compiled program. Its size depends on the target platform, so a
+              pattern can fit on one platform and exceed the budget on another. Use an ASCII class such as
+              `[A-Za-z0-9_]{1,64}` for a bounded repetition, or `\\w+` without a bound.
+            - The replacement of `replaceAll` and its result may be at most 64 KiB long in UTF-8, like every text
+              a regular expression is matched against.
 
             These limits apply because this input may originate from the authorization subscription or from policy
             information points, which are not vetted to the same degree as the policies and variables shipped with the
@@ -138,31 +149,25 @@ public class PatternsFunctionLibrary {
             """;
 
     static final int            MAX_PATTERN_LENGTH        = 1_000;
-    static final int            MAX_INPUT_LENGTH          = 100_000;
+    static final int            MAX_INPUT_LENGTH          = LinearRegex.DEFAULT_MAX_TEXT_BYTES;
     private static final int    MAX_MATCHES               = 10_000;
     private static final int    MAX_GLOB_RECURSION_DEPTH  = 50;
-    private static final int    MAX_ALTERNATIONS          = 100;
     private static final int    MAX_ALTERNATIVE_GROUPS    = 30;
-    private static final int    MAX_OUTPUT_LENGTH         = 10_000_000;
     private static final String REGEX_METACHARACTERS      = ".^$*+?()[]{}\\|";
-    private static final String CHAR_CLASS_METACHARACTERS = "\\]^[";
-    private static final String CHAR_CLASS_SPECIAL_CHARS  = "\\]^-[";
+    private static final String CHAR_CLASS_METACHARACTERS = "\\]^[&~";
+    private static final String CHAR_CLASS_SPECIAL_CHARS  = "\\]^-[&~";
     private static final String GLOB_METACHARACTERS       = "*?[]{}\\-!";
 
-    static final String ERROR_DANGEROUS_PATTERN   = "Invalid or dangerous regex pattern.";
-    static final String ERROR_DANGEROUS_TEMPLATE  = "Template contains dangerous regex patterns.";
     static final String ERROR_DELIMITERS_EMPTY    = "Delimiters cannot be empty.";
     static final String ERROR_DELIMITERS_TEXT     = "All delimiters must be text values.";
     static final String ERROR_GLOB_TOO_NESTED     = "Glob pattern too deeply nested (max %d levels).";
-    static final String ERROR_INPUT_TOO_LONG      = "Input too long (max %d characters).";
+    static final String ERROR_INPUT_TOO_LONG      = "Input too long (max %d bytes of UTF-8).";
     static final String ERROR_INVALID_GLOB        = "Invalid glob pattern: %s";
+    static final String ERROR_INVALID_REGEX       = "Invalid regular expression '%s': %s";
     static final String ERROR_INVALID_TEMPLATE    = "Invalid regex in template: %s";
     static final String ERROR_LIMIT_NEGATIVE      = "Limit must be non-negative.";
-    static final String ERROR_MATCHING_FAILED     = "Pattern matching failed: %s";
-    static final String ERROR_OUTPUT_TOO_LONG     = "Replacement result too long (max %d characters).";
     static final String ERROR_PATTERN_TOO_LONG    = "Pattern too long (max %d characters).";
-    static final String ERROR_REPLACEMENT_FAILED  = "Replacement failed: %s";
-    static final String ERROR_SPLIT_FAILED        = "Split failed: %s";
+    static final String ERROR_SEARCH_FAILED       = "Searching with the regular expression '%s' failed: %s";
     static final String ERROR_TEMPLATE_FORMAT     = "Invalid template format: mismatched or nested delimiters.";
     static final String ERROR_TEMPLATE_LENGTH     = "Template or value exceeds maximum length.";
     static final String ERROR_TOO_MANY_ALT_GROUPS = "Too many alternative groups (max %d groups).";
@@ -176,16 +181,6 @@ public class PatternsFunctionLibrary {
     private static final String REGEX_DOUBLE_BACKSLASH  = "\\\\";
     private static final String REGEX_GROUP_START       = "(?:";
     private static final char   REGEX_ALTERNATION       = '|';
-
-    /**
-     * Pre-compiled patterns for ReDoS detection. These patterns use find() without
-     * greedy quantifiers at boundaries to
-     * ensure safe detection.
-     */
-    private static final Pattern NESTED_QUANTIFIERS     = Pattern.compile("\\([^)]*[*+]\\)[*+]");
-    private static final Pattern ALTERNATION_WITH_QUANT = Pattern.compile("\\([^)|]*\\|[^)]*\\)[*+]");
-    private static final Pattern NESTED_WILDCARDS       = Pattern.compile("\\([^)*]*\\*[^)]*\\)[^)*]*\\*");
-    private static final Pattern NESTED_BOUNDED_QUANT   = Pattern.compile("\\{\\d+,\\d*}[^{]*\\{\\d+,\\d*}");
 
     @Function(docs = """
             ```matchGlob(TEXT pattern, TEXT value, ARRAY delimiters)```: Matches text against a glob pattern.
@@ -332,19 +327,14 @@ public class PatternsFunctionLibrary {
             return Value.of(false);
         }
 
-        try {
-            Pattern.compile(pattern.value());
-            return Value.of(true);
-        } catch (PatternSyntaxException e) {
-            return Value.of(false);
-        }
+        return Value.of(LinearRegex.compile(pattern.value()) instanceof Regex);
     }
 
     @Function(docs = """
             ```findMatches(TEXT pattern, TEXT value)```: Finds all matches of a regex pattern.
 
-            Returns all non-overlapping matches. Maximum 10,000 matches returned. Patterns with dangerous
-            constructs are rejected.
+            Returns all non-overlapping matches. Maximum 10,000 matches returned. An invalid pattern returns
+            an error.
 
             **Examples**:
             ```sapl
@@ -455,8 +445,10 @@ public class PatternsFunctionLibrary {
             ```replaceAll(TEXT value, TEXT pattern, TEXT replacement)```: Replaces all regex matches with
             replacement text.
 
-            Replacement can include backreferences like `$1` to refer to captured groups from parentheses
-            in the pattern.
+            In the replacement, `$1` and `${1}` insert a group by number, `$name` and `${name}` insert a group by
+            name, and `$$` inserts `$`. A group that does not exist or did not take part in the match inserts
+            nothing. A name takes all following letters, digits and `_`, so write `${1}a` for group 1 followed
+            by `a`. Every other character, the backslash included, stands for itself.
 
             **Examples**:
             ```sapl
@@ -481,37 +473,22 @@ public class PatternsFunctionLibrary {
             ```
             """)
     public static Value replaceAll(TextValue value, TextValue pattern, TextValue replacement) {
-        val error = validateInputs(pattern, value);
-        if (error != null)
-            return error;
+        return withRegex(pattern, value, (regex, text) -> replaceAllMatches(regex, text, replacement.value()));
+    }
 
-        val compiledPattern = compileRegex(pattern.value());
-        if (compiledPattern == null)
-            return Value.error(ERROR_DANGEROUS_PATTERN);
-
-        try {
-            val matcher = BoundedRegex.matcher(compiledPattern, value.value());
-            val result  = new StringBuilder();
-            while (matcher.find()) {
-                matcher.appendReplacement(result, replacement.value());
-                if (result.length() > MAX_OUTPUT_LENGTH) {
-                    return Value.error(ERROR_OUTPUT_TOO_LONG.formatted(MAX_OUTPUT_LENGTH));
-                }
-            }
-            matcher.appendTail(result);
-            if (result.length() > MAX_OUTPUT_LENGTH) {
-                return Value.error(ERROR_OUTPUT_TOO_LONG.formatted(MAX_OUTPUT_LENGTH));
-            }
-            return Value.of(result.toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_REPLACEMENT_FAILED.formatted(e.getMessage()));
-        }
+    private static Value replaceAllMatches(Regex regex, String text, String replacement) {
+        return switch (regex.replaceAll(text, replacement)) {
+        case Replaced(var result) -> Value.of(result);
+        case RegexError error     -> searchFailed(regex, error);
+        };
     }
 
     @Function(docs = """
             ```split(TEXT pattern, TEXT value)```: Splits text by a regex pattern into array segments.
 
-            Each match of the pattern becomes a boundary where the string is divided.
+            Each match of the pattern becomes a boundary where the string is divided. Empty segments are kept,
+            also at the start and the end: `patterns.split(",", ",a,")` is `["", "a", ""]`. Once 10000
+            segments are reached, the last one holds the rest of the text.
 
             **Examples**:
             ```sapl
@@ -536,24 +513,16 @@ public class PatternsFunctionLibrary {
             ```
             """)
     public static Value split(TextValue pattern, TextValue value) {
-        val error = validateInputs(pattern, value);
-        if (error != null)
-            return error;
-
-        val compiledPattern = compileRegex(pattern.value());
-        if (compiledPattern == null)
-            return Value.error(ERROR_DANGEROUS_PATTERN);
-
-        try {
-            val parts  = compiledPattern.split(BoundedRegex.guarded(value.value()), MAX_MATCHES);
+        return withRegex(pattern, value, (regex, text) -> switch (regex.split(text, MAX_MATCHES)) {
+        case RegexError error -> searchFailed(regex, error);
+        case Parts(var parts) -> {
             val result = ArrayValue.builder();
             for (val part : parts) {
                 result.add(Value.of(part));
             }
-            return result.build();
-        } catch (Exception e) {
-            return Value.error(ERROR_SPLIT_FAILED.formatted(e.getMessage()));
+            yield result.build();
         }
+        });
     }
 
     @Function(docs = """
@@ -619,19 +588,10 @@ public class PatternsFunctionLibrary {
             return Value.error(ERROR_TEMPLATE_FORMAT);
         }
 
-        if (isDangerousPattern(regexPattern)) {
-            logSecurityEvent("Dangerous pattern in template rejected", regexPattern);
-            return Value.error(ERROR_DANGEROUS_TEMPLATE);
-        }
-
-        try {
-            val pattern = Pattern.compile(regexPattern);
-            return Value.of(BoundedRegex.matches(pattern, valueText));
-        } catch (RegexBudgetExceededException e) {
-            return Value.error(ERROR_MATCHING_FAILED.formatted(e.getMessage()));
-        } catch (PatternSyntaxException e) {
-            return Value.error(ERROR_INVALID_TEMPLATE.formatted(e.getMessage()));
-        }
+        return switch (LinearRegex.compileWholeText(regexPattern)) {
+        case Regex regex      -> matchWholeText(regex, valueText);
+        case RegexError error -> Value.error(ERROR_INVALID_TEMPLATE.formatted(LinearRegex.describe(error)));
+        };
     }
 
     /**
@@ -747,17 +707,16 @@ public class PatternsFunctionLibrary {
      * Implements glob pattern matching by converting glob to regex and matching.
      */
     private static Value matchGlobImplementation(String pattern, String value, List<String> delimiters) {
+        final String regex;
         try {
-            val regex           = convertGlobToRegex(pattern, delimiters, 0);
-            val compiledPattern = Pattern.compile(regex);
-            return Value.of(BoundedRegex.matches(compiledPattern, value));
-        } catch (RegexBudgetExceededException e) {
-            return Value.error(ERROR_MATCHING_FAILED.formatted(e.getMessage()));
+            regex = convertGlobToRegex(pattern, delimiters, 0);
         } catch (IllegalStateException e) {
             return Value.error(e.getMessage());
-        } catch (PatternSyntaxException e) {
-            return Value.error(ERROR_INVALID_GLOB.formatted(e.getMessage()));
         }
+        return switch (LinearRegex.compileWholeText(regex)) {
+        case Regex compiled   -> matchWholeText(compiled, value);
+        case RegexError error -> Value.error(ERROR_INVALID_GLOB.formatted(LinearRegex.describe(error)));
+        };
     }
 
     /**
@@ -1080,94 +1039,66 @@ public class PatternsFunctionLibrary {
     }
 
     /**
-     * Compiles regex pattern after validating it is not dangerous.
+     * Validates the pattern and the value, compiles the pattern, and applies the
+     * operation to the compiled pattern and the text of the value.
      */
-    private static Pattern compileRegex(String patternText) {
-        if (isDangerousPattern(patternText)) {
-            logSecurityEvent("Dangerous regex pattern rejected", patternText);
-            return null;
-        }
+    private static Value withRegex(TextValue pattern, TextValue value, BiFunction<Regex, String, Value> operation) {
+        val error = validateInputs(pattern, value);
+        if (error != null)
+            return error;
 
-        try {
-            return Pattern.compile(patternText);
-        } catch (PatternSyntaxException e) {
-            return null;
-        }
+        return switch (LinearRegex.compile(pattern.value())) {
+        case Regex regex           -> operation.apply(regex, value.value());
+        case RegexError regexError ->
+            Value.error(ERROR_INVALID_REGEX.formatted(pattern.value(), LinearRegex.describe(regexError)));
+        };
     }
 
-    /**
-     * Analyzes regex pattern for dangerous constructs that could cause ReDoS. Uses
-     * pre-compiled patterns with find() to
-     * avoid ReDoS in detection itself.
-     */
-    private static boolean isDangerousPattern(String pattern) {
-        return pattern.split("\\|").length > MAX_ALTERNATIONS || NESTED_QUANTIFIERS.matcher(pattern).find()
-                || ALTERNATION_WITH_QUANT.matcher(pattern).find() || NESTED_WILDCARDS.matcher(pattern).find()
-                || NESTED_BOUNDED_QUANT.matcher(pattern).find() || pattern.contains(".*.*") || pattern.contains(".+.+");
+    private static Value matchWholeText(Regex regex, String text) {
+        return switch (regex.isMatch(text)) {
+        case IsMatch(var matches) -> Value.of(matches);
+        case RegexError error     -> searchFailed(regex, error);
+        };
+    }
+
+    private static Value searchFailed(Regex regex, RegexError error) {
+        return Value.error(ERROR_SEARCH_FAILED.formatted(regex.pattern(), LinearRegex.describe(error)));
     }
 
     /**
      * Finds all matches of regex pattern in value, up to specified limit.
      */
     private static Value findMatchesWithLimit(TextValue pattern, TextValue value, int limit) {
-        val error = validateInputs(pattern, value);
-        if (error != null)
-            return error;
-
-        val compiledPattern = compileRegex(pattern.value());
-        if (compiledPattern == null)
-            return Value.error(ERROR_DANGEROUS_PATTERN);
-
-        try {
-            val matcher = BoundedRegex.matcher(compiledPattern, value.value());
-            val matches = ArrayValue.builder();
-
-            var count = 0;
-            while (count < limit && matcher.find()) {
-                matches.add(Value.of(matcher.group()));
-                count++;
+        return withRegex(pattern, value, (regex, text) -> switch (regex.findAll(text, limit)) {
+        case RegexError error     -> searchFailed(regex, error);
+        case Matches(var matches) -> {
+            val result = ArrayValue.builder();
+            for (val match : matches) {
+                result.add(Value.of(match.of(text)));
             }
-
-            return matches.build();
-        } catch (Exception e) {
-            return Value.error(ERROR_MATCHING_FAILED.formatted(e.getMessage()));
+            yield result.build();
         }
+        });
     }
 
     /**
      * Finds all matches with capturing groups, up to specified limit.
      */
     private static Value findAllSubmatchWithLimit(TextValue pattern, TextValue value, int limit) {
-        val error = validateInputs(pattern, value);
-        if (error != null)
-            return error;
-
-        val compiledPattern = compileRegex(pattern.value());
-        if (compiledPattern == null)
-            return Value.error(ERROR_DANGEROUS_PATTERN);
-
-        try {
-            val matcher = BoundedRegex.matcher(compiledPattern, value.value());
+        return withRegex(pattern, value, (regex, text) -> switch (regex.capturesAll(text, limit)) {
+        case RegexError error         -> searchFailed(regex, error);
+        case AllCaptures(var matches) -> {
             val results = ArrayValue.builder();
-
-            var count = 0;
-            while (count < limit && matcher.find()) {
+            for (val groups : matches) {
                 val matchArray = ArrayValue.builder();
-                matchArray.add(Value.of(matcher.group()));
-
-                for (int i = 1; i <= matcher.groupCount(); i++) {
-                    val group = matcher.group(i);
-                    matchArray.add(group != null ? Value.of(group) : Value.NULL);
+                for (val group : groups.groups()) {
+                    matchArray.add(group.<Value>map(match -> Value.of(match.of(text))).orElse(Value.NULL));
                 }
-
                 results.add(matchArray.build());
-                count++;
             }
-
-            return results.build();
-        } catch (Exception e) {
-            return Value.error(ERROR_MATCHING_FAILED.formatted(e.getMessage()));
+            yield results.build();
         }
+        });
     }
 
     /**
@@ -1203,15 +1134,6 @@ public class PatternsFunctionLibrary {
         }
 
         return result.toString();
-    }
-
-    /**
-     * Logs security-related events at WARN level.
-     */
-    private static void logSecurityEvent(String event, String details) {
-        if (log.isWarnEnabled()) {
-            log.warn("SECURITY: {} - {}", event, details);
-        }
     }
 
     /**

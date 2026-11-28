@@ -22,8 +22,9 @@ import com.networknt.schema.Error;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.*;
-import io.sapl.compiler.util.BoundedRegex;
-import io.sapl.compiler.util.BoundedRegularExpressionFactory;
+import io.sapl.compiler.util.LinearRegex;
+import io.sapl.compiler.util.LinearRegularExpressionFactory;
+import io.sapl.compiler.util.SchemaErrors;
 import lombok.val;
 import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -127,6 +128,30 @@ public class SchemaValidationLibrary {
             Example: If `resource.form = {"zip": "ABC"}` fails pattern validation,
             `result.errors` contains: `[{"path": "/zip", "message": "does not match
             pattern ^[0-9]{5}$", "type": "pattern", "schemaPath": "/properties/zip"}]`.
+
+            ## Patterns
+
+            The `pattern` and `patternProperties` keywords use the syntax of the Rust
+            regex crate (https://docs.rs/regex/1.13.2/regex/#syntax), the same syntax as
+            the `=~` operator, and are matched in time linear in the length of the text. A
+            pattern matches if it matches any part of the text, and `$` matches at
+            the end of the text only. Look-around, backreferences and atomic groups do
+            not exist in this syntax. A schema with a pattern the regex engine refuses is
+            an error, even if the subject never reaches the pattern. A rule written with
+            look-ahead is written as several `pattern` keywords under `allOf` instead:
+            `{"type": "string", "minLength": 12, "allOf": [{"pattern": "[0-9]"}, {"pattern": "[A-Z]"}]}`.
+
+            A text longer than the text limit that a pattern would search makes the
+            validation an error, and so does a property name longer than the text limit
+            anywhere in the subject.
+
+            The Java engine and the Rust engine differ for a schema of draft 6 or draft 7
+            with one of these assertions in a key of `patternProperties`: an ASCII word
+            boundary (`(?-u:\\b)`, `(?-u:\\B)`, `(?-u:\\b{start})`, `(?-u:\\b{end})`), a half
+            word boundary (`\\b{start-half}`, `\\b{end-half}`) or a line anchor of the mode
+            `(?mR)`. The Java engine reads such a key like any other pattern. The Rust
+            engine refuses the schema: its schema validator checks the keys of these two
+            drafts as ECMA-262 expressions, and ECMA-262 cannot state these assertions.
             """;
 
     // JSON Schema field names
@@ -198,7 +223,7 @@ public class SchemaValidationLibrary {
             .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
     private static final SchemaRegistry SCHEMA_REGISTRY = SchemaRegistry
-            .withDefaultDialect(SpecificationVersion.DRAFT_2020_12, BoundedRegularExpressionFactory::applyTo);
+            .withDefaultDialect(SpecificationVersion.DRAFT_2020_12, LinearRegularExpressionFactory::applyTo);
 
     @Function(docs = """
             ```isCompliant(validationSubject, OBJECT schema)```:
@@ -403,17 +428,19 @@ public class SchemaValidationLibrary {
             val schemaNode  = ValueJsonMarshaller.toJsonNode(jsonSchema);
             val validator   = registry.getSchema(SchemaLocation.of("mem://inline"), schemaNode);
             val subjectNode = ValueJsonMarshaller.toJsonNode(validationSubject);
-            val errors      = BoundedRegex.runWithSharedMatchBudget(() -> validator.validate(subjectNode));
+            LinearRegularExpressionFactory.requireSearchablePropertyNames(subjectNode,
+                    LinearRegex.LIMITS.maxTextBytes());
+            val errors = validator.validate(subjectNode);
             return createValidationResult(errors.isEmpty(), errors);
         } catch (SchemaException e) {
             // An uncompilable schema (malformed, bad or unresolvable $ref) is an author
             // error, not a non-compliant subject. Surface it as an error.
-            return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, e.getMessage());
+            return Value.error(SchemaErrors.describe(e, ERROR_SCHEMA_VALIDATION_FAILED));
         } catch (IllegalArgumentException e) {
             return Value.error(ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON, e);
         } catch (Throwable t) {
             // Third-party validation on hostile input must not crash evaluation.
-            return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, t.getMessage());
+            return Value.error(SchemaErrors.describe(t, ERROR_SCHEMA_VALIDATION_FAILED));
         }
     }
 
@@ -440,7 +467,7 @@ public class SchemaValidationLibrary {
         return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
             builder.nodeReader(reader -> reader.jsonMapper(SCHEMA_MAPPER));
             builder.schemas(schemaMap);
-            BoundedRegularExpressionFactory.applyTo(builder);
+            LinearRegularExpressionFactory.applyTo(builder);
         });
     }
 

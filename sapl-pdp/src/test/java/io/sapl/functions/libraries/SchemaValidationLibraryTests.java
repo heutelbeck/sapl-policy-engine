@@ -17,7 +17,11 @@
  */
 package io.sapl.functions.libraries;
 
+import com.github.valfirst.slf4jtest.TestLogger;
+import com.networknt.schema.dialect.Dialect;
+import com.networknt.schema.keyword.PatternValidator;
 import io.sapl.api.model.*;
+import io.sapl.compiler.util.LinearRegex;
 import io.sapl.functions.DefaultFunctionBroker;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +35,8 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
+import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static io.sapl.functions.libraries.SchemaValidationLibrary.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -38,6 +44,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SchemaValidationLibrary")
 class SchemaValidationLibraryTests {
+
+    private static final String TEXT_BEYOND_LIMIT = "a".repeat(LinearRegex.LIMITS.maxTextBytes() + 1);
 
     @Test
     void whenLoadedIntoBrokerThenNoError() {
@@ -47,15 +55,150 @@ class SchemaValidationLibraryTests {
 
     @Test
     @Timeout(15)
-    @DisplayName("a catastrophically backtracking schema pattern aborts under the match budget instead of hanging the evaluation thread")
-    void whenSchemaPatternIsCatastrophicallyBacktrackingThenBoundedAbort() {
+    @DisplayName("a schema pattern that backtracking engines take exponential time for answers in linear time")
+    void whenSchemaPatternWouldBacktrackCatastrophicallyThenAnswersQuickly() {
         val schema  = ObjectValue.builder().put("type", Value.of("string")).put("pattern", Value.of("(.*a){30}$"))
                 .build();
-        val hostile = Value.of("a".repeat(50));
+        val hostile = Value.of("a".repeat(29) + "b".repeat(10_000));
 
         val result = isCompliant(hostile, schema);
 
+        assertThat(result).isEqualTo(Value.FALSE);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    @DisplayName("a schema pattern matches any part of the text, and $ only at the end of the text")
+    void whenSchemaPatternMatchedThenSemanticsOfJsonSchemaApply(String description, String pattern, String text,
+            boolean compliant) {
+        val schema = ObjectValue.builder().put("type", Value.of("string")).put("pattern", Value.of(pattern)).build();
+        assertThat(isCompliant(Value.of(text), schema)).isEqualTo(Value.of(compliant));
+    }
+
+    static Stream<Arguments> whenSchemaPatternMatchedThenSemanticsOfJsonSchemaApply() {
+        return Stream.of(arguments("a part of the text", "[0-9]{5}", "zip 12345", true),
+                arguments("an anchored pattern", "^[0-9]{5}$", "12345", true),
+                arguments("a line feed before the end", "^[0-9]{5}$", "12345\n", false),
+                arguments("a long form Unicode property", "^\\p{Letter}+$", "caf\u00e9", true));
+    }
+
+    private static List<Value> resultsOfEveryFunction(Value validationSubject, ObjectValue jsonSchema) {
+        return List.of(isCompliant(validationSubject, jsonSchema),
+                isCompliantWithExternalSchemas(validationSubject, jsonSchema, Value.EMPTY_ARRAY),
+                validate(validationSubject, jsonSchema),
+                validateWithExternalSchemas(validationSubject, jsonSchema, Value.EMPTY_ARRAY));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    @DisplayName("a schema with a pattern the regex engine refuses is an error in every function, never a compliant subject")
+    void whenSchemaPatternRefusedThenEveryFunctionReturnsError(String description, String schema, String subject) {
+        assertThat(resultsOfEveryFunction(json(subject), (ObjectValue) json(schema)))
+                .allSatisfy(result -> assertThat(result).isInstanceOf(ErrorValue.class));
+    }
+
+    static Stream<Arguments> whenSchemaPatternRefusedThenEveryFunctionReturnsError() {
+        return Stream.of(arguments("a look-ahead in pattern", """
+                {"type": "string", "pattern": "^(?=.*[0-9]).{8,}$"}
+                """, "\"password1\""), arguments("a backreference in a nested pattern", """
+                {"type": "object", "properties": {"code": {"type": "string", "pattern": "(a)\\\\1"}}}
+                """, "{}"), arguments("a look-behind in a patternProperties key", """
+                {"type": "object", "patternProperties": {"(?<=x)y": {"type": "number"}}}
+                """, "{\"other\": 1}"), arguments("a look-ahead in a branch the subject does not need", """
+                {"anyOf": [{"type": "number"}, {"type": "string", "pattern": "(?!admin)"}]}
+                """, "1"), arguments("a pattern too large to compile", """
+                {"type": "string", "pattern": "(?:a{1000}){1000}"}
+                """, "\"a\""));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    @DisplayName("a subject the regex engine cannot search is an error in every function, never a compliant subject")
+    void whenSubjectCannotBeSearchedThenEveryFunctionReturnsError(String description, String schema,
+            Value validationSubject) {
+        assertThat(resultsOfEveryFunction(validationSubject, (ObjectValue) json(schema)))
+                .allSatisfy(result -> assertThat(result).isInstanceOf(ErrorValue.class));
+    }
+
+    static Stream<Arguments> whenSubjectCannotBeSearchedThenEveryFunctionReturnsError() {
+        return Stream
+                .of(arguments("a negated pattern on a text beyond the text limit", """
+                        {"not": {"pattern": ".*"}}
+                        """, Value.of(TEXT_BEYOND_LIMIT)),
+                        arguments("a patternProperties key on a name beyond the text limit", """
+                                {"type": "object", "patternProperties": {".*": false}}
+                                """, ObjectValue.builder().put(TEXT_BEYOND_LIMIT, Value.of(1)).build()),
+                        arguments("a pattern behind a keyword that already failed", """
+                                {"type": "number", "pattern": ".*"}
+                                """, Value.of(TEXT_BEYOND_LIMIT)),
+                        arguments("a pattern behind a subschema that already failed", """
+                                {"allOf": [{"type": "number"}, {"pattern": ".*"}]}
+                                """, Value.of(TEXT_BEYOND_LIMIT)),
+                        arguments("a name beyond the text limit that no pattern of the schema reaches", """
+                                {"anyOf": [{"type": "array"}, {"items": {"patternProperties": {".*": false}}}]}
+                                """, ArrayValue.builder()
+                                .add(ObjectValue.builder().put(TEXT_BEYOND_LIMIT, Value.of(1)).build()).build()),
+                        arguments("a name beyond the text limit under a schema without patterns", """
+                                {"type": "object"}
+                                """, ObjectValue.builder().put(TEXT_BEYOND_LIMIT, Value.of(1)).build()));
+    }
+
+    @Test
+    @DisplayName("a subject the regex engine cannot search leaves no trace in the log")
+    void whenSubjectCannotBeSearchedThenNothingIsLogged() {
+        val networkntLogs = List.of(getTestLogger(PatternValidator.class), getTestLogger(Dialect.class));
+        networkntLogs.forEach(TestLogger::clearAll);
+
+        val result = validate(Value.of(TEXT_BEYOND_LIMIT), (ObjectValue) json("""
+                {"not": {"pattern": ".*"}}
+                """));
+
         assertThat(result).isInstanceOf(ErrorValue.class);
+        assertThat(networkntLogs).allSatisfy(log -> assertThat(log.getAllLoggingEvents()).isEmpty());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    @DisplayName("a schema pattern the regex engine refuses leaves no trace in the log, as subscriptions may supply schemas")
+    void whenSchemaPatternRefusedThenNothingIsLogged(String description, String schema, String subject) {
+        val jsonSchema    = (ObjectValue) json(schema);
+        val networkntLogs = List.of(getTestLogger(PatternValidator.class), getTestLogger(Dialect.class));
+        networkntLogs.forEach(TestLogger::clearAll);
+
+        val result = validate(json(subject), jsonSchema);
+
+        assertThat(result).isInstanceOf(ErrorValue.class);
+        assertThat(networkntLogs).allSatisfy(log -> assertThat(log.getAllLoggingEvents()).isEmpty());
+    }
+
+    static Stream<Arguments> whenSchemaPatternRefusedThenNothingIsLogged() {
+        return Stream.of(arguments("a look-ahead in pattern", """
+                {"type": "string", "pattern": "^(?=.*[0-9]).{8,}$"}
+                """, "\"text\""), arguments("a look-behind in a patternProperties key", """
+                {"type": "object", "patternProperties": {"(?<=x)y": {"type": "number"}}}
+                """, "{\"other\": 1}"),
+                arguments("a look-behind in a patternProperties key next to additionalProperties",
+                        """
+                                {"type": "object", "additionalProperties": false, "patternProperties": {"(?<=x)y": {"type": "number"}}}
+                                """,
+                        "{\"other\": 1}"),
+                arguments("a look-ahead in pattern under the draft-07 dialect", """
+                        {"$schema": "http://json-schema.org/draft-07/schema#", "type": "string", "pattern": "(?!admin)"}
+                        """, "\"text\""));
+    }
+
+    @Test
+    @DisplayName("an external schema with a pattern the regex engine refuses is an error, never a compliant subject")
+    void whenExternalSchemaPatternRefusedThenError() {
+        val externals = (ArrayValue) json("""
+                [{"$id": "https://example.com/password", "type": "string", "pattern": "^(?=.*[0-9]).{8,}$"}]
+                """);
+        val schema    = (ObjectValue) json("""
+                {"$ref": "https://example.com/password"}
+                """);
+
+        assertThat(isCompliantWithExternalSchemas(Value.of("password1"), schema, externals))
+                .isInstanceOf(ErrorValue.class);
     }
 
     @Test
@@ -208,28 +351,25 @@ class SchemaValidationLibraryTests {
 
     @Test
     @Timeout(30)
-    @DisplayName("when many array elements each match a backtracking pattern then the aggregate validation is bounded and aborts")
-    void whenManyElementsMatchBacktrackingPatternThenAggregateIsBounded() {
-        // A schema "pattern" keyword is matched once per array element. Each individual
-        // element match stays under the single-match budget, while the aggregate of all
-        // element matches would run far past it. The bound must be per validate() call
-        // so
-        // the whole validation aborts once the shared budget is exhausted, rather than
-        // letting eval-thread CPU scale linearly with the element count.
+    @DisplayName("when many array elements are matched against a pattern that would backtrack catastrophically then the validation answers quickly")
+    void whenManyElementsMatchBacktrackingPatternThenValidationAnswersQuickly() {
+        // A schema "pattern" keyword is matched once per array element. Each match takes
+        // time linear in the length of the element, so the whole validation scales
+        // linearly with the element count.
         val itemSchema  = ObjectValue.builder().put("type", Value.of("string")).put("pattern", Value.of("(.*a){30}$"))
                 .build();
         val arraySchema = ObjectValue.builder().put("type", Value.of("array")).put("items", itemSchema).build();
 
         val hostileElement = Value.of("a".repeat(24));
         val arrayBuilder   = ArrayValue.builder();
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 1_000; i++) {
             arrayBuilder.add(hostileElement);
         }
         val hostileArray = arrayBuilder.build();
 
         val result = isCompliant(hostileArray, arraySchema);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
+        assertThat(result).isEqualTo(Value.FALSE);
     }
 
     @Test

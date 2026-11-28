@@ -19,14 +19,22 @@ package io.sapl.test.grammar.antlr.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import com.heutelbeck.rustregex4j.RegexError;
+
+import io.sapl.compiler.util.LinearRegex;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
 import io.sapl.test.grammar.antlr.SAPLTestParser.SaplTestContext;
@@ -147,8 +155,8 @@ class SAPLTestValidatorTests {
 
         var errors = validate(document);
 
-        assertThat(errors).hasSize(1).first().satisfies(
-                e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX));
+        assertThat(errors).hasSize(1).first()
+                .satisfies(e -> assertThat(e.message()).isEqualTo(invalidRegexMessage("[invalid(")));
     }
 
     @Test
@@ -167,22 +175,55 @@ class SAPLTestValidatorTests {
         assertThat(errors).isEmpty();
     }
 
-    @Test
-    @DisplayName("an over-long regex is rejected without compiling, guarding the LSP validation thread")
-    void whenRegexExceedsLengthCapThenError() {
-        var document = """
+    private static String invalidRegexMessage(String regex) {
+        var reason = LinearRegex.compileWholeText(regex) instanceof RegexError error ? LinearRegex.describe(error)
+                : null;
+        return SAPLTestValidator.MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX.formatted(regex, reason);
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a regex that policies refuse is refused in tests with the reason, as policies and tests share the syntax of the regex crate")
+    void whenRegexRefusedByPoliciesThenError(String description, String regexInDocument, String regex) {
+        var errors = validate(documentWithRegex(regexInDocument));
+
+        assertThat(errors).hasSize(1).first()
+                .satisfies(e -> assertThat(e.message()).isEqualTo(invalidRegexMessage(regex)));
+    }
+
+    static Stream<Arguments> whenRegexRefusedByPoliciesThenError() {
+        var tooLong = "a".repeat(20_000);
+        return Stream.of(arguments("a look-ahead", "^(?=.*[0-9]).{8,}$", "^(?=.*[0-9]).{8,}$"),
+                arguments("a backreference", "(a)\\\\1", "(a)\\1"), arguments("an atomic group", "(?>a)", "(?>a)"),
+                arguments("a class only Java knows", "\\\\h+", "\\h+"),
+                arguments("a quoted section of java.util.regex", "\\\\Qa\\\\E", "\\Qa\\E"),
+                arguments("a program too large to compile", "(?:a{1000}){1000}", "(?:a{1000}){1000}"),
+                arguments("a pattern longer than the pattern limit", tooLong, tooLong));
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a regex that policies accept is accepted in tests, as policies and tests share the syntax of the regex crate")
+    void whenRegexAcceptedByPoliciesThenNoError(String description, String regex) {
+        var errors = validate(documentWithRegex(regex));
+
+        assertThat(errors).isEmpty();
+    }
+
+    static Stream<Arguments> whenRegexAcceptedByPoliciesThenNoError() {
+        return Stream.of(arguments("a named group in Python syntax", "(?P<word>[a-z]+)"),
+                arguments("a literal as long as the pattern limit", "a".repeat(1_024)));
+    }
+
+    private static String documentWithRegex(String regex) {
+        return """
                 requirement "Pattern Matching" {
-                    scenario "huge regex"
+                    scenario "regex"
                         when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
                         expect decision is permit, with obligation matching object where { "pattern" is text with regex "%s" };
                 }
                 """
-                .formatted("a".repeat(10_000));
-
-        var errors = validate(document);
-
-        assertThat(errors).hasSize(1).first().satisfies(
-                e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX));
+                .formatted(regex);
     }
 
     @Test
@@ -336,8 +377,8 @@ class SAPLTestValidatorTests {
 
         var errors = validate(document);
 
-        assertThat(errors).hasSize(1).first().satisfies(
-                e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX));
+        assertThat(errors).hasSize(1).first()
+                .satisfies(e -> assertThat(e.message()).isEqualTo(invalidRegexMessage("[")));
     }
 
     @Test

@@ -37,8 +37,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.heutelbeck.rustregex4j.RegexError;
+
 import io.sapl.api.model.Value;
 import io.sapl.api.model.jackson.SaplJacksonModule;
+import io.sapl.compiler.util.LinearRegex;
+import io.sapl.compiler.util.RegexSearchFailedException;
 import org.springframework.security.access.AccessDeniedException;
 import lombok.val;
 import reactor.core.publisher.Flux;
@@ -398,16 +402,52 @@ class ContentFilterTests {
 
         @Test
         @Timeout(15)
-        @DisplayName("a catastrophically backtracking regex (missed by the old blocklist) applied to hostile input fails closed")
-        void catastrophicRegexAppliedToHostileInputFailsClosed() {
+        @DisplayName("a regex that backtracking engines take exponential time for answers hostile input in linear time")
+        void regexThatWouldBacktrackCatastrophicallyAnswersHostileInputInLinearTime() {
             val constraint = v("""
                     {"conditions": [{"path": "$.x", "type": "=~", "value": "(.*,){30}P"}]}
                     """);
             val predicate  = ContentFilter.predicateFromConditions(constraint, MAPPER);
-            val hostile    = Map.of("x", "1,".repeat(30));
+            val hostile    = Map.of("x", "1,".repeat(10_000));
 
-            assertThatThrownBy(() -> predicate.test(hostile)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessage(ContentFilter.ERROR_REGEX_UNSAFE.formatted("(.*,){30}P"));
+            assertThat(predicate.test(hostile)).isFalse();
+        }
+
+        @Timeout(15)
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a regex condition that is not a valid pattern denies access with the reason when the constraint is read")
+        void invalidRegexConditionDeniesAccessWithReason(String description, String pattern) {
+            val constraint = Value.ofObject(Map.of("conditions", Value.ofArray(Value
+                    .ofObject(Map.of("path", Value.of("$.x"), "type", Value.of("=~"), "value", Value.of(pattern))))));
+            val reason     = LinearRegex.compileWholeText(pattern) instanceof RegexError error
+                    ? LinearRegex.describe(error)
+                    : null;
+
+            assertThatThrownBy(() -> ContentFilter.predicateFromConditions(constraint, MAPPER))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage(ContentFilter.ERROR_PREDICATE_REGEX_INVALID.formatted(pattern, reason));
+        }
+
+        static Stream<Arguments> invalidRegexConditionDeniesAccessWithReason() {
+            return Stream.of(arguments("a look-ahead", "^(?=.*[0-9]).{8,}$"), arguments("a backreference", "(a)\\1"),
+                    arguments("an unclosed group", "(abc"),
+                    arguments("a program too large to compile", "(?:(?:a{1000}){1000}){1000}"));
+        }
+
+        @Test
+        @DisplayName("a value the regex engine cannot search denies access instead of skipping the transformation")
+        void unsearchableValueDeniesAccessInsteadOfSkippingTheTransformation() {
+            val handler = ContentFilter.getHandler(v("""
+                    {
+                      "conditions": [{"path": "$.secret", "type": "=~", "value": ".*"}],
+                      "actions": [{"path": "$.secret", "type": "delete"}]
+                    }
+                    """), MAPPER);
+            val input   = Map.of("secret", "a".repeat(LinearRegex.LIMITS.maxTextBytes() + 1));
+
+            assertThatThrownBy(() -> handler.apply(input)).isInstanceOf(AccessDeniedException.class)
+                    .hasCauseInstanceOf(RegexSearchFailedException.class);
         }
 
         @Test
