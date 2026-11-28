@@ -116,6 +116,7 @@
 		<jsqlparser.version>5.4</jsqlparser.version>
 		<slf4j-test.version>3.0.3</slf4j-test.version>
 		<springboot.version>4.1.2</springboot.version>
+		<jackson-bom.version>3.3.0</jackson-bom.version>
 		<commons-io.version>2.22.0</commons-io.version>
 		<classgraph.version>5.0.1</classgraph.version>
 		<graphql-java.version>26.1</graphql-java.version>
@@ -280,6 +281,14 @@
 				<groupId>io.projectreactor.netty</groupId>
 				<artifactId>reactor-netty-http</artifactId>
 				<version>${reactor-netty.version}</version>
+			</dependency>
+			<!-- Keeps the Jackson 3 data formats and their core on one release. Must precede spring-boot-dependencies. -->
+			<dependency>
+				<groupId>tools.jackson</groupId>
+				<artifactId>jackson-bom</artifactId>
+				<version>${jackson-bom.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
 			</dependency>
             <!-- Spring-Boot -->
 			<dependency>

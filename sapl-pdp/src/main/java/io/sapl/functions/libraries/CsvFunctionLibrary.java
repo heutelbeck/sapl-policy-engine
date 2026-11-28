@@ -29,7 +29,6 @@ import tools.jackson.dataformat.csv.CsvMapper;
 import tools.jackson.dataformat.csv.CsvSchema;
 
 import java.io.IOException;
-import java.util.HashSet;
 import java.util.Map;
 
 /**
@@ -169,7 +168,6 @@ public class CsvFunctionLibrary {
     private static final String ERROR_ARRAY_ELEMENT_NOT_OBJECT   = "CSV array element at index %d is not an object.";
     private static final String ERROR_ARRAY_MUST_CONTAIN_OBJECTS = "CSV array must contain objects.";
     private static final String ERROR_CELL_MUST_BE_SCALAR        = "Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.";
-    private static final String ERROR_DUPLICATE_HEADER_READ      = "Failed to parse CSV: Duplicate CSV header.";
     private static final String ERROR_DUPLICATE_HEADER_WRITTEN   = "Failed to generate CSV: Duplicate CSV header.";
     private static final String ERROR_FAILED_TO_GENERATE_CSV     = "Failed to generate CSV: %s.";
     private static final String ERROR_FAILED_TO_PARSE_CSV        = "Failed to parse CSV: %s.";
@@ -219,12 +217,6 @@ public class CsvFunctionLibrary {
 
         try (MappingIterator<Map<String, String>> iterator = CSV_MAPPER.readerFor(Map.class).with(schema)
                 .readValues(csv.value())) {
-            val names = new HashSet<String>();
-            for (val column : (CsvSchema) iterator.parserSchema()) {
-                if (!names.add(column.getName())) {
-                    return Value.error(ERROR_DUPLICATE_HEADER_READ);
-                }
-            }
             val rows          = iterator.readAll();
             val resultBuilder = ArrayValue.builder();
             for (val row : rows) {

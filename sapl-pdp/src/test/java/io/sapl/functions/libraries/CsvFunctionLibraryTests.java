@@ -417,8 +417,7 @@ class CsvFunctionLibraryTests {
     @DisplayName("CSV headers must be distinct")
     @ParameterizedTest(name = "rejects header in {0}")
     void whenCsvHeadersAreDuplicateThenReadingReturnsError(String csv) {
-        assertThat(CsvFunctionLibrary.csvToVal(Value.of(csv)))
-                .isEqualTo(Value.error("Failed to parse CSV: Duplicate CSV header."));
+        assertThat(CsvFunctionLibrary.csvToVal(Value.of(csv))).isInstanceOf(ErrorValue.class);
     }
 
     @MethodSource("collidingCsvHeaders")

@@ -45,3 +45,5 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: glob character classes keep an escaped hyphen literal, so `[a\-c]` matches `a`, `-` and `c` but not `b`. Commas and braces inside a class within an alternative group belong to the class, as in `{[a,b],x}`.
 - Breaking: `geo.isWithinDistance` and `geo.distance` return an error when a geometry is empty. Before, the distance was 0 and `isWithinDistance` was true.
 - The `geo` functions report an exceeded size, vertex, member or comparison limit with its own message instead of "Invalid GeoJSON geometry.".
+- Jackson 3 is managed at 3.3.0 for the core and all data formats.
+- `xml.xmlToVal` reads an element marked with `xsi:nil="true"` as `null` in any attribute position. Before, the marker only applied as the first attribute.
