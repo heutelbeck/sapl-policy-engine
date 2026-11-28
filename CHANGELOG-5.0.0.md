@@ -53,3 +53,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: EC public keys must use P-256, P-384 or P-521. A key on another curve is an error in the `keys`, `signature` and `jwt` functions. Before, `keys` produced a JWK without a valid curve name.
 - `jsonschema.isCompliantWithExternalSchemas` and `jsonschema.validateWithExternalSchemas` compare numbers in external schemas exactly. Before, numbers beyond the range of doubles such as `1e1000` were not read exactly.
 - Breaking: `cidr.isPublicRoutable` follows the IANA special-purpose registries and is true only if every address of the input is globally reachable. IPv6 outside `2000::/3`, such as `4000::1`, and blocks that contain special ranges, such as `0.0.0.0/0`, are no longer public.
+- Breaking: `xml.valToXml` returns an error for a field name that is not an XML element name, such as `a b` or `<y>`. Before, it wrote markup that was not well formed.

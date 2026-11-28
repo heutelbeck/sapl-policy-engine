@@ -19,6 +19,8 @@ package io.sapl.functions.libraries;
 
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
@@ -61,6 +63,7 @@ public class XmlFunctionLibrary {
 
     private static final String ERROR_FAILED_TO_CONVERT = "Failed to convert value to XML: %s.";
     private static final String ERROR_FAILED_TO_PARSE   = "Failed to parse XML: %s.";
+    static final String         ERROR_INVALID_NAME      = "Field names must be valid XML element names.";
 
     private static final String SCHEMA_RETURNS_TEXT = """
             {
@@ -146,6 +149,9 @@ public class XmlFunctionLibrary {
         if (!ValueJsonMarshaller.isJsonCompatible(value)) {
             return Value.error(ERROR_FAILED_TO_CONVERT, value);
         }
+        if (hasInvalidElementName(value)) {
+            return Value.error(ERROR_INVALID_NAME);
+        }
         try {
             val jsonNode  = ValueJsonMarshaller.toJsonNode(value);
             val xmlString = TextOutputLimits.write(writer -> XML_MAPPER.writeValue(writer, jsonNode));
@@ -155,5 +161,29 @@ public class XmlFunctionLibrary {
         } catch (JacksonException | IOException exception) {
             return Value.error(ERROR_FAILED_TO_CONVERT, exception.getMessage());
         }
+    }
+
+    private static boolean hasInvalidElementName(Value value) {
+        if (value instanceof ArrayValue array) {
+            return array.stream().anyMatch(XmlFunctionLibrary::hasInvalidElementName);
+        }
+        if (value instanceof ObjectValue object) {
+            return object.entrySet().stream()
+                    .anyMatch(field -> !isElementName(field.getKey()) || hasInvalidElementName(field.getValue()));
+        }
+        return false;
+    }
+
+    // Names without a colon, so that no undeclared namespace prefix is written.
+    private static boolean isElementName(String name) {
+        if (name.isEmpty()) {
+            return false;
+        }
+        val first = name.codePointAt(0);
+        if (!Character.isLetter(first) && first != '_') {
+            return false;
+        }
+        return name.codePoints().allMatch(character -> Character.isLetterOrDigit(character) || character == '_'
+                || character == '-' || character == '.');
     }
 }
