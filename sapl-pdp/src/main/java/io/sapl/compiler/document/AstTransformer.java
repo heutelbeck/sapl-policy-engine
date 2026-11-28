@@ -238,11 +238,12 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
     @Override
     public PolicySet visitPolicySet(PolicySetContext ctx) {
-        val name       = unquoteString(ctx.saplName.getText());
-        val documentId = toDocumentId(name);
-        val algorithm  = toCombiningAlgorithm(ctx.combiningAlgorithm());
-        val target     = ctx.target != null ? expr(ctx.target) : null;
-        val variables  = ctx.valueDefinition().stream().map(this::visitValueDefinition).toList();
+        val name           = unquoteString(ctx.saplName.getText());
+        val documentId     = toDocumentId(name);
+        val algorithm      = toCombiningAlgorithm(ctx.combiningAlgorithm());
+        val target         = ctx.target != null ? expr(ctx.target) : null;
+        val targetLocation = ctx.target != null ? fromContext(ctx.target) : null;
+        val variables      = ctx.valueDefinition().stream().map(this::visitValueDefinition).toList();
 
         // Save document-level imports for the PolicySet
         val policySetImports = currentImports;
@@ -266,7 +267,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
                 ? new SchemaCondition(currentSchemas, schemaBlockLocation)
                 : null;
 
-        return new PolicySet(policySetImports, metadata, target, match, variables, policies, fromContext(ctx));
+        return new PolicySet(policySetImports, metadata, target, targetLocation, match, variables, policies,
+                fromContext(ctx));
     }
 
     @Override
@@ -510,6 +512,9 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return BinaryOperatorType.MOD;
     }
 
+    // What remains of a chain of negations keeps the location of the operand it
+    // replaces, so that an error is reported where it arises, however many
+    // negations stand before it.
     @Override
     public AstNode visitNotExpression(NotExpressionContext ctx) {
         val operand  = expr(ctx.unaryExpression());
@@ -519,7 +524,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
                 BinaryOperator(var op, var l, var r, var ignored) when NEGATION_MAP.containsKey(
                         op)                                                                                            ->
-            new BinaryOperator(NEGATION_MAP.get(op), l, r, location);
+            new BinaryOperator(NEGATION_MAP.get(op), l, r, operand.location());
         case
 
                 UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.NOT && hasBooleanResult(
@@ -528,11 +533,11 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         case
 
                 UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.NOT                         ->
-            new UnaryOperator(UnaryOperatorType.CHECK_BOOLEAN, inner, location);
+            new UnaryOperator(UnaryOperatorType.CHECK_BOOLEAN, inner, operand.location());
         case
 
                 UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.CHECK_BOOLEAN               ->
-            new UnaryOperator(UnaryOperatorType.NOT, inner, location);
+            new UnaryOperator(UnaryOperatorType.NOT, inner, operand.location());
         default                                                                                                        ->
             new UnaryOperator(UnaryOperatorType.NOT, operand, location);
         };

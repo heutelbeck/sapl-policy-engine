@@ -23,12 +23,15 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.stream.Stream;
 
+import io.sapl.ast.PolicySet;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.grammar.antlr.validation.ValidationError;
+import io.sapl.util.SaplTesting;
 
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -205,6 +208,34 @@ class AstTransformerTests {
                             AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c")),
                     arguments("unresolved function", "policy \"p\" permit fn(1);",
                             AstTransformer.ERROR_UNRESOLVED_REFERENCE.formatted("fn")));
+        }
+    }
+
+    @Nested
+    @DisplayName("target of a policy set")
+    class TargetLocationTests {
+
+        // The coverage marks the target as its author wrote it. The target
+        // expression is located at the operation that can fail, which leaves
+        // out parentheses and folded negations.
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({ "!(subject < 4)", "( subject == 1 )", "!!true", "subject" })
+        @DisplayName("is located where it is written, whatever its expression is reduced to")
+        void whenPolicySetHasTargetThenItsLocationCoversWhatIsWritten(String target) {
+            val source    = "set \"s\" first or abstain for %s policy \"p\" permit".formatted(target);
+            val policySet = (PolicySet) SaplTesting.document(source);
+            val location  = policySet.targetLocation();
+
+            assertThat(location).isNotNull()
+                    .satisfies(l -> assertThat(source.substring(l.start(), l.end())).isEqualTo(target));
+        }
+
+        @Test
+        @DisplayName("has no location when there is none")
+        void whenPolicySetHasNoTargetThenThereIsNoTargetLocation() {
+            val policySet = (PolicySet) SaplTesting.document("set \"s\" first or abstain policy \"p\" permit");
+
+            assertThat(policySet).extracting(PolicySet::target, PolicySet::targetLocation).containsOnlyNulls();
         }
     }
 }

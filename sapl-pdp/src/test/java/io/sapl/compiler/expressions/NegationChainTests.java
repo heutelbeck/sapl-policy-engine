@@ -19,12 +19,14 @@ package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static io.sapl.util.SaplTesting.evaluateExpression;
+import static io.sapl.util.SaplTesting.parseExpression;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("Chains of negations")
@@ -52,5 +54,14 @@ class NegationChainTests {
     @DisplayName("An error of the negated expression stays an error")
     void whenNegatedExpressionFailsThenError(String expression) {
         assertThat(evaluateExpression(expression)).isInstanceOf(ErrorValue.class);
+    }
+
+    @ParameterizedTest(name = "{0} is located at {1}")
+    @CsvSource({ "!5, !5", "!!5, !5", "!!!5, !5", "!!!!5, !5", "!!true, true", "!(a < b), a < b", "!!!( a < b ), a < b",
+            "!!(a == b), a == b", "!!((a && b)), a && b" })
+    @DisplayName("What remains of the negations is located where the failing operation is written")
+    void whenNegationsAreFoldedThenTheRemainingNodeKeepsItsLocation(String expression, String expected) {
+        val location = parseExpression(expression).location();
+        assertThat(expression.substring(location.start(), location.end())).isEqualTo(expected);
     }
 }

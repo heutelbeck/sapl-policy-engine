@@ -32,6 +32,9 @@ import java.util.List;
  * @param metadata policy set identification voterMetadata (name, pdpId,
  * configurationId, documentId, combiningAlgorithm)
  * @param target optional target expression (the 'for' clause), null if none
+ * @param targetLocation where the target is written, null if there is none.
+ * The target expression itself may be located at a part of it, as parentheses
+ * and folded negations do not belong to it
  * @param match optional schema condition for matching, null if none
  * @param variables variable definitions at policy set level, empty list if none
  * @param policies the policies in this set, at least one required
@@ -41,6 +44,7 @@ public record PolicySet(
         @NonNull List<Import> imports,
         @NonNull PolicySetVoterMetadata metadata,
         @Nullable Expression target,
+        @Nullable SourceLocation targetLocation,
         @Nullable SchemaCondition match,
         @NonNull List<VarDef> variables,
         @NonNull List<Policy> policies,

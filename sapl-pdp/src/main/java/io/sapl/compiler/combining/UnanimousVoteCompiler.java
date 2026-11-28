@@ -98,8 +98,7 @@ public class UnanimousVoteCompiler {
     private static CoverageVoter compileCoverageVoter(PolicySet policySet, CompiledExpression isApplicable,
             List<? extends CompiledDocument> compiledPolicies, VoterMetadata voterMetadata,
             DefaultDecision defaultDecision, ErrorHandling errorHandling, boolean strictMode) {
-        val target         = policySet.target();
-        val targetLocation = target != null ? target.location() : null;
+        val targetLocation = policySet.targetLocation();
         return new UnanimousPolicySetCoverageVoter(isApplicable, targetLocation, compiledPolicies, voterMetadata,
                 defaultDecision, errorHandling, strictMode);
     }
