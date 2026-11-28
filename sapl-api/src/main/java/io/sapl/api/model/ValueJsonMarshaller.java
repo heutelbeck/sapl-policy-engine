@@ -17,6 +17,9 @@
  */
 package io.sapl.api.model;
 
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamWriteConstraints;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,9 +45,34 @@ import lombok.val;
 @UtilityClass
 public class ValueJsonMarshaller {
 
-    private static final JsonNodeFactory FACTORY       = JsonNodeFactory.instance;
-    private static final JsonMapper      OBJECT_MAPPER = JsonMapper.builder().build();
-    static final int                     MAX_DEPTH     = 500;
+    private static final JsonNodeFactory FACTORY = JsonNodeFactory.instance;
+
+    /**
+     * Maximum nesting of arrays and objects in a value. Every reader and writer
+     * of values, in JSON and in the binary wire formats, applies this limit.
+     */
+    public static final int MAX_DEPTH = 500;
+
+    /** The levels a wire document puts around a value, such as a subscription in a multi-subscription. */
+    private static final int MAX_ENVELOPE_DEPTH = 4;
+
+    /**
+     * The limits a JSON parser needs so that it reads every value of the value
+     * model: values nested to {@link #MAX_DEPTH} inside the document that holds
+     * them, and numbers up to {@link NumberValueLimits#MAX_NUMBER_LENGTH}
+     * characters.
+     */
+    public static final StreamReadConstraints STREAM_READ_CONSTRAINTS = StreamReadConstraints.builder()
+            .maxNestingDepth(MAX_DEPTH + MAX_ENVELOPE_DEPTH).maxNumberLength(NumberValueLimits.MAX_NUMBER_LENGTH)
+            .build();
+
+    /** The limits a JSON generator needs so that it writes every value of the value model. */
+    public static final StreamWriteConstraints STREAM_WRITE_CONSTRAINTS = StreamWriteConstraints.builder()
+            .maxNestingDepth(MAX_DEPTH + MAX_ENVELOPE_DEPTH).build();
+
+    private static final JsonMapper OBJECT_MAPPER = JsonMapper.builder(JsonFactory.builder()
+            .streamReadConstraints(STREAM_READ_CONSTRAINTS).streamWriteConstraints(STREAM_WRITE_CONSTRAINTS).build())
+            .build();
 
     static final String ERROR_CANNOT_MARSHALL_ERROR_VALUE     = "Cannot marshall ErrorValue to JSON: %s";
     static final String ERROR_CANNOT_MARSHALL_NULL            = "Cannot marshall null to JsonNode.";

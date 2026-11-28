@@ -73,7 +73,7 @@ public class AuthorizationSubscriptionDeserializer extends StdDeserializer<Autho
                 }
                 secrets = secretsObject;
             }
-            default            -> parser.skipChildren();
+            default            -> valueDeserializer.deserialize(parser, context);
             }
         }
 

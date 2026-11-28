@@ -236,6 +236,13 @@ class JsonFunctionLibraryTests {
                         number -> assertThat(number.value()).isEqualByComparingTo(new BigDecimal(literal))));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "[1, {\"a\": 1e2000}]", "{\"a\": 1E1000000000}", "[\"\\ud83d\"]" })
+    @DisplayName("A document with a value outside the value model is an error as a whole")
+    void whenDocumentHoldsValueOutsideTheModelThenWholeCallIsAnError(String json) {
+        assertThat(JsonFunctionLibrary.jsonToVal(Value.of(json))).isInstanceOf(ErrorValue.class);
+    }
+
     @Test
     void whenJsonExceedsMaxInputThenError() {
         val result = JsonFunctionLibrary.jsonToVal(Value.of("a".repeat(1024 * 1024 + 1)));

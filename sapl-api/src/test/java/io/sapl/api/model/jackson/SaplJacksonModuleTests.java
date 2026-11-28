@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
@@ -102,18 +103,11 @@ class SaplJacksonModuleTests {
                 arguments("{\"tome\":\"forbidden\"}", Value.ofObject(Map.of("tome", Value.of("forbidden")))));
     }
 
-    @Test
-    @DisplayName("when deserializing extreme scale number then produces error")
-    void whenDeserializingExtremeScaleNumberThenProducesError() throws JacksonException {
-        val value = mapper.readValue("1E1000000000", Value.class);
-        assertThat(value).isInstanceOf(ErrorValue.class);
-    }
-
-    @Test
-    @DisplayName("when deserializing number with exponent overflowing int then produces error not raw exception")
-    void whenDeserializingNumberWithExponentOverflowingIntThenProducesErrorNotRawException() throws JacksonException {
-        val value = mapper.readValue("1E9999999999", Value.class);
-        assertThat(value).isInstanceOf(ErrorValue.class);
+    @ParameterizedTest(name = "{0} is rejected")
+    @ValueSource(strings = { "1E1000000000", "1E9999999999" })
+    @DisplayName("A number without a representation in the value model is rejected")
+    void whenNumberHasNoRepresentationThenRejected(String json) {
+        assertThatThrownBy(() -> mapper.readValue(json, Value.class)).isInstanceOf(JacksonException.class);
     }
 
     @ParameterizedTest(name = "{index}")

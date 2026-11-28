@@ -22,6 +22,7 @@ import java.time.Duration;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.jackson.autoconfigure.JsonFactoryBuilderCustomizer;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.ServletContextInitializer;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
@@ -32,6 +33,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import jakarta.servlet.Servlet;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.node.SaplNodeProperties;
 import io.sapl.node.auth.UserLookupService;
 import io.sapl.node.auth.http.CachingHttpAuthHandler;
@@ -59,6 +61,18 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Configuration
 class PdpHttpEndpointConfiguration {
+
+    /**
+     * Lets the JSON parser and generator of the node read and write every value
+     * of the value model.
+     *
+     * @return the customizer that sets the limits of the parser and the generator
+     */
+    @Bean
+    JsonFactoryBuilderCustomizer valueModelLimits() {
+        return builder -> builder.streamReadConstraints(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS)
+                .streamWriteConstraints(ValueJsonMarshaller.STREAM_WRITE_CONSTRAINTS);
+    }
 
     @Bean
     SseExecutors sseExecutors(@Value("${io.sapl.node.http.sse.keep-alive-pool-size:0}") int keepAlivePoolSize) {

@@ -49,19 +49,38 @@ class NumberValueLimitsTests {
             return Stream.of(arguments("zero", BigDecimal.ZERO), arguments("small decimal", new BigDecimal("2.5")),
                     arguments("large but bounded", new BigDecimal("1E1000")),
                     arguments("negative scale at the bound", new BigDecimal("1E-1000")),
-                    arguments("high precision is not amplifying and is admitted", new BigDecimal("1".repeat(2000))));
+                    arguments("the most digits", new BigDecimal("1".repeat(NumberValueLimits.MAX_DIGITS))));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource
-        @DisplayName("rejects a number whose scale magnitude exceeds the bound")
+        @DisplayName("rejects a number that has no representation within the bounds")
         void whenExceedsBoundsThenError(String description, BigDecimal value) {
             assertThat(NumberValueLimits.boundedNumber(value)).isInstanceOf(ErrorValue.class);
         }
 
         static Stream<Arguments> whenExceedsBoundsThenError() {
             return Stream.of(arguments("extreme negative scale", new BigDecimal("1E1000001")),
-                    arguments("extreme positive scale", new BigDecimal("1E-1000001")));
+                    arguments("extreme positive scale", new BigDecimal("1E-1000001")),
+                    arguments("one digit more than the model holds",
+                            new BigDecimal("1".repeat(NumberValueLimits.MAX_DIGITS + 1))),
+                    arguments("a scale that only more digits could reduce", new BigDecimal("1E2000")));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("fits a number whose value has a representation within the bounds")
+        void whenValueFitsThenSameValue(String description, BigDecimal value) {
+            assertThat(NumberValueLimits.boundedNumber(value)).isInstanceOfSatisfying(NumberValue.class,
+                    number -> assertThat(number.value()).isEqualByComparingTo(value));
+        }
+
+        static Stream<Arguments> whenValueFitsThenSameValue() {
+            return Stream.of(
+                    arguments("trailing zeros beyond the digits",
+                            new BigDecimal("1." + "0".repeat(NumberValueLimits.MAX_DIGITS + 500))),
+                    arguments("a scale beyond the bound that zeros absorb", new BigDecimal("1E1500")),
+                    arguments("zero with an extreme scale", new BigDecimal("0E-1000000")));
         }
     }
 

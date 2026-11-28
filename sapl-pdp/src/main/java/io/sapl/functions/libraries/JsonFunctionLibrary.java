@@ -19,6 +19,7 @@ package io.sapl.functions.libraries;
 
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
+import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
@@ -115,7 +116,7 @@ public class JsonFunctionLibrary {
 
     private static final JsonMapper JSON_MAPPER = JsonMapper
             .builder(JsonFactory.builder().streamReadConstraints(TextParseLimits.STREAM_READ_CONSTRAINTS).build())
-            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
+            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).addModule(new SaplJacksonModule()).build();
 
     /**
      * Converts a well-formed JSON document into a SAPL value.
@@ -145,8 +146,7 @@ public class JsonFunctionLibrary {
             return Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS);
         }
         try {
-            val jsonNode = JSON_MAPPER.readTree(json.value());
-            return ValueJsonMarshaller.fromJsonNode(jsonNode);
+            return JSON_MAPPER.readValue(json.value(), Value.class);
         } catch (JacksonException exception) {
             return Value.error(ERROR_FAILED_TO_PARSE, exception.getOriginalMessage());
         }

@@ -590,7 +590,7 @@ class ValueJsonMarshallerTests {
                 arguments("large array", Value.ofArray(largeArray)),
                 arguments("large object", largeObjectBuilder.build()),
                 arguments("large string", Value.of("Ph'nglui mglw'nafh Cthulhu R'lyeh wgah'nagl fhtagn ".repeat(1000))),
-                arguments("large number", Value.of(new BigDecimal("9".repeat(1000) + "." + "9".repeat(1000)))),
+                arguments("large number", Value.of(new BigDecimal("9".repeat(500) + "." + "9".repeat(500)))),
                 // Special keys
                 arguments("special keys", specialKeysObject),
                 // All null collections

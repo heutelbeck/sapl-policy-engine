@@ -64,3 +64,8 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `toml.valToToml` returns an error for a value that is not an object, for null and for whole numbers outside signed 64 bit. The empty object writes the empty text.
 - Breaking: an even number of negations checks that its operand is a boolean. `!!5`, `!!"text"` and `!!{}` are errors. Before, they evaluated to the operand.
 - Breaking: the FlatBuffers codec `io.sapl.api.flatbuffers` and the schema `sapl_types.fbs` are removed. No transport used them.
+- Breaking: a JSON document with a number that the value model cannot hold is rejected as a whole, in authorization subscriptions, in `pdp.json` and wherever values are read from JSON. The value model holds numbers of at most 1000 digits with a scale of at most 1000. Before, such a number became an error value in its place, and numbers of more than 1000 digits were accepted by some readers.
+- Breaking: a JSON text with a surrogate escape without its pair, such as `"\ud83d"`, is rejected. Before, it was read into a text that cannot be written as UTF-8.
+- Breaking: `json.jsonToVal` returns an error for a text with a number or text outside the value model. Before, the result held an error value at that position.
+- Whole numbers within 64 bits are written plainly in JSON, `1000` instead of `1E+3`.
+- Values nest at most 500 levels in every wire format. The SAPL Node reads and writes JSON values of that depth. Before, the limit differed by format, 499 in JSON and 1000 in protobuf.

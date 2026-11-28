@@ -44,6 +44,9 @@ import tools.jackson.databind.ser.std.StdSerializer;
  */
 public class ValueSerializer extends StdSerializer<Value> {
 
+    private static final BigDecimal MAX_LONG = BigDecimal.valueOf(Long.MAX_VALUE);
+    private static final BigDecimal MIN_LONG = BigDecimal.valueOf(Long.MIN_VALUE);
+
     static final String ERROR_CANNOT_SERIALIZE           = "Cannot serialize ErrorValue to JSON: %s";
     static final String ERROR_CANNOT_SERIALIZE_UNDEFINED = "Cannot serialize UndefinedValue to JSON.";
 
@@ -60,7 +63,7 @@ public class ValueSerializer extends StdSerializer<Value> {
         switch (value) {
         case NullValue ignored                   -> generator.writeNull();
         case BooleanValue(boolean booleanValue)  -> generator.writeBoolean(booleanValue);
-        case NumberValue(BigDecimal numberValue) -> generator.writeNumber(numberValue);
+        case NumberValue(BigDecimal numberValue) -> writeNumber(numberValue, generator);
         case TextValue(String textValue)         -> generator.writeString(textValue);
         case ArrayValue arrayValue               -> serializeArray(arrayValue, generator);
         case ObjectValue objectValue             -> serializeObject(objectValue, generator);
@@ -68,6 +71,16 @@ public class ValueSerializer extends StdSerializer<Value> {
             throw new IllegalArgumentException(ERROR_CANNOT_SERIALIZE_UNDEFINED);
         case ErrorValue errorValue               ->
             throw new IllegalArgumentException(ERROR_CANNOT_SERIALIZE.formatted(errorValue.message()));
+        }
+    }
+
+    // A whole number within 64 bits is written plainly, whatever notation it came in.
+    private static void writeNumber(BigDecimal number, JsonGenerator generator) {
+        val isWhole = number.scale() == 0 || number.stripTrailingZeros().scale() <= 0;
+        if (isWhole && number.compareTo(MIN_LONG) >= 0 && number.compareTo(MAX_LONG) <= 0) {
+            generator.writeNumber(number.longValue());
+        } else {
+            generator.writeNumber(number);
         }
     }
 

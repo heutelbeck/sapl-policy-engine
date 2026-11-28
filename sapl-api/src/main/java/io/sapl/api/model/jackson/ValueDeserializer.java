@@ -17,9 +17,11 @@
  */
 package io.sapl.api.model.jackson;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import lombok.val;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -50,11 +52,14 @@ public class ValueDeserializer extends StdDeserializer<Value> {
         super(Value.class);
     }
 
-    static final String ERROR_UNEXPECTED_TOKEN = "Unexpected JSON token: %s.";
+    static final String ERROR_NESTED_TOO_DEEPLY        = "Arrays and objects are nested more than %d deep.";
+    static final String ERROR_NUMBER_NOT_REPRESENTABLE = "A number has no representation in the value model.";
+    static final String ERROR_UNEXPECTED_TOKEN         = "Unexpected JSON token: %s.";
+    static final String ERROR_UNPAIRED_SURROGATE       = "A JSON text holds a surrogate without its pair.";
 
     @Override
     public Value deserialize(JsonParser parser, DeserializationContext context) {
-        return deserializeValue(parser, context);
+        return deserializeValue(parser, context, 0);
     }
 
     @Override
@@ -62,36 +67,69 @@ public class ValueDeserializer extends StdDeserializer<Value> {
         return Value.NULL;
     }
 
-    private Value deserializeValue(JsonParser parser, DeserializationContext context) {
+    private Value deserializeValue(JsonParser parser, DeserializationContext context, int depth) {
         val token = parser.currentToken();
         return switch (token) {
         case VALUE_NULL                           -> Value.NULL;
         case VALUE_TRUE                           -> Value.TRUE;
         case VALUE_FALSE                          -> Value.FALSE;
-        case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> NumberValueLimits.parseBoundedNumber(parser.getString());
-        case VALUE_STRING                         -> Value.of(parser.getString());
-        case START_ARRAY                          -> deserializeArray(parser, context);
-        case START_OBJECT                         -> deserializeObject(parser, context);
+        case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> numberOf(parser.getString(), context);
+        case VALUE_STRING                         -> Value.of(wellFormed(parser.getString(), context));
+        case START_ARRAY                          -> deserializeArray(parser, context, nested(depth, context));
+        case START_OBJECT                         -> deserializeObject(parser, context, nested(depth, context));
         default                                   ->
             context.reportInputMismatch(Value.class, ERROR_UNEXPECTED_TOKEN.formatted(token));
         };
     }
 
-    private Value deserializeArray(JsonParser parser, DeserializationContext context) {
+    private static Value numberOf(String literal, DeserializationContext context) {
+        val number = NumberValueLimits.parseBoundedNumber(literal);
+        if (number instanceof ErrorValue) {
+            return context.reportInputMismatch(Value.class, ERROR_NUMBER_NOT_REPRESENTABLE);
+        }
+        return number;
+    }
+
+    private static int nested(int depth, DeserializationContext context) {
+        if (depth >= ValueJsonMarshaller.MAX_DEPTH) {
+            return context.reportInputMismatch(Value.class,
+                    ERROR_NESTED_TOO_DEEPLY.formatted(ValueJsonMarshaller.MAX_DEPTH));
+        }
+        return depth + 1;
+    }
+
+    private Value deserializeArray(JsonParser parser, DeserializationContext context, int depth) {
         val elements = new ArrayList<Value>();
         while (parser.nextToken() != JsonToken.END_ARRAY) {
-            elements.add(deserializeValue(parser, context));
+            elements.add(deserializeValue(parser, context, depth));
         }
         return Value.ofArray(elements);
     }
 
-    private Value deserializeObject(JsonParser parser, DeserializationContext context) {
+    private Value deserializeObject(JsonParser parser, DeserializationContext context, int depth) {
         val builder = ObjectValue.builder();
         while (parser.nextToken() != JsonToken.END_OBJECT) {
-            val fieldName = parser.currentName();
+            val fieldName = wellFormed(parser.currentName(), context);
             parser.nextToken();
-            builder.put(fieldName, deserializeValue(parser, context));
+            builder.put(fieldName, deserializeValue(parser, context, depth));
         }
         return builder.build();
+    }
+
+    // A surrogate without its pair is no character and cannot be written as UTF-8.
+    private static String wellFormed(String text, DeserializationContext context) {
+        for (var i = 0; i < text.length(); i++) {
+            if (Character.isSurrogate(text.charAt(i))) {
+                if (text.codePoints().anyMatch(ValueDeserializer::isSurrogate)) {
+                    return context.reportInputMismatch(Value.class, ERROR_UNPAIRED_SURROGATE);
+                }
+                return text;
+            }
+        }
+        return text;
+    }
+
+    private static boolean isSurrogate(int codePoint) {
+        return codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE;
     }
 }
