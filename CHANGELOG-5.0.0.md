@@ -69,3 +69,7 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `json.jsonToVal` returns an error for a text with a number or text outside the value model. Before, the result held an error value at that position.
 - Whole numbers within 64 bits are written plainly in JSON, `1000` instead of `1E+3`.
 - Values nest at most 500 levels in every wire format. The SAPL Node reads and writes JSON values of that depth. Before, the limit differed by format, 499 in JSON and 1000 in protobuf.
+- Breaking: the protobuf codec encodes the secrets of a subscription as `ObjectValue`, as `sapl_types.proto` states. Before, it encoded them as a `Value` that holds an object, which other implementations of the schema reject. A 4.x client that sends secrets over protobuf is not understood by a 5.0 server.
+- Breaking: a protobuf subscription whose secrets are not an object is rejected. Before, the secrets were silently dropped.
+- Breaking: a protobuf text that is not valid UTF-8 is rejected. Before, the invalid bytes were replaced.
+- The protobuf codec leaves out fields that hold their default. A decision without obligations, advice and resource is two bytes.

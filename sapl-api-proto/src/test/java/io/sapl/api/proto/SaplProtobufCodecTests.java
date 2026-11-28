@@ -293,20 +293,21 @@ class SaplProtobufCodecTests {
         static Stream<Arguments> wireForms() {
             val secrets = ObjectValue.builder().put("archiveKey", Value.of("miskatonic-restricted-section-7731"))
                     .build();
-            return Stream.of(arguments("without secrets",
-                    new AuthorizationSubscription(Value.of("librarian"), Value.of("read"), Value.of("necronomicon"),
-                            Value.UNDEFINED, Value.EMPTY_OBJECT),
-                    "0a0b22096c696272617269616e12062204726561641a0e220c6e6563726f6e6f6d69636f6e220238012a023200"),
+            return Stream.of(
+                    arguments("without secrets",
+                            new AuthorizationSubscription(Value.of("librarian"), Value.of("read"),
+                                    Value.of("necronomicon"), Value.UNDEFINED, Value.EMPTY_OBJECT),
+                            "0a0b22096c696272617269616e12062204726561641a0e220c6e6563726f6e6f6d69636f6e"),
                     arguments("with secrets",
                             new AuthorizationSubscription(Value.of("librarian"), Value.of("read"),
                                     Value.of("necronomicon"), Value.of("night"), secrets),
-                            "0a0b22096c696272617269616e12062204726561641a0e220c6e6563726f6e6f6d69636f6e220722056e696768742a3632340a320a0a617263686976654b6579122422226d69736b61746f6e69632d726573747269637465642d73656374696f6e2d37373331"));
+                            "0a0b22096c696272617269616e12062204726561641a0e220c6e6563726f6e6f6d69636f6e220722056e696768742a340a320a0a617263686976654b6579122422226d69736b61746f6e69632d726573747269637465642d73656374696f6e2d37373331"));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("wireForms")
-        @DisplayName("writes and reads the established binary wire form")
-        void whenEncodedThenBytesAreTheEstablishedWireForm(String description, AuthorizationSubscription subscription,
+        @DisplayName("writes and reads the wire form of the schema")
+        void whenEncodedThenBytesAreTheWireFormOfTheSchema(String description, AuthorizationSubscription subscription,
                 String hexBytes) throws IOException {
             assertThat(HexFormat.of().formatHex(SaplProtobufCodec.writeAuthorizationSubscription(subscription)))
                     .isEqualTo(hexBytes);
@@ -350,15 +351,12 @@ class SaplProtobufCodecTests {
         }
 
         @Test
-        @DisplayName("secrets is always decoded as an object even when the wire carries a non-object value")
-        void whenSecretsPayloadIsNotAnObjectThenSecretsDecodeAsEmptyObject() throws IOException {
-            // A non-object value in field 5 must decode to an empty object, not leak
-            // through.
+        @DisplayName("A subscription whose secrets are not an object is rejected")
+        void whenSecretsPayloadIsNotAnObjectThenSubscriptionIsRejected() throws IOException {
             val bytes = subscriptionWithNonObjectSecrets("not-an-object");
 
-            val deserialized = SaplProtobufCodec.readAuthorizationSubscription(bytes);
-
-            assertThat(deserialized.secrets().expose()).isEqualTo(Value.EMPTY_OBJECT);
+            assertThatThrownBy(() -> SaplProtobufCodec.readAuthorizationSubscription(bytes))
+                    .isInstanceOf(IOException.class).hasMessage(SaplProtobufCodec.ERROR_SECRETS_NOT_OBJECT);
         }
 
         private static byte[] subscriptionWithNonObjectSecrets(String secretText) throws IOException {

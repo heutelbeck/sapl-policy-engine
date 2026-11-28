@@ -28,6 +28,7 @@ import static com.google.protobuf.WireFormat.getTagFieldNumber;
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
 
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.ErrorValue;
@@ -83,13 +84,14 @@ public class SaplProtobufCodec {
 
     // Bounds decode nesting so a deep payload fails closed instead of overflowing
     // the stack. Matches the JSON parser's limit.
-    static final int    MAX_VALUE_DEPTH                         = 1000;
+    static final int    MAX_VALUE_DEPTH                         = ValueJsonMarshaller.MAX_DEPTH;
     static final String ERROR_DUPLICATE_DECISION_ID             = "Duplicate subscription id in multi-decision payload: %s.";
     static final String ERROR_DUPLICATE_SUBSCRIPTION_ID         = "Duplicate subscription id in multi-subscription payload.";
     static final String ERROR_INVALID_NUMBER                    = "Malformed or out-of-bounds number value in protobuf payload.";
     static final String ERROR_MAX_DEPTH_EXCEEDED                = "Protobuf value nesting exceeds the maximum depth of %d.";
     static final String ERROR_MAX_MULTI_SUBSCRIPTION_COUNT      = "Maximum multi-subscription count must be positive.";
     static final String ERROR_MULTI_SUBSCRIPTION_COUNT_EXCEEDED = "Multi-subscription exceeds the maximum of %d entries.";
+    static final String ERROR_SECRETS_NOT_OBJECT                = "The secrets of an authorization subscription must be an object.";
 
     // AuthorizationSubscription field numbers
     private static final int SUBSCRIPTION_SUBJECT     = 1;
@@ -173,8 +175,8 @@ public class SaplProtobufCodec {
                 yield Value.NULL;
             }
             case VALUE_BOOL      -> Value.of(input.readBool());
-            case VALUE_NUMBER    -> readNumberValue(input.readString());
-            case VALUE_TEXT      -> Value.of(input.readString());
+            case VALUE_NUMBER    -> readNumberValue(input.readStringRequireUtf8());
+            case VALUE_TEXT      -> Value.of(input.readStringRequireUtf8());
             case VALUE_ARRAY     -> readArrayValue(input, depth);
             case VALUE_OBJECT    -> readObjectValue(input, depth);
             case VALUE_UNDEFINED -> {
@@ -238,7 +240,7 @@ public class SaplProtobufCodec {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
             switch (fieldNumber) {
-            case MAP_ENTRY_KEY   -> key = input.readString();
+            case MAP_ENTRY_KEY   -> key = input.readStringRequireUtf8();
             case MAP_ENTRY_VALUE -> value = readEmbeddedValue(input, depth);
             default              -> input.skipField(tag);
             }
@@ -254,7 +256,7 @@ public class SaplProtobufCodec {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
             if (fieldNumber == ERROR_MESSAGE) {
-                message = input.readString();
+                message = input.readStringRequireUtf8();
             } else {
                 input.skipField(tag);
             }
@@ -396,27 +398,67 @@ public class SaplProtobufCodec {
             case SUBSCRIPTION_ACTION      -> action = readEmbeddedValue(input, 0);
             case SUBSCRIPTION_RESOURCE    -> resource = readEmbeddedValue(input, 0);
             case SUBSCRIPTION_ENVIRONMENT -> environment = readEmbeddedValue(input, 0);
-            case SUBSCRIPTION_SECRETS     -> secrets = toObjectValue(readEmbeddedValue(input, 0));
+            case SUBSCRIPTION_SECRETS     -> secrets = readSecrets(input);
             default                       -> input.skipField(tag);
             }
         }
         return new AuthorizationSubscription(subject, action, resource, environment, secrets);
     }
 
-    private static ObjectValue toObjectValue(Value value) {
-        if (value instanceof ObjectValue ov) {
-            return ov;
+    // The secrets are an ObjectValue message. Any field that is not an entry
+    // means that something else was sent in their place.
+    private static ObjectValue readSecrets(CodedInputStream input) throws IOException {
+        val limit   = input.pushLimit(input.readRawVarint32());
+        val builder = ObjectValue.builder();
+        while (!input.isAtEnd()) {
+            if (getTagFieldNumber(input.readTag()) != OBJECT_FIELDS) {
+                throw new IOException(ERROR_SECRETS_NOT_OBJECT);
+            }
+            readMapEntry(input, builder, 1);
         }
-        return Value.EMPTY_OBJECT;
+        input.popLimit(limit);
+        return builder.build();
     }
 
     private static void writeAuthorizationSubscriptionFields(AuthorizationSubscription sub, CodedOutputStream output)
             throws IOException {
-        writeValueField(SUBSCRIPTION_SUBJECT, sub.subject(), output);
-        writeValueField(SUBSCRIPTION_ACTION, sub.action(), output);
-        writeValueField(SUBSCRIPTION_RESOURCE, sub.resource(), output);
-        writeValueField(SUBSCRIPTION_ENVIRONMENT, sub.environment(), output);
-        writeValueField(SUBSCRIPTION_SECRETS, sub.secrets().expose(), output);
+        writeDefinedValueField(SUBSCRIPTION_SUBJECT, sub.subject(), output);
+        writeDefinedValueField(SUBSCRIPTION_ACTION, sub.action(), output);
+        writeDefinedValueField(SUBSCRIPTION_RESOURCE, sub.resource(), output);
+        writeDefinedValueField(SUBSCRIPTION_ENVIRONMENT, sub.environment(), output);
+        val secrets = sub.secrets().expose();
+        if (!secrets.isEmpty()) {
+            output.writeTag(SUBSCRIPTION_SECRETS, WIRETYPE_LENGTH_DELIMITED);
+            output.writeUInt32NoTag(computeObjectValueContentSize(secrets));
+            for (val entry : secrets.entrySet()) {
+                writeMapEntry(entry.getKey(), entry.getValue(), output);
+            }
+        }
+    }
+
+    // A field that holds its default is left out: an undefined value, an empty
+    // array, empty secrets and the first value of an enumeration.
+    private static void writeDefinedValueField(int fieldNumber, Value value, CodedOutputStream output)
+            throws IOException {
+        if (!(value instanceof UndefinedValue)) {
+            writeValueField(fieldNumber, value, output);
+        }
+    }
+
+    private static int computeDefinedValueFieldSize(int fieldNumber, Value value) {
+        if (value instanceof UndefinedValue) {
+            return 0;
+        }
+        return computeValueFieldSize(fieldNumber, value);
+    }
+
+    private static int computeSecretsFieldSize(ObjectValue secrets) {
+        if (secrets.isEmpty()) {
+            return 0;
+        }
+        val contentSize = computeObjectValueContentSize(secrets);
+        return CodedOutputStream.computeTagSize(SUBSCRIPTION_SECRETS)
+                + CodedOutputStream.computeUInt32SizeNoTag(contentSize) + contentSize;
     }
 
     private static void writeValueField(int fieldNumber, Value value, CodedOutputStream output) throws IOException {
@@ -426,11 +468,11 @@ public class SaplProtobufCodec {
     }
 
     private static int computeAuthorizationSubscriptionSize(AuthorizationSubscription sub) {
-        return computeValueFieldSize(SUBSCRIPTION_SUBJECT, sub.subject())
-                + computeValueFieldSize(SUBSCRIPTION_ACTION, sub.action())
-                + computeValueFieldSize(SUBSCRIPTION_RESOURCE, sub.resource())
-                + computeValueFieldSize(SUBSCRIPTION_ENVIRONMENT, sub.environment())
-                + computeValueFieldSize(SUBSCRIPTION_SECRETS, sub.secrets().expose());
+        return computeDefinedValueFieldSize(SUBSCRIPTION_SUBJECT, sub.subject())
+                + computeDefinedValueFieldSize(SUBSCRIPTION_ACTION, sub.action())
+                + computeDefinedValueFieldSize(SUBSCRIPTION_RESOURCE, sub.resource())
+                + computeDefinedValueFieldSize(SUBSCRIPTION_ENVIRONMENT, sub.environment())
+                + computeSecretsFieldSize(sub.secrets().expose());
     }
 
     private static int computeValueFieldSize(int fieldNumber, Value value) {
@@ -498,10 +540,16 @@ public class SaplProtobufCodec {
 
     private static void writeAuthorizationDecisionFields(AuthorizationDecision dec, CodedOutputStream output)
             throws IOException {
-        output.writeEnum(DECISION_DECISION, toProtoDecision(dec.decision()));
-        writeArrayValueField(DECISION_OBLIGATIONS, dec.obligations(), output);
-        writeArrayValueField(DECISION_ADVICE, dec.advice(), output);
-        writeValueField(DECISION_RESOURCE, dec.resource(), output);
+        if (dec.decision() != Decision.INDETERMINATE) {
+            output.writeEnum(DECISION_DECISION, toProtoDecision(dec.decision()));
+        }
+        if (!dec.obligations().isEmpty()) {
+            writeArrayValueField(DECISION_OBLIGATIONS, dec.obligations(), output);
+        }
+        if (!dec.advice().isEmpty()) {
+            writeArrayValueField(DECISION_ADVICE, dec.advice(), output);
+        }
+        writeDefinedValueField(DECISION_RESOURCE, dec.resource(), output);
     }
 
     private static void writeArrayValueField(int fieldNumber, ArrayValue array, CodedOutputStream output)
@@ -526,10 +574,17 @@ public class SaplProtobufCodec {
     }
 
     private static int computeAuthorizationDecisionSize(AuthorizationDecision dec) {
-        return CodedOutputStream.computeEnumSize(DECISION_DECISION, toProtoDecision(dec.decision()))
-                + computeArrayValueFieldSize(DECISION_OBLIGATIONS, dec.obligations())
-                + computeArrayValueFieldSize(DECISION_ADVICE, dec.advice())
-                + computeValueFieldSize(DECISION_RESOURCE, dec.resource());
+        var size = computeDefinedValueFieldSize(DECISION_RESOURCE, dec.resource());
+        if (dec.decision() != Decision.INDETERMINATE) {
+            size += CodedOutputStream.computeEnumSize(DECISION_DECISION, toProtoDecision(dec.decision()));
+        }
+        if (!dec.obligations().isEmpty()) {
+            size += computeArrayValueFieldSize(DECISION_OBLIGATIONS, dec.obligations());
+        }
+        if (!dec.advice().isEmpty()) {
+            size += computeArrayValueFieldSize(DECISION_ADVICE, dec.advice());
+        }
+        return size;
     }
 
     private static int computeArrayValueFieldSize(int fieldNumber, ArrayValue array) {
@@ -619,7 +674,7 @@ public class SaplProtobufCodec {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
             switch (fieldNumber) {
-            case ID_SUB_ID           -> id = input.readString();
+            case ID_SUB_ID           -> id = input.readStringRequireUtf8();
             case ID_SUB_SUBSCRIPTION -> sub = readEmbeddedSubscription(input);
             default                  -> input.skipField(tag);
             }
@@ -724,7 +779,7 @@ public class SaplProtobufCodec {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
             switch (fieldNumber) {
-            case ID_DEC_ID       -> id = input.readString();
+            case ID_DEC_ID       -> id = input.readStringRequireUtf8();
             case ID_DEC_DECISION -> dec = readEmbeddedDecision(input);
             default              -> input.skipField(tag);
             }
