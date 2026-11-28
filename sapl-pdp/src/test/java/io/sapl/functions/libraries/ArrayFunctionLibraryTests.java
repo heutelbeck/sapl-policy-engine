@@ -29,12 +29,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static io.sapl.documentation.LibraryDocumentationExtractor.extractFunctionLibrary;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -290,5 +292,12 @@ class ArrayFunctionLibraryTests {
             builder.add(Value.of(i));
         }
         return builder.build();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "min", "max" })
+    @DisplayName("min and max document that they return text for text arrays")
+    void extremumSchemaWhenExtractedThenAllowsText(String function) {
+        assertThat(extractFunctionLibrary(ArrayFunctionLibrary.class).findEntry(function).schema()).contains("string");
     }
 }

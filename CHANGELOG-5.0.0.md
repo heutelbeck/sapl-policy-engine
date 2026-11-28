@@ -40,3 +40,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `time.timeBetween` compares dates in UTC for `WEEKS` and larger units. Before, it used the default time zone of the host.
 - Breaking: `semver.isPreRelease` and the `isPreRelease` field of `semver.parse` are true only for versions with pre-release identifiers. `semver.isPreRelease("0.1.0")` is false instead of true.
 - The return schemas of `semver.maxSatisfying` and `semver.minSatisfying` include `null`.
+- The return schemas of `array.min` and `array.max` include `string`.

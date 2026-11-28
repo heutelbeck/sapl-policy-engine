@@ -130,6 +130,12 @@ public class ArrayFunctionLibrary {
             }
             """;
 
+    private static final String RETURNS_NUMBER_OR_TEXT = """
+            {
+                "type": ["number", "string"]
+            }
+            """;
+
     private static final String ERROR_CROSS_PRODUCT_EXCEEDS_MAXIMUM = "Cross product size %d exceeds the maximum of %d pairs.";
     private static final String ERROR_EMPTY_ARRAY_AVERAGE           = "Cannot calculate average of an empty array.";
     private static final String ERROR_EMPTY_ARRAY_HEAD              = "Cannot get head of an empty array.";
@@ -690,7 +696,7 @@ public class ArrayFunctionLibrary {
             permit
                 array.max([3, 1, 4, 1, 5, 9]) == 9;
             ```
-            """, schema = RETURNS_NUMBER)
+            """, schema = RETURNS_NUMBER_OR_TEXT)
     public static Value max(ArrayValue array) {
         return findExtremum(array, "max", true);
     }
@@ -722,7 +728,7 @@ public class ArrayFunctionLibrary {
             permit
                 array.min(subject.securityLevels) >= 3;
             ```
-            """, schema = RETURNS_NUMBER)
+            """, schema = RETURNS_NUMBER_OR_TEXT)
     public static Value min(ArrayValue array) {
         return findExtremum(array, "min", false);
     }
