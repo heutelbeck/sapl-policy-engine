@@ -206,6 +206,12 @@ public class SemVerFunctionLibrary {
             }
             """;
 
+    private static final String SCHEMA_RETURNS_TEXT_OR_NULL = """
+            {
+                "type": ["string", "null"]
+            }
+            """;
+
     /**
      * Parses a semantic version string into components.
      *
@@ -246,7 +252,7 @@ public class SemVerFunctionLibrary {
             resultBuilder.put(FIELD_MINOR, Value.of(semver.getMinor()));
             resultBuilder.put(FIELD_PATCH, Value.of(semver.getPatch()));
             resultBuilder.put(FIELD_IS_STABLE, Value.of(semver.isStable()));
-            resultBuilder.put(FIELD_IS_PRE_RELEASE, Value.of(!semver.isStable()));
+            resultBuilder.put(FIELD_IS_PRE_RELEASE, Value.of(!semver.getPreRelease().isEmpty()));
 
             val preReleaseList    = semver.getPreRelease();
             val preReleaseBuilder = ArrayValue.builder();
@@ -661,7 +667,7 @@ public class SemVerFunctionLibrary {
     public static Value isPreRelease(TextValue version) {
         try {
             val v = new Semver(version.value());
-            return Value.of(!v.isStable());
+            return Value.of(!v.getPreRelease().isEmpty());
         } catch (SemverException exception) {
             return Value.error(ERROR_INVALID_VERSION, exception.getMessage());
         }
@@ -833,7 +839,7 @@ public class SemVerFunctionLibrary {
               var compatible = semver.maxSatisfying(resource.availableVersions, "^2.0.0");
               compatible != null;
             ```
-            """, schema = SCHEMA_RETURNS_TEXT)
+            """, schema = SCHEMA_RETURNS_TEXT_OR_NULL)
     public static Value maxSatisfying(ArrayValue versions, TextValue range) {
         try {
             val rangeExpression = range.value();
@@ -877,7 +883,7 @@ public class SemVerFunctionLibrary {
               var minimum = semver.minSatisfying(resource.supportedVersions, ">=1.0.0");
               semver.isHigherOrEqual(subject.clientVersion, minimum);
             ```
-            """, schema = SCHEMA_RETURNS_TEXT)
+            """, schema = SCHEMA_RETURNS_TEXT_OR_NULL)
     public static Value minSatisfying(ArrayValue versions, TextValue range) {
         try {
             val rangeExpression = range.value();
