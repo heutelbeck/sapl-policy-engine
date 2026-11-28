@@ -51,3 +51,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - `time.durationFromISO` and `time.durationToISOVerbose` count a year as exactly 31556952000 ms. Before, a year was 1 ms short, so `P1Y` was 31556951999.
 - Breaking: caret ranges below major version one with omitted or wildcard parts follow node-semver in `semver.satisfies`, `semver.maxSatisfying` and `semver.minSatisfying`. `^0.0.x` and `^0.0` mean `>=0.0.0 <0.1.0`, `^0.x` and `^0` mean `>=0.0.0 <1.0.0`, `^0.1.x` and `^0.1` mean `>=0.1.0 <0.2.0`.
 - Breaking: EC public keys must use P-256, P-384 or P-521. A key on another curve is an error in the `keys`, `signature` and `jwt` functions. Before, `keys` produced a JWK without a valid curve name.
+- `jsonschema.isCompliantWithExternalSchemas` and `jsonschema.validateWithExternalSchemas` compare numbers in external schemas exactly. Before, numbers beyond the range of doubles such as `1e1000` were not read exactly.

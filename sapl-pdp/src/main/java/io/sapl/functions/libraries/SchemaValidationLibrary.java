@@ -25,6 +25,8 @@ import io.sapl.api.model.*;
 import io.sapl.compiler.util.BoundedRegex;
 import io.sapl.compiler.util.BoundedRegularExpressionFactory;
 import lombok.val;
+import tools.jackson.databind.cfg.JsonNodeFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashMap;
 import java.util.List;
@@ -190,6 +192,10 @@ public class SchemaValidationLibrary {
                 "required": ["valid", "errors"]
             }
             """;
+
+    // External schemas are serialized and read again, so numbers must stay exact.
+    private static final JsonMapper SCHEMA_MAPPER = JsonMapper.builder()
+            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
     private static final SchemaRegistry SCHEMA_REGISTRY = SchemaRegistry
             .withDefaultDialect(SpecificationVersion.DRAFT_2020_12, BoundedRegularExpressionFactory::applyTo);
@@ -432,6 +438,7 @@ public class SchemaValidationLibrary {
             return SCHEMA_REGISTRY;
         }
         return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
+            builder.nodeReader(reader -> reader.jsonMapper(SCHEMA_MAPPER));
             builder.schemas(schemaMap);
             BoundedRegularExpressionFactory.applyTo(builder);
         });
