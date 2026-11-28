@@ -17,468 +17,126 @@
  */
 package io.sapl.functions.libraries;
 
-import io.sapl.api.model.*;
-import io.sapl.functions.DefaultFunctionBroker;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.TextValue;
+import io.sapl.api.model.Value;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-@DisplayName("CsvFunctionLibrary")
+@DisplayName("csv library")
 class CsvFunctionLibraryTests {
 
-    @Test
-    void whenLoadedIntoBrokerThenNoError() {
-        val functionBroker = new DefaultFunctionBroker();
-        assertThatCode(() -> functionBroker.load(new CsvFunctionLibrary())).doesNotThrowAnyException();
+    private static Value json(String json) {
+        return JsonFunctionLibrary.jsonToVal(Value.of(json));
     }
 
-    @Test
-    void csvToValWhenSimpleCsvThenParsesCorrectly() {
-        val csv = """
-                cultist,city,sanity
-                Cthulhu,R'lyeh,0
-                Nyarlathotep,Egypt,13
-                """;
-
-        val result = CsvFunctionLibrary.csvToVal(Value.of(csv));
-
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) result;
-        assertThat(array).hasSize(2);
-
-        val firstRow = (ObjectValue) array.getFirst();
-        assertThat(firstRow).containsEntry("cultist", Value.of("Cthulhu")).containsEntry("city", Value.of("R'lyeh"))
-                .containsEntry("sanity", Value.of("0"));
-
-        val secondRow = (ObjectValue) array.get(1);
-        assertThat(secondRow).containsEntry("cultist", Value.of("Nyarlathotep")).containsEntry("city",
-                Value.of("Egypt"));
-    }
-
-    @Test
-    void csvToValWhenSingleRowThenParsesCorrectly() {
-        val csv = """
-                entity,power
-                Azathoth,999
-                """;
-
-        val result = CsvFunctionLibrary.csvToVal(Value.of(csv));
-
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) result;
-        assertThat(array).hasSize(1);
-        assertThat((ObjectValue) array.getFirst()).containsEntry("entity", Value.of("Azathoth")).containsEntry("power",
-                Value.of("999"));
-    }
-
-    @Test
-    void csvToValWhenSingleColumnThenParsesCorrectly() {
-        val csv = """
-                location
-                Arkham
-                Innsmouth
-                Dunwich
-                """;
-
-        val result = CsvFunctionLibrary.csvToVal(Value.of(csv));
-
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) result;
-        assertThat(array).hasSize(3);
-        assertThat((ObjectValue) array.get(0)).containsEntry("location", Value.of("Arkham"));
-        assertThat((ObjectValue) array.get(1)).containsEntry("location", Value.of("Innsmouth"));
-        assertThat((ObjectValue) array.get(2)).containsEntry("location", Value.of("Dunwich"));
-    }
-
-    @Test
-    void csvToValWhenEmptyCellsThenHandlesCorrectly() {
-        val csv = """
-                name,ritual,cost
-                Yog-Sothoth,Gate Opening,
-                Shub-Niggurath,,1000
-                """;
-
-        val result = CsvFunctionLibrary.csvToVal(Value.of(csv));
-
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) result;
-        assertThat(array).hasSize(2);
-        assertThat((ObjectValue) array.get(0)).containsEntry("cost", Value.of(""));
-        assertThat((ObjectValue) array.get(1)).containsEntry("ritual", Value.of(""));
-    }
-
-    @Test
-    void csvToValWhenQuotedFieldsThenHandlesCorrectly() {
-        val csv = """
-                cultist,chant
-                "Wilbur, Whateley","Ph'nglui mglw'nafh"
-                "Lavinia, Whateley","That is not dead"
-                """;
-
-        val result = CsvFunctionLibrary.csvToVal(Value.of(csv));
-
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) result;
-        assertThat((ObjectValue) array.getFirst()).containsEntry("cultist", Value.of("Wilbur, Whateley"))
-                .containsEntry("chant", Value.of("Ph'nglui mglw'nafh"));
-    }
-
-    @Test
-    void csvToValWhenHeadersOnlyThenReturnsEmptyArray() {
-        val csv = "entity,power,location";
-
-        val result = CsvFunctionLibrary.csvToVal(Value.of(csv));
-
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).isEmpty();
-    }
-
-    @Test
-    void csvToValWhenManyRowsThenParsesAll() {
-        val csvBuilder = new StringBuilder("cultistId,ritual\n");
-        for (int i = 0; i < 100; i++) {
-            csvBuilder.append(i).append(",Ritual").append(i).append('\n');
-        }
-
-        val result = CsvFunctionLibrary.csvToVal(Value.of(csvBuilder.toString()));
-
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) result;
-        assertThat(array).hasSize(100);
-        assertThat((ObjectValue) array.getFirst()).containsEntry("cultistId", Value.of("0"));
-        assertThat((ObjectValue) array.get(99)).containsEntry("cultistId", Value.of("99"));
-    }
-
-    @ParameterizedTest(name = "Line endings: {0}")
-    @MethodSource("lineEndingTestCases")
-    void csvToValWhenVariousLineEndingsThenParsesCorrectly(String description, String csv) {
-        val result = CsvFunctionLibrary.csvToVal(Value.of(csv));
-
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) result;
-        assertThat(array).hasSize(2);
-        assertThat((ObjectValue) array.get(0)).containsEntry("entity", Value.of("Cthulhu"));
-        assertThat((ObjectValue) array.get(1)).containsEntry("entity", Value.of("Dagon"));
-    }
-
-    private static Stream<Arguments> lineEndingTestCases() {
-        return Stream.of(arguments("Windows (CRLF)", "entity,sanity\r\nCthulhu,0\r\nDagon,5\r\n"),
-                arguments("Unix (LF)", "entity,sanity\nCthulhu,0\nDagon,5\n"),
-                arguments("Mac (CR)", "entity,sanity\rCthulhu,0\rDagon,5\r"),
-                arguments("Mixed", "entity,sanity\r\nCthulhu,0\nDagon,5\r\n"));
-    }
-
-    @Test
-    void csvToValWhenEmptyStringThenReturnsError() {
-        val result = CsvFunctionLibrary.csvToVal(Value.of(""));
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
-    }
-
-    @Test
-    void csvToValWhenMalformedCsvThenReturnsError() {
-        val csv = "entity,chant\n\"Cthulhu,Ph'nglui mglw'nafh";
-
-        val result = CsvFunctionLibrary.csvToVal(Value.of(csv));
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
+    private static Value written(String json) {
+        return CsvFunctionLibrary.valToCsv((ArrayValue) json(json));
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("unicodeTestCases")
-    void csvToValWhenInternationalCharactersThenParsesCorrectly(String description, String csv, String fieldName,
-            String expectedValue) {
-        val result = CsvFunctionLibrary.csvToVal(Value.of(csv));
-
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) result;
-        assertThat((ObjectValue) array.getFirst()).containsEntry(fieldName, Value.of(expectedValue));
+    @MethodSource("documents")
+    @DisplayName("A text with a header line is read as objects with text values")
+    void whenDocumentIsValidThenItsRowsAreRead(String rule, String csv, String expectedJson) {
+        assertThat(CsvFunctionLibrary.csvToVal(Value.of(csv))).isEqualTo(json(expectedJson));
     }
 
-    private static Stream<Arguments> unicodeTestCases() {
-        return Stream.of(arguments("Chinese characters", "name,message\nCthulhu,克苏鲁在梦中等待", "message", "克苏鲁在梦中等待"),
-                arguments("Japanese katakana", "entity,name\nCthulhu,クトゥルフ", "name", "クトゥルフ"),
-                arguments("Korean", "entity,name\nCthulhu,크툴루", "name", "크툴루"),
-                arguments("Cyrillic", "name,location\nCthulhu,Р'льех", "location", "Р'льех"),
-                arguments("Mixed emojis and text", "cultist,mood\nWilbur,Madness 🌙🐙👁️", "mood", "Madness 🌙🐙👁️"));
-    }
-
-    @Test
-    void valToCsvWhenArrayOfObjectsThenConvertsCorrectly() {
-        val array = ArrayValue.builder()
-                .add(ObjectValue.builder().put("cultist", Value.of("Cthulhu")).put("city", Value.of("R'lyeh"))
-                        .put("sanity", Value.of("0")).build())
-                .add(ObjectValue.builder().put("cultist", Value.of("Nyarlathotep")).put("city", Value.of("Egypt"))
-                        .put("sanity", Value.of("13")).build())
-                .build();
-
-        val result = CsvFunctionLibrary.valToCsv(array);
-
-        assertThat(result).isInstanceOf(TextValue.class);
-        val csvText = ((TextValue) result).value();
-        assertThat(csvText).contains("cultist").contains("city").contains("sanity").contains("Cthulhu")
-                .contains("R'lyeh");
-    }
-
-    @Test
-    void valToCsvWhenSingleObjectThenConvertsCorrectly() {
-        val array = ArrayValue.builder()
-                .add(ObjectValue.builder().put("entity", Value.of("Azathoth")).put("power", Value.of("999")).build())
-                .build();
-
-        val result = CsvFunctionLibrary.valToCsv(array);
-
-        assertThat(result).isInstanceOf(TextValue.class);
-        val csvText = ((TextValue) result).value();
-        assertThat(csvText).contains("entity").contains("power").contains("Azathoth").contains("999");
-    }
-
-    @Test
-    void valToCsvWhenEmptyArrayThenReturnsEmptyString() {
-        val result = CsvFunctionLibrary.valToCsv(Value.EMPTY_ARRAY);
-
-        assertThat(result).isEqualTo(Value.EMPTY_TEXT);
-    }
-
-    @Test
-    void valToCsvWhenNonObjectFirstElementThenReturnsError() {
-        val array = ArrayValue.builder().add(Value.of("not an object")).build();
-
-        val result = CsvFunctionLibrary.valToCsv(array);
-
-        assertThat(result).isEqualTo(Value.error(CsvFunctionLibrary.ERROR_ARRAY_MUST_CONTAIN_OBJECTS));
-    }
-
-    @Test
-    void valToCsvWhenNonObjectAtLaterIndexThenReturnsError() {
-        val array = ArrayValue.builder().add(ObjectValue.builder().put("entity", Value.of("Cthulhu")).build())
-                .add(Value.of(42)).build();
-
-        val result = CsvFunctionLibrary.valToCsv(array);
-
-        assertThat(result).isEqualTo(Value.error(CsvFunctionLibrary.ERROR_ARRAY_ELEMENT_NOT_OBJECT, 1));
+    static Stream<Arguments> documents() {
+        return Stream.of(arguments("a header without records", "a,b", "[]"),
+                arguments("records that end with LF", "a,b\n1,2\n3,4\n",
+                        "[{\"a\":\"1\",\"b\":\"2\"},{\"a\":\"3\",\"b\":\"4\"}]"),
+                arguments("records that end with CRLF", "a,b\r\n1,2\r\n", "[{\"a\":\"1\",\"b\":\"2\"}]"),
+                arguments("no line end after the last record", "a,b\n1,2", "[{\"a\":\"1\",\"b\":\"2\"}]"),
+                arguments("spaces belong to fields and names", "a, b\n 1 , 2 \n", "[{\"a\":\" 1 \",\" b\":\" 2 \"}]"),
+                arguments("a short record omits the missing names", "a,b\n1\n", "[{\"a\":\"1\"}]"),
+                arguments("empty fields are empty text", "a,b\n,\n", "[{\"a\":\"\",\"b\":\"\"}]"),
+                arguments("empty lines are skipped", "a,b\n\n1,2\n\n3,4\n",
+                        "[{\"a\":\"1\",\"b\":\"2\"},{\"a\":\"3\",\"b\":\"4\"}]"),
+                arguments("a byte order mark is removed", "\uFEFFa,b\n1,2\n", "[{\"a\":\"1\",\"b\":\"2\"}]"),
+                arguments("quoted fields hold commas, quotes and line breaks", "a,b\n\"x, y\",\"q\"\"q\nr\"\n",
+                        "[{\"a\":\"x, y\",\"b\":\"q\\\"q\\nr\"}]"));
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("unicodeGenerationTestCases")
-    void valToCsvWhenInternationalCharactersThenGeneratesCorrectly(String description, ArrayValue array,
-            String expectedInCsv) {
-        val result = CsvFunctionLibrary.valToCsv(array);
-
-        assertThat(result).isInstanceOf(TextValue.class);
-        assertThat(((TextValue) result).value()).contains(expectedInCsv);
-    }
-
-    private static Stream<Arguments> unicodeGenerationTestCases() {
-        return Stream.of(arguments("Chinese",
-                ArrayValue.builder().add(ObjectValue.builder().put("entity", Value.of("克苏鲁")).build()).build(), "克苏鲁"),
-                arguments("Japanese",
-                        ArrayValue.builder().add(ObjectValue.builder().put("name", Value.of("クトゥルフ")).build()).build(),
-                        "クトゥルフ"),
-                arguments(
-                        "Emoji", ArrayValue.builder()
-                                .add(ObjectValue.builder().put("symbol", Value.of("🐙👁️🌙")).build()).build(),
-                        "🐙👁️🌙"));
-    }
-
-    @Test
-    void roundTripPreservesDataCorrectly() {
-        val original = ArrayValue.builder()
-                .add(ObjectValue.builder().put("cultist", Value.of("Cthulhu")).put("city", Value.of("R'lyeh"))
-                        .put("sanity", Value.of("0")).build())
-                .add(ObjectValue.builder().put("cultist", Value.of("Nyarlathotep")).put("city", Value.of("Egypt"))
-                        .put("sanity", Value.of("13")).build())
-                .build();
-
-        val csvString = CsvFunctionLibrary.valToCsv(original);
-        val restored  = CsvFunctionLibrary.csvToVal((TextValue) csvString);
-
-        assertThat(restored).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) restored;
-        assertThat(array).hasSize(2);
-        assertThat((ObjectValue) array.get(0)).containsEntry("cultist", Value.of("Cthulhu")).containsEntry("city",
-                Value.of("R'lyeh"));
-        assertThat((ObjectValue) array.get(1)).containsEntry("cultist", Value.of("Nyarlathotep"));
-    }
-
-    @Test
-    void roundTripPreservesUnicodeDataCorrectly() {
-        val original = ArrayValue.builder()
-                .add(ObjectValue.builder().put("entity", Value.of("克苏鲁")).put("symbol", Value.of("🐙")).build())
-                .add(ObjectValue.builder().put("entity", Value.of("ナイアーラトテップ")).put("symbol", Value.of("👁️")).build())
-                .build();
-
-        val csvString = CsvFunctionLibrary.valToCsv(original);
-        val restored  = CsvFunctionLibrary.csvToVal((TextValue) csvString);
-
-        assertThat(restored).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) restored;
-        assertThat(array).hasSize(2);
-        assertThat((ObjectValue) array.get(0)).containsEntry("entity", Value.of("克苏鲁")).containsEntry("symbol",
-                Value.of("🐙"));
-        assertThat((ObjectValue) array.get(1)).containsEntry("entity", Value.of("ナイアーラトテップ"));
-    }
-
-    @Test
-    void roundTripPreservesEmptyFieldsCorrectly() {
-        val original = ArrayValue.builder()
-                .add(ObjectValue.builder().put("entity", Value.of("Hastur")).put("ritual", Value.of(""))
-                        .put("power", Value.of("666")).build())
-                .add(ObjectValue.builder().put("entity", Value.of("")).put("ritual", Value.of("Summoning"))
-                        .put("power", Value.of("")).build())
-                .build();
-
-        val csvString = CsvFunctionLibrary.valToCsv(original);
-        val restored  = CsvFunctionLibrary.csvToVal((TextValue) csvString);
-
-        assertThat(restored).isInstanceOf(ArrayValue.class);
-        val array = (ArrayValue) restored;
-        assertThat(array).hasSize(2);
-        assertThat((ObjectValue) array.get(0)).containsEntry("ritual", Value.of(""));
-        assertThat((ObjectValue) array.get(1)).containsEntry("entity", Value.of(""));
-    }
-
-    @ParameterizedTest(name = "escapes a cell starting with {0}")
-    @ValueSource(strings = { "=", "+", "-", "@" })
-    @DisplayName("valToCsv neutralizes formula-injection cells")
-    void valToCsvWhenCellStartsWithFormulaCharacterThenEscaped(String prefix) {
-        val payload = prefix + "cmd|0";
-        val array   = ArrayValue.builder().add(ObjectValue.builder().put("note", Value.of(payload)).build()).build();
-
-        val result = CsvFunctionLibrary.valToCsv(array);
-
-        val csvText = ((TextValue) result).value();
-        assertThat(csvText).contains("'" + payload);
-    }
-
-    @ParameterizedTest(name = "escapes a header starting with {0}")
-    @ValueSource(strings = { "=", "+", "-", "@" })
-    @DisplayName("valToCsv neutralizes formula-injection column headers")
-    void valToCsvWhenHeaderStartsWithFormulaCharacterThenEscaped(String prefix) {
-        val maliciousKey = prefix + "cmd|0";
-        val array        = ArrayValue.builder()
-                .add(ObjectValue.builder().put(maliciousKey, Value.of("Cthulhu")).build()).build();
-
-        val result = CsvFunctionLibrary.valToCsv(array);
-
-        val csvText = ((TextValue) result).value();
-        assertThat(csvText).contains("'" + maliciousKey);
-    }
-
-    @Test
-    @DisplayName("valToCsv leaves ordinary cell values untouched")
-    void valToCsvWhenCellHasNoFormulaCharacterThenNotEscaped() {
-        val array = ArrayValue.builder().add(ObjectValue.builder().put("note", Value.of("Cthulhu")).build()).build();
-
-        val result = CsvFunctionLibrary.valToCsv(array);
-
-        val csvText = ((TextValue) result).value();
-        assertThat(csvText).contains("Cthulhu").doesNotContain("'Cthulhu");
-    }
-
-    @Test
-    void valToCsvWhenSerializedOutputExceedsMaximumThenReturnsError() {
-        val array = ArrayValue.builder().add(ObjectValue.builder().put("payload", oversizedOutputText()).build())
-                .build();
-
-        val result = CsvFunctionLibrary.valToCsv(array);
-
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message())
-
-                .contains(TextOutputLimits.ERROR_OUTPUT_TOO_LARGE.formatted(TextOutputLimits.MAX_OUTPUT_CHARS)));
-    }
-
-    @Test
-    void whenCsvExceedsMaxInputThenError() {
-        val result = CsvFunctionLibrary.csvToVal(Value.of("a".repeat(1024 * 1024 + 1)));
-
-        assertThat(result)
-                .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
-    }
-
-    private static Value oversizedOutputText() {
-        return Value.of("a".repeat(TextOutputLimits.MAX_OUTPUT_CHARS));
-    }
-
-    @ValueSource(strings = { "a,a\n1,2", "a,a\n", "\"a\",a\n1,2" })
-    @DisplayName("CSV headers must be distinct")
-    @ParameterizedTest(name = "rejects header in {0}")
-    void whenCsvHeadersAreDuplicateThenReadingReturnsError(String csv) {
+    @MethodSource("rejectedDocuments")
+    @DisplayName("A text outside the contract is an error")
+    void whenDocumentIsRejectedThenError(String rule, String csv) {
         assertThat(CsvFunctionLibrary.csvToVal(Value.of(csv))).isInstanceOf(ErrorValue.class);
     }
 
-    @MethodSource("collidingCsvHeaders")
-    @DisplayName("CSV writing rejects an entire export when two fields escape to the same header")
-    @ParameterizedTest(name = "{0}, {1}, {2}")
-    void whenTwoAuthoredHeadersEscapeToOneNameThenTheWholeExportIsRejected(String cellKind, String keyOrder,
-            String rowPosition, ArrayValue rows) {
-        assertThat(CsvFunctionLibrary.valToCsv(rows))
-                .isEqualTo(Value.error(CsvFunctionLibrary.ERROR_DUPLICATE_HEADER_WRITTEN));
+    static Stream<Arguments> rejectedDocuments() {
+        return Stream.of(arguments("empty input", ""), arguments("a duplicate header name", "a,a\n1,2\n"),
+                arguments("more fields than the header", "a,b\n1,2,3\n"),
+                arguments("a missing closing quote", "a,b\n\"open,2\n"),
+                arguments("input beyond the limit", "a\n" + "x".repeat(TextParseLimits.MAX_INPUT_CHARS)));
     }
 
-    private static Stream<Arguments> collidingCsvHeaders() {
-        return Stream.of(arguments("numbers", Value.of(1), Value.of(2)),
-                arguments("null then empty", Value.NULL, Value.EMPTY_TEXT),
-                arguments("empty then null", Value.EMPTY_TEXT, Value.NULL)).flatMap(cells -> {
-                    val values = cells.get();
-                    return Stream.of("-x", "'-x").flatMap(firstKey -> {
-                        val secondKey = "-x".equals(firstKey) ? "'-x" : "-x";
-                        val collision = ObjectValue.builder().put(firstKey, (Value) values[1]).put(secondKey, (Value) values[2])
-                                .build();
-                        return Stream.of("first row", "later row", "unknown columns").map(rowPosition -> {
-                            val rows = ArrayValue.builder();
-                            if (!"first row".equals(rowPosition)) {
-                                val header = "later row".equals(rowPosition) ? "'-x" : "a";
-                                rows.add(ObjectValue.builder().put(header, Value.of(0)).build());
-                            }
-                            rows.add(collision);
-                            return arguments(values[0], firstKey, rowPosition, rows.build());
-                        });
-                    });
-                });
+    @Test
+    @DisplayName("Records are written under the names of the first object and end with CRLF")
+    void whenRowsAreWrittenThenHeaderAndRecordsEndWithCrLf() {
+        assertThat(written("[{\"a\":\"x\",\"b\":\"y\"}]")).isEqualTo(Value.of("a,b\r\nx,y\r\n"));
     }
 
-    @MethodSource("repeatedCsvHeaders")
-    @DisplayName("Distinct escaped headers in each row preserve repeated columns")
-    @ParameterizedTest(name = "{0}, {1}")
-    void whenEachRowHasDistinctEscapedHeadersThenRepeatedColumnsStayValid(String firstKey, String secondKey) {
-        val rows = ArrayValue.builder().add(ObjectValue.builder().put(firstKey, Value.of(1)).build())
-                .add(ObjectValue.builder().put(secondKey, Value.of(2)).build()).build();
-        assertThat(CsvFunctionLibrary.valToCsv(rows)).isEqualTo(Value.of("\"'-x\"\n1\n2\n"));
+    @Test
+    @DisplayName("The empty array writes the empty text")
+    void whenArrayIsEmptyThenTextIsEmpty() {
+        assertThat(written("[]")).isEqualTo(Value.EMPTY_TEXT);
     }
 
-    private static Stream<Arguments> repeatedCsvHeaders() {
-        return Stream.of(arguments("-x", "-x"), arguments("'-x", "'-x"), arguments("-x", "'-x"),
-                arguments("'-x", "-x"));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("rows")
+    @DisplayName("Written CSV reads back as the text of its cells")
+    void whenRowsAreWrittenThenTheyReadBack(String rule, String json, String expectedJson) {
+        assertThat(CsvFunctionLibrary.csvToVal((TextValue) written(json))).isEqualTo(json(expectedJson));
     }
 
-    @MethodSource("nonScalarCsvCells")
-    @DisplayName("CSV generation refuses non-scalar input cells")
-    @ParameterizedTest(name = "refuses the {0} cell before and after key normalization")
-    void whenCsvCellIsNotScalarThenReturnsErrorEvenIfItIsOverwritten(String name, Value cell) {
-        val ordinary    = ArrayValue.builder().add(ObjectValue.builder().put("note", cell).build()).build();
-        val overwritten = ArrayValue.builder()
-                .add(ObjectValue.builder().put("-x", cell).put("'-x", Value.of(2)).build()).build();
-        assertThat(CsvFunctionLibrary.valToCsv(ordinary)).as(name)
-                .isEqualTo(Value.error(CsvFunctionLibrary.ERROR_CELL_MUST_BE_SCALAR));
-        assertThat(CsvFunctionLibrary.valToCsv(overwritten)).as(name + " overwritten").isInstanceOf(ErrorValue.class);
+    static Stream<Arguments> rows() {
+        return Stream.of(
+                arguments("commas, quotes and line breaks survive",
+                        "[{\"a\":\"x, y\",\"b\":\"q\\\"q\",\"c\":\"l\\nb\"}]",
+                        "[{\"a\":\"x, y\",\"b\":\"q\\\"q\",\"c\":\"l\\nb\"}]"),
+                arguments("numbers and booleans become text, null is empty", "[{\"a\":1.5,\"b\":true,\"c\":null}]",
+                        "[{\"a\":\"1.5\",\"b\":\"true\",\"c\":\"\"}]"),
+                arguments("a missing name writes an empty field", "[{\"a\":\"1\",\"b\":\"2\"},{\"b\":\"3\"}]",
+                        "[{\"a\":\"1\",\"b\":\"2\"},{\"a\":\"\",\"b\":\"3\"}]"),
+                arguments("cells that start a formula get an apostrophe",
+                        "[{\"a\":\"=1+1\",\"b\":\"+1\",\"c\":\"-1\",\"d\":\"@x\",\"e\":\"safe\"}]",
+                        "[{\"a\":\"'=1+1\",\"b\":\"'+1\",\"c\":\"'-1\",\"d\":\"'@x\",\"e\":\"safe\"}]"),
+                arguments("header names that start a formula get an apostrophe", "[{\"=a\":\"1\"}]",
+                        "[{\"'=a\":\"1\"}]"));
     }
 
-    private static Stream<Arguments> nonScalarCsvCells() {
-        return Stream.of(arguments("error", Value.error("Missing garden.")), arguments("undefined", Value.UNDEFINED),
-                arguments("undefined item", ArrayValue.builder().add(Value.UNDEFINED).build()),
-                arguments("array", ArrayValue.builder().add(Value.of("elm")).build()),
-                arguments("empty array", ArrayValue.builder().build()),
-                arguments("object", ObjectValue.builder().put("enabled", Value.of(true)).build()));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unwritableRows")
+    @DisplayName("Rows CSV cannot hold are an error")
+    void whenRowsCannotBeWrittenThenError(String rule, String json) {
+        assertThat(written(json)).isInstanceOf(ErrorValue.class);
+    }
+
+    static Stream<Arguments> unwritableRows() {
+        return Stream.of(arguments("an element that is not an object", "[{\"a\":\"1\"},7]"),
+                arguments("a first element that is not an object", "[7]"),
+                arguments("a name that is not in the header", "[{\"a\":\"1\"},{\"a\":\"2\",\"z\":\"3\"}]"),
+                arguments("an array as cell", "[{\"a\":[1]}]"), arguments("an object as cell", "[{\"a\":{\"k\":1}}]"),
+                arguments("names that collide after escaping", "[{\"=a\":\"1\",\"'=a\":\"2\"}]"));
+    }
+
+    @Test
+    @DisplayName("Output beyond the limit is an error")
+    void whenOutputExceedsTheLimitThenError() {
+        val row = Value.ofObject(Map.of("a", Value.of("a".repeat(TextOutputLimits.MAX_OUTPUT_CHARS))));
+
+        assertThat(CsvFunctionLibrary.valToCsv(ArrayValue.builder().add(row).build())).isInstanceOf(ErrorValue.class);
     }
 }

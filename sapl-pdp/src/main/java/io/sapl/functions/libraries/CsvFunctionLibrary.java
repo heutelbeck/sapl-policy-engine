@@ -26,6 +26,7 @@ import tools.jackson.databind.MappingIterator;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.dataformat.csv.CsvFactory;
 import tools.jackson.dataformat.csv.CsvMapper;
+import tools.jackson.dataformat.csv.CsvReadFeature;
 import tools.jackson.dataformat.csv.CsvSchema;
 
 import java.io.IOException;
@@ -54,7 +55,10 @@ public class CsvFunctionLibrary {
 
             CSV parsing treats the first row as column headers. Each subsequent row becomes an
             object with properties named after the headers. All values are parsed as strings -
-            type conversion must be done explicitly in policies. CSV generation takes an array
+            type conversion must be done explicitly in policies. Names and fields are taken as
+            written, spaces included. Empty lines are skipped and a leading byte order mark is
+            removed. A record with fewer fields omits the missing names, a record with more
+            fields than the header is an error. Written records end with CRLF. CSV generation takes an array
             of objects and uses the first object's keys as column headers. Empty arrays produce
             empty CSV output.
 
@@ -161,9 +165,12 @@ public class CsvFunctionLibrary {
             These limits apply because this input may originate from the authorization subscription or from policy information points, which are not vetted to the same degree as the policies and variables shipped with the PDP configuration.
             """;
 
+    private static final String BYTE_ORDER_MARK = "\uFEFF";
+    private static final String LINE_END        = "\r\n";
+
     private static final CsvMapper CSV_MAPPER = CsvMapper
             .builder(CsvFactory.builder().streamReadConstraints(TextParseLimits.STREAM_READ_CONSTRAINTS).build())
-            .build();
+            .disable(CsvReadFeature.TRIM_HEADER_SPACES).build();
 
     static final String ERROR_ARRAY_ELEMENT_NOT_OBJECT   = "CSV array element at index %d is not an object.";
     static final String ERROR_ARRAY_MUST_CONTAIN_OBJECTS = "CSV array must contain objects.";
@@ -214,12 +221,18 @@ public class CsvFunctionLibrary {
             return Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS);
         }
         val schema = CsvSchema.emptySchema().withHeader();
-
+        var text   = csv.value();
+        if (text.startsWith(BYTE_ORDER_MARK)) {
+            text = text.substring(1);
+        }
         try (MappingIterator<Map<String, String>> iterator = CSV_MAPPER.readerFor(Map.class).with(schema)
-                .readValues(csv.value())) {
+                .readValues(text)) {
             val rows          = iterator.readAll();
             val resultBuilder = ArrayValue.builder();
             for (val row : rows) {
+                if (isEmptyLine(row)) {
+                    continue;
+                }
                 val objectBuilder = ObjectValue.builder();
                 for (val entry : row.entrySet()) {
                     objectBuilder.put(entry.getKey(), Value.of(entry.getValue()));
@@ -230,6 +243,11 @@ public class CsvFunctionLibrary {
         } catch (JacksonException exception) {
             return Value.error(ERROR_FAILED_TO_PARSE_CSV, exception.getOriginalMessage());
         }
+    }
+
+    // The parser reports an empty line as a record with one empty field.
+    private static boolean isEmptyLine(Map<String, String> row) {
+        return row.size() == 1 && row.values().iterator().next().isEmpty();
     }
 
     /**
@@ -302,7 +320,7 @@ public class CsvFunctionLibrary {
         for (val key : ((ObjectValue) sanitized.getFirst()).keySet()) {
             schemaBuilder.addColumn(key);
         }
-        val schema = schemaBuilder.build().withHeader();
+        val schema = schemaBuilder.build().withHeader().withLineSeparator(LINE_END);
 
         try {
             val arrayNode = convertToJacksonArrayNode(sanitized);

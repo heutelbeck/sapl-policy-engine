@@ -55,3 +55,10 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `cidr.isPublicRoutable` follows the IANA special-purpose registries and is true only if every address of the input is globally reachable. IPv6 outside `2000::/3`, such as `4000::1`, and blocks that contain special ranges, such as `0.0.0.0/0`, are no longer public.
 - Breaking: `xml.valToXml` returns an error for a field name that is not an XML element name, such as `a b` or `<y>`. Before, it wrote markup that was not well formed.
 - An error returned by a function carries the source location of the function call. Before, it had no location.
+- Breaking: `yaml.yamlToVal` reads by the YAML 1.2 Core schema. `~` and the empty scalar are null, `True` and `FALSE` are booleans, `0o17` and `0x1F` are numbers. Before, these were text.
+- `yaml.yamlToVal` resolves aliases and keeps the digits of decimals. Before, an alias such as `*x` was read as the text `x`, and `12345678901234567890.123` lost digits.
+- Breaking: `yaml.yamlToVal` returns an error for a text with no or several documents, for `.inf` and `.nan`, for unknown tags and for more than 50 aliases to collections. Before, only the first document was read and `.inf` was an error value inside the result.
+- Breaking: `csv.csvToVal` skips empty lines, removes a leading byte order mark and keeps header names as written. Before, an empty line was a record, the mark stayed in the first name and names were trimmed.
+- Breaking: `csv.valToCsv` ends records with CRLF. Before, it wrote LF.
+- Breaking: `toml.tomlToVal` returns an error for `inf`, `nan` and integers outside signed 64 bit. Before, infinity was an error value inside the result and larger integers were read.
+- Breaking: `toml.valToToml` returns an error for a value that is not an object, for null and for whole numbers outside signed 64 bit. The empty object writes the empty text.

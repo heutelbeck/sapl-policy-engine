@@ -19,15 +19,21 @@ package io.sapl.functions.libraries;
 
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.NullValue;
+import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import lombok.val;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.dataformat.toml.TomlFactory;
 import tools.jackson.dataformat.toml.TomlMapper;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 
 /**
  * Function library providing TOML marshalling and unmarshalling operations.
@@ -46,6 +52,13 @@ public class TomlFunctionLibrary {
             evaluation, or serialize authorization configurations into TOML format for application
             configuration files and infrastructure management.
 
+            ## Reading and Writing
+
+            A text is read by TOML 1.0 into an object. Integers are signed 64-bit values and
+            floats keep their digits. Dates and times are text. Infinity, NaN and integers beyond
+            64 bit are errors. Only an object can be written, and it must not contain null or
+            whole numbers beyond 64 bit. The empty object writes the empty text.
+
             ## Limits
 
             To bound memory and computation on untrusted input, the following limits apply:
@@ -57,14 +70,21 @@ public class TomlFunctionLibrary {
             These limits apply because this input may originate from the authorization subscription or from policy information points, which are not vetted to the same degree as the policies and variables shipped with the PDP configuration.
             """;
 
-    private static final String ERROR_FAILED_TO_CONVERT = "Failed to convert value to TOML: %s.";
-    private static final String ERROR_FAILED_TO_PARSE   = "Failed to parse TOML: %s.";
+    static final String ERROR_DOCUMENT_NOT_OBJECT  = "TOML documents are tables. The value must be an object.";
+    static final String ERROR_FAILED_TO_CONVERT    = "Failed to convert value to TOML: %s";
+    static final String ERROR_FAILED_TO_PARSE      = "Failed to parse TOML: %s";
+    static final String ERROR_INTEGER_OUT_OF_RANGE = "TOML integers must fit in a signed 64-bit value.";
+    static final String ERROR_NOT_FINITE           = "TOML infinity and NaN are not numbers.";
+    static final String ERROR_NULL                 = "TOML has no null.";
 
     private static final String SCHEMA_RETURNS_TEXT = """
             {
               "type": "string"
             }
             """;
+
+    private static final BigDecimal MAX_INTEGER = BigDecimal.valueOf(Long.MAX_VALUE);
+    private static final BigDecimal MIN_INTEGER = BigDecimal.valueOf(Long.MIN_VALUE);
 
     private static final TomlMapper TOML_MAPPER = TomlMapper
             .builder(TomlFactory.builder().streamReadConstraints(TextParseLimits.STREAM_READ_CONSTRAINTS).build())
@@ -100,9 +120,13 @@ public class TomlFunctionLibrary {
         }
         try {
             val jsonNode = TOML_MAPPER.readTree(toml.value());
+            val problem  = findUnreadable(jsonNode);
+            if (problem != null) {
+                return Value.error(problem);
+            }
             return ValueJsonMarshaller.fromJsonNode(jsonNode);
         } catch (JacksonException exception) {
-            return Value.error(ERROR_FAILED_TO_PARSE, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_PARSE, exception.getOriginalMessage());
         }
     }
 
@@ -128,14 +152,65 @@ public class TomlFunctionLibrary {
             ```
             """, schema = SCHEMA_RETURNS_TEXT)
     public static Value valToToml(Value value) {
+        if (ValueJsonMarshaller.isJsonCompatible(value)) {
+            if (!(value instanceof ObjectValue document)) {
+                return Value.error(ERROR_DOCUMENT_NOT_OBJECT);
+            }
+            if (document.isEmpty()) {
+                return Value.of("");
+            }
+            val problem = findUnwritable(value);
+            if (problem != null) {
+                return Value.error(problem);
+            }
+        }
         try {
             val jsonNode   = ValueJsonMarshaller.toJsonNode(value);
             val tomlString = TextOutputLimits.write(writer -> TOML_MAPPER.writeValue(writer, jsonNode));
             return Value.of(tomlString);
-        } catch (TextOutputLimits.OutputLimitExceededException exception) {
-            return Value.error(exception.getMessage());
         } catch (JacksonException | IllegalArgumentException | IOException exception) {
-            return Value.error(ERROR_FAILED_TO_CONVERT, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_CONVERT, TextOutputLimits.reason(exception));
         }
+    }
+
+    private static String findUnreadable(JsonNode node) {
+        if (node.isIntegralNumber() && !node.canConvertToLong()) {
+            return ERROR_INTEGER_OUT_OF_RANGE;
+        }
+        if (node.isDouble() && !Double.isFinite(node.doubleValue())) {
+            return ERROR_NOT_FINITE;
+        }
+        for (val child : node) {
+            val problem = findUnreadable(child);
+            if (problem != null) {
+                return problem;
+            }
+        }
+        return null;
+    }
+
+    private static String findUnwritable(Value value) {
+        return switch (value) {
+        case NullValue ignored                                               -> ERROR_NULL;
+        case NumberValue(BigDecimal number) when isIntegerOutOfRange(number) -> ERROR_INTEGER_OUT_OF_RANGE;
+        case ArrayValue array                                                -> findUnwritableIn(array);
+        case ObjectValue object                                              -> findUnwritableIn(object.values());
+        default                                                              -> null;
+        };
+    }
+
+    private static String findUnwritableIn(Iterable<Value> values) {
+        for (val value : values) {
+            val problem = findUnwritable(value);
+            if (problem != null) {
+                return problem;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isIntegerOutOfRange(BigDecimal number) {
+        return number.stripTrailingZeros().scale() <= 0
+                && (number.compareTo(MIN_INTEGER) < 0 || number.compareTo(MAX_INTEGER) > 0);
     }
 }
