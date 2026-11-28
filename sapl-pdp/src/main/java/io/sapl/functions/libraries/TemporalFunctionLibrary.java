@@ -85,6 +85,10 @@ public class TemporalFunctionLibrary {
             ```
             """;
 
+    // 30.436875 and 365.2425 days.
+    private static final long MILLIS_PER_MONTH = 2_629_746_000L;
+    private static final long MILLIS_PER_YEAR  = 31_556_952_000L;
+
     private static final DateTimeFormatter DIN_DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss");
     private static final DateTimeFormatter US_TIME_FORMATTER       = new DateTimeFormatterBuilder()
             .parseCaseInsensitive().appendPattern("hh:mm:ss a").toFormatter(Locale.US);
@@ -1129,7 +1133,7 @@ public class TemporalFunctionLibrary {
             ```durationFromISO(TEXT isoDuration)```: Parses an ISO 8601 duration string and returns the duration
             in milliseconds.
 
-            Format: P[n]Y[n]M[n]DT[n]H[n]M[n]S. Years (Y) and Months (M) are approximated:
+            Format: P[n]Y[n]M[n]W[n]DT[n]H[n]M[n]S. Years (Y) and Months (M) are approximated:
             1 year = 365.2425 days, 1 month = 30.436875 days.
 
             **Examples:**
@@ -1146,19 +1150,20 @@ public class TemporalFunctionLibrary {
             val durationStr = isoDuration.value();
             var totalMillis = 0L;
 
-            val hasPeriodComponents = durationStr.contains("Y")
-                    || (durationStr.contains("M") && !durationStr.contains("T"));
+            val timePartStart = durationStr.indexOf('T');
+            val datePart      = timePartStart < 0 ? durationStr : durationStr.substring(0, timePartStart);
+
+            val hasPeriodComponents = datePart.contains("Y") || datePart.contains("M") || datePart.contains("W");
 
             if (hasPeriodComponents) {
-                val period = Period.parse(durationStr);
-                totalMillis += (long) (period.getYears() * 365.2425 * 24 * 60 * 60 * 1000);
-                totalMillis += (long) (period.getMonths() * 30.436875 * 24 * 60 * 60 * 1000);
+                val period = Period.parse(datePart);
+                totalMillis += period.getYears() * MILLIS_PER_YEAR;
+                totalMillis += period.getMonths() * MILLIS_PER_MONTH;
                 totalMillis += period.getDays() * 24L * 60 * 60 * 1000;
 
-                if (durationStr.contains("T")) {
-                    val timePartStart = durationStr.indexOf('T');
-                    val timePart      = "PT" + durationStr.substring(timePartStart + 1);
-                    val duration      = Duration.parse(timePart);
+                if (timePartStart >= 0) {
+                    val timePart = "PT" + durationStr.substring(timePartStart + 1);
+                    val duration = Duration.parse(timePart);
                     totalMillis += duration.toMillis();
                 }
             } else {
@@ -1206,14 +1211,11 @@ public class TemporalFunctionLibrary {
         try {
             var remainingMillis = exactLong(milliseconds);
 
-            val millisPerYear  = (long) (365.2425 * 24 * 60 * 60 * 1000);
-            val millisPerMonth = (long) (30.436875 * 24 * 60 * 60 * 1000);
+            val years = remainingMillis / MILLIS_PER_YEAR;
+            remainingMillis %= MILLIS_PER_YEAR;
 
-            val years = remainingMillis / millisPerYear;
-            remainingMillis %= millisPerYear;
-
-            val months = remainingMillis / millisPerMonth;
-            remainingMillis %= millisPerMonth;
+            val months = remainingMillis / MILLIS_PER_MONTH;
+            remainingMillis %= MILLIS_PER_MONTH;
 
             val duration = Duration.ofMillis(remainingMillis);
             val days     = duration.toDays();

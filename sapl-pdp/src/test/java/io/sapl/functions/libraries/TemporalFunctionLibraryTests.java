@@ -323,10 +323,10 @@ class TemporalFunctionLibraryTests {
 
     @Test
     void whenDurationFromIsoWithPeriodThenParsesCorrectly() {
-        val oneYear = (long) (365.2425 * 24 * 60 * 60 * 1000);
+        val oneYear = 31_556_952_000L;
         assertThat(TemporalFunctionLibrary.durationFromISO(Value.of("P1Y"))).isEqualTo(Value.of(oneYear));
 
-        val oneMonth = (long) (30.436875 * 24 * 60 * 60 * 1000);
+        val oneMonth = 2_629_746_000L;
         assertThat(TemporalFunctionLibrary.durationFromISO(Value.of("P1M"))).isEqualTo(Value.of(oneMonth));
     }
 
@@ -341,7 +341,7 @@ class TemporalFunctionLibraryTests {
         assertThat(TemporalFunctionLibrary.durationToISOCompact(Value.of(7200000L))).isEqualTo(Value.of("PT2H"));
         assertThat(TemporalFunctionLibrary.durationToISOCompact(Value.of(9015000L))).isEqualTo(Value.of("PT2H30M15S"));
 
-        val oneYear = (long) (365.2425 * 24 * 60 * 60 * 1000);
+        val oneYear = 31_556_952_000L;
         assertThat(TemporalFunctionLibrary.durationToISOVerbose(Value.of(oneYear))).isEqualTo(Value.of("P1Y"));
         assertThat(TemporalFunctionLibrary.durationToISOVerbose(Value.of(0L))).isEqualTo(Value.of("PT0S"));
     }
