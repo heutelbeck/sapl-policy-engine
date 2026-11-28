@@ -93,7 +93,7 @@ public class PatternsFunctionLibrary {
             - `{cat,dog,bird}` - Alternatives
             - `\\` - Escape character for literal matching
 
-            Delimiters define segment boundaries. When not specified, `.` is used by default.
+            Delimiters define segment boundaries. Pass an empty array to use `.` as the delimiter.
 
             ## Regular Expressions
 
@@ -134,8 +134,8 @@ public class PatternsFunctionLibrary {
             - Match-returning functions return at most 10000 matches. This caps `findMatches`, `findMatchesLimited`,
               `findAllSubmatch`, and `findAllSubmatchLimited`, and it caps the number of segments produced by `split`.
               A larger explicit limit is reduced to 10000.
-            - Glob patterns may nest alternative groups at most 50 levels deep, and a single glob pattern may contain
-              at most 30 alternative groups.
+            - Glob patterns may nest alternative groups at most 50 levels deep. Each converted level may contain
+              at most 30 outer alternative groups.
             - A regular expression may compile to at most 256 KiB and nest at most 64 levels deep. Bounded
               repetitions can expand the compiled program. Its size depends on the target platform, so a
               pattern can fit on one platform and exceed the budget on another. Use an ASCII class such as
@@ -194,8 +194,7 @@ public class PatternsFunctionLibrary {
             - Domain names: `*.example.com` matches `api.example.com` but not `foo.api.example.com`
             - Hierarchical permissions: `user:*:read` matches `user:profile:read` within segments
 
-            **Default Delimiter**: When delimiters array is empty or not provided, `.` is used as the
-            delimiter.
+            **Default Delimiter**: Pass an empty array as the third argument to use `.` as the delimiter.
 
             **Examples**:
             ```sapl
@@ -207,7 +206,7 @@ public class PatternsFunctionLibrary {
             ```sapl
             policy "domain_matching"
             permit
-              patterns.matchGlob("*.company.com", request.host, ["."]);
+              patterns.matchGlob("*.company.com", resource.host, ["."]);
             ```
 
             ```sapl
@@ -287,7 +286,7 @@ public class PatternsFunctionLibrary {
             ```sapl
             policy "safe_user_input"
             permit
-              var safeUsername = patterns.escapeGlob(request.username);
+              var safeUsername = patterns.escapeGlob(subject.username);
               var pattern = string.concat("/users/", safeUsername, "/*");
               patterns.matchGlob(pattern, resource.path, ["/"]);
             ```
@@ -296,7 +295,7 @@ public class PatternsFunctionLibrary {
             policy "literal_match"
             permit
               var escaped = patterns.escapeGlob(resource.tag);
-              escaped == "literal*text";
+              patterns.matchGlobWithoutDelimiters(escaped, "literal*text");
             ```
             """)
     public static Value escapeGlob(TextValue text) {
@@ -318,7 +317,7 @@ public class PatternsFunctionLibrary {
             ```sapl
             policy "check_before_use"
             permit
-              var pattern = request.filterPattern;
+              var pattern = resource.filterPattern;
               patterns.isValidRegex(pattern) && patterns.findMatches(pattern, resource.text) != [];
             ```
             """)
@@ -341,21 +340,21 @@ public class PatternsFunctionLibrary {
             policy "extract_emails"
             permit
               var emails = patterns.findMatches("[a-z0-9._%+-]+@[a-z0-9.-]+\\\\.[a-z]{2,}", resource.text);
-              array.size(emails) > 0;
+              standard.length(emails) > 0;
             ```
 
             ```sapl
             policy "find_tags"
             permit
               var tags = patterns.findMatches("#[a-zA-Z0-9]+", resource.content);
-              array.containsAll(tags, subject.allowedTags);
+              subject.allowedTags all in tags;
             ```
 
             ```sapl
             policy "extract_numbers"
             permit
               var numbers = patterns.findMatches("\\\\d+", resource.input);
-              array.size(numbers) <= 10;
+              standard.length(numbers) <= 10;
             ```
             """)
     public static Value findMatches(TextValue pattern, TextValue value) {
@@ -373,14 +372,14 @@ public class PatternsFunctionLibrary {
             policy "first_ten_matches"
             permit
               var matches = patterns.findMatchesLimited("\\\\b\\\\w+\\\\b", resource.text, 10);
-              array.size(matches) == 10;
+              standard.length(matches) == 10;
             ```
 
             ```sapl
             policy "limited_extraction"
             permit
               var urls = patterns.findMatchesLimited("https://[^\\\\s]+", resource.document, 5);
-              array.size(urls) <= 5;
+              standard.length(urls) <= 5;
             ```
             """)
     public static Value findMatchesLimited(TextValue pattern, TextValue value, NumberValue limit) {
@@ -403,7 +402,7 @@ public class PatternsFunctionLibrary {
             policy "parse_permissions"
             permit
               var matches = patterns.findAllSubmatch("(\\\\w+):(\\\\w+):(\\\\w+)", subject.permissions);
-              array.size(matches) > 0;
+              standard.length(matches) > 0;
             ```
 
             ```sapl
@@ -429,7 +428,7 @@ public class PatternsFunctionLibrary {
             policy "limited_parsing"
             permit
               var matches = patterns.findAllSubmatchLimited("(\\\\d{4})-(\\\\d{2})-(\\\\d{2})", resource.dates, 3);
-              array.size(matches) <= 3;
+              standard.length(matches) <= 3;
             ```
             """)
     public static Value findAllSubmatchLimited(TextValue pattern, TextValue value, NumberValue limit) {
@@ -495,21 +494,21 @@ public class PatternsFunctionLibrary {
             policy "parse_csv"
             permit
               var fields = patterns.split(",", resource.csvLine);
-              array.size(fields) == 5;
+              standard.length(fields) == 5;
             ```
 
             ```sapl
             policy "split_whitespace"
             permit
               var tokens = patterns.split("\\\\s+", resource.input);
-              array.containsAll(tokens, subject.requiredTokens);
+              subject.requiredTokens all in tokens;
             ```
 
             ```sapl
             policy "split_delimiters"
             permit
               var parts = patterns.split("[;,|]", resource.delimitedData);
-              array.size(parts) > 0;
+              standard.length(parts) > 0;
             ```
             """)
     public static Value split(TextValue pattern, TextValue value) {
