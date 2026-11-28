@@ -172,7 +172,8 @@ class SaplBinaryCodecTests {
     class DecisionTests {
 
         static Stream<Arguments> malformedDecisions() {
-            return Stream.of(arguments("the empty payload", "", MALFORMED),
+            return Stream.of(arguments("a plain verdict followed by another byte", "81 00", MALFORMED),
+                    arguments("a plain verdict behind the lead byte", "00 00 81", MALFORMED),
                     arguments("only the lead byte", "00", MALFORMED),
                     arguments("cut off after the verdict", "00 00 01", MALFORMED),
                     arguments("cut off before the resource", "00 00 01 00 00", MALFORMED),
@@ -190,6 +191,42 @@ class SaplBinaryCodecTests {
         void whenPayloadIsNoDecisionThenItIsRefused(String description, String hex, Reason expected) {
             val payload = WireCases.bytesOfHex(hex);
             assertThat(outcome(() -> SaplBinaryCodec.readAuthorizationDecision(payload))).isEqualTo(expected);
+        }
+
+        static Stream<Arguments> plainDecisions() {
+            return Stream.of(arguments("the empty payload", "", AuthorizationDecision.INDETERMINATE),
+                    arguments("plain indeterminate", "80", AuthorizationDecision.INDETERMINATE),
+                    arguments("plain permit", "81", AuthorizationDecision.PERMIT),
+                    arguments("plain deny", "82", AuthorizationDecision.DENY),
+                    arguments("plain not applicable", "83", AuthorizationDecision.NOT_APPLICABLE),
+                    arguments("plain suspend", "84", AuthorizationDecision.SUSPEND),
+                    arguments("a plain verdict the format does not know", "85", AuthorizationDecision.INDETERMINATE),
+                    arguments("a permit in the long form", "00 00 01 00 00 00", AuthorizationDecision.PERMIT));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("plainDecisions")
+        @DisplayName("a decision that is its verdict alone is read from its plain or its long form")
+        void whenDecisionIsItsVerdictAloneThenItIsRead(String description, String hex, AuthorizationDecision expected)
+                throws Exception {
+            assertThat(SaplBinaryCodec.readAuthorizationDecision(WireCases.bytesOfHex(hex))).isEqualTo(expected);
+        }
+
+        @Test
+        @DisplayName("a decision that is its verdict alone is written in at most one byte")
+        void whenDecisionIsItsVerdictAloneThenItIsWrittenInAtMostOneByte() throws Exception {
+            assertThat(List.of(HEX.formatHex(SaplBinaryCodec.writeAuthorizationDecision(AuthorizationDecision.PERMIT)),
+                    HEX.formatHex(SaplBinaryCodec.writeAuthorizationDecision(AuthorizationDecision.DENY)),
+                    HEX.formatHex(SaplBinaryCodec.writeAuthorizationDecision(AuthorizationDecision.INDETERMINATE))))
+                    .containsExactly("81", "82", "");
+        }
+
+        @Test
+        @DisplayName("under an id a decision that is its verdict alone is one byte after the id")
+        void whenPlainDecisionIsUnderAnIdThenOneByteFollowsTheId() throws Exception {
+            val written = SaplBinaryCodec.writeIdentifiableAuthorizationDecision(
+                    new IdentifiableAuthorizationDecision("a", AuthorizationDecision.INDETERMINATE));
+            assertThat(HEX.formatHex(written)).isEqualTo("00 01 61 01 80");
         }
 
         @Test

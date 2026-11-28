@@ -23,9 +23,12 @@ import static io.sapl.api.binary.SaplBinaryFormatException.Reason.TOO_MANY_SUBSC
 
 import java.util.HashSet;
 
+import io.sapl.api.binary.SaplBinaryFormatException.Reason;
+import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
@@ -57,6 +60,19 @@ public class SaplBinaryCodec {
 
     /** The first byte of every payload: the version of the format. */
     static final int LEAD_BYTE = 0x00;
+
+    /**
+     * The bit that marks a verdict byte as a plain decision: the verdict alone,
+     * without obligations, advice and resource. Nothing of the decision follows.
+     */
+    static final int PLAIN = 0x80;
+
+    /** The room for the structure of a decision under an id, which most often is a few bytes. */
+    private static final int SMALL_STRUCTURE_CAPACITY = 16;
+
+    private static final AuthorizationDecision[] PLAIN_DECISIONS = { AuthorizationDecision.INDETERMINATE,
+            AuthorizationDecision.PERMIT, AuthorizationDecision.DENY, AuthorizationDecision.NOT_APPLICABLE,
+            AuthorizationDecision.SUSPEND };
 
     /** The deepest nesting of arrays and objects in a value. */
     static final int MAX_DEPTH = ValueJsonMarshaller.MAX_DEPTH;
@@ -119,10 +135,42 @@ public class SaplBinaryCodec {
      * @throws SaplBinaryFormatException if the payload is not a decision
      */
     public static AuthorizationDecision readAuthorizationDecision(byte[] payload) throws SaplBinaryFormatException {
+        if (payload.length == 0) {
+            return AuthorizationDecision.INDETERMINATE;
+        }
+        if ((payload[0] & PLAIN) != 0) {
+            if (payload.length != 1) {
+                throw new SaplBinaryFormatException(Reason.MALFORMED);
+            }
+            return plainDecision(payload[0]);
+        }
         val reader   = new BinaryReader(payload);
-        val decision = reader.decision();
+        val decision = reader.longDecision();
         reader.end();
         return decision;
+    }
+
+    /** The decision a plain verdict byte stands for. A verdict the format does not know is indeterminate. */
+    static AuthorizationDecision plainDecision(int verdictByte) {
+        val verdict = verdictByte & ~PLAIN & 0xFF;
+        return verdict < PLAIN_DECISIONS.length ? PLAIN_DECISIONS[verdict] : AuthorizationDecision.INDETERMINATE;
+    }
+
+    /** Whether a decision is its verdict alone: no obligations, no advice and no resource. */
+    static boolean isPlain(AuthorizationDecision decision) {
+        return decision.obligations().isEmpty() && decision.advice().isEmpty()
+                && decision.resource() instanceof UndefinedValue;
+    }
+
+    /** The byte of a verdict. */
+    static int verdict(Decision decision) {
+        return switch (decision) {
+        case INDETERMINATE  -> 0;
+        case PERMIT         -> 1;
+        case DENY           -> 2;
+        case NOT_APPLICABLE -> 3;
+        case SUSPEND        -> 4;
+        };
     }
 
     /**
@@ -212,6 +260,12 @@ public class SaplBinaryCodec {
      * text that UTF-8 cannot carry
      */
     public static byte[] writeAuthorizationDecision(AuthorizationDecision decision) throws SaplBinaryFormatException {
+        if (isPlain(decision)) {
+            if (decision.decision() == Decision.INDETERMINATE) {
+                return new byte[0];
+            }
+            return new byte[] { (byte) (PLAIN | verdict(decision.decision())) };
+        }
         val writer = new BinaryWriter();
         writer.decision(decision);
         return writer.toBytes();
@@ -227,8 +281,9 @@ public class SaplBinaryCodec {
      */
     public static byte[] writeIdentifiableAuthorizationDecision(IdentifiableAuthorizationDecision decision)
             throws SaplBinaryFormatException {
-        val writer = new BinaryWriter();
-        writer.text(decision.subscriptionId());
+        val id     = decision.subscriptionId();
+        val writer = new BinaryWriter(SMALL_STRUCTURE_CAPACITY, 3 * id.length());
+        writer.text(id);
         writer.decision(decision.decision());
         return writer.toBytes();
     }

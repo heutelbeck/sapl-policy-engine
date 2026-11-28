@@ -94,9 +94,20 @@ final class BinaryReader {
         return new AuthorizationSubscription(subject, action, resource, environment, secrets());
     }
 
-    /** A decision: the verdict, the obligations, the advice and the resource. */
+    /** A decision under an id: its plain verdict byte, or its long form. */
     AuthorizationDecision decision() throws SaplBinaryFormatException {
-        val verdict     = nextByte();
+        if (position < payload.length && (payload[position] & SaplBinaryCodec.PLAIN) != 0) {
+            return SaplBinaryCodec.plainDecision(nextByte());
+        }
+        return longDecision();
+    }
+
+    /** The long form of a decision: the verdict, the obligations, the advice and the resource. */
+    AuthorizationDecision longDecision() throws SaplBinaryFormatException {
+        val verdict = nextByte();
+        if ((verdict & SaplBinaryCodec.PLAIN) != 0) {
+            throw new SaplBinaryFormatException(MALFORMED);
+        }
         val decision    = verdict < VERDICTS.length ? VERDICTS[verdict] : Decision.INDETERMINATE;
         val obligations = values();
         val advice      = values();

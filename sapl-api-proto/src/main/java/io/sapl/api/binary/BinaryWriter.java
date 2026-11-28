@@ -34,7 +34,6 @@ import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.api.pdp.Decision;
 import lombok.val;
 
 /**
@@ -48,8 +47,7 @@ final class BinaryWriter {
     private static final int INITIAL_STRUCTURE_CAPACITY = 128;
     private static final int INITIAL_REGION_CAPACITY    = 256;
 
-    /** The most bytes of the lead byte and of the varint of the region length. */
-    private static final int MAX_HEAD_LENGTH = 11;
+    private static final int MAX_VARINT_LENGTH = 10;
 
     private static final long[] POWERS_OF_TEN = new long[19];
 
@@ -61,17 +59,32 @@ final class BinaryWriter {
         }
     }
 
-    private final ByteSink structure = new ByteSink(INITIAL_STRUCTURE_CAPACITY);
-    private final ByteSink region    = new ByteSink(INITIAL_REGION_CAPACITY);
+    private final ByteSink structure;
+    private final ByteSink region;
+
+    BinaryWriter() {
+        this(INITIAL_STRUCTURE_CAPACITY, INITIAL_REGION_CAPACITY);
+    }
+
+    /**
+     * A writer for a payload whose size is known roughly. Room that fits spares a
+     * small payload the cost of the room a large one needs.
+     */
+    BinaryWriter(int structureCapacity, int regionCapacity) {
+        structure = new ByteSink(structureCapacity);
+        region    = new ByteSink(regionCapacity);
+    }
 
     /** The payload: the lead byte, the length of the text region, the region, the structure. */
     byte[] toBytes() {
-        val payload = new ByteSink(MAX_HEAD_LENGTH + region.size + structure.size);
-        payload.put(SaplBinaryCodec.LEAD_BYTE);
-        payload.varint(region.size);
-        payload.put(region.bytes, 0, region.size);
-        payload.put(structure.bytes, 0, structure.size);
-        return payload.toArray();
+        val head = new ByteSink(MAX_VARINT_LENGTH + 1);
+        head.put(SaplBinaryCodec.LEAD_BYTE);
+        head.varint(region.size);
+        val payload = new byte[head.size + region.size + structure.size];
+        System.arraycopy(head.bytes, 0, payload, 0, head.size);
+        System.arraycopy(region.bytes, 0, payload, head.size, region.size);
+        System.arraycopy(structure.bytes, 0, payload, head.size + region.size, structure.size);
+        return payload;
     }
 
     /** A subscription: the four parts, an undefined environment included, and the secrets. */
@@ -85,7 +98,12 @@ final class BinaryWriter {
 
     /** A decision: the verdict, the obligations, the advice and the resource. */
     void decision(AuthorizationDecision decision) throws SaplBinaryFormatException {
-        structure.put(verdict(decision.decision()));
+        val verdict = SaplBinaryCodec.verdict(decision.decision());
+        if (SaplBinaryCodec.isPlain(decision)) {
+            structure.put(SaplBinaryCodec.PLAIN | verdict);
+            return;
+        }
+        structure.put(verdict);
         for (val values : new ArrayValue[] { decision.obligations(), decision.advice() }) {
             count(values.size());
             for (val value : values) {
@@ -103,16 +121,6 @@ final class BinaryWriter {
     /** A count or a length. */
     void count(int count) {
         structure.varint(count);
-    }
-
-    private static int verdict(Decision decision) {
-        return switch (decision) {
-        case INDETERMINATE  -> 0;
-        case PERMIT         -> 1;
-        case DENY           -> 2;
-        case NOT_APPLICABLE -> 3;
-        case SUSPEND        -> 4;
-        };
     }
 
     /** A value inside {@code enclosing} arrays and objects. */
@@ -270,17 +278,13 @@ final class BinaryWriter {
 
         /** An unsigned varint: seven bits per byte, the least significant first, at most ten bytes. */
         void varint(long value) {
-            ensure(10);
+            ensure(MAX_VARINT_LENGTH);
             var rest = value;
             while ((rest & ~0x7FL) != 0) {
                 bytes[size++]    = (byte) ((rest & 0x7F) | 0x80);
                 rest          >>>= 7;
             }
             bytes[size++] = (byte) rest;
-        }
-
-        byte[] toArray() {
-            return size == bytes.length ? bytes : Arrays.copyOf(bytes, size);
         }
     }
 }

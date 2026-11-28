@@ -25,35 +25,35 @@ decision: PERMIT
 ---
 json: {"decision":"PERMIT"}
 protobuf: 08 01
-binary: 00 00 01 00 00 00
+binary: 81
 
 === a deny
 decision: DENY
 ---
 json: {"decision":"DENY"}
 protobuf: 08 02
-binary: 00 00 02 00 00 00
+binary: 82
 
 === not applicable
 decision: NOT_APPLICABLE
 ---
 json: {"decision":"NOT_APPLICABLE"}
 protobuf: 08 03
-binary: 00 00 03 00 00 00
+binary: 83
 
 === a suspend
 decision: SUSPEND
 ---
 json: {"decision":"SUSPEND"}
 protobuf: 08 04
-binary: 00 00 04 00 00 00
+binary: 84
 
 === indeterminate, which in protobuf is the empty message
 decision: INDETERMINATE
 ---
 json: {"decision":"INDETERMINATE"}
 protobuf:
-binary: 00 00 00 00 00 00
+binary:
 
 === empty obligations and advice
 decision: PERMIT
@@ -62,7 +62,7 @@ advice: []
 ---
 json: {"decision":"PERMIT"}
 protobuf: 08 01
-binary: 00 00 01 00 00 00
+binary: 81
 
 === obligations, advice and a resource
 decision: PERMIT

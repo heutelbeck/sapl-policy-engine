@@ -84,3 +84,5 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - New properties `io.sapl.pdp.remote.connections` (default 1) and `io.sapl.pdp.remote.format` (`auto`, `binary` or `protobuf`, default `auto`) for the RSocket client of the starter.
 - The starter raises the read and write limits of the application's `JsonMapper` to those of the SAPL value model: values nested 500 deep and numbers of up to 1010 characters.
 - An application with an embedded PDP gets the raised Jackson limits of the SAPL value model from `sapl-spring-pdp`, with or without the starter. A bean named `saplValueModelJsonLimits` replaces them.
+- In the SAPL binary format a decision without obligations, advice and resource is one byte, its verdict with the highest bit set, and indeterminate on its own is the empty payload.
+- New: the documentation specifies the SAPL binary format.

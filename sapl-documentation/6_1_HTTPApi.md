@@ -421,7 +421,7 @@ The data MIME type of the SETUP frame selects the data format of all payloads of
 
 | Data MIME type | Data format |
 |----------------|-------------|
-| `application/vnd.sapl.binary` | The SAPL binary format, version 1. A compact encoding that the server reads and writes faster than protobuf. Every payload starts with the byte `0x00`, the version of the format, which no protobuf message starts with. |
+| `application/vnd.sapl.binary` | The SAPL binary format, version 1. A compact encoding that the server reads and writes faster than protobuf, specified in [SAPL Binary Format](../6_13_BinaryFormat/). Every payload starts with the byte `0x00`, the version of the format, which no protobuf message starts with. The one exception is a decision without obligations, advice and resource, which is a single byte or the empty payload. |
 | `application/binary` | Protobuf, see below. This is the default of rsocket-java, sent by clients that set no data MIME type. |
 | `application/x-protobuf` | Protobuf, the same as `application/binary`. |
 
