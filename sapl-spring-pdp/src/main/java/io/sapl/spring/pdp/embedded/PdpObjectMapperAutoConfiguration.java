@@ -17,7 +17,11 @@
  */
 package io.sapl.spring.pdp.embedded;
 
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.model.jackson.SaplJacksonModule;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.jackson.autoconfigure.JsonFactoryBuilderCustomizer;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -39,5 +43,21 @@ public class PdpObjectMapperAutoConfiguration {
     @ConditionalOnMissingBean
     SaplJacksonModule saplJacksonModule() {
         return new SaplJacksonModule();
+    }
+
+    /**
+     * Lets the JSON mapper of the application read and write every value of the
+     * value model. Applies where Spring Boot builds the mapper.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(JsonFactoryBuilderCustomizer.class)
+    static class ValueModelJsonLimits {
+
+        @Bean
+        @ConditionalOnMissingBean(name = "saplValueModelJsonLimits")
+        JsonFactoryBuilderCustomizer saplValueModelJsonLimits() {
+            return builder -> builder.streamReadConstraints(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS)
+                    .streamWriteConstraints(ValueJsonMarshaller.STREAM_WRITE_CONSTRAINTS);
+        }
     }
 }

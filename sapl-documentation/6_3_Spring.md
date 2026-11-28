@@ -941,6 +941,8 @@ See [Query Rewriting](../6_12_QueryRewriting/) for the obligation format, the sh
 
 SAPL Spring Security is configured through `application.properties` or `application.yml`. The properties control which PDP to use and how it behaves, plus a few cross-cutting toggles for method security, JWT injection, and query rewriting.
 
+Where Spring Boot builds the JSON mapper of the application, SAPL raises two of its Jackson limits so that the mapper reads and writes every value a policy can handle: values nested 500 levels deep and numbers of up to 1010 characters. An application can replace this by its own bean named `saplValueModelJsonLimits`.
+
 ### Embedded PDP
 
 The embedded PDP runs inside your application. Policies are loaded from bundled resources or a filesystem directory.

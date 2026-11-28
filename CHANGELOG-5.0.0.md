@@ -83,3 +83,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - The RSocket client keeps a pool of connections, set with `connections(int)` on the builder. It sends a request again on another connection when its connection has ended, at most once per connection of the pool.
 - New properties `io.sapl.pdp.remote.connections` (default 1) and `io.sapl.pdp.remote.format` (`auto`, `binary` or `protobuf`, default `auto`) for the RSocket client of the starter.
 - The starter raises the read and write limits of the application's `JsonMapper` to those of the SAPL value model: values nested 500 deep and numbers of up to 1010 characters.
+- An application with an embedded PDP gets the raised Jackson limits of the SAPL value model from `sapl-spring-pdp`, with or without the starter. A bean named `saplValueModelJsonLimits` replaces them.

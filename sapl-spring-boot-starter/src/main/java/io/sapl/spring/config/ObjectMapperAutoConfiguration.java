@@ -20,10 +20,8 @@ package io.sapl.spring.config;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.jackson.autoconfigure.JsonFactoryBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 
-import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.spring.serialization.SaplReactiveJacksonModule;
 import io.sapl.spring.serialization.SaplServletJacksonModule;
@@ -47,13 +45,6 @@ public class ObjectMapperAutoConfiguration {
     @ConditionalOnMissingBean
     SaplJacksonModule saplJacksonModule() {
         return new SaplJacksonModule();
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(name = "saplValueModelJsonLimits")
-    JsonFactoryBuilderCustomizer saplValueModelJsonLimits() {
-        return builder -> builder.streamReadConstraints(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS)
-                .streamWriteConstraints(ValueJsonMarshaller.STREAM_WRITE_CONSTRAINTS);
     }
 
     @Bean
