@@ -43,3 +43,5 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - The return schemas of `array.min` and `array.max` include `string`.
 - `graph.reachable_paths` reports "The paths exceed the maximum of 1000000 steps." when its step limit is exceeded. Before, it named the transitive closure limit.
 - Breaking: glob character classes keep an escaped hyphen literal, so `[a\-c]` matches `a`, `-` and `c` but not `b`. Commas and braces inside a class within an alternative group belong to the class, as in `{[a,b],x}`.
+- Breaking: `geo.isWithinDistance` and `geo.distance` return an error when a geometry is empty. Before, the distance was 0 and `isWithinDistance` was true.
+- The `geo` functions report an exceeded size, vertex, member or comparison limit with its own message instead of "Invalid GeoJSON geometry.".
