@@ -29,6 +29,7 @@ import tools.jackson.dataformat.csv.CsvMapper;
 import tools.jackson.dataformat.csv.CsvSchema;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Map;
 
 /**
@@ -167,6 +168,9 @@ public class CsvFunctionLibrary {
 
     private static final String ERROR_ARRAY_ELEMENT_NOT_OBJECT   = "CSV array element at index %d is not an object.";
     private static final String ERROR_ARRAY_MUST_CONTAIN_OBJECTS = "CSV array must contain objects.";
+    private static final String ERROR_CELL_MUST_BE_SCALAR        = "Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.";
+    private static final String ERROR_DUPLICATE_HEADER_READ      = "Failed to parse CSV: Duplicate CSV header.";
+    private static final String ERROR_DUPLICATE_HEADER_WRITTEN   = "Failed to generate CSV: Duplicate CSV header.";
     private static final String ERROR_FAILED_TO_GENERATE_CSV     = "Failed to generate CSV: %s.";
     private static final String ERROR_FAILED_TO_PARSE_CSV        = "Failed to parse CSV: %s.";
 
@@ -183,7 +187,8 @@ public class CsvFunctionLibrary {
 
             Parses a CSV document with headers into a SAPL array of objects. The first row is
             treated as column headers, and each subsequent row becomes an object with properties
-            named after those headers. All values are parsed as strings.
+            named after those headers. All values are parsed as strings. Duplicate headers are
+            rejected.
 
             Input longer than 1 MB (1048576 characters) is rejected with an error, so a hostile
             attribute value cannot exhaust the evaluation thread.
@@ -214,6 +219,12 @@ public class CsvFunctionLibrary {
 
         try (MappingIterator<Map<String, String>> iterator = CSV_MAPPER.readerFor(Map.class).with(schema)
                 .readValues(csv.value())) {
+            val names = new HashSet<String>();
+            for (val column : (CsvSchema) iterator.parserSchema()) {
+                if (!names.add(column.getName())) {
+                    return Value.error(ERROR_DUPLICATE_HEADER_READ);
+                }
+            }
             val rows          = iterator.readAll();
             val resultBuilder = ArrayValue.builder();
             for (val row : rows) {
@@ -242,7 +253,9 @@ public class CsvFunctionLibrary {
 
             Converts a SAPL array of objects into a CSV string with headers. The keys of the
             first object determine the column headers. Subsequent objects should have the same
-            keys for consistent output. Returns an empty string for empty arrays.
+            keys for consistent output. Returns an empty string for empty arrays. Cells must be text,
+            numbers, booleans or null. If two distinct field names in any object become the same
+            header after formula escaping, the entire export is rejected.
 
             To prevent CSV formula injection, a cell whose text begins with =, +, -, @, a tab,
             or a carriage return is prefixed with a single quote, so a spreadsheet that opens
@@ -287,7 +300,12 @@ public class CsvFunctionLibrary {
             }
         }
 
-        val sanitized     = sanitizeAgainstFormulaInjection(array);
+        if (!(sanitizeAgainstFormulaInjection(array) instanceof ArrayValue sanitized)) {
+            return Value.error(ERROR_CELL_MUST_BE_SCALAR);
+        }
+        if (hasCollidingHeaders(array, sanitized)) {
+            return Value.error(ERROR_DUPLICATE_HEADER_WRITTEN);
+        }
         val schemaBuilder = CsvSchema.builder();
         for (val key : ((ObjectValue) sanitized.getFirst()).keySet()) {
             schemaBuilder.addColumn(key);
@@ -316,12 +334,22 @@ public class CsvFunctionLibrary {
      * same neutralization is applied to object keys, since they become the
      * header-row cells of the generated CSV.
      */
-    private static ArrayValue sanitizeAgainstFormulaInjection(ArrayValue array) {
+    /**
+     * Escapes formula prefixes in the field names and text cells of each row.
+     *
+     * @param array the rows to write
+     * @return the escaped rows, or {@link Value#UNDEFINED} if a cell is not text,
+     * a number, a boolean or null
+     */
+    private static Value sanitizeAgainstFormulaInjection(ArrayValue array) {
         val builder = ArrayValue.builder();
         for (int i = 0; i < array.size(); i++) {
             if (array.get(i) instanceof ObjectValue object) {
                 val objectBuilder = ObjectValue.builder();
                 for (val entry : object.entrySet()) {
+                    if (!isScalarCell(entry.getValue())) {
+                        return Value.UNDEFINED;
+                    }
                     objectBuilder.put(escapeFormula(entry.getKey()), escapeFormulaCell(entry.getValue()));
                 }
                 builder.add(objectBuilder.build());
@@ -330,6 +358,21 @@ public class CsvFunctionLibrary {
             }
         }
         return builder.build();
+    }
+
+    private static boolean isScalarCell(Value cell) {
+        return cell instanceof TextValue || cell instanceof NumberValue || cell instanceof BooleanValue
+                || cell instanceof NullValue;
+    }
+
+    private static boolean hasCollidingHeaders(ArrayValue original, ArrayValue sanitized) {
+        for (int i = 0; i < original.size(); i++) {
+            if (original.get(i) instanceof ObjectValue row && sanitized.get(i) instanceof ObjectValue escaped
+                    && row.size() != escaped.size()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Value escapeFormulaCell(Value cell) {

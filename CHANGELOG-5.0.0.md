@@ -34,3 +34,6 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `cidr.anonymizeIp` returns the CIDR block including its prefix, for example `192.168.1.0/24` instead of `192.168.1.0`. An input block with a shorter prefix keeps that prefix. `cidr.hashIpPrefix` hashes this block, so its results change and differ between prefix lengths.
 - Breaking: `cidr.contains`, `containsMatches` and `intersects` compare across address families by mapping IPv4 into `::ffff:0:0/96`. `cidr.contains("10.0.0.0/8", "::ffff:10.0.0.5")` is true instead of false.
 - Breaking: the Base64 and Base64 URL functions in `encoding` require zero unused pad bits, so `Zh==` is invalid and `Zg==` encodes `f`. Strict and lenient functions accept the empty string. Only the lenient functions accept omitted padding. The error texts for invalid Base64 changed.
+- Breaking: `csv.csvToVal` rejects duplicate headers. Before, the later column silently replaced the earlier one.
+- Breaking: `csv.valToCsv` rejects the export when two field names of one object become the same header after formula escaping. Before, one cell was lost.
+- Breaking: `csv.valToCsv` accepts only text, numbers, booleans and null as cells. Arrays and objects are rejected, and error and undefined cells return an error instead of throwing.

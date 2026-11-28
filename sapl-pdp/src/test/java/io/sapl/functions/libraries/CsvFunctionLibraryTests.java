@@ -412,4 +412,77 @@ class CsvFunctionLibraryTests {
     private static Value oversizedOutputText() {
         return Value.of("a".repeat(TextOutputLimits.MAX_OUTPUT_CHARS));
     }
+
+    @ValueSource(strings = { "a,a\n1,2", "a,a\n", "\"a\",a\n1,2" })
+    @DisplayName("CSV headers must be distinct")
+    @ParameterizedTest(name = "rejects header in {0}")
+    void whenCsvHeadersAreDuplicateThenReadingReturnsError(String csv) {
+        assertThat(CsvFunctionLibrary.csvToVal(Value.of(csv)))
+                .isEqualTo(Value.error("Failed to parse CSV: Duplicate CSV header."));
+    }
+
+    @MethodSource("collidingCsvHeaders")
+    @DisplayName("CSV writing rejects an entire export when two fields escape to the same header")
+    @ParameterizedTest(name = "{0}, {1}, {2}")
+    void whenTwoAuthoredHeadersEscapeToOneNameThenTheWholeExportIsRejected(String cellKind, String keyOrder,
+            String rowPosition, ArrayValue rows) {
+        assertThat(CsvFunctionLibrary.valToCsv(rows))
+                .isEqualTo(Value.error("Failed to generate CSV: Duplicate CSV header."));
+    }
+
+    private static Stream<Arguments> collidingCsvHeaders() {
+        return Stream.of(arguments("numbers", Value.of(1), Value.of(2)),
+                arguments("null then empty", Value.NULL, Value.EMPTY_TEXT),
+                arguments("empty then null", Value.EMPTY_TEXT, Value.NULL)).flatMap(cells -> {
+                    val values = cells.get();
+                    return Stream.of("-x", "'-x").flatMap(firstKey -> {
+                        val secondKey = "-x".equals(firstKey) ? "'-x" : "-x";
+                        val collision = ObjectValue.builder().put(firstKey, (Value) values[1]).put(secondKey, (Value) values[2])
+                                .build();
+                        return Stream.of("first row", "later row", "unknown columns").map(rowPosition -> {
+                            val rows = ArrayValue.builder();
+                            if (!"first row".equals(rowPosition)) {
+                                val header = "later row".equals(rowPosition) ? "'-x" : "a";
+                                rows.add(ObjectValue.builder().put(header, Value.of(0)).build());
+                            }
+                            rows.add(collision);
+                            return arguments(values[0], firstKey, rowPosition, rows.build());
+                        });
+                    });
+                });
+    }
+
+    @MethodSource("repeatedCsvHeaders")
+    @DisplayName("Distinct escaped headers in each row preserve repeated columns")
+    @ParameterizedTest(name = "{0}, {1}")
+    void whenEachRowHasDistinctEscapedHeadersThenRepeatedColumnsStayValid(String firstKey, String secondKey) {
+        val rows = ArrayValue.builder().add(ObjectValue.builder().put(firstKey, Value.of(1)).build())
+                .add(ObjectValue.builder().put(secondKey, Value.of(2)).build()).build();
+        assertThat(CsvFunctionLibrary.valToCsv(rows)).isEqualTo(Value.of("\"'-x\"\n1\n2\n"));
+    }
+
+    private static Stream<Arguments> repeatedCsvHeaders() {
+        return Stream.of(arguments("-x", "-x"), arguments("'-x", "'-x"), arguments("-x", "'-x"),
+                arguments("'-x", "-x"));
+    }
+
+    @MethodSource("nonScalarCsvCells")
+    @DisplayName("CSV generation refuses non-scalar input cells")
+    @ParameterizedTest(name = "refuses the {0} cell before and after key normalization")
+    void whenCsvCellIsNotScalarThenReturnsErrorEvenIfItIsOverwritten(String name, Value cell) {
+        val ordinary    = ArrayValue.builder().add(ObjectValue.builder().put("note", cell).build()).build();
+        val overwritten = ArrayValue.builder()
+                .add(ObjectValue.builder().put("-x", cell).put("'-x", Value.of(2)).build()).build();
+        assertThat(CsvFunctionLibrary.valToCsv(ordinary)).as(name)
+                .isEqualTo(Value.error("Failed to generate CSV: CSV fields must be texts, numbers, booleans or null."));
+        assertThat(CsvFunctionLibrary.valToCsv(overwritten)).as(name + " overwritten").isInstanceOf(ErrorValue.class);
+    }
+
+    private static Stream<Arguments> nonScalarCsvCells() {
+        return Stream.of(arguments("error", Value.error("Missing garden.")), arguments("undefined", Value.UNDEFINED),
+                arguments("undefined item", ArrayValue.builder().add(Value.UNDEFINED).build()),
+                arguments("array", ArrayValue.builder().add(Value.of("elm")).build()),
+                arguments("empty array", ArrayValue.builder().build()),
+                arguments("object", ObjectValue.builder().put("enabled", Value.of(true)).build()));
+    }
 }
