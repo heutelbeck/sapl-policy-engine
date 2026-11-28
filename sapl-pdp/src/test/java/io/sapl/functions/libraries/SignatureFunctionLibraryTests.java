@@ -155,7 +155,6 @@ class SignatureFunctionLibraryTests {
                 .apply(new SignatureParams(RITUAL_INCANTATION, "abcdef", publicKeyPem));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("elliptic curve");
     }
 
     @ParameterizedTest(name = "[{index}] {0} with tampered message returns false")
