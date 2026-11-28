@@ -41,3 +41,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `semver.isPreRelease` and the `isPreRelease` field of `semver.parse` are true only for versions with pre-release identifiers. `semver.isPreRelease("0.1.0")` is false instead of true.
 - The return schemas of `semver.maxSatisfying` and `semver.minSatisfying` include `null`.
 - The return schemas of `array.min` and `array.max` include `string`.
+- `graph.reachable_paths` reports "The paths exceed the maximum of 1000000 steps." when its step limit is exceeded. Before, it named the transitive closure limit.

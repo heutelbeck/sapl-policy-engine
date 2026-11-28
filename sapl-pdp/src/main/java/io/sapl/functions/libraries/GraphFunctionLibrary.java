@@ -88,6 +88,7 @@ public class GraphFunctionLibrary {
             """;
 
     private static final String ERROR_CLOSURE_TOO_LARGE    = "Transitive closure exceeds the maximum of %d entries.";
+    private static final String ERROR_PATHS_TOO_LARGE      = "The paths exceed the maximum of %d steps.";
     private static final String ERROR_PROJECTION_TOO_LARGE = "Transitive closure projection exceeds the maximum of %d projected values.";
 
     private static final int MAX_CLOSURE_ENTRIES            = 1_000_000;
@@ -304,7 +305,7 @@ public class GraphFunctionLibrary {
             // Cap total path steps, they can grow O(V^2) on untrusted graphs.
             emittedSteps += steps.size();
             if (emittedSteps > MAX_CLOSURE_ENTRIES) {
-                return Value.error(ERROR_CLOSURE_TOO_LARGE.formatted(MAX_CLOSURE_ENTRIES));
+                return Value.error(ERROR_PATHS_TOO_LARGE, MAX_CLOSURE_ENTRIES);
             }
             val pathBuilder = ArrayValue.builder();
             for (val step : steps.reversed()) {
