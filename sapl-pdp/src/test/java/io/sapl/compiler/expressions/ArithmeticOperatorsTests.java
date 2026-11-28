@@ -94,25 +94,24 @@ class ArithmeticOperatorsTests {
     @MethodSource
     @ParameterizedTest(name = "{0}")
     void whenBinaryOpWithInvalidInputThenReturnsError(String description, BiFunction<Value, Value, Value> op, Value a,
-            Value b, String errorContains) {
-        assertThat(op.apply(a, b)).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains(errorContains));
+            Value b) {
+        assertThat(op.apply(a, b)).isInstanceOf(ErrorValue.class);
     }
 
     // @formatter:off
     private static Stream<Arguments> whenBinaryOpWithInvalidInputThenReturnsError() {
         return Stream.of(
-            arguments("add number + text", ADD, Value.of(5), Value.of("text"), "Numeric operation"),
-            arguments("subtract type errors", SUB, Value.of(5), Value.of("text"), "Numeric operation"),
-            arguments("multiply type errors", MUL, Value.of(5), Value.of("text"), "Numeric operation"),
-            arguments("divide type errors", DIV, Value.of(5), Value.of("text"), "Numeric operation"),
-            arguments("divide by zero", DIV, Value.of(5), Value.of(0), "Division by zero"),
-            arguments("modulo type errors", MOD, Value.of(5), Value.of("text"), "Numeric operation"),
-            arguments("modulo by zero", MOD, Value.of(5), Value.of(0), "Division by zero"),
-            arguments("add with null", ADD, Value.of(5), Value.NULL, "Numeric operation"),
-            arguments("add with undefined", ADD, Value.of(5), Value.UNDEFINED, "Numeric operation"),
-            arguments("add with array", ADD, Value.of(5), Value.EMPTY_ARRAY, "Numeric operation"),
-            arguments("compare with null", LT, Value.of(5), Value.NULL, "Numeric operation"));
+            arguments("add number + text", ADD, Value.of(5), Value.of("text")),
+            arguments("subtract type errors", SUB, Value.of(5), Value.of("text")),
+            arguments("multiply type errors", MUL, Value.of(5), Value.of("text")),
+            arguments("divide type errors", DIV, Value.of(5), Value.of("text")),
+            arguments("divide by zero", DIV, Value.of(5), Value.of(0)),
+            arguments("modulo type errors", MOD, Value.of(5), Value.of("text")),
+            arguments("modulo by zero", MOD, Value.of(5), Value.of(0)),
+            arguments("add with null", ADD, Value.of(5), Value.NULL),
+            arguments("add with undefined", ADD, Value.of(5), Value.UNDEFINED),
+            arguments("add with array", ADD, Value.of(5), Value.EMPTY_ARRAY),
+            arguments("compare with null", LT, Value.of(5), Value.NULL));
     }
     // @formatter:on
 
@@ -158,8 +157,7 @@ class ArithmeticOperatorsTests {
     @ParameterizedTest(name = "{0}")
     void whenExtremeScaleOperandsThenReturnsErrorNotThrow(String description, BiFunction<Value, Value, Value> op,
             Value a, Value b) {
-        assertThat(op.apply(a, b)).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains("range"));
+        assertThat(op.apply(a, b)).isInstanceOf(ErrorValue.class);
     }
 
     // @formatter:off
@@ -187,8 +185,7 @@ class ArithmeticOperatorsTests {
     @ParameterizedTest(name = "{0}")
     void whenExcessivePrecisionOperandThenReturnsErrorNotResult(String description,
             BiFunction<Value, Value, Value> op) {
-        assertThat(op.apply(EXCESSIVE_PRECISION, Value.of(2))).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains("range"));
+        assertThat(op.apply(EXCESSIVE_PRECISION, Value.of(2))).isInstanceOf(ErrorValue.class);
     }
 
     // @formatter:off

@@ -38,7 +38,7 @@ import static io.sapl.api.model.StreamOperator.mergeDependencies;
 @UtilityClass
 public class FilterCompiler {
 
-    private static final String ERROR_PURE_FILTER_RECEIVED_STREAM_OPERATOR = "EachPure cannot contain StreamOperator. Indicates an implementation bug.";
+    static final String ERROR_PURE_FILTER_RECEIVED_STREAM_OPERATOR = "EachPure cannot contain StreamOperator. Indicates an implementation bug.";
 
     public static CompiledExpression compileSimple(SimpleFilter sf, CompilationContext ctx) {
         return ctx.foldCacheDedupe(compileSimpleUnfolded(sf, ctx));

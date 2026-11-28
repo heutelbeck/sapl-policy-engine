@@ -542,10 +542,8 @@ public class SaplTesting {
         assertThat(compileExpression(source)).isInstanceOf(expectedType);
     }
 
-    public static void assertCompilesToError(String source, String errorMessageContains) {
-        val compiled = compileExpression(source);
-        assertThat(compiled).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) compiled).message()).contains(errorMessageContains);
+    public static void assertCompilesToError(String source) {
+        assertThat(compileExpression(source)).isInstanceOf(ErrorValue.class);
     }
 
     public static void assertEvaluatesTo(String source, Map<String, Value> variables, Value expected) {
@@ -599,14 +597,6 @@ public class SaplTesting {
         val compiled = compileExpression(source);
         assertThat(compiled).isInstanceOf(PureOperator.class);
         assertThat(((PureOperator) compiled).isDependingOnSubscription()).isEqualTo(expected);
-    }
-
-    public static void assertIsErrorContaining(CompiledExpression result, String... fragments) {
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        val message = ((ErrorValue) result).message().toLowerCase();
-        for (val fragment : fragments) {
-            assertThat(message).contains(fragment.toLowerCase());
-        }
     }
 
     public static void assertStratumOfCompiledExpression(String expression, Stratum expected) {

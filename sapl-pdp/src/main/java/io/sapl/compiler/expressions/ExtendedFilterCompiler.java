@@ -37,11 +37,13 @@ public class ExtendedFilterCompiler {
 
     private static final int MAX_RECURSION_DEPTH = 500;
 
-    public static final String     ERROR_CONDITION_NON_BOOLEAN                                     = "Condition must evaluate to boolean, got %s.";
-    public static final String     ERROR_MAXIMUM_RECURSION_DEPTH_EXCEEDED                          = "Maximum recursion depth exceeded";
-    public static final ErrorValue ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS = Value
-            .error("Stream operators not allowed in filter function arguments.");
-    public static final String     ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_PATH               = "Stream operators not allowed in filter path.";
+    static final String ERROR_CONDITION_NON_BOOLEAN                                     = "Condition must evaluate to boolean, got %s.";
+    static final String ERROR_MAXIMUM_RECURSION_DEPTH_EXCEEDED                          = "Maximum recursion depth exceeded.";
+    static final String ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS = "Stream operators not allowed in filter function arguments.";
+    static final String ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_PATH               = "Stream operators not allowed in filter path.";
+
+    private static final ErrorValue STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS = Value
+            .error(ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS);
 
     public static CompiledExpression compile(ExtendedFilter ef, CompilationContext ctx) {
         val compiledBase = ExpressionCompiler.compile(ef.base(), ctx);
@@ -56,7 +58,7 @@ public class ExtendedFilterCompiler {
             return compiledFilter;
         }
         if (compiledFilter instanceof StreamOperator) {
-            return ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS;
+            return STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;
         }
 
         val path         = ef.target().elements();
@@ -122,7 +124,7 @@ public class ExtendedFilterCompiler {
             case Value v                -> v;
             case PureOperator p         -> p.evaluate(ctx);
             case StreamOperator ignored -> Value.errorAt(pathAnalysis.filterLocation(),
-                    ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS.message());
+                    ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS);
             };
             if (baseValue instanceof ErrorValue) {
                 return baseValue;
@@ -176,7 +178,7 @@ public class ExtendedFilterCompiler {
         return switch (filter) {
         case Value vf               -> current -> vf;
         case PureOperator pf        -> current -> pf.evaluate(initialCtx.withRelativeValue(current));
-        case StreamOperator ignored -> current -> ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS;
+        case StreamOperator ignored -> current -> STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;
         };
     }
 

@@ -46,6 +46,8 @@ import lombok.val;
  */
 public final class ServletMutableHttpRequest extends HttpServletRequestWrapper implements MutableHttpRequest {
 
+    static final String ERROR_CANNOT_PARSE_DATE_HEADER = "Cannot parse date header value: %s.";
+
     private final Map<String, List<String>> overrides = new LinkedHashMap<>();
     private final Set<String>               removed   = new LinkedHashSet<>();
 
@@ -179,7 +181,7 @@ public final class ServletMutableHttpRequest extends HttpServletRequestWrapper i
             try {
                 return Long.parseLong(value);
             } catch (NumberFormatException ignoredNumber) {
-                throw new IllegalArgumentException("Cannot parse date header value: " + value);
+                throw new IllegalArgumentException(ERROR_CANNOT_PARSE_DATE_HEADER.formatted(value));
             }
         }
     }

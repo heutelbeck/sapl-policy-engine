@@ -91,7 +91,7 @@ import java.util.concurrent.Callable;
 // @formatter:on
 public class LoadtestCommand implements Callable<Integer> {
 
-    static final String ERROR_OUTPUT_DIR_CREATION  = "Error: Could not create output directory: %s.";
+    static final String ERROR_OUTPUT_DIR_CREATION  = "Error: Could not create output directory: %s";
     static final String ERROR_SUBSCRIPTION_MISSING = "Error: Subscription is required. Use -s/-a/-r or -f.";
 
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");

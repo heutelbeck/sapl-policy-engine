@@ -44,11 +44,11 @@ public class MathFunctionLibrary {
             All functions operate on JSON numbers and return numeric results or error values for invalid inputs.
             """;
 
-    private static final String ERROR_BASE_INVALID          = "Logarithm base must be positive and not equal to 1.";
-    private static final String ERROR_LOG_REQUIRES_POSITIVE = "Logarithm requires a positive value.";
-    private static final String ERROR_MIN_GREATER_THAN_MAX  = "Minimum must be less than or equal to maximum.";
-    private static final String ERROR_POWER_RESULTED_IN_NAN = "Power operation resulted in NaN (e.g., negative base with fractional exponent).";
-    private static final String ERROR_SQRT_NEGATIVE         = "Cannot calculate square root of a negative number.";
+    static final String ERROR_BASE_INVALID          = "Logarithm base must be positive and not equal to 1.";
+    static final String ERROR_LOG_REQUIRES_POSITIVE = "Logarithm requires a positive value.";
+    static final String ERROR_MIN_GREATER_THAN_MAX  = "Minimum must be less than or equal to maximum.";
+    static final String ERROR_POWER_RESULTED_IN_NAN = "Power operation resulted in NaN (e.g., negative base with fractional exponent).";
+    static final String ERROR_SQRT_NEGATIVE         = "Cannot calculate square root of a negative number.";
 
     private static final BigDecimal ONE_HALF = new BigDecimal("0.5");
 

@@ -145,7 +145,7 @@ class BundlePDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not a directory");
+                .hasMessage(BundlePDPConfigurationSource.ERROR_PATH_IS_NOT_DIRECTORY);
     }
 
     @Test
@@ -157,7 +157,7 @@ class BundlePDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not a directory");
+                .hasMessage(BundlePDPConfigurationSource.ERROR_PATH_IS_NOT_DIRECTORY);
     }
 
     @Test
@@ -676,7 +676,8 @@ class BundlePDPConfigurationSourceTests {
     @Test
     void whenSecurityPolicyIsNullThenThrowsException() {
         assertThatThrownBy(() -> new BundlePDPConfigurationSource(tempDir, null))
-                .isInstanceOf(NullPointerException.class).hasMessageContaining("Security policy");
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage(BundlePDPConfigurationSource.ERROR_SECURITY_POLICY_NULL);
     }
 
     @Test

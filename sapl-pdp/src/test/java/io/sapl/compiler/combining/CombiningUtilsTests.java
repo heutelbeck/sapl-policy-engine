@@ -54,7 +54,8 @@ class CombiningUtilsTests {
         @MethodSource("nonConcreteDecisionCases")
         void whenNonConcreteDecision_thenThrowsIllegalArgumentException(Decision decision) {
             assertThatThrownBy(() -> CombiningUtils.decisionToOutcome(decision))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(decision.toString());
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(CombiningUtils.ERROR_NON_CONCRETE_DECISION.formatted(decision));
         }
 
         static Stream<Arguments> nonConcreteDecisionCases() {

@@ -54,9 +54,9 @@ import lombok.val;
 @Slf4j
 public final class InMemoryAttributeRepository implements AttributeRepository {
 
-    private static final String          ERROR_CLOSED        = "Repository is closed.";
-    private static final String          ERROR_MIXED_TENANTS = "All attribute assignments must belong to one tenant.";
-    private static final String          ERROR_OBSERVER      = "Repository state observer for tenant '{}' threw.";
+    static final String                  ERROR_CLOSED        = "Repository is closed.";
+    static final String                  ERROR_MIXED_TENANTS = "All attribute assignments must belong to one tenant.";
+    static final String                  ERROR_OBSERVER      = "Repository state observer for tenant '{}' threw.";
     private static final RepositoryState EMPTY               = new RepositoryState(0, Map.of(), null);
 
     private final Object                                 lock      = new Object();

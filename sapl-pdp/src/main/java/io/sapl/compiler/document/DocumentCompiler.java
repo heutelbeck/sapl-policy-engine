@@ -40,11 +40,12 @@ import static io.sapl.compiler.util.TrojanSourceUtil.assertNoTrojanSourceCharact
 
 @UtilityClass
 public class DocumentCompiler {
-    private static final String ERROR_COMPILATION_TOO_DEEP = "Compilation of SAPL document failed: expression tree is too deep.";
-    private static final String ERROR_DOCUMENT_TOO_LARGE   = "Parsing of SAPL document failed: document exceeds the maximum size of %d bytes.";
-    private static final String ERROR_NESTING_TOO_DEEP     = "Parsing of SAPL document failed: document nesting is too deep.";
-    private static final String ERROR_PARSING_AST_NULL     = "Parsing of SAPL document failed: AST was null.";
-    private static final String ERROR_PARSING_FAILED       = "Parsing of SAPL document failed: %s.";
+    static final String ERROR_COMPILATION_TOO_DEEP = "Compilation of SAPL document failed: expression tree is too deep.";
+    static final String ERROR_DOCUMENT_TOO_LARGE   = "Parsing of SAPL document failed: document exceeds the maximum size of %d bytes.";
+    static final String ERROR_NESTING_TOO_DEEP     = "Parsing of SAPL document failed: document nesting is too deep.";
+    static final String ERROR_PARSING_AST_NULL     = "Parsing of SAPL document failed: AST was null.";
+    static final String ERROR_PARSING_FAILED       = "Parsing of SAPL document failed: %s.";
+    static final String ERROR_SYNTAX               = "line %d:%d %s";
 
     /**
      * Maximum size of a SAPL document the engine will compile. Shared with the
@@ -130,7 +131,7 @@ public class DocumentCompiler {
             @Override
             public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line,
                     int charPositionInLine, String message, RecognitionException exception) {
-                syntaxErrors.add("line %d:%d %s".formatted(line, charPositionInLine, message));
+                syntaxErrors.add(ERROR_SYNTAX.formatted(line, charPositionInLine, message));
             }
         };
 

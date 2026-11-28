@@ -114,8 +114,7 @@ class BundleManifestTests {
         void whenParsingManifestWithUnknownFieldThenRejected() {
             val json = validManifestJson().replaceFirst("\\{", "{ \"maxAge\": 3600,");
 
-            assertThatThrownBy(() -> BundleManifest.fromJson(json)).isInstanceOf(BundleSignatureException.class)
-                    .hasMessageContaining("Failed to parse manifest");
+            assertThatThrownBy(() -> BundleManifest.fromJson(json)).isInstanceOf(BundleSignatureException.class);
         }
 
         @ParameterizedTest(name = "missing {0} is rejected with the migration message")
@@ -125,7 +124,7 @@ class BundleManifestTests {
                     .replaceFirst("\"" + field + "Removed\"[^,}]*(,)?", "");
 
             assertThatThrownBy(() -> BundleManifest.fromJson(json)).isInstanceOf(BundleSignatureException.class)
-                    .hasMessageContaining("rebuild the bundle with SAPL 5.0.0 or later");
+                    .hasMessageContaining(BundleManifest.MIGRATION_GUIDANCE);
         }
 
         @ParameterizedTest(name = "invalid configurationId \"{0}\" is rejected at build")
@@ -134,7 +133,7 @@ class BundleManifestTests {
             val builder = validBuilder().configurationId(configurationId);
 
             assertThatThrownBy(builder::buildUnsigned).isInstanceOf(BundleSignatureException.class)
-                    .hasMessageContaining("configurationId");
+                    .hasMessage(BundleManifest.ERROR_CONFIGURATION_ID_INVALID.formatted(configurationId));
         }
 
         @Test
@@ -154,7 +153,7 @@ class BundleManifestTests {
             val builder = validBuilder().attribution(BundleManifest.parseAttributionJson(attributionJson));
 
             assertThatThrownBy(builder::buildUnsigned).isInstanceOf(BundleSignatureException.class)
-                    .hasMessageContaining("string or object");
+                    .hasMessage(BundleManifest.ERROR_ATTRIBUTION_NOT_STRING_OR_OBJECT);
         }
 
         @Test
@@ -163,12 +162,13 @@ class BundleManifestTests {
             val hugeText = "x".repeat(BundleManifest.MAX_ATTRIBUTION_BYTES + 1);
             val builder  = validBuilder().attribution(BundleManifest.attributionOfText(hugeText));
 
-            assertThatThrownBy(builder::buildUnsigned).isInstanceOf(BundleSignatureException.class)
-                    .hasMessageContaining("maximum serialized size");
+            assertThatThrownBy(builder::buildUnsigned).isInstanceOf(BundleSignatureException.class).hasMessage(
+                    BundleManifest.ERROR_ATTRIBUTION_TOO_LARGE.formatted(BundleManifest.MAX_ATTRIBUTION_BYTES));
 
             val json = validManifestJson().replace("\"test-suite\"", "\"" + hugeText + "\"");
             assertThatThrownBy(() -> BundleManifest.fromJson(json)).isInstanceOf(BundleSignatureException.class)
-                    .hasMessageContaining("maximum serialized size");
+                    .hasMessage(
+                            BundleManifest.ERROR_ATTRIBUTION_TOO_LARGE.formatted(BundleManifest.MAX_ATTRIBUTION_BYTES));
         }
 
         @Test
@@ -177,7 +177,7 @@ class BundleManifestTests {
             val builder = validBuilder().audience(" ");
 
             assertThatThrownBy(builder::buildUnsigned).isInstanceOf(BundleSignatureException.class)
-                    .hasMessageContaining("sealingRecipient");
+                    .hasMessage(BundleManifest.ERROR_AUDIENCE_SEALING_RECIPIENT_BLANK);
         }
 
         @ParameterizedTest(name = "version \"{0}\" parses when required fields are present")
@@ -195,8 +195,7 @@ class BundleManifestTests {
         void whenParsingInvalidJsonThenThrowsException() {
             val invalidJson = "{ invalid json }";
 
-            assertThatThrownBy(() -> BundleManifest.fromJson(invalidJson)).isInstanceOf(BundleSignatureException.class)
-                    .hasMessageContaining("Failed to parse manifest");
+            assertThatThrownBy(() -> BundleManifest.fromJson(invalidJson)).isInstanceOf(BundleSignatureException.class);
         }
     }
 

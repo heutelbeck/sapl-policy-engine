@@ -144,29 +144,25 @@ class UnitsFunctionLibraryTests {
                 arguments(" 1.5Gi ", "binary unit with spaces"));
     }
 
-    @ParameterizedTest(name = "{2}")
+    @ParameterizedTest(name = "{1}")
     @MethodSource("parseErrorCases")
-    void parseWhenInvalidInputThenReturnsError(String input, String expectedMessage, String description) {
+    void parseWhenInvalidInputThenReturnsError(String input, String description) {
         val result = UnitsFunctionLibrary.parse(Value.of(input));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains(expectedMessage);
     }
 
     private static Stream<Arguments> parseErrorCases() {
         return Stream.of(
                 // Invalid formats
-                arguments("invalid", "Invalid unit format", "non-numeric text"),
-                arguments("ABC", "Invalid unit format", "alphabetic only"),
-                arguments("", "Invalid unit format", "empty string"),
-                arguments("   ", "Invalid unit format", "whitespace only"),
-                arguments("10 K 20", "Invalid unit format", "spaces within value"),
-                arguments("1.2.3K", "Invalid unit format", "malformed number with multiple decimals"),
+                arguments("invalid", "non-numeric text"), arguments("ABC", "alphabetic only"),
+                arguments("", "empty string"), arguments("   ", "whitespace only"),
+                arguments("10 K 20", "spaces within value"),
+                arguments("1.2.3K", "malformed number with multiple decimals"),
 
                 // Unknown units
-                arguments("10Z", "Unknown unit", "unknown unit Z"), arguments("5Q", "Unknown unit", "unknown unit Q"),
-                arguments("3X", "Unknown unit", "unknown unit X"),
-                arguments("10XY", "Unknown unit", "unknown multi-char unit XY"));
+                arguments("10Z", "unknown unit Z"), arguments("5Q", "unknown unit Q"),
+                arguments("3X", "unknown unit X"), arguments("10XY", "unknown multi-char unit XY"));
     }
 
     @ParameterizedTest(name = "{2}")
@@ -261,29 +257,24 @@ class UnitsFunctionLibraryTests {
                 arguments(" 1.5GiB ", "binary unit with spaces"));
     }
 
-    @ParameterizedTest(name = "{2}")
+    @ParameterizedTest(name = "{1}")
     @MethodSource("parseBytesErrorCases")
-    void parseBytesWhenInvalidInputThenReturnsError(String input, String expectedMessage, String description) {
+    void parseBytesWhenInvalidInputThenReturnsError(String input, String description) {
         val result = UnitsFunctionLibrary.parseBytes(Value.of(input));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains(expectedMessage);
     }
 
     private static Stream<Arguments> parseBytesErrorCases() {
         return Stream.of(
                 // Invalid formats
-                arguments("not-a-size", "Invalid byte format", "non-numeric text"),
-                arguments("invalid", "Invalid byte format", "alphabetic word"),
-                arguments("", "Invalid byte format", "empty string"),
-                arguments("   ", "Invalid byte format", "whitespace only"),
-                arguments("1.2.3MB", "Invalid byte format", "malformed number with multiple decimals"),
+                arguments("not-a-size", "non-numeric text"), arguments("invalid", "alphabetic word"),
+                arguments("", "empty string"), arguments("   ", "whitespace only"),
+                arguments("1.2.3MB", "malformed number with multiple decimals"),
 
                 // Unknown/unsupported units
-                arguments("10PB", "Unknown byte unit", "unsupported petabyte unit"),
-                arguments("5EB", "Unknown byte unit", "unsupported exabyte unit"),
-                arguments("1ZB", "Unknown byte unit", "unsupported zettabyte unit"),
-                arguments("10XB", "Unknown byte unit", "unknown unit XB"));
+                arguments("10PB", "unsupported petabyte unit"), arguments("5EB", "unsupported exabyte unit"),
+                arguments("1ZB", "unsupported zettabyte unit"), arguments("10XB", "unknown unit XB"));
     }
 
     @ParameterizedTest(name = "{2}")

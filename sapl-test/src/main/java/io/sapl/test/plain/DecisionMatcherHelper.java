@@ -34,8 +34,8 @@ import static io.sapl.compiler.util.StringsUtil.unquoteString;
 @UtilityClass
 class DecisionMatcherHelper {
 
-    private static final String ERROR_UNKNOWN_DEFAULT_MATCHER  = "Unknown default matcher type: %s.";
-    private static final String ERROR_UNKNOWN_EXTENDED_MATCHER = "Unknown extended matcher type: %s.";
+    static final String ERROR_UNKNOWN_DEFAULT_MATCHER  = "Unknown default matcher type: %s.";
+    static final String ERROR_UNKNOWN_EXTENDED_MATCHER = "Unknown extended matcher type: %s.";
 
     static boolean matchesObligationConstraint(AuthorizationDecision decision,
             @Nullable ExtendedObjectMatcherContext matcher) {

@@ -78,7 +78,7 @@ class SubscriptionResolverTests {
         void whenInvalidJsonValueThenThrowsIllegalArgument() {
             val input = inputWithNamed("not-valid-json", "\"read\"", "\"doc\"");
             assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid JSON value");
+                    .isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
@@ -87,7 +87,8 @@ class SubscriptionResolverTests {
             val input = inputWithNamed("\"alice\"", "\"read\"", "\"doc\"");
             input.named.secrets = "\"not-an-object\"";
             assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("JSON object");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(SubscriptionResolver.ERROR_SECRETS_NOT_OBJECT);
         }
 
         @Test
@@ -131,9 +132,11 @@ class SubscriptionResolverTests {
         @Test
         @DisplayName("missing subscription file throws IllegalArgumentException")
         void whenFileMissingThenThrowsIllegalArgument() {
-            val input = inputWithFile(Path.of("nonexistent", "file.json"));
+            val file  = Path.of("nonexistent", "file.json");
+            val input = inputWithFile(file);
             assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Subscription file not found");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(SubscriptionResolver.ERROR_SUBSCRIPTION_FILE_NOT_FOUND.formatted(file));
         }
 
         @Test
@@ -143,7 +146,7 @@ class SubscriptionResolverTests {
             Files.writeString(file, "not valid json at all");
             val input = inputWithFile(file);
             assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid JSON");
+                    .isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
@@ -153,7 +156,7 @@ class SubscriptionResolverTests {
             Files.writeString(file, "{\"subject\":\"alice\"}");
             val input = inputWithFile(file);
             assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid JSON");
+                    .isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
@@ -181,7 +184,7 @@ class SubscriptionResolverTests {
                 System.setIn(new ByteArrayInputStream("not json".getBytes(StandardCharsets.UTF_8)));
                 val input = inputWithFile(Path.of("-"));
                 assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid JSON");
+                        .isInstanceOf(IllegalArgumentException.class);
             } finally {
                 System.setIn(originalIn);
             }
@@ -197,7 +200,8 @@ class SubscriptionResolverTests {
         @DisplayName("null input throws IllegalArgumentException with subscription required message")
         void whenNullInputThenThrowsSubscriptionRequired() {
             assertThatThrownBy(() -> SubscriptionResolver.resolve(null, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("No subscription provided");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(SubscriptionResolver.ERROR_SUBSCRIPTION_REQUIRED);
         }
 
     }

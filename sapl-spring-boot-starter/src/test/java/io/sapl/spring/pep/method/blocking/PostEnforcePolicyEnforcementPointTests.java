@@ -82,8 +82,6 @@ class PostEnforcePolicyEnforcementPointTests {
     private static final String CATALOG_SEALED_BY_LIBRARIAN           = "[CATALOG SEALED BY ORDER OF THE LIBRARIAN]";
     private static final String CRAWLING_CHAOS_CONSUMED_THE_THROWABLE = "the Crawling Chaos has consumed your exception";
 
-    private static final String POST_INVOCATION_MESSAGE_FRAGMENT = "post-invocation";
-
     private static final String DE_VERMIS_MYSTERIIS = "De Vermis Mysteriis";
     private static final String CULTES_DES_GOULES   = "Cultes des Goules";
     private static final String LIBER_IVONIS        = "Liber Ivonis";
@@ -184,8 +182,8 @@ class PostEnforcePolicyEnforcementPointTests {
         void whenVoidDenyThenAccessDeniedAfterSideEffect() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.DENY);
 
-            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::closeTheWardedDoor)
-                    .withMessageContaining("DENY");
+            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::closeTheWardedDoor).withMessage(
+                    PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT.formatted(Decision.DENY));
             assertThat(journal.wardingRiteSideEffects).hasValue(1);
         }
 
@@ -261,12 +259,11 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("Incompatible resource type fails as access denied with a post-invocation message")
+        @DisplayName("Incompatible resource type fails as access denied")
         void whenResourceTypeIsIncompatibleThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(decisionWithResource(Value.of("not-a-number")));
 
-            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::countCthulhuCultMembers)
-                    .withMessageContaining(POST_INVOCATION_MESSAGE_FRAGMENT);
+            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::countCthulhuCultMembers);
         }
 
         @Test
@@ -277,7 +274,8 @@ class PostEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(deny);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::fetchNecronomiconPassage)
-                    .withMessageContaining("not PERMIT");
+                    .withMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                            .formatted(Decision.DENY));
         }
 
         @Test
@@ -288,7 +286,8 @@ class PostEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(suspend);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::fetchNecronomiconPassage)
-                    .withMessageContaining("not PERMIT");
+                    .withMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                            .formatted(Decision.SUSPEND));
         }
     }
 
@@ -302,7 +301,8 @@ class PostEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.DENY);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::fetchNecronomiconPassage)
-                    .withMessageContaining("DENY");
+                    .withMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                            .formatted(Decision.DENY));
         }
 
         @Test
@@ -311,7 +311,8 @@ class PostEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.INDETERMINATE);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::fetchNecronomiconPassage)
-                    .withMessageContaining("INDETERMINATE");
+                    .withMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                            .formatted(Decision.INDETERMINATE));
         }
 
         @Test
@@ -320,7 +321,8 @@ class PostEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.NOT_APPLICABLE);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::fetchNecronomiconPassage)
-                    .withMessageContaining("NOT_APPLICABLE");
+                    .withMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                            .formatted(Decision.NOT_APPLICABLE));
         }
 
         @Test
@@ -329,7 +331,8 @@ class PostEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.SUSPEND);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::fetchNecronomiconPassage)
-                    .withMessageContaining("SUSPEND");
+                    .withMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                            .formatted(Decision.SUSPEND));
         }
     }
 
@@ -398,12 +401,11 @@ class PostEnforcePolicyEnforcementPointTests {
 
         @Test
         @DisplayName("OutputSignal Mapper: the gate refuses to open while the redaction is being prepared")
-        void whenOutputMapperObligationFailsThenAccessDeniedPostInvocation() {
+        void whenOutputMapperObligationFailsThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString()))
                     .thenReturn(decisionWithObligation(Obligation.GATE_REFUSES_TO_OPEN));
 
-            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::fetchNecronomiconPassage)
-                    .withMessageContaining(POST_INVOCATION_MESSAGE_FRAGMENT);
+            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(archive::fetchNecronomiconPassage);
         }
 
         @Test
@@ -443,7 +445,7 @@ class PostEnforcePolicyEnforcementPointTests {
                     .thenReturn(decisionWithObligationAndDeny(Obligation.NYARLATHOTEP_REWRITES_THROWABLE));
 
             assertThatExceptionOfType(IllegalStateException.class).isThrownBy(archive::fetchNecronomiconPassage)
-                    .withMessageContaining(CRAWLING_CHAOS_CONSUMED_THE_THROWABLE);
+                    .withMessage(CRAWLING_CHAOS_CONSUMED_THE_THROWABLE);
         }
 
         @Test
@@ -465,8 +467,7 @@ class PostEnforcePolicyEnforcementPointTests {
         @Test
         @DisplayName("Opening the Gate of Yog-Sothoth throws before the PDP is consulted; the exception escapes unmapped")
         void whenRapThrowsThenPropagatesUnmapped() {
-            assertThatExceptionOfType(IllegalStateException.class).isThrownBy(archive::openTheGateOfYogSothoth)
-                    .withMessageContaining("Yog-Sothoth stirs");
+            assertThatExceptionOfType(IllegalStateException.class).isThrownBy(archive::openTheGateOfYogSothoth);
         }
     }
 

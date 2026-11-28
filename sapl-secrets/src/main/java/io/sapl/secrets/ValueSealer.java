@@ -57,9 +57,9 @@ public class ValueSealer {
     private static final String MARKER_PREFIX = "ENC[";
     private static final String MARKER_SUFFIX = "]";
 
-    private static final String ERROR_MISSING_RECIPIENT_KEY_ID = "A sealed secret leaf is malformed or declares no recipient key id.";
-    private static final String ERROR_UNSEALABLE_VALUE         = "Refusing to seal a %s value in a secrets object.";
-    private static final String ERROR_UNSEALED_NOT_SCALAR      = "Refusing to unseal a %s value from a secrets leaf.";
+    static final String ERROR_MISSING_RECIPIENT_KEY_ID = "A sealed secret leaf is malformed or declares no recipient key id.";
+    static final String ERROR_UNSEALABLE_VALUE         = "Refusing to seal a %s value in a secrets object.";
+    static final String ERROR_UNSEALED_NOT_SCALAR      = "Refusing to unseal a %s value from a secrets leaf.";
 
     /** Seals a {@code secrets} object to the recipient, returning an object. */
     public static ObjectValue seal(OctetKeyPair recipientPublicKey, ObjectValue object) {

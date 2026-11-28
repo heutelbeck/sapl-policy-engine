@@ -229,8 +229,8 @@ class X509FunctionLibraryTests {
     void whenExtractFingerprintWithInvalidAlgorithmThenReturnsError() {
         val result = X509FunctionLibrary.extractFingerprint(Value.of(cthulhuCertPem), Value.of("ELDER-SIGN-HASH"));
 
-        assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message())
-                .satisfies(msg -> assertThat(msg).contains("Hash algorithm not supported"));
+        assertThat(result).isEqualTo(
+                Value.error(X509FunctionLibrary.ERROR_HASH_ALGORITHM_UNSUPPORTED.formatted("ELDER-SIGN-HASH")));
     }
 
     @Test

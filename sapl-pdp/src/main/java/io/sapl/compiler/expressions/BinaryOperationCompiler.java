@@ -36,7 +36,7 @@ import static io.sapl.ast.BinaryOperatorType.*;
 @UtilityClass
 public class BinaryOperationCompiler {
 
-    private static final String ERROR_UNIMPLEMENTED_BINARY_OPERATOR = "Unimplemented binary operator: %s";
+    static final String ERROR_UNIMPLEMENTED_BINARY_OPERATOR = "Unimplemented binary operator: %s.";
 
     static final Map<BinaryOperatorType, BinaryOperation> BINARY_OPERATIONS = Map.ofEntries(
             // Arithmetic

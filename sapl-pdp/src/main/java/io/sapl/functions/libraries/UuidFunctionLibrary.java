@@ -41,7 +41,7 @@ public class UuidFunctionLibrary {
             constituent parts for use in policy conditions.
             """;
 
-    private static final String ERROR_INVALID_UUID = "Invalid UUID: %s.";
+    static final String ERROR_INVALID_UUID = "Invalid UUID: %s";
 
     private static final String FIELD_CLOCK_SEQUENCE    = "clockSequence";
     private static final String FIELD_LEAST_SIGNIFICANT = "leastSignificantBits";

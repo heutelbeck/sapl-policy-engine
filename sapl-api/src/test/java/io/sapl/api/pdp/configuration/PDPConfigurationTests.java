@@ -89,7 +89,8 @@ class PDPConfigurationTests {
                 "~5.0.0 garbage", "5.0.01", ">=05.0.0", ">=5.0.0 ||", "|| >=5.0.0", ">=5.0.0 || || <6.0.0" })
         void whenEngineRequirementIsInvalidThenConstructionRejectsIt(String requirement) {
             assertThatThrownBy(() -> configurationWithEngineRequirement(requirement))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("requiredEngineVersion");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(PDPConfiguration.ERROR_INVALID_ENGINE_VERSION_RANGE.formatted(requirement));
         }
     }
 

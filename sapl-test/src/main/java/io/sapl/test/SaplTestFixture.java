@@ -125,28 +125,28 @@ public class SaplTestFixture {
 
     private static final String COMPILER_OPTION_LOW_LATENCY_MODE = "lowLatencyMode";
 
-    private static final String ERROR_BUNDLE_NOT_ALLOWED_IN_SINGLE_TEST          = "withBundle not allowed in single test mode.";
-    private static final String ERROR_BUNDLE_RESOURCE_NOT_FOUND                  = "Bundle resource not found: %s";
-    private static final String ERROR_CANNOT_ADD_POLICY_CONFIG_ALREADY_LOADED    = "Cannot add policy when configuration is already loaded from bundle/directory.";
-    private static final String ERROR_CONFIG_FILE_FROM_RES_NOT_ALLOWED           = "withConfigFileFromResource not allowed in single test mode.";
-    private static final String ERROR_CONFIG_FILE_NOT_ALLOWED_IN_SINGLE_TEST     = "withConfigFile not allowed in single test mode.";
-    private static final String ERROR_CONFIG_FROM_DIR_NOT_ALLOWED_IN_SINGLE_TEST = "withConfigurationFromDirectory not allowed in single test mode.";
-    private static final String ERROR_CONFIG_FROM_RES_NOT_ALLOWED_IN_SINGLE_TEST = "withConfigurationFromResources not allowed in single test mode.";
-    private static final String ERROR_COMBINING_ALG_NOT_ALLOWED_IN_SINGLE_TEST   = "withCombiningAlgorithm not allowed in single test mode.";
-    private static final String ERROR_FAILED_READ_BUNDLE_RESOURCE                = "Failed to read bundle resource: %s";
-    private static final String ERROR_FAILED_READ_PDP_JSON_FROM                  = "Failed to read pdp.json from: %s";
-    private static final String ERROR_FAILED_READ_PDP_JSON_RESOURCE              = "Failed to read pdp.json resource: %s";
-    private static final String ERROR_FAILED_READ_POLICY_FILE                    = "Failed to read policy file: %s";
-    private static final String ERROR_FAILED_READ_POLICY_RESOURCE                = "Failed to read policy resource: %s";
-    private static final String ERROR_FAILED_READ_RESOURCE                       = "Failed to read resource: %s";
-    private static final String ERROR_INTEGRATION_TEST_REQUIRES_COMBINING_ALG    = "Integration test mode requires a combining algorithm. Use withCombiningAlgorithm(), withConfigFile(), or load from bundle/directory.";
-    private static final String ERROR_NO_COMBINING_ALGORITHM_SPECIFIED           = "No combining algorithm specified. Use withCombiningAlgorithm() or load configuration with a combining algorithm.";
-    private static final String ERROR_RESERVED_VARIABLE_NAME                     = "Variable name '%s' is reserved. Reserved identifiers (%s) refer to authorization subscription fields and cannot be used as variable names.";
-    private static final String ERROR_RESOURCE_NOT_FOUND                         = "Resource not found: %s";
-    private static final String ERROR_SINGLE_TEST_ONLY_ONE_POLICY                = "Single test mode only allows one policy document. Use createIntegrationTest() for multiple policies.";
-    private static final String ERROR_SINGLE_TEST_REQUIRES_EXACTLY_ONE_POLICY    = "Single test mode requires exactly one policy document.";
-    private static final String ERROR_VERIFIED_BUNDLE_NOT_ALLOWED_IN_SINGLE_TEST = "withVerifiedBundle not allowed in single test mode.";
-    private static final String ERROR_VERIFIED_BUNDLE_RES_NOT_ALLOWED            = "withVerifiedBundleFromResource not allowed in single test mode.";
+    static final String ERROR_BUNDLE_NOT_ALLOWED_IN_SINGLE_TEST          = "withBundle not allowed in single test mode.";
+    static final String ERROR_BUNDLE_RESOURCE_NOT_FOUND                  = "Bundle resource not found: %s";
+    static final String ERROR_CANNOT_ADD_POLICY_CONFIG_ALREADY_LOADED    = "Cannot add policy when configuration is already loaded from bundle/directory.";
+    static final String ERROR_COMBINING_ALG_NOT_ALLOWED_IN_SINGLE_TEST   = "withCombiningAlgorithm not allowed in single test mode.";
+    static final String ERROR_CONFIG_FILE_FROM_RES_NOT_ALLOWED           = "withConfigFileFromResource not allowed in single test mode.";
+    static final String ERROR_CONFIG_FILE_NOT_ALLOWED_IN_SINGLE_TEST     = "withConfigFile not allowed in single test mode.";
+    static final String ERROR_CONFIG_FROM_DIR_NOT_ALLOWED_IN_SINGLE_TEST = "withConfigurationFromDirectory not allowed in single test mode.";
+    static final String ERROR_CONFIG_FROM_RES_NOT_ALLOWED_IN_SINGLE_TEST = "withConfigurationFromResources not allowed in single test mode.";
+    static final String ERROR_FAILED_READ_BUNDLE_RESOURCE                = "Failed to read bundle resource: %s";
+    static final String ERROR_FAILED_READ_PDP_JSON_FROM                  = "Failed to read pdp.json from: %s";
+    static final String ERROR_FAILED_READ_PDP_JSON_RESOURCE              = "Failed to read pdp.json resource: %s";
+    static final String ERROR_FAILED_READ_POLICY_FILE                    = "Failed to read policy file: %s";
+    static final String ERROR_FAILED_READ_POLICY_RESOURCE                = "Failed to read policy resource: %s";
+    static final String ERROR_FAILED_READ_RESOURCE                       = "Failed to read resource: %s";
+    static final String ERROR_INTEGRATION_TEST_REQUIRES_COMBINING_ALG    = "Integration test mode requires a combining algorithm. Use withCombiningAlgorithm(), withConfigFile(), or load from bundle/directory.";
+    static final String ERROR_NO_COMBINING_ALGORITHM_SPECIFIED           = "No combining algorithm specified. Use withCombiningAlgorithm() or load configuration with a combining algorithm.";
+    static final String ERROR_RESERVED_VARIABLE_NAME                     = "Variable name '%s' is reserved. Reserved identifiers (%s) refer to authorization subscription fields and cannot be used as variable names.";
+    static final String ERROR_RESOURCE_NOT_FOUND                         = "Resource not found: %s";
+    static final String ERROR_SINGLE_TEST_ONLY_ONE_POLICY                = "Single test mode only allows one policy document. Use createIntegrationTest() for multiple policies.";
+    static final String ERROR_SINGLE_TEST_REQUIRES_EXACTLY_ONE_POLICY    = "Single test mode requires exactly one policy document.";
+    static final String ERROR_VERIFIED_BUNDLE_NOT_ALLOWED_IN_SINGLE_TEST = "withVerifiedBundle not allowed in single test mode.";
+    static final String ERROR_VERIFIED_BUNDLE_RES_NOT_ALLOWED            = "withVerifiedBundleFromResource not allowed in single test mode.";
 
     private final boolean singleTestMode;
 
@@ -1164,7 +1164,7 @@ public class SaplTestFixture {
      */
     public static class DecisionResult {
 
-        private static final String ERROR_TIMEOUT_AWAITING_DECISION = "Timed out awaiting the expected decision; the decision stream stayed open but never emitted within the timeout.";
+        static final String ERROR_TIMEOUT_AWAITING_DECISION = "Timed out awaiting the expected decision; the decision stream stayed open but never emitted within the timeout.";
 
         private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(10);
 

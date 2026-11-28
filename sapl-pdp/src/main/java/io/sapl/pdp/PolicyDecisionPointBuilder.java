@@ -155,15 +155,17 @@ public class PolicyDecisionPointBuilder {
     private Keyring secretsDecryptionKeyring;
     private boolean acceptUnencryptedSecrets;
 
-    private static final String ERROR_DECRYPTION_KEY_MUST_BE_PRIVATE       = "Secrets decryption key must contain a private key component.";
-    private static final String ERROR_DECRYPTION_KEY_MUST_BE_X25519        = "Secrets decryption key must be an X25519 key.";
-    private static final String ERROR_DECRYPTION_KEY_MUST_NOT_BE_NULL      = "Secrets decryption key must not be null.";
-    private static final String ERROR_DECRYPTION_KEYRING_MUST_NOT_BE_EMPTY = "Secrets decryption keyring must not be empty.";
-    private static final String ERROR_INITIAL_CONFIGURATION_FAILED         = "The initial configuration for pdpId '%s' failed to compile: %s";
-    private static final String ERROR_NO_PLUGINS_AVAILABLE                 = "Cannot build the PDP: no plugins bundle is available from the plugins source.";
-    private static final String ERROR_SOURCE_ALREADY_REGISTERED            = "A configuration source has already been registered. Only one source is allowed.";
-    private static final String WARN_ACCEPTING_UNENCRYPTED_SECRETS         = "SECURITY: Accepting unencrypted secrets. Configurations may carry secrets in cleartext. Use only in trusted or development environments.";
-    private static final String WARN_ERROR_CLOSING_RESOURCE                = "Error closing {} during failed PDP build: {}.";
+    static final String ERROR_DECRYPTION_KEYRING_MUST_NOT_BE_EMPTY = "Secrets decryption keyring must not be empty.";
+    static final String ERROR_DECRYPTION_KEY_MUST_BE_PRIVATE       = "Secrets decryption key must contain a private key component.";
+    static final String ERROR_DECRYPTION_KEY_MUST_BE_X25519        = "Secrets decryption key must be an X25519 key.";
+    static final String ERROR_DECRYPTION_KEY_MUST_NOT_BE_NULL      = "Secrets decryption key must not be null.";
+    static final String ERROR_EXTENSIONS_PROCESSOR_NULL            = "The extensionsProcessor must not be null.";
+    static final String ERROR_INITIAL_CONFIGURATION_FAILED         = "The initial configuration for pdpId '%s' failed to compile: %s";
+    static final String ERROR_NO_PLUGINS_AVAILABLE                 = "Cannot build the PDP: no plugins bundle is available from the plugins source.";
+    static final String ERROR_REALM_SEQUENCE_STORE_NULL            = "The realmSequenceStore must not be null.";
+    static final String ERROR_SOURCE_ALREADY_REGISTERED            = "A configuration source has already been registered. Only one source is allowed.";
+    static final String WARN_ACCEPTING_UNENCRYPTED_SECRETS         = "SECURITY: Accepting unencrypted secrets. Configurations may carry secrets in cleartext. Use only in trusted or development environments.";
+    static final String WARN_ERROR_CLOSING_RESOURCE                = "Error closing {} during failed PDP build: {}";
 
     private PolicyDecisionPointBuilder(JsonMapper mapper) {
         this.mapper = mapper;
@@ -464,7 +466,7 @@ public class PolicyDecisionPointBuilder {
      * @return this builder
      */
     public PolicyDecisionPointBuilder withExtensionsProcessor(ExtensionsProcessor extensionsProcessor) {
-        this.extensionsProcessor = Objects.requireNonNull(extensionsProcessor, "extensionsProcessor");
+        this.extensionsProcessor = Objects.requireNonNull(extensionsProcessor, ERROR_EXTENSIONS_PROCESSOR_NULL);
         return this;
     }
 
@@ -717,7 +719,7 @@ public class PolicyDecisionPointBuilder {
      * @return this builder
      */
     public PolicyDecisionPointBuilder withRealmSequenceStore(RealmSequenceStore realmSequenceStore) {
-        this.realmSequenceStore = Objects.requireNonNull(realmSequenceStore, "realmSequenceStore");
+        this.realmSequenceStore = Objects.requireNonNull(realmSequenceStore, ERROR_REALM_SEQUENCE_STORE_NULL);
         return this;
     }
 

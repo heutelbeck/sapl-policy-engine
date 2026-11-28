@@ -159,20 +159,17 @@ import static io.sapl.api.shared.NameValidator.requireValidLibraryName;
 @Slf4j
 public final class PolicyInformationPointAttributeBroker implements AttributeBroker {
 
-    private static final String ERROR_ANNOTATION_MISSING      = "PIP class %s is not annotated with @PolicyInformationPoint.";
-    private static final String ERROR_BROKER_CLOSED           = "Cannot open a subscription: the attribute broker is closed.";
-    private static final String ERROR_CATALOG_INVARIANT       = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this. Indicates an engine bug.";
-    private static final String ERROR_DEPS_EMPTY              = "initialDependencies must not be empty";
-    private static final String ERROR_GRACE_DURATION_NEGATIVE = "gracePeriodDuration must not be negative";
-    private static final String ERROR_HANDLE_NOT_LOADED       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
-    private static final String ERROR_LOAD_PROCESSOR_FAILED   = "Failed to register PIP '%s': %s";
-    private static final String ERROR_ONUPDATE_THREW          = "Subscription {} onUpdate callback threw (engine invariant: it must never throw); ignoring this fire: {}";
-    private static final String ERROR_REPOSITORY_CLOSE        = "Failed to close the repository observation for '{}'.";
-    private static final String ERROR_RETURNED_DEPS_INVALID   = "Subscription {} onUpdate returned empty/null dependencies (engine invariant: it must return a non-empty set); ignoring this fire and keeping the current dependency set.";
-    private static final String ERROR_SPEC_COLLISION          = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
-    private static final String ERROR_SOURCE_WAIT             = "A source cannot wait for another unfinished attribute registration.";
-    private static final String ERROR_SUBSCRIPTION_ID_BLANK   = "subscriptionId must not be blank";
-    private static final String ERROR_SUBSCRIPTION_ID_IN_USE  = "subscriptionId already open: %s";
+    static final String ERROR_ANNOTATION_MISSING      = "PIP class %s is not annotated with @PolicyInformationPoint.";
+    static final String ERROR_BROKER_CLOSED           = "Cannot open a subscription: the attribute broker is closed.";
+    static final String ERROR_CATALOG_INVARIANT       = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this. Indicates an engine bug.";
+    static final String ERROR_GRACE_DURATION_NEGATIVE = "The gracePeriodDuration must not be negative.";
+    static final String ERROR_HANDLE_NOT_LOADED       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
+    static final String ERROR_LOAD_PROCESSOR_FAILED   = "Failed to register PIP '%s': %s";
+    static final String ERROR_ONUPDATE_THREW          = "Subscription {} onUpdate callback threw (engine invariant: it must never throw); ignoring this fire: {}";
+    static final String ERROR_REPOSITORY_CLOSE        = "Failed to close the repository observation for '{}'.";
+    static final String ERROR_RETURNED_DEPS_INVALID   = "Subscription {} onUpdate returned empty/null dependencies (engine invariant: it must return a non-empty set); ignoring this fire and keeping the current dependency set.";
+    static final String ERROR_SOURCE_WAIT             = "A source cannot wait for another unfinished attribute registration.";
+    static final String ERROR_SPEC_COLLISION          = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
 
     private static final long LOG_INTERVAL_NANOS = Duration.ofMinutes(1).toNanos();
 
@@ -593,7 +590,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
         val keys = new LinkedHashSet<>(initialDependencies);
         if (keys.isEmpty()) {
-            throw new IllegalArgumentException(ERROR_DEPS_EMPTY);
+            throw new IllegalArgumentException(ERROR_INITIAL_DEPENDENCIES_EMPTY);
         }
 
         val subscription = new BrokerSubscription(subscriptionId, keys, onUpdate);

@@ -41,7 +41,19 @@ public class RemotePDPProperties implements Validator {
     private static final String TYPE_RSOCKET               = "rsocket";
     private static final String OAUTH2_CLIENT_REGISTRATION = "oauth2.clientRegistrationId";
 
-    private static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Refusing to send remote PDP credentials over an unencrypted channel. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-http=true to permit this for local development only.";
+    static final String ERROR_AUTHENTICATION_REQUIRED       = "At least one authentication mechanism is needed: \"key\" and \"secret\", \"bearer-token\", \"token-relay\", or \"oauth2.client-registration-id\".";
+    static final String ERROR_HOST_INVALID                  = "The host is not a valid URL.";
+    static final String ERROR_HOST_REQUIRED_HTTP            = "The host containing the http URL is required.";
+    static final String ERROR_HOST_REQUIRED_RSOCKET         = "The host (hostname) is required for the rsocket transport unless socketPath is set.";
+    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Refusing to send remote PDP credentials over an unencrypted channel. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-http=true to permit this for local development only.";
+    static final String ERROR_OAUTH2_WITH_BASIC             = "The oauth2.client-registration-id cannot be combined with key/secret authentication.";
+    static final String ERROR_OAUTH2_WITH_BEARER            = "The oauth2.client-registration-id cannot be combined with bearer-token authentication.";
+    static final String ERROR_OAUTH2_WITH_TOKEN_RELAY       = "The oauth2.client-registration-id cannot be combined with token-relay authentication.";
+    static final String ERROR_PORT_INVALID                  = "The port must be between 1 and 65535 for the rsocket transport.";
+    static final String ERROR_SECRET_EMPTY                  = "The \"secret\" must not be empty.";
+    static final String ERROR_TOKEN_RELAY_CONFLICT          = "The token-relay cannot be combined with key/secret or bearer-token authentication.";
+    static final String ERROR_TOKEN_RELAY_RSOCKET           = "The tokenRelay is not supported on the rsocket transport. RSocket authenticates once at connection setup. Use type=http if per-request user credential forwarding is required, or oauth2.client-registration-id for service-account JWTs over RSocket.";
+    static final String ERROR_TYPE_INVALID                  = "Invalid type specified, valid values are \"http\" and \"rsocket\".";
 
     private boolean enabled = false;
 
@@ -102,8 +114,7 @@ public class RemotePDPProperties implements Validator {
         } else if (TYPE_RSOCKET.equals(properties.type)) {
             validateRSocketEndpoint(properties, errors);
         } else {
-            errors.rejectValue("type", "type-invalid", new String[] { properties.type },
-                    "Invalid type specified, valid values are \"http\" and \"rsocket\"");
+            errors.rejectValue("type", "type-invalid", new String[] { properties.type }, ERROR_TYPE_INVALID);
         }
         validateAuthentication(properties, errors);
         validateCredentialTransportSecurity(properties, errors);
@@ -131,31 +142,26 @@ public class RemotePDPProperties implements Validator {
     }
 
     private void validateHttpHost(String hostValue, Errors errors) {
-        ValidationUtils.rejectIfEmpty(errors, "host", "requires-host", "host containing http url is required");
+        ValidationUtils.rejectIfEmpty(errors, "host", "requires-host", ERROR_HOST_REQUIRED_HTTP);
         if (!hostValue.isEmpty()) {
             try {
                 new URI(hostValue).toURL();
             } catch (MalformedURLException | URISyntaxException | IllegalArgumentException ex) {
-                errors.rejectValue("host", "host-invalid", new String[] { hostValue }, "host is not a valid URL");
+                errors.rejectValue("host", "host-invalid", new String[] { hostValue }, ERROR_HOST_INVALID);
             }
         }
     }
 
     private void validateRSocketEndpoint(RemotePDPProperties properties, Errors errors) {
         if (properties.socketPath.isEmpty()) {
-            ValidationUtils.rejectIfEmpty(errors, "host", "requires-host",
-                    "host (hostname) is required for rsocket transport unless socketPath is set");
+            ValidationUtils.rejectIfEmpty(errors, "host", "requires-host", ERROR_HOST_REQUIRED_RSOCKET);
             if (properties.port <= 0 || properties.port > 65535) {
                 errors.rejectValue("port", "port-invalid", new String[] { String.valueOf(properties.port) },
-                        "port must be between 1 and 65535 for rsocket transport");
+                        ERROR_PORT_INVALID);
             }
         }
         if (properties.tokenRelay) {
-            errors.rejectValue("tokenRelay", "token-relay-rsocket",
-                    "tokenRelay is not supported on the rsocket transport. "
-                            + "RSocket authenticates once at connection setup. "
-                            + "Use type=http if per-request user credential forwarding is required, "
-                            + "or oauth2.client-registration-id for service-account JWTs over RSocket.");
+            errors.rejectValue("tokenRelay", "token-relay-rsocket", ERROR_TOKEN_RELAY_RSOCKET);
         }
     }
 
@@ -167,32 +173,27 @@ public class RemotePDPProperties implements Validator {
         }
         if (properties.tokenRelay) {
             if (!properties.key.isEmpty() || !properties.bearerToken.isEmpty()) {
-                errors.rejectValue("tokenRelay", "token-relay-conflict",
-                        "token-relay cannot be combined with key/secret or bearer-token authentication");
+                errors.rejectValue("tokenRelay", "token-relay-conflict", ERROR_TOKEN_RELAY_CONFLICT);
             }
         } else if (properties.bearerToken.isEmpty() ^ properties.key.isEmpty()) {
             if (!properties.key.isEmpty()) {
-                ValidationUtils.rejectIfEmpty(errors, "secret", "requires-secret", "\"secret\" must not be empty");
+                ValidationUtils.rejectIfEmpty(errors, "secret", "requires-secret", ERROR_SECRET_EMPTY);
             }
         } else {
-            errors.rejectValue("key", "key-invalid", new String[] { properties.key },
-                    "At least one authentication mechanism needed: \"key\" and \"secret\", \"bearer-token\", "
-                            + "\"token-relay\", or \"oauth2.client-registration-id\"");
+            errors.rejectValue("key", "key-invalid", new String[] { properties.key }, ERROR_AUTHENTICATION_REQUIRED);
         }
     }
 
     private void validateOauth2Combinations(RemotePDPProperties properties, Errors errors) {
         if (!properties.key.isEmpty() || !properties.secret.isEmpty()) {
-            errors.rejectValue(OAUTH2_CLIENT_REGISTRATION, "oauth2-conflict-basic",
-                    "oauth2.client-registration-id cannot be combined with key/secret authentication");
+            errors.rejectValue(OAUTH2_CLIENT_REGISTRATION, "oauth2-conflict-basic", ERROR_OAUTH2_WITH_BASIC);
         }
         if (!properties.bearerToken.isEmpty()) {
-            errors.rejectValue(OAUTH2_CLIENT_REGISTRATION, "oauth2-conflict-bearer",
-                    "oauth2.client-registration-id cannot be combined with bearer-token authentication");
+            errors.rejectValue(OAUTH2_CLIENT_REGISTRATION, "oauth2-conflict-bearer", ERROR_OAUTH2_WITH_BEARER);
         }
         if (properties.tokenRelay) {
             errors.rejectValue(OAUTH2_CLIENT_REGISTRATION, "oauth2-conflict-token-relay",
-                    "oauth2.client-registration-id cannot be combined with token-relay authentication");
+                    ERROR_OAUTH2_WITH_TOKEN_RELAY);
         }
     }
 }

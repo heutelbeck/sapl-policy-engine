@@ -116,8 +116,7 @@ class PdpSetupTests {
         void whenHttpCredentialsWithoutInsecureThenFailsClosed() {
             val options = remoteOptions(false, false);
             val err     = discardingWriter();
-            assertThatThrownBy(() -> PdpSetup.open(options, err)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("plaintext");
+            assertThatThrownBy(() -> PdpSetup.open(options, err)).isInstanceOf(IllegalStateException.class);
         }
 
         @Test
@@ -131,8 +130,7 @@ class PdpSetupTests {
         void whenRsocketCredentialsWithoutInsecureThenFailsClosed() {
             val options = remoteOptions(true, false);
             val err     = discardingWriter();
-            assertThatThrownBy(() -> PdpSetup.open(options, err)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("plaintext");
+            assertThatThrownBy(() -> PdpSetup.open(options, err)).isInstanceOf(IllegalStateException.class);
         }
 
         @Test

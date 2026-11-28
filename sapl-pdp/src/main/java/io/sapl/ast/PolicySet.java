@@ -46,7 +46,7 @@ public record PolicySet(
         @NonNull List<Policy> policies,
         @NonNull SourceLocation location) implements SaplDocument {
 
-    private static final String ERROR_REQUIRES_AT_LEAST_ONE_POLICY = "Policy set must contain at least one policy";
+    static final String ERROR_REQUIRES_AT_LEAST_ONE_POLICY = "Policy set must contain at least one policy.";
 
     public PolicySet {
         imports   = List.copyOf(imports);

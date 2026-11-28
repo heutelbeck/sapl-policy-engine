@@ -55,13 +55,13 @@ public class SecretSealing {
     private static final EncryptionMethod ENCRYPTION = EncryptionMethod.A256GCM;
     private static final Curve            CURVE      = Curve.X25519;
 
-    private static final String ERROR_CANNOT_GENERATE_KEY    = "Cannot generate a recipient key.";
-    private static final String ERROR_CANNOT_SEAL            = "Cannot seal a secret.";
-    private static final String ERROR_CANNOT_UNSEAL          = "Cannot unseal a secret.";
-    private static final String ERROR_MISSING_KEY_ID         = "Cannot unseal a secret: the sealed token declares no key id to route by.";
-    private static final String ERROR_UNEXPECTED_ALGORITHM   = "Refusing to unseal: expected %s/%s but the token declares %s/%s.";
-    private static final String ERROR_UNEXPECTED_COMPRESSION = "Refusing to unseal: the token declares compression %s but none is expected.";
-    private static final String ERROR_UNKNOWN_KEY_ID         = "Cannot unseal a secret: the keyring holds no key for key id '%s'.";
+    static final String ERROR_CANNOT_GENERATE_KEY    = "Cannot generate a recipient key.";
+    static final String ERROR_CANNOT_SEAL            = "Cannot seal a secret.";
+    static final String ERROR_CANNOT_UNSEAL          = "Cannot unseal a secret.";
+    static final String ERROR_MISSING_KEY_ID         = "Cannot unseal a secret: the sealed token declares no key id to route by.";
+    static final String ERROR_UNEXPECTED_ALGORITHM   = "Refusing to unseal: expected %s/%s but the token declares %s/%s.";
+    static final String ERROR_UNEXPECTED_COMPRESSION = "Refusing to unseal: the token declares compression %s but none is expected.";
+    static final String ERROR_UNKNOWN_KEY_ID         = "Cannot unseal a secret: the keyring holds no key for key id '%s'.";
 
     /**
      * Generates a recipient key pair with a fresh, unique key id (the private key;

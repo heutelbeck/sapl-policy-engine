@@ -101,7 +101,7 @@ class JwtClaimPathsTests {
     @DisplayName("malformed claim paths are rejected by validation")
     void whenPathMalformedThenValidationRejects(String path) {
         assertThatThrownBy(() -> requireValidPath(path)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Claim path");
+                .hasMessage(JwtClaimPaths.ERROR_INVALID_PATH.formatted(path));
     }
 
     @ParameterizedTest(name = "path ''{0}'' is accepted")

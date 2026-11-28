@@ -60,7 +60,8 @@ public final class ConfigurationIds {
     private static final String HASH_ALGORITHM    = "SHA-256";
     private static final int    HASH_PREFIX_CHARS = 16;
 
-    private static final String ERROR_CONFIGURATION_ID_INVALID = "Configuration id '%s' is invalid. " + VALIDITY_RULE;
+    static final String ERROR_CONFIGURATION_ID_INVALID     = "Configuration id '%s' is invalid. " + VALIDITY_RULE;
+    static final String ERROR_HASH_ALGORITHM_NOT_AVAILABLE = "%s not available.";
 
     private ConfigurationIds() {
     }
@@ -181,7 +182,7 @@ public final class ConfigurationIds {
         try {
             return MessageDigest.getInstance(HASH_ALGORITHM);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(HASH_ALGORITHM + " not available.", e);
+            throw new IllegalStateException(ERROR_HASH_ALGORITHM_NOT_AVAILABLE.formatted(HASH_ALGORITHM), e);
         }
     }
 }

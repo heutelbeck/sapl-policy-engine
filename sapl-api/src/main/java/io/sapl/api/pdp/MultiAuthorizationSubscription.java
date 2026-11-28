@@ -53,10 +53,10 @@ public class MultiAuthorizationSubscription implements Iterable<IdentifiableAuth
 
     private static final ObjectMapper DEFAULT_MAPPER = JsonMapper.builder().build();
 
-    private static final String ERROR_DUPLICATE_SUBSCRIPTION_ID   = "Cannot add two subscriptions with the same ID: %s.";
-    private static final String ERROR_FIELD_CANNOT_BE_ERROR_VALUE = "%s cannot be an error value.";
-    private static final String ERROR_FIELD_CANNOT_BE_UNDEFINED   = "%s cannot be undefined.";
-    private static final String ERROR_SUBSCRIPTION_ID_BLANK       = "Subscription ID must not be empty or blank.";
+    static final String ERROR_DUPLICATE_SUBSCRIPTION_ID   = "Cannot add two subscriptions with the same ID: %s.";
+    static final String ERROR_FIELD_CANNOT_BE_ERROR_VALUE = "%s cannot be an error value.";
+    static final String ERROR_FIELD_CANNOT_BE_UNDEFINED   = "%s cannot be undefined.";
+    static final String ERROR_SUBSCRIPTION_ID_BLANK       = "Subscription ID must not be empty or blank.";
 
     private final Map<String, AuthorizationSubscription> subscriptions = new HashMap<>();
 

@@ -56,7 +56,7 @@ public record BenchmarkContext(
         @Nullable String policiesPath,
         String configType) {
 
-    private static final String WARN_SIGNATURE_VERIFICATION_DISABLED = "Benchmark loads bundles with signature verification disabled. Measurements reflect an unauthenticated bundle source and must not be read as a security baseline.";
+    static final String WARN_SIGNATURE_VERIFICATION_DISABLED = "Benchmark loads bundles with signature verification disabled. Measurements reflect an unauthenticated bundle source and must not be read as a security baseline.";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 

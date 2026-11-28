@@ -83,14 +83,13 @@ public class SaplProtobufCodec {
 
     // Bounds decode nesting so a deep payload fails closed instead of overflowing
     // the stack. Matches the JSON parser's limit.
-    private static final int    MAX_VALUE_DEPTH          = 1000;
-    private static final String ERROR_MAX_DEPTH_EXCEEDED = "Protobuf value nesting exceeds the maximum depth of %d.";
-
-    private static final String ERROR_DUPLICATE_DECISION_ID             = "Duplicate subscription id in multi-decision payload: %s.";
-    private static final String ERROR_DUPLICATE_SUBSCRIPTION_ID         = "Duplicate subscription id in multi-subscription payload.";
-    private static final String ERROR_INVALID_NUMBER                    = "Malformed or out-of-bounds number value in protobuf payload.";
-    private static final String ERROR_MAX_MULTI_SUBSCRIPTION_COUNT      = "Maximum multi-subscription count must be positive.";
-    private static final String ERROR_MULTI_SUBSCRIPTION_COUNT_EXCEEDED = "Multi-subscription exceeds the maximum of %d entries.";
+    static final int    MAX_VALUE_DEPTH                         = 1000;
+    static final String ERROR_DUPLICATE_DECISION_ID             = "Duplicate subscription id in multi-decision payload: %s.";
+    static final String ERROR_DUPLICATE_SUBSCRIPTION_ID         = "Duplicate subscription id in multi-subscription payload.";
+    static final String ERROR_INVALID_NUMBER                    = "Malformed or out-of-bounds number value in protobuf payload.";
+    static final String ERROR_MAX_DEPTH_EXCEEDED                = "Protobuf value nesting exceeds the maximum depth of %d.";
+    static final String ERROR_MAX_MULTI_SUBSCRIPTION_COUNT      = "Maximum multi-subscription count must be positive.";
+    static final String ERROR_MULTI_SUBSCRIPTION_COUNT_EXCEEDED = "Multi-subscription exceeds the maximum of %d entries.";
 
     // AuthorizationSubscription field numbers
     private static final int SUBSCRIPTION_SUBJECT     = 1;

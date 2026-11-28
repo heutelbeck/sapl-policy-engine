@@ -31,7 +31,7 @@ import java.util.List;
  */
 public record AttributeUnionPath(@NonNull List<String> keys, @NonNull SourceLocation location) implements PathElement {
 
-    private static final String ERROR_REQUIRES_AT_LEAST_2_KEYS = "Attribute union requires at least 2 keys";
+    static final String ERROR_REQUIRES_AT_LEAST_2_KEYS = "Attribute union requires at least 2 keys.";
 
     public AttributeUnionPath {
         keys = List.copyOf(keys);

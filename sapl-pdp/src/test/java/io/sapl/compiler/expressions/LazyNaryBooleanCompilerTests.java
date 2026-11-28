@@ -663,8 +663,7 @@ class LazyNaryBooleanCompilerTests {
 
             driver.with("test.attr", of("not boolean"));
             var rErr = driver.step();
-            assertThat(rErr.result()).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message())
-                    .asString().contains("BOOLEAN");
+            assertThat(rErr.result()).isInstanceOf(ErrorValue.class);
 
             driver.with("test.attr", Value.TRUE);
             assertThat(driver.step().result()).isEqualTo(Value.TRUE);

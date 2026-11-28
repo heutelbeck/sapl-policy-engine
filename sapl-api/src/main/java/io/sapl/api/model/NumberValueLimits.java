@@ -55,7 +55,7 @@ public class NumberValueLimits {
      */
     public static final int MAX_SCALE = 1000;
 
-    private static final String ERROR_NUMBER_OUT_OF_BOUNDS = "Number exceeds the allowed scale.";
+    static final String ERROR_NUMBER_OUT_OF_BOUNDS = "Number exceeds the allowed scale.";
 
     /**
      * Admits an already-parsed number, rejecting it when its scale magnitude

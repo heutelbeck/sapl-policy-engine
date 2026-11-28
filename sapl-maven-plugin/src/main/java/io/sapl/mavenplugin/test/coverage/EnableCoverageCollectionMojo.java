@@ -29,7 +29,7 @@ import java.io.IOException;
 @Mojo(name = "enable-coverage-collection", defaultPhase = LifecyclePhase.PROCESS_TEST_CLASSES)
 public class EnableCoverageCollectionMojo extends AbstractMojo {
 
-    private static final String ERROR_FAILED_TO_DELETE_DIRECTORY = "Failed to delete directory.";
+    static final String ERROR_FAILED_TO_DELETE_DIRECTORY = "Failed to delete directory.";
 
     @Parameter(defaultValue = "true")
     private boolean coverageEnabled;

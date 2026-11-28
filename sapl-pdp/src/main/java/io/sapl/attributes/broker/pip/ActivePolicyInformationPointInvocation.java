@@ -67,7 +67,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
     private static final String DEBUG_OPENED             = "Active PIP invocation {} opened for '{}'";
     private static final String DEBUG_PUMP_THREW         = "Active PIP invocation {} pump threw: {}";
     private static final String DEBUG_STREAM_CLOSE_THREW = "Stream close threw: {}";
-    private static final String ERROR_ONVALUE_THREW      = "Active PIP invocation {} onValue handler threw (engine invariant: it must never throw): {}";
+    static final String         ERROR_ONVALUE_THREW      = "Active PIP invocation {} onValue handler threw (engine invariant: it must never throw): {}";
 
     private static final long WARN_LOG_INTERVAL_NANOS = Duration.ofMinutes(1).toNanos();
 

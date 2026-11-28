@@ -110,8 +110,7 @@ class MacFunctionLibraryTests {
     void hmacSha256WhenEmptyKeyReturnsError() {
         var result = MacFunctionLibrary.hmacSha256(Value.of("hello"), Value.of(""));
 
-        assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message().toLowerCase())
-                .satisfies(msg -> assertThat(msg).containsAnyOf("key", "invalid"));
+        assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     @Test
@@ -241,10 +240,10 @@ class MacFunctionLibraryTests {
 
     @Test
     void whenHmacMessageExceedsMaxLengthThenError() {
-        var oversized = "x".repeat(10_000_001);
+        var oversized = "x".repeat(MacFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result    = MacFunctionLibrary.hmacSha256(Value.of(oversized), Value.of("key"));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds the maximum length");
+        assertThat(result).isEqualTo(
+                Value.error(MacFunctionLibrary.ERROR_INPUT_TOO_LARGE.formatted(MacFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 }

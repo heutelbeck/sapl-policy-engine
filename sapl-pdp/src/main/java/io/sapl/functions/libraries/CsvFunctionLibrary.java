@@ -165,12 +165,12 @@ public class CsvFunctionLibrary {
             .builder(CsvFactory.builder().streamReadConstraints(TextParseLimits.STREAM_READ_CONSTRAINTS).build())
             .build();
 
-    private static final String ERROR_ARRAY_ELEMENT_NOT_OBJECT   = "CSV array element at index %d is not an object.";
-    private static final String ERROR_ARRAY_MUST_CONTAIN_OBJECTS = "CSV array must contain objects.";
-    private static final String ERROR_CELL_MUST_BE_SCALAR        = "Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.";
-    private static final String ERROR_DUPLICATE_HEADER_WRITTEN   = "Failed to generate CSV: Duplicate CSV header.";
-    private static final String ERROR_FAILED_TO_GENERATE_CSV     = "Failed to generate CSV: %s.";
-    private static final String ERROR_FAILED_TO_PARSE_CSV        = "Failed to parse CSV: %s.";
+    static final String ERROR_ARRAY_ELEMENT_NOT_OBJECT   = "CSV array element at index %d is not an object.";
+    static final String ERROR_ARRAY_MUST_CONTAIN_OBJECTS = "CSV array must contain objects.";
+    static final String ERROR_CELL_MUST_BE_SCALAR        = "Failed to generate CSV: CSV fields must be texts, numbers, booleans or null.";
+    static final String ERROR_DUPLICATE_HEADER_WRITTEN   = "Failed to generate CSV: Duplicate CSV header.";
+    static final String ERROR_FAILED_TO_GENERATE_CSV     = "Failed to generate CSV: %s";
+    static final String ERROR_FAILED_TO_PARSE_CSV        = "Failed to parse CSV: %s";
 
     /**
      * Parses a CSV document with headers into a SAPL array of objects.
@@ -228,7 +228,7 @@ public class CsvFunctionLibrary {
             }
             return resultBuilder.build();
         } catch (JacksonException exception) {
-            return Value.error(ERROR_FAILED_TO_PARSE_CSV, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_PARSE_CSV, exception.getOriginalMessage());
         }
     }
 
@@ -308,10 +308,8 @@ public class CsvFunctionLibrary {
             val arrayNode = convertToJacksonArrayNode(sanitized);
             val csvText   = TextOutputLimits.write(writer -> CSV_MAPPER.writer(schema).writeValue(writer, arrayNode));
             return Value.of(csvText);
-        } catch (TextOutputLimits.OutputLimitExceededException exception) {
-            return Value.error(exception.getMessage());
         } catch (JacksonException | IOException exception) {
-            return Value.error(ERROR_FAILED_TO_GENERATE_CSV, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_GENERATE_CSV, TextOutputLimits.reason(exception));
         }
     }
 

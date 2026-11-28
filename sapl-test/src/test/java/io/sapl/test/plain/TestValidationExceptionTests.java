@@ -25,21 +25,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("TestValidationException tests")
 class TestValidationExceptionTests {
 
+    private static final String MESSAGE = "validation failed";
+
     @Test
     @DisplayName("creates exception with message")
     void whenCreatingWithMessage_thenMessageIsSet() {
-        var exception = new TestValidationException("validation failed");
+        var exception = new TestValidationException(MESSAGE);
 
-        assertThat(exception).hasMessage("validation failed");
+        assertThat(exception).hasMessage(MESSAGE);
     }
 
     @Test
     @DisplayName("creates exception with message and cause")
     void whenCreatingWithMessageAndCause_thenBothAreSet() {
         var cause     = new IllegalArgumentException("root cause");
-        var exception = new TestValidationException("validation failed", cause);
+        var exception = new TestValidationException(MESSAGE, cause);
 
-        assertThat(exception).hasMessage("validation failed").hasCause(cause);
+        assertThat(exception).hasMessage(MESSAGE).hasCause(cause);
     }
 
     @Test

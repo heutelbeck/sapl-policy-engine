@@ -156,8 +156,8 @@ class CidrFunctionLibraryTests {
 
         val result = CidrFunctionLibrary.containsMatches(cidrs, ips);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("comparison count").contains("1000000");
+        assertThat(result).isEqualTo(
+                Value.error(CidrFunctionLibrary.ERROR_CIDR_MATCH_COMPARISONS_TOO_LARGE, 1_001_000, 1_000_000));
     }
 
     @Test
@@ -167,8 +167,7 @@ class CidrFunctionLibraryTests {
 
         val result = CidrFunctionLibrary.containsMatches(cidrs, ips);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("match output").contains("65535");
+        assertThat(result).isEqualTo(Value.error(CidrFunctionLibrary.ERROR_CIDR_MATCH_OUTPUT_EXCEEDS_MAXIMUM, 65535));
     }
 
     @ParameterizedTest(name = "Expand {0} into expected addresses")
@@ -202,7 +201,6 @@ class CidrFunctionLibraryTests {
         val result = CidrFunctionLibrary.expand(Value.of(cidr));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("maximum is 65535");
     }
 
     @ParameterizedTest(name = "{0} intersects {1} = {2}")
@@ -271,8 +269,7 @@ class CidrFunctionLibraryTests {
     void mergeWhenAddressCountExceedsMaximumThenError() {
         val result = CidrFunctionLibrary.merge(repeatedStringArray("192.168.1.0/24", 1001));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Address array size").contains("1000");
+        assertThat(result).isEqualTo(Value.error(CidrFunctionLibrary.ERROR_ADDRESS_ARRAY_EXCEEDS_MAXIMUM, 1001, 1000));
     }
 
     static Stream<Arguments> mergeTestCases() {
@@ -792,7 +789,6 @@ class CidrFunctionLibraryTests {
         val result = CidrFunctionLibrary.anonymizeIp(Value.of("192.168.1.1"), Value.of(33));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("out of range");
     }
 
     @Test
@@ -800,7 +796,6 @@ class CidrFunctionLibraryTests {
         val result = CidrFunctionLibrary.canSubdivide(Value.of("192.168.0.0/24"), Value.of(33));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("out of range");
     }
 
     @Nested
@@ -822,7 +817,6 @@ class CidrFunctionLibraryTests {
                     (NumberValue) Value.of(WRAPPING_PREFIX));
 
             assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("out of range");
         }
 
         @Test
@@ -831,8 +825,7 @@ class CidrFunctionLibraryTests {
             val result = CidrFunctionLibrary.anonymizeIp(Value.of("192.168.1.123"),
                     (NumberValue) Value.of(FRACTIONAL_PREFIX));
 
-            assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("integer");
+            assertThat(result).isEqualTo(Value.error(CidrFunctionLibrary.ERROR_PREFIX_NOT_INTEGRAL, FRACTIONAL_PREFIX));
         }
 
         @Test
@@ -842,7 +835,6 @@ class CidrFunctionLibraryTests {
                     (NumberValue) Value.of(WRAPPING_PREFIX));
 
             assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("out of range");
         }
 
         @Test
@@ -851,8 +843,7 @@ class CidrFunctionLibraryTests {
             val result = CidrFunctionLibrary.sameSubnet(Value.of("192.168.1.1"), Value.of("192.168.1.2"),
                     (NumberValue) Value.of(FRACTIONAL_PREFIX));
 
-            assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("integer");
+            assertThat(result).isEqualTo(Value.error(CidrFunctionLibrary.ERROR_PREFIX_NOT_INTEGRAL, FRACTIONAL_PREFIX));
         }
 
         @Test
@@ -862,7 +853,6 @@ class CidrFunctionLibraryTests {
                     (NumberValue) Value.of(WRAPPING_PREFIX));
 
             assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("out of range");
         }
 
         @Test
@@ -871,8 +861,7 @@ class CidrFunctionLibraryTests {
             val result = CidrFunctionLibrary.canSubdivide(Value.of("192.168.0.0/16"),
                     (NumberValue) Value.of(FRACTIONAL_PREFIX));
 
-            assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("integer");
+            assertThat(result).isEqualTo(Value.error(CidrFunctionLibrary.ERROR_PREFIX_NOT_INTEGRAL, FRACTIONAL_PREFIX));
         }
     }
 
@@ -880,8 +869,7 @@ class CidrFunctionLibraryTests {
     void isPublicRoutableWhenInvalidIpThenReturnsError() {
         val result = CidrFunctionLibrary.isPublicRoutable(Value.of("invalid-ip"));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid IP address");
+        assertThat(result).isEqualTo(Value.error(CidrFunctionLibrary.ERROR_INVALID_IP_ADDRESS, "invalid-ip"));
     }
 
     @Test

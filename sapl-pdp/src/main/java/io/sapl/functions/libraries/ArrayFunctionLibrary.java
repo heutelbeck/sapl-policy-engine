@@ -136,29 +136,21 @@ public class ArrayFunctionLibrary {
             }
             """;
 
-    private static final String ERROR_CROSS_PRODUCT_EXCEEDS_MAXIMUM = "Cross product size %d exceeds the maximum of %d pairs.";
-    private static final String ERROR_EMPTY_ARRAY_AVERAGE           = "Cannot calculate average of an empty array.";
-    private static final String ERROR_EMPTY_ARRAY_HEAD              = "Cannot get head of an empty array.";
-    private static final String ERROR_EMPTY_ARRAY_LAST              = "Cannot get last of an empty array.";
-    private static final String ERROR_EMPTY_ARRAY_MEDIAN            = "Cannot calculate median of an empty array.";
-    private static final String ERROR_MIXED_TYPE_NON_NUMERIC        = "All array elements must be numeric. Found non-numeric element: ";
-    private static final String ERROR_MIXED_TYPE_NON_TEXT           = "All array elements must be text. Found non-text element: ";
-    private static final String ERROR_PARAMETERS_MUST_BE_INTEGERS   = "All parameters must be integers.";
-    private static final String ERROR_PREFIX_ALL_ELEMENTS_MUST_BE   = "All array elements must be ";
-    private static final String ERROR_PREFIX_CANNOT_FIND            = "Cannot find ";
-    private static final String ERROR_PREFIX_ELEMENTS_MUST_BE       = "Array elements must be numeric or text. First element is: ";
-    private static final String ERROR_PREFIX_FOUND_NON              = ". Found non-";
-    private static final String ERROR_RANGE_EXCEEDS_MAXIMUM         = "Range size %s exceeds the maximum of %d.";
-    private static final String ERROR_STEP_MUST_NOT_BE_ZERO         = "Step must not be zero.";
-    private static final String ERROR_SUFFIX_ELEMENT                = " element: ";
-    private static final String ERROR_SUFFIX_EMPTY_ARRAY            = " of an empty array.";
-    private static final String ERROR_SUFFIX_PERIOD                 = ".";
+    static final String ERROR_CANNOT_FIND_IN_EMPTY_ARRAY       = "Cannot find %s of an empty array.";
+    static final String ERROR_CROSS_PRODUCT_EXCEEDS_MAXIMUM    = "Cross product size %d exceeds the maximum of %d pairs.";
+    static final String ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT = "Array elements must be numeric or text. First element is: %s.";
+    static final String ERROR_EMPTY_ARRAY_AVERAGE              = "Cannot calculate average of an empty array.";
+    static final String ERROR_EMPTY_ARRAY_HEAD                 = "Cannot get head of an empty array.";
+    static final String ERROR_EMPTY_ARRAY_LAST                 = "Cannot get last of an empty array.";
+    static final String ERROR_EMPTY_ARRAY_MEDIAN               = "Cannot calculate median of an empty array.";
+    static final String ERROR_MIXED_TYPE_NON_NUMERIC           = "All array elements must be numeric. Found non-numeric element: %s.";
+    static final String ERROR_MIXED_TYPE_NON_TEXT              = "All array elements must be text. Found non-text element: %s.";
+    static final String ERROR_PARAMETERS_MUST_BE_INTEGERS      = "All parameters must be integers.";
+    static final String ERROR_RANGE_EXCEEDS_MAXIMUM            = "Range size %s exceeds the maximum of %d.";
+    static final String ERROR_STEP_MUST_NOT_BE_ZERO            = "Step must not be zero.";
 
     private static final int MAX_CROSS_PRODUCT_PAIRS = 65535;
     private static final int MAX_RANGE_COUNT         = 65535;
-
-    private static final String TYPE_NAME_NUMERIC = "numeric";
-    private static final String TYPE_NAME_TEXT    = "text";
 
     /**
      * Concatenates multiple arrays into a single array.
@@ -444,8 +436,7 @@ public class ArrayFunctionLibrary {
         } else if (firstElement instanceof TextValue) {
             return sortTextArray(array);
         } else {
-            return Value.error(
-                    ERROR_PREFIX_ELEMENTS_MUST_BE + firstElement.getClass().getSimpleName() + ERROR_SUFFIX_PERIOD);
+            return Value.error(ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT, firstElement.getClass().getSimpleName());
         }
     }
 
@@ -457,8 +448,7 @@ public class ArrayFunctionLibrary {
 
         for (val element : arrayValue) {
             if (!(element instanceof NumberValue number)) {
-                return Value.error(ERROR_PREFIX_ALL_ELEMENTS_MUST_BE + TYPE_NAME_NUMERIC + ERROR_PREFIX_FOUND_NON
-                        + TYPE_NAME_NUMERIC + ERROR_SUFFIX_ELEMENT + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
             numbers.add(number);
         }
@@ -480,8 +470,7 @@ public class ArrayFunctionLibrary {
 
         for (val element : arrayValue) {
             if (!(element instanceof TextValue text)) {
-                return Value.error(ERROR_PREFIX_ALL_ELEMENTS_MUST_BE + TYPE_NAME_TEXT + ERROR_PREFIX_FOUND_NON
-                        + TYPE_NAME_TEXT + ERROR_SUFFIX_ELEMENT + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_TEXT, element);
             }
             texts.add(text);
         }
@@ -738,7 +727,7 @@ public class ArrayFunctionLibrary {
      */
     private static Value findExtremum(ArrayValue array, String operationName, boolean findMaximum) {
         if (array.isEmpty()) {
-            return Value.error(ERROR_PREFIX_CANNOT_FIND + operationName + ERROR_SUFFIX_EMPTY_ARRAY);
+            return Value.error(ERROR_CANNOT_FIND_IN_EMPTY_ARRAY, operationName);
         }
         val firstElement = array.getFirst();
         if (firstElement instanceof NumberValue) {
@@ -746,8 +735,7 @@ public class ArrayFunctionLibrary {
         } else if (firstElement instanceof TextValue) {
             return findTextualExtremum(array, findMaximum);
         } else {
-            return Value.error(
-                    ERROR_PREFIX_ELEMENTS_MUST_BE + firstElement.getClass().getSimpleName() + ERROR_SUFFIX_PERIOD);
+            return Value.error(ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT, firstElement.getClass().getSimpleName());
         }
     }
 
@@ -759,7 +747,7 @@ public class ArrayFunctionLibrary {
         for (int i = 1; i < arrayValue.size(); i++) {
             val element = arrayValue.get(i);
             if (!(element instanceof NumberValue number)) {
-                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
             val comparison = number.value().compareTo(extremum.value());
             if (findMaximum ? comparison > 0 : comparison < 0) {
@@ -777,7 +765,7 @@ public class ArrayFunctionLibrary {
         for (int i = 1; i < arrayValue.size(); i++) {
             val element = arrayValue.get(i);
             if (!(element instanceof TextValue text)) {
-                return Value.error(ERROR_MIXED_TYPE_NON_TEXT + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_TEXT, element);
             }
             val textValue = text.value();
             if (findMaximum ? textValue.compareTo(extremumValue) > 0 : textValue.compareTo(extremumValue) < 0) {
@@ -858,7 +846,7 @@ public class ArrayFunctionLibrary {
         var result = identityValue;
         for (val element : array) {
             if (!(element instanceof NumberValue number)) {
-                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
             result = accumulator.apply(result, number.value());
         }
@@ -899,7 +887,7 @@ public class ArrayFunctionLibrary {
         var sum = 0.0;
         for (val element : array) {
             if (!(element instanceof NumberValue number)) {
-                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
             sum += number.value().doubleValue();
         }
@@ -943,7 +931,7 @@ public class ArrayFunctionLibrary {
         val numbers = new ArrayList<Double>();
         for (val element : array) {
             if (!(element instanceof NumberValue number)) {
-                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
             numbers.add(number.value().doubleValue());
         }

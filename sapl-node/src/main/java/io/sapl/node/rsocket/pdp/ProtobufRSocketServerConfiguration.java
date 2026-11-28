@@ -62,7 +62,7 @@ import lombok.val;
 @Configuration
 public class ProtobufRSocketServerConfiguration {
 
-    private static final String ERROR_BUNDLE_BUILD  = "SAPL Node refused to start. The SSL bundle '%s' for RSocket TLS could not be loaded.";
+    static final String         ERROR_BUNDLE_BUILD  = "SAPL Node refused to start. The SSL bundle '%s' for RSocket TLS could not be loaded.";
     private static final String ACTION_BUNDLE_BUILD = """
             The bundle was found but the keystore behind it could not be
             opened. Common causes:
@@ -75,7 +75,7 @@ public class ProtobufRSocketServerConfiguration {
             Cross check the spring.ssl.bundle.<jks|pem>.<name>.* properties
             against the file on disk.""";
 
-    private static final String ERROR_BUNDLE_NOT_FOUND  = "SAPL Node refused to start. The SSL bundle '%s' referenced by sapl.pdp.rsocket.ssl.bundle is not configured.";
+    static final String         ERROR_BUNDLE_NOT_FOUND  = "SAPL Node refused to start. The SSL bundle '%s' referenced by sapl.pdp.rsocket.ssl.bundle is not configured.";
     private static final String ACTION_BUNDLE_NOT_FOUND = """
             Define the bundle under spring.ssl.bundle, for example:
 
@@ -95,7 +95,7 @@ public class ProtobufRSocketServerConfiguration {
             then reference it from sapl.pdp.rsocket.ssl.bundle and (if you
             also want HTTPS) from server.ssl.bundle.""";
 
-    private static final String ERROR_BUNDLE_NO_REGISTRY  = "SAPL Node refused to start. sapl.pdp.rsocket.ssl.bundle='%s' is set but no SslBundles bean is available.";
+    static final String         ERROR_BUNDLE_NO_REGISTRY  = "SAPL Node refused to start. sapl.pdp.rsocket.ssl.bundle='%s' is set but no SslBundles bean is available.";
     private static final String ACTION_BUNDLE_NO_REGISTRY = """
             Either define the bundle under spring.ssl.bundle.<jks|pem>.* in
             application.yml, or unset sapl.pdp.rsocket.ssl.bundle if you do

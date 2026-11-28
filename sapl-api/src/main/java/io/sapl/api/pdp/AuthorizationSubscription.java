@@ -60,7 +60,7 @@ public record AuthorizationSubscription(
         @NonNull Secrets secrets) {
 
     private static final ObjectMapper DEFAULT_MAPPER = JsonMapper.builder().build();
-    private static final String ERROR_SECRETS_NOT_OBJECT = "secrets must be a JSON object, but marshalled to %s.";
+    static final String ERROR_SECRETS_NOT_OBJECT = "The secrets must be a JSON object, but marshalled to %s.";
     private static final String SECRETS_KEY = "secrets";
 
     /**

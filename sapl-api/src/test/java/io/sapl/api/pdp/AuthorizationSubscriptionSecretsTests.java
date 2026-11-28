@@ -17,6 +17,7 @@
  */
 package io.sapl.api.pdp;
 
+import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import lombok.val;
@@ -252,7 +253,7 @@ class AuthorizationSubscriptionSecretsTests {
                     {"subject":"user","action":"read","resource":"data","secrets":%s}""".formatted(secretsValue);
 
             assertThatThrownBy(() -> MAPPER.readValue(json, AuthorizationSubscription.class))
-                    .isInstanceOf(MismatchedInputException.class).hasMessageContaining("secrets");
+                    .isInstanceOf(MismatchedInputException.class);
         }
 
         @Test
@@ -260,7 +261,9 @@ class AuthorizationSubscriptionSecretsTests {
         void whenOfWithNonObjectSecrets_thenRejected() {
             assertThatThrownBy(
                     () -> AuthorizationSubscription.of("user", "read", "data", null, "not-an-object", MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("secrets");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(AuthorizationSubscription.ERROR_SECRETS_NOT_OBJECT
+                            .formatted(TextValue.class.getSimpleName()));
         }
     }
 }

@@ -64,11 +64,13 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
     private static final String BASIC_PREFIX  = "Basic ";
     private static final String SAPL_PREFIX   = "sapl_";
 
-    private static final String ERROR_BAD_CREDENTIALS = "Authentication failed.";
-    private static final String ERROR_NO_CREDENTIALS  = "Authentication is required.";
+    static final String ERROR_BAD_CREDENTIALS       = "Authentication failed.";
+    static final String ERROR_MAX_SIZE_NOT_POSITIVE = "The maxSize must be positive, got %d.";
+    static final String ERROR_NO_CREDENTIALS        = "Authentication is required.";
+    static final String ERROR_SHA_256_NOT_AVAILABLE = "SHA-256 not available.";
 
-    private static final String WARN_JWT_NO_EXPIRY_ACCEPTED = "Accepting a JWT without an 'exp' claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. This grants non-expiring access to the PDP.";
-    private static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant non-expiring access; set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept (insecure).";
+    static final String WARN_JWT_NO_EXPIRY_ACCEPTED = "Accepting a JWT without an 'exp' claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. This grants non-expiring access to the PDP.";
+    static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant non-expiring access; set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept (insecure).";
 
     private final SaplNodeProperties     properties;
     private final UserLookupService      userLookupService;
@@ -83,7 +85,7 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
             Duration negativeTtl,
             long maxSize) {
         if (maxSize <= 0) {
-            throw new IllegalArgumentException("maxSize must be positive, got " + maxSize);
+            throw new IllegalArgumentException(ERROR_MAX_SIZE_NOT_POSITIVE.formatted(maxSize));
         }
         this.properties        = properties;
         this.userLookupService = userLookupService;
@@ -206,7 +208,7 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
             val digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(header.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
+            throw new IllegalStateException(ERROR_SHA_256_NOT_AVAILABLE, e);
         }
     }
 

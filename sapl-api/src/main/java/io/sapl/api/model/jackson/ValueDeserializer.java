@@ -50,7 +50,7 @@ public class ValueDeserializer extends StdDeserializer<Value> {
         super(Value.class);
     }
 
-    private static final String ERROR_UNEXPECTED_TOKEN = "Unexpected JSON token: %s";
+    static final String ERROR_UNEXPECTED_TOKEN = "Unexpected JSON token: %s.";
 
     @Override
     public Value deserialize(JsonParser parser, DeserializationContext context) {

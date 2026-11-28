@@ -94,14 +94,13 @@ public class BlockingWebClient {
     // +1 sentinel read can never overflow or request a multi-gigabyte allocation.
     static final long MAX_ALLOWED_RESPONSE_BYTES = 268_435_456L;
 
-    private static final String ERROR_BASE_URL_MUST_BE_TEXT                 = "baseUrl must be a text value.";
-    private static final String ERROR_FIELD_MUST_BE_NUMBER_NULL             = "%s must be a number in HTTP requestSpecification, but was: null.";
-    private static final String ERROR_FIELD_MUST_BE_NUMBER_WRONG_TYPE       = "%s must be a number in HTTP requestSpecification, but was: %s.";
-    private static final String ERROR_HTTP_RESPONSE_STATUS                  = "HTTP %d";
-    private static final String ERROR_MALFORMED_URI                         = "Malformed request URI: %s";
-    private static final String ERROR_MAX_RESPONSE_BYTES_NOT_POSITIVE       = "maxResponseBytes must be a positive number, but was: %d.";
-    private static final String ERROR_NO_BASE_URL_SPECIFIED_FOR_WEB_REQUEST = "No base URL specified for web request.";
-    private static final String ERROR_RESPONSE_TOO_LARGE                    = "HTTP response exceeded the configured limit of %d bytes.";
+    static final String ERROR_BASE_URL_MUST_BE_TEXT                 = "The baseUrl must be a text value.";
+    static final String ERROR_FIELD_MUST_BE_NUMBER_WRONG_TYPE       = "%s must be a number in HTTP requestSpecification, but was: %s.";
+    static final String ERROR_HTTP_RESPONSE_STATUS                  = "HTTP %d";
+    static final String ERROR_MALFORMED_URI                         = "Malformed request URI: %s";
+    static final String ERROR_MAX_RESPONSE_BYTES_NOT_POSITIVE       = "The maxResponseBytes must be a positive number, but was: %d.";
+    static final String ERROR_NO_BASE_URL_SPECIFIED_FOR_WEB_REQUEST = "No base URL specified for web request.";
+    static final String ERROR_RESPONSE_TOO_LARGE                    = "HTTP response exceeded the configured limit of %d bytes.";
 
     private static final String MEDIATYPE_APPLICATION_JSON  = "application/json";
     private static final String MEDIATYPE_TEXT_EVENT_STREAM = "text/event-stream";
@@ -532,9 +531,6 @@ public class BlockingWebClient {
             return defaultValue;
         }
         val value = requestSettings.get(fieldName);
-        if (value == null) {
-            throw new IllegalArgumentException(ERROR_FIELD_MUST_BE_NUMBER_NULL.formatted(fieldName));
-        }
         if (value instanceof NumberValue(var n)) {
             val requested = n.longValue();
             if (requested <= 0L) {

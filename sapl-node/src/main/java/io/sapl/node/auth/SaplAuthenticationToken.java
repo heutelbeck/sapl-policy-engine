@@ -35,6 +35,8 @@ public final class SaplAuthenticationToken extends AbstractAuthenticationToken {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
+    static final String ERROR_SAPL_USER_NULL = "SaplUser must not be null.";
+
     private final SaplUser saplUser;
     private Object         credentials;
 
@@ -47,7 +49,7 @@ public final class SaplAuthenticationToken extends AbstractAuthenticationToken {
      */
     public SaplAuthenticationToken(SaplUser saplUser, Object credentials) {
         super(PDP_CLIENT_AUTHORITIES);
-        this.saplUser    = Objects.requireNonNull(saplUser, "SaplUser must not be null");
+        this.saplUser    = Objects.requireNonNull(saplUser, ERROR_SAPL_USER_NULL);
         this.credentials = credentials;
         setAuthenticated(true);
     }

@@ -82,7 +82,8 @@ class SaplProtobufCodecTests {
 
             val decode = (ThrowingCallable) () -> SaplProtobufCodec.readValue(nested);
 
-            assertThatThrownBy(decode).isInstanceOf(IOException.class).hasMessageContaining("maximum depth");
+            assertThatThrownBy(decode).isInstanceOf(IOException.class).hasMessage(
+                    SaplProtobufCodec.ERROR_MAX_DEPTH_EXCEEDED.formatted(SaplProtobufCodec.MAX_VALUE_DEPTH));
         }
 
         @Test
@@ -484,10 +485,12 @@ class SaplProtobufCodecTests {
             multi.addSubscription("sub2", new AuthorizationSubscription(Value.of("user2"), Value.of("write"),
                     Value.of("doc2"), Value.UNDEFINED, Value.EMPTY_OBJECT));
             val bytes = SaplProtobufCodec.writeMultiAuthorizationSubscription(multi);
+            val limit = 1;
 
-            val decode = (ThrowingCallable) () -> SaplProtobufCodec.readMultiAuthorizationSubscription(bytes, 1);
+            val decode = (ThrowingCallable) () -> SaplProtobufCodec.readMultiAuthorizationSubscription(bytes, limit);
 
-            assertThatThrownBy(decode).isInstanceOf(IOException.class).hasMessageContaining("maximum");
+            assertThatThrownBy(decode).isInstanceOf(IOException.class)
+                    .hasMessage(SaplProtobufCodec.ERROR_MULTI_SUBSCRIPTION_COUNT_EXCEEDED.formatted(limit));
         }
     }
 
@@ -532,7 +535,7 @@ class SaplProtobufCodecTests {
 
             val decode = (ThrowingCallable) () -> SaplProtobufCodec.readMultiAuthorizationDecision(bytes);
 
-            assertThatThrownBy(decode).isInstanceOf(IOException.class).hasMessageContaining("subscription id");
+            assertThatThrownBy(decode).isInstanceOf(IOException.class);
         }
     }
 

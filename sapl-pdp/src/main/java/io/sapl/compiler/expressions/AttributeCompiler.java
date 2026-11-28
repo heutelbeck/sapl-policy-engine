@@ -59,18 +59,18 @@ public class AttributeCompiler {
     public static final AttributeOptions DEFAULT_OPTIONS = new AttributeOptions(Duration.ofMillis(DEFAULT_TIMEOUT_MS),
             Duration.ofMillis(DEFAULT_POLL_INTERVAL_MS), Duration.ofMillis(DEFAULT_BACKOFF_MS), DEFAULT_RETRIES, false);
 
-    private static final String ERROR_ATTRIBUTE_ACCESS_NOT_PERMITTED          = "Attribute access not permitted in attribute options.";
-    private static final String ERROR_INVALID_ATTRIBUTE_NAME                  = "Invalid attribute finder name '%s'.";
-    private static final String ERROR_OPTION_BELOW_MINIMUM                    = "Attribute option '%s' must be at least %d ms, but was: %s.";
-    private static final String ERROR_OPTION_MUST_BE_BOOLEAN                  = "Attribute option '%s' must be a boolean, but was: %s.";
-    private static final String ERROR_OPTION_MUST_BE_NON_NEGATIVE             = "Attribute option '%s' must be non-negative, but was: %s.";
-    private static final String ERROR_OPTION_MUST_BE_NUMBER                   = "Attribute option '%s' must be a number, but was: %s.";
-    private static final String ERROR_OPTION_MUST_BE_POSITIVE                 = "Attribute option '%s' must be positive, but was: %s.";
-    private static final String ERROR_OPTION_MUST_BE_WHOLE_NUMBER             = "Attribute option '%s' must be a whole number within long range, but was: %s.";
-    private static final String ERROR_OPTIONS_MUST_BE_OBJECT                  = "Attribute options must be an object, but was: %s.";
-    private static final String ERROR_OPTIONS_MUST_NOT_DEPEND_ON_SUBSCRIPTION = "Attribute options must not depend on any element of the authorization subscription.";
-    private static final String ERROR_PDP_DEFAULTS_MUST_BE_OBJECT             = "If defined, PDP wide defaults (%s) for attribute options must be an object, but was: %s.";
-    private static final String ERROR_UNDEFINED_ENTITY_IN_ATTRIBUTE_ACCESS    = "Undefined entity in attribute access.";
+    static final String ERROR_ATTRIBUTE_ACCESS_NOT_PERMITTED          = "Attribute access not permitted in attribute options.";
+    static final String ERROR_INVALID_ATTRIBUTE_NAME                  = "Invalid attribute finder name '%s'.";
+    static final String ERROR_OPTIONS_MUST_BE_OBJECT                  = "Attribute options must be an object, but was: %s.";
+    static final String ERROR_OPTIONS_MUST_NOT_DEPEND_ON_SUBSCRIPTION = "Attribute options must not depend on any element of the authorization subscription.";
+    static final String ERROR_OPTION_BELOW_MINIMUM                    = "Attribute option '%s' must be at least %d ms, but was: %s.";
+    static final String ERROR_OPTION_MUST_BE_BOOLEAN                  = "Attribute option '%s' must be a boolean, but was: %s.";
+    static final String ERROR_OPTION_MUST_BE_NON_NEGATIVE             = "Attribute option '%s' must be non-negative, but was: %s.";
+    static final String ERROR_OPTION_MUST_BE_NUMBER                   = "Attribute option '%s' must be a number, but was: %s.";
+    static final String ERROR_OPTION_MUST_BE_POSITIVE                 = "Attribute option '%s' must be positive, but was: %s.";
+    static final String ERROR_OPTION_MUST_BE_WHOLE_NUMBER             = "Attribute option '%s' must be a whole number within long range, but was: %s.";
+    static final String ERROR_PDP_DEFAULTS_MUST_BE_OBJECT             = "If defined, PDP wide defaults (%s) for attribute options must be an object, but was: %s.";
+    static final String ERROR_UNDEFINED_ENTITY_IN_ATTRIBUTE_ACCESS    = "Undefined entity in attribute access.";
 
     private static final ObjectValue DEFAULT_SETTINGS = ObjectValue.builder()
             .put(OPTION_INITIAL_TIMEOUT, Value.of(DEFAULT_OPTIONS.initialTimeOut().toMillis()))

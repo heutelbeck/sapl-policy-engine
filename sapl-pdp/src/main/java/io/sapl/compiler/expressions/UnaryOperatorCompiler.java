@@ -33,7 +33,7 @@ import static io.sapl.ast.UnaryOperatorType.*;
 @UtilityClass
 public class UnaryOperatorCompiler {
 
-    private static final String ERROR_UNIMPLEMENTED_UNARY_OPERATOR = "Unimplemented unary operator: %s";
+    static final String ERROR_UNIMPLEMENTED_UNARY_OPERATOR = "Unimplemented unary operator: %s.";
 
     static final Map<UnaryOperatorType, UnaryOperation> UNARY_OPERATIONS = Map.of(NOT, BooleanOperators::not, NEGATE,
             ArithmeticOperators::unaryMinus, PLUS, ArithmeticOperators::unaryPlus);

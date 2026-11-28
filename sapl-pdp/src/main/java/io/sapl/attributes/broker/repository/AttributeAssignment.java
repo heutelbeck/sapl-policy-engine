@@ -38,7 +38,7 @@ public sealed interface AttributeAssignment {
     record BoundValue(@NonNull RepositoryKey key, @NonNull Value value, @Nullable Duration ttl)
             implements AttributeAssignment {
 
-        private static final String ERROR_TTL_NOT_POSITIVE = "TTL must be a strictly positive Duration.";
+        static final String ERROR_TTL_NOT_POSITIVE = "TTL must be a strictly positive Duration.";
 
         /**
          * @param key attribute to bind

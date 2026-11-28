@@ -43,10 +43,10 @@ public class AuthorizationDecisionDeserializer extends StdDeserializer<Authoriza
         super(AuthorizationDecision.class);
     }
 
-    private static final String ERROR_EXPECTED_START_ARRAY  = "Expected START_ARRAY for obligations/advice.";
-    private static final String ERROR_EXPECTED_START_OBJECT = "Expected START_OBJECT for AuthorizationDecision.";
-    private static final String ERROR_INVALID_DECISION      = "Invalid value '%s' for field 'decision'. Valid values: %s.";
-    private static final String ERROR_MISSING_DECISION      = "AuthorizationDecision requires decision field.";
+    static final String ERROR_EXPECTED_START_ARRAY  = "Expected START_ARRAY for obligations/advice.";
+    static final String ERROR_EXPECTED_START_OBJECT = "Expected START_OBJECT for AuthorizationDecision.";
+    static final String ERROR_INVALID_DECISION      = "Invalid value '%s' for field 'decision'. Valid values: %s.";
+    static final String ERROR_MISSING_DECISION      = "AuthorizationDecision requires decision field.";
 
     private final ValueDeserializer valueDeserializer = new ValueDeserializer();
 

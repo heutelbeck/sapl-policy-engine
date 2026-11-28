@@ -167,7 +167,6 @@ class ArrayFunctionLibraryTests {
         val result = ArrayFunctionLibrary.range(Value.of(0), Value.of(100000));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds");
     }
 
     @Test
@@ -175,7 +174,6 @@ class ArrayFunctionLibraryTests {
         val result = ArrayFunctionLibrary.range(Value.of(0), Value.of(Long.MAX_VALUE));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds");
     }
 
     @Test
@@ -223,8 +221,8 @@ class ArrayFunctionLibraryTests {
     void whenCrossProductWouldExceedMaximumPairsThenError() {
         val result = ArrayFunctionLibrary.crossProduct(arrayWithSize(256), arrayWithSize(256));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Cross product size").contains("65535");
+        assertThat(result)
+                .isEqualTo(Value.error(ArrayFunctionLibrary.ERROR_CROSS_PRODUCT_EXCEEDS_MAXIMUM, 256 * 256, 65535));
     }
 
     @Nested

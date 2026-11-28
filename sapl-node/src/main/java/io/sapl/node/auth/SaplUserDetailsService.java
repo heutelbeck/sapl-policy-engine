@@ -41,7 +41,7 @@ import lombok.val;
 @RequiredArgsConstructor
 public class SaplUserDetailsService implements UserDetailsService {
 
-    static final String ERROR_USER_NOT_FOUND = "User not found: %s";
+    static final String ERROR_USER_NOT_FOUND = "User not found: %s.";
 
     private final UserLookupService userLookupService;
 

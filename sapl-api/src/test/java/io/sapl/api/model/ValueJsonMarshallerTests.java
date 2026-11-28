@@ -19,6 +19,7 @@ package io.sapl.api.model;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.JsonNodeType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -284,7 +285,7 @@ class ValueJsonMarshallerTests {
     @DisplayName("toJsonNode with null rejects null")
     void whenToJsonNodeWithNullThenRejectsNull() {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Cannot marshall null to JsonNode.");
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_NULL);
     }
 
     @Test
@@ -292,7 +293,7 @@ class ValueJsonMarshallerTests {
     void whenToJsonNodeWithUndefinedThenRejectsUndefinedValue() {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(Value.UNDEFINED))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Cannot marshall UndefinedValue to JSON");
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE);
     }
 
     @Test
@@ -301,8 +302,7 @@ class ValueJsonMarshallerTests {
         var error = Value.error("Eldritch horror encountered");
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(error)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Cannot marshall ErrorValue to JSON")
-                .hasMessageContaining("Eldritch horror encountered");
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_ERROR_VALUE.formatted(error.message()));
     }
 
     @Test
@@ -311,7 +311,8 @@ class ValueJsonMarshallerTests {
         var arrayWithUndefined = Value.ofArray(Value.of(ENTITY_CTHULHU), Value.UNDEFINED);
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(arrayWithUndefined))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("UndefinedValue");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE);
     }
 
     @Test
@@ -321,7 +322,7 @@ class ValueJsonMarshallerTests {
                 .ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU), "status", Value.error("Gone mad")));
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(objectWithError))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("ErrorValue");
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest(name = "fromJsonNode handles: {0}")
@@ -345,8 +346,8 @@ class ValueJsonMarshallerTests {
     void whenFromJsonNodeWithUnsupportedTypeThenReturnsError(String description, JsonNode node) {
         var result = ValueJsonMarshaller.fromJsonNode(node);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Unknown JsonNode type");
+        assertThat(result)
+                .isEqualTo(Value.error(ValueJsonMarshaller.ERROR_UNKNOWN_JSON_NODE_TYPE.formatted(node.getNodeType())));
     }
 
     static Stream<Arguments> unsupportedJsonNodes() {
@@ -413,7 +414,8 @@ class ValueJsonMarshallerTests {
     @DisplayName("toJsonNode rejects excessive depth")
     void whenToJsonNodeWithExcessiveDepthThenRejects(String description, Value deepStructure) {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(deepStructure))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Maximum nesting depth exceeded.");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ValueJsonMarshaller.ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED);
     }
 
     static Stream<Arguments> excessivelyDeepValueStructures() {
@@ -436,8 +438,7 @@ class ValueJsonMarshallerTests {
     void whenFromJsonNodeWithExcessiveDepthThenReturnsError(String description, JsonNode deepNode) {
         var result = ValueJsonMarshaller.fromJsonNode(deepNode);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).isEqualTo("Maximum nesting depth exceeded.");
+        assertThat(result).isEqualTo(Value.error(ValueJsonMarshaller.ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED));
     }
 
     static Stream<Arguments> excessivelyDeepJsonNodes() {
@@ -489,8 +490,7 @@ class ValueJsonMarshallerTests {
     void whenInvalidJson_thenJsonReturnsErrorValue(String description, String json) {
         var result = ValueJsonMarshaller.json(json);
 
-        assertThat(result).isNotNull().isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Failed to parse JSON");
+        assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     static Stream<Arguments> invalidJsonStrings() {
@@ -506,8 +506,8 @@ class ValueJsonMarshallerTests {
     void whenJsonWithEmptyStringThenReturnsErrorForMissingNode() {
         var result = ValueJsonMarshaller.json("");
 
-        assertThat(result).isNotNull().isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Unknown JsonNode type: MISSING");
+        assertThat(result).isEqualTo(
+                Value.error(ValueJsonMarshaller.ERROR_UNKNOWN_JSON_NODE_TYPE.formatted(JsonNodeType.MISSING)));
     }
 
     // toJsonString Tests
@@ -535,14 +535,15 @@ class ValueJsonMarshallerTests {
     @DisplayName("toJsonString with null throws")
     void whenToJsonStringWithNullThenThrows() {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonString(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Cannot marshall null to JsonNode.");
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_NULL);
     }
 
     @Test
     @DisplayName("toJsonString with undefined throws")
     void whenToJsonStringWithUndefinedThenThrows() {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonString(Value.UNDEFINED))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("UndefinedValue");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE);
     }
 
     @Test
@@ -551,7 +552,7 @@ class ValueJsonMarshallerTests {
         var error = Value.error("Eldritch horror");
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonString(error)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("ErrorValue").hasMessageContaining("Eldritch horror");
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_ERROR_VALUE.formatted(error.message()));
     }
 
     // Edge Cases
@@ -861,7 +862,8 @@ class ValueJsonMarshallerTests {
     @DisplayName("toJsonNodeLenient with null throws")
     void whenNullThenToJsonNodeLenientThrows() {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNodeLenient(null))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Cannot marshall null to JsonNode.");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_NULL);
     }
 
     @Test

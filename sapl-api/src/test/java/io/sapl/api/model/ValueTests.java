@@ -183,22 +183,21 @@ class ValueTests {
         @Test
         @DisplayName("of(NaN) returns an ErrorValue")
         void when_ofNaN_then_errorValue() {
-            assertThat(Value.of(Double.NaN)).isInstanceOfSatisfying(ErrorValue.class,
-                    e -> assertThat(e.message()).contains("NaN"));
+            assertThat(Value.of(Double.NaN)).isEqualTo(Value.error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_NAN));
         }
 
         @Test
         @DisplayName("of(POSITIVE_INFINITY) returns an ErrorValue")
         void when_ofPositiveInfinity_then_errorValue() {
-            assertThat(Value.of(Double.POSITIVE_INFINITY)).isInstanceOfSatisfying(ErrorValue.class,
-                    e -> assertThat(e.message()).contains("infinite"));
+            assertThat(Value.of(Double.POSITIVE_INFINITY)).isEqualTo(Value
+                    .error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_INFINITE_DOUBLE.formatted(Double.POSITIVE_INFINITY)));
         }
 
         @Test
         @DisplayName("of(NEGATIVE_INFINITY) returns an ErrorValue")
         void when_ofNegativeInfinity_then_errorValue() {
-            assertThat(Value.of(Double.NEGATIVE_INFINITY)).isInstanceOfSatisfying(ErrorValue.class,
-                    e -> assertThat(e.message()).contains("infinite"));
+            assertThat(Value.of(Double.NEGATIVE_INFINITY)).isEqualTo(Value
+                    .error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_INFINITE_DOUBLE.formatted(Double.NEGATIVE_INFINITY)));
         }
     }
 

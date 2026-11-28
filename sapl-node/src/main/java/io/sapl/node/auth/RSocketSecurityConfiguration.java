@@ -67,13 +67,13 @@ public class RSocketSecurityConfiguration {
 
     private static final String SAPL_API_KEY_PREFIX = "sapl_";
 
-    private static final String ERROR_AUTH_FAILED       = "Authentication failed.";
-    private static final String ERROR_INVALID_BEARER    = "Invalid bearer token.";
-    private static final String ERROR_MISSING_PDP_CLAIM = "JWT missing required claim: %s.";
-    private static final String ERROR_NO_CREDENTIALS    = "No authentication credentials in setup frame.";
+    static final String ERROR_AUTH_FAILED       = "Authentication failed.";
+    static final String ERROR_INVALID_BEARER    = "Invalid bearer token.";
+    static final String ERROR_MISSING_PDP_CLAIM = "JWT missing required claim: %s.";
+    static final String ERROR_NO_CREDENTIALS    = "No authentication credentials in setup frame.";
 
-    private static final String WARN_JWT_NO_EXPIRY_ACCEPTED = "Accepting a JWT without an 'exp' claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. This grants a non-expiring connection to the PDP.";
-    private static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant a non-expiring connection; set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept (insecure).";
+    static final String WARN_JWT_NO_EXPIRY_ACCEPTED = "Accepting a JWT without an 'exp' claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. This grants a non-expiring connection to the PDP.";
+    static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant a non-expiring connection; set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept (insecure).";
 
     private final SaplNodeProperties   properties;
     private final UserLookupService    userLookupService;

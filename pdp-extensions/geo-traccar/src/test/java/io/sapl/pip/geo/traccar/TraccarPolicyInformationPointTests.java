@@ -17,7 +17,6 @@
  */
 package io.sapl.pip.geo.traccar;
 
-import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
@@ -33,7 +32,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -65,10 +63,7 @@ class TraccarPolicyInformationPointTests {
         val secrets = secretsWithToken("my-api-token");
 
         try (val stream = pip.traccarPosition((TextValue) Value.of("12345"), BASE_CONFIG, secrets)) {
-            StreamAssertions.assertThat(stream)
-                    .awaitsNext(value -> assertThat(value).asInstanceOf(type(ErrorValue.class))
-                            .extracting(ErrorValue::message)
-                            .isEqualTo("Connection refused: Traccar server unreachable."));
+            StreamAssertions.assertThat(stream).awaitsNext(value -> assertThat(value).isEqualTo(upstreamError));
         }
     }
 }

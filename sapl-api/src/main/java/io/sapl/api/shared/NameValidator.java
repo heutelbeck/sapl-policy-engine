@@ -32,11 +32,11 @@ import java.util.regex.Pattern;
 @UtilityClass
 public class NameValidator {
 
-    private static final String ERROR_INVALID_LIBRARY_NAME = """
+    static final String ERROR_INVALID_LIBRARY_NAME = """
             The name of a function library or policy information point must be a single \
             segment that starts with an ASCII letter, '_' or '$', followed by ASCII letters, \
             digits, '_' or '$'. Name was: '%s'.""";
-    private static final String ERROR_INVALID_NAME         = """
+    static final String ERROR_INVALID_NAME         = """
             The fully qualified name of an attribute or function must consist of two \
             segments separated by '.': the library name and the name of the function or \
             attribute. Each segment must start with an ASCII letter, '_' or '$', followed \

@@ -58,6 +58,8 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
     private static final String CONTENT_TYPE_SSE = "text/event-stream;charset=UTF-8";
     private static final String KEEP_ALIVE_FRAME = ": keep-alive\n\n";
 
+    static final String ERROR_MALFORMED_SUBSCRIPTION = "Malformed subscription.";
+
     // Keep-alive is tunable but not disableable. A non-positive interval falls back
     // to the default, a positive one is floored.
     private static final Duration DEFAULT_KEEP_ALIVE = Duration.ofSeconds(15);
@@ -145,7 +147,8 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
             tokenExpiresAt = authResult.expiresAt();
         } catch (HttpAuthenticationException e) {
             log.debug("HTTP authentication failed: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication failed.");
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
+                    HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
             return;
         }
 
@@ -155,17 +158,16 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
         } catch (IOException | JacksonException e) {
             if (RequestBodyTooLargeException.isCausedBy(e)) {
                 log.debug("Rejected oversized subscription: {}", e.getMessage());
-                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
-                        "Request body exceeds the configured limit.");
+                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, ERROR_REQUEST_BODY_TOO_LARGE);
                 return;
             }
             log.debug("Failed to parse subscription: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Malformed subscription.");
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
             return;
         }
         if (subscription == null) {
             log.debug("Rejected null subscription.");
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Malformed subscription.");
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
             return;
         }
         if (!acceptSubscription(subscription, response)) {

@@ -98,36 +98,36 @@ public class PDPConfigurationLoader {
     private static final String      SAPL_EXTENSION         = ".sapl";
     private static final String      SECRETS_SECTION        = "secrets";
 
-    private static final int  MAX_PDP_JSON_SIZE_MEBIBYTES = 1024;
+    static final int          MAX_PDP_JSON_SIZE_MEBIBYTES = 1024;
     private static final long MAX_PDP_JSON_BYTES          = MAX_PDP_JSON_SIZE_MEBIBYTES * 1024L * 1024L;
     private static final int  READ_BUFFER_SIZE            = 8192;
 
-    private static final String ERROR_BUNDLE_CONFIGURATION_ID_REQUIRED  = "Bundle '%s' requires a non-blank configurationId from the bundle manifest.";
-    private static final String ERROR_BUNDLE_MISSING_PDP_JSON           = "Bundle '%s' is missing pdp.json. Bundles require a pdp.json configuration file.";
-    private static final String ERROR_CONFIG_FILE_SIZE_EXCEEDS_MAXIMUM  = "%s exceeds maximum size of %d MiB.";
-    private static final String ERROR_FAILED_TO_LIST_EXTENSION_FILES    = "Failed to list extension files in directory.";
-    private static final String ERROR_FAILED_TO_LIST_SAPL_FILES         = "Failed to list SAPL files in directory.";
-    private static final String ERROR_FAILED_TO_PARSE_PDP_JSON          = "Failed to parse pdp.json content.";
-    private static final String ERROR_FAILED_TO_READ_EXTENSION_FILE     = "Failed to read extension file '%s'.";
-    private static final String ERROR_FAILED_TO_READ_PDP_JSON           = "Failed to read pdp.json from '%s'.";
-    private static final String ERROR_FAILED_TO_READ_SAPL_DOCUMENT      = "Failed to read SAPL document '%s'.";
-    private static final String ERROR_FILE_COUNT_EXCEEDS_MAXIMUM        = "File count exceeds maximum of %d files.";
-    private static final String ERROR_MIXED_SEALING_IN_DIRECTORY        = "The directory mixes sealed and plaintext secrets files. Seal all secrets or none.";
-    private static final String ERROR_PDP_JSON_COMPILER_OPTIONS_TYPE    = "pdp.json field 'compilerOptions' must be an object.";
-    private static final String ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED = "pdp.json must not contain a 'configurationId' field. The configurationId moved to the bundle manifest and is derived from content for directory and resource sources. Remove the field.";
-    private static final String ERROR_PDP_JSON_CONTENT_REQUIRED         = "pdp.json content must not be empty.";
-    private static final String ERROR_PDP_JSON_ENGINE_VERSION_TYPE      = "pdp.json field 'requiredEngineVersion' must be a string or null.";
-    private static final String ERROR_PDP_JSON_EXPECTED_OBJECT          = "pdp.json must contain a JSON object.";
-    private static final String ERROR_PDP_JSON_FIRST_NOT_ALLOWED        = "FIRST is not allowed as combining algorithm at PDP level. It implies an ordering not present here.";
-    private static final String ERROR_PDP_JSON_REQUIRED_EXTENSIONS_TYPE = "pdp.json field 'requiredExtensions' must be an array of extension name strings.";
-    private static final String ERROR_PDP_JSON_SECRETS_NOT_ALLOWED      = "pdp.json must not contain a 'secrets' section. Move the secrets object to 'secrets.json' (sealed: 'secrets.sealed.json').";
-    private static final String ERROR_PDP_JSON_UNKNOWN_FIELD            = "Unknown pdp.json field '%s'.";
-    private static final String ERROR_SEALED_CONTENT_NOT_SEALED         = "File '%s' is named sealed but its content is not sealed.";
-    private static final String ERROR_SECRETS_FILE_NOT_OBJECT           = "Secrets file '%s' must contain a JSON object.";
-    private static final String ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM        = "Total size of SAPL documents exceeds maximum of %d MB.";
+    static final String ERROR_BUNDLE_CONFIGURATION_ID_REQUIRED  = "Bundle '%s' requires a non-blank configurationId from the bundle manifest.";
+    static final String ERROR_BUNDLE_MISSING_PDP_JSON           = "Bundle '%s' is missing pdp.json. Bundles require a pdp.json configuration file.";
+    static final String ERROR_CONFIG_FILE_SIZE_EXCEEDS_MAXIMUM  = "%s exceeds maximum size of %d MiB.";
+    static final String ERROR_FAILED_TO_LIST_EXTENSION_FILES    = "Failed to list extension files in directory.";
+    static final String ERROR_FAILED_TO_LIST_SAPL_FILES         = "Failed to list SAPL files in directory.";
+    static final String ERROR_FAILED_TO_PARSE_PDP_JSON          = "Failed to parse pdp.json content.";
+    static final String ERROR_FAILED_TO_READ_EXTENSION_FILE     = "Failed to read extension file '%s'.";
+    static final String ERROR_FAILED_TO_READ_PDP_JSON           = "Failed to read pdp.json from '%s'.";
+    static final String ERROR_FAILED_TO_READ_SAPL_DOCUMENT      = "Failed to read SAPL document '%s'.";
+    static final String ERROR_FILE_COUNT_EXCEEDS_MAXIMUM        = "File count exceeds maximum of %d files.";
+    static final String ERROR_MIXED_SEALING_IN_DIRECTORY        = "The directory mixes sealed and plaintext secrets files. Seal all secrets or none.";
+    static final String ERROR_PDP_JSON_COMPILER_OPTIONS_TYPE    = "The pdp.json field 'compilerOptions' must be an object.";
+    static final String ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED = "The pdp.json must not contain a 'configurationId' field. The configurationId moved to the bundle manifest and is derived from content for directory and resource sources. Remove the field.";
+    static final String ERROR_PDP_JSON_CONTENT_REQUIRED         = "The pdp.json content must not be empty.";
+    static final String ERROR_PDP_JSON_ENGINE_VERSION_TYPE      = "The pdp.json field 'requiredEngineVersion' must be a string or null.";
+    static final String ERROR_PDP_JSON_EXPECTED_OBJECT          = "The pdp.json must contain a JSON object.";
+    static final String ERROR_PDP_JSON_FIRST_NOT_ALLOWED        = "FIRST is not allowed as combining algorithm at PDP level. It implies an ordering not present here.";
+    static final String ERROR_PDP_JSON_REQUIRED_EXTENSIONS_TYPE = "The pdp.json field 'requiredExtensions' must be an array of extension name strings.";
+    static final String ERROR_PDP_JSON_SECRETS_NOT_ALLOWED      = "The pdp.json must not contain a 'secrets' section. Move the secrets object to 'secrets.json' (sealed: 'secrets.sealed.json').";
+    static final String ERROR_PDP_JSON_UNKNOWN_FIELD            = "Unknown pdp.json field '%s'.";
+    static final String ERROR_SEALED_CONTENT_NOT_SEALED         = "File '%s' is named sealed but its content is not sealed.";
+    static final String ERROR_SECRETS_FILE_NOT_OBJECT           = "Secrets file '%s' must contain a JSON object.";
+    static final String ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM        = "Total size of SAPL documents exceeds maximum of %d MB.";
 
-    private static final String WARN_PDP_JSON_MISSING_ALGORITHM = "pdp.json does not contain an 'algorithm' field. Using default: {}.";
-    private static final String WARN_PDP_JSON_NOT_FOUND         = "pdp.json not found at '{}'. Using default algorithm: {}.";
+    static final String WARN_PDP_JSON_MISSING_ALGORITHM = "The pdp.json does not contain an 'algorithm' field. Using default: {}.";
+    static final String WARN_PDP_JSON_NOT_FOUND         = "The pdp.json was not found at '{}'. Using default algorithm: {}.";
 
     private static final JsonMapper MAPPER = createMapper();
 

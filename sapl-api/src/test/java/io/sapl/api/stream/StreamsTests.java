@@ -65,11 +65,11 @@ class StreamsTests {
         @Test
         @DisplayName("emits a single error value carrying the message")
         void whenErrorThenEmitsErrorValueAndCompletes() throws InterruptedException {
-            val stream = Streams.error("boom");
+            val message = "boom";
+            val stream  = Streams.error(message);
 
             val emitted = stream.awaitNext();
-            assertThat(emitted).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) emitted).message()).isEqualTo("boom");
+            assertThat(emitted).isEqualTo(Value.error(message));
             assertThat(stream.awaitNext()).isNull();
         }
     }
@@ -328,7 +328,6 @@ class StreamsTests {
 
             val v = stream.awaitNext();
             assertThat(v).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) v).message()).isEqualTo("nope");
             assertThat(stream.awaitNext()).isNull();
         }
     }

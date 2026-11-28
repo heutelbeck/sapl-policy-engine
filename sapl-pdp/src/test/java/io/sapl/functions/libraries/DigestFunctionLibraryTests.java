@@ -205,11 +205,11 @@ class DigestFunctionLibraryTests {
 
     @Test
     void whenDigestInputExceedsMaxLengthThenError() {
-        var oversized = "x".repeat(10_000_001);
+        var oversized = "x".repeat(DigestFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result    = DigestFunctionLibrary.sha256(Value.of(oversized));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds the maximum length");
+        assertThat(result).isEqualTo(Value
+                .error(DigestFunctionLibrary.ERROR_INPUT_TOO_LARGE.formatted(DigestFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     /**

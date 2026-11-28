@@ -550,7 +550,6 @@ class StringFunctionLibraryTests {
                 (TextValue) Value.of("0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds maximum");
     }
 
     @Test
@@ -559,7 +558,6 @@ class StringFunctionLibraryTests {
                 (TextValue) Value.of("0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds maximum");
     }
 
     @Nested

@@ -256,38 +256,37 @@ class MathFunctionLibraryTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("errorCases")
     void whenInvalidInputThenReturnsError(String description, Value result, String expectedMessage) {
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains(expectedMessage);
+        assertThat(result).isEqualTo(Value.error(expectedMessage));
     }
 
     private static Stream<Arguments> errorCases() {
         return Stream.of(
                 // pow errors
                 arguments("pow(-1, 0.5) - NaN result", MathFunctionLibrary.pow(num(-1.0), num(0.5)),
-                        "Power operation resulted in NaN"),
+                        MathFunctionLibrary.ERROR_POWER_RESULTED_IN_NAN),
                 // sqrt errors
                 arguments("sqrt(-1) - negative value", MathFunctionLibrary.sqrt(num(-1.0)),
-                        "Cannot calculate square root of a negative number"),
+                        MathFunctionLibrary.ERROR_SQRT_NEGATIVE),
                 // clamp errors
                 arguments("clamp with min > max", MathFunctionLibrary.clamp(num(5.0), num(10.0), num(0.0)),
-                        "Minimum must be less than or equal to maximum"),
+                        MathFunctionLibrary.ERROR_MIN_GREATER_THAN_MAX),
                 // log errors
                 arguments("log(0) - zero value", MathFunctionLibrary.log(num(0.0)),
-                        "Logarithm requires a positive value"),
+                        MathFunctionLibrary.ERROR_LOG_REQUIRES_POSITIVE),
                 arguments("log(-1) - negative value", MathFunctionLibrary.log(num(-1.0)),
-                        "Logarithm requires a positive value"),
+                        MathFunctionLibrary.ERROR_LOG_REQUIRES_POSITIVE),
                 arguments("log10(0) - zero value", MathFunctionLibrary.log10(num(0.0)),
-                        "Logarithm requires a positive value"),
+                        MathFunctionLibrary.ERROR_LOG_REQUIRES_POSITIVE),
                 arguments("log10(-1) - negative value", MathFunctionLibrary.log10(num(-1.0)),
-                        "Logarithm requires a positive value"),
+                        MathFunctionLibrary.ERROR_LOG_REQUIRES_POSITIVE),
                 arguments("logb(-1, 10) - negative value", MathFunctionLibrary.logb(num(-1.0), num(10.0)),
-                        "Logarithm requires a positive value"),
+                        MathFunctionLibrary.ERROR_LOG_REQUIRES_POSITIVE),
                 arguments("logb(10, 1) - base 1", MathFunctionLibrary.logb(num(10.0), num(1.0)),
-                        "Logarithm base must be positive and not equal to 1"),
+                        MathFunctionLibrary.ERROR_BASE_INVALID),
                 arguments("logb(10, -2) - negative base", MathFunctionLibrary.logb(num(10.0), num(-2.0)),
-                        "Logarithm base must be positive and not equal to 1"),
+                        MathFunctionLibrary.ERROR_BASE_INVALID),
                 arguments("logb(10, 0) - zero base", MathFunctionLibrary.logb(num(10.0), num(0.0)),
-                        "Logarithm base must be positive and not equal to 1"));
+                        MathFunctionLibrary.ERROR_BASE_INVALID));
     }
 
     private static NumberValue exact(String number) {

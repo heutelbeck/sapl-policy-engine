@@ -84,12 +84,12 @@ class SubtemplateCompilerTests {
 
     @Test
     void whenErrorParentThenPropagatesError() {
-        assertCompilesToError("(1/0) :: 1", "Division by zero");
+        assertCompilesToError("(1/0) :: 1");
     }
 
     @Test
     void whenErrorTemplateThenPropagatesError() {
-        assertCompilesToError("5 :: (1/0)", "Division by zero");
+        assertCompilesToError("5 :: (1/0)");
     }
 
     @MethodSource

@@ -52,9 +52,9 @@ import static io.sapl.compiler.combining.CombiningUtils.*;
 @UtilityClass
 public class UnanimousVoteCombiner {
 
-    private static final String ERROR_EFFECT_DISAGREEMENT        = "Policies disagree on effect during unanimous combining.";
-    private static final String ERROR_NOT_IDENTICAL              = "Policies are not identical during strict unanimous combining.";
-    private static final String ERROR_TRANSFORMATION_UNCERTAINTY = "Transformation uncertainty: multiple policies define different resource transformations.";
+    static final String ERROR_EFFECT_DISAGREEMENT        = "Policies disagree on effect during unanimous combining.";
+    static final String ERROR_NOT_IDENTICAL              = "Policies are not identical during strict unanimous combining.";
+    static final String ERROR_TRANSFORMATION_UNCERTAINTY = "Transformation uncertainty: multiple policies define different resource transformations.";
 
     /**
      * Combines multiple votes into a single vote using unanimous semantics.

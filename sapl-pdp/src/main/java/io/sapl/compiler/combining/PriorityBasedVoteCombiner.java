@@ -69,7 +69,8 @@ import static io.sapl.compiler.combining.CombiningUtils.*;
 @UtilityClass
 public class PriorityBasedVoteCombiner {
 
-    private static final String ERROR_TRANSFORMATION_UNCERTAINTY = "Transformation uncertainty: multiple policies define different resource transformations. Cannot determine which transformation to apply.";
+    static final String ERROR_PRIORITY_DECISION_INVALID  = "Priority decision must be PERMIT, DENY, or SUSPEND; got %s.";
+    static final String ERROR_TRANSFORMATION_UNCERTAINTY = "Transformation uncertainty: multiple policies define different resource transformations. Cannot determine which transformation to apply.";
 
     /**
      * Combines multiple votes into a single vote using priority-based logic.
@@ -322,8 +323,7 @@ public class PriorityBasedVoteCombiner {
         case PERMIT  -> Effect.PERMIT;
         case DENY    -> Effect.DENY;
         case SUSPEND -> Effect.SUSPEND;
-        default      -> throw new IllegalArgumentException(
-                "Priority decision must be PERMIT, DENY, or SUSPEND; got " + priorityDecision);
+        default      -> throw new IllegalArgumentException(ERROR_PRIORITY_DECISION_INVALID.formatted(priorityDecision));
         };
     }
 
@@ -345,8 +345,8 @@ public class PriorityBasedVoteCombiner {
         return switch (priorityDecision) {
         case PERMIT, DENY -> Decision.SUSPEND;
         case SUSPEND      -> Decision.DENY;
-        default           -> throw new IllegalArgumentException(
-                "Priority decision must be PERMIT, DENY, or SUSPEND; got " + priorityDecision);
+        default           ->
+            throw new IllegalArgumentException(ERROR_PRIORITY_DECISION_INVALID.formatted(priorityDecision));
         };
     }
 

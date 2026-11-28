@@ -69,11 +69,12 @@ import java.util.function.Supplier;
 @Slf4j
 final class AttributeStream implements Stream<Value> {
 
+    private static final String CAUSE_TIMEOUT           = "timeout after %s";
     private static final String DEBUG_ATTEMPT_FAILED    = "Attribute '{}' attempt failed: {}";
     private static final String DEBUG_INNER_CLOSE_THREW = "Inner stream close threw: {}";
-    private static final String ERROR_PUMP_FAILURE      = "Attribute '%s' pump encountered an unexpected failure: %s.";
-    private static final String ERROR_PUMP_FAILURE_LOG  = "Attribute '{}' pump caught an unexpected failure; surfacing an error and retrying after backoff.";
-    private static final String ERROR_RETRIES_EXHAUSTED = "Attribute '%s' transient failure: retries exhausted, last cause: %s.";
+    static final String         ERROR_PUMP_FAILURE      = "Attribute '%s' pump encountered an unexpected failure: %s.";
+    static final String         ERROR_PUMP_FAILURE_LOG  = "Attribute '{}' pump caught an unexpected failure; surfacing an error and retrying after backoff.";
+    static final String         ERROR_RETRIES_EXHAUSTED = "Attribute '%s' transient failure: retries exhausted, last cause: %s";
 
     private static final Duration PUMP_FAILURE_BACKOFF      = Duration.ofSeconds(1);
     private static final long     PUMP_FAILURE_LOG_INTERVAL = Duration.ofMinutes(1).toNanos();
@@ -199,7 +200,7 @@ final class AttributeStream implements Stream<Value> {
                 return;
             } catch (TimeoutException e) {
                 publishInitialAbsence();
-                lastCause = new RuntimeException("timeout after " + invocation.options().initialTimeOut());
+                lastCause = new RuntimeException(CAUSE_TIMEOUT.formatted(invocation.options().initialTimeOut()));
             } catch (RuntimeException e) {
                 log.debug(DEBUG_ATTEMPT_FAILED, invocation.attributeName(), e.getMessage());
                 lastCause = e;

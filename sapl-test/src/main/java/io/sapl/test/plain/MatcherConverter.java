@@ -37,10 +37,10 @@ import static io.sapl.test.Matchers.*;
 @UtilityClass
 class MatcherConverter {
 
-    private static final String ERROR_UNKNOWN_NODE_MATCHER      = "Unknown nodeMatcher type: %s.";
-    private static final String ERROR_UNKNOWN_STRING_MATCHER    = "Unknown stringMatcher type: %s.";
-    private static final String ERROR_UNKNOWN_STRING_OR_MATCHER = "Unknown stringOrStringMatcher type: %s.";
-    private static final String ERROR_UNKNOWN_VAL_MATCHER       = "Unknown valMatcher type: %s.";
+    static final String ERROR_UNKNOWN_NODE_MATCHER      = "Unknown nodeMatcher type: %s.";
+    static final String ERROR_UNKNOWN_STRING_MATCHER    = "Unknown stringMatcher type: %s.";
+    static final String ERROR_UNKNOWN_STRING_OR_MATCHER = "Unknown stringOrStringMatcher type: %s.";
+    static final String ERROR_UNKNOWN_VAL_MATCHER       = "Unknown valMatcher type: %s.";
 
     /**
      * Converts a valMatcher context to an ArgumentMatcher.

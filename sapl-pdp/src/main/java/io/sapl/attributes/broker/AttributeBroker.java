@@ -93,6 +93,10 @@ import java.util.function.Function;
  */
 public interface AttributeBroker extends AutoCloseable {
 
+    String ERROR_INITIAL_DEPENDENCIES_EMPTY = "The initialDependencies must not be empty.";
+    String ERROR_SUBSCRIPTION_ID_BLANK      = "The subscriptionId must not be blank.";
+    String ERROR_SUBSCRIPTION_ID_IN_USE     = "The subscriptionId is already open: %s.";
+
     /**
      * Opens one consumer's observation. Initial dependencies and the callback
      * are installed together so a source change cannot reach a half-registered

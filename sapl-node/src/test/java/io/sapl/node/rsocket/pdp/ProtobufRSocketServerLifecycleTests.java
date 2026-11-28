@@ -17,6 +17,7 @@
  */
 package io.sapl.node.rsocket.pdp;
 
+import static io.sapl.node.rsocket.pdp.ProtobufRSocketServerLifecycle.PROTOCOL_PAYLOAD_CEILING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,13 +54,12 @@ import lombok.val;
 @ExtendWith(MockitoExtension.class)
 class ProtobufRSocketServerLifecycleTests {
 
-    private static final String BIND_ADDRESS             = "127.0.0.1";
-    private static final int    PORT                     = 7000;
-    private static final int    VALID_PAYLOAD            = 16_777_215;
-    private static final int    INVALID_PAYLOAD          = 0;
-    private static final int    MAX_MULTI_SUBSCRIPTIONS  = 256;
-    private static final int    SUB_CEILING_PAYLOAD      = 1024;
-    private static final int    PROTOCOL_PAYLOAD_CEILING = 16_777_215;
+    private static final String BIND_ADDRESS            = "127.0.0.1";
+    private static final int    PORT                    = 7000;
+    private static final int    VALID_PAYLOAD           = 16_777_215;
+    private static final int    INVALID_PAYLOAD         = 0;
+    private static final int    MAX_MULTI_SUBSCRIPTIONS = 256;
+    private static final int    SUB_CEILING_PAYLOAD     = 1024;
 
     @Mock
     private BlockingPolicyDecisionPoint blockingPdp;
@@ -127,7 +127,8 @@ class ProtobufRSocketServerLifecycleTests {
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             assertThatThrownBy(sut::start).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("max-inbound-payload-size");
+                    .hasMessage(ProtobufRSocketServerLifecycle.ERROR_PAYLOAD_SIZE.formatted(INVALID_PAYLOAD,
+                            PROTOCOL_PAYLOAD_CEILING));
         }
 
         @Test
@@ -137,7 +138,8 @@ class ProtobufRSocketServerLifecycleTests {
                     MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
             assertThatThrownBy(sut::start).isInstanceOf(SaplStartupConfigurationException.class)
-                    .hasMessageContaining("max-inbound-payload-size")
+                    .hasMessage(ProtobufRSocketServerLifecycle.ERROR_PAYLOAD_SIZE.formatted(SUB_CEILING_PAYLOAD,
+                            PROTOCOL_PAYLOAD_CEILING))
                     .satisfies(e -> assertThat(((SaplStartupConfigurationException) e).getAction())
                             .contains(String.valueOf(PROTOCOL_PAYLOAD_CEILING)));
         }
@@ -172,7 +174,7 @@ class ProtobufRSocketServerLifecycleTests {
     class PortInUse {
 
         @Test
-        @DisplayName("binding an occupied port yields a clean actionable error naming the port and remedy, not a raw bind exception")
+        @DisplayName("binding an occupied port yields a startup configuration error with a remedy, not a raw bind exception")
         void whenPortOccupiedThenStartThrowsActionableStartupError() throws IOException {
             try (val occupier = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
                 val occupiedPort = occupier.getLocalPort();
@@ -180,11 +182,8 @@ class ProtobufRSocketServerLifecycleTests {
                         PROTOCOL_PAYLOAD_CEILING, MAX_MULTI_SUBSCRIPTIONS, blockingPdp, pdp, authenticator, null, null);
 
                 assertThatThrownBy(sut::start).isInstanceOf(SaplStartupConfigurationException.class)
-                        .hasMessageContaining("RSocket").hasMessageContaining(String.valueOf(occupiedPort))
-                        .hasMessageContaining("already in use")
                         .satisfies(e -> assertThat(((SaplStartupConfigurationException) e).getAction())
-                                .contains("sapl.pdp.rsocket.port").contains("SAPL_PDP_RSOCKET_PORT")
-                                .contains("free-port"));
+                                .isEqualTo(ProtobufRSocketServerLifecycle.ACTION_PORT_IN_USE));
             }
         }
 

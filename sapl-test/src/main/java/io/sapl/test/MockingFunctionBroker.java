@@ -51,13 +51,13 @@ import java.util.function.Supplier;
  */
 public final class MockingFunctionBroker implements FunctionBroker {
 
-    private static final String ERROR_ARGUMENTS_MUST_USE_ARGS     = "Arguments must be created via args().";
-    private static final String ERROR_NO_MOCK_MATCHED_NO_DELEGATE = "No mock matched function '%s' and no delegate broker configured.";
-    private static final String ERROR_NO_RETURN_VALUES            = "At least one return value must be specified.";
-    private static final String ERROR_NULL_RETURN_VALUE           = "Return value at index %d must not be null.";
-    private static final String ERROR_VERIFICATION_FAILED         = "Function verification failed for '%s'.%n";
-    private static final String ERROR_VERIFICATION_NO_INVOCATIONS = "%nNo invocations of '%s' were recorded.";
-    private static final String ERROR_VERIFICATION_RECORDED       = "%nRecorded invocations of '%s':";
+    static final String ERROR_ARGUMENTS_MUST_USE_ARGS     = "Arguments must be created via args().";
+    static final String ERROR_NO_MOCK_MATCHED_NO_DELEGATE = "No mock matched function '%s' and no delegate broker configured.";
+    static final String ERROR_NO_RETURN_VALUES            = "At least one return value must be specified.";
+    static final String ERROR_NULL_RETURN_VALUE           = "Return value at index %d must not be null.";
+    static final String ERROR_VERIFICATION_FAILED         = "Function verification failed for '%s'.%n";
+    static final String ERROR_VERIFICATION_NO_INVOCATIONS = "%nNo invocations of '%s' were recorded.";
+    static final String ERROR_VERIFICATION_RECORDED       = "%nRecorded invocations of '%s':";
 
     private FunctionBroker                        delegate;
     private final Map<String, List<FunctionMock>> mocks           = new HashMap<>();

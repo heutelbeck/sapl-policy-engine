@@ -36,7 +36,7 @@ import java.util.function.UnaryOperator;
 @Slf4j
 class PolicyDiscoveryHelper {
 
-    private static final String   WARN_FAILED_TO_READ_POLICY = "Failed to read policy file {}: {}";
+    static final String           WARN_FAILED_TO_READ_POLICY = "Failed to read policy file {}: {}";
     private static final String[] SAPL_FILE_EXTENSIONS       = { "sapl" };
     public static final String    RESOURCES_ROOT             = "src/main/resources";
 

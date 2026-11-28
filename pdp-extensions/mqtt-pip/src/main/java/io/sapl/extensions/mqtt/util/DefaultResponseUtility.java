@@ -48,7 +48,7 @@ public class DefaultResponseUtility {
     private static final String DEFAULT_RESPONSE_TYPE                = "undefined";
     private static final long   DEFAULT_RESPONSE_TIMEOUT             = 2000;              // in milliseconds
 
-    private static final String ERROR_NO_MQTT_MESSAGE_RECEIVED_YET = "The sapl mqtt pip has not received any mqtt message yet.";
+    static final String ERROR_NO_MQTT_MESSAGE_RECEIVED_YET = "The sapl mqtt pip has not received any mqtt message yet.";
 
     /**
      * Build the {@link DefaultResponseConfig} of the provided configuration.

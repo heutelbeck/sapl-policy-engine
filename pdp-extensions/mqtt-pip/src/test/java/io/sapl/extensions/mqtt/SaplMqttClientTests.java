@@ -67,8 +67,7 @@ class SaplMqttClientTests {
 
         val result = SaplMqttClient.decodePublish(publish, 1024);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeded");
+        assertThat(result).isEqualTo(Value.error(SaplMqttClient.ERROR_PAYLOAD_TOO_LARGE, 1024));
     }
 
     @Test
@@ -102,8 +101,7 @@ class SaplMqttClientTests {
 
         val result = SaplMqttClient.decodePublish(publish, 1024);
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("binary"));
+        assertThat(result).isEqualTo(Value.error(SaplMqttClient.ERROR_BINARY_PAYLOAD_UNSUPPORTED));
     }
 
     @Test
@@ -334,9 +332,9 @@ class SaplMqttClientTests {
                     """, CREDENTIAL_SECRETS);
 
             try (val stream = saplMqttClient.buildSaplMqttMessageStream(Value.of("test/plaintext"), ctx, Value.of(0))) {
-                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
-                        .awaitsNext(v -> assertThat(v).isInstanceOfSatisfying(ErrorValue.class,
-                                error -> assertThat(error.message()).contains("plaintext")));
+                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5)).awaitsNext(
+                        v -> assertThat(v).isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message())
+                                .isEqualTo(SaplMqttClient.ERROR_INSECURE_CREDENTIAL_TRANSPORT)));
             }
 
             assertThat(saplMqttClient.cache()).isEmpty();

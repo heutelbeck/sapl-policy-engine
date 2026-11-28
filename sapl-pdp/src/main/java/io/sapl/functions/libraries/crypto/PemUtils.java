@@ -48,14 +48,14 @@ import static io.sapl.functions.libraries.crypto.CryptoConstants.ERROR_INVALID_B
 @UtilityClass
 public class PemUtils {
 
-    private static final String ERROR_INPUT_TOO_LARGE     = "Cryptographic input exceeds the maximum length of %d characters.";
-    private static final String ERROR_NO_PEM_CONTENT      = "No PEM content found.";
-    private static final String ERROR_PEM_DECODING_FAILED = "PEM decoding failed: %s.";
-    private static final String ERROR_PEM_ENCODING_FAILED = "PEM encoding failed: %s.";
+    static final String ERROR_INPUT_TOO_LARGE     = "Cryptographic input exceeds the maximum length of %d characters.";
+    static final String ERROR_NO_PEM_CONTENT      = "No PEM content found.";
+    static final String ERROR_PEM_DECODING_FAILED = "PEM decoding failed: %s";
+    static final String ERROR_PEM_ENCODING_FAILED = "PEM encoding failed: %s";
 
     // Keys, certificates, and JWK sets are kilobyte-scale. This generous cap
     // excludes pathological input.
-    private static final int MAX_INPUT_CHARS = 256 * 1024;
+    static final int MAX_INPUT_CHARS = 256 * 1024;
 
     /**
      * Decodes PEM-encoded content from a string to raw DER bytes.

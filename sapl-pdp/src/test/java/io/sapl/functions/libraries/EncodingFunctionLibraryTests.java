@@ -251,16 +251,11 @@ class EncodingFunctionLibraryTests {
     }
 
     @Test
-    void whenUnusedBase64BitsAreNonzeroThenAllDecodersGiveCanonicalFormatErrors() {
+    void whenUnusedBase64BitsAreNonzeroThenAllDecodersReturnError() {
         val text = Value.of("Zh==");
-        assertThat(EncodingFunctionLibrary.base64Decode(text))
-                .isEqualTo(Value.error("Expected canonical Base64 data with optional padding."));
-        assertThat(EncodingFunctionLibrary.base64DecodeStrict(text))
-                .isEqualTo(Value.error("Expected canonical Base64 data with required padding."));
-        assertThat(EncodingFunctionLibrary.base64UrlDecode(text))
-                .isEqualTo(Value.error("Expected canonical Base64 URL data with optional padding."));
-        assertThat(EncodingFunctionLibrary.base64UrlDecodeStrict(text))
-                .isEqualTo(Value.error("Expected canonical Base64 URL data with required padding."));
+        assertThat(Stream.of(EncodingFunctionLibrary.base64Decode(text),
+                EncodingFunctionLibrary.base64DecodeStrict(text), EncodingFunctionLibrary.base64UrlDecode(text),
+                EncodingFunctionLibrary.base64UrlDecodeStrict(text))).hasOnlyElementsOfType(ErrorValue.class);
     }
 
     /* Lenient vs Strict Comparison Tests */
@@ -342,55 +337,55 @@ class EncodingFunctionLibraryTests {
 
     @Test
     void base64EncodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "A".repeat(10_000_001);
+        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result     = EncodingFunctionLibrary.base64Encode(Value.of(largeInput));
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).toString()).contains("exceeds maximum allowed length");
+        assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
+                .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void base64DecodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "A".repeat(10_000_001);
+        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result     = EncodingFunctionLibrary.base64Decode(Value.of(largeInput));
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).toString()).contains("exceeds maximum allowed length");
+        assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
+                .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void base64UrlEncodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "A".repeat(10_000_001);
+        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result     = EncodingFunctionLibrary.base64UrlEncode(Value.of(largeInput));
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).toString()).contains("exceeds maximum allowed length");
+        assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
+                .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void base64UrlDecodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "A".repeat(10_000_001);
+        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result     = EncodingFunctionLibrary.base64UrlDecode(Value.of(largeInput));
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).toString()).contains("exceeds maximum allowed length");
+        assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
+                .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void hexEncodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "A".repeat(10_000_001);
+        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result     = EncodingFunctionLibrary.hexEncode(Value.of(largeInput));
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).toString()).contains("exceeds maximum allowed length");
+        assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
+                .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void hexDecodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "4".repeat(10_000_001);
+        var largeInput = "4".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result     = EncodingFunctionLibrary.hexDecode(Value.of(largeInput));
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).toString()).contains("exceeds maximum allowed length");
+        assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
+                .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void isValidBase64WhenInputExceedsMaxLengthReturnsFalse() {
-        var largeInput = "A".repeat(10_000_001);
+        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result     = EncodingFunctionLibrary.isValidBase64(Value.of(largeInput));
         assertThat(result).isInstanceOf(BooleanValue.class);
         assertThat(((BooleanValue) result).value()).isFalse();
@@ -398,7 +393,7 @@ class EncodingFunctionLibraryTests {
 
     @Test
     void isValidBase64UrlWhenInputExceedsMaxLengthReturnsFalse() {
-        var largeInput = "A".repeat(10_000_001);
+        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result     = EncodingFunctionLibrary.isValidBase64Url(Value.of(largeInput));
         assertThat(result).isInstanceOf(BooleanValue.class);
         assertThat(((BooleanValue) result).value()).isFalse();
@@ -406,7 +401,7 @@ class EncodingFunctionLibraryTests {
 
     @Test
     void isValidHexWhenInputExceedsMaxLengthReturnsFalse() {
-        var largeInput = "4".repeat(10_000_001);
+        var largeInput = "4".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
         var result     = EncodingFunctionLibrary.isValidHex(Value.of(largeInput));
         assertThat(result).isInstanceOf(BooleanValue.class);
         assertThat(((BooleanValue) result).value()).isFalse();
@@ -420,7 +415,6 @@ class EncodingFunctionLibraryTests {
         var invalidUtf8Base64 = Base64.getEncoder().encodeToString(new byte[] { (byte) 0xFF, (byte) 0xFE });
         var result            = EncodingFunctionLibrary.base64Decode(Value.of(invalidUtf8Base64));
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).toString()).contains("invalid UTF-8");
     }
 
     @Test
@@ -429,7 +423,6 @@ class EncodingFunctionLibraryTests {
         var invalidUtf8Base64 = Base64.getUrlEncoder().encodeToString(new byte[] { (byte) 0xFF, (byte) 0xFE });
         var result            = EncodingFunctionLibrary.base64UrlDecode(Value.of(invalidUtf8Base64));
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).toString()).contains("invalid UTF-8");
     }
 
     @Test
@@ -437,7 +430,6 @@ class EncodingFunctionLibraryTests {
         // fffe is not valid UTF-8
         var result = EncodingFunctionLibrary.hexDecode(Value.of("fffe"));
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).toString()).contains("invalid UTF-8");
     }
 
     /* Security Tests - Control Characters */

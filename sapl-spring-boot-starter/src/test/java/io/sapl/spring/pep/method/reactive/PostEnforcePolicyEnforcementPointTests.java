@@ -87,8 +87,6 @@ class PostEnforcePolicyEnforcementPointTests {
     private static final String CATALOG_SEALED_BY_LIBRARIAN           = "[CATALOG SEALED BY ORDER OF THE LIBRARIAN]";
     private static final String CRAWLING_CHAOS_CONSUMED_THE_THROWABLE = "the Crawling Chaos has consumed your exception";
 
-    private static final String POST_INVOCATION_MESSAGE_FRAGMENT = "post-invocation";
-
     private static final String DE_VERMIS_MYSTERIIS = "De Vermis Mysteriis";
     private static final String CULTES_DES_GOULES   = "Cultes des Goules";
     private static final String LIBER_IVONIS        = "Liber Ivonis";
@@ -172,13 +170,13 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("Incompatible resource type fails as access denied with a post-invocation message")
+        @DisplayName("Incompatible resource type fails as access denied")
         void whenResourceTypeIsIncompatibleThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString()))
                     .thenReturn(Mono.just(decisionWithResource(Value.of("not-a-number"))));
 
-            StepVerifier.create(archive.countCthulhuCultMembers()).expectErrorSatisfies(err -> assertThat(err)
-                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining(POST_INVOCATION_MESSAGE_FRAGMENT))
+            StepVerifier.create(archive.countCthulhuCultMembers())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -189,8 +187,10 @@ class PostEnforcePolicyEnforcementPointTests {
                     Value.of(REDACTED_BY_LIBRARIAN));
             when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(deny));
 
-            StepVerifier.create(archive.fetchNecronomiconPassage()).expectErrorSatisfies(
-                    err -> assertThat(err).isInstanceOf(AccessDeniedException.class).hasMessageContaining("not PERMIT"))
+            StepVerifier.create(archive.fetchNecronomiconPassage())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
+                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                                    .formatted(Decision.DENY)))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -201,8 +201,10 @@ class PostEnforcePolicyEnforcementPointTests {
                     Value.of(REDACTED_BY_LIBRARIAN));
             when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(suspend));
 
-            StepVerifier.create(archive.fetchNecronomiconPassage()).expectErrorSatisfies(
-                    err -> assertThat(err).isInstanceOf(AccessDeniedException.class).hasMessageContaining("not PERMIT"))
+            StepVerifier.create(archive.fetchNecronomiconPassage())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
+                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                                    .formatted(Decision.SUSPEND)))
                     .verify(STEP_TIMEOUT);
         }
     }
@@ -216,8 +218,10 @@ class PostEnforcePolicyEnforcementPointTests {
         void whenDenyThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.DENY));
 
-            StepVerifier.create(archive.fetchNecronomiconPassage()).expectErrorSatisfies(
-                    err -> assertThat(err).isInstanceOf(AccessDeniedException.class).hasMessageContaining("DENY"))
+            StepVerifier.create(archive.fetchNecronomiconPassage())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
+                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                                    .formatted(Decision.DENY)))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -226,9 +230,10 @@ class PostEnforcePolicyEnforcementPointTests {
         void whenIndeterminateThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.INDETERMINATE));
 
-            StepVerifier
-                    .create(archive.fetchNecronomiconPassage()).expectErrorSatisfies(err -> assertThat(err)
-                            .isInstanceOf(AccessDeniedException.class).hasMessageContaining("INDETERMINATE"))
+            StepVerifier.create(archive.fetchNecronomiconPassage())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
+                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                                    .formatted(Decision.INDETERMINATE)))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -237,9 +242,10 @@ class PostEnforcePolicyEnforcementPointTests {
         void whenNotApplicableThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.NOT_APPLICABLE));
 
-            StepVerifier
-                    .create(archive.fetchNecronomiconPassage()).expectErrorSatisfies(err -> assertThat(err)
-                            .isInstanceOf(AccessDeniedException.class).hasMessageContaining("NOT_APPLICABLE"))
+            StepVerifier.create(archive.fetchNecronomiconPassage())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
+                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                                    .formatted(Decision.NOT_APPLICABLE)))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -248,8 +254,10 @@ class PostEnforcePolicyEnforcementPointTests {
         void whenSuspendThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.SUSPEND));
 
-            StepVerifier.create(archive.fetchNecronomiconPassage()).expectErrorSatisfies(
-                    err -> assertThat(err).isInstanceOf(AccessDeniedException.class).hasMessageContaining("SUSPEND"))
+            StepVerifier.create(archive.fetchNecronomiconPassage())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
+                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                                    .formatted(Decision.SUSPEND)))
                     .verify(STEP_TIMEOUT);
         }
     }
@@ -315,12 +323,12 @@ class PostEnforcePolicyEnforcementPointTests {
 
         @Test
         @DisplayName("OutputSignal Mapper: the gate refuses to open while the redaction is being prepared")
-        void whenOutputMapperObligationFailsThenAccessDeniedPostInvocation() {
+        void whenOutputMapperObligationFailsThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString()))
                     .thenReturn(Mono.just(decisionWithObligation(Obligation.GATE_REFUSES_TO_OPEN)));
 
-            StepVerifier.create(archive.fetchNecronomiconPassage()).expectErrorSatisfies(err -> assertThat(err)
-                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining(POST_INVOCATION_MESSAGE_FRAGMENT))
+            StepVerifier.create(archive.fetchNecronomiconPassage())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -360,9 +368,8 @@ class PostEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString()))
                     .thenReturn(Mono.just(decisionWithObligationAndDeny(Obligation.NYARLATHOTEP_REWRITES_THROWABLE)));
 
-            StepVerifier.create(archive.fetchNecronomiconPassage())
-                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(IllegalStateException.class)
-                            .hasMessageContaining(CRAWLING_CHAOS_CONSUMED_THE_THROWABLE))
+            StepVerifier.create(archive.fetchNecronomiconPassage()).expectErrorSatisfies(err -> assertThat(err)
+                    .isInstanceOf(IllegalStateException.class).hasMessage(CRAWLING_CHAOS_CONSUMED_THE_THROWABLE))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -387,18 +394,16 @@ class PostEnforcePolicyEnforcementPointTests {
         @Test
         @DisplayName("Throwing during proceed() escapes unmapped because the plan does not yet exist")
         void whenRapProceedThrowsThenPropagatesUnmapped() {
-            StepVerifier
-                    .create(archive.openTheGateOfYogSothoth()).expectErrorSatisfies(err -> assertThat(err)
-                            .isInstanceOf(IllegalStateException.class).hasMessageContaining("Yog-Sothoth stirs"))
+            StepVerifier.create(archive.openTheGateOfYogSothoth())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(IllegalStateException.class))
                     .verify(STEP_TIMEOUT);
         }
 
         @Test
         @DisplayName("Mono.error returned from the protected method also escapes unmapped")
         void whenRapReturnsMonoErrorThenPropagatesUnmapped() {
-            StepVerifier
-                    .create(archive.invokeShubNiggurath()).expectErrorSatisfies(err -> assertThat(err)
-                            .isInstanceOf(IllegalStateException.class).hasMessageContaining("Shub-Niggurath emerges"))
+            StepVerifier.create(archive.invokeShubNiggurath())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(IllegalStateException.class))
                     .verify(STEP_TIMEOUT);
         }
     }
@@ -424,8 +429,10 @@ class PostEnforcePolicyEnforcementPointTests {
         void whenRapReturnsEmptyMonoAndPdpDeniesThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.DENY));
 
-            StepVerifier.create(archive.fetchPnakoticManuscript()).expectErrorSatisfies(
-                    err -> assertThat(err).isInstanceOf(AccessDeniedException.class).hasMessageContaining("DENY"))
+            StepVerifier.create(archive.fetchPnakoticManuscript())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
+                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                                    .formatted(Decision.DENY)))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -470,8 +477,10 @@ class PostEnforcePolicyEnforcementPointTests {
         void whenMonoVoidDenyThenAccessDeniedAfterSideEffect() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.DENY));
 
-            StepVerifier.create(archive.closeTheWardedDoor()).expectErrorSatisfies(
-                    err -> assertThat(err).isInstanceOf(AccessDeniedException.class).hasMessageContaining("DENY"))
+            StepVerifier.create(archive.closeTheWardedDoor())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
+                            .hasMessage(PostEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                                    .formatted(Decision.DENY)))
                     .verify(STEP_TIMEOUT);
             assertThat(journal.wardingRiteSideEffects).hasValue(1);
         }

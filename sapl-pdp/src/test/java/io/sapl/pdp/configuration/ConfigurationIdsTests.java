@@ -137,7 +137,8 @@ class ConfigurationIdsTests {
         void whenIdIsInvalidThenRejectedByIsValidAndRequireValid(String description, String configurationId) {
             assertThat(ConfigurationIds.isValid(configurationId)).isFalse();
             assertThatThrownBy(() -> ConfigurationIds.requireValid(configurationId))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("invalid");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(ConfigurationIds.ERROR_CONFIGURATION_ID_INVALID.formatted(configurationId));
         }
     }
 

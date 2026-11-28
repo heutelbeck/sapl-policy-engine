@@ -77,7 +77,7 @@ public class JsonGraphVisualization extends Component implements HasSize, HasSty
     private static final String VALUE_MODE_PROPERTY        = "valueMode";
     public static final String  JSON_DATA                  = "jsonData";
 
-    private static final String ERROR_JSON_DATA_NULL = "JSON data cannot be null";
+    static final String ERROR_JSON_DATA_NULL = "JSON data cannot be null";
 
     private Dialog                 maximizeDialog;
     private JsonGraphVisualization maximizedVisualization;

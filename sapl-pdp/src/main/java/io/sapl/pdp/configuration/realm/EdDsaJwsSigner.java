@@ -41,6 +41,8 @@ final class EdDsaJwsSigner implements JWSSigner {
 
     private static final String ALGORITHM_EDDSA = "EdDSA";
 
+    static final String ERROR_SIGNING_FAILED = "EdDSA signing failed: %s";
+
     private final PrivateKey privateKey;
     private final JCAContext jcaContext = new JCAContext();
 
@@ -66,7 +68,7 @@ final class EdDsaJwsSigner implements JWSSigner {
             signer.update(signingInput);
             return Base64URL.encode(signer.sign());
         } catch (GeneralSecurityException e) {
-            throw new JOSEException("EdDSA signing failed: " + e.getMessage(), e);
+            throw new JOSEException(ERROR_SIGNING_FAILED.formatted(e.getMessage()), e);
         }
     }
 }

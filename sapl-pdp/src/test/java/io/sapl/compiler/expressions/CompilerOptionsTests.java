@@ -83,7 +83,7 @@ class CompilerOptionsTests {
         val configured = options(key, "true");
 
         assertThatThrownBy(() -> CompilerOptions.of(configured)).isInstanceOf(SaplCompilerException.class)
-                .hasMessage("The compiler option '%s' is not known.".formatted(key));
+                .hasMessage(CompilerOptions.ERROR_OPTION_UNKNOWN.formatted(key));
     }
 
     @Nested
@@ -139,8 +139,8 @@ class CompilerOptionsTests {
             val configured = options(key, jsonValue);
 
             assertThatThrownBy(() -> CompilerOptions.of(configured)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessage("The compiler option '%s' must be an integer from %d to 2147483647, but was: %s."
-                            .formatted(key, minimum, configured.get(key)));
+                    .hasMessage(CompilerOptions.ERROR_INTEGER_OPTION_INVALID.formatted(key, minimum, Integer.MAX_VALUE,
+                            configured.get(key)));
         }
     }
 
@@ -175,8 +175,7 @@ class CompilerOptionsTests {
             val configured = options(key, jsonValue);
 
             assertThatThrownBy(() -> CompilerOptions.of(configured)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessage("The compiler option '%s' must be true or false, but was: %s.".formatted(key,
-                            configured.get(key)));
+                    .hasMessage(CompilerOptions.ERROR_BOOLEAN_OPTION_INVALID.formatted(key, configured.get(key)));
         }
     }
 
@@ -213,9 +212,8 @@ class CompilerOptionsTests {
             val configured = options("indexing", jsonValue);
 
             assertThatThrownBy(() -> CompilerOptions.of(configured)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessage(
-                            "The compiler option 'indexing' must be one of AUTO, NAIVE, CANONICAL or SMTDD, but was: %s."
-                                    .formatted(configured.get("indexing")));
+                    .hasMessage(CompilerOptions.ERROR_INDEXING_OPTION_INVALID.formatted("indexing",
+                            configured.get("indexing")));
         }
     }
 }

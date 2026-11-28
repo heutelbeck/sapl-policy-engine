@@ -25,7 +25,6 @@ import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
-import io.sapl.api.model.Value;
 import lombok.val;
 
 /**
@@ -69,10 +68,10 @@ public record CompilerOptions(
     public static final CompilerOptions DEFAULTS = new CompilerOptions(IndexingStrategy.AUTO, true, false, 10, 10_000,
             500_000, 10_000, 1024);
 
-    private static final String ERROR_BOOLEAN_OPTION_INVALID = "The compiler option '%s' must be true or false, but was: %s.";
-    private static final String ERROR_INDEXING_OPTION_INVALID = "The compiler option '%s' must be one of AUTO, NAIVE, CANONICAL or SMTDD, but was: %s.";
-    private static final String ERROR_INTEGER_OPTION_INVALID = "The compiler option '%s' must be an integer from %d to %d, but was: %s.";
-    private static final String ERROR_OPTION_UNKNOWN = "The compiler option '%s' is not known.";
+    static final String ERROR_BOOLEAN_OPTION_INVALID = "The compiler option '%s' must be true or false, but was: %s.";
+    static final String ERROR_INDEXING_OPTION_INVALID = "The compiler option '%s' must be one of AUTO, NAIVE, CANONICAL or SMTDD, but was: %s.";
+    static final String ERROR_INTEGER_OPTION_INVALID = "The compiler option '%s' must be an integer from %d to %d, but was: %s.";
+    static final String ERROR_OPTION_UNKNOWN = "The compiler option '%s' is not known.";
 
     private static final Set<String> OPTIONS = Set.of(OPTION_INDEXING, OPTION_LOW_LATENCY_MODE, OPTION_MAX_DNF_CLAUSES,
             OPTION_MAX_INDEX_NODES, OPTION_MAX_POLICY_DOCUMENTS, OPTION_MAX_TOTAL_SIZE_MEGABYTES,

@@ -46,9 +46,9 @@ import static io.sapl.functions.libraries.crypto.CryptoConstants.*;
 @UtilityClass
 public class KeyUtils {
 
-    private static final String ERROR_REQUIRED_CURVE_UNAVAILABLE = "Required EC curve %s could not be initialised from the crypto provider.";
-    private static final String ERROR_UNSUPPORTED_EC_CURVE       = "Only P-256, P-384, and P-521 EC curves are supported.";
-    private static final String ERROR_UNSUPPORTED_KEY_TYPE       = "Unsupported key type or invalid key format. Tried algorithms: %s.";
+    static final String ERROR_REQUIRED_CURVE_UNAVAILABLE = "Required EC curve %s could not be initialised from the crypto provider.";
+    static final String ERROR_UNSUPPORTED_EC_CURVE       = "Only P-256, P-384, and P-521 EC curves are supported.";
+    static final String ERROR_UNSUPPORTED_KEY_TYPE       = "Unsupported key type or invalid key format. Tried algorithms: %s.";
 
     private static final String CURVE_ED448         = "Ed448";
     private static final int    ED448_KEY_SIZE_BITS = 448;

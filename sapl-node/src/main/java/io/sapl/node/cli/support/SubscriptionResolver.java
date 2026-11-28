@@ -36,13 +36,13 @@ public class SubscriptionResolver {
 
     private static final Path STDIN_MARKER = Path.of("-");
 
-    private static final String ERROR_INVALID_JSON_VALUE          = "Error: Invalid JSON value: %s.";
-    private static final String ERROR_READING_STDIN               = "Error: Failed to read subscription from stdin: %s.";
-    private static final String ERROR_READING_SUBSCRIPTION_FILE   = "Error: Failed to read subscription file: %s.";
-    private static final String ERROR_SECRETS_NOT_OBJECT          = "Error: --secrets value must be a JSON object.";
-    private static final String ERROR_SUBSCRIPTION_FILE_NOT_FOUND = "Error: Subscription file not found: %s.";
-    private static final String ERROR_SUBSCRIPTION_INVALID_JSON   = "Error: Invalid JSON in subscription: %s.";
-    private static final String ERROR_SUBSCRIPTION_REQUIRED       = "Error: No subscription provided. Use -s/-a/-r flags or -f <file> (-f - for stdin).";
+    static final String ERROR_INVALID_JSON_VALUE          = "Error: Invalid JSON value: %s.";
+    static final String ERROR_READING_STDIN               = "Error: Failed to read subscription from stdin: %s";
+    static final String ERROR_READING_SUBSCRIPTION_FILE   = "Error: Failed to read subscription file: %s";
+    static final String ERROR_SECRETS_NOT_OBJECT          = "Error: --secrets value must be a JSON object.";
+    static final String ERROR_SUBSCRIPTION_FILE_NOT_FOUND = "Error: Subscription file not found: %s.";
+    static final String ERROR_SUBSCRIPTION_INVALID_JSON   = "Error: Invalid JSON in subscription: %s";
+    static final String ERROR_SUBSCRIPTION_REQUIRED       = "Error: No subscription provided. Use -s/-a/-r flags or -f <file> (-f - for stdin).";
 
     public static AuthorizationSubscription resolve(SubscriptionInputOptions subscriptionInput, JsonMapper mapper) {
         if (subscriptionInput != null) {

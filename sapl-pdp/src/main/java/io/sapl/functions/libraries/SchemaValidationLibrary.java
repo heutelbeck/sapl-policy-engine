@@ -143,9 +143,9 @@ public class SchemaValidationLibrary {
     private static final String FIELD_TYPE        = "type";
 
     // Error messages
-    private static final String ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON = "Failed to convert value to JSON: %s.";
-    private static final String ERROR_SCHEMA_VALIDATION_FAILED        = "Schema validation failed: %s.";
-    private static final String ERROR_UNEXPECTED_VALIDATION_RESULT    = "Unexpected validation result data.";
+    static final String ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON = "Failed to convert value to JSON: %s.";
+    static final String ERROR_SCHEMA_VALIDATION_FAILED        = "Schema validation failed: %s";
+    static final String ERROR_UNEXPECTED_VALIDATION_RESULT    = "Unexpected validation result data.";
 
     // Return type schemas for IDE support
     private static final String RETURNS_BOOLEAN = """

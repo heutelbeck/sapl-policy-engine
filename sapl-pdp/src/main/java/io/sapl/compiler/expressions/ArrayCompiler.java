@@ -35,7 +35,7 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class ArrayCompiler {
 
-    private static final String ERROR_PURE_ARRAY_RECEIVED_STREAM_OPERATOR = "PureArray cannot contain StreamOperator. Indicates an implementation bug.";
+    static final String ERROR_PURE_ARRAY_RECEIVED_STREAM_OPERATOR = "PureArray cannot contain StreamOperator. Indicates an implementation bug.";
 
     public static CompiledExpression compile(ArrayExpression expr, CompilationContext ctx) {
         return compileExpressionsToArray(expr.elements(), expr.location(), ctx);

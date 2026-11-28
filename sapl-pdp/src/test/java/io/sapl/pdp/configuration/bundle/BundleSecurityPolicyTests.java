@@ -75,7 +75,7 @@ class BundleSecurityPolicyTests {
     @Test
     void whenBuilderWithNullKeyThenThrowsException() {
         assertThatThrownBy(() -> BundleSecurityPolicy.builder(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Public key must not be null");
+                .hasMessage(BundleSigner.ERROR_PUBLIC_KEY_NULL);
     }
 
     @Test
@@ -91,7 +91,7 @@ class BundleSecurityPolicyTests {
     void whenSignatureRequiredButNoKeyThenBuildFails() {
         val builder = BundleSecurityPolicy.builder();
         assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("requires a public key");
+                .hasMessage(BundleSecurityPolicy.ERROR_SIGNATURE_REQUIRES_PUBLIC_KEY);
     }
 
     @Test
@@ -102,7 +102,8 @@ class BundleSecurityPolicyTests {
         val policy = BundleSecurityPolicy.builder(elderKeyPair.getPublic()).build();
 
         assertThatThrownBy(() -> BundleParser.parse(bundle, "test-pdp", policy))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("not signed");
+                .isInstanceOf(BundleSignatureException.class)
+                .hasMessage(BundleSecurityPolicy.ERROR_BUNDLE_NOT_SIGNED_REQUIRED.formatted("test-pdp"));
     }
 
     @Test
@@ -148,8 +149,8 @@ class BundleSecurityPolicyTests {
         val policy = BundleSecurityPolicy.builder(elderKeyPair.getPublic()).build();
 
         assertThatThrownBy(() -> policy.checkUnsignedBundleAllowed("test-bundle"))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("not signed")
-                .hasMessageContaining("signature verification is required");
+                .isInstanceOf(BundleSignatureException.class)
+                .hasMessage(BundleSecurityPolicy.ERROR_BUNDLE_NOT_SIGNED_REQUIRED.formatted("test-bundle"));
     }
 
     @Test
@@ -173,7 +174,7 @@ class BundleSecurityPolicyTests {
         val keyPair          = keyPairGenerator.generateKeyPair();
         val publicKey        = keyPair.getPublic();
         assertThatThrownBy(() -> BundleSecurityPolicy.builder(publicKey)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Ed25519");
+                .hasMessage(BundleSigner.ERROR_PUBLIC_KEY_MUST_BE_ED25519.formatted(publicKey.getAlgorithm()));
     }
 
     static Stream<Arguments> nonEd25519KeyAlgorithms() {
@@ -218,8 +219,9 @@ class BundleSecurityPolicyTests {
                     .build();
 
             assertThatThrownBy(() -> policy.resolvePublicKey("production", "staging-key"))
-                    .isInstanceOf(BundleSignatureException.class).hasMessageContaining("not trusted")
-                    .hasMessageContaining("production");
+                    .isInstanceOf(BundleSignatureException.class)
+                    .hasMessage(BundleSecurityPolicy.ERROR_KEY_ID_NOT_TRUSTED_FOR_TENANT.formatted("staging-key",
+                            "production", Set.of("prod-key")));
         }
 
         @Test
@@ -232,8 +234,9 @@ class BundleSecurityPolicyTests {
                     .build();
 
             assertThatThrownBy(() -> policy.resolvePublicKey("unknown-tenant", "some-key"))
-                    .isInstanceOf(BundleSignatureException.class).hasMessageContaining("No public key available")
-                    .hasMessageContaining("unknown-tenant");
+                    .isInstanceOf(BundleSignatureException.class)
+                    .hasMessage(BundleSecurityPolicy.ERROR_NO_PUBLIC_KEY_FOR_TENANT.formatted("unknown-tenant",
+                            "some-key"));
         }
 
         @Test
@@ -245,8 +248,8 @@ class BundleSecurityPolicyTests {
             val policy = BundleSecurityPolicy.builder().withKeyCatalogue(catalogue).withTenantTrust(tenantTrust)
                     .build();
 
-            assertThatThrownBy(policy::validate).isInstanceOf(BundleSignatureException.class)
-                    .hasMessageContaining("nonexistent-key").hasMessageContaining("not in the key catalogue");
+            assertThatThrownBy(policy::validate).isInstanceOf(BundleSignatureException.class).hasMessage(
+                    BundleSecurityPolicy.ERROR_KEY_ID_NOT_IN_CATALOGUE.formatted("nonexistent-key", "production"));
         }
 
         @Test
@@ -287,8 +290,9 @@ class BundleSecurityPolicyTests {
             trustedKeys.add("staging-key");
 
             assertThatThrownBy(() -> policy.resolvePublicKey("production", "staging-key"))
-                    .isInstanceOf(BundleSignatureException.class).hasMessageContaining("not trusted")
-                    .hasMessageContaining("production");
+                    .isInstanceOf(BundleSignatureException.class)
+                    .hasMessage(BundleSecurityPolicy.ERROR_KEY_ID_NOT_TRUSTED_FOR_TENANT.formatted("staging-key",
+                            "production", Set.of("prod-key")));
         }
 
         @Test
@@ -305,8 +309,9 @@ class BundleSecurityPolicyTests {
                     .signWith(stagingKeyPair.getPrivate(), "staging-key").build();
 
             assertThatThrownBy(() -> BundleParser.parse(bundle, "production", policy))
-                    .isInstanceOf(BundleSignatureException.class).hasMessageContaining("not trusted")
-                    .hasMessageContaining("production");
+                    .isInstanceOf(BundleSignatureException.class)
+                    .hasMessage(BundleSecurityPolicy.ERROR_KEY_ID_NOT_TRUSTED_FOR_TENANT.formatted("staging-key",
+                            "production", Set.of("prod-key")));
         }
 
         @Test
@@ -366,7 +371,8 @@ class BundleSecurityPolicyTests {
                     .withUnsignedTenants(Set.of("development")).build();
 
             assertThatThrownBy(() -> BundleParser.parse(bundle, "production", policy))
-                    .isInstanceOf(BundleSignatureException.class).hasMessageContaining("not signed");
+                    .isInstanceOf(BundleSignatureException.class)
+                    .hasMessage(BundleSecurityPolicy.ERROR_BUNDLE_NOT_SIGNED_REQUIRED.formatted("production"));
         }
 
         @Test
@@ -378,7 +384,8 @@ class BundleSecurityPolicyTests {
             val policy = BundleSecurityPolicy.builder(elderKeyPair.getPublic()).withUnsignedTenants(Set.of()).build();
 
             assertThatThrownBy(() -> BundleParser.parse(bundle, "any-tenant", policy))
-                    .isInstanceOf(BundleSignatureException.class).hasMessageContaining("not signed");
+                    .isInstanceOf(BundleSignatureException.class)
+                    .hasMessage(BundleSecurityPolicy.ERROR_BUNDLE_NOT_SIGNED_REQUIRED.formatted("any-tenant"));
         }
 
         @Test
@@ -418,7 +425,8 @@ class BundleSecurityPolicyTests {
                     .withPolicy("test.sapl", "policy \"test\" permit true;").build();
 
             assertThatThrownBy(() -> BundleParser.parse(bundle, "any-tenant", policy))
-                    .isInstanceOf(BundleSignatureException.class).hasMessageContaining("not signed");
+                    .isInstanceOf(BundleSignatureException.class)
+                    .hasMessage(BundleSecurityPolicy.ERROR_BUNDLE_NOT_SIGNED_REQUIRED.formatted("any-tenant"));
         }
 
     }

@@ -31,7 +31,7 @@ import java.util.List;
  */
 public class ReactiveSaplMethodSecuritySelector extends AdviceModeImportSelector<EnableReactiveSaplMethodSecurity> {
 
-    private static final String ERROR_ADVICE_MODE_NOT_SUPPORTED = "AdviceMode %s is not supported";
+    static final String ERROR_ADVICE_MODE_NOT_SUPPORTED = "AdviceMode %s is not supported";
 
     @Override
     protected String[] selectImports(@NonNull AdviceMode adviceMode) {

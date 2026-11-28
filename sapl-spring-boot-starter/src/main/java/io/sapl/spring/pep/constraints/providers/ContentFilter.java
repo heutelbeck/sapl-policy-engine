@@ -55,13 +55,13 @@ import tools.jackson.databind.ObjectMapper;
 @UtilityClass
 public class ContentFilter {
 
-    private static final String ERROR_CONDITIONS_NOT_AN_ARRAY                 = "'conditions' not an array: ";
-    private static final String ERROR_CONSTRAINT_INVALID                      = "Not a valid constraint. Expected an object value";
-    private static final String ERROR_CONSTRAINT_PATH_NOT_PRESENT             = "Error evaluating a constraint predicate. The path defined in the constraint is not present in the data.";
-    private static final String ERROR_CONSTRAINT_PATH_NOT_PRESENT_ENFORCEMENT = "Constraint enforcement failed. Error evaluating a constraint predicate. The path defined in the constraint is not present in the data.";
-    private static final String ERROR_CONVERTING_MODIFIED_OBJECT              = "Error converting modified object to original class type.";
-    private static final String ERROR_PREDICATE_CONDITION_INVALID             = "Not a valid predicate condition: ";
-    private static final String ERROR_REGEX_UNSAFE                            = "Unsafe regex pattern rejected (potential ReDoS): ";
+    static final String ERROR_CONDITIONS_NOT_AN_ARRAY                 = "'conditions' not an array: %s.";
+    static final String ERROR_CONSTRAINT_INVALID                      = "Not a valid constraint. Expected an object value.";
+    static final String ERROR_CONSTRAINT_PATH_NOT_PRESENT             = "Error evaluating a constraint predicate. The path defined in the constraint is not present in the data.";
+    static final String ERROR_CONSTRAINT_PATH_NOT_PRESENT_ENFORCEMENT = "Constraint enforcement failed. Error evaluating a constraint predicate. The path defined in the constraint is not present in the data.";
+    static final String ERROR_CONVERTING_MODIFIED_OBJECT              = "Error converting modified object to original class type.";
+    static final String ERROR_PREDICATE_CONDITION_INVALID             = "Not a valid predicate condition: %s.";
+    static final String ERROR_REGEX_UNSAFE                            = "Unsafe regex pattern rejected (potential ReDoS): %s.";
 
     private static final String     DISCLOSE_LEFT                  = "discloseLeft";
     private static final String     DISCLOSE_RIGHT                 = "discloseRight";
@@ -83,17 +83,17 @@ public class ContentFilter {
     private static final String     REGEX                          = "=~";
     private static final String     TYPE                           = "type";
     private static final String     BLACK_SQUARE                   = "█";
-    private static final String     ERROR_ACTION_NOT_AN_OBJECT     = "An action in 'actions' is not an object.";
-    private static final String     ERROR_ACTIONS_NOT_AN_ARRAY     = "'actions' is not an array.";
-    private static final String     ERROR_LENGTH_NEGATIVE_S        = "An action's '%s' must not be negative.";
-    private static final String     ERROR_LENGTH_NOT_NUMBER        = "'length' of 'blacken' action is not numeric.";
-    private static final String     ERROR_LENGTH_TOO_LARGE         = "'length' of 'blacken' action exceeds the maximum permitted blacken length.";
-    private static final String     ERROR_NO_REPLACEMENT_SPECIFIED = "The constraint indicates a text node to be replaced. However, the action does not specify a 'replacement'.";
-    private static final String     ERROR_PATH_NOT_TEXTUAL         = "The constraint indicates a text node to be blackened. However, the node identified by the path is not a text note.";
-    private static final String     ERROR_REPLACEMENT_NOT_TEXTUAL  = "'replacement' of 'blacken' action is not textual.";
-    private static final String     ERROR_UNKNOWN_ACTION_S         = "Unknown action type: '%s'.";
-    private static final String     ERROR_VALUE_NOT_INTEGER_S      = "An action's '%s' is not an integer.";
-    private static final String     ERROR_VALUE_NOT_TEXTUAL_S      = "An action's '%s' is not textual.";
+    static final String             ERROR_ACTIONS_NOT_AN_ARRAY     = "'actions' is not an array.";
+    static final String             ERROR_ACTION_NOT_AN_OBJECT     = "An action in 'actions' is not an object.";
+    static final String             ERROR_LENGTH_NEGATIVE_S        = "An action's '%s' must not be negative.";
+    static final String             ERROR_LENGTH_NOT_NUMBER        = "'length' of 'blacken' action is not numeric.";
+    static final String             ERROR_LENGTH_TOO_LARGE         = "'length' of 'blacken' action exceeds the maximum permitted blacken length.";
+    static final String             ERROR_NO_REPLACEMENT_SPECIFIED = "The constraint indicates a text node to be replaced. However, the action does not specify a 'replacement'.";
+    static final String             ERROR_PATH_NOT_TEXTUAL         = "The constraint indicates a text node to be blackened. However, the node identified by the path is not a text note.";
+    static final String             ERROR_REPLACEMENT_NOT_TEXTUAL  = "'replacement' of 'blacken' action is not textual.";
+    static final String             ERROR_UNKNOWN_ACTION_S         = "Unknown action type: '%s'.";
+    static final String             ERROR_VALUE_NOT_INTEGER_S      = "An action's '%s' is not an integer.";
+    static final String             ERROR_VALUE_NOT_TEXTUAL_S      = "An action's '%s' is not textual.";
     private static final int        BLACKEN_LENGTH_INVALID_VALUE   = -1;
     private static final BigDecimal MAX_BLACKEN                    = BigDecimal.valueOf(1_000_000);
 
@@ -211,7 +211,7 @@ public class ContentFilter {
             return anything -> true;
         }
         if (!(conditionsValue instanceof ArrayValue conditions)) {
-            throw new AccessDeniedException(ERROR_CONDITIONS_NOT_AN_ARRAY + conditionsValue);
+            throw new AccessDeniedException(ERROR_CONDITIONS_NOT_AN_ARRAY.formatted(conditionsValue));
         }
         Predicate<Object> combined = anything -> true;
         for (var condition : conditions) {
@@ -238,17 +238,17 @@ public class ContentFilter {
 
     private static Predicate<Object> conditionToPredicate(Value condition, ObjectMapper objectMapper) {
         if (!(condition instanceof ObjectValue conditionObject)) {
-            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID + condition);
+            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         }
         if (!(conditionObject.get(PATH) instanceof TextValue(var path))) {
-            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID + condition);
+            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         }
         if (!(conditionObject.get(TYPE) instanceof TextValue(var type))) {
-            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID + condition);
+            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         }
         val conditionValue = conditionObject.get(VALUE);
         if (conditionValue == null) {
-            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID + condition);
+            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         }
         return switch (type) {
         case EQUALS -> equalsCondition(condition, path, conditionValue, objectMapper);
@@ -258,7 +258,7 @@ public class ContentFilter {
         case LT     -> numericCondition(condition, path, conditionValue, objectMapper, (a, b) -> a.compareTo(b) < 0);
         case GT     -> numericCondition(condition, path, conditionValue, objectMapper, (a, b) -> a.compareTo(b) > 0);
         case REGEX  -> regexCondition(condition, path, conditionValue, objectMapper);
-        default     -> throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID + condition);
+        default     -> throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         };
     }
 
@@ -270,7 +270,7 @@ public class ContentFilter {
     private static Predicate<Object> numericCondition(Value condition, String path, Value conditionValue,
             ObjectMapper objectMapper, NumericComparison comparison) {
         if (!(conditionValue instanceof NumberValue(var conditionNumber))) {
-            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID + condition);
+            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         }
         return original -> {
             val value = getValueAtPath(original, path, objectMapper);
@@ -301,7 +301,7 @@ public class ContentFilter {
     private static Predicate<Object> regexCondition(Value condition, String path, Value conditionValue,
             ObjectMapper objectMapper) {
         if (!(conditionValue instanceof TextValue(var patternText))) {
-            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID + condition);
+            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         }
         val regex = Pattern.compile(patternText);
         return original -> {
@@ -314,7 +314,7 @@ public class ContentFilter {
             try {
                 return BoundedRegex.matches(regex, stringValue);
             } catch (RegexBudgetExceededException e) {
-                throw new AccessDeniedException(ERROR_REGEX_UNSAFE + patternText);
+                throw new AccessDeniedException(ERROR_REGEX_UNSAFE.formatted(patternText));
             }
         };
     }
@@ -326,7 +326,8 @@ public class ContentFilter {
                 && asBigDecimal(n).map(payload -> payload.compareTo(bd) == 0).orElse(false);
         case TextValue(var s)    ->
             original -> getValueAtPath(original, path, objectMapper) instanceof String str && s.equals(str);
-        default                  -> throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID + condition);
+        default                  ->
+            throw new AccessDeniedException(ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         };
     }
 

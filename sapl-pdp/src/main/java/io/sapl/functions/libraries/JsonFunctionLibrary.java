@@ -104,8 +104,8 @@ public class JsonFunctionLibrary {
             These limits apply because this input may originate from the authorization subscription or from policy information points, which are not vetted to the same degree as the policies and variables shipped with the PDP configuration.
             """;
 
-    private static final String ERROR_FAILED_TO_PARSE     = "Failed to parse JSON: %s.";
-    private static final String ERROR_FAILED_TO_SERIALIZE = "Failed to serialize to JSON: %s.";
+    static final String ERROR_FAILED_TO_PARSE     = "Failed to parse JSON: %s";
+    static final String ERROR_FAILED_TO_SERIALIZE = "Failed to serialize to JSON: %s";
 
     private static final String SCHEMA_RETURNS_TEXT = """
             {
@@ -148,7 +148,7 @@ public class JsonFunctionLibrary {
             val jsonNode = JSON_MAPPER.readTree(json.value());
             return ValueJsonMarshaller.fromJsonNode(jsonNode);
         } catch (JacksonException exception) {
-            return Value.error(ERROR_FAILED_TO_PARSE, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_PARSE, exception.getOriginalMessage());
         }
     }
 
@@ -181,10 +181,8 @@ public class JsonFunctionLibrary {
             val jsonNode   = ValueJsonMarshaller.toJsonNode(value);
             val jsonString = TextOutputLimits.write(writer -> JSON_MAPPER.writeValue(writer, jsonNode));
             return Value.of(jsonString);
-        } catch (TextOutputLimits.OutputLimitExceededException exception) {
-            return Value.error(exception.getMessage());
         } catch (JacksonException | IllegalArgumentException | IOException exception) {
-            return Value.error(ERROR_FAILED_TO_SERIALIZE, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_SERIALIZE, TextOutputLimits.reason(exception));
         }
     }
 }

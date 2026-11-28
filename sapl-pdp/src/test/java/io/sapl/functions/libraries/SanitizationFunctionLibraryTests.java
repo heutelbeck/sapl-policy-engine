@@ -79,8 +79,8 @@ class SanitizationFunctionLibraryTests {
 
         val result = SanitizationFunctionLibrary.assertNoSqlInjection(inputVal);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("maximum length");
+        assertThat(result)
+                .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
     @ParameterizedTest(name = "[{index}] {1}: {0}")
@@ -119,8 +119,8 @@ class SanitizationFunctionLibraryTests {
 
         val result = SanitizationFunctionLibrary.assertNoSqlInjectionStrict(inputVal);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("maximum length");
+        assertThat(result)
+                .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
     @ParameterizedTest(name = "[{index}] {3}: {0}")

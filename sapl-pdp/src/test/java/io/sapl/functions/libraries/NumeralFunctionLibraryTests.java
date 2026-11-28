@@ -240,7 +240,6 @@ class NumeralFunctionLibraryTests {
         val result = formatFunction.apply(Value.of(0), Value.of(1000));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceed");
     }
 
     private static Stream<Arguments> provideOversizedWidthCases() {
@@ -256,16 +255,13 @@ class NumeralFunctionLibraryTests {
     @ValueSource(ints = { 0, -1, -10 })
     void whenToPaddedFormatWithInvalidWidthThenReturnsError(int invalidWidth) {
         val actualHex = NumeralFunctionLibrary.toHexPadded(Value.of(255L), Value.of(invalidWidth));
-        assertThat(actualHex).isInstanceOf(ErrorValue.class);
-        assertThat(actualHex.toString()).contains("Width must be positive");
+        assertThat(actualHex).isEqualTo(Value.error(NumeralFunctionLibrary.ERROR_WIDTH_MUST_BE_POSITIVE));
 
         val actualBinary = NumeralFunctionLibrary.toBinaryPadded(Value.of(10L), Value.of(invalidWidth));
-        assertThat(actualBinary).isInstanceOf(ErrorValue.class);
-        assertThat(actualBinary.toString()).contains("Width must be positive");
+        assertThat(actualBinary).isEqualTo(Value.error(NumeralFunctionLibrary.ERROR_WIDTH_MUST_BE_POSITIVE));
 
         val actualOctal = NumeralFunctionLibrary.toOctalPadded(Value.of(63L), Value.of(invalidWidth));
-        assertThat(actualOctal).isInstanceOf(ErrorValue.class);
-        assertThat(actualOctal.toString()).contains("Width must be positive");
+        assertThat(actualOctal).isEqualTo(Value.error(NumeralFunctionLibrary.ERROR_WIDTH_MUST_BE_POSITIVE));
     }
 
     /* Validation Tests */

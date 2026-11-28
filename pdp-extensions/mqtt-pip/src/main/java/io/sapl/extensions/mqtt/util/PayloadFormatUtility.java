@@ -40,7 +40,7 @@ import java.util.Optional;
 @UtilityClass
 public class PayloadFormatUtility {
 
-    private static final String ERROR_MQTT_MESSAGE_JSON_CONVERSION_FAILED = "The mqtt message couldn't be converted to json.";
+    static final String ERROR_MQTT_MESSAGE_JSON_CONVERSION_FAILED = "The mqtt message couldn't be converted to json.";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 

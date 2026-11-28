@@ -35,7 +35,7 @@ class CompilationErrorFormatterTests {
         @Test
         @DisplayName("when null exception then returns default message")
         void whenNullExceptionThenReturnsDefaultMessage() {
-            assertThat(CompilationErrorFormatter.format(null)).isEqualTo("Unknown compilation error (null exception)");
+            assertThat(CompilationErrorFormatter.format(null)).isEqualTo(CompilationErrorFormatter.ERROR_UNKNOWN_TEXT);
         }
 
         @Test
@@ -198,7 +198,7 @@ class CompilationErrorFormatterTests {
         @DisplayName("when null exception then returns default HTML message")
         void whenNullExceptionThenReturnsDefaultHtmlMessage() {
             assertThat(CompilationErrorFormatter.formatHtml(null))
-                    .isEqualTo("<div class=\"error\">Unknown compilation error (null exception)</div>");
+                    .isEqualTo(CompilationErrorFormatter.ERROR_UNKNOWN_HTML);
         }
 
         @Test

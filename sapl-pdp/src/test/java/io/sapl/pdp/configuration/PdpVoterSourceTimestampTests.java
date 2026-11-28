@@ -109,7 +109,7 @@ class PdpVoterSourceTimestampTests {
 
             assertFailureStatus(source, previous);
             assertThat(source.getPdpStatus(PDP_ID)).get().satisfies(status -> assertThat(status.lastError())
-                    .contains("Configuration 'rejected'", PDP_ID).doesNotContain(failure.getMessage()));
+                    .startsWith(PdpVoterSource.ERROR_CONFIGURATION_REJECTED.formatted("rejected", PDP_ID, "")));
             if (previous) {
                 assertThat(source.getCurrentConfiguration(PDP_ID)).containsSame(original.orElseThrow());
             } else {

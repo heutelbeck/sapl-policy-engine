@@ -50,8 +50,8 @@ import lombok.val;
 @UtilityClass
 public class FunctionCallCompiler {
 
-    private static final String ERROR_INVALID_FUNCTION_NAME                  = "Invalid function name '%s'.";
-    private static final String ERROR_PURE_FUNCTION_RECEIVED_STREAM_OPERATOR = "PureFunction cannot contain StreamOperator. Indicates an implementation bug.";
+    static final String ERROR_INVALID_FUNCTION_NAME                  = "Invalid function name '%s'.";
+    static final String ERROR_PURE_FUNCTION_RECEIVED_STREAM_OPERATOR = "PureFunction cannot contain StreamOperator. Indicates an implementation bug.";
 
     public static CompiledExpression compile(FunctionCall call, CompilationContext ctx) {
         return compile(call.name().full(), call.arguments(), call.location(), ctx);

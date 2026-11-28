@@ -46,13 +46,13 @@ public class ValueJsonMarshaller {
     private static final JsonMapper      OBJECT_MAPPER = JsonMapper.builder().build();
     static final int                     MAX_DEPTH     = 500;
 
-    private static final String ERROR_CANNOT_MARSHALL_ERROR_VALUE     = "Cannot marshall ErrorValue to JSON: %s.";
-    private static final String ERROR_CANNOT_MARSHALL_NULL            = "Cannot marshall null to JsonNode.";
-    private static final String ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE = "Cannot marshall UndefinedValue to JSON.";
-    private static final String ERROR_FAILED_TO_PARSE_JSON            = "Failed to parse JSON: %s";
-    private static final String ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED  = "Maximum nesting depth exceeded.";
-    private static final String ERROR_NON_FINITE_NUMBER               = "Number is not finite (NaN or Infinity).";
-    private static final String ERROR_UNKNOWN_JSON_NODE_TYPE          = "Unknown JsonNode type: %s.";
+    static final String ERROR_CANNOT_MARSHALL_ERROR_VALUE     = "Cannot marshall ErrorValue to JSON: %s";
+    static final String ERROR_CANNOT_MARSHALL_NULL            = "Cannot marshall null to JsonNode.";
+    static final String ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE = "Cannot marshall UndefinedValue to JSON.";
+    static final String ERROR_FAILED_TO_PARSE_JSON            = "Failed to parse JSON: %s";
+    static final String ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED  = "Maximum nesting depth exceeded.";
+    static final String ERROR_NON_FINITE_NUMBER               = "Number is not finite (NaN or Infinity).";
+    static final String ERROR_UNKNOWN_JSON_NODE_TYPE          = "Unknown JsonNode type: %s.";
 
     private static final String TYPE_FIELD     = "_type";
     private static final String TYPE_UNDEFINED = "undefined";

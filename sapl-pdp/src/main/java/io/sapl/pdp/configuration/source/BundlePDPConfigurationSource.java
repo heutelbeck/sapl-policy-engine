@@ -85,12 +85,12 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
     private static final long POLL_INTERVAL_MS        = 500;
     private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
 
-    private static final String ERROR_FAILED_TO_LOAD_BUNDLES       = "Failed to load bundles from directory.";
-    private static final String ERROR_FAILED_TO_START_FILE_MONITOR = "Failed to start file monitor for bundle directory.";
-    private static final String ERROR_PATH_IS_NOT_DIRECTORY        = "Bundle path is not a directory.";
-    private static final String ERROR_SECURITY_POLICY_NULL         = "Security policy must not be null.";
+    static final String ERROR_FAILED_TO_LOAD_BUNDLES       = "Failed to load bundles from directory.";
+    static final String ERROR_FAILED_TO_START_FILE_MONITOR = "Failed to start file monitor for bundle directory.";
+    static final String ERROR_PATH_IS_NOT_DIRECTORY        = "Bundle path is not a directory.";
+    static final String ERROR_SECURITY_POLICY_NULL         = "Security policy must not be null.";
 
-    private static final String WARN_NO_BUNDLES_SIGNED   = """
+    static final String WARN_NO_BUNDLES_SIGNED   = """
             No policy bundles found in '{}'. \
             The PDP is running but cannot make authorization decisions. \
             Health status: DOWN. All decisions: INDETERMINATE. \
@@ -99,7 +99,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             sapl-node bundle create -i <policy-dir> -o {}/default.saplbundle -k signing.pem \
             Then configure the public key in application.yml: \
             io.sapl.pdp.embedded.bundle-security.public-key-path=signing.pub""";
-    private static final String WARN_NO_BUNDLES_UNSIGNED = """
+    static final String WARN_NO_BUNDLES_UNSIGNED = """
             No policy bundles found in '{}'. \
             The PDP is running but cannot make authorization decisions. \
             Health status: DOWN. All decisions: INDETERMINATE. \
@@ -107,7 +107,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             sapl-node bundle create -i <policy-dir> -o {}/default.saplbundle \
             Signature verification is disabled. \
             For production, enable signing with: sapl-node bundle keygen -o signing""";
-    private static final String WARN_SUBSCRIBER_THREW    = "Configuration subscriber threw on event {}: {}.";
+    static final String WARN_SUBSCRIBER_THREW    = "Configuration subscriber threw on event {}: {}";
 
     private final Path                              directoryPath;
     private final BundleSecurityPolicy              securityPolicy;

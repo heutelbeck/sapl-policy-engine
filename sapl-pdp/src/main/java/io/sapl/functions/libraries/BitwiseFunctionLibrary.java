@@ -149,8 +149,8 @@ public class BitwiseFunctionLibrary {
     private static final String CONTEXT_BIT   = "Bit";
     private static final String CONTEXT_SHIFT = "Shift";
 
-    private static final String ERROR_POSITION_MUST_BE_BETWEEN_0_AND_63 = " position must be between 0 and 63.";
-    private static final String ERROR_VALUE_OUT_OF_LONG_RANGE           = "Value out of long range.";
+    static final String ERROR_POSITION_MUST_BE_BETWEEN_0_AND_63 = "%s position must be between 0 and 63.";
+    static final String ERROR_VALUE_OUT_OF_LONG_RANGE           = "Value out of long range.";
 
     /**
      * Safely converts NumberValue to long, checking for overflow.
@@ -937,7 +937,7 @@ public class BitwiseFunctionLibrary {
     private static Value validatePosition(NumberValue position, String context) {
         val value = position.value();
         if (value.compareTo(BigDecimal.valueOf(64)) >= 0 || value.compareTo(BigDecimal.ZERO) < 0) {
-            return Value.error(context + ERROR_POSITION_MUST_BE_BETWEEN_0_AND_63);
+            return Value.error(ERROR_POSITION_MUST_BE_BETWEEN_0_AND_63, context);
         }
         return null;
     }

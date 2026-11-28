@@ -218,7 +218,7 @@ public class MultiBuilder {
                     this.ui = optionalUI.get();
                     startMultiSubscription();
                 } else {
-                    throw new AccessDeniedException("Unable to start subscription, UI is not present");
+                    throw new AccessDeniedException(VaadinPep.ERROR_UI_NOT_PRESENT);
                 }
             } else {
                 component.addAttachListener(e -> {
@@ -227,13 +227,14 @@ public class MultiBuilder {
                         this.ui = optionalUI.get();
                         startMultiSubscription();
                     } else {
-                        throw new AccessDeniedException("Unable to start subscription, UI is not present");
+                        throw new AccessDeniedException(VaadinPep.ERROR_UI_NOT_PRESENT);
                     }
                 });
             }
             isBuild = true;
         } else {
-            throw new AccessDeniedException("Builder has already been build. The builder can only be used once.");
+            throw new AccessDeniedException(
+                    VaadinPep.ERROR_BUILDER_HAS_ALREADY_BEEN_BUILD_THE_BUILDER_CAN_ONLY_BE_USED_ONCE);
         }
     }
 }

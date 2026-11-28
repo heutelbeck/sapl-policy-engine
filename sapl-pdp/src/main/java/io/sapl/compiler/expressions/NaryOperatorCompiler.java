@@ -51,7 +51,7 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class NaryOperatorCompiler {
 
-    private static final String ERROR_EMPTY_NARY_EXPRESSION = "Empty N-ary expression.";
+    static final String ERROR_EMPTY_NARY_EXPRESSION = "Empty N-ary expression.";
 
     public CompiledExpression compileXor(ExclusiveDisjunction xd, CompilationContext ctx) {
         return compile(xd.operands(), ctx, xd.location(), BinaryOperatorType.XOR, BooleanOperators::xor);

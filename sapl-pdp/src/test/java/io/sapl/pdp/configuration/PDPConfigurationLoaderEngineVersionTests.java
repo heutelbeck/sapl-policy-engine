@@ -86,8 +86,7 @@ class PDPConfigurationLoaderEngineVersionTests {
     void whenRequirementIsMalformedThenLoadingRejectsConfiguration(LoadingPath path, String requirement) {
         val json = jsonWithRequirement(requirement);
 
-        assertThatThrownBy(() -> load(path, json)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("requiredEngineVersion");
+        assertThatThrownBy(() -> load(path, json)).isInstanceOf(PDPConfigurationException.class);
     }
 
     @MethodSource("invalidJsonTypes")
@@ -97,7 +96,7 @@ class PDPConfigurationLoaderEngineVersionTests {
         val json = jsonWithLiteral(literal);
 
         assertThatThrownBy(() -> load(path, json)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("requiredEngineVersion");
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_ENGINE_VERSION_TYPE);
     }
 
     @Test

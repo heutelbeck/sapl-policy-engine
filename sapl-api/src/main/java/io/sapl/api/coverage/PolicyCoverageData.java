@@ -32,7 +32,7 @@ import java.util.*;
 @Getter
 public class PolicyCoverageData {
 
-    private static final String ERROR_CANNOT_MERGE_DIFFERENT_DOCUMENTS = "Cannot merge coverage for different documents: '%s' vs '%s'.";
+    static final String ERROR_CANNOT_MERGE_DIFFERENT_DOCUMENTS = "Cannot merge coverage for different documents: '%s' vs '%s'.";
 
     private static final int IDX_COVERED = 0;
     private static final int IDX_TOTAL   = 1;

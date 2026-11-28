@@ -35,8 +35,8 @@ import static io.sapl.compiler.util.StringsUtil.unquoteString;
 @UtilityClass
 class ValueConverter {
 
-    private static final String ERROR_UNKNOWN_VALUE_OR_ERROR_TYPE = "Unknown valueOrError type: %s.";
-    private static final String ERROR_UNKNOWN_VALUE_TYPE          = "Unknown value type: %s.";
+    static final String ERROR_UNKNOWN_VALUE_OR_ERROR_TYPE = "Unknown valueOrError type: %s.";
+    static final String ERROR_UNKNOWN_VALUE_TYPE          = "Unknown value type: %s.";
 
     /**
      * Converts a grammar value context to a SAPL Value.

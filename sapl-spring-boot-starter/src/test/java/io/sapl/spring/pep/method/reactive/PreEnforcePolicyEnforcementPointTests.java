@@ -101,8 +101,7 @@ class PreEnforcePolicyEnforcementPointTests {
 
     private static final String DEATH_CLAIMS_THE_EXCEPTION = "DEATH HAS CLAIMED YOUR EXCEPTION";
 
-    private static final String PRE_INVOCATION_MESSAGE_FRAGMENT  = "pre-invocation";
-    private static final String POST_INVOCATION_MESSAGE_FRAGMENT = "post-invocation";
+    private static final String LUGGAGE_BITES_THE_RITE = "the Luggage bites the rite and the rite is consumed";
 
     private static final String CASE_LURKING_LIONS     = "Case 1: lurking lions outside the menagerie";
     private static final String CASE_STOLEN_TURNIP     = "Case 2: stolen turnip in Sator Square";
@@ -165,9 +164,9 @@ class PreEnforcePolicyEnforcementPointTests {
             permit();
 
             val publisher = watch.openCaseFileButLosesIt();
-            StepVerifier
-                    .create(publisher).expectErrorSatisfies(error -> assertThat(error)
-                            .isInstanceOf(IllegalStateException.class).hasMessageContaining("returned null"))
+            StepVerifier.create(publisher)
+                    .expectErrorSatisfies(error -> assertThat(error).isInstanceOf(IllegalStateException.class)
+                            .hasMessage(PreEnforcePolicyEnforcementPoint.ERROR_NULL_RAP_RETURN_MONO))
                     .verify(STEP_TIMEOUT);
         }
     }
@@ -199,8 +198,10 @@ class PreEnforcePolicyEnforcementPointTests {
             decide(new AuthorizationDecision(Decision.DENY, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                     Value.of(CASE_FILE_REDACTED)));
 
-            StepVerifier.create(watch.openCaseFile()).expectErrorSatisfies(
-                    err -> assertThat(err).isInstanceOf(AccessDeniedException.class).hasMessageContaining("not PERMIT"))
+            StepVerifier.create(watch.openCaseFile())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
+                            .hasMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                                    .formatted(Decision.DENY)))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -210,8 +211,10 @@ class PreEnforcePolicyEnforcementPointTests {
             decide(new AuthorizationDecision(Decision.SUSPEND, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                     Value.of(CASE_FILE_REDACTED)));
 
-            StepVerifier.create(watch.openCaseFile()).expectErrorSatisfies(
-                    err -> assertThat(err).isInstanceOf(AccessDeniedException.class).hasMessageContaining("not PERMIT"))
+            StepVerifier.create(watch.openCaseFile())
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
+                            .hasMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                                    .formatted(Decision.SUSPEND)))
                     .verify(STEP_TIMEOUT);
         }
     }
@@ -225,7 +228,7 @@ class PreEnforcePolicyEnforcementPointTests {
         void whenDenyThenAccessDenied() {
             decide(AuthorizationDecision.DENY);
 
-            assertAccessDenied(watch.openCaseFile(), "DENY");
+            assertAccessDenied(watch.openCaseFile(), Decision.DENY);
         }
 
         @Test
@@ -233,7 +236,7 @@ class PreEnforcePolicyEnforcementPointTests {
         void whenIndeterminateThenAccessDenied() {
             decide(AuthorizationDecision.INDETERMINATE);
 
-            assertAccessDenied(watch.openCaseFile(), "INDETERMINATE");
+            assertAccessDenied(watch.openCaseFile(), Decision.INDETERMINATE);
         }
 
         @Test
@@ -241,7 +244,7 @@ class PreEnforcePolicyEnforcementPointTests {
         void whenNotApplicableThenAccessDenied() {
             decide(AuthorizationDecision.NOT_APPLICABLE);
 
-            assertAccessDenied(watch.openCaseFile(), "NOT_APPLICABLE");
+            assertAccessDenied(watch.openCaseFile(), Decision.NOT_APPLICABLE);
         }
 
         @Test
@@ -249,7 +252,7 @@ class PreEnforcePolicyEnforcementPointTests {
         void whenSuspendThenAccessDenied() {
             decide(AuthorizationDecision.SUSPEND);
 
-            assertAccessDenied(watch.openCaseFile(), "SUSPEND");
+            assertAccessDenied(watch.openCaseFile(), Decision.SUSPEND);
         }
     }
 
@@ -326,18 +329,18 @@ class PreEnforcePolicyEnforcementPointTests {
 
         @Test
         @DisplayName("DecisionSignal obligation failure: access denied (pre-invocation)")
-        void whenDecisionObligationFailsThenAccessDeniedPreInvocation() {
+        void whenDecisionObligationFailsThenAccessDenied() {
             decide(decisionWithObligation(Obligation.BURSAR_COLLAPSES_DECISION));
 
-            assertAccessDenied(watch.openCaseFile(), PRE_INVOCATION_MESSAGE_FRAGMENT);
+            assertAccessDenied(watch.openCaseFile());
         }
 
         @Test
         @DisplayName("InputSignal obligation failure: access denied (pre-invocation)")
-        void whenInputObligationFailsThenAccessDeniedPreInvocation() {
+        void whenInputObligationFailsThenAccessDenied() {
             decide(decisionWithObligation(Obligation.NOBBY_LOSES_PAPERWORK_INPUT));
 
-            assertAccessDenied(watch.openCaseFile(), PRE_INVOCATION_MESSAGE_FRAGMENT);
+            assertAccessDenied(watch.openCaseFile());
         }
     }
 
@@ -347,10 +350,10 @@ class PreEnforcePolicyEnforcementPointTests {
 
         @Test
         @DisplayName("OutputSignal Mapper failure: access denied (post-invocation)")
-        void whenOutputMapperObligationFailsThenAccessDeniedPostInvocation() {
+        void whenOutputMapperObligationFailsThenAccessDenied() {
             decide(decisionWithObligation(Obligation.CARROT_DROPS_EVIDENCE_MAPPER));
 
-            assertAccessDenied(watch.openCaseFile(), POST_INVOCATION_MESSAGE_FRAGMENT);
+            assertAccessDenied(watch.openCaseFile());
         }
 
         @Test
@@ -388,7 +391,7 @@ class PreEnforcePolicyEnforcementPointTests {
 
             StepVerifier
                     .create(watch.openCaseFile()).expectErrorSatisfies(err -> assertThat(err)
-                            .isInstanceOf(IllegalStateException.class).hasMessageContaining(DEATH_CLAIMS_THE_EXCEPTION))
+                            .isInstanceOf(IllegalStateException.class).hasMessage(DEATH_CLAIMS_THE_EXCEPTION))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -414,9 +417,8 @@ class PreEnforcePolicyEnforcementPointTests {
         void whenRapThrowsAndNoErrorMapperThenOriginalExceptionPropagates() {
             permit();
 
-            StepVerifier
-                    .create(watch.provokeTheLuggage()).expectErrorSatisfies(err -> assertThat(err)
-                            .isInstanceOf(IllegalStateException.class).hasMessageContaining("Luggage bites"))
+            StepVerifier.create(watch.provokeTheLuggage()).expectErrorSatisfies(
+                    err -> assertThat(err).isInstanceOf(IllegalStateException.class).hasMessage(LUGGAGE_BITES_THE_RITE))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -427,7 +429,7 @@ class PreEnforcePolicyEnforcementPointTests {
 
             StepVerifier
                     .create(watch.provokeTheLuggage()).expectErrorSatisfies(err -> assertThat(err)
-                            .isInstanceOf(IllegalStateException.class).hasMessageContaining(DEATH_CLAIMS_THE_EXCEPTION))
+                            .isInstanceOf(IllegalStateException.class).hasMessage(DEATH_CLAIMS_THE_EXCEPTION))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -438,7 +440,7 @@ class PreEnforcePolicyEnforcementPointTests {
 
             StepVerifier
                     .create(watch.invokeNuggan()).expectErrorSatisfies(err -> assertThat(err)
-                            .isInstanceOf(IllegalStateException.class).hasMessageContaining(DEATH_CLAIMS_THE_EXCEPTION))
+                            .isInstanceOf(IllegalStateException.class).hasMessage(DEATH_CLAIMS_THE_EXCEPTION))
                     .verify(STEP_TIMEOUT);
         }
     }
@@ -463,7 +465,7 @@ class PreEnforcePolicyEnforcementPointTests {
         void whenEmptyMonoAndDenyThenAccessDenied() {
             decide(AuthorizationDecision.DENY);
 
-            assertAccessDenied(watch.confiscateLostScroll(), "DENY");
+            assertAccessDenied(watch.confiscateLostScroll(), Decision.DENY);
         }
     }
 
@@ -487,7 +489,7 @@ class PreEnforcePolicyEnforcementPointTests {
         void whenMonoVoidDenyThenAccessDeniedAndNoSideEffect() {
             decide(AuthorizationDecision.DENY);
 
-            assertAccessDenied(watch.escortDrumknottHome(), "DENY");
+            assertAccessDenied(watch.escortDrumknottHome(), Decision.DENY);
             assertThat(logbook.escortRiteSideEffects).hasValue(0);
         }
 
@@ -547,9 +549,9 @@ class PreEnforcePolicyEnforcementPointTests {
             permit();
 
             val patrol = watch.patrolBeatsButForgetsToReport();
-            StepVerifier
-                    .create(patrol).expectErrorSatisfies(error -> assertThat(error)
-                            .isInstanceOf(IllegalStateException.class).hasMessageContaining("returned null"))
+            StepVerifier.create(patrol)
+                    .expectErrorSatisfies(error -> assertThat(error).isInstanceOf(IllegalStateException.class)
+                            .hasMessage(PreEnforcePolicyEnforcementPoint.ERROR_NULL_RAP_RETURN_FLUX))
                     .verify(STEP_TIMEOUT);
         }
     }
@@ -648,7 +650,7 @@ class PreEnforcePolicyEnforcementPointTests {
             val openCaseFile = watch.openCaseFile();
             StepVerifier
                     .create(openCaseFile).expectErrorSatisfies(err -> assertThat(err)
-                            .isInstanceOf(IllegalStateException.class).hasMessageContaining(DEATH_CLAIMS_THE_EXCEPTION))
+                            .isInstanceOf(IllegalStateException.class).hasMessage(DEATH_CLAIMS_THE_EXCEPTION))
                     .verify(STEP_TIMEOUT);
         }
 
@@ -672,9 +674,16 @@ class PreEnforcePolicyEnforcementPointTests {
         when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(decision));
     }
 
-    private static void assertAccessDenied(Mono<?> publisher, String messageFragment) {
-        StepVerifier.create(publisher).expectErrorSatisfies(
-                err -> assertThat(err).isInstanceOf(AccessDeniedException.class).hasMessageContaining(messageFragment))
+    private static void assertAccessDenied(Mono<?> publisher, Decision decision) {
+        StepVerifier.create(publisher)
+                .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class).hasMessage(
+                        PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT.formatted(decision)))
+                .verify(STEP_TIMEOUT);
+    }
+
+    private static void assertAccessDenied(Mono<?> publisher) {
+        StepVerifier.create(publisher)
+                .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class))
                 .verify(STEP_TIMEOUT);
     }
 
@@ -738,7 +747,7 @@ class PreEnforcePolicyEnforcementPointTests {
 
         @PreEnforce
         public Mono<String> provokeTheLuggage() {
-            throw new IllegalStateException("the Luggage bites the rite and the rite is consumed");
+            throw new IllegalStateException(LUGGAGE_BITES_THE_RITE);
         }
 
         @PreEnforce

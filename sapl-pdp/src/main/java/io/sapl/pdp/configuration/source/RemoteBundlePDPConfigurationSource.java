@@ -94,6 +94,10 @@ import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMod
 @Slf4j
 public final class RemoteBundlePDPConfigurationSource implements PDPConfigurationSource {
 
+    static final String ERROR_CLOCK_NULL          = "The clock must not be null.";
+    static final String ERROR_CONFIG_NULL         = "The config must not be null.";
+    static final String ERROR_SEQUENCE_STORE_NULL = "The sequenceStore must not be null.";
+
     // A key for the index ETag that cannot collide with any pdpId (which match
     // ^[a-zA-Z0-9._-]+$), so bundle and index ETags share one map safely.
     private static final String INDEX_ETAG_KEY = "\u0000realm-index";
@@ -101,20 +105,20 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     private static final String BUNDLE_EXTENSION              = ".saplbundle";
     private static final String CONTENT_TYPE_BUNDLE           = "application/octet-stream";
     private static final String CONTENT_TYPE_INDEX            = "application/jose";
-    private static final String ERROR_EMPTY_RESPONSE_BODY     = "Server returned 200 with empty body.";
-    private static final String ERROR_HTTP_STATUS             = "Server returned HTTP %d for '%s'.";
-    private static final String ERROR_ILLEGAL_AUTH_HEADER     = "Configured auth header for '%s' contains characters that are illegal in an HTTP header.";
-    private static final String ERROR_UNEXPECTED_NOT_MODIFIED = "Server returned 304 for '%s' without a matching conditional request.";
+    static final String         ERROR_EMPTY_RESPONSE_BODY     = "Server returned 200 with empty body.";
+    static final String         ERROR_HTTP_STATUS             = "Server returned HTTP %d for '%s'.";
+    static final String         ERROR_ILLEGAL_AUTH_HEADER     = "Configured auth header for '%s' contains characters that are illegal in an HTTP header.";
+    static final String         ERROR_UNEXPECTED_NOT_MODIFIED = "Server returned 304 for '%s' without a matching conditional request.";
 
-    private static final String WARN_CREDENTIAL_WITHHELD_CROSS_ORIGIN  = "Withholding the configured auth credential from '{}' because it is not on the bundle source origin '{}'. A credential is only ever sent to the configured origin.";
-    private static final String WARN_FETCH_FAILED                      = "Fetch failed for '{}' (retry #{}): {}";
-    private static final String WARN_INDEX_REJECTED                    = "Realm index rejected, keeping current configuration: {}";
-    private static final String WARN_INVALID_INDEX_URL                 = "Ignoring realm index entry for pdpId '{}' because its URL '{}' is not a valid http or https URL.";
-    private static final String WARN_REDIRECTS_DISABLED_FOR_CREDENTIAL = "Disabling redirect following for bundle source '{}' because a custom auth header is configured. A redirect would replay the credential to a cross-origin target. Point at the final URL to keep redirects.";
-    private static final String WARN_STALE_BUNDLE_REJECTED             = "Rejected bundle for pdpId '{}': its signing time {} is older than the currently loaded bundle's {}. Keeping the current configuration.";
-    private static final String WARN_EXPIRED_NO_CONTACT                = "Remote bundle for pdpId '{}' had no successful contact for over {}. Failing closed and dropping the last-good configuration.";
-    private static final String WARN_STALE_NO_CONTACT                  = "Remote bundle for pdpId '{}' had no successful contact for over {}. Keeping the last-good configuration and marking it stale.";
-    private static final String WARN_SUBSCRIBER_THREW                  = "A subscriber threw while handling a configuration event: {}";
+    static final String WARN_CREDENTIAL_WITHHELD_CROSS_ORIGIN  = "Withholding the configured auth credential from '{}' because it is not on the bundle source origin '{}'. A credential is only ever sent to the configured origin.";
+    static final String WARN_EXPIRED_NO_CONTACT                = "Remote bundle for pdpId '{}' had no successful contact for over {}. Failing closed and dropping the last-good configuration.";
+    static final String WARN_FETCH_FAILED                      = "Fetch failed for '{}' (retry #{}): {}";
+    static final String WARN_INDEX_REJECTED                    = "Realm index rejected, keeping current configuration: {}";
+    static final String WARN_INVALID_INDEX_URL                 = "Ignoring realm index entry for pdpId '{}' because its URL '{}' is not a valid http or https URL.";
+    static final String WARN_REDIRECTS_DISABLED_FOR_CREDENTIAL = "Disabling redirect following for bundle source '{}' because a custom auth header is configured. A redirect would replay the credential to a cross-origin target. Point at the final URL to keep redirects.";
+    static final String WARN_STALE_BUNDLE_REJECTED             = "Rejected bundle for pdpId '{}': its signing time {} is older than the currently loaded bundle's {}. Keeping the current configuration.";
+    static final String WARN_STALE_NO_CONTACT                  = "Remote bundle for pdpId '{}' had no successful contact for over {}. Keeping the last-good configuration and marking it stale.";
+    static final String WARN_SUBSCRIBER_THREW                  = "A subscriber threw while handling a configuration event: {}";
 
     private static final String EXPIRED_REASON = "No successful contact with the bundle server within the configured fail-closed threshold.";
     private static final String STALE_REASON   = "No successful contact with the bundle server within the configured staleness threshold.";
@@ -196,9 +200,9 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     RemoteBundlePDPConfigurationSource(@NonNull RemoteBundleSourceConfig config,
             @NonNull InstantSource clock,
             @NonNull RealmSequenceStore sequenceStore) {
-        this.config        = Objects.requireNonNull(config, "config");
-        this.clock         = Objects.requireNonNull(clock, "clock");
-        this.sequenceStore = Objects.requireNonNull(sequenceStore, "sequenceStore");
+        this.config        = Objects.requireNonNull(config, ERROR_CONFIG_NULL);
+        this.clock         = Objects.requireNonNull(clock, ERROR_CLOCK_NULL);
+        this.sequenceStore = Objects.requireNonNull(sequenceStore, ERROR_SEQUENCE_STORE_NULL);
         this.baseUri       = URI.create(config.baseUrl());
         config.securityPolicy().validate();
         this.httpClient = HttpClient.newBuilder().followRedirects(redirectPolicy(config))

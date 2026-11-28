@@ -48,9 +48,9 @@ import reactor.core.publisher.Mono;
  */
 final class RSocketLimiter {
 
-    private static final String ERROR_CONNECTION_LIMIT = "Connection limit reached";
-    private static final String ERROR_RATE_LIMIT       = "Request rate limit reached";
-    private static final String ERROR_STREAM_LIMIT     = "Stream limit reached";
+    static final String ERROR_CONNECTION_LIMIT = "Connection limit reached";
+    static final String ERROR_RATE_LIMIT       = "Request rate limit reached";
+    static final String ERROR_STREAM_LIMIT     = "Stream limit reached";
 
     private record ConnectionGuard(ConcurrencyLimit limit, RejectionReporter reporter) {}
 

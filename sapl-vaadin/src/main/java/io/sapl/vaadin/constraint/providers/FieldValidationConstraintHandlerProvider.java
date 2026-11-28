@@ -88,6 +88,9 @@ import lombok.SneakyThrows;
  * validator error message.
  */
 public class FieldValidationConstraintHandlerProvider implements ConstraintHandlerProvider {
+
+    static final String ERROR_FIELD_NOT_BOUND = "Failed to validate field \"%s\". It has not been bound.";
+
     private final Binder<?>                   binder;
     private final Object                      objectWithMemberFields;
     private static final JsonNodeFactory      JSON                              = JsonNodeFactory.instance;
@@ -168,7 +171,7 @@ public class FieldValidationConstraintHandlerProvider implements ConstraintHandl
                 validationMessageFromFieldName.put(fieldName, message);
             }
         } else if (!isBoundFromFieldName.containsKey(fieldName)) {
-            throw new AccessDeniedException("Failed to validate field \"" + fieldName + "\". It has not been bound");
+            throw new AccessDeniedException(ERROR_FIELD_NOT_BOUND.formatted(fieldName));
         }
     }
 

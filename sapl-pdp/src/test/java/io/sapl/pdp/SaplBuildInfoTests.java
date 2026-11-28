@@ -61,7 +61,7 @@ class SaplBuildInfoTests {
     @DisplayName("Missing or invalid build versions cannot silently disable generated engine requirements")
     void whenBuildVersionIsInvalidThenMinimumRequirementFailsClearly(String engineVersion) {
         assertThatThrownBy(() -> minimumVersionRequirement(engineVersion)).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("sapl-pdp").hasMessageContaining("semantic version");
+                .hasMessage(SaplBuildInfo.ERROR_ENGINE_VERSION_INVALID.formatted(engineVersion));
     }
 
     @ParameterizedTest(name = "Installed engine: {0}")

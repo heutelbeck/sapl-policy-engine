@@ -38,15 +38,15 @@ import java.util.regex.Pattern;
 @FunctionLibrary(name = StringFunctionLibrary.NAME, description = StringFunctionLibrary.DESCRIPTION, libraryDocumentation = StringFunctionLibrary.DOCUMENTATION)
 public class StringFunctionLibrary {
 
-    private static final String ERROR_ALL_ARRAY_ELEMENTS_MUST_BE_TEXT = "All array elements must be text values.";
-    private static final String ERROR_COUNT_CANNOT_BE_NEGATIVE        = "Count cannot be negative.";
-    private static final String ERROR_COUNT_EXCEEDS_MAXIMUM           = "Count exceeds maximum allowed value of %d.";
-    private static final String ERROR_END_INDEX_OUT_OF_BOUNDS         = "End index out of bounds: %d.";
-    private static final String ERROR_NUMBER_VALUE_OUT_OF_RANGE       = "NumberValue out of range.";
-    private static final String ERROR_OUTPUT_EXCEEDS_MAXIMUM          = "Output exceeds the maximum length of %d characters.";
-    private static final String ERROR_PADDING_MUST_BE_ONE_CHARACTER   = "Padding must be exactly one character.";
-    private static final String ERROR_START_INDEX_OUT_OF_BOUNDS       = "Start index out of bounds: %d.";
-    private static final String ERROR_TARGET_STRING_CANNOT_BE_EMPTY   = "Target string cannot be empty.";
+    static final String ERROR_ALL_ARRAY_ELEMENTS_MUST_BE_TEXT = "All array elements must be text values.";
+    static final String ERROR_COUNT_CANNOT_BE_NEGATIVE        = "Count cannot be negative.";
+    static final String ERROR_COUNT_EXCEEDS_MAXIMUM           = "Count exceeds maximum allowed value of %d.";
+    static final String ERROR_END_INDEX_OUT_OF_BOUNDS         = "End index out of bounds: %d.";
+    static final String ERROR_NUMBER_VALUE_OUT_OF_RANGE       = "NumberValue out of range.";
+    static final String ERROR_OUTPUT_EXCEEDS_MAXIMUM          = "Output exceeds the maximum length of %d characters.";
+    static final String ERROR_PADDING_MUST_BE_ONE_CHARACTER   = "Padding must be exactly one character.";
+    static final String ERROR_START_INDEX_OUT_OF_BOUNDS       = "Start index out of bounds: %d.";
+    static final String ERROR_TARGET_STRING_CANNOT_BE_EMPTY   = "Target string cannot be empty.";
 
     public static final String NAME          = "string";
     public static final String DESCRIPTION   = "Functions for string manipulation in authorization policies.";
@@ -105,7 +105,7 @@ public class StringFunctionLibrary {
             These limits apply because this input may originate from the authorization subscription or from policy information points, which are not vetted to the same degree as the policies and variables shipped with the PDP configuration.
             """;
 
-    private static final int MAX_REPEAT_COUNT = 10_000;
+    static final int MAX_REPEAT_COUNT = 10_000;
 
     private static final String RETURNS_STRING = """
             {

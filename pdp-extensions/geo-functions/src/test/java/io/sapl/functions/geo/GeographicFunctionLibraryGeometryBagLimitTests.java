@@ -17,7 +17,9 @@
  */
 package io.sapl.functions.geo;
 
+import static io.sapl.functions.geo.GeographicFunctionLibrary.ERROR_GEOMETRY_TOO_COMPLEX;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.MAX_GEOMETRY_COUNT;
+import static io.sapl.functions.geo.GeographicFunctionLibrary.MAX_GEOMETRY_VERTICES;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.geometryBag;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.geometryToGeoJSON;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,7 +32,6 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 
 import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import lombok.val;
@@ -47,8 +48,8 @@ class GeographicFunctionLibraryGeometryBagLimitTests {
     void whenGeometryBagExceedsCollectionLimitThenErrorValue() {
         val result = geometryBag(pointValuesExceedingCollectionLimit());
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("members"));
+        assertThat(result).isEqualTo(
+                Value.error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT)));
     }
 
     @Test
@@ -56,8 +57,8 @@ class GeographicFunctionLibraryGeometryBagLimitTests {
     void whenFlattenGeometryBagExceedsCollectionLimitThenErrorValue() {
         val result = GeographicFunctionLibrary.flattenGeometryBag(pointArrayExceedingCollectionLimit());
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("members"));
+        assertThat(result).isEqualTo(
+                Value.error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT)));
     }
 
     private static ObjectValue[] pointValuesExceedingCollectionLimit() {

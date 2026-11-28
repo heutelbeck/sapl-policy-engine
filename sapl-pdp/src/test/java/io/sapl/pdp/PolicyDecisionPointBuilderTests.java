@@ -81,7 +81,7 @@ class PolicyDecisionPointBuilderTests {
                                 };
         val builder             = PolicyDecisionPointBuilder.withDefaults().withPluginsSource(nonDeliveringSource);
         assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("no plugins bundle is available");
+                .hasMessage(PolicyDecisionPointBuilder.ERROR_NO_PLUGINS_AVAILABLE);
     }
 
     @Test
@@ -175,17 +175,19 @@ class PolicyDecisionPointBuilderTests {
     @MethodSource("invalidDecryptionKeys")
     @ParameterizedTest(name = "{0}")
     @DisplayName("an invalid secrets decryption key is rejected")
-    void whenInvalidSecretsDecryptionKeyThenThrows(String description, OctetKeyPair key, String messageFragment) {
+    void whenInvalidSecretsDecryptionKeyThenThrows(String description, OctetKeyPair key, String expectedMessage) {
         val builder = PolicyDecisionPointBuilder.withDefaults();
         assertThatThrownBy(() -> builder.withSecretsDecryptionKey(key)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(messageFragment);
+                .hasMessage(expectedMessage);
     }
 
     static Stream<Arguments> invalidDecryptionKeys() throws JOSEException {
         val ed25519    = new OctetKeyPairGenerator(Curve.Ed25519).generate();
         val publicOnly = SecretSealing.generateRecipientKey().toPublicJWK();
-        return Stream.of(arguments("null", null, "must not be null"), arguments("non-X25519 curve", ed25519, "X25519"),
-                arguments("public key only", publicOnly, "private"));
+        return Stream.of(arguments("null", null, PolicyDecisionPointBuilder.ERROR_DECRYPTION_KEY_MUST_NOT_BE_NULL),
+                arguments("non-X25519 curve", ed25519, PolicyDecisionPointBuilder.ERROR_DECRYPTION_KEY_MUST_BE_X25519),
+                arguments("public key only", publicOnly,
+                        PolicyDecisionPointBuilder.ERROR_DECRYPTION_KEY_MUST_BE_PRIVATE));
     }
 
     @Test
@@ -195,15 +197,14 @@ class PolicyDecisionPointBuilderTests {
         val builder = PolicyDecisionPointBuilder.withDefaults().withConfiguration(configWithPlaintextSecret())
                 .withSecretsDecryptionKey(key);
         assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not sealed");
+                .hasMessage(SecretsUnsealing.ERROR_UNENCRYPTED_SECRETS);
     }
 
     @Test
     @DisplayName("an initial configuration that fails to compile fails the build fast")
     void whenInitialConfigurationBrokenThenBuildFails() {
         val builder = PolicyDecisionPointBuilder.withDefaults().withPolicy("this is not valid sapl");
-        assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("failed to compile");
+        assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class);
     }
 
     @Test

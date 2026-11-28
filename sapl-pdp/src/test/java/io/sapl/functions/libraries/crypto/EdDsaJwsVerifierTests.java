@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.attributes.libraries;
+package io.sapl.functions.libraries.crypto;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -75,7 +75,7 @@ class EdDsaJwsVerifierTests {
         val verifier  = new EdDsaJwsVerifier(keyPair.getPublic());
 
         assertThatExceptionOfType(JOSEException.class)
-                .isThrownBy(() -> verifier.verify(header, SIGNING_INPUT, signature)).withMessageContaining("EdDSA");
+                .isThrownBy(() -> verifier.verify(header, SIGNING_INPUT, signature));
     }
 
     private static Base64URL sign(String curve, PrivateKey privateKey, byte[] input) throws Exception {

@@ -38,6 +38,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class VaadinAuthorizationSubscriptionBuilderService {
 
+    static final String ERROR_FAILED_TO_EVALUATE_EXPRESSION = "Failed to evaluate expression '%s'.";
+
     private static final JsonNodeFactory          JSON = JsonNodeFactory.instance;
     private final MethodSecurityExpressionHandler expressionHandler;
     private final JsonMapper                      mapper;
@@ -97,7 +99,8 @@ public class VaadinAuthorizationSubscriptionBuilderService {
         try {
             return mapper.valueToTree(expr.getValue(ctx));
         } catch (EvaluationException e) {
-            throw new IllegalArgumentException("Failed to evaluate expression '" + expr.getExpressionString() + "'", e);
+            throw new IllegalArgumentException(
+                    ERROR_FAILED_TO_EVALUATE_EXPRESSION.formatted(expr.getExpressionString()), e);
         }
     }
 

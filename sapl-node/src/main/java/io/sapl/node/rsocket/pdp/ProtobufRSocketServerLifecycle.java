@@ -62,16 +62,16 @@ public class ProtobufRSocketServerLifecycle implements SmartLifecycle {
      * already reach this size, so any smaller inbound payload limit would
      * reject legitimate decision frames at the transport layer at runtime.
      */
-    private static final int PROTOCOL_PAYLOAD_CEILING = 16_777_215;
+    static final int PROTOCOL_PAYLOAD_CEILING = 16_777_215;
 
-    private static final String ERROR_PAYLOAD_SIZE  = "SAPL Node refused to start. sapl.pdp.rsocket.max-inbound-payload-size is %d, must be at least 16777215.";
+    static final String         ERROR_PAYLOAD_SIZE  = "SAPL Node refused to start. sapl.pdp.rsocket.max-inbound-payload-size is %d, must be at least %d.";
     private static final String ACTION_PAYLOAD_SIZE = """
-            Set sapl.pdp.rsocket.max-inbound-payload-size to at least 16777215,
+            Set sapl.pdp.rsocket.max-inbound-payload-size to at least %d,
             the RSocket protocol per frame ceiling. Lower values are not legal
             because a single decision frame can already reach that size.""";
 
-    private static final String ERROR_PORT_IN_USE  = "SAPL Node refused to start. The RSocket server address %s:%d is already in use.";
-    private static final String ACTION_PORT_IN_USE = """
+    static final String ERROR_PORT_IN_USE  = "SAPL Node refused to start. The RSocket server address %s:%d is already in use.";
+    static final String ACTION_PORT_IN_USE = """
             Another process, possibly another SAPL Node, is already bound to that
             address. Either stop that process, or point this node at a free port:
 
@@ -112,8 +112,9 @@ public class ProtobufRSocketServerLifecycle implements SmartLifecycle {
                 return;
             }
             if (maxInboundPayloadSize < PROTOCOL_PAYLOAD_CEILING) {
-                throw new SaplStartupConfigurationException(ERROR_PAYLOAD_SIZE.formatted(maxInboundPayloadSize),
-                        ACTION_PAYLOAD_SIZE);
+                throw new SaplStartupConfigurationException(
+                        ERROR_PAYLOAD_SIZE.formatted(maxInboundPayloadSize, PROTOCOL_PAYLOAD_CEILING),
+                        ACTION_PAYLOAD_SIZE.formatted(PROTOCOL_PAYLOAD_CEILING));
             }
             if (authenticator != null) {
                 log.info("RSocket authentication enabled");

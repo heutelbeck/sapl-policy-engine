@@ -71,23 +71,25 @@ import lombok.val;
 @Slf4j
 public class PdpVoterSource implements AutoCloseable {
 
-    private static final String ERROR_CONFIGURATION_REJECTED                = "Configuration '%s' for pdpId '%s' was rejected. %s";
-    private static final String ERROR_ENGINE_VERSION_INVALID                = "Cannot validate requiredEngineVersion '%s' because the running sapl-pdp build version '%s' is not a valid semantic version. Check the engine build metadata.";
-    private static final String ERROR_ENGINE_VERSION_MISMATCH               = "The running sapl-pdp version '%s' does not satisfy requiredEngineVersion '%s'. Deploy this configuration on an engine within the required range.";
-    private static final String ERROR_EXCEPTION_MESSAGE_MISSING             = "No exception message was provided.";
-    private static final String ERROR_EXTENSIONS_PREPARATION_FAILED         = "Extension preparation failed with %s: %s";
-    private static final String ERROR_EXTENSIONS_PREPARATION_RESULT_MISSING = "The extension processor for pdpId '%s' returned no preparation result.";
-    private static final String ERROR_RECOMPILE_FAILED                      = "Recompilation failed: %s";
-    private static final String ERROR_UNEXPECTED_CONFIGURATION_FAILURE      = "Configuration update failed with %s";
-    private static final String WARN_CONFIGURATION_EXPIRED                  = "Configuration expired, failing closed:\n{}";
-    private static final String WARN_CONFIGURATION_REJECTED                 = "Configuration rejected:\n{}";
-    private static final String WARN_CONFIGURATION_SOURCE_CLOSED            = "Ignoring {} because the PDP configuration source is closed.";
-    private static final String WARN_DEFERRED_CONFIGURATION                 = "Configuration for pdpId '{}' arrived before plugins source delivered an initial snapshot. Retained and will compile when plugins are available.";
-    private static final String WARN_EXTENSION_COMMIT_FAILED                = "Extension commit for configuration '{}' of pdpId '{}' failed with {}";
-    private static final String WARN_EXTENSION_REMOVAL_FAILED               = "Extension remove for pdpId '{}' failed with {}";
-    private static final String WARN_LISTENER_FAILED                        = "Update listener for pdpId '{}' failed while processing {} with {}";
-    private static final String WARN_PLUGIN_UNSUBSCRIBE_FAILED              = "Plugin unsubscribe failed with {}. Closing the remaining PDP resources.";
-    private static final String WARN_STATUS_TIMESTAMP_UNAVAILABLE           = "Cannot read the status timestamp for pdpId '{}'. Recording the status without a timestamp.";
+    private static final String OPERATION_LOAD_CONFIGURATION = "load configuration '%s' for pdpId '%s'";
+
+    static final String ERROR_CONFIGURATION_REJECTED                = "Configuration '%s' for pdpId '%s' was rejected. %s";
+    static final String ERROR_ENGINE_VERSION_INVALID                = "Cannot validate requiredEngineVersion '%s' because the running sapl-pdp build version '%s' is not a valid semantic version. Check the engine build metadata.";
+    static final String ERROR_ENGINE_VERSION_MISMATCH               = "The running sapl-pdp version '%s' does not satisfy requiredEngineVersion '%s'. Deploy this configuration on an engine within the required range.";
+    static final String ERROR_EXCEPTION_MESSAGE_MISSING             = "No exception message was provided.";
+    static final String ERROR_EXTENSIONS_PREPARATION_FAILED         = "Extension preparation failed with %s: %s";
+    static final String ERROR_EXTENSIONS_PREPARATION_RESULT_MISSING = "The extension processor for pdpId '%s' returned no preparation result.";
+    static final String ERROR_RECOMPILE_FAILED                      = "Recompilation failed: %s";
+    static final String ERROR_UNEXPECTED_CONFIGURATION_FAILURE      = "Configuration update failed with %s";
+    static final String WARN_CONFIGURATION_EXPIRED                  = "Configuration expired, failing closed:\n{}";
+    static final String WARN_CONFIGURATION_REJECTED                 = "Configuration rejected:\n{}";
+    static final String WARN_CONFIGURATION_SOURCE_CLOSED            = "Ignoring {} because the PDP configuration source is closed.";
+    static final String WARN_DEFERRED_CONFIGURATION                 = "Configuration for pdpId '{}' arrived before plugins source delivered an initial snapshot. Retained and will compile when plugins are available.";
+    static final String WARN_EXTENSION_COMMIT_FAILED                = "Extension commit for configuration '{}' of pdpId '{}' failed with {}";
+    static final String WARN_EXTENSION_REMOVAL_FAILED               = "Extension remove for pdpId '{}' failed with {}";
+    static final String WARN_LISTENER_FAILED                        = "Update listener for pdpId '{}' failed while processing {} with {}";
+    static final String WARN_PLUGIN_UNSUBSCRIBE_FAILED              = "Plugin unsubscribe failed with {}. Closing the remaining PDP resources.";
+    static final String WARN_STATUS_TIMESTAMP_UNAVAILABLE           = "Cannot read the status timestamp for pdpId '{}'. Recording the status without a timestamp.";
 
     private final Clock               clock;
     private final PluginsSource       pluginsSource;
@@ -226,14 +228,14 @@ public class PdpVoterSource implements AutoCloseable {
      * @param pdpConfiguration the configuration to load
      */
     public void loadConfiguration(PDPConfiguration pdpConfiguration) {
-        updates.execute(() -> "load configuration '%s' for pdpId '%s'".formatted(pdpConfiguration.configurationId(),
+        updates.execute(() -> OPERATION_LOAD_CONFIGURATION.formatted(pdpConfiguration.configurationId(),
                 pdpConfiguration.pdpId()), () -> loadConfigurationNow(pdpConfiguration));
     }
 
     /** Call under {@link #stateLock}. */
     private void loadConfigurationNow(PDPConfiguration pdpConfiguration) {
-        if (ignoreWhenClosed(() -> "load configuration '%s' for pdpId '%s'"
-                .formatted(pdpConfiguration.configurationId(), pdpConfiguration.pdpId()))) {
+        if (ignoreWhenClosed(() -> OPERATION_LOAD_CONFIGURATION.formatted(pdpConfiguration.configurationId(),
+                pdpConfiguration.pdpId()))) {
             return;
         }
         val pdpId        = pdpConfiguration.pdpId();

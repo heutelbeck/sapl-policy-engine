@@ -44,7 +44,8 @@ class ProtobufRemoteBuilderSecurityTests {
         val builder = ProtobufRemoteReactivePolicyDecisionPoint.builder().host("localhost").port(7000).basicAuth("user",
                 "secret");
 
-        assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class).hasMessageContaining("plaintext");
+        assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
+                .hasMessage(ProtobufRemoteReactivePolicyDecisionPoint.ERROR_INSECURE_CREDENTIAL_TRANSPORT);
     }
 
     @Test

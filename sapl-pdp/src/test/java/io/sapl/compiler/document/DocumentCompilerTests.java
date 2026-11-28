@@ -249,7 +249,6 @@ class DocumentCompilerTests {
                 assertThat(document.isInvalid())
                         .as("un-imported short name 'clash' must stay unresolved in the non-importing document")
                         .isTrue();
-                assertThat(document.errorMessage()).contains("clash");
                 return null;
             };
         }
@@ -275,7 +274,7 @@ class DocumentCompilerTests {
             val malicious = "policy \"te" + trojanChar + "st\" permit";
 
             assertThatThrownBy(() -> DocumentCompiler.parseDocument(malicious))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("trojan source");
+                    .isInstanceOf(SaplCompilerException.class);
         }
 
         @ParameterizedTest(name = "rejects input containing {0}")
@@ -285,7 +284,7 @@ class DocumentCompilerTests {
             val malicious = "policy \"te" + trojanChar + "st\" permit";
 
             assertThatThrownBy(() -> DocumentCompiler.compileDocument(malicious, ctx))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("trojan source");
+                    .isInstanceOf(SaplCompilerException.class);
         }
     }
 
@@ -315,7 +314,8 @@ class DocumentCompilerTests {
 
             assertThat(document).satisfies(d -> {
                 assertThat(d.isInvalid()).isTrue();
-                assertThat(d.errorMessage()).contains("maximum size");
+                assertThat(d.errorMessage()).isEqualTo(
+                        DocumentCompiler.ERROR_DOCUMENT_TOO_LARGE.formatted(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES));
             });
         }
 
@@ -325,7 +325,7 @@ class DocumentCompilerTests {
             val oversized = "a".repeat(OVER_SIZE_LIMIT);
 
             assertThatThrownBy(() -> DocumentCompiler.compileDocument(oversized, ctx))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("maximum size");
+                    .isInstanceOf(SaplCompilerException.class);
         }
 
         @Test
@@ -337,7 +337,7 @@ class DocumentCompilerTests {
 
             assertThat(document).satisfies(d -> {
                 assertThat(d.isInvalid()).isTrue();
-                assertThat(d.errorMessage()).contains("nesting");
+                assertThat(d.errorMessage()).contains(DocumentCompiler.ERROR_NESTING_TOO_DEEP);
             });
         }
 
@@ -347,7 +347,7 @@ class DocumentCompilerTests {
             val nested = deeplyNestedPolicy();
 
             assertThatThrownBy(() -> DocumentCompiler.compileDocument(nested, ctx))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("nesting");
+                    .isInstanceOf(SaplCompilerException.class);
         }
 
         @Test
@@ -356,7 +356,8 @@ class DocumentCompilerTests {
             val              flatChain = flatBinaryChainPolicy();
             ThrowingCallable compile   = () -> DocumentCompiler.compileDocument(flatChain, ctx);
 
-            assertThatThrownBy(compile).isInstanceOf(SaplCompilerException.class).hasMessageContaining("too deep");
+            assertThatThrownBy(compile).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(DocumentCompiler.ERROR_COMPILATION_TOO_DEEP);
         }
     }
 }

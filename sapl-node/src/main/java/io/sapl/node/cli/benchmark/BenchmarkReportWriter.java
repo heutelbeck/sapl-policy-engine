@@ -47,7 +47,7 @@ public class BenchmarkReportWriter {
         sb.append("| CPUs           | %-22s |".formatted(Runtime.getRuntime().availableProcessors())).append('\n');
     }
 
-    static final String WARN_REPORT_WRITE_FAILED = "Warning: Failed to write report: %s.";
+    static final String WARN_REPORT_WRITE_FAILED = "Warning: Failed to write report: %s";
 
     /**
      * Writes benchmark results to Markdown and CSV files in the given directory.

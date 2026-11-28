@@ -62,11 +62,11 @@ public record EnforcementPlan(
         @Nullable ResolvableType outputType,
         Map<SignalType, List<EnforcementPlanEntry<?>>> entries) {
 
-    private static final String ERROR_ACCESS_DENIED_AT_SIGNAL = "Access Denied. An obligation handler failed during %s enforcement.";
-    private static final String ERROR_ACCESS_DENIED_OBLIGATION_FAILED = "Access Denied. An obligation handler failed during error-signal enforcement.";
-    private static final String ERROR_ACCESS_DENIED_POST_INVOCATION_OBLIGATION_FAILED = "Access Denied. A post-invocation obligation handler failed after the protected method had already executed. Side effects of the invocation may have occurred.";
-    private static final String ERROR_ACCESS_DENIED_PRE_INVOCATION_OBLIGATION_FAILED = "Access Denied. A pre-invocation obligation handler failed. The protected method was not invoked.";
-    private static final String WARN_HANDLER_FAILED = "Constraint handler failed at signal {} for {} constraint {}: {}";
+    static final String ERROR_ACCESS_DENIED_AT_SIGNAL = "Access Denied. An obligation handler failed during %s enforcement.";
+    static final String ERROR_ACCESS_DENIED_OBLIGATION_FAILED = "Access Denied. An obligation handler failed during error-signal enforcement.";
+    static final String ERROR_ACCESS_DENIED_POST_INVOCATION_OBLIGATION_FAILED = "Access Denied. A post-invocation obligation handler failed after the protected method had already executed. Side effects of the invocation may have occurred.";
+    static final String ERROR_ACCESS_DENIED_PRE_INVOCATION_OBLIGATION_FAILED = "Access Denied. A pre-invocation obligation handler failed. The protected method was not invoked.";
+    static final String WARN_HANDLER_FAILED = "Constraint handler failed at signal {} for {} constraint {}: {}";
 
     /**
      * Convenience constructor for plans without a registered OutputSignal type.

@@ -44,8 +44,8 @@ public class TraccarFunctionLibrary {
 
     static final String ERROR_EXPECTED_GEOFENCE_BUT_GOT_S = "Expected a Traccar geofence object, but got: %s";
     static final String ERROR_EXPECTED_POSITION_BUT_GOT_S = "Expected a Traccar position object, but got %s";
-    static final String ERROR_GEOMETRY_PROCESSING_S       = "Error processing geometry: %s";
     static final String ERROR_GEOFENCE_MISSING_AREA       = "The geofence object missing the 'area' field.";
+    static final String ERROR_GEOMETRY_PROCESSING_S       = "Error processing geometry: %s";
     static final String ERROR_NO_VALID_LATITUDE_FIELD     = "Expected a Traccar position object, but there is no valid latitude field.";
     static final String ERROR_NO_VALID_LONGITUDE_FIELD    = "Expected a Traccar position object, but there is no valid longitude field.";
 

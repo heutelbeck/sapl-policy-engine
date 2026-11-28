@@ -78,13 +78,13 @@ public class MqttFunctionLibrary {
             arrays are supplied.
             """;
 
-    private static final String ERROR_ALL_TOPICS_MUST_BE_TEXT      = "All topics must be text values.";
-    private static final String ERROR_MALFORMED_TOPIC              = "A topic is not a well-formed MQTT topic. It must be a non-empty string of at most 65535 UTF-8 bytes without null characters or unmatched UTF-16 surrogates.";
-    private static final String ERROR_TOPIC_CONTAINS_WILDCARD      = "The wildcard topic must not be matched against topics containing wildcards.";
-    private static final String ERROR_TOPIC_FILTER_LIMIT_EXCEEDED  = "MQTT topic count %d exceeds the limit of %d.";
-    private static final String ERROR_TOPIC_FILTERS_TOO_LARGE      = "MQTT topics exceed the limit of %d UTF-8 bytes.";
-    private static final String ERROR_TOPICS_MUST_BE_TEXT_OR_ARRAY = "The topics must be a text value or an array of text values.";
-    private static final String ERROR_WILDCARD_TOPIC_MUST_BE_TEXT  = "The wildcard topic must be a text value.";
+    static final String ERROR_ALL_TOPICS_MUST_BE_TEXT      = "All topics must be text values.";
+    static final String ERROR_MALFORMED_TOPIC              = "A topic is not a well-formed MQTT topic. It must be a non-empty string of at most 65535 UTF-8 bytes without null characters or unmatched UTF-16 surrogates.";
+    static final String ERROR_TOPICS_MUST_BE_TEXT_OR_ARRAY = "The topics must be a text value or an array of text values.";
+    static final String ERROR_TOPIC_CONTAINS_WILDCARD      = "The wildcard topic must not be matched against topics containing wildcards.";
+    static final String ERROR_TOPIC_FILTERS_TOO_LARGE      = "MQTT topics exceed the limit of %d UTF-8 bytes.";
+    static final String ERROR_TOPIC_FILTER_LIMIT_EXCEEDED  = "MQTT topic count %d exceeds the limit of %d.";
+    static final String ERROR_WILDCARD_TOPIC_MUST_BE_TEXT  = "The wildcard topic must be a text value.";
 
     static final int MAX_TOPIC_FILTER_BYTES = 8_192;
     static final int MAX_TOPIC_FILTERS      = 32;

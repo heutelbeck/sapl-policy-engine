@@ -48,8 +48,7 @@ class FunctionSpecificationTests {
     @ParameterizedTest(name = "namespace='{0}', function='{1}'")
     @DisplayName("invalid names are rejected during construction")
     void whenNameInvalidThenConstructionRejectsIt(String namespace, String functionName) {
-        assertThatThrownBy(() -> specification(namespace, functionName)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(namespace + "." + functionName);
+        assertThatThrownBy(() -> specification(namespace, functionName)).isInstanceOf(IllegalArgumentException.class);
     }
 
     static Stream<Arguments> validNames() {

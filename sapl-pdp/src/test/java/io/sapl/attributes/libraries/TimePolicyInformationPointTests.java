@@ -127,15 +127,9 @@ class TimePolicyInformationPointTests {
             val sut       = new TimePolicyInformationPoint(clock, scheduler);
 
             try (val stream = sut.now()) {
-                StreamAssertions.assertThat(stream).awaitsNext(v -> {
-                    if (!(v instanceof ErrorValue err)) {
-                        throw new AssertionError("Expected ErrorValue, got: " + v);
-                    }
-                    if (!err.message().contains("Clock returned null")) {
-                        throw new AssertionError(
-                                "Expected message containing 'Clock returned null', got: " + err.message());
-                    }
-                });
+                StreamAssertions.assertThat(stream).awaitsNext(
+                        v -> assertThat(v).isInstanceOfSatisfying(ErrorValue.class, err -> assertThat(err.message())
+                                .isEqualTo(TimePolicyInformationPoint.ERROR_CLOCK_RETURNED_NULL)));
             }
         }
     }

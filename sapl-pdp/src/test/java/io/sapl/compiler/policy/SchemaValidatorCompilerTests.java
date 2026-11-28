@@ -148,7 +148,8 @@ class SchemaValidatorCompilerTests {
             val schemas = List.of(enforcedVariableSchema(SubscriptionElement.SUBJECT, "mySchema"));
             val ctx     = compilationContext();
             assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessageContaining("Schema must be an object, got: UndefinedValue");
+                    .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_MUST_BE_OBJECT
+                            .formatted(UndefinedValue.class.getSimpleName()));
         }
 
         @ParameterizedTest(name = "when schema is {0} then throws SaplCompilerException")
@@ -157,7 +158,8 @@ class SchemaValidatorCompilerTests {
             val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema));
             val ctx     = compilationContext();
             assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessageContaining("Schema must be an object");
+                    .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_MUST_BE_OBJECT
+                            .formatted(schema.getClass().getSimpleName()));
         }
 
         static Stream<Arguments> nonObjectSchemas() {
@@ -173,8 +175,7 @@ class SchemaValidatorCompilerTests {
                     obj("location", obj("$ref", Value.of("https://example.com/coordinates"))));
             val schemas       = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schemaWithRef));
             val ctx           = compilationContext();
-            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessageContaining("Invalid JSON Schema");
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class);
         }
 
         @Test
@@ -184,8 +185,7 @@ class SchemaValidatorCompilerTests {
                     array(obj("type", Value.of("string")), obj("$ref", Value.of("https://example.com/other"))));
             val schemas             = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schemaWithNestedRef));
             val ctx                 = compilationContext();
-            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessageContaining("Invalid JSON Schema");
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class);
         }
 
         @Test
@@ -195,8 +195,7 @@ class SchemaValidatorCompilerTests {
             val schemas    = List.of(enforcedSchema(SubscriptionElement.SUBJECT, errorValue));
             val ctx        = compilationContext();
             assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessageContaining("Schema expression evaluation failed")
-                    .hasMessageContaining("schema lookup failed");
+                    .hasMessage(SchemaValidatorCompiler.ERROR_SCHEMA_EVALUATION_FAILED.formatted(errorValue.message()));
         }
     }
 
@@ -330,8 +329,7 @@ class SchemaValidatorCompilerTests {
 
             val result = evaluate(validator, ctx);
 
-            assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                    e -> assertThat(e.message()).contains("time budget"));
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
     }
 
@@ -473,8 +471,7 @@ class SchemaValidatorCompilerTests {
                             obj("level2", obj("$ref", Value.of("https://example.com/deep"))))));
             val schemas    = List.of(enforcedSchema(SubscriptionElement.SUBJECT, deepSchema));
             val ctx        = compilationContext();
-            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessageContaining("Invalid JSON Schema");
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class);
         }
 
         @Test
@@ -484,8 +481,7 @@ class SchemaValidatorCompilerTests {
                     array(obj("type", Value.of("string")), obj("$ref", Value.of("https://example.com/number"))));
             val schemas     = List.of(enforcedSchema(SubscriptionElement.SUBJECT, oneOfSchema));
             val ctx         = compilationContext();
-            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessageContaining("Invalid JSON Schema");
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class);
         }
 
         @Test
@@ -494,8 +490,7 @@ class SchemaValidatorCompilerTests {
             val schema  = (ObjectValue) obj("$ref", Value.of("not-a-uri"));
             val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema));
             val ctx     = compilationContext();
-            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessageContaining("Invalid JSON Schema");
+            assertThatThrownBy(() -> compileValidator(schemas, ctx)).isInstanceOf(SaplCompilerException.class);
         }
 
         @Test

@@ -40,11 +40,13 @@ public record PluginsBundle(
         List<DecisionInterceptor> decisionInterceptors,
         List<SubscriptionLifecycleListener> lifecycleListeners) {
 
+    static final String ERROR_FUNCTION_BROKER_NULL = "The functionBroker must not be null.";
+
     /**
      * Defensive-copy. Both lists become unmodifiable.
      */
     public PluginsBundle {
-        Objects.requireNonNull(functionBroker, "functionBroker");
+        Objects.requireNonNull(functionBroker, ERROR_FUNCTION_BROKER_NULL);
         decisionInterceptors = List.copyOf(decisionInterceptors);
         lifecycleListeners   = List.copyOf(lifecycleListeners);
     }

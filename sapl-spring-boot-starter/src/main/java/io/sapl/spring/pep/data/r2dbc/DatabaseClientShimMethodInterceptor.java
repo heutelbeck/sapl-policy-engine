@@ -71,7 +71,7 @@ import lombok.val;
  */
 public class DatabaseClientShimMethodInterceptor implements MethodInterceptor {
 
-    private static final String ERROR_ACCESS_DENIED_OBLIGATION_FAILED = "Access Denied. A SQL query-rewriting obligation handler failed.";
+    static final String ERROR_ACCESS_DENIED_OBLIGATION_FAILED = "Access Denied. A SQL query-rewriting obligation handler failed.";
 
     private static final String METHOD_SQL = "sql";
 

@@ -113,8 +113,8 @@ class ProtobufRSocketServerConfigurationTests {
 
             assertThatThrownBy(() -> sut.protobufRSocketServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
                     MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
-                    meterRegistryProvider)).isInstanceOf(IllegalStateException.class).hasMessageContaining(BUNDLE_NAME)
-                    .hasMessageContaining("SslBundles");
+                    meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
+                    .hasMessage(ProtobufRSocketServerConfiguration.ERROR_BUNDLE_NO_REGISTRY.formatted(BUNDLE_NAME));
         }
 
         @Test
@@ -126,7 +126,8 @@ class ProtobufRSocketServerConfigurationTests {
 
             assertThatThrownBy(() -> sut.protobufRSocketServer(true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
                     MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
-                    meterRegistryProvider)).isInstanceOf(IllegalStateException.class).hasMessageContaining(BUNDLE_NAME)
+                    meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
+                    .hasMessage(ProtobufRSocketServerConfiguration.ERROR_BUNDLE_NOT_FOUND.formatted(BUNDLE_NAME))
                     .hasCauseInstanceOf(NoSuchSslBundleException.class);
         }
 

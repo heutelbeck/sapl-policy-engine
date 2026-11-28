@@ -134,26 +134,25 @@ public class CidrFunctionLibrary {
     private static final String ADDRESS_FAMILY_IPV6 = "IPv6";
     private static final String ALGORITHM_SHA256    = "SHA-256";
 
-    private static final String ERROR_ADDRESS_ARRAY_EXCEEDS_MAXIMUM     = "Address array size %d exceeds the maximum of %d.";
-    private static final String ERROR_ALGORITHM_NOT_AVAILABLE           = " not available: ";
-    private static final String ERROR_ARRAY_MUST_BE_STRINGS             = "Array must contain only strings.";
-    private static final String ERROR_CIDR_EXPANSION_EXCEEDS_MAXIMUM    = "CIDR contains %d addresses, maximum is %d.";
-    private static final String ERROR_CIDR_MATCH_COMPARISONS_TOO_LARGE  = "CIDR comparison count %d exceeds the maximum of %d.";
-    private static final String ERROR_CIDR_MATCH_OUTPUT_EXCEEDS_MAXIMUM = "CIDR match output exceeds the maximum of %d tuples.";
-    private static final String ERROR_CIDR_MISSING_PREFIX               = "CIDR missing prefix length: %s.";
-    private static final String ERROR_INVALID_ADDRESS                   = "Invalid address: %s.";
-    private static final String ERROR_INVALID_CIDR                      = "Invalid CIDR: %s.";
-    private static final String ERROR_INVALID_FIRST_CIDR                = "Invalid first CIDR: %s.";
-    private static final String ERROR_INVALID_FIRST_IP                  = "Invalid first IP: %s.";
-    private static final String ERROR_INVALID_IP_ADDRESS                = "Invalid IP address: %s.";
-    private static final String ERROR_INVALID_SECOND_CIDR               = "Invalid second CIDR: %s.";
-    private static final String ERROR_INVALID_SECOND_IP                 = "Invalid second IP: %s.";
-    private static final String ERROR_PREFIX                            = "Prefix ";
-    private static final String ERROR_PREFIX_NOT_INTEGRAL               = "Prefix length must be an integer: %s.";
-    private static final String ERROR_PREFIX_OUT_OF_RANGE               = " out of range for ";
+    static final String ERROR_ADDRESS_ARRAY_EXCEEDS_MAXIMUM     = "Address array size %d exceeds the maximum of %d.";
+    static final String ERROR_ALGORITHM_NOT_AVAILABLE           = "%s not available: %s";
+    static final String ERROR_ARRAY_MUST_BE_STRINGS             = "Array must contain only strings.";
+    static final String ERROR_CIDR_EXPANSION_EXCEEDS_MAXIMUM    = "CIDR contains %d addresses, maximum is %d.";
+    static final String ERROR_CIDR_MATCH_COMPARISONS_TOO_LARGE  = "CIDR comparison count %d exceeds the maximum of %d.";
+    static final String ERROR_CIDR_MATCH_OUTPUT_EXCEEDS_MAXIMUM = "CIDR match output exceeds the maximum of %d tuples.";
+    static final String ERROR_CIDR_MISSING_PREFIX               = "CIDR missing prefix length: %s.";
+    static final String ERROR_INVALID_ADDRESS                   = "Invalid address: %s.";
+    static final String ERROR_INVALID_CIDR                      = "Invalid CIDR: %s.";
+    static final String ERROR_INVALID_FIRST_CIDR                = "Invalid first CIDR: %s.";
+    static final String ERROR_INVALID_FIRST_IP                  = "Invalid first IP: %s.";
+    static final String ERROR_INVALID_IP_ADDRESS                = "Invalid IP address: %s.";
+    static final String ERROR_INVALID_SECOND_CIDR               = "Invalid second CIDR: %s.";
+    static final String ERROR_INVALID_SECOND_IP                 = "Invalid second IP: %s.";
+    static final String ERROR_PREFIX_NOT_INTEGRAL               = "Prefix length must be an integer: %s.";
+    static final String ERROR_PREFIX_OUT_OF_RANGE               = "Prefix %s out of range for %s (%s).";
 
-    private static final String RANGE_IPV4 = " (0-32).";
-    private static final String RANGE_IPV6 = " (0-128).";
+    private static final String RANGE_IPV4 = "0-32";
+    private static final String RANGE_IPV6 = "0-128";
 
     private static final List<String> IPV4_BENCHMARK_RANGES     = List.of("198.18.0.0/15");
     private static final List<String> IPV4_BROADCAST_RANGES     = List.of("255.255.255.255/32");
@@ -807,7 +806,7 @@ public class CidrFunctionLibrary {
             val hash   = digest.digest(toHash.getBytes(StandardCharsets.UTF_8));
             return Value.of(bytesToHex(hash));
         } catch (NoSuchAlgorithmException exception) {
-            return Value.error(ALGORITHM_SHA256 + ERROR_ALGORITHM_NOT_AVAILABLE + exception.getMessage() + ".");
+            return Value.error(ERROR_ALGORITHM_NOT_AVAILABLE, ALGORITHM_SHA256, exception.getMessage());
         }
     }
 
@@ -1377,8 +1376,8 @@ public class CidrFunctionLibrary {
      * @return error message string
      */
     private static String buildPrefixRangeError(String prefix, boolean isIpv4) {
-        return ERROR_PREFIX + prefix + ERROR_PREFIX_OUT_OF_RANGE + (isIpv4 ? ADDRESS_FAMILY_IPV4 : ADDRESS_FAMILY_IPV6)
-                + (isIpv4 ? RANGE_IPV4 : RANGE_IPV6);
+        return ERROR_PREFIX_OUT_OF_RANGE.formatted(prefix, isIpv4 ? ADDRESS_FAMILY_IPV4 : ADDRESS_FAMILY_IPV6,
+                isIpv4 ? RANGE_IPV4 : RANGE_IPV6);
     }
 
     /**

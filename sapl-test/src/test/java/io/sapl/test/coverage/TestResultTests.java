@@ -56,11 +56,12 @@ class TestResultTests {
     void whenFailureWithMessageAndCause_thenAllFieldsSet() {
         val cause    = new RuntimeException("Summoning ritual failed");
         val coverage = new TestCoverageRecord("cthulhu-test");
-        val result   = TestResult.failure("Assertion failed", cause, coverage);
+        val message  = "Assertion failed";
+        val result   = TestResult.failure(message, cause, coverage);
 
         assertThat(result.passed()).isFalse();
         assertThat(result.failed()).isTrue();
-        assertThat(result.failureMessage()).isEqualTo("Assertion failed");
+        assertThat(result.failureMessage()).isEqualTo(message);
         assertThat(result.failureCause()).isSameAs(cause);
         assertThat(result.coverage()).isSameAs(coverage);
     }
@@ -73,7 +74,7 @@ class TestResultTests {
         val result   = TestResult.failure(cause, coverage);
 
         assertThat(result.passed()).isFalse();
-        assertThat(result.failureMessage()).isEqualTo("Necronomicon pages missing");
+        assertThat(result.failureMessage()).isEqualTo(cause.getMessage());
         assertThat(result.failureCause()).isSameAs(cause);
     }
 

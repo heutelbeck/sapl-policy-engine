@@ -31,6 +31,8 @@ import lombok.val;
  */
 public final class RateLimit {
 
+    static final String ERROR_PERMITS_PER_SECOND_NOT_POSITIVE = "The permitsPerSecond must be positive, got %d.";
+
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
 
     private final long         emissionIntervalNanos;
@@ -50,7 +52,7 @@ public final class RateLimit {
 
     RateLimit(int permitsPerSecond, LongSupplier nanoTime) {
         if (permitsPerSecond <= 0) {
-            throw new IllegalArgumentException("permitsPerSecond must be positive, got " + permitsPerSecond);
+            throw new IllegalArgumentException(ERROR_PERMITS_PER_SECOND_NOT_POSITIVE.formatted(permitsPerSecond));
         }
         this.emissionIntervalNanos  = NANOS_PER_SECOND / permitsPerSecond;
         this.burstToleranceNanos    = emissionIntervalNanos * (permitsPerSecond - 1L);

@@ -34,7 +34,7 @@ import lombok.val;
 @RequiredArgsConstructor
 final class RepositoryValueProjection implements Consumer<RepositoryState> {
 
-    private static final String ERROR_OBSERVER = "Repository value observer for '{}' threw.";
+    static final String ERROR_OBSERVER = "Repository value observer for '{}' threw.";
 
     private final RepositoryKey                    key;
     private final Consumer<Value>                  onValue;

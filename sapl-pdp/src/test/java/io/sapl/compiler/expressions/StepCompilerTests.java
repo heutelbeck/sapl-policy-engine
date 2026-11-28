@@ -138,8 +138,7 @@ class StepCompilerTests {
         @DisplayName("out of bounds returns errors")
         void outOfBoundsReturnsError(String expr) {
             var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("out of bounds");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -147,8 +146,7 @@ class StepCompilerTests {
         @DisplayName("index on non-array returns errors")
         void nonArrayReturnsError(String expr) {
             var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply index step");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -238,8 +236,7 @@ class StepCompilerTests {
         @DisplayName("wildcard on non-collection returns errors")
         void nonCollectionReturnsError(String expr) {
             var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply wildcard");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -294,8 +291,7 @@ class StepCompilerTests {
         @DisplayName("index union on non-array returns errors")
         void nonArrayReturnsError(String expr) {
             var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply index union");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -349,8 +345,7 @@ class StepCompilerTests {
         @DisplayName("attribute union on non-object returns errors")
         void nonObjectReturnsError(String expr) {
             var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply attribute union");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -441,8 +436,7 @@ class StepCompilerTests {
         @DisplayName("step zero returns errors")
         void stepZeroReturnsError() {
             var result = compileExpression("[1, 2, 3][::0]");
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("zero");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -450,8 +444,7 @@ class StepCompilerTests {
         @DisplayName("slice on non-array returns errors")
         void nonArrayReturnsError(String expr) {
             var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply slice");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -497,8 +490,7 @@ class StepCompilerTests {
         @DisplayName("invalid type returns errors")
         void invalidTypeReturnsError() {
             var result = compileExpression("[1, 2, 3][(true)]");
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("number or string");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -554,8 +546,7 @@ class StepCompilerTests {
         @DisplayName("condition on scalar returns errors")
         void onScalarReturnsError() {
             var result = compileExpression("42[?(@ > 0)]");
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply condition");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested

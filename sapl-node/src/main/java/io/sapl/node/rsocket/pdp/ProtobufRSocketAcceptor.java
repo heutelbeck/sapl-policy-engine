@@ -97,17 +97,17 @@ public class ProtobufRSocketAcceptor implements SocketAcceptor {
     private static final ByteBuf ROUTE_MULTI_DECIDE_ALL_BUF      = preEncode(ROUTE_MULTI_DECIDE_ALL);
     private static final ByteBuf ROUTE_MULTI_DECIDE_ALL_ONCE_BUF = preEncode(ROUTE_MULTI_DECIDE_ALL_ONCE);
 
-    private static final String ERROR_AUTH_FAILED                         = "Authentication failed";
-    private static final String ERROR_BAD_REQUEST                         = "Bad request";
-    private static final String ERROR_ENCODE_DECISION_FAILED              = "Failed to encode decision: {}";
-    private static final String ERROR_ENCODE_IDENTIFIABLE_DECISION_FAILED = "Failed to encode identifiable decision: {}";
-    private static final String ERROR_ENCODE_MULTI_DECISION_FAILED        = "Failed to encode multi-decision: {}";
-    private static final String ERROR_IN_ROUTE                            = "Error in {}: {}";
-    private static final String ERROR_PARSE_MULTI_SUBSCRIPTION_FAILED     = "Failed to parse multi-subscription: {}";
-    private static final String ERROR_PARSE_SUBSCRIPTION_FAILED           = "Failed to parse subscription: {}";
-    private static final String ERROR_UNKNOWN_ROUTE                       = "Unknown RSocket route: {}";
-    private static final String WARN_EXPIRY_SCHEDULE_REJECTED             = "Could not schedule connection expiry; disposing the connection now.";
-    private static final String WARN_MULTI_DECIDE_ALL_ONCE_NULL           = "decideAll for pdpId={} produced no value before stream completion; returning INDETERMINATE for the entire batch. This indicates a server-side defect.";
+    static final String ERROR_AUTH_FAILED                         = "Authentication failed.";
+    static final String ERROR_BAD_REQUEST                         = "Bad request";
+    static final String ERROR_ENCODE_DECISION_FAILED              = "Failed to encode decision: {}";
+    static final String ERROR_ENCODE_IDENTIFIABLE_DECISION_FAILED = "Failed to encode identifiable decision: {}";
+    static final String ERROR_ENCODE_MULTI_DECISION_FAILED        = "Failed to encode multi-decision: {}";
+    static final String ERROR_IN_ROUTE                            = "Error in {}: {}";
+    static final String ERROR_PARSE_MULTI_SUBSCRIPTION_FAILED     = "Failed to parse multi-subscription: {}";
+    static final String ERROR_PARSE_SUBSCRIPTION_FAILED           = "Failed to parse subscription: {}";
+    static final String ERROR_UNKNOWN_ROUTE                       = "Unknown RSocket route: {}";
+    static final String WARN_EXPIRY_SCHEDULE_REJECTED             = "Could not schedule connection expiry; disposing the connection now.";
+    static final String WARN_MULTI_DECIDE_ALL_ONCE_NULL           = "decideAll for pdpId={} produced no value before stream completion; returning INDETERMINATE for the entire batch. This indicates a server-side defect.";
 
     // Static is intentional: virtual-thread-per-task holds no platform
     // threads or pooled resources when idle, so dispose() at shutdown

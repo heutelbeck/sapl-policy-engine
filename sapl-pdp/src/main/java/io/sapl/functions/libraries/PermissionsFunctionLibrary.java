@@ -153,14 +153,14 @@ public class PermissionsFunctionLibrary {
     private static final Value NONE = Value.of(0x0L);
     private static final Value ALL  = Value.of(-1L);
 
-    private static final String ERROR_BIT_POSITION_INVALID       = "Bit position must be between 0 and 63.";
-    private static final String ERROR_CANNOT_COMBINE_EMPTY_ARRAY = "Cannot combine empty array with AND.";
-    private static final String ERROR_GROUP_PERMISSIONS_INVALID  = "Group permissions must be between 0 and 7.";
-    private static final String ERROR_MASKS_MUST_BE_INTEGERS     = "All permission masks must be integers.";
-    private static final String ERROR_MASKS_MUST_BE_NUMBERS      = "All permission masks must be numbers.";
-    private static final String ERROR_OTHER_PERMISSIONS_INVALID  = "Other permissions must be between 0 and 7.";
-    private static final String ERROR_OWNER_PERMISSIONS_INVALID  = "Owner permissions must be between 0 and 7.";
-    private static final String ERROR_VALUE_OUT_OF_LONG_RANGE    = "Permission value must be an integer within the 64-bit range.";
+    static final String ERROR_BIT_POSITION_INVALID       = "Bit position must be between 0 and 63.";
+    static final String ERROR_CANNOT_COMBINE_EMPTY_ARRAY = "Cannot combine empty array with AND.";
+    static final String ERROR_GROUP_PERMISSIONS_INVALID  = "Group permissions must be between 0 and 7.";
+    static final String ERROR_MASKS_MUST_BE_INTEGERS     = "All permission masks must be integers.";
+    static final String ERROR_MASKS_MUST_BE_NUMBERS      = "All permission masks must be numbers.";
+    static final String ERROR_OTHER_PERMISSIONS_INVALID  = "Other permissions must be between 0 and 7.";
+    static final String ERROR_OWNER_PERMISSIONS_INVALID  = "Owner permissions must be between 0 and 7.";
+    static final String ERROR_VALUE_OUT_OF_LONG_RANGE    = "Permission value must be an integer within the 64-bit range.";
 
     @Function(docs = """
             ```hasAll(LONG value, ARRAY masks)```: Checks if all specified permission bits are set.

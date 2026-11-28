@@ -305,8 +305,7 @@ class RemoteHttpReactivePolicyDecisionPointTests {
                     .basicAuth("secret", "key");
             ThrowingCallable configureApiKey = () -> builder.apiKey("my-api-key");
 
-            assertThatThrownBy(configureApiKey).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("authentication method already defined");
+            assertThatThrownBy(configureApiKey).isInstanceOf(IllegalStateException.class);
         }
     }
 

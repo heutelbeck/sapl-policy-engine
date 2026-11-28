@@ -68,7 +68,7 @@ class TrojanSourceUtilTests {
         void whenTrojanCharacterThenThrows(char trojanChar) {
             val malicious = "policy \"te" + trojanChar + "st\" permit";
             assertThatThrownBy(() -> TrojanSourceUtil.assertNoTrojanSourceCharacters(malicious))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("trojan source");
+                    .isInstanceOf(SaplCompilerException.class).hasMessage(TrojanSourceUtil.ERROR_TROJAN_SOURCE);
         }
     }
 
@@ -95,7 +95,7 @@ class TrojanSourceUtilTests {
                     .guardInputStream(new ByteArrayInputStream(malicious.getBytes(StandardCharsets.UTF_8)));
 
             assertThatThrownBy(() -> IOUtils.toString(stream, StandardCharsets.UTF_8))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("trojan source");
+                    .isInstanceOf(SaplCompilerException.class).hasMessage(TrojanSourceUtil.ERROR_TROJAN_SOURCE);
         }
 
         @Test

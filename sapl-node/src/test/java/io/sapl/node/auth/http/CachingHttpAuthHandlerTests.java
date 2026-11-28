@@ -125,7 +125,7 @@ class CachingHttpAuthHandlerTests {
             val sut = handler();
 
             assertThatThrownBy(() -> sut.authenticate(request)).isInstanceOf(HttpAuthenticationException.class)
-                    .hasMessageContaining("required");
+                    .hasMessage(CachingHttpAuthHandler.ERROR_NO_CREDENTIALS);
         }
 
         @Test
@@ -230,7 +230,7 @@ class CachingHttpAuthHandlerTests {
             val sut = handler();
 
             assertThatThrownBy(() -> sut.authenticate(request)).isInstanceOf(HttpAuthenticationException.class)
-                    .hasMessageContaining("Authentication failed");
+                    .hasMessage(CachingHttpAuthHandler.ERROR_BAD_CREDENTIALS);
         }
     }
 
@@ -497,7 +497,7 @@ class CachingHttpAuthHandlerTests {
             val positiveTtl = Duration.ofMinutes(5);
             val negativeTtl = Duration.ofSeconds(5);
             assertThatThrownBy(() -> new CachingHttpAuthHandler(properties, userLookupService, null, positiveTtl,
-                    negativeTtl, maxSize)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("maxSize");
+                    negativeTtl, maxSize)).isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test

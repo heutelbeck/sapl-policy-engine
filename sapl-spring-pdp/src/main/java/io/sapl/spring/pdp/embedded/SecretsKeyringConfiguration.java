@@ -28,8 +28,10 @@ import io.sapl.secrets.Keyring;
  */
 record SecretsKeyringConfiguration(Keyring keyring, boolean acceptUnencrypted) {
 
+    static final String ERROR_KEYRING_NULL = "The keyring must not be null.";
+
     SecretsKeyringConfiguration {
-        Objects.requireNonNull(keyring, "keyring");
+        Objects.requireNonNull(keyring, ERROR_KEYRING_NULL);
     }
 
     boolean hasKeys() {

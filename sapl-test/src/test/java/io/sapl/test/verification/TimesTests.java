@@ -70,7 +70,7 @@ class TimesTests {
     @Test
     void timesNegativeThrows() {
         assertThatThrownBy(() -> times(-1)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("non-negative");
+                .hasMessage(Times.ERROR_TIMES_NON_NEGATIVE.formatted(-1));
     }
 
     @ParameterizedTest(name = "atLeast({0}).verify({1}) = {2}")
@@ -87,7 +87,7 @@ class TimesTests {
     @Test
     void atLeastNegativeThrows() {
         assertThatThrownBy(() -> atLeast(-1)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("non-negative");
+                .hasMessage(Times.ERROR_AT_LEAST_NON_NEGATIVE.formatted(-1));
     }
 
     @ParameterizedTest(name = "atMost({0}).verify({1}) = {2}")
@@ -104,7 +104,7 @@ class TimesTests {
     @Test
     void atMostNegativeThrows() {
         assertThatThrownBy(() -> atMost(-1)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("non-negative");
+                .hasMessage(Times.ERROR_AT_MOST_NON_NEGATIVE.formatted(-1));
     }
 
     @ParameterizedTest(name = "between({0}, {1}).verify({2}) = {3}")
@@ -123,13 +123,13 @@ class TimesTests {
     @Test
     void betweenMinNegativeThrows() {
         assertThatThrownBy(() -> between(-1, 5)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("non-negative");
+                .hasMessage(Times.ERROR_BETWEEN_MIN_NON_NEG.formatted(-1));
     }
 
     @Test
     void betweenMaxLessThanMinThrows() {
         assertThatThrownBy(() -> between(5, 3)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(">= min");
+                .hasMessage(Times.ERROR_BETWEEN_MAX_GE_MIN.formatted(3, 5));
     }
 
     @Test

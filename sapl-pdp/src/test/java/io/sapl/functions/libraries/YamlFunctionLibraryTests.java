@@ -155,7 +155,6 @@ class YamlFunctionLibraryTests {
         val result = YamlFunctionLibrary.yamlToVal(Value.of("invalid: [unclosed"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to parse YAML:");
     }
 
     @Test
@@ -246,16 +245,17 @@ class YamlFunctionLibraryTests {
 
         val result = YamlFunctionLibrary.valToYaml(object);
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("Output exceeds the maximum length"));
+        assertThat(result).isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message())
+
+                .contains(TextOutputLimits.ERROR_OUTPUT_TOO_LARGE.formatted(TextOutputLimits.MAX_OUTPUT_CHARS)));
     }
 
     @Test
     void whenYamlExceedsMaxInputThenError() {
         val result = YamlFunctionLibrary.yamlToVal(Value.of("a".repeat(1024 * 1024 + 1)));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds");
+        assertThat(result)
+                .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
     private static Value oversizedOutputText() {

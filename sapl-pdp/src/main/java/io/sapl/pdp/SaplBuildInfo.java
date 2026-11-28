@@ -35,7 +35,7 @@ import lombok.val;
 @UtilityClass
 public class SaplBuildInfo {
 
-    private static final String ERROR_ENGINE_VERSION_INVALID = "Cannot generate a minimum engine version requirement from sapl-pdp build version '%s'. Expected a valid semantic version.";
+    static final String ERROR_ENGINE_VERSION_INVALID = "Cannot generate a minimum engine version requirement from sapl-pdp build version '%s'. Expected a valid semantic version.";
 
     private static final String RESOURCE    = "/saplversion.properties";
     private static final String VERSION_KEY = "saplVersion";

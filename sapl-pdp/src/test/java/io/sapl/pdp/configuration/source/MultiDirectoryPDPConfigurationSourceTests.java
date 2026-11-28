@@ -164,7 +164,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not a directory");
+                .hasMessage(MultiDirectoryPDPConfigurationSource.ERROR_PATH_IS_NOT_DIRECTORY);
     }
 
     @Test
@@ -176,7 +176,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not a directory");
+                .hasMessage(MultiDirectoryPDPConfigurationSource.ERROR_PATH_IS_NOT_DIRECTORY);
     }
 
     @Test
@@ -309,7 +309,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
-    @DisplayName("a child pdp.json still carrying configurationId is rejected with the migration message")
+    @DisplayName("a child pdp.json still carrying configurationId emits no configuration")
     void whenChildPdpJsonHasConfigurationIdThenNoConfigurationEmitted() throws IOException {
         val cultistDir = tempDir.resolve("cultist");
         Files.createDirectories(cultistDir);

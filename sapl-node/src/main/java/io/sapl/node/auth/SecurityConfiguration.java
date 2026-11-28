@@ -98,7 +98,7 @@ public class SecurityConfiguration {
     private static final String CLAIM_SCP               = "scp";
     private static final String JWT_ISSUER_URI_PROPERTY = "spring.security.oauth2.resourceserver.jwt.issuer-uri";
 
-    private static final String ERROR_NO_AUTH_MECHANISM  = "SAPL Node refused to start. No authentication mechanism is configured.";
+    static final String         ERROR_NO_AUTH_MECHANISM  = "SAPL Node refused to start. No authentication mechanism is configured.";
     private static final String ACTION_NO_AUTH_MECHANISM = """
             This fail closed default protects production from accepting
             unauthenticated traffic by accident.
@@ -115,7 +115,7 @@ public class SecurityConfiguration {
 
             See https://sapl.io/docs/latest/7_2_Configuration for details.""";
 
-    private static final String ERROR_NO_BASIC_AUTH_USERS  = "SAPL Node refused to start. Basic authentication is enabled but no users with basic credentials are configured.";
+    static final String         ERROR_NO_BASIC_AUTH_USERS  = "SAPL Node refused to start. Basic authentication is enabled but no users with basic credentials are configured.";
     private static final String ACTION_NO_BASIC_AUTH_USERS = """
             Add at least one user under io.sapl.node.users with a basic block,
             for example:
@@ -134,7 +134,7 @@ public class SecurityConfiguration {
 
               sapl generate basic --id alice""";
 
-    private static final String ERROR_BLANK_REQUIRED_SCOPE  = "SAPL Node refused to start. io.sapl.node.oauth.required-scopes contains a blank entry.";
+    static final String         ERROR_BLANK_REQUIRED_SCOPE  = "SAPL Node refused to start. io.sapl.node.oauth.required-scopes contains a blank entry.";
     private static final String ACTION_BLANK_REQUIRED_SCOPE = """
             Every entry in io.sapl.node.oauth.required-scopes must be a
             non-blank scope value, for example:
@@ -144,7 +144,7 @@ public class SecurityConfiguration {
             Remove the blank entry, or remove the property entirely to
             disable the scope gate.""";
 
-    private static final String ERROR_INVALID_PDP_ID_CLAIM  = "SAPL Node refused to start. io.sapl.node.oauth.pdp-id-claim is not a valid claim name or claim path.";
+    static final String         ERROR_INVALID_PDP_ID_CLAIM  = "SAPL Node refused to start. io.sapl.node.oauth.pdp-id-claim is not a valid claim name or claim path.";
     private static final String ACTION_INVALID_PDP_ID_CLAIM = """
             The value must be a non-blank claim name or a dot-separated path
             into nested claims without empty segments, for example:
@@ -152,7 +152,7 @@ public class SecurityConfiguration {
               io.sapl.node.oauth.pdp-id-claim=sapl_pdp_id
               io.sapl.node.oauth.pdp-id-claim=resource_access.sapl.tenant""";
 
-    private static final String ERROR_JWT_ISSUER_REQUIRED  = "SAPL Node refused to start. OAuth2 is enabled but no JWT issuer URI is configured.";
+    static final String         ERROR_JWT_ISSUER_REQUIRED  = "SAPL Node refused to start. OAuth2 is enabled but no JWT issuer URI is configured.";
     private static final String ACTION_JWT_ISSUER_REQUIRED = """
             Configure the JWT issuer URI for your identity provider:
 
@@ -162,9 +162,11 @@ public class SecurityConfiguration {
             tokens it signs. SAPL Node fetches the JWKS from this issuer on
             the first decision call, then caches it.""";
 
-    private static final String WARN_BASIC_AUTH_CSRF = "Basic authentication is enabled. Browsers auto-attach Basic credentials, which exposes a CSRF surface that API key and OAuth2 JWT do not. Prefer Bearer auth for production. See https://sapl.io/docs/latest/7_6_Security.";
+    static final String ERROR_BAD_REQUEST             = "Bad request.";
+    static final String ERROR_OIDC_ISSUER_UNAVAILABLE = "OIDC issuer unavailable: %s";
 
-    private static final String WARN_NO_API_KEYS = "API key authentication is enabled but no users with API keys are configured. Add users under io.sapl.node.users with an apiKey field.";
+    static final String WARN_BASIC_AUTH_CSRF = "Basic authentication is enabled. Browsers auto-attach Basic credentials, which exposes a CSRF surface that API key and OAuth2 JWT do not. Prefer Bearer auth for production. See https://sapl.io/docs/latest/7_6_Security.";
+    static final String WARN_NO_API_KEYS     = "API key authentication is enabled but no users with API keys are configured. Add users under io.sapl.node.users with an apiKey field.";
 
     private final ApiKeyService      apiKeyService;
     private final SaplNodeProperties pdpProperties;
@@ -218,7 +220,7 @@ public class SecurityConfiguration {
     @Bean
     RequestRejectedHandler pdpBypassRequestRejectedHandler() {
         return (request, response, requestRejectedException) -> response.sendError(HttpServletResponse.SC_BAD_REQUEST,
-                "Bad request");
+                ERROR_BAD_REQUEST);
     }
 
     @Bean
@@ -359,7 +361,7 @@ public class SecurityConfiguration {
             } catch (Exception e) {
                 log.warn("OIDC discovery against issuer {} failed: {}; OAuth2 token validation will retry on the next "
                         + "request", jwtIssuerURI, e.getMessage());
-                throw new JwtException("OIDC issuer unavailable: " + e.getMessage(), e);
+                throw new JwtException(ERROR_OIDC_ISSUER_UNAVAILABLE.formatted(e.getMessage()), e);
             }
         });
     }

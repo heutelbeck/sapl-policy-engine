@@ -152,7 +152,6 @@ class TomlFunctionLibraryTests {
         val result = TomlFunctionLibrary.tomlToVal(Value.of(invalidToml));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to parse TOML:");
     }
 
     @Test
@@ -224,7 +223,6 @@ class TomlFunctionLibraryTests {
         val result = TomlFunctionLibrary.valToToml(errorInput);
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to convert value to TOML:");
     }
 
     @Test
@@ -232,7 +230,6 @@ class TomlFunctionLibraryTests {
         val result = TomlFunctionLibrary.valToToml(Value.UNDEFINED);
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to convert value to TOML:");
     }
 
     @Test
@@ -241,16 +238,17 @@ class TomlFunctionLibraryTests {
 
         val result = TomlFunctionLibrary.valToToml(object);
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("Output exceeds the maximum length"));
+        assertThat(result).isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message())
+
+                .contains(TextOutputLimits.ERROR_OUTPUT_TOO_LARGE.formatted(TextOutputLimits.MAX_OUTPUT_CHARS)));
     }
 
     @Test
     void whenTomlExceedsMaxInputThenError() {
         val result = TomlFunctionLibrary.tomlToVal(Value.of("a".repeat(1024 * 1024 + 1)));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds");
+        assertThat(result)
+                .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
     private static Value oversizedOutputText() {

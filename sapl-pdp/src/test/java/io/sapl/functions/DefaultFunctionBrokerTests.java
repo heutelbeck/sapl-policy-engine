@@ -63,13 +63,13 @@ class DefaultFunctionBrokerTests {
     @Test
     void whenLoadWithNullThenThrowsException() {
         assertThatThrownBy(() -> broker.load(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Library instance must not be null.");
+                .hasMessage(DefaultFunctionBroker.ERROR_LIBRARY_INSTANCE_NULL);
     }
 
     @Test
     void whenEvaluateFunctionWithNullThenThrowsException() {
         assertThatThrownBy(() -> broker.evaluateFunction(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Function invocation must not be null.");
+                .hasMessage(DefaultFunctionBroker.ERROR_INVOCATION_NULL);
     }
 
     @Test
@@ -83,7 +83,7 @@ class DefaultFunctionBrokerTests {
         val unannotated = new NotAnnotated();
 
         assertThatThrownBy(() -> broker.load(unannotated)).isInstanceOf(IllegalStateException.class)
-                .hasMessage("Provided class has no @FunctionLibrary annotation.");
+                .hasMessage(DefaultFunctionBroker.ERROR_NO_FUNCTION_LIBRARY_ANNOTATION);
     }
 
     @Test
@@ -137,7 +137,7 @@ class DefaultFunctionBrokerTests {
         val duplicate = new DuplicateCthulhuLibrary();
 
         assertThatThrownBy(() -> broker.load(duplicate)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Function collision error for 'cthulhu.summonEntity'");
+                .hasMessage(DefaultFunctionBroker.ERROR_FUNCTION_COLLISION.formatted("cthulhu.summonEntity"));
     }
 
     static Stream<Arguments> librariesWithRefusedFunction() {
@@ -193,8 +193,7 @@ class DefaultFunctionBrokerTests {
         val invocation = new FunctionInvocation("nonexistent.function", List.of());
         val result     = broker.evaluateFunction(invocation);
 
-        assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                .contains("No matching function found");
+        assertThat(result).isEqualTo(Value.error(DefaultFunctionBroker.ERROR_NO_MATCHING_FUNCTION_FOUND, invocation));
     }
 
     @Test
@@ -279,10 +278,8 @@ class DefaultFunctionBrokerTests {
                         } else {
                             broker.load(new AzathothLibrary());
                         }
-                    } catch (IllegalStateException | IllegalArgumentException exception) {
-                        if (!exception.getMessage().contains("collision")) {
-                            errors.add(exception);
-                        }
+                    } catch (IllegalArgumentException expectedCollision) {
+                        // A library that is already loaded is rejected.
                     } catch (Throwable throwable) {
                         errors.add(throwable);
                     } finally {
@@ -318,10 +315,8 @@ class DefaultFunctionBrokerTests {
                                 errors.add(new AssertionError("Evaluation failed: " + error.message()));
                             }
                         }
-                    } catch (IllegalStateException | IllegalArgumentException exception) {
-                        if (!exception.getMessage().contains("collision")) {
-                            errors.add(exception);
-                        }
+                    } catch (IllegalArgumentException expectedCollision) {
+                        // A library that is already loaded is rejected.
                     } catch (Throwable throwable) {
                         errors.add(throwable);
                     } finally {
@@ -391,8 +386,7 @@ class DefaultFunctionBrokerTests {
         val invocation = new FunctionInvocation("ambiguous.fn", List.of(Value.of("argument")));
         val result     = broker.evaluateFunction(invocation);
 
-        assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                .contains("ambiguous.fn");
+        assertThat(result).isEqualTo(Value.error(DefaultFunctionBroker.ERROR_AMBIGUOUS_FUNCTION_MATCH, invocation));
     }
 
     private static FunctionSpecification overload(String fullName, int arity) {

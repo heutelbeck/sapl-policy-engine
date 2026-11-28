@@ -111,7 +111,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
-    @DisplayName("a pdp.json still carrying configurationId is rejected with the migration message")
+    @DisplayName("a pdp.json still carrying configurationId emits no configuration")
     void whenPdpJsonHasConfigurationIdThenConfigurationErrorEmitted() throws IOException {
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
         createFile(tempDir.resolve("pdp.json"),
@@ -184,7 +184,7 @@ class DirectoryPDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not a directory");
+                .hasMessage(DirectoryPDPConfigurationSource.ERROR_PATH_IS_NOT_DIRECTORY.formatted(file));
     }
 
     @Test
@@ -467,7 +467,8 @@ class DirectoryPDPConfigurationSourceTests {
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
 
         assertThatThrownBy(() -> new DirectoryPDPConfigurationSource(tempDir, "invalid id with spaces"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("invalid characters");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PdpIdValidator.ERROR_PDP_ID_INVALID_CHARACTERS);
     }
 
     @Test

@@ -165,14 +165,14 @@ public class X509FunctionLibrary {
             }
             """;
 
-    private static final String ERROR_FAILED_TO_CHECK_DNS_NAMES  = "Failed to check DNS names: %s.";
-    private static final String ERROR_FAILED_TO_CHECK_IP_ADDRS   = "Failed to check IP addresses: %s.";
-    private static final String ERROR_FAILED_TO_ENCODE_CERT      = "Failed to encode certificate: %s.";
-    private static final String ERROR_FAILED_TO_EXTRACT_SANS     = "Failed to extract subject alternative names: %s.";
-    private static final String ERROR_HASH_ALGORITHM_UNSUPPORTED = "Hash algorithm not supported: %s.";
-    private static final String ERROR_INVALID_ISO8601_FORMAT     = "Invalid ISO 8601 timestamp format: %s";
-    private static final String ERROR_INVALID_TIMESTAMP          = "Invalid timestamp: %s.";
-    private static final String ERROR_NO_COMMON_NAME             = "Certificate subject does not contain a Common Name.";
+    static final String ERROR_FAILED_TO_CHECK_DNS_NAMES  = "Failed to check DNS names: %s";
+    static final String ERROR_FAILED_TO_CHECK_IP_ADDRS   = "Failed to check IP addresses: %s";
+    static final String ERROR_FAILED_TO_ENCODE_CERT      = "Failed to encode certificate: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_SANS     = "Failed to extract subject alternative names: %s";
+    static final String ERROR_HASH_ALGORITHM_UNSUPPORTED = "Hash algorithm not supported: %s.";
+    static final String ERROR_INVALID_ISO8601_FORMAT     = "Invalid ISO 8601 timestamp format: %s.";
+    static final String ERROR_INVALID_TIMESTAMP          = "Invalid timestamp: %s";
+    static final String ERROR_NO_COMMON_NAME             = "Certificate subject does not contain a Common Name.";
 
     private static final String  IPV4_OCTET   = "(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
     private static final Pattern IPV4_LITERAL = Pattern

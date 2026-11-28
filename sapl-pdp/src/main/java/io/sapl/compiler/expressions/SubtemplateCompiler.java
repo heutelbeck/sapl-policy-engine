@@ -55,8 +55,8 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class SubtemplateCompiler {
 
-    private static final String ERROR_HANDLED_ABOVE      = "Handled above";
-    private static final String ERROR_STREAMING_TEMPLATE = "Subtemplate cannot contain streaming expressions.";
+    static final String ERROR_HANDLED_ABOVE      = "Handled above.";
+    static final String ERROR_STREAMING_TEMPLATE = "Subtemplate cannot contain streaming expressions.";
 
     public static CompiledExpression compile(BinaryOperator binaryOperation, CompilationContext ctx) {
         val parent   = ExpressionCompiler.compile(binaryOperation.left(), ctx);

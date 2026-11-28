@@ -101,8 +101,8 @@ import java.util.function.Supplier;
 @UtilityClass
 public class BrokerEvalLoops {
 
-    private static final String ERROR_EVAL_CALLBACK_THREW = "Eval-loop callback for subscription {} threw (engine invariant: it must never throw); surfacing a fail-closed decision to the subscriber: {}";
-    private static final String ERROR_NO_DECISION         = "Evaluation produced no decision and no remaining dependencies.";
+    static final String ERROR_EVAL_CALLBACK_THREW = "Eval-loop callback for subscription {} threw (engine invariant: it must never throw); surfacing a fail-closed decision to the subscriber: {}";
+    static final String ERROR_NO_DECISION         = "Evaluation produced no decision and no remaining dependencies.";
 
     /**
      * Opens a streaming evaluation. Broker callbacks for this subscription are

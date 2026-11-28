@@ -37,7 +37,7 @@ import lombok.val;
 @RequiredArgsConstructor
 public class SaplJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
-    private static final String ERROR_MISSING_PDP_ID_CLAIM = "JWT token missing required claim: %s.";
+    static final String ERROR_MISSING_PDP_ID_CLAIM = "JWT token missing required claim: %s.";
 
     private final SaplNodeProperties properties;
 

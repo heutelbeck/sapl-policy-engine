@@ -57,7 +57,7 @@ public class StandardFunctionLibrary {
             ```
             """;
 
-    private static final String ERROR_ARGUMENT_MUST_BE_TEXT_ARRAY_OR_OBJECT = "Argument must be a text, array, or object.";
+    static final String ERROR_ARGUMENT_MUST_BE_TEXT_ARRAY_OR_OBJECT = "Argument must be a text, array, or object.";
 
     /**
      * Returns the length of the given value.

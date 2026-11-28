@@ -31,6 +31,8 @@ import lombok.val;
  */
 public final class ConcurrencyLimit {
 
+    static final String ERROR_MAX_CONCURRENT_NOT_POSITIVE = "The maxConcurrent must be positive, got %d.";
+
     private final int           maxConcurrent;
     private final AtomicInteger active = new AtomicInteger();
 
@@ -42,7 +44,7 @@ public final class ConcurrencyLimit {
      */
     public ConcurrencyLimit(int maxConcurrent) {
         if (maxConcurrent <= 0) {
-            throw new IllegalArgumentException("maxConcurrent must be positive, got " + maxConcurrent);
+            throw new IllegalArgumentException(ERROR_MAX_CONCURRENT_NOT_POSITIVE.formatted(maxConcurrent));
         }
         this.maxConcurrent = maxConcurrent;
     }

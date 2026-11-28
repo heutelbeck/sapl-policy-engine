@@ -34,7 +34,7 @@ import reactor.util.retry.Retry;
 @UtilityClass
 class RemotePdpRetry {
 
-    static final String ERROR_STREAM_RECONNECT  = "PDP streaming connection lost, reconnecting (attempt {})";
+    static final String ERROR_STREAM_RECONNECT  = "PDP streaming connection lost, reconnecting (attempt {}).";
     static final String WARN_INSECURE_SSL       = "!!! ATTENTION: do not use insecure sslContext in production !!!";
     static final String WARN_INSECURE_SSL_DELIM = "------------------------------------------------------------------";
 

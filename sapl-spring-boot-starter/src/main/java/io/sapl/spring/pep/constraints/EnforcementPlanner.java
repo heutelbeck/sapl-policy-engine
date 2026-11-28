@@ -81,9 +81,9 @@ public class EnforcementPlanner {
 
     private static final int SUBSTITUTE_PRIORITY = 0;
 
-    private static final String ERROR_CANNOT_MAP_RESOURCE  = "Cannot map resource %s to %s";
-    private static final String ERROR_UNHANDLED_OBLIGATION = "Unhandled obligation (%s): %s";
-    private static final String WARN_UNHANDLED_CONSTRAINT  = "Unhandled {} constraint ({}): {}";
+    static final String ERROR_CANNOT_MAP_RESOURCE  = "Cannot map resource %s to %s.";
+    static final String ERROR_UNHANDLED_OBLIGATION = "Unhandled obligation (%s): %s.";
+    static final String WARN_UNHANDLED_CONSTRAINT  = "Unhandled {} constraint ({}): {}";
 
     private final List<ConstraintHandlerProvider> providers;
     private final ObjectMapper                    objectMapper;

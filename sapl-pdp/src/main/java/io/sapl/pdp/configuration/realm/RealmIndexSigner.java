@@ -47,7 +47,7 @@ public class RealmIndexSigner {
     private static final JOSEObjectType INDEX_TYPE = new JOSEObjectType(TYPE);
     private static final JsonMapper     MAPPER     = JsonMapper.builder().build();
 
-    private static final String ERROR_CANNOT_SIGN = "Cannot sign the realm index.";
+    static final String ERROR_CANNOT_SIGN = "Cannot sign the realm index.";
 
     /**
      * Signs a realm index as a compact JWS.

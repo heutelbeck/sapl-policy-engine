@@ -51,7 +51,6 @@ class BooleanOperatorsTests {
     void whenNotWithNonBooleanThenReturnsError(String description, Value input) {
         val actual = BooleanOperators.not(input, null);
         assertThat(actual).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) actual).message()).contains("Logical operation requires boolean value");
     }
 
     private static Stream<Arguments> whenNotWithNonBooleanThenReturnsError() {

@@ -42,14 +42,14 @@ public class PolicySourceResolver {
 
     private static final String ALGORITHM_ED25519 = "Ed25519";
 
-    private static final String ERROR_BOTH_POLICY_TYPES_FOUND      = "Error: Found both .sapl and .saplbundle files in %s. Use --dir or --bundle explicitly.";
-    private static final String ERROR_BUNDLE_VERIFICATION_REQUIRED = "Error: Bundle signature verification required. Provide --public-key <file>, place public-key.pem in ~/.sapl/, or use --no-verify.";
-    private static final String ERROR_DIRECTORY_NOT_FOUND          = "Error: Policy directory not found: %s.";
-    private static final String ERROR_NO_POLICIES_FOUND            = "Error: No policies found. Use --dir, --bundle, or create ~/.sapl/ with policy files.";
-    private static final String ERROR_PUBLIC_KEY_INVALID           = "Error: Public key file is not a valid Ed25519 key: %s.";
-    private static final String ERROR_PUBLIC_KEY_NOT_FOUND         = "Error: Public key file not found: %s.";
-    private static final String ERROR_SAPL_HOME_LISTING_FAILED     = "Error: Failed to list ~/.sapl/ directory contents: %s.";
-    private static final String ERROR_SAPL_HOME_NOT_FOUND          = "Error: ~/.sapl/ directory not found. Use --dir or --bundle to specify policy location.";
+    static final String ERROR_BOTH_POLICY_TYPES_FOUND      = "Error: Found both .sapl and .saplbundle files in %s. Use --dir or --bundle explicitly.";
+    static final String ERROR_BUNDLE_VERIFICATION_REQUIRED = "Error: Bundle signature verification required. Provide --public-key <file>, place public-key.pem in ~/.sapl/, or use --no-verify.";
+    static final String ERROR_DIRECTORY_NOT_FOUND          = "Error: Policy directory not found: %s.";
+    static final String ERROR_NO_POLICIES_FOUND            = "Error: No policies found. Use --dir, --bundle, or create ~/.sapl/ with policy files.";
+    static final String ERROR_PUBLIC_KEY_INVALID           = "Error: Public key file is not a valid Ed25519 key: %s.";
+    static final String ERROR_PUBLIC_KEY_NOT_FOUND         = "Error: Public key file not found: %s.";
+    static final String ERROR_SAPL_HOME_LISTING_FAILED     = "Error: Failed to list ~/.sapl/ directory contents: %s";
+    static final String ERROR_SAPL_HOME_NOT_FOUND          = "Error: ~/.sapl/ directory not found. Use --dir or --bundle to specify policy location.";
 
     /**
      * How the policies are sourced for a local PDP. The path is a policy

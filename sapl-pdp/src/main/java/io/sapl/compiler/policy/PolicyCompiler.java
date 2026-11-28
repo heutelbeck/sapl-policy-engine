@@ -54,14 +54,14 @@ import static io.sapl.api.model.StreamOperator.mergeDependencies;
 @UtilityClass
 public class PolicyCompiler {
 
-    private static final String ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s.";
-    private static final String ERROR_CONSTRAINT_RELATIVE_ACCESSOR                = "%s contains @ or # outside of proper context.";
-    private static final String ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "Streaming part of conditions must be TRUE or a StreamOperator, but was: %s. This indicates an implementation bug.";
-    private static final String ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s.";
-    private static final String ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "StreamVoter in pure applicability context";
-    private static final String ERROR_TRANSFORMATION_RELATIVE_ACCESSOR            = "Transformation contains @ or # outside of proper context.";
-    private static final String ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s.";
-    private static final String ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "Unexpected applicabilityCondition type. Indicates implementation bug.";
+    static final String ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s.";
+    static final String ERROR_CONSTRAINT_RELATIVE_ACCESSOR                = "%s contains @ or # outside of proper context.";
+    static final String ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "Streaming part of conditions must be TRUE or a StreamOperator, but was: %s. This indicates an implementation bug.";
+    static final String ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s.";
+    static final String ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "StreamVoter in pure applicability context.";
+    static final String ERROR_TRANSFORMATION_RELATIVE_ACCESSOR            = "Transformation contains @ or # outside of proper context.";
+    static final String ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s.";
+    static final String ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "Unexpected applicabilityCondition type. Indicates implementation bug.";
 
     /**
      * Compiles a policy AST into an executable compiled policy.

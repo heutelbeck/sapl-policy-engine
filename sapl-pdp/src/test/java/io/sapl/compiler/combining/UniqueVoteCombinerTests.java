@@ -188,7 +188,7 @@ class UniqueVoteCombinerTests {
             val acc    = UniqueVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, permitVote("p2"), TEST_METADATA);
             assertThat(result.errors()).hasSize(1).first()
-                    .satisfies(e -> assertThat(e.message()).contains("Multiple applicable"));
+                    .satisfies(e -> assertThat(e.message()).isEqualTo(UniqueVoteCombiner.ERROR_MULTIPLE_APPLICABLE));
         }
 
         @Test
@@ -330,8 +330,8 @@ class UniqueVoteCombinerTests {
             val result = UniqueVoteCombiner.combineMultipleVotes(votes, TEST_METADATA);
             assertThat(result).satisfies(r -> {
                 assertThat(r.outcome()).isEqualTo(Outcome.PERMIT);
-                assertThat(r.errors()).hasSize(1).first()
-                        .satisfies(e -> assertThat(e.message()).contains("Multiple applicable policies"));
+                assertThat(r.errors()).hasSize(1).first().satisfies(
+                        e -> assertThat(e.message()).isEqualTo(UniqueVoteCombiner.ERROR_MULTIPLE_APPLICABLE));
             });
         }
 
@@ -495,8 +495,8 @@ class UniqueVoteCombinerTests {
 
             assertThat(result).satisfies(r -> {
                 assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-                assertThat(r.errors()).hasSize(1).first()
-                        .satisfies(e -> assertThat(e.message()).contains("Multiple applicable"));
+                assertThat(r.errors()).hasSize(1).first().satisfies(
+                        e -> assertThat(e.message()).isEqualTo(UniqueVoteCombiner.ERROR_MULTIPLE_APPLICABLE));
             });
         }
 

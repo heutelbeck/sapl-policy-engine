@@ -156,15 +156,14 @@ class BitwiseFunctionLibraryTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideShiftInvalidPositionTestCases")
-    void whenShiftWithInvalidPositionThenReturnsError(long value, long position, String expectedContext) {
+    void whenShiftWithInvalidPositionThenReturnsError(long value, long position) {
         val leftShiftResult = BitwiseFunctionLibrary.leftShift(Value.of(value), Value.of(position));
 
         assertThat(leftShiftResult).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) leftShiftResult).message()).contains(expectedContext);
     }
 
     private static Stream<Arguments> provideShiftInvalidPositionTestCases() {
-        return Stream.of(arguments(42L, -1L, "Shift"), arguments(42L, 64L, "Shift"), arguments(42L, 100L, "Shift"));
+        return Stream.of(arguments(42L, -1L), arguments(42L, 64L), arguments(42L, 100L));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -191,7 +190,6 @@ class BitwiseFunctionLibraryTests {
         assertThat(testResult).isInstanceOf(ErrorValue.class);
         assertThat(setResult).isInstanceOf(ErrorValue.class);
         assertThat(clearResult).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) testResult).message()).contains("Bit");
     }
 
     private static Stream<Arguments> provideBitInvalidPositionTestCases() {

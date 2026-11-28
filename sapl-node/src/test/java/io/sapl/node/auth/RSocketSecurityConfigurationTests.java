@@ -116,7 +116,7 @@ class RSocketSecurityConfigurationTests {
 
         StepVerifier.create(result)
                 .expectErrorSatisfies(error -> assertThat(error).isInstanceOf(BadCredentialsException.class)
-                        .hasMessage("Authentication failed.").hasMessageNotContaining("ghost"))
+                        .hasMessage(RSocketSecurityConfiguration.ERROR_AUTH_FAILED).hasMessageNotContaining("ghost"))
                 .verify();
         verify(userLookupService).verifyBasicCredentials("ghost", "secret");
     }

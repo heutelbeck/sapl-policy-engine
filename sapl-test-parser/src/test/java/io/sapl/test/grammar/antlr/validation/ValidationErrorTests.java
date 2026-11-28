@@ -30,12 +30,14 @@ import io.sapl.test.grammar.antlr.SAPLTestParser;
 @DisplayName("Validation error tests")
 class ValidationErrorTests {
 
+    private static final String MESSAGE = "The stars are not aligned.";
+
     @Test
     @DisplayName("all fields are accessible when creating validation error")
     void whenCreatingValidationError_thenAllFieldsAreAccessible() {
-        var error = new ValidationError("The stars are not aligned.", 13, 42, "Cthulhu");
+        var error = new ValidationError(MESSAGE, 13, 42, "Cthulhu");
 
-        assertThat(error.message()).isEqualTo("The stars are not aligned.");
+        assertThat(error.message()).isEqualTo(MESSAGE);
         assertThat(error.line()).isEqualTo(13);
         assertThat(error.charPositionInLine()).isEqualTo(42);
         assertThat(error.offendingText()).isEqualTo("Cthulhu");
@@ -66,9 +68,9 @@ class ValidationErrorTests {
 
         var requirementNameToken = context.requirement(0).name;
 
-        var error = ValidationError.fromToken("Duplicate requirement name.", requirementNameToken);
+        var error = ValidationError.fromToken(MESSAGE, requirementNameToken);
 
-        assertThat(error.message()).isEqualTo("Duplicate requirement name.");
+        assertThat(error.message()).isEqualTo(MESSAGE);
         assertThat(error.line()).isEqualTo(1);
         assertThat(error.charPositionInLine()).isEqualTo(12);
         assertThat(error.offendingText()).isEqualTo("\"Arkham\"");
@@ -91,9 +93,9 @@ class ValidationErrorTests {
 
         var scenarioContext = context.requirement(0).scenario(0);
 
-        var error = ValidationError.fromContext("Scenario validation failed.", scenarioContext);
+        var error = ValidationError.fromContext(MESSAGE, scenarioContext);
 
-        assertThat(error.message()).isEqualTo("Scenario validation failed.");
+        assertThat(error.message()).isEqualTo(MESSAGE);
         assertThat(error.line()).isEqualTo(2);
         assertThat(error.charPositionInLine()).isEqualTo(4);
         assertThat(error.offendingText()).isNotEmpty();
@@ -102,9 +104,9 @@ class ValidationErrorTests {
     @Test
     @DisplayName("creating from context with null start token returns default values")
     void whenCreatingFromContextWithNullStartToken_thenReturnsDefaultValues() {
-        var error = ValidationError.fromContext("Error with null context.", null);
+        var error = ValidationError.fromContext(MESSAGE, null);
 
-        assertThat(error.message()).isEqualTo("Error with null context.");
+        assertThat(error.message()).isEqualTo(MESSAGE);
         assertThat(error.line()).isZero();
         assertThat(error.charPositionInLine()).isZero();
         assertThat(error.offendingText()).isEmpty();

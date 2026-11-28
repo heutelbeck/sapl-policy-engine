@@ -65,7 +65,7 @@ public record PDPComponents(
         boolean ownsPluginsSource,
         @Nullable AttributeRepository ownedRepository) implements AutoCloseable {
 
-    private static final String WARN_ERROR_CLOSING_RESOURCE = "Error closing {}: {}";
+    static final String WARN_ERROR_CLOSING_RESOURCE = "Error closing {}: {}";
 
     /**
      * Closes every held component. Resources that are not

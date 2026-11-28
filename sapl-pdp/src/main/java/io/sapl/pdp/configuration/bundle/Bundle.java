@@ -59,13 +59,13 @@ record Bundle(
         Map<String, String> extensionSecrets,
         Map<String, String> sealedExtensionSecrets,
         BundleManifest manifest) {
-    private static final String ERROR_AUDIENCE_WITHOUT_SEALED_CONTENT = "Bundle manifest names an audience.sealingRecipient but the bundle carries no sealed content. The audience block is required exactly when sealed content is present.";
-    private static final String ERROR_MANIFEST_REQUIRED = "Bundle has no .sapl-manifest.json. Since SAPL 5.0.0 the manifest carries the required configurationId; rebuild the bundle with BundleBuilder or 'sapl bundle create'.";
-    private static final String ERROR_SEALED_CONTENT_REQUIRES_AUDIENCE = "Bundle carries sealed content but its manifest names no audience.sealingRecipient. Rebuild the bundle so the manifest records the sealing recipient key id.";
-    private static final String ERROR_SEALED_RECIPIENT_MISMATCH = "Sealed bundle file '%s' contains a recipient that does not match the manifest audience.";
-    private static final String ERROR_SEALED_RECIPIENT_UNREADABLE = "Sealed bundle file '%s' contains a malformed recipient header.";
-    private static final String ERROR_SEALING_RECIPIENT_NOT_HELD = "Bundle's sealed content names a recipient key not held by this deployment. Configured sealing keys: %s.";
-    private static final String ERROR_SECURITY_POLICY_REQUIRED = "Security policy is required. Use BundleSecurityPolicy.builder(publicKey).build() for production or explicitly disable verification with risk acceptance for development.";
+    static final String ERROR_AUDIENCE_WITHOUT_SEALED_CONTENT = "Bundle manifest names an audience.sealingRecipient but the bundle carries no sealed content. The audience block is required exactly when sealed content is present.";
+    static final String ERROR_MANIFEST_REQUIRED = "Bundle has no .sapl-manifest.json. Since SAPL 5.0.0 the manifest carries the required configurationId; rebuild the bundle with BundleBuilder or 'sapl bundle create'.";
+    static final String ERROR_SEALED_CONTENT_REQUIRES_AUDIENCE = "Bundle carries sealed content but its manifest names no audience.sealingRecipient. Rebuild the bundle so the manifest records the sealing recipient key id.";
+    static final String ERROR_SEALED_RECIPIENT_MISMATCH = "Sealed bundle file '%s' contains a recipient that does not match the manifest audience.";
+    static final String ERROR_SEALED_RECIPIENT_UNREADABLE = "Sealed bundle file '%s' contains a malformed recipient header.";
+    static final String ERROR_SEALING_RECIPIENT_NOT_HELD = "Bundle's sealed content names a recipient key not held by this deployment. Configured sealing keys: %s.";
+    static final String ERROR_SECURITY_POLICY_REQUIRED = "Security policy is required. Use BundleSecurityPolicy.builder(publicKey).build() for production or explicitly disable verification with risk acceptance for development.";
 
     private static final String PDP_JSON = "pdp.json";
 

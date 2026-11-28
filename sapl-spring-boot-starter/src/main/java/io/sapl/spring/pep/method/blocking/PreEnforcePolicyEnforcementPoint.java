@@ -62,9 +62,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public final class PreEnforcePolicyEnforcementPoint implements MethodInterceptor {
 
-    private static final String ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT               = "Access Denied by @PreEnforce PEP. The PDP decision was %s, not PERMIT.";
-    private static final String ERROR_ACCESS_DENIED_POST_INVOCATION_OBLIGATION_FAILED = "Access Denied by @PreEnforce PEP. A post-invocation obligation handler failed after the protected method had already executed. Side effects of the invocation may have occurred.";
-    private static final String ERROR_ACCESS_DENIED_PRE_INVOCATION_OBLIGATION_FAILED  = "Access Denied by @PreEnforce PEP. A pre-invocation obligation handler failed. The protected method was not invoked.";
+    static final String ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT              = "Access Denied by @PreEnforce PEP. The PDP decision was %s, not PERMIT.";
+    static final String ERROR_ACCESS_DENIED_PRE_INVOCATION_OBLIGATION_FAILED = "Access Denied by @PreEnforce PEP. A pre-invocation obligation handler failed. The protected method was not invoked.";
 
     private final ObjectProvider<StreamingPolicyDecisionPoint>            policyDecisionPointProvider;
     private final ObjectProvider<BlockingTenantResolver>                  tenantResolverProvider;

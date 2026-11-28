@@ -267,9 +267,9 @@ class MqttPolicyInformationPointIT {
 
             try (val stream = pip.messages(Value.of(topic), freshCtx())) {
                 publishLater(message, 500L);
-                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(10))
-                        .awaitsNext(v -> assertThat(v).isInstanceOfSatisfying(ErrorValue.class,
-                                error -> assertThat(error.message()).contains("binary")));
+                StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(10)).awaitsNext(
+                        v -> assertThat(v).isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message())
+                                .isEqualTo(SaplMqttClient.ERROR_BINARY_PAYLOAD_UNSUPPORTED)));
             }
         }
     }

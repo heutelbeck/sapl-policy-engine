@@ -35,11 +35,11 @@ import java.util.List;
 @UtilityClass
 public class SubscriptionUtility {
 
-    private static final String ERROR_MAX_TOPIC_FILTER_BYTES_NOT_POSITIVE = "MQTT maxTopicFilterBytes must be positive.";
-    private static final String ERROR_MAX_TOPIC_FILTERS_NOT_POSITIVE      = "MQTT maxTopicFilters must be positive.";
-    private static final String ERROR_TOPIC_FILTER_LIMIT_EXCEEDED         = "MQTT topic filter count %d exceeds the configured limit of %d.";
-    private static final String ERROR_TOPIC_FILTERS_TOO_LARGE             = "MQTT topic filters exceed the configured limit of %d UTF-8 bytes.";
-    private static final String ERROR_TOPIC_NOT_TEXT                      = "An MQTT topic must be a text value.";
+    static final String ERROR_MAX_TOPIC_FILTERS_NOT_POSITIVE      = "MQTT maxTopicFilters must be positive.";
+    static final String ERROR_MAX_TOPIC_FILTER_BYTES_NOT_POSITIVE = "MQTT maxTopicFilterBytes must be positive.";
+    static final String ERROR_TOPIC_FILTERS_TOO_LARGE             = "MQTT topic filters exceed the configured limit of %d UTF-8 bytes.";
+    static final String ERROR_TOPIC_FILTER_LIMIT_EXCEEDED         = "MQTT topic filter count %d exceeds the configured limit of %d.";
+    static final String ERROR_TOPIC_NOT_TEXT                      = "An MQTT topic must be a text value.";
 
     /**
      * Returns the list of topic filters expressed by {@code topic}. A

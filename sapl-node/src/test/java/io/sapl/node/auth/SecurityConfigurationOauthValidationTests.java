@@ -68,7 +68,7 @@ class SecurityConfigurationOauthValidationTests {
     void whenClaimPathMalformedThenStartupRefused() {
         val sut = configurationWith("resource_access..tenant", List.of());
         assertThatThrownBy(sut::validateOauthAccessConfiguration).isInstanceOf(SaplStartupConfigurationException.class)
-                .hasMessageContaining("pdp-id-claim");
+                .hasMessage(SecurityConfiguration.ERROR_INVALID_PDP_ID_CLAIM);
     }
 
     @Test
@@ -76,6 +76,6 @@ class SecurityConfigurationOauthValidationTests {
     void whenRequiredScopeBlankThenStartupRefused() {
         val sut = configurationWith("sapl_pdp_id", List.of("sapl:pdp", " "));
         assertThatThrownBy(sut::validateOauthAccessConfiguration).isInstanceOf(SaplStartupConfigurationException.class)
-                .hasMessageContaining("required-scopes");
+                .hasMessage(SecurityConfiguration.ERROR_BLANK_REQUIRED_SCOPE);
     }
 }

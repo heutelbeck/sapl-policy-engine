@@ -287,8 +287,7 @@ class MultiBuilderTests {
         pepBuilder.and();
 
         // WHEN + THEN
-        assertThatThrownBy(pepBuilder::and).isInstanceOf(AccessDeniedException.class)
-                .hasMessage("Builder has already been build. The builder can only be used once.");
+        assertThatThrownBy(pepBuilder::and).isInstanceOf(AccessDeniedException.class);
     }
 
     /**

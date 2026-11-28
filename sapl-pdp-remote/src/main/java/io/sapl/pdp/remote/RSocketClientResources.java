@@ -34,7 +34,7 @@ import reactor.netty.tcp.TcpClient;
 @RequiredArgsConstructor(access = PRIVATE)
 public final class RSocketClientResources implements AutoCloseable {
 
-    private static final String ERROR_RESOURCES_CLOSED = "RSocket client resources are closed.";
+    static final String ERROR_RESOURCES_CLOSED = "RSocket client resources are closed.";
 
     private static final ReentrantLock LIFECYCLE_LOCK = new ReentrantLock();
 

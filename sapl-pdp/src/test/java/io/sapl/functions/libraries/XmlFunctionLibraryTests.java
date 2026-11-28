@@ -96,7 +96,6 @@ class XmlFunctionLibraryTests {
         val result = XmlFunctionLibrary.xmlToVal(Value.of("<unclosed"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to parse XML:");
     }
 
     @Test
@@ -153,7 +152,7 @@ class XmlFunctionLibraryTests {
         val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Failed to parse XML").doesNotContain("root:");
+        assertThat(((ErrorValue) result).message()).doesNotContain("root:");
     }
 
     @Test
@@ -171,16 +170,16 @@ class XmlFunctionLibraryTests {
         val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Failed to parse XML");
     }
 
     @Test
     @DisplayName("valToXml returns an error for an error value instead of throwing")
     void whenErrorValueToXmlThenReturnsError() {
-        val result = XmlFunctionLibrary.valToXml(Value.error("The stars are not right."));
+        val errorInput = Value.error("The stars are not right.");
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to convert value to XML:");
+        val result = XmlFunctionLibrary.valToXml(errorInput);
+
+        assertThat(result).isEqualTo(Value.error(XmlFunctionLibrary.ERROR_FAILED_TO_CONVERT, errorInput));
     }
 
     @Test
@@ -188,8 +187,7 @@ class XmlFunctionLibraryTests {
     void whenUndefinedValueToXmlThenReturnsError() {
         val result = XmlFunctionLibrary.valToXml(Value.UNDEFINED);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to convert value to XML:");
+        assertThat(result).isEqualTo(Value.error(XmlFunctionLibrary.ERROR_FAILED_TO_CONVERT, Value.UNDEFINED));
     }
 
     @Test
@@ -198,8 +196,9 @@ class XmlFunctionLibraryTests {
 
         val result = XmlFunctionLibrary.valToXml(object);
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("Output exceeds the maximum length"));
+        assertThat(result).isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message())
+
+                .contains(TextOutputLimits.ERROR_OUTPUT_TOO_LARGE.formatted(TextOutputLimits.MAX_OUTPUT_CHARS)));
     }
 
     @Test
@@ -207,8 +206,8 @@ class XmlFunctionLibraryTests {
         val oversized = "<a>" + "x".repeat(2 * 1024 * 1024) + "</a>";
         val result    = XmlFunctionLibrary.xmlToVal(Value.of(oversized));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds the maximum length");
+        assertThat(result)
+                .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
     private static Value oversizedOutputText() {

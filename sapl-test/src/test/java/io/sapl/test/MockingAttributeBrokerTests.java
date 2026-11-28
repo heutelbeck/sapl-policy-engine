@@ -111,7 +111,8 @@ class MockingAttributeBrokerTests {
             val params = args();
 
             assertThatThrownBy(() -> broker.mockEnvironmentAttribute("", "time.now", params))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("blank");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_MOCK_ID_BLANK);
         }
 
         @Test
@@ -121,7 +122,8 @@ class MockingAttributeBrokerTests {
             val params = args();
 
             assertThatThrownBy(() -> broker.mockEnvironmentAttribute("mock1", "other.attr", params))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already registered");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_MOCK_ID_ALREADY_REGISTERED.formatted("mock1"));
         }
 
         @Test
@@ -129,7 +131,8 @@ class MockingAttributeBrokerTests {
         void nonArgsArgumentsRejected() {
             val badParams = (SaplTestFixture.Parameters) new SaplTestFixture.Parameters() {};
             assertThatThrownBy(() -> broker.mockEnvironmentAttribute("mock1", "time.now", badParams))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("args()");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_ARGUMENTS_MUST_USE_ARGS);
         }
 
         @Test
@@ -162,7 +165,7 @@ class MockingAttributeBrokerTests {
             val deps = Set.of(envKey("time.now"));
             val cb   = new RecordingCallback(deps);
             assertThatThrownBy(() -> broker.open("", deps, cb::apply)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("subscriptionId");
+                    .hasMessage(MockingAttributeBroker.ERROR_SUBSCRIPTION_ID_BLANK);
         }
 
         @Test
@@ -173,7 +176,7 @@ class MockingAttributeBrokerTests {
             broker.open("sub-1", deps, snap -> deps);
             val cb = new RecordingCallback(deps);
             assertThatThrownBy(() -> broker.open("sub-1", deps, cb::apply)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("already open");
+                    .hasMessage(MockingAttributeBroker.ERROR_SUBSCRIPTION_ID_IN_USE.formatted("sub-1"));
         }
 
         @Test
@@ -182,7 +185,8 @@ class MockingAttributeBrokerTests {
             val empty = Set.<SubscriptionKey>of();
             val cb    = new RecordingCallback(empty);
             assertThatThrownBy(() -> broker.open("sub-1", empty, cb::apply))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("initialDependencies");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_INITIAL_DEPENDENCIES_EMPTY);
         }
     }
 
@@ -262,7 +266,7 @@ class MockingAttributeBrokerTests {
             val payload = Value.of("x");
 
             assertThatThrownBy(() -> broker.emit("nope", payload)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("nope");
+                    .hasMessage(MockingAttributeBroker.ERROR_NO_MOCK_FOR_ID.formatted("nope"));
         }
 
         @Test
@@ -443,7 +447,8 @@ class MockingAttributeBrokerTests {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
             val initialDeps = Set.of(envKey("time.now"));
             assertThatThrownBy(() -> broker.open("sub-1", initialDeps, snap -> Set.<SubscriptionKey>of()))
-                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("sub-1");
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_RETURNED_DEPS_EMPTY.formatted("sub-1"));
         }
 
         @Test

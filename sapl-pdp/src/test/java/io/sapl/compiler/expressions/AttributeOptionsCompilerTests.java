@@ -87,7 +87,9 @@ class AttributeOptionsCompilerTests {
             val expr              = new Literal(Value.NULL, TEST_LOCATION);
 
             assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("PDP wide defaults");
+                    .isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(AttributeCompiler.ERROR_PDP_DEFAULTS_MUST_BE_OBJECT
+                            .formatted(OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS, invalidPdpOptions));
         }
     }
 
@@ -155,16 +157,18 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(compiled);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining(expectedMessage);
+                        .isInstanceOf(SaplCompilerException.class).hasMessage(expectedMessage);
             }
         }
 
         static Stream<Arguments> throwsException() {
             return Stream.of(
-                    arguments("StreamOperator", new TestStreamOperator(Value.NULL), "Attribute access not permitted"),
+                    arguments("StreamOperator", new TestStreamOperator(Value.NULL),
+                            AttributeCompiler.ERROR_ATTRIBUTE_ACCESS_NOT_PERMITTED),
                     arguments("PureOperator", new TestPureOperator(evalCtx -> Value.NULL),
-                            "must not depend on any element of the authorization subscription"),
-                    arguments("non-object Value", Value.of(123), "must be an object"));
+                            AttributeCompiler.ERROR_OPTIONS_MUST_NOT_DEPEND_ON_SUBSCRIPTION),
+                    arguments("non-object Value", Value.of(123),
+                            AttributeCompiler.ERROR_OPTIONS_MUST_BE_OBJECT.formatted(Value.of(123))));
         }
     }
 
@@ -175,8 +179,8 @@ class AttributeOptionsCompilerTests {
         @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("throws SaplCompilerException")
-        void throwsException(String description, String optionKey, Value badValue, String expectedKeyFragment) {
-            val options = ObjectValue.builder().put(optionKey, badValue).build();
+        void throwsException(String description, String optionKey, long badValue) {
+            val options = ObjectValue.builder().put(optionKey, Value.of(badValue)).build();
             val expr    = new Literal(options, TEST_LOCATION);
             val ctx     = compilationContext();
 
@@ -184,17 +188,16 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining(expectedKeyFragment)
-                        .hasMessageContaining("positive");
+                        .isInstanceOf(SaplCompilerException.class)
+                        .hasMessage(AttributeCompiler.ERROR_OPTION_MUST_BE_POSITIVE.formatted(optionKey, badValue));
             }
         }
 
         static Stream<Arguments> throwsException() {
-            return Stream.of(
-                    arguments("zero initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of(0L), "initialTimeOutMs"),
-                    arguments("negative initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of(-1L), "initialTimeOutMs"),
-                    arguments("zero pollIntervalMs", OPTION_POLL_INTERVAL, Value.of(0L), "pollIntervalMs"),
-                    arguments("negative pollIntervalMs", OPTION_POLL_INTERVAL, Value.of(-1L), "pollIntervalMs"));
+            return Stream.of(arguments("zero initialTimeOutMs", OPTION_INITIAL_TIMEOUT, 0L),
+                    arguments("negative initialTimeOutMs", OPTION_INITIAL_TIMEOUT, -1L),
+                    arguments("zero pollIntervalMs", OPTION_POLL_INTERVAL, 0L),
+                    arguments("negative pollIntervalMs", OPTION_POLL_INTERVAL, -1L));
         }
     }
 
@@ -214,8 +217,9 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining("backoffMs")
-                        .hasMessageContaining("at least " + MIN_BACKOFF_MS);
+                        .isInstanceOf(SaplCompilerException.class)
+                        .hasMessage(AttributeCompiler.ERROR_OPTION_BELOW_MINIMUM.formatted(OPTION_BACKOFF,
+                                MIN_BACKOFF_MS, backoffMs));
             }
         }
 
@@ -249,8 +253,8 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining("retries")
-                        .hasMessageContaining("non-negative");
+                        .isInstanceOf(SaplCompilerException.class)
+                        .hasMessage(AttributeCompiler.ERROR_OPTION_MUST_BE_NON_NEGATIVE.formatted(OPTION_RETRIES, -1L));
             }
         }
 
@@ -286,7 +290,7 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining(optionKey);
+                        .isInstanceOf(SaplCompilerException.class);
             }
         }
 
@@ -307,7 +311,7 @@ class AttributeOptionsCompilerTests {
         @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("throws SaplCompilerException")
-        void throwsException(String description, String optionKey, Value badValue, String expectedFragment) {
+        void throwsException(String description, String optionKey, Value badValue, String expectedTemplate) {
             val options = ObjectValue.builder().put(optionKey, badValue).build();
             val expr    = new Literal(options, TEST_LOCATION);
             val ctx     = compilationContext();
@@ -316,15 +320,19 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining(expectedFragment);
+                        .isInstanceOf(SaplCompilerException.class)
+                        .hasMessage(expectedTemplate.formatted(optionKey, badValue));
             }
         }
 
         static Stream<Arguments> throwsException() {
             return Stream.of(
-                    arguments("non-numeric initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of("oops"), "number"),
-                    arguments("non-numeric retries", OPTION_RETRIES, Value.TRUE, "number"),
-                    arguments("non-boolean fresh", OPTION_FRESH, Value.of("yes"), "boolean"));
+                    arguments("non-numeric initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of("oops"),
+                            AttributeCompiler.ERROR_OPTION_MUST_BE_NUMBER),
+                    arguments("non-numeric retries", OPTION_RETRIES, Value.TRUE,
+                            AttributeCompiler.ERROR_OPTION_MUST_BE_NUMBER),
+                    arguments("non-boolean fresh", OPTION_FRESH, Value.of("yes"),
+                            AttributeCompiler.ERROR_OPTION_MUST_BE_BOOLEAN));
         }
     }
 
@@ -340,8 +348,8 @@ class AttributeOptionsCompilerTests {
             val ctx        = compilationContext(variables);
 
             assertThatThrownBy(() -> AttributeCompiler.compileOptions(null, ctx))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("initialTimeOutMs")
-                    .hasMessageContaining("positive");
+                    .isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(AttributeCompiler.ERROR_OPTION_MUST_BE_POSITIVE.formatted(OPTION_INITIAL_TIMEOUT, 0L));
         }
     }
 

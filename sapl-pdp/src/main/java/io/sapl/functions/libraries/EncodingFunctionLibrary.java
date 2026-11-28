@@ -115,7 +115,7 @@ public class EncodingFunctionLibrary {
      * attacks. This limit applies to both
      * encoded and decoded strings.
      */
-    private static final int MAX_INPUT_LENGTH = 10_000_000; // 10MB
+    static final int MAX_INPUT_LENGTH = 10_000_000; // 10MB
 
     private static final String RETURNS_TEXT = """
             {
@@ -132,10 +132,10 @@ public class EncodingFunctionLibrary {
     private static final String EMPTY_STRING = "";
     private static final String UNDERSCORE   = "_";
 
-    private static final String ERROR_DECODED_INVALID_UTF8     = "Decoded data contains invalid UTF-8 sequences: %s";
-    private static final String ERROR_INPUT_EXCEEDS_MAX_LENGTH = "Input length %d exceeds maximum allowed length of %d.";
-    private static final String ERROR_INVALID_BASE64           = "Expected canonical %s data with %s padding.";
-    private static final String ERROR_INVALID_HEX              = "Invalid hexadecimal data: %s";
+    static final String ERROR_DECODED_INVALID_UTF8     = "Decoded data contains invalid UTF-8 sequences: %s";
+    static final String ERROR_INPUT_EXCEEDS_MAX_LENGTH = "Input length %d exceeds maximum allowed length of %d.";
+    static final String ERROR_INVALID_BASE64           = "Expected canonical %s data with %s padding.";
+    static final String ERROR_INVALID_HEX              = "Invalid hexadecimal data: %s";
 
     @Function(docs = """
             ```base64Encode(TEXT data)```: Encodes text data to Base64 standard format.

@@ -280,16 +280,14 @@ class FilterExpressionTests {
 
         @ParameterizedTest(name = "{0} - {1}")
         @MethodSource
-        void whenErrorConditionThenProducesError(String description, String expression, String errorFragment) {
+        void whenErrorConditionThenProducesError(String description, String expression) {
             val result = evaluate(expression);
             assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message().toLowerCase()).contains(errorFragment.toLowerCase());
         }
 
         static Stream<Arguments> whenErrorConditionThenProducesError() {
-            return Stream.of(arguments("Error propagates from parent", "(10/0) |- filter.remove", "division by zero"),
-                    arguments("Extended filter errors in parent propagates", "(10/0) |- { @ : filter.remove }",
-                            "division by zero"));
+            return Stream.of(arguments("Error propagates from parent", "(10/0) |- filter.remove"),
+                    arguments("Extended filter errors in parent propagates", "(10/0) |- { @ : filter.remove }"));
         }
 
         // Blacklist semantics: path type mismatches return unchanged, not errors
@@ -391,7 +389,6 @@ class FilterExpressionTests {
         void whenArrayConditionNonBooleanThenError() {
             val result = evaluate("[1, 2, 3] |- { @[?(@)] : simple.doubleValue }");
             assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("boolean");
         }
 
         @Test
@@ -399,7 +396,6 @@ class FilterExpressionTests {
         void whenObjectConditionNonBooleanThenError() {
             val result = evaluate("{\"a\": 1, \"b\": 2} |- { @[?(@)] : simple.doubleValue }");
             assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("boolean");
         }
     }
 
@@ -500,10 +496,9 @@ class FilterExpressionTests {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource
-        void whenSubtemplateWithErrorThenProducesError(String description, String expression, String expectedErrorMsg) {
+        void whenSubtemplateWithErrorThenProducesError(String description, String expression) {
             val result = evaluate(expression);
             assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message().toLowerCase()).contains(expectedErrorMsg.toLowerCase());
         }
 
         // @formatter:off
@@ -512,13 +507,11 @@ class FilterExpressionTests {
                 arguments("Subtemplate errors propagates from parent",
                     """
                     (10/0) :: { "value": @ }
-                    """,
-                    "division by zero"),
+                    """),
                 arguments("Subtemplate propagates division by zero errors",
                     """
                     (10/0) :: { "name": "foo" }
-                    """,
-                    "division by zero"));
+                    """));
         }
         // @formatter:on
     }

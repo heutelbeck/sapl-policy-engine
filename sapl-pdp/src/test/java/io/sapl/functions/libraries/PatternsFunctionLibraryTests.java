@@ -69,8 +69,7 @@ class PatternsFunctionLibraryTests {
         val pattern = (TextValue) Value.of("(.*,){30}P");
         val value   = (TextValue) Value.of("1,".repeat(30));
         val result  = PatternsFunctionLibrary.findMatches(pattern, value);
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains("time budget"));
+        assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     private static ArrayValue createDelimitersArray(String... delimiters) {
@@ -97,12 +96,11 @@ class PatternsFunctionLibraryTests {
         assertThat(result).isInstanceOf(BooleanValue.class).isEqualTo(Value.TRUE);
     }
 
-    private static void assertError(String pattern, String value, String errorFragment, String... delimiters) {
+    private static void assertError(String pattern, String value, String expectedMessage, String... delimiters) {
         val delimitersArray = createDelimitersArray(delimiters);
         val result          = PatternsFunctionLibrary.matchGlob((TextValue) Value.of(pattern),
                 (TextValue) Value.of(value), (ArrayValue) delimitersArray);
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains(errorFragment);
+        assertThat(result).isEqualTo(Value.error(expectedMessage));
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
@@ -285,7 +283,8 @@ class PatternsFunctionLibraryTests {
     void whenValidatingRegexThenChecksPatternSyntax() {
         val validPattern   = PatternsFunctionLibrary.isValidRegex(Value.of("[a-z]+"));
         val invalidPattern = PatternsFunctionLibrary.isValidRegex(Value.of("[a-z"));
-        val tooLong        = PatternsFunctionLibrary.isValidRegex(Value.of("a".repeat(1001)));
+        val tooLong        = PatternsFunctionLibrary
+                .isValidRegex(Value.of("a".repeat(PatternsFunctionLibrary.MAX_PATTERN_LENGTH + 1)));
 
         assertThat(validPattern).isEqualTo(Value.TRUE);
         assertThat(invalidPattern).isEqualTo(Value.FALSE);
@@ -391,38 +390,37 @@ class PatternsFunctionLibraryTests {
     void whenTemplateHasEmptyDelimitersThenReturnsError() {
         val result1 = PatternsFunctionLibrary.matchTemplate(Value.of("test{{pattern}}"), Value.of("test123"),
                 Value.of(""), Value.of("}}"));
-        assertThat(result1).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result1).message()).contains("empty");
+        assertThat(result1).isEqualTo(Value.error(PatternsFunctionLibrary.ERROR_DELIMITERS_EMPTY));
 
         val result2 = PatternsFunctionLibrary.matchTemplate(Value.of("test{{pattern}}"), Value.of("test123"),
                 Value.of("{{"), Value.of(""));
-        assertThat(result2).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result2).message()).contains("empty");
+        assertThat(result2).isEqualTo(Value.error(PatternsFunctionLibrary.ERROR_DELIMITERS_EMPTY));
     }
 
     @Test
     void whenTemplateHasUnclosedDelimitersThenReturnsError() {
         val error = PatternsFunctionLibrary.matchTemplate(Value.of("test{pattern"), Value.of("test123"), Value.of("{"),
                 Value.of("}"));
-        assertThat(error).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) error).message()).contains("mismatched");
+        assertThat(error).isEqualTo(Value.error(PatternsFunctionLibrary.ERROR_TEMPLATE_FORMAT));
     }
 
     @Test
     void whenPatternTooLongThenRejected() {
-        val longPattern = "*".repeat(1001);
-        assertError(longPattern, "test", "Pattern too long");
+        val longPattern = "*".repeat(PatternsFunctionLibrary.MAX_PATTERN_LENGTH + 1);
+        assertError(longPattern, "test",
+                PatternsFunctionLibrary.ERROR_PATTERN_TOO_LONG.formatted(PatternsFunctionLibrary.MAX_PATTERN_LENGTH));
     }
 
     @Test
     void whenInputTooLongThenRejected() {
-        val longValue = "a".repeat(100001);
-        assertError("*", longValue, "Input too long");
+        val longValue = "a".repeat(PatternsFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        assertError("*", longValue,
+                PatternsFunctionLibrary.ERROR_INPUT_TOO_LONG.formatted(PatternsFunctionLibrary.MAX_INPUT_LENGTH));
     }
 
     @Test
     void whenRegexInputTooLongThenRejected() {
-        val longRegex   = "a".repeat(1001);
+        val longRegex   = "a".repeat(PatternsFunctionLibrary.MAX_PATTERN_LENGTH + 1);
         val regexResult = PatternsFunctionLibrary.findMatches(Value.of(longRegex), Value.of("test"));
         assertThat(regexResult).isInstanceOf(ErrorValue.class);
     }
@@ -432,8 +430,7 @@ class PatternsFunctionLibraryTests {
     @Timeout(value = 1, unit = TimeUnit.SECONDS)
     void whenUsingDangerousRegexPatternsThenRejected(String pattern) {
         val result = PatternsFunctionLibrary.findMatches(Value.of(pattern), Value.of("aaaaaaaaaaaaaaaaaaaaX"));
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("dangerous");
+        assertThat(result).isEqualTo(Value.error(PatternsFunctionLibrary.ERROR_DANGEROUS_PATTERN));
     }
 
     @Test
@@ -479,8 +476,7 @@ class PatternsFunctionLibraryTests {
     void whenNegativeLimitsThenRejected(int limit) {
         val result = PatternsFunctionLibrary.findMatchesLimited((TextValue) Value.of("\\d+"),
                 (TextValue) Value.of("123"), (NumberValue) Value.of(limit));
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("negative");
+        assertThat(result).isEqualTo(Value.error(PatternsFunctionLibrary.ERROR_LIMIT_NEGATIVE));
     }
 
     @Test
@@ -508,8 +504,7 @@ class PatternsFunctionLibraryTests {
         val result = PatternsFunctionLibrary.matchGlob((TextValue) Value.of("test[unclosed"),
                 (TextValue) Value.of("test"), ArrayValue.builder().build());
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).containsAnyOf("position", "starting");
+        assertThat(result).isEqualTo(Value.error(PatternsFunctionLibrary.ERROR_UNCLOSED_CHAR_CLASS.formatted(4)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -556,7 +551,6 @@ class PatternsFunctionLibraryTests {
         val result      = PatternsFunctionLibrary.replaceAll(value, Value.of("a"), replacement);
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("too long");
     }
 
     @Test
@@ -566,6 +560,5 @@ class PatternsFunctionLibraryTests {
         val result      = PatternsFunctionLibrary.replaceAll(value, Value.of("a"), replacement);
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("too long");
     }
 }

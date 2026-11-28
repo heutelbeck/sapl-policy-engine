@@ -35,7 +35,7 @@ public record SaplUser(String id, String pdpId) implements Serializable {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
-    private static final String ERROR_ID_NULL_OR_BLANK = "User id must not be null or blank.";
+    static final String ERROR_ID_NULL_OR_BLANK = "User id must not be null or blank.";
 
     /**
      * Creates a SaplUser with the given id and pdpId.

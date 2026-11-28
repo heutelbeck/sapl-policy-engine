@@ -119,7 +119,8 @@ class PDPConfigurationLoaderTests {
                 { "apiKey": "cleartext-value" }""");
 
         assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "arkham-pdp"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("content is not sealed");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_SEALED_CONTENT_NOT_SEALED.formatted("secrets.sealed.json"));
     }
 
     @Test
@@ -133,7 +134,8 @@ class PDPConfigurationLoaderTests {
                 { "apiKey": "cleartext" }""");
 
         assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "arkham-pdp"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("mixes sealed and plaintext");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_MIXED_SEALING_IN_DIRECTORY);
     }
 
     @Test
@@ -144,7 +146,7 @@ class PDPConfigurationLoaderTests {
 
         assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "arkham-pdp"))
                 .isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("must not contain a 'secrets' section");
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_SECRETS_NOT_ALLOWED);
     }
 
     @Test
@@ -155,7 +157,8 @@ class PDPConfigurationLoaderTests {
                 {"requiredExtensions": ["upstreams"]}""");
 
         assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "arkham-pdp"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("Required extension 'upstreams'");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(ExtensionFiles.ERROR_REQUIRED_WITHOUT_PAYLOAD.formatted("upstreams"));
     }
 
     @Test
@@ -281,7 +284,8 @@ class PDPConfigurationLoaderTests {
         Files.writeString(tempDir.resolve("pdp.json"), "{ invalid json }");
 
         assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "test-pdp"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("Failed to parse pdp.json");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_FAILED_TO_PARSE_PDP_JSON);
     }
 
     @Test
@@ -294,7 +298,9 @@ class PDPConfigurationLoaderTests {
         }
 
         assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "test-pdp"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("pdp.json exceeds maximum size");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_CONFIG_FILE_SIZE_EXCEEDS_MAXIMUM.formatted("pdp.json",
+                        PDPConfigurationLoader.MAX_PDP_JSON_SIZE_MEBIBYTES));
     }
 
     @Test
@@ -304,7 +310,8 @@ class PDPConfigurationLoaderTests {
                 """);
 
         assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "test-pdp"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("FIRST");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_FIRST_NOT_ALLOWED);
     }
 
     @Test
@@ -346,7 +353,8 @@ class PDPConfigurationLoaderTests {
 
         assertThatThrownBy(
                 () -> PDPConfigurationLoader.loadFromContent(pdpJson, saplDocuments, "test-pdp", "/test/policies"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("must not be empty");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_CONTENT_REQUIRED);
     }
 
     @Test
@@ -383,7 +391,8 @@ class PDPConfigurationLoaderTests {
 
         assertThatThrownBy(
                 () -> PDPConfigurationLoader.loadFromBundle(pdpJson, null, saplDocuments, "test-pdp", "bundle-v1"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("File count exceeds maximum");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_FILE_COUNT_EXCEEDS_MAXIMUM.formatted(1));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -402,7 +411,7 @@ class PDPConfigurationLoaderTests {
 
         assertThatThrownBy(
                 () -> PDPConfigurationLoader.loadFromBundle(pdpJson, null, saplDocuments, "test-pdp", "bundle-v1"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageStartingWith("The compiler option '");
+                .isInstanceOf(PDPConfigurationException.class);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -416,7 +425,7 @@ class PDPConfigurationLoaderTests {
         assertThatThrownBy(
                 () -> PDPConfigurationLoader.loadFromBundle(pdpJson, null, saplDocuments, "test-pdp", "bundle-v1"))
                 .isInstanceOf(PDPConfigurationException.class)
-                .hasMessage("pdp.json field 'compilerOptions' must be an object.");
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_COMPILER_OPTIONS_TYPE);
     }
 
     @Test
@@ -464,7 +473,8 @@ class PDPConfigurationLoaderTests {
         val emptyMap = Map.<String, String>of();
         assertThatThrownBy(
                 () -> PDPConfigurationLoader.loadFromContent("not valid {{{", emptyMap, "test-pdp", "/invalid"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("Failed to parse pdp.json");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_FAILED_TO_PARSE_PDP_JSON);
     }
 
     @Test
@@ -496,7 +506,7 @@ class PDPConfigurationLoaderTests {
         assertThatThrownBy(() -> PDPConfigurationLoader.loadFromContent("""
                 {"algorithm": { "votingMode": "FIRST", "defaultDecision": "PERMIT", "errorHandling": "PROPAGATE" }}
                 """, emptyMap, "test-pdp", "/test/policies")).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("FIRST");
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_FIRST_NOT_ALLOWED);
     }
 
     @Test
@@ -569,7 +579,8 @@ class PDPConfigurationLoaderTests {
             Files.writeString(tempDir.resolve("pdp.json"), LEGACY_PDP_JSON);
 
             assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "test-pdp"))
-                    .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("moved to the bundle manifest");
+                    .isInstanceOf(PDPConfigurationException.class)
+                    .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED);
         }
 
         @Test
@@ -579,7 +590,8 @@ class PDPConfigurationLoaderTests {
 
             assertThatThrownBy(
                     () -> PDPConfigurationLoader.loadFromContent(LEGACY_PDP_JSON, emptyMap, "test-pdp", "test"))
-                    .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("moved to the bundle manifest");
+                    .isInstanceOf(PDPConfigurationException.class)
+                    .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED);
         }
 
         @Test
@@ -589,7 +601,8 @@ class PDPConfigurationLoaderTests {
 
             assertThatThrownBy(
                     () -> PDPConfigurationLoader.loadFromBundle(LEGACY_PDP_JSON, null, emptyMap, "test-pdp", "id-1"))
-                    .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("moved to the bundle manifest");
+                    .isInstanceOf(PDPConfigurationException.class)
+                    .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED);
         }
     }
 
@@ -675,7 +688,8 @@ class PDPConfigurationLoaderTests {
 
         assertThatThrownBy(
                 () -> PDPConfigurationLoader.loadFromBundle("{}", null, emptyMap, "test-pdp", configurationId))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("non-blank configurationId");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PDPConfigurationLoader.ERROR_BUNDLE_CONFIGURATION_ID_REQUIRED.formatted("test-pdp"));
     }
 
     private void writePdpJson(Path directory) throws IOException {

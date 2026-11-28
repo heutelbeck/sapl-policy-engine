@@ -501,7 +501,8 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             val attribute = attributeWithSecrets(null, null, null, null, "'not an object'");
             assertThatThrownBy(() -> defaultWebBuilderUnderTest.constructAuthorizationSubscription(authentication,
                     invocation, attribute)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("Secrets expression must evaluate to an object");
+                    .hasMessage(AuthorizationSubscriptionBuilderService.ERROR_SECRETS_MUST_BE_OBJECT
+                            .formatted(TextValue.class.getSimpleName()));
         }
 
         @Test

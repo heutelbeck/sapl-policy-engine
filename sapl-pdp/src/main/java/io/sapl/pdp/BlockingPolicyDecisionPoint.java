@@ -94,14 +94,14 @@ import lombok.val;
 @Slf4j
 public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisionPoint {
 
-    private static final String ERROR_EVALUATOR_THREW            = "Voter evaluation failed.";
-    private static final String ERROR_INTERRUPTED                = "Voter evaluation interrupted.";
-    private static final String ERROR_MULTI_EVALUATION_THREW     = "Multi-decision streaming evaluation for subscription {} threw (engine invariant: it must never throw); surfacing INDETERMINATE to the subscriber: {}";
-    private static final String ERROR_NO_PDP_CONFIGURATION       = "No PDP configuration found for pdpId '%s'.";
-    private static final String ERROR_UNEXPECTED_EVALUATION      = "Unexpected error during decision evaluation, returning INDETERMINATE.";
-    private static final String ERROR_VOTER_PRODUCED_NO_DECISION = "Voter produced no decision.";
+    static final String ERROR_EVALUATOR_THREW            = "Voter evaluation failed.";
+    static final String ERROR_INTERRUPTED                = "Voter evaluation interrupted.";
+    static final String ERROR_MULTI_EVALUATION_THREW     = "Multi-decision streaming evaluation for subscription {} threw (engine invariant: it must never throw); surfacing INDETERMINATE to the subscriber: {}";
+    static final String ERROR_NO_PDP_CONFIGURATION       = "No PDP configuration found for pdpId '%s'.";
+    static final String ERROR_UNEXPECTED_EVALUATION      = "Unexpected error during decision evaluation, returning INDETERMINATE.";
+    static final String ERROR_VOTER_PRODUCED_NO_DECISION = "Voter produced no decision.";
 
-    private static final String WARN_LISTENER_THREW = "Observability listener {} threw and was isolated from authorization. Further failures from this class are suppressed.";
+    static final String WARN_LISTENER_THREW = "Observability listener {} threw and was isolated from authorization. Further failures from this class are suppressed.";
 
     private static final Set<String> warnedListenerClasses = ConcurrentHashMap.newKeySet();
 

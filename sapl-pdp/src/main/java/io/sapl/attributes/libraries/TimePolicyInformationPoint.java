@@ -49,22 +49,22 @@ import java.util.function.Supplier;
 @PolicyInformationPoint(name = TimePolicyInformationPoint.NAME, description = TimePolicyInformationPoint.DESCRIPTION)
 public class TimePolicyInformationPoint {
 
-    public static final String  NAME                      = "time";
-    public static final String  DESCRIPTION               = """
+    public static final String NAME                      = "time";
+    public static final String DESCRIPTION               = """
             Policy Information Point and attributes for retrieving current date and time information and
             basic temporal logic.""";
-    private static final String ERROR_CLOCK_RETURNED_NULL = "Clock returned null. The time PIP is misconfigured: a Clock bean must be supplied that always returns a valid Instant.";
-    private static final String ERROR_DAY_NAME_INVALID    = "Invalid day of week name: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
-    private static final String ERROR_DAYS_ARRAY_EMPTY    = "The days array must not be empty.";
-    private static final String ERROR_END_DAY_INVALID     = "Invalid end day of week: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
-    private static final String ERROR_END_MONTH_INVALID   = "Invalid end month number: %d. Expected a value between 1 and 12.";
-    private static final String ERROR_INTERVAL_NEGATIVE   = "Time update interval must not be negative.";
-    private static final String ERROR_INTERVAL_ZERO       = "Time update interval must not be zero.";
-    private static final String ERROR_MONTH_NAME_INVALID  = "Invalid month: '%s'. Expected a month name (e.g., JANUARY) or number (1-12).";
-    private static final String ERROR_MONTHS_ARRAY_EMPTY  = "The months array must not be empty.";
-    private static final String ERROR_START_DAY_INVALID   = "Invalid start day of week: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
-    private static final String ERROR_START_MONTH_INVALID = "Invalid start month number: %d. Expected a value between 1 and 12.";
-    private static final String ERROR_TIMEZONE_INVALID    = "Invalid timezone: '%s'.";
+    static final String        ERROR_CLOCK_RETURNED_NULL = "Clock returned null. The time PIP is misconfigured: a Clock bean must be supplied that always returns a valid Instant.";
+    static final String        ERROR_DAYS_ARRAY_EMPTY    = "The days array must not be empty.";
+    static final String        ERROR_DAY_NAME_INVALID    = "Invalid day of week name: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
+    static final String        ERROR_END_DAY_INVALID     = "Invalid end day of week: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
+    static final String        ERROR_END_MONTH_INVALID   = "Invalid end month number: %d. Expected a value between 1 and 12.";
+    static final String        ERROR_INTERVAL_NEGATIVE   = "Time update interval must not be negative.";
+    static final String        ERROR_INTERVAL_ZERO       = "Time update interval must not be zero.";
+    static final String        ERROR_MONTHS_ARRAY_EMPTY  = "The months array must not be empty.";
+    static final String        ERROR_MONTH_NAME_INVALID  = "Invalid month: '%s'. Expected a month name (e.g., JANUARY) or number (1-12).";
+    static final String        ERROR_START_DAY_INVALID   = "Invalid start day of week: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
+    static final String        ERROR_START_MONTH_INVALID = "Invalid start month number: %d. Expected a value between 1 and 12.";
+    static final String        ERROR_TIMEZONE_INVALID    = "Invalid timezone: '%s'.";
 
     private static final NumberValue       DEFAULT_UPDATE_INTERVAL_IN_MS = Value.of(1000L);
     private static final DateTimeFormatter ISO_FORMATTER                 = DateTimeFormatter.ISO_DATE_TIME

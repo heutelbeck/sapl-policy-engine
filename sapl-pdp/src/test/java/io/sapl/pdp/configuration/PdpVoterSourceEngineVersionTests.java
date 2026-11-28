@@ -102,9 +102,9 @@ class PdpVoterSourceEngineVersionTests {
             source.loadConfiguration(configuration("rejected", requirement, PERMIT_POLICY));
 
             assertThat(source.getCurrentConfiguration(PDP_ID)).isEmpty();
-            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.ERROR, PdpStatus::state)
-                    .satisfies(status -> assertThat(status.lastError()).contains("requiredEngineVersion", version(),
-                            requirement, PDP_ID, "Configuration 'rejected'"));
+            assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.ERROR, PdpStatus::state).satisfies(
+                    status -> assertThat(status.lastError()).isEqualTo(PdpVoterSource.ERROR_CONFIGURATION_REJECTED
+                            .formatted("rejected", PDP_ID, engineVersionError(version(), requirement))));
         }
     }
 
@@ -237,16 +237,15 @@ class PdpVoterSourceEngineVersionTests {
     @DisplayName("An unavailable or malformed engine version reports the metadata problem")
     @ParameterizedTest(name = "Invalid engine build version {0} explains how to repair the metadata")
     void whenEngineVersionIsInvalidThenDiagnosticIdentifiesBuildMetadata(String actual) {
-        assertThat(engineVersionError(actual, ">=5.0.0")).contains(actual, ">=5.0.0", "requiredEngineVersion",
-                "not a valid semantic version", "build metadata");
+        assertThat(engineVersionError(actual, ">=5.0.0"))
+                .isEqualTo(PdpVoterSource.ERROR_ENGINE_VERSION_INVALID.formatted(">=5.0.0", actual));
     }
 
     @Test
     @DisplayName("An incompatible valid version reports the running version and the required range")
     void whenEngineVersionIsOutsideRangeThenDiagnosticExplainsCompatibilityFailure() {
         assertThat(engineVersionError("4.1.0", ">=5.0.0"))
-                .contains("4.1.0", ">=5.0.0", "requiredEngineVersion", "does not satisfy")
-                .doesNotContain("not a valid semantic version");
+                .isEqualTo(PdpVoterSource.ERROR_ENGINE_VERSION_MISMATCH.formatted("4.1.0", ">=5.0.0"));
     }
 
     static Stream<Arguments> versionRequirements() {

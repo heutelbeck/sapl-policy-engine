@@ -194,14 +194,17 @@ class AstTransformerTests {
         }
 
         static Stream<Arguments> refusedUseSites() {
-            return Stream.of(arguments("function", "policy \"p\" permit a.b.c(1);", "Invalid qualified name 'a.b.c'"),
+            return Stream.of(
+                    arguments("function", "policy \"p\" permit a.b.c(1);",
+                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c")),
                     arguments("environment attribute", "policy \"p\" permit <a.b.c>;",
-                            "Invalid qualified name 'a.b.c'"),
+                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c")),
                     arguments("attribute step", "policy \"p\" permit subject.<a.b.c>;",
-                            "Invalid qualified name 'a.b.c'"),
+                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c")),
                     arguments("simple filter", "policy \"p\" permit subject |- a.b.c;",
-                            "Invalid qualified name 'a.b.c'"),
-                    arguments("unresolved function", "policy \"p\" permit fn(1);", "Unresolved reference 'fn'"));
+                            AstTransformer.ERROR_INVALID_QUALIFIED_NAME.formatted("a.b.c")),
+                    arguments("unresolved function", "policy \"p\" permit fn(1);",
+                            AstTransformer.ERROR_UNRESOLVED_REFERENCE.formatted("fn")));
         }
     }
 }

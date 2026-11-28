@@ -54,26 +54,26 @@ import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPOR
  */
 public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
-    private static final String ERROR_UNHANDLED_CONTEXT            = "Unhandled parse context: %s - visitor method not implemented";
-    private static final String ERROR_ATTRIBUTE_IN_FILTER_TARGET   = "Attribute finder steps not allowed in filter targets";
-    private static final String ERROR_IMPORT_CONFLICT              = "Import conflict: '%s' already imported as '%s' from '%s'.";
-    private static final String ERROR_INDEX_NOT_REPRESENTABLE      = "Array subscript '%s' is not a valid integer index.";
-    private static final String ERROR_INVALID_QUALIFIED_NAME       = "Invalid qualified name '%s': too many segments (max: library.function).";
-    private static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Numeric literal is too long (%d characters, max %d).";
-    private static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Numeric literal '%s' is out of range and cannot be represented.";
-    private static final String ERROR_UNKNOWN_DEFAULT_VOTE         = "Unknown default vote.";
-    private static final String ERROR_UNKNOWN_EFFECT               = "Unknown effect.";
-    private static final String ERROR_UNKNOWN_ERROR_HANDLING       = "Unknown error handling.";
-    private static final String ERROR_UNKNOWN_FILTER_TYPE          = "Unknown filter type: %s";
-    private static final String ERROR_UNKNOWN_VOTING_MODE          = "Unknown voting mode.";
-    private static final String ERROR_UNKNOWN_PAIR_KEY_TYPE        = "Unknown pair key type.";
-    private static final String ERROR_UNKNOWN_PATH_ELEMENT         = "Unknown step type in filter path: %s";
-    private static final String ERROR_UNKNOWN_PATH_SUBSCRIPT       = "Unknown subscript type in filter path: %s";
-    private static final String ERROR_UNKNOWN_RECURSIVE_KEY_STEP   = "Unknown recursive key step type";
-    private static final String ERROR_UNKNOWN_STEP_TYPE            = "Unknown step type: %s";
-    private static final String ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT = "Unknown subscription element.";
-    private static final String ERROR_UNKNOWN_SUBSCRIPT_TYPE       = "Unknown subscript type: %s";
-    private static final String ERROR_UNRESOLVED_REFERENCE         = "Unresolved reference '%s': not imported and not fully qualified.";
+    static final String ERROR_ATTRIBUTE_IN_FILTER_TARGET   = "Attribute finder steps not allowed in filter targets.";
+    static final String ERROR_IMPORT_CONFLICT              = "Import conflict: '%s' already imported as '%s' from '%s'.";
+    static final String ERROR_INDEX_NOT_REPRESENTABLE      = "Array subscript '%s' is not a valid integer index.";
+    static final String ERROR_INVALID_QUALIFIED_NAME       = "Invalid qualified name '%s': too many segments (max: library.function).";
+    static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Numeric literal is too long (%d characters, max %d).";
+    static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Numeric literal '%s' is out of range and cannot be represented.";
+    static final String ERROR_UNHANDLED_CONTEXT            = "Unhandled parse context: %s - visitor method not implemented.";
+    static final String ERROR_UNKNOWN_DEFAULT_VOTE         = "Unknown default vote.";
+    static final String ERROR_UNKNOWN_EFFECT               = "Unknown effect.";
+    static final String ERROR_UNKNOWN_ERROR_HANDLING       = "Unknown error handling.";
+    static final String ERROR_UNKNOWN_FILTER_TYPE          = "Unknown filter type: %s.";
+    static final String ERROR_UNKNOWN_PAIR_KEY_TYPE        = "Unknown pair key type.";
+    static final String ERROR_UNKNOWN_PATH_ELEMENT         = "Unknown step type in filter path: %s.";
+    static final String ERROR_UNKNOWN_PATH_SUBSCRIPT       = "Unknown subscript type in filter path: %s.";
+    static final String ERROR_UNKNOWN_RECURSIVE_KEY_STEP   = "Unknown recursive key step type.";
+    static final String ERROR_UNKNOWN_STEP_TYPE            = "Unknown step type: %s.";
+    static final String ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT = "Unknown subscription element.";
+    static final String ERROR_UNKNOWN_SUBSCRIPT_TYPE       = "Unknown subscript type: %s.";
+    static final String ERROR_UNKNOWN_VOTING_MODE          = "Unknown voting mode.";
+    static final String ERROR_UNRESOLVED_REFERENCE         = "Unresolved reference '%s': not imported and not fully qualified.";
 
     /** Caps numeric literal length to bound BigDecimal construction cost. */
     private static final int MAX_NUMBER_LITERAL_LENGTH = 1000;

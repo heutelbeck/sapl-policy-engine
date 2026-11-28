@@ -41,7 +41,7 @@ public class CoverageReader {
 
     private static final String     COVERAGE_FILENAME        = "coverage.ndjson";
     private static final JsonMapper MAPPER                   = JsonMapper.builder().build();
-    private static final String     WARN_SKIPPING_BAD_RECORD = "Skipping corrupt coverage record: {}";
+    static final String             WARN_SKIPPING_BAD_RECORD = "Skipping corrupt coverage record: {}";
 
     private final Path outputDirectory;
 

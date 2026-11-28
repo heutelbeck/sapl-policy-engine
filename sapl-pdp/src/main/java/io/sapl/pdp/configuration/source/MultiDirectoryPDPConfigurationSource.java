@@ -78,11 +78,11 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     private static final long POLL_INTERVAL_MS        = 500;
     private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
 
-    private static final String ERROR_FAILED_TO_LOAD_CONFIGURATIONS = "Failed to load configurations from directory.";
-    private static final String ERROR_FAILED_TO_START_MONITOR       = "Failed to start directory monitor.";
-    private static final String ERROR_PATH_IS_NOT_DIRECTORY         = "Configuration path is not a directory.";
+    static final String ERROR_FAILED_TO_LOAD_CONFIGURATIONS = "Failed to load configurations from directory.";
+    static final String ERROR_FAILED_TO_START_MONITOR       = "Failed to start directory monitor.";
+    static final String ERROR_PATH_IS_NOT_DIRECTORY         = "Configuration path is not a directory.";
 
-    private static final String WARN_SUBSCRIBER_THREW = "Configuration subscriber threw on event {}: {}.";
+    static final String WARN_SUBSCRIBER_THREW = "Configuration subscriber threw on event {}: {}";
 
     private final Path                                         directoryPath;
     private final boolean                                      includeRootFiles;

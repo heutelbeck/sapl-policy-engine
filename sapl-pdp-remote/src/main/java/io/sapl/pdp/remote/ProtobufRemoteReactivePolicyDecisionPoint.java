@@ -80,14 +80,16 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
     private static final String ROUTE_MULTI_DECIDE_ALL      = "multi-decide-all";
     private static final String ROUTE_MULTI_DECIDE_ALL_ONCE = "multi-decide-all-once";
 
-    private static final String ERROR_DECODE_AUTHORIZATION_DECISION              = "Failed to decode authorization decision: {}";
-    private static final String ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION = "Failed to decode identifiable authorization decision: {}";
-    private static final String ERROR_DECODE_MULTI_AUTHORIZATION_DECISION        = "Failed to decode multi authorization decision: {}";
-    private static final String ERROR_ENCODE_MULTI_SUBSCRIPTION                  = "Failed to encode multi-subscription: {}";
-    private static final String ERROR_ENCODE_SUBSCRIPTION                        = "Failed to encode subscription: {}";
-    private static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT              = "Refusing to send remote PDP credentials over a plaintext RSocket connection. Enable TLS with secure(...), or explicitly accept the risk with allowInsecureTransport().";
-    private static final String ERROR_RSOCKET_CONNECTION                         = "RSocket connection error: {} ({})";
-    private static final String WARN_INSECURE_CREDENTIAL_TRANSPORT               = "Sending remote PDP credentials over a plaintext RSocket connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
+    static final String ERROR_DECODE_AUTHORIZATION_DECISION              = "Failed to decode authorization decision: {}";
+    static final String ERROR_DECODE_IDENTIFIABLE_AUTHORIZATION_DECISION = "Failed to decode identifiable authorization decision: {}";
+    static final String ERROR_DECODE_MULTI_AUTHORIZATION_DECISION        = "Failed to decode multi authorization decision: {}";
+    static final String ERROR_ENCODE_MULTI_SUBSCRIPTION                  = "Failed to encode multi-subscription: {}";
+    static final String ERROR_ENCODE_SUBSCRIPTION                        = "Failed to encode subscription: {}";
+    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT              = "Refusing to send remote PDP credentials over a plaintext RSocket connection. Enable TLS with secure(...), or explicitly accept the risk with allowInsecureTransport().";
+    static final String ERROR_NO_AUTHORIZED_CLIENT                       = "OAuth2 client manager returned no authorized client for registration: %s.";
+    static final String ERROR_RSOCKET_CONNECTION                         = "RSocket connection error: {} ({}).";
+    static final String ERROR_STREAM_ENDED                               = "PDP decision stream ended.";
+    static final String WARN_INSECURE_CREDENTIAL_TRANSPORT               = "Sending remote PDP credentials over a plaintext RSocket connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
 
     static final int RETRY_ESCALATION_THRESHOLD = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
@@ -376,7 +378,7 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
         private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         StreamEndedException() {
-            super("PDP decision stream ended");
+            super(ERROR_STREAM_ENDED);
         }
     }
 
@@ -568,9 +570,8 @@ public class ProtobufRemoteReactivePolicyDecisionPoint implements ReactivePolicy
                 val authorizeRequest = OAuth2AuthorizeRequest.withClientRegistrationId(registrationId)
                         .principal(principal).build();
                 return authorizedClientManager.authorize(authorizeRequest)
-                        .switchIfEmpty(Mono.error(new IllegalStateException(
-                                "OAuth2 client manager returned no authorized client for registration: "
-                                        + registrationId)))
+                        .switchIfEmpty(Mono
+                                .error(new IllegalStateException(ERROR_NO_AUTHORIZED_CLIENT.formatted(registrationId))))
                         .map(client -> client.getAccessToken().getTokenValue()).map(token -> {
                             val metadata = AuthMetadataCodec.encodeBearerMetadata(ByteBufAllocator.DEFAULT,
                                     token.toCharArray());

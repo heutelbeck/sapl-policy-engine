@@ -93,16 +93,15 @@ class NumberValueTests {
     @Test
     @DisplayName("Factory with NaN returns an ErrorValue")
     void when_factoryDoubleCalledWithNaN_then_errorValue() {
-        assertThat(Value.of(Double.NaN)).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains("NaN"));
+        assertThat(Value.of(Double.NaN)).isEqualTo(Value.error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_NAN));
     }
 
     @ParameterizedTest(name = "Value.of({0}) returns an ErrorValue")
     @ValueSource(doubles = { Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY })
     @DisplayName("Factory with infinity returns an ErrorValue")
     void when_factoryDoubleCalledWithInfinity_then_errorValue(double value) {
-        assertThat(Value.of(value)).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains("infinite"));
+        assertThat(Value.of(value))
+                .isEqualTo(Value.error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_INFINITE_DOUBLE.formatted(value)));
     }
 
     @ParameterizedTest(name = "{0} equals {1} numerically")

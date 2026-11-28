@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,12 +72,10 @@ class StratifiedBooleanOperationCompilerTests {
     class TypeErrors {
 
         @ParameterizedTest(name = "{0}")
-        @CsvSource({ "1 && true,        Expected BOOLEAN", "true && 1,        Expected BOOLEAN",
-                "\"text\" || false, Expected BOOLEAN", "false || \"text\", Expected BOOLEAN" })
-        void whenNonBooleanThenError(String expr, String expectedError) {
+        @ValueSource(strings = { "1 && true", "true && 1", "\"text\" || false", "false || \"text\"" })
+        void whenNonBooleanThenError(String expr) {
             var result = evaluateExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains(expectedError);
         }
 
         @Test

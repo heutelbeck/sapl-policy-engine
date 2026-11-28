@@ -105,10 +105,10 @@ public class DigestFunctionLibrary {
             }
             """;
 
-    private static final String ERROR_ALGORITHM_NOT_AVAILABLE = "Digest algorithm not available: %s.";
-    private static final String ERROR_INPUT_TOO_LARGE         = "Input exceeds the maximum length of %d characters.";
+    static final String ERROR_ALGORITHM_NOT_AVAILABLE = "Digest algorithm not available: %s.";
+    static final String ERROR_INPUT_TOO_LARGE         = "Input exceeds the maximum length of %d characters.";
 
-    private static final int MAX_INPUT_LENGTH = 10_000_000;
+    static final int MAX_INPUT_LENGTH = 10_000_000;
 
     @Function(docs = """
             ```sha256(TEXT data)```: Computes the SHA-256 hash of the input data.

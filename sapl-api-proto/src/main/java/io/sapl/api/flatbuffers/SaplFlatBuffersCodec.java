@@ -57,7 +57,7 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class SaplFlatBuffersCodec {
 
-    private static final String ERROR_MALFORMED_BUFFER = "Malformed FlatBuffers buffer.";
+    static final String ERROR_MALFORMED_BUFFER = "Malformed FlatBuffers buffer.";
 
     // ValueUnion type codes (matching sapl_types.fbs)
     private static final byte VALUE_NONE      = 0;

@@ -81,7 +81,8 @@ class SaplUserDetailsServiceTests {
             when(userLookupService.findByBasicUsername("unknown")).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.loadUserByUsername("unknown"))
-                    .isInstanceOf(UsernameNotFoundException.class).hasMessageContaining("unknown");
+                    .isInstanceOf(UsernameNotFoundException.class)
+                    .hasMessage(SaplUserDetailsService.ERROR_USER_NOT_FOUND.formatted("unknown"));
         }
     }
 

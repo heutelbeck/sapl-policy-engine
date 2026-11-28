@@ -137,8 +137,8 @@ public class PatternsFunctionLibrary {
             PDP configuration.
             """;
 
-    private static final int    MAX_PATTERN_LENGTH        = 1_000;
-    private static final int    MAX_INPUT_LENGTH          = 100_000;
+    static final int            MAX_PATTERN_LENGTH        = 1_000;
+    static final int            MAX_INPUT_LENGTH          = 100_000;
     private static final int    MAX_MATCHES               = 10_000;
     private static final int    MAX_GLOB_RECURSION_DEPTH  = 50;
     private static final int    MAX_ALTERNATIONS          = 100;
@@ -149,25 +149,25 @@ public class PatternsFunctionLibrary {
     private static final String CHAR_CLASS_SPECIAL_CHARS  = "\\]^-[";
     private static final String GLOB_METACHARACTERS       = "*?[]{}\\-!";
 
-    private static final String ERROR_DANGEROUS_PATTERN   = "Invalid or dangerous regex pattern.";
-    private static final String ERROR_DANGEROUS_TEMPLATE  = "Template contains dangerous regex patterns.";
-    private static final String ERROR_DELIMITERS_EMPTY    = "Delimiters cannot be empty.";
-    private static final String ERROR_DELIMITERS_TEXT     = "All delimiters must be text values.";
-    private static final String ERROR_GLOB_TOO_NESTED     = "Glob pattern too deeply nested (max %d levels).";
-    private static final String ERROR_INPUT_TOO_LONG      = "Input too long (max %d characters).";
-    private static final String ERROR_INVALID_GLOB        = "Invalid glob pattern: %s";
-    private static final String ERROR_INVALID_TEMPLATE    = "Invalid regex in template: %s";
-    private static final String ERROR_LIMIT_NEGATIVE      = "Limit must be non-negative.";
-    private static final String ERROR_MATCHING_FAILED     = "Pattern matching failed: %s";
-    private static final String ERROR_OUTPUT_TOO_LONG     = "Replacement result too long (max %d characters).";
-    private static final String ERROR_PATTERN_TOO_LONG    = "Pattern too long (max %d characters).";
-    private static final String ERROR_REPLACEMENT_FAILED  = "Replacement failed: %s";
-    private static final String ERROR_SPLIT_FAILED        = "Split failed: %s";
-    private static final String ERROR_TEMPLATE_FORMAT     = "Invalid template format: mismatched or nested delimiters.";
-    private static final String ERROR_TEMPLATE_LENGTH     = "Template or value exceeds maximum length.";
-    private static final String ERROR_TOO_MANY_ALT_GROUPS = "Too many alternative groups (max %d groups).";
-    private static final String ERROR_UNCLOSED_ALT_GROUP  = "Unclosed alternative group starting at position %d.";
-    private static final String ERROR_UNCLOSED_CHAR_CLASS = "Unclosed character class starting at position %d.";
+    static final String ERROR_DANGEROUS_PATTERN   = "Invalid or dangerous regex pattern.";
+    static final String ERROR_DANGEROUS_TEMPLATE  = "Template contains dangerous regex patterns.";
+    static final String ERROR_DELIMITERS_EMPTY    = "Delimiters cannot be empty.";
+    static final String ERROR_DELIMITERS_TEXT     = "All delimiters must be text values.";
+    static final String ERROR_GLOB_TOO_NESTED     = "Glob pattern too deeply nested (max %d levels).";
+    static final String ERROR_INPUT_TOO_LONG      = "Input too long (max %d characters).";
+    static final String ERROR_INVALID_GLOB        = "Invalid glob pattern: %s";
+    static final String ERROR_INVALID_TEMPLATE    = "Invalid regex in template: %s";
+    static final String ERROR_LIMIT_NEGATIVE      = "Limit must be non-negative.";
+    static final String ERROR_MATCHING_FAILED     = "Pattern matching failed: %s";
+    static final String ERROR_OUTPUT_TOO_LONG     = "Replacement result too long (max %d characters).";
+    static final String ERROR_PATTERN_TOO_LONG    = "Pattern too long (max %d characters).";
+    static final String ERROR_REPLACEMENT_FAILED  = "Replacement failed: %s";
+    static final String ERROR_SPLIT_FAILED        = "Split failed: %s";
+    static final String ERROR_TEMPLATE_FORMAT     = "Invalid template format: mismatched or nested delimiters.";
+    static final String ERROR_TEMPLATE_LENGTH     = "Template or value exceeds maximum length.";
+    static final String ERROR_TOO_MANY_ALT_GROUPS = "Too many alternative groups (max %d groups).";
+    static final String ERROR_UNCLOSED_ALT_GROUP  = "Unclosed alternative group starting at position %d.";
+    static final String ERROR_UNCLOSED_CHAR_CLASS = "Unclosed character class starting at position %d.";
 
     private static final char   REGEX_ANCHOR_START      = '^';
     private static final char   REGEX_ANCHOR_END        = '$';

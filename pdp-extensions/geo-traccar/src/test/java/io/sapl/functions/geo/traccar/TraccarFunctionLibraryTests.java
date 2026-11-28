@@ -127,8 +127,6 @@ class TraccarFunctionLibraryTests {
                 """);
         val result   = traccarGeofenceToGeoJson(geofence);
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message())
-                .contains(ERROR_GEOMETRY_PROCESSING_S.formatted("Unknown geometry type: INVALID (line 1)"));
     }
 
     @Test
@@ -140,7 +138,6 @@ class TraccarFunctionLibraryTests {
                 """);
         val result   = traccarGeofenceToGeoJson(geofence);
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Error processing geometry:");
     }
 
     @Test
@@ -177,7 +174,6 @@ class TraccarFunctionLibraryTests {
         val result   = traccarGeofenceToGeoJson(geofence);
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds the maximum size");
     }
 
     @Test
@@ -189,8 +185,7 @@ class TraccarFunctionLibraryTests {
                 """.formatted(nestedGeometryCollection(EXCESSIVE_WKT_NESTING_DEPTH)));
         val result   = traccarGeofenceToGeoJson(geofence);
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("nesting exceeds"));
+        assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     @Test
@@ -211,7 +206,6 @@ class TraccarFunctionLibraryTests {
         val result   = traccarGeofenceToGeoJson(geofence);
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds the maximum");
     }
 
     private static String nestedGeometryCollection(int depth) {

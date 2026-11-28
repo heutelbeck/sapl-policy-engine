@@ -56,7 +56,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public final class PostEnforcePolicyEnforcementPoint implements MethodInterceptor {
 
-    private static final String ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT = "Access Denied by @PostEnforce PEP. The PDP decision was %s, not PERMIT.";
+    static final String ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT = "Access Denied by @PostEnforce PEP. The PDP decision was %s, not PERMIT.";
 
     private final ObjectProvider<StreamingPolicyDecisionPoint>            policyDecisionPointProvider;
     private final ObjectProvider<BlockingTenantResolver>                  tenantResolverProvider;

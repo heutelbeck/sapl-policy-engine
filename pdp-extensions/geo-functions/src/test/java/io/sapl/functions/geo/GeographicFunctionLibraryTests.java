@@ -924,8 +924,7 @@ class GeographicFunctionLibraryTests {
     void wktToGeoJSONWhenNestingExceedsMaximumThenError() {
         val result = wktToGeoJSON(Value.of(nestedGeometryCollection(EXCESSIVE_WKT_NESTING_DEPTH)));
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("nesting exceeds"));
+        assertThat(result).isEqualTo(Value.error(ERROR_GEOMETRY_WKT_NESTING_TOO_DEEP.formatted(MAX_WKT_NESTING_DEPTH)));
     }
 
     @Test
@@ -987,8 +986,7 @@ class GeographicFunctionLibraryTests {
                 </gml:FeatureCollection>
                 """;
         val result    = gml3ToGeoJSON(Value.of(noGeomGml));
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("No geometries in GML.");
+        assertThat(result).isEqualTo(Value.error(GeographicFunctionLibrary.ERROR_NO_GEOMETRIES_IN_GML));
     }
 
     @Test
@@ -1169,8 +1167,7 @@ class GeographicFunctionLibraryTests {
     void wktToGeoJSONWhenInputExceedsMaximumThenError() {
         val oversizedWkt = "POINT(1 1)" + " ".repeat(MAX_GEO_INPUT_BYTES);
         val result       = wktToGeoJSON(Value.of(oversizedWkt));
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds the maximum size");
+        assertThat(result).isEqualTo(Value.error(ERROR_GEOMETRY_INPUT_TOO_LARGE.formatted(MAX_GEO_INPUT_BYTES)));
     }
 
     static Stream<Arguments> quadraticCollectionOperations() {

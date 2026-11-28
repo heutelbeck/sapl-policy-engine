@@ -80,7 +80,8 @@ class AttributeCompilerTests {
         }
 
         assertThatThrownBy(compile).isInstanceOfSatisfying(SaplCompilerException.class,
-                exception -> assertThat(exception).hasMessage("Invalid attribute finder name '%s'.", name.full())
+                exception -> assertThat(exception)
+                        .hasMessage(AttributeCompiler.ERROR_INVALID_ATTRIBUTE_NAME, name.full())
                         .extracting(SaplCompilerException::getLocation).isEqualTo(TEST_LOCATION));
     }
 
@@ -217,6 +218,7 @@ class AttributeCompilerTests {
         var value = evaluate("undefined.<user.role>").with("user.role", Value.of("admin")).value();
 
         assertThat(value).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) value).message()).contains("Undefined");
+        assertThat(((ErrorValue) value).message())
+                .isEqualTo(AttributeCompiler.ERROR_UNDEFINED_ENTITY_IN_ATTRIBUTE_ACCESS);
     }
 }

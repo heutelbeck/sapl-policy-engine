@@ -34,8 +34,8 @@ import java.nio.charset.StandardCharsets;
 @UtilityClass
 public class SaplTestParser {
 
-    private static final String ERROR_FAILED_TO_READ_TEST_DEFINITION = "Failed to read test definition.";
-    private static final String ERROR_PARSING_ERRORS                 = "Parsing errors: %s";
+    static final String ERROR_FAILED_TO_READ_TEST_DEFINITION = "Failed to read test definition.";
+    static final String ERROR_PARSING_ERRORS                 = "Parsing errors: %s";
 
     /**
      * Parses a SAPL test definition from a string.

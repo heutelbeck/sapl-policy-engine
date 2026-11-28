@@ -53,13 +53,13 @@ public class CombiningAlgorithmDeserializer extends StdDeserializer<CombiningAlg
         super(CombiningAlgorithm.class);
     }
 
-    private static final String ERROR_DEFAULT_DECISION_REQUIRED = "CombiningAlgorithm requires defaultDecision field.";
-    private static final String ERROR_ERROR_HANDLING_REQUIRED   = "CombiningAlgorithm requires errorHandling field.";
-    private static final String ERROR_EXPECTED_FIELD_NAME       = "Expected field name in CombiningAlgorithm object.";
-    private static final String ERROR_EXPECTED_START_OBJECT     = "Expected START_OBJECT for CombiningAlgorithm.";
-    private static final String ERROR_FIRST_NOT_ALLOWED         = "FIRST is not allowed as combining algorithm voting mode at PDP level. It implies an ordering that is not present here.";
-    private static final String ERROR_INVALID_ENUM_VALUE        = "Invalid value '%s' for field '%s'. Valid values: %s.";
-    private static final String ERROR_VOTING_MODE_REQUIRED      = "CombiningAlgorithm requires votingMode field.";
+    static final String ERROR_DEFAULT_DECISION_REQUIRED = "CombiningAlgorithm requires defaultDecision field.";
+    static final String ERROR_ERROR_HANDLING_REQUIRED   = "CombiningAlgorithm requires errorHandling field.";
+    static final String ERROR_EXPECTED_FIELD_NAME       = "Expected field name in CombiningAlgorithm object.";
+    static final String ERROR_EXPECTED_START_OBJECT     = "Expected START_OBJECT for CombiningAlgorithm.";
+    static final String ERROR_FIRST_NOT_ALLOWED         = "FIRST is not allowed as combining algorithm voting mode at PDP level. It implies an ordering that is not present here.";
+    static final String ERROR_INVALID_ENUM_VALUE        = "Invalid value '%s' for field '%s'. Valid values: %s.";
+    static final String ERROR_VOTING_MODE_REQUIRED      = "CombiningAlgorithm requires votingMode field.";
 
     @Override
     public CombiningAlgorithm deserialize(JsonParser parser, DeserializationContext context) {

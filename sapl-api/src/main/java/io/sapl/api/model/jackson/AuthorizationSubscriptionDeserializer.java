@@ -39,9 +39,9 @@ public class AuthorizationSubscriptionDeserializer extends StdDeserializer<Autho
         super(AuthorizationSubscription.class);
     }
 
-    private static final String ERROR_EXPECTED_START_OBJECT  = "Expected START_OBJECT for AuthorizationSubscription.";
-    private static final String ERROR_MISSING_REQUIRED_FIELD = "AuthorizationSubscription requires subject, action, and resource fields.";
-    private static final String ERROR_SECRETS_NOT_OBJECT     = "AuthorizationSubscription secrets must be a JSON object.";
+    static final String ERROR_EXPECTED_START_OBJECT  = "Expected START_OBJECT for AuthorizationSubscription.";
+    static final String ERROR_MISSING_REQUIRED_FIELD = "AuthorizationSubscription requires subject, action, and resource fields.";
+    static final String ERROR_SECRETS_NOT_OBJECT     = "AuthorizationSubscription secrets must be a JSON object.";
 
     private final ValueDeserializer valueDeserializer = new ValueDeserializer();
 

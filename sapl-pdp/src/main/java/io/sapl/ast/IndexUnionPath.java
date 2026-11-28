@@ -31,7 +31,7 @@ import java.util.List;
  */
 public record IndexUnionPath(@NonNull List<Integer> indices, @NonNull SourceLocation location) implements PathElement {
 
-    private static final String ERROR_REQUIRES_AT_LEAST_2_INDICES = "Index union requires at least 2 indices";
+    static final String ERROR_REQUIRES_AT_LEAST_2_INDICES = "Index union requires at least 2 indices.";
 
     public IndexUnionPath {
         indices = List.copyOf(indices);

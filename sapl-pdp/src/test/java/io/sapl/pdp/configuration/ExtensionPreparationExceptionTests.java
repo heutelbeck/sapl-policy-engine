@@ -85,8 +85,9 @@ class ExtensionPreparationExceptionTests {
             assertThat(source.getPdpStatus(PDP_ID)).get()
                     .returns(previous ? PdpState.STALE : PdpState.ERROR, PdpStatus::state)
                     .returns(previous ? "active" : null, PdpStatus::configurationId)
-                    .satisfies(status -> assertThat(status.lastError()).contains("Configuration 'rejected'", PDP_ID,
-                            "Extension preparation failed", failure.getClass().getSimpleName(), expectedMessage));
+                    .satisfies(status -> assertThat(status.lastError()).contains(PDP_ID,
+                            PdpVoterSource.ERROR_EXTENSIONS_PREPARATION_FAILED
+                                    .formatted(failure.getClass().getSimpleName(), expectedMessage)));
             assertThat(getTestLogger(PdpVoterSource.class).getLoggingEvents())
                     .filteredOn(event -> event.getThrowable().isPresent()).singleElement().satisfies(event -> {
                         assertThat(event.getThrowable()).containsSame(failure);
@@ -102,13 +103,12 @@ class ExtensionPreparationExceptionTests {
     }
 
     static Stream<Arguments> preparationFailures() {
-        return Stream.of(false, true)
-                .flatMap(previous -> Stream.of(
-                        arguments(previous, new IllegalStateException("Missing endpoint."), "Missing endpoint."),
-                        arguments(previous, new IllegalArgumentException("Invalid transport."), "Invalid transport."),
-                        arguments(previous, new IllegalStateException(), "No exception message was provided."),
-                        arguments(previous, new IllegalStateException(""), "No exception message was provided."),
-                        arguments(previous, new IllegalStateException(" "), "No exception message was provided.")));
+        return Stream.of(false, true).flatMap(previous -> Stream.of(
+                arguments(previous, new IllegalStateException("Missing endpoint."), "Missing endpoint."),
+                arguments(previous, new IllegalArgumentException("Invalid transport."), "Invalid transport."),
+                arguments(previous, new IllegalStateException(), PdpVoterSource.ERROR_EXCEPTION_MESSAGE_MISSING),
+                arguments(previous, new IllegalStateException(""), PdpVoterSource.ERROR_EXCEPTION_MESSAGE_MISSING),
+                arguments(previous, new IllegalStateException(" "), PdpVoterSource.ERROR_EXCEPTION_MESSAGE_MISSING)));
     }
 
     private static PDPConfiguration configuration(String id) {

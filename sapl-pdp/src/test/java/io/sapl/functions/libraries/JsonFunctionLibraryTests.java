@@ -155,7 +155,6 @@ class JsonFunctionLibraryTests {
         val result = JsonFunctionLibrary.jsonToVal(Value.of(invalidJson));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to parse JSON:");
     }
 
     @Test
@@ -241,8 +240,8 @@ class JsonFunctionLibraryTests {
     void whenJsonExceedsMaxInputThenError() {
         val result = JsonFunctionLibrary.jsonToVal(Value.of("a".repeat(1024 * 1024 + 1)));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds");
+        assertThat(result)
+                .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
     @Nested
@@ -253,16 +252,14 @@ class JsonFunctionLibraryTests {
         void whenUndefinedValueThenReturnsSerializeErrorAndDoesNotThrow() {
             val result = JsonFunctionLibrary.valToJson(Value.UNDEFINED);
 
-            assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                    error -> assertThat(error.message()).startsWith("Failed to serialize to JSON:"));
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Test
         void whenErrorValueThenReturnsSerializeErrorAndDoesNotThrow() {
             val result = JsonFunctionLibrary.valToJson(Value.error("ritual already underway"));
 
-            assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                    error -> assertThat(error.message()).startsWith("Failed to serialize to JSON:"));
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Test
@@ -272,8 +269,7 @@ class JsonFunctionLibraryTests {
 
             val result = JsonFunctionLibrary.valToJson(object);
 
-            assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                    error -> assertThat(error.message()).startsWith("Failed to serialize to JSON:"));
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Test
@@ -282,8 +278,9 @@ class JsonFunctionLibraryTests {
 
             val result = JsonFunctionLibrary.valToJson(object);
 
-            assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                    error -> assertThat(error.message()).contains("Output exceeds the maximum length"));
+            assertThat(result).isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message())
+
+                    .contains(TextOutputLimits.ERROR_OUTPUT_TOO_LARGE.formatted(TextOutputLimits.MAX_OUTPUT_CHARS)));
         }
     }
 

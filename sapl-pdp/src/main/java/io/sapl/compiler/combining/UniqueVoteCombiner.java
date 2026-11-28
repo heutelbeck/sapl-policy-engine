@@ -51,7 +51,7 @@ import static io.sapl.compiler.combining.CombiningUtils.*;
 @UtilityClass
 public class UniqueVoteCombiner {
 
-    private static final String ERROR_MULTIPLE_APPLICABLE = "Multiple applicable policies found during combining votes using the unique combining algorithm.";
+    static final String ERROR_MULTIPLE_APPLICABLE = "Multiple applicable policies found during combining votes using the unique combining algorithm.";
 
     /**
      * Combines multiple votes into a single vote using unique semantics.

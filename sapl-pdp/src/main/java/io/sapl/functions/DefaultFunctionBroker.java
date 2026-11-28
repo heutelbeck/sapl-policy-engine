@@ -64,12 +64,12 @@ import lombok.val;
  */
 public class DefaultFunctionBroker implements FunctionBroker {
 
-    private static final String ERROR_AMBIGUOUS_FUNCTION_MATCH       = "Ambiguous function match for %s. Multiple registered functions match this invocation equally well.";
-    private static final String ERROR_FUNCTION_COLLISION             = "Function collision error for '%s'. A function with the same signature already exists.";
-    private static final String ERROR_INVOCATION_NULL                = "Function invocation must not be null.";
-    private static final String ERROR_LIBRARY_INSTANCE_NULL          = "Library instance must not be null.";
-    private static final String ERROR_NO_FUNCTION_LIBRARY_ANNOTATION = "Provided class has no @FunctionLibrary annotation.";
-    private static final String ERROR_NO_MATCHING_FUNCTION_FOUND     = "No matching function found for %s.";
+    static final String ERROR_AMBIGUOUS_FUNCTION_MATCH       = "Ambiguous function match for %s. Multiple registered functions match this invocation equally well.";
+    static final String ERROR_FUNCTION_COLLISION             = "Function collision error for '%s'. A function with the same signature already exists.";
+    static final String ERROR_INVOCATION_NULL                = "Function invocation must not be null.";
+    static final String ERROR_LIBRARY_INSTANCE_NULL          = "Library instance must not be null.";
+    static final String ERROR_NO_FUNCTION_LIBRARY_ANNOTATION = "Provided class has no @FunctionLibrary annotation.";
+    static final String ERROR_NO_MATCHING_FUNCTION_FOUND     = "No matching function found for %s.";
 
     private static final int DEFAULT_CACHE_SIZE = 10_000;
 

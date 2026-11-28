@@ -26,6 +26,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.AuthenticationConverter;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import io.sapl.node.auth.http.HttpAuthenticationException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,7 +63,8 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             // to 401 here instead.
             SecurityContextHolder.clearContext();
             log.debug("API key authentication failed: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication failed.");
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
+                    HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
             return;
         }
         chain.doFilter(request, response);

@@ -62,28 +62,28 @@ import io.sapl.api.model.Value;
 @RequiredArgsConstructor
 public class ScenarioInterpreter {
 
-    private static final String ERROR_CONFIGURATION_PATH_OUTSIDE_BASE      = "Configuration path must stay within the configured base path: %s.";
-    private static final String ERROR_CONFIGURATION_WITH_DOCUMENTS         = "Cannot use 'configuration' together with 'document' or 'documents'. "
+    static final String ERROR_CONFIGURATION_PATH_OUTSIDE_BASE      = "Configuration path must stay within the configured base path: %s.";
+    static final String ERROR_CONFIGURATION_WITH_DOCUMENTS         = "Cannot use 'configuration' together with 'document' or 'documents'. "
             + "The 'configuration' directive loads all documents from the specified folder.";
-    private static final String ERROR_CONFIGURATION_WITH_PDP_CONFIGURATION = "Cannot use 'configuration' together with 'pdp-configuration'. "
+    static final String ERROR_CONFIGURATION_WITH_PDP_CONFIGURATION = "Cannot use 'configuration' together with 'pdp-configuration'. "
             + "The 'configuration' directive already loads the pdp.json from the specified folder.";
-    private static final String ERROR_DEFAULT_MOCK_ATTRIBUTE               = "Mock attribute error";
-    private static final String ERROR_DEFAULT_MOCK_EMIT                    = "Mock emit error";
-    private static final String ERROR_DEFAULT_MOCK_FUNCTION                = "Mock function error";
-    private static final String ERROR_DOCUMENT_NOT_FOUND                   = "Document not found: '%s'. Available documents: %s.";
-    private static final String ERROR_UNKNOWN_AMOUNT_TYPE                  = "Unknown amount type: %s.";
-    private static final String ERROR_UNKNOWN_DECISION_MATCHER             = "Unknown decision matcher type: %s.";
-    private static final String ERROR_UNKNOWN_DECISION_TYPE                = "Unknown decision type: %s.";
-    private static final String ERROR_UNKNOWN_DEFAULT_DECISION             = "Unknown default decision: %s";
-    private static final String ERROR_UNKNOWN_ERROR_HANDLING               = "Unknown error handling: %s";
-    private static final String ERROR_UNKNOWN_MATCHER_TYPE                 = "Unknown matcher type: %s.";
-    private static final String ERROR_UNKNOWN_VOTING_MODE                  = "Unknown voting mode: %s";
-    private static final String ERROR_UNIT_TEST_COMBINING_ALG              = "Unit tests (using 'document' singular) cannot specify a combining algorithm. "
+    static final String ERROR_DEFAULT_MOCK_ATTRIBUTE               = "Mock attribute error";
+    static final String ERROR_DEFAULT_MOCK_EMIT                    = "Mock emit error";
+    static final String ERROR_DEFAULT_MOCK_FUNCTION                = "Mock function error";
+    static final String ERROR_DOCUMENT_NOT_FOUND                   = "Document not found: '%s'. Available documents: %s.";
+    static final String ERROR_UNIT_TEST_COMBINING_ALG              = "Unit tests (using 'document' singular) cannot specify a combining algorithm. "
             + "Unit tests automatically use ONLY_ONE_APPLICABLE. "
             + "Use 'documents' (plural) for integration tests that need a specific algorithm.";
-    private static final String ERROR_UNIT_TEST_DOC_SPEC                   = "Document specification ('document') for unit tests must be in the requirement-level given block, "
+    static final String ERROR_UNIT_TEST_DOC_SPEC                   = "Document specification ('document') for unit tests must be in the requirement-level given block, "
             + "not in the scenario-level given block. All scenarios in a requirement test the same document. "
             + "For integration tests with different document combinations per scenario, use 'documents' instead.";
+    static final String ERROR_UNKNOWN_AMOUNT_TYPE                  = "Unknown amount type: %s.";
+    static final String ERROR_UNKNOWN_DECISION_MATCHER             = "Unknown decision matcher type: %s.";
+    static final String ERROR_UNKNOWN_DECISION_TYPE                = "Unknown decision type: %s.";
+    static final String ERROR_UNKNOWN_DEFAULT_DECISION             = "Unknown default decision: %s";
+    static final String ERROR_UNKNOWN_ERROR_HANDLING               = "Unknown error handling: %s";
+    static final String ERROR_UNKNOWN_MATCHER_TYPE                 = "Unknown matcher type: %s.";
+    static final String ERROR_UNKNOWN_VOTING_MODE                  = "Unknown voting mode: %s";
 
     private final TestConfiguration config;
 

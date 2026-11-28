@@ -74,10 +74,10 @@ import java.util.Set;
 @RequiredArgsConstructor
 public final class PreEnforcePolicyEnforcementPoint implements MethodInterceptor {
 
-    private static final String ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT = "Access Denied by @PreEnforce PEP. The PDP decision was %s, not PERMIT.";
-    private static final String ERROR_NULL_RAP_RETURN_FLUX              = "@PreEnforce method returned null instead of a Flux.";
-    private static final String ERROR_NULL_RAP_RETURN_MONO              = "@PreEnforce method returned null instead of a Mono.";
-    private static final String ERROR_UNSUPPORTED_RETURN_TYPE           = "@PreEnforce reactive PEP supports Mono and Flux only. Found return type %s.";
+    static final String ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT = "Access Denied by @PreEnforce PEP. The PDP decision was %s, not PERMIT.";
+    static final String ERROR_NULL_RAP_RETURN_FLUX              = "@PreEnforce method returned null instead of a Flux.";
+    static final String ERROR_NULL_RAP_RETURN_MONO              = "@PreEnforce method returned null instead of a Mono.";
+    static final String ERROR_UNSUPPORTED_RETURN_TYPE           = "@PreEnforce reactive PEP supports Mono and Flux only. Found return type %s.";
 
     private static final Object EMPTY_RAP_MARKER = new Object();
 

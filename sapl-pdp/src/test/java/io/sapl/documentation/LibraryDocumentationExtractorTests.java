@@ -68,14 +68,16 @@ class LibraryDocumentationExtractorTests {
     void whenExtractingClassWithoutAnnotationThenExceptionIsThrown() {
         assertThatThrownBy(() -> LibraryDocumentationExtractor.extractFunctionLibrary(String.class))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("not annotated with @FunctionLibrary");
+                .hasMessage(LibraryDocumentationExtractor.ERROR_NOT_ANNOTATED_WITH_FUNCTION_LIBRARY
+                        .formatted(String.class.getName()));
     }
 
     @Test
     void whenExtractingPipWithoutAnnotationThenExceptionIsThrown() {
         assertThatThrownBy(() -> LibraryDocumentationExtractor.extractPolicyInformationPoint(String.class))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("not annotated with @PolicyInformationPoint");
+                .hasMessage(LibraryDocumentationExtractor.ERROR_NOT_ANNOTATED_WITH_POLICY_INFORMATION_POINT
+                        .formatted(String.class.getName()));
     }
 
     @ParameterizedTest(name = "{0}")

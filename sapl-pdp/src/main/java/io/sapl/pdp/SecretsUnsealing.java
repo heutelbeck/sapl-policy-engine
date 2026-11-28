@@ -48,7 +48,7 @@ import lombok.val;
 @UtilityClass
 public class SecretsUnsealing {
 
-    private static final String ERROR_UNENCRYPTED_SECRETS = "Refusing a configuration whose secrets are not sealed. Seal the secrets, or enable acceptUnencryptedSecrets.";
+    static final String ERROR_UNENCRYPTED_SECRETS = "Refusing a configuration whose secrets are not sealed. Seal the secrets, or enable acceptUnencryptedSecrets.";
 
     /**
      * Processes a configuration event on ingestion: for a {@code Load}, applies

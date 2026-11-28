@@ -56,9 +56,9 @@ import tools.jackson.databind.json.JsonMapper;
 @UtilityClass
 public class EmbeddedBenchmarkRunner {
 
-    static final String ERROR_BENCHMARK_FAILED = "Error: Benchmark failed: %s.";
+    static final String ERROR_BENCHMARK_FAILED = "Error: Benchmark failed: %s";
     static final String WARN_BENCHMARK_THREADS = "Benchmark threads did not complete within timeout.";
-    static final String WARN_JSON_WRITE_FAILED = "Warning: Failed to write JSON results: %s.";
+    static final String WARN_JSON_WRITE_FAILED = "Warning: Failed to write JSON results: %s";
 
     private static final PrintWriter SILENT_OUT = new PrintWriter(OutputStream.nullOutputStream(), false,
             StandardCharsets.UTF_8);

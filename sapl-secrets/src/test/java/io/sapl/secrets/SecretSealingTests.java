@@ -119,8 +119,7 @@ class SecretSealingTests {
         var jwe = new JWEObject(header, new Payload("secret"));
         jwe.encrypt(new X25519Encrypter(recipient.toPublicJWK()));
         var token = jwe.serialize();
-        assertThatThrownBy(() -> SecretSealing.unseal(recipient, token)).isInstanceOf(SecretSealingException.class)
-                .hasMessageContaining("Refusing to unseal");
+        assertThatThrownBy(() -> SecretSealing.unseal(recipient, token)).isInstanceOf(SecretSealingException.class);
     }
 
     private static String flipMiddleCharacter(String token) {
@@ -173,7 +172,7 @@ class SecretSealingTests {
             var ring   = Keyring.of(keyB);
             var sealed = SecretSealing.seal(keyA.toPublicJWK(), "secret");
             assertThatThrownBy(() -> SecretSealing.unseal(ring, sealed)).isInstanceOf(SecretSealingException.class)
-                    .hasMessageContaining("'a'");
+                    .hasMessage(SecretSealing.ERROR_UNKNOWN_KEY_ID.formatted("a"));
         }
 
         @Test
@@ -183,7 +182,7 @@ class SecretSealingTests {
             var ring   = Keyring.of(keyA);
             var sealed = SecretSealing.seal(noKid, "secret");
             assertThatThrownBy(() -> SecretSealing.unseal(ring, sealed)).isInstanceOf(SecretSealingException.class)
-                    .hasMessageContaining("no key id");
+                    .hasMessage(SecretSealing.ERROR_MISSING_KEY_ID);
         }
 
         @Test

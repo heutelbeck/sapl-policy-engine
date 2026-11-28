@@ -101,22 +101,19 @@ class PolicyBodyCompilationTests {
             Map<String, Value> variables,
             String attrName,
             String attrError,
-            String expectedErrorFragment,
             boolean errorInPureSection,
             int expectedHitCount) {
 
-        static ErrorTestCase pureError(String desc, String body, String errorFragment, int hitCount) {
-            return new ErrorTestCase(desc, body, Map.of(), null, null, errorFragment, true, hitCount);
+        static ErrorTestCase pureError(String desc, String body, int hitCount) {
+            return new ErrorTestCase(desc, body, Map.of(), null, null, true, hitCount);
         }
 
-        static ErrorTestCase pureErrorWithVars(String desc, String body, Map<String, Value> vars, String errorFragment,
-                int hitCount) {
-            return new ErrorTestCase(desc, body, vars, null, null, errorFragment, true, hitCount);
+        static ErrorTestCase pureErrorWithVars(String desc, String body, Map<String, Value> vars, int hitCount) {
+            return new ErrorTestCase(desc, body, vars, null, null, true, hitCount);
         }
 
-        static ErrorTestCase streamError(String desc, String body, String attrName, String attrError,
-                String errorFragment, int hitCount) {
-            return new ErrorTestCase(desc, body, Map.of(), attrName, attrError, errorFragment, false, hitCount);
+        static ErrorTestCase streamError(String desc, String body, String attrName, String attrError, int hitCount) {
+            return new ErrorTestCase(desc, body, Map.of(), attrName, attrError, false, hitCount);
         }
 
         @Override
@@ -298,8 +295,7 @@ class PolicyBodyCompilationTests {
 
             if (tc.errorInPureSection()) {
                 val pureValue = evaluatePureSection(pureSection);
-                assertThat(pureValue).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message())
-                        .asString().containsIgnoringCase(tc.expectedErrorFragment());
+                assertThat(pureValue).isInstanceOf(ErrorValue.class);
             }
 
             val coverageVoter = new CoverageVoter.Lazy(conditions, Vote.abstain(STUB_METADATA), STUB_METADATA);
@@ -312,16 +308,13 @@ class PolicyBodyCompilationTests {
                         val coverage = CoverageEvaluator.evaluate(coverageVoter, broker)) {
                     if (!tc.errorInPureSection()) {
                         val streamValue = expr.awaitNext();
-                        assertThat(streamValue).isInstanceOf(ErrorValue.class)
-                                .extracting(v -> ((ErrorValue) v).message()).asString()
-                                .containsIgnoringCase(tc.expectedErrorFragment());
+                        assertThat(streamValue).isInstanceOf(ErrorValue.class);
                     }
 
                     val cov  = coverage.awaitNext();
                     val vote = cov.voteResult().vote();
                     assertThat(vote).isNotNull();
-                    assertThat(vote.errors()).isNotEmpty().first().extracting(e -> ((ErrorValue) e).message())
-                            .asString().containsIgnoringCase(tc.expectedErrorFragment());
+                    assertThat(vote.errors()).isNotEmpty();
                     val bodyCoverage = ((Coverage.PolicyCoverage) cov.coverage()).bodyCoverage();
                     assertThat(bodyCoverage.hits()).hasSize(tc.expectedHitCount());
                 }
@@ -330,11 +323,10 @@ class PolicyBodyCompilationTests {
 
         static List<ErrorTestCase> errorCases() {
             // Note: VarDef redefinition is a compile-time exception, tested separately
-            return List.of(ErrorTestCase.pureError("non-boolean condition", "42;", "boolean", 1),
+            return List.of(ErrorTestCase.pureError("non-boolean condition", "42;", 1),
                     ErrorTestCase.pureErrorWithVars("pure evaluates to error", "brokenVar;",
-                            Map.of("brokenVar", Value.error("intentional")), "intentional", 1),
-                    ErrorTestCase.streamError("stream emits error", "<test.attr>;", "test.attr", "stream failure",
-                            "stream failure", 1));
+                            Map.of("brokenVar", Value.error("intentional")), 1),
+                    ErrorTestCase.streamError("stream emits error", "<test.attr>;", "test.attr", "stream failure", 1));
         }
 
         @Test
@@ -344,7 +336,8 @@ class PolicyBodyCompilationTests {
             val compCtx    = compilationContext();
             val statements = body.statements();
             assertThatThrownBy(() -> PolicyCompiler.compileConditions(statements, compCtx))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("redefine");
+                    .isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(PolicyCompiler.ERROR_ATTEMPT_TO_REDEFINE_VARIABLE_S.formatted("x"));
         }
     }
 

@@ -408,8 +408,8 @@ class PriorityBasedVoteCombinerTests {
 
             val result = PriorityBasedVoteCombiner.combineVotes(accumulator, vote2, Decision.PERMIT, TEST_METADATA);
 
-            assertThat(result.errors()).hasSize(1).first()
-                    .satisfies(e -> assertThat(e.message()).contains("Transformation uncertainty"));
+            assertThat(result.errors()).hasSize(1).first().satisfies(
+                    e -> assertThat(e.message()).isEqualTo(PriorityBasedVoteCombiner.ERROR_TRANSFORMATION_UNCERTAINTY));
         }
     }
 

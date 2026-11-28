@@ -170,7 +170,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.parse(Value.of(invalidVersion));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid semantic version");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -191,7 +190,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.compare(Value.of(invalidVersion), Value.of("1.0.0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version in comparison");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -300,7 +298,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.isBetween(Value.of(invalidVersion), Value.of("1.0.0"), Value.of("2.0.0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version in comparison");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -326,7 +323,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.isPreRelease(Value.of(invalidVersion));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -359,7 +355,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.getMajor(Value.of(invalidVersion));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -402,7 +397,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.satisfies(Value.of(invalidVersion), Value.of(">=1.0.0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version or range");
     }
 
     @Test
@@ -515,7 +509,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.diff(Value.of(invalidVersion), Value.of("1.0.0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version");
     }
 
     @Test

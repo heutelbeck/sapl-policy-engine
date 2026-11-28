@@ -123,10 +123,10 @@ public class UnitsFunctionLibrary {
      */
     private static final Set<String> UNSUPPORTED_FOR_BYTES = Set.of("P", "E", "PI", "EI");
 
-    private static final String ERROR_CANNOT_PARSE_NUMERIC = "Cannot parse numeric value: '%s'.";
-    private static final String ERROR_INPUT_TOO_LONG       = "Input too long (max %d characters): '%s...'.";
-    private static final String ERROR_INVALID_FORMAT       = "Invalid %sformat: '%s'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').";
-    private static final String ERROR_UNKNOWN_UNIT         = "Unknown %sunit: '%s'. Supported units: %s.";
+    static final String ERROR_CANNOT_PARSE_NUMERIC = "Cannot parse numeric value: '%s'.";
+    static final String ERROR_INPUT_TOO_LONG       = "Input too long (max %d characters): '%s...'.";
+    static final String ERROR_INVALID_FORMAT       = "Invalid %sformat: '%s'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').";
+    static final String ERROR_UNKNOWN_UNIT         = "Unknown %sunit: '%s'. Supported units: %s.";
 
     private static final String FORMAT_TYPE_BYTE = "byte ";
     private static final String FORMAT_TYPE_UNIT = "unit ";

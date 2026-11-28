@@ -25,6 +25,7 @@ import io.sapl.api.model.Value;
 import io.sapl.functions.DefaultFunctionBroker;
 import lombok.val;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -47,104 +48,101 @@ class FilterFunctionLibraryTests {
     }
 
     @Test
-    void blackenNoArgumentsThrowsException() {
-        assertThatThrownBy(FilterFunctionLibrary::blacken).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("STRING");
+    void blackenNoArgumentsReturnsError() {
+        assertThat(FilterFunctionLibrary.blacken()).isInstanceOf(ErrorValue.class);
     }
 
     @Test
-    void blackenNonStringTextThrowsException() {
+    void blackenNonStringTextReturnsError() {
         val nonStringValue = Value.of(9999);
-        assertThatThrownBy(() -> FilterFunctionLibrary.blacken(nonStringValue))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("STRING");
+        assertThat(FilterFunctionLibrary.blacken(nonStringValue)).isInstanceOf(ErrorValue.class);
     }
 
     @Test
-    void blackenTooManyArgumentsThrowsException() {
+    void blackenTooManyArgumentsReturnsError() {
         var params = new Value[] { Value.of("test"), Value.of(2), Value.of(2), Value.of("*"), Value.of(2),
                 Value.of(2) };
-        assertThatThrownBy(() -> FilterFunctionLibrary.blacken(params)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Illegal number");
+        assertThat(FilterFunctionLibrary.blacken(params))
+                .isEqualTo(Value.error(FilterFunctionLibrary.ERROR_ILLEGAL_PARAMETERS_COUNT));
     }
 
     @Test
-    void blackenNegativeDiscloseLeftThrowsException() {
+    void blackenNegativeDiscloseLeftReturnsError() {
         val text               = Value.of("test");
         val negativeDisclosure = Value.of(-1);
-        assertThatThrownBy(() -> FilterFunctionLibrary.blacken(text, negativeDisclosure))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("DISCLOSE_LEFT");
+        assertThat(FilterFunctionLibrary.blacken(text, negativeDisclosure)).isEqualTo(
+                Value.error(FilterFunctionLibrary.ERROR_ILLEGAL_PARAMETER_DISCLOSE_LEFT.formatted(negativeDisclosure)));
     }
 
     @Test
-    void blackenNegativeDiscloseRightThrowsException() {
+    void blackenNegativeDiscloseRightReturnsError() {
         val text                  = Value.of("test");
         val discloseLeft          = Value.of(2);
         val negativeDiscloseRight = Value.of(-1);
-        assertThatThrownBy(() -> FilterFunctionLibrary.blacken(text, discloseLeft, negativeDiscloseRight))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("DISCLOSE_RIGHT");
+        assertThat(FilterFunctionLibrary.blacken(text, discloseLeft, negativeDiscloseRight)).isEqualTo(Value
+                .error(FilterFunctionLibrary.ERROR_ILLEGAL_PARAMETER_DISCLOSE_RIGHT.formatted(negativeDiscloseRight)));
     }
 
     @Test
-    void blackenNonStringReplacementThrowsException() {
+    void blackenNonStringReplacementReturnsError() {
         val text                 = Value.of("test");
         val discloseLeft         = Value.of(2);
         val discloseRight        = Value.of(2);
         val nonStringReplacement = Value.of(13);
-        assertThatThrownBy(() -> FilterFunctionLibrary.blacken(text, discloseLeft, discloseRight, nonStringReplacement))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("REPLACEMENT");
+        assertThat(FilterFunctionLibrary.blacken(text, discloseLeft, discloseRight, nonStringReplacement)).isEqualTo(
+                Value.error(FilterFunctionLibrary.ERROR_ILLEGAL_PARAMETER_REPLACEMENT.formatted(nonStringReplacement)));
     }
 
     @Test
-    void blackenNegativeLengthThrowsException() {
+    void blackenNegativeLengthReturnsError() {
         val text           = Value.of("test");
         val discloseLeft   = Value.of(2);
         val discloseRight  = Value.of(2);
         val replacement    = Value.of("*");
         val negativeLength = Value.of(-1);
-        assertThatThrownBy(
-                () -> FilterFunctionLibrary.blacken(text, discloseLeft, discloseRight, replacement, negativeLength))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("BLACKEN_LENGTH");
+        assertThat(FilterFunctionLibrary.blacken(text, discloseLeft, discloseRight, replacement, negativeLength))
+                .isEqualTo(Value
+                        .error(FilterFunctionLibrary.ERROR_ILLEGAL_PARAMETER_BLACKEN_LENGTH.formatted(negativeLength)));
     }
 
     @Test
-    void blackenNonNumericLengthThrowsException() {
+    void blackenNonNumericLengthReturnsError() {
         val text             = Value.of("test");
         val discloseLeft     = Value.of(2);
         val discloseRight    = Value.of(2);
         val replacement      = Value.of("*");
         val nonNumericLength = Value.of("bad");
-        assertThatThrownBy(
-                () -> FilterFunctionLibrary.blacken(text, discloseLeft, discloseRight, replacement, nonNumericLength))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("BLACKEN_LENGTH");
+        assertThat(FilterFunctionLibrary.blacken(text, discloseLeft, discloseRight, replacement, nonNumericLength))
+                .isEqualTo(Value.error(
+                        FilterFunctionLibrary.ERROR_ILLEGAL_PARAMETER_BLACKEN_LENGTH.formatted(nonNumericLength)));
     }
 
     @Test
-    void blackenFractionalDiscloseLeftThrowsException() {
+    void blackenFractionalDiscloseLeftReturnsError() {
         val text       = Value.of("test");
         val fractional = Value.of(2.5);
-        assertThatThrownBy(() -> FilterFunctionLibrary.blacken(text, fractional))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("DISCLOSE_LEFT");
+        assertThat(FilterFunctionLibrary.blacken(text, fractional)).isEqualTo(
+                Value.error(FilterFunctionLibrary.ERROR_ILLEGAL_PARAMETER_DISCLOSE_LEFT.formatted(fractional)));
     }
 
     @Test
-    void blackenFractionalDiscloseRightThrowsException() {
+    void blackenFractionalDiscloseRightReturnsError() {
         val text         = Value.of("test");
         val discloseLeft = Value.of(2);
         val fractional   = Value.of(2.5);
-        assertThatThrownBy(() -> FilterFunctionLibrary.blacken(text, discloseLeft, fractional))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("DISCLOSE_RIGHT");
+        assertThat(FilterFunctionLibrary.blacken(text, discloseLeft, fractional)).isEqualTo(
+                Value.error(FilterFunctionLibrary.ERROR_ILLEGAL_PARAMETER_DISCLOSE_RIGHT.formatted(fractional)));
     }
 
     @Test
-    void blackenFractionalLengthThrowsException() {
+    void blackenFractionalLengthReturnsError() {
         val text          = Value.of("test");
         val discloseLeft  = Value.of(2);
         val discloseRight = Value.of(2);
         val replacement   = Value.of("*");
         val fractional    = Value.of(2.5);
-        assertThatThrownBy(
-                () -> FilterFunctionLibrary.blacken(text, discloseLeft, discloseRight, replacement, fractional))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("BLACKEN_LENGTH");
+        assertThat(FilterFunctionLibrary.blacken(text, discloseLeft, discloseRight, replacement, fractional)).isEqualTo(
+                Value.error(FilterFunctionLibrary.ERROR_ILLEGAL_PARAMETER_BLACKEN_LENGTH.formatted(fractional)));
     }
 
     @ParameterizedTest(name = "Blacken {0}: left={1}, right={2}, replacement={3} -> {4}")
@@ -269,7 +267,7 @@ class FilterFunctionLibraryTests {
                 .isEqualTo(longIncantation.substring(longIncantation.length() - 10));
     }
 
-    @ParameterizedTest(name = "blackenUtil: {0} with replacement={1}, left={2}, right={3}, length={4}")
+    @ParameterizedTest(name = "blacken: {0} with replacement={1}, left={2}, right={3}, length={4}")
     @CsvSource(delimiter = '|', nullValues = "null", textBlock = """
             Necronomicon | * | 5 | 3 | null | Necro****con
             Cthulhu      | X | 2 | 2 | 10   | CtXXXXXXXXXXhu
@@ -277,10 +275,15 @@ class FilterFunctionLibraryTests {
             Azathoth     | * | 4 | 0 | 2    | Azat**
             R'lyeh       | █ | 1 | 1 | null | R████h
             """)
-    void blackenUtilVariousInputsRedactsCorrectly(String text, String replacement, int left, int right, Integer length,
+    void blackenVariousInputsRedactsCorrectly(String text, String replacement, int left, int right, Integer length,
             String expected) {
-        val result = FilterFunctionLibrary.blackenUtil(text, replacement, right, left, length);
-        assertThat(result).isEqualTo(expected);
+        val parameters = new ArrayList<Value>(
+                List.of(Value.of(text), Value.of(left), Value.of(right), Value.of(replacement)));
+        if (length != null) {
+            parameters.add(Value.of(length));
+        }
+        val result = FilterFunctionLibrary.blacken(parameters.toArray(Value[]::new));
+        assertThat(result).isEqualTo(Value.of(expected));
     }
 
     @DisplayName("blacken discloses and masks Unicode code points")
@@ -342,8 +345,7 @@ class FilterFunctionLibraryTests {
         val error  = Value.error("The ritual failed");
         val result = FilterFunctionLibrary.replace(error, Value.of("Safe"));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).isEqualTo("The ritual failed");
+        assertThat(result).isEqualTo(error);
     }
 
     @Test
@@ -375,12 +377,24 @@ class FilterFunctionLibraryTests {
     }
 
     @Test
-    void blackenWhenLengthExceedsMaximumThenThrows() {
+    @DisplayName("blacken keeps the whole text when a disclosure count exceeds the integer range")
+    void blackenWhenDiscloseCountExceedsIntegerRangeThenTextIsUnchanged() {
+        val beyondInteger = Value.of(new BigDecimal("4294967296"));
+
+        assertThat(List.of(FilterFunctionLibrary.blacken(Value.of("secret"), beyondInteger),
+                FilterFunctionLibrary.blacken(Value.of("secret"), Value.of(0), beyondInteger),
+                FilterFunctionLibrary.blacken(Value.of("secret"), beyondInteger, beyondInteger)))
+                .containsOnly(Value.of("secret"));
+    }
+
+    @Test
+    void blackenWhenLengthExceedsMaximumThenError() {
         val parameters = new Value[] { Value.of("secret"), Value.of(0), Value.of(0), Value.of("X"),
                 Value.of(1_000_000) };
 
-        assertThatThrownBy(() -> FilterFunctionLibrary.blacken(parameters)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Maximum allowed");
+        assertThat(FilterFunctionLibrary.blacken(parameters))
+                .isEqualTo(Value.error(FilterFunctionLibrary.ERROR_BLACKEN_LENGTH_EXCEEDS_MAXIMUM
+                        .formatted(FilterFunctionLibrary.MAX_BLACKEN_LENGTH)));
     }
 
     @Test
@@ -388,19 +402,18 @@ class FilterFunctionLibraryTests {
         val hugeSecret = "s".repeat(2_000_000);
         val parameters = new Value[] { Value.of(hugeSecret), Value.of(0), Value.of(0), Value.of("X") };
 
-        assertThatThrownBy(() -> FilterFunctionLibrary.blacken(parameters)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Maximum allowed");
+        assertThat(FilterFunctionLibrary.blacken(parameters))
+                .isEqualTo(Value.error(FilterFunctionLibrary.ERROR_BLACKEN_LENGTH_EXCEEDS_MAXIMUM
+                        .formatted(FilterFunctionLibrary.MAX_BLACKEN_LENGTH)));
     }
 
     @Test
     void blackenWhenLongReplacementAmplifiesOutputThenBounded() {
         val longReplacement = "X".repeat(2_000);
         val parameters      = new Value[] { Value.of("secret"), Value.of(0), Value.of(0), Value.of(longReplacement),
-                Value.of(MAX_BLACKEN_LENGTH_FOR_TEST) };
+                Value.of(FilterFunctionLibrary.MAX_BLACKEN_LENGTH) };
 
-        assertThatThrownBy(() -> FilterFunctionLibrary.blacken(parameters)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Maximum allowed");
+        assertThat(FilterFunctionLibrary.blacken(parameters)).isInstanceOf(ErrorValue.class);
     }
 
-    private static final int MAX_BLACKEN_LENGTH_FOR_TEST = 10_000;
 }

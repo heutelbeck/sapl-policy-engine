@@ -32,9 +32,9 @@ import java.math.MathContext;
 @UtilityClass
 public class ArithmeticOperators {
 
-    private static final String ERROR_DIVISION_BY_ZERO = "Division by zero.";
-    private static final String ERROR_NUMERIC_OVERFLOW = "Numeric operation exceeded the supported range.";
-    private static final String ERROR_TYPE_MISMATCH    = "Numeric operation requires number values, but found: %s.";
+    static final String ERROR_DIVISION_BY_ZERO = "Division by zero.";
+    static final String ERROR_NUMERIC_OVERFLOW = "Numeric operation exceeded the supported range.";
+    static final String ERROR_TYPE_MISMATCH    = "Numeric operation requires number values, but found: %s.";
 
     /** Maximum operand significant digits. */
     private static final int MAX_PRECISION = 1000;

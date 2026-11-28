@@ -1335,7 +1335,8 @@ class RemoteBundlePDPConfigurationSourceTests {
         void whenMissingBaseUrlThenFails() {
             assertThatThrownBy(() -> new RemoteBundleSourceConfig(null, validPdpIds, validMode, validPollInterval,
                     validLongPollTimeout, null, null, true, developmentPolicy, emptyIntervals, validFirstBackoff,
-                    validMaxBackoff)).isInstanceOf(PDPConfigurationException.class).hasMessageContaining("baseUrl");
+                    validMaxBackoff)).isInstanceOf(PDPConfigurationException.class)
+                    .hasMessage(RemoteBundleSourceConfig.ERROR_BASE_URL_BLANK);
         }
 
         @Test
@@ -1343,7 +1344,8 @@ class RemoteBundlePDPConfigurationSourceTests {
         void whenBlankBaseUrlThenFails() {
             assertThatThrownBy(() -> new RemoteBundleSourceConfig("  ", validPdpIds, validMode, validPollInterval,
                     validLongPollTimeout, null, null, true, developmentPolicy, emptyIntervals, validFirstBackoff,
-                    validMaxBackoff)).isInstanceOf(PDPConfigurationException.class).hasMessageContaining("baseUrl");
+                    validMaxBackoff)).isInstanceOf(PDPConfigurationException.class)
+                    .hasMessage(RemoteBundleSourceConfig.ERROR_BASE_URL_BLANK);
         }
 
         @Test
@@ -1353,7 +1355,7 @@ class RemoteBundlePDPConfigurationSourceTests {
             assertThatThrownBy(() -> new RemoteBundleSourceConfig("http://example.com", emptyPdpIds, validMode,
                     validPollInterval, validLongPollTimeout, null, null, true, developmentPolicy, emptyIntervals,
                     validFirstBackoff, validMaxBackoff)).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("pdpIds");
+                    .hasMessage(RemoteBundleSourceConfig.ERROR_PDP_IDS_EMPTY);
         }
 
         @Test
@@ -1362,7 +1364,7 @@ class RemoteBundlePDPConfigurationSourceTests {
             assertThatThrownBy(() -> new RemoteBundleSourceConfig("http://example.com", validPdpIds, validMode,
                     Duration.ZERO, validLongPollTimeout, null, null, true, developmentPolicy, emptyIntervals,
                     validFirstBackoff, validMaxBackoff)).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("pollInterval");
+                    .hasMessage(RemoteBundleSourceConfig.ERROR_POLL_INTERVAL_NON_POSITIVE);
         }
 
         @Test
@@ -1371,7 +1373,7 @@ class RemoteBundlePDPConfigurationSourceTests {
             assertThatThrownBy(() -> new RemoteBundleSourceConfig("http://example.com", validPdpIds, validMode,
                     validPollInterval, validLongPollTimeout, "Authorization", null, true, developmentPolicy,
                     emptyIntervals, validFirstBackoff, validMaxBackoff)).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("authHeaderName");
+                    .hasMessage(RemoteBundleSourceConfig.ERROR_AUTH_HEADER_INCOMPLETE);
         }
 
         @Test
@@ -1380,7 +1382,7 @@ class RemoteBundlePDPConfigurationSourceTests {
             assertThatThrownBy(() -> new RemoteBundleSourceConfig("http://example.com", validPdpIds, validMode,
                     validPollInterval, validLongPollTimeout, null, "Bearer token", true, developmentPolicy,
                     emptyIntervals, validFirstBackoff, validMaxBackoff)).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("authHeaderName");
+                    .hasMessage(RemoteBundleSourceConfig.ERROR_AUTH_HEADER_INCOMPLETE);
         }
 
         @Test

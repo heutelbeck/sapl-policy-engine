@@ -39,7 +39,7 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class ObjectCompiler {
 
-    private static final String ERROR_PURE_OBJECT_RECEIVED_STREAM_OPERATOR = "PureObject cannot contain StreamOperator. Indicates an implementation bug.";
+    static final String ERROR_PURE_OBJECT_RECEIVED_STREAM_OPERATOR = "PureObject cannot contain StreamOperator. Indicates an implementation bug.";
 
     public static CompiledExpression compile(ObjectExpression expr, CompilationContext ctx) {
         val entries = expr.entries();

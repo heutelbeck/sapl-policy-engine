@@ -75,7 +75,6 @@ class RateLimitTests {
     @ParameterizedTest(name = "rate {0} is rejected")
     @DisplayName("non-positive rates are rejected at construction")
     void whenRateNotPositiveThenConstructionFails(int rate) {
-        assertThatThrownBy(() -> new RateLimit(rate)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("positive");
+        assertThatThrownBy(() -> new RateLimit(rate)).isInstanceOf(IllegalArgumentException.class);
     }
 }

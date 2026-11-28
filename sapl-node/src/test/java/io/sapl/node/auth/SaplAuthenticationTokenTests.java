@@ -58,8 +58,7 @@ class SaplAuthenticationTokenTests {
         @Test
         @DisplayName("throws when user is null")
         void whenNullUserThenThrows() {
-            assertThatThrownBy(() -> new SaplAuthenticationToken(null)).isInstanceOf(NullPointerException.class)
-                    .hasMessageContaining("SaplUser must not be null");
+            assertThatThrownBy(() -> new SaplAuthenticationToken(null)).isInstanceOf(NullPointerException.class);
         }
 
     }

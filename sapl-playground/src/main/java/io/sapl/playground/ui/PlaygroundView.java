@@ -207,7 +207,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     private static final String FRAGMENT_PREFIX_EXAMPLE   = "example/";
     private static final String FRAGMENT_PREFIX_PERMALINK = "permalink/";
 
-    private static final String ERROR_SUBSCRIPTION = "Subscription error: ";
+    static final String ERROR_SUBSCRIPTION = "Subscription error: ";
 
     private static final String JS_COPY_TO_CLIPBOARD     = "window.copyToClipboard($0)";
     private static final String JS_GET_URL_FRAGMENT      = "return window.getUrlFragment()";

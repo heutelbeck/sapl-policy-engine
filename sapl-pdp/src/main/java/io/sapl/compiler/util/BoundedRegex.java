@@ -57,6 +57,8 @@ public class BoundedRegex {
     private static final long MATCH_BUDGET_NANOS = Duration.ofMillis(1000L).toNanos();
     private static final int  CHECK_INTERVAL     = 1024;
 
+    static final String ERROR_BUDGET_EXCEEDED = "Regular expression evaluation exceeded its time budget.";
+
     /**
      * Holds the deadline shared by all matches inside a
      * {@link #runWithSharedMatchBudget(Supplier)} scope, or {@code null} when no
@@ -158,7 +160,7 @@ public class BoundedRegex {
         private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         RegexBudgetExceededException() {
-            super("Regular expression evaluation exceeded its time budget.");
+            super(ERROR_BUDGET_EXCEEDED);
         }
     }
 

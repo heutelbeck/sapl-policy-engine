@@ -67,8 +67,8 @@ import static java.lang.reflect.Modifier.isSynchronized;
 @Slf4j
 public class AuthorizationSubscriptionBuilderService {
 
-    private static final String ERROR_EXPRESSION_EVALUATION_FAILED = "Failed to evaluate expression '";
-    private static final String ERROR_SECRETS_MUST_BE_OBJECT       = "Secrets expression must evaluate to an object, but got: ";
+    static final String ERROR_EXPRESSION_EVALUATION_FAILED = "Failed to evaluate expression '%s'.";
+    static final String ERROR_SECRETS_MUST_BE_OBJECT       = "Secrets expression must evaluate to an object, but got: %s.";
 
     private static final Authentication ANONYMOUS = new AnonymousAuthenticationToken("key", "anonymous",
             AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS"));
@@ -424,7 +424,8 @@ public class AuthorizationSubscriptionBuilderService {
             if (value instanceof ObjectValue ov) {
                 return ov;
             }
-            throw new IllegalArgumentException(ERROR_SECRETS_MUST_BE_OBJECT + value.getClass().getSimpleName());
+            throw new IllegalArgumentException(
+                    ERROR_SECRETS_MUST_BE_OBJECT.formatted(value.getClass().getSimpleName()));
         }
         if (secretsInjector != null) {
             return secretsInjector.injectSecrets(authentication);
@@ -436,7 +437,7 @@ public class AuthorizationSubscriptionBuilderService {
         try {
             return mapper().valueToTree(expr.getValue(ctx));
         } catch (EvaluationException e) {
-            throw new IllegalArgumentException(ERROR_EXPRESSION_EVALUATION_FAILED + expr.getExpressionString() + "'",
+            throw new IllegalArgumentException(ERROR_EXPRESSION_EVALUATION_FAILED.formatted(expr.getExpressionString()),
                     e);
         }
     }

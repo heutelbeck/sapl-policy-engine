@@ -28,8 +28,8 @@ public class MultiSubscriptionLimits {
 
     public static final int DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT = 256;
 
-    private static final String ERROR_MAX_MULTI_SUBSCRIPTION_COUNT      = "Maximum multi-subscription count must be positive.";
-    private static final String ERROR_MULTI_SUBSCRIPTION_COUNT_EXCEEDED = "Multi-subscription contains %d entries, exceeding the configured maximum of %d.";
+    static final String ERROR_MAX_MULTI_SUBSCRIPTION_COUNT      = "Maximum multi-subscription count must be positive.";
+    static final String ERROR_MULTI_SUBSCRIPTION_COUNT_EXCEEDED = "Multi-subscription contains %d entries, exceeding the configured maximum of %d.";
 
     /**
      * Validates the configured maximum.

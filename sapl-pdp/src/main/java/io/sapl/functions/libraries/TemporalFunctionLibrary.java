@@ -35,6 +35,7 @@ import java.time.temporal.IsoFields;
 import java.time.temporal.TemporalAdjusters;
 import java.time.temporal.UnsupportedTemporalTypeException;
 import java.util.Locale;
+import java.util.function.Supplier;
 
 /**
  * Functions for temporal operations in authorization policies. Handles
@@ -94,37 +95,27 @@ public class TemporalFunctionLibrary {
             .parseCaseInsensitive().appendPattern("hh:mm:ss a").toFormatter(Locale.US);
 
     // Error messages (sorted alphabetically by constant name)
-    private static final String ERROR_CHRONO_UNIT_BLANK            = "ChronoUnit parameter cannot be blank.";
-    private static final String ERROR_DURATION_OVERFLOW            = "Duration calculation overflowed for amount: %s.";
-    private static final String ERROR_INVALID_AMPM_TIME            = "Invalid AM/PM time (expected hh:mm:ss AM/PM): %s.";
-    private static final String ERROR_INVALID_CHRONO_UNIT          = "Invalid timestamps or chrono unit: %s, %s, %s.";
-    private static final String ERROR_INVALID_CHRONO_UNIT_VALUE    = """
-            Invalid ChronoUnit: '%s'. Valid values are: NANOS, MICROS, MILLIS, SECONDS, MINUTES, \
-            HOURS, HALF_DAYS, DAYS, WEEKS, MONTHS, YEARS, DECADES, CENTURIES, MILLENNIA.""";
-    private static final String ERROR_INVALID_DATES                = "Invalid date(s): %s, %s.";
-    private static final String ERROR_INVALID_DIN_DATETIME         = "Invalid DIN datetime (expected dd.MM.yyyy HH:mm:ss): %s.";
-    private static final String ERROR_INVALID_DURATION_MILLIS      = "Invalid duration milliseconds: %s.";
-    private static final String ERROR_INVALID_EPOCH_MILLIS         = "Invalid epoch milliseconds: %s.";
-    private static final String ERROR_INVALID_EPOCH_SECONDS        = "Invalid epoch seconds: %s.";
-    private static final String ERROR_INVALID_ISO_DATETIME         = "Invalid ISO datetime: %s.";
-    private static final String ERROR_INVALID_ISO_DURATION         = "Invalid ISO duration: %s.";
-    private static final String ERROR_INVALID_LOCAL_DATETIME       = "Invalid local datetime: %s.";
-    private static final String ERROR_INVALID_OFFSET               = "Invalid offset %s for datetime %s.";
-    private static final String ERROR_INVALID_OFFSET_TIME          = "Invalid offset %s for time %s.";
-    private static final String ERROR_INVALID_TIME                 = "Invalid time: %s.";
-    private static final String ERROR_INVALID_TIMESTAMP            = "Invalid timestamp: %s.";
-    private static final String ERROR_INVALID_TIMESTAMP_RANGE      = "Invalid timestamp(s) in range check: %s in [%s, %s].";
-    private static final String ERROR_INVALID_TIMESTAMPS           = "Invalid timestamp(s) in comparison: %s, %s.";
-    private static final String ERROR_INVALID_TIMEZONE             = "Invalid timezone %s for datetime %s.";
-    private static final String ERROR_INVALID_ZONE_ID              = "Invalid zone ID: '%s'.";
-    private static final String ERROR_INVALID_ZONE_OFFSET          = "Invalid zone offset: '%s'.";
-    private static final String ERROR_INVALID_ZONE_TIME            = "Invalid timezone %s for time %s on date %s.";
-    private static final String ERROR_ISO_DURATION_BLANK           = "ISO duration parameter cannot be blank.";
-    private static final String ERROR_OFFSET_PARAMETER_BLANK       = "Offset parameter cannot be blank.";
-    private static final String ERROR_TEMPORAL_ARITHMETIC          = "Temporal arithmetic failed for %s with amount %s.";
-    private static final String ERROR_TEMPORAL_ARITHMETIC_OVERFLOW = "Temporal arithmetic out of bounds: %s %s %s to/from %s %s.";
-    private static final String ERROR_TIME_PARAMETER_BLANK         = "Time parameter cannot be blank.";
-    private static final String ERROR_UNABLE_TO_PARSE_TIME         = "Unable to parse time parameter '%s'. Expected ISO 8601 instant or date format.";
+    static final String ERROR_DURATION_OVERFLOW       = "Duration calculation overflowed for amount: %s.";
+    static final String ERROR_INVALID_AMPM_TIME       = "Invalid AM/PM time (expected hh:mm:ss AM/PM): %s.";
+    static final String ERROR_INVALID_CHRONO_UNIT     = "Invalid timestamps or chrono unit: %s, %s, %s.";
+    static final String ERROR_INVALID_DATES           = "Invalid date(s): %s, %s.";
+    static final String ERROR_INVALID_DIN_DATETIME    = "Invalid DIN datetime (expected dd.MM.yyyy HH:mm:ss): %s.";
+    static final String ERROR_INVALID_DURATION_MILLIS = "Invalid duration milliseconds: %s.";
+    static final String ERROR_INVALID_EPOCH_MILLIS    = "Invalid epoch milliseconds: %s.";
+    static final String ERROR_INVALID_EPOCH_SECONDS   = "Invalid epoch seconds: %s.";
+    static final String ERROR_INVALID_ISO_DATETIME    = "Invalid ISO datetime: %s.";
+    static final String ERROR_INVALID_ISO_DURATION    = "Invalid ISO duration: %s.";
+    static final String ERROR_INVALID_LOCAL_DATETIME  = "Invalid local datetime: %s.";
+    static final String ERROR_INVALID_OFFSET          = "Invalid offset %s for datetime %s.";
+    static final String ERROR_INVALID_OFFSET_TIME     = "Invalid offset %s for time %s.";
+    static final String ERROR_INVALID_TIME            = "Invalid time: %s.";
+    static final String ERROR_INVALID_TIMESTAMP       = "Invalid timestamp: %s.";
+    static final String ERROR_INVALID_TIMESTAMPS      = "Invalid timestamp(s) in comparison: %s, %s.";
+    static final String ERROR_INVALID_TIMESTAMP_RANGE = "Invalid timestamp(s) in range check: %s in [%s, %s].";
+    static final String ERROR_INVALID_TIMEZONE        = "Invalid timezone %s for datetime %s.";
+    static final String ERROR_INVALID_ZONE_TIME       = "Invalid timezone %s for time %s on date %s.";
+    static final String ERROR_ISO_DURATION_BLANK      = "ISO duration parameter cannot be blank.";
+    static final String ERROR_TEMPORAL_ARITHMETIC     = "Temporal arithmetic failed for %s with amount %s.";
 
     @Function(docs = """
             ```durationOfSeconds(NUMBER seconds)```: Converts seconds to milliseconds for duration values.
@@ -184,6 +175,14 @@ public class TemporalFunctionLibrary {
         }
     }
 
+    private static Value guarded(Supplier<Value> computation, String errorTemplate, Object... arguments) {
+        try {
+            return computation.get();
+        } catch (DateTimeException | ArithmeticException | IllegalArgumentException e) {
+            return Value.error(errorTemplate.formatted(arguments), e);
+        }
+    }
+
     private static long exactLong(NumberValue number) {
         return number.value().longValueExact();
     }
@@ -197,11 +196,8 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.before("2021-11-08T13:00:00Z", "2021-11-08T13:00:01Z")``` returns ```true```.""")
     public static Value before(TextValue timeA, TextValue timeB) {
-        try {
-            return Value.of(instantOf(timeA).isBefore(instantOf(timeB)));
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMPS.formatted(timeA, timeB), e);
-        }
+        return guarded(() -> Value.of(instantOf(timeA).isBefore(instantOf(timeB))), ERROR_INVALID_TIMESTAMPS, timeA,
+                timeB);
     }
 
     @Function(docs = """
@@ -213,11 +209,8 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.after("2021-11-08T13:00:01Z", "2021-11-08T13:00:00Z")``` returns ```true```.""")
     public static Value after(TextValue timeA, TextValue timeB) {
-        try {
-            return Value.of(instantOf(timeA).isAfter(instantOf(timeB)));
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMPS.formatted(timeA, timeB), e);
-        }
+        return guarded(() -> Value.of(instantOf(timeA).isAfter(instantOf(timeB))), ERROR_INVALID_TIMESTAMPS, timeA,
+                timeB);
     }
 
     @Function(docs = """
@@ -231,7 +224,7 @@ public class TemporalFunctionLibrary {
             The expression ```time.between("2021-11-08T13:00:00Z", "2021-11-07T13:00:00Z", "2021-11-09T13:00:00Z")```
             returns ```true```.""")
     public static Value between(TextValue time, TextValue intervalStart, TextValue intervalEnd) {
-        try {
+        return guarded(() -> {
             val t     = instantOf(time);
             val start = instantOf(intervalStart);
             val end   = instantOf(intervalEnd);
@@ -242,9 +235,7 @@ public class TemporalFunctionLibrary {
                 return Value.TRUE;
             else
                 return Value.of((t.isBefore(end) && t.isAfter(start)));
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP_RANGE.formatted(time, intervalStart, intervalEnd), e);
-        }
+        }, ERROR_INVALID_TIMESTAMP_RANGE, time, intervalStart, intervalEnd);
     }
 
     @Function(docs = """
@@ -260,26 +251,16 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.timeBetween("2001-01-01", "2002-01-01", "YEARS")``` returns ```1```.""")
     public static Value timeBetween(TextValue timeA, TextValue timeB, TextValue chronoUnit) {
-        try {
+        return guarded(() -> {
             val unit        = parseChronoUnit(chronoUnit);
             val instantFrom = instantOf(timeA);
             val instantTo   = instantOf(timeB);
             return Value.of(calculateTimeBetween(instantFrom, instantTo, unit));
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_CHRONO_UNIT.formatted(timeA, timeB, chronoUnit), e);
-        }
+        }, ERROR_INVALID_CHRONO_UNIT, timeA, timeB, chronoUnit);
     }
 
     private static ChronoUnit parseChronoUnit(TextValue chronoUnit) {
-        val unitStr = chronoUnit.value().trim().toUpperCase(Locale.ROOT);
-        if (unitStr.isBlank()) {
-            throw new IllegalArgumentException(ERROR_CHRONO_UNIT_BLANK);
-        }
-        try {
-            return ChronoUnit.valueOf(unitStr);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(ERROR_INVALID_CHRONO_UNIT_VALUE.formatted(unitStr), e);
-        }
+        return ChronoUnit.valueOf(chronoUnit.value().trim().toUpperCase(Locale.ROOT));
     }
 
     private static long calculateTimeBetween(Instant instantFrom, Instant instantTo, ChronoUnit unit) {
@@ -302,14 +283,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.plusDays("2021-11-08T13:00:00Z", 5)```
             returns ```"2021-11-13T13:00:00Z"```.""")
     public static Value plusDays(TextValue startTime, NumberValue days) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val amount  = exactLong(days);
-            validateTemporalBounds(instant, amount, ChronoUnit.DAYS, true);
             return Value.of(instant.plus(amount, ChronoUnit.DAYS).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, days), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, days);
     }
 
     @Function(docs = """
@@ -323,13 +301,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.plusMonths("2021-11-08T13:00:00Z", 2)```
             returns ```"2022-01-08T13:00:00Z"```.""")
     public static Value plusMonths(TextValue startTime, NumberValue months) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val zdt     = instant.atZone(ZoneOffset.UTC);
             return Value.of(zdt.plusMonths(exactLong(months)).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, months), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, months);
     }
 
     @Function(docs = """
@@ -343,13 +319,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.plusYears("2021-11-08T13:00:00Z", 3)```
             returns ```"2024-11-08T13:00:00Z"```.""")
     public static Value plusYears(TextValue startTime, NumberValue years) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val zdt     = instant.atZone(ZoneOffset.UTC);
             return Value.of(zdt.plusYears(exactLong(years)).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, years), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, years);
     }
 
     @Function(docs = """
@@ -362,14 +336,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.minusDays("2021-11-08T13:00:00Z", 5)```
             returns ```"2021-11-03T13:00:00Z"```.""")
     public static Value minusDays(TextValue startTime, NumberValue days) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val amount  = exactLong(days);
-            validateTemporalBounds(instant, amount, ChronoUnit.DAYS, false);
             return Value.of(instant.minus(amount, ChronoUnit.DAYS).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, days), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, days);
     }
 
     @Function(docs = """
@@ -383,13 +354,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.minusMonths("2021-11-08T13:00:00Z", 2)```
             returns ```"2021-09-08T13:00:00Z"```.""")
     public static Value minusMonths(TextValue startTime, NumberValue months) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val zdt     = instant.atZone(ZoneOffset.UTC);
             return Value.of(zdt.minusMonths(exactLong(months)).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, months), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, months);
     }
 
     @Function(docs = """
@@ -403,13 +372,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.minusYears("2021-11-08T13:00:00Z", 3)```
             returns ```"2018-11-08T13:00:00Z"```.""")
     public static Value minusYears(TextValue startTime, NumberValue years) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val zdt     = instant.atZone(ZoneOffset.UTC);
             return Value.of(zdt.minusYears(exactLong(years)).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, years), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, years);
     }
 
     @Function(docs = """
@@ -422,14 +389,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.plusNanos("2021-11-08T13:00:00Z", 10000000000)```
             returns ```"2021-11-08T13:00:10Z"```.""")
     public static Value plusNanos(TextValue startTime, NumberValue nanos) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val amount  = exactLong(nanos);
-            validateTemporalBounds(instant, amount, ChronoUnit.NANOS, true);
             return Value.of(instant.plusNanos(amount).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, nanos), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, nanos);
     }
 
     @Function(docs = """
@@ -442,14 +406,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.plusMillis("2021-11-08T13:00:00Z", 10000)```
             returns ```"2021-11-08T13:00:10Z"```.""")
     public static Value plusMillis(TextValue startTime, NumberValue millis) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val amount  = exactLong(millis);
-            validateTemporalBounds(instant, amount, ChronoUnit.MILLIS, true);
             return Value.of(instant.plusMillis(amount).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, millis), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, millis);
     }
 
     @Function(docs = """
@@ -462,14 +423,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.plusSeconds("2021-11-08T13:00:00Z", 10)```
             returns ```"2021-11-08T13:00:10Z"```.""")
     public static Value plusSeconds(TextValue startTime, NumberValue seconds) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val amount  = exactLong(seconds);
-            validateTemporalBounds(instant, amount, ChronoUnit.SECONDS, true);
             return Value.of(instant.plusSeconds(amount).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, seconds), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, seconds);
     }
 
     @Function(docs = """
@@ -482,14 +440,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.minusNanos("2021-11-08T13:00:00Z", 10000000000)```
             returns ```"2021-11-08T12:59:50Z"```.""")
     public static Value minusNanos(TextValue startTime, NumberValue nanos) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val amount  = exactLong(nanos);
-            validateTemporalBounds(instant, amount, ChronoUnit.NANOS, false);
             return Value.of(instant.minusNanos(amount).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, nanos), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, nanos);
     }
 
     @Function(docs = """
@@ -502,14 +457,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.minusMillis("2021-11-08T13:00:00Z", 10000)```
             returns ```"2021-11-08T12:59:50Z"```.""")
     public static Value minusMillis(TextValue startTime, NumberValue millis) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val amount  = exactLong(millis);
-            validateTemporalBounds(instant, amount, ChronoUnit.MILLIS, false);
             return Value.of(instant.minusMillis(amount).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, millis), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, millis);
     }
 
     @Function(docs = """
@@ -522,14 +474,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.minusSeconds("2021-11-08T13:00:00Z", 10)```
             returns ```"2021-11-08T12:59:50Z"```.""")
     public static Value minusSeconds(TextValue startTime, NumberValue seconds) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(startTime);
             val amount  = exactLong(seconds);
-            validateTemporalBounds(instant, amount, ChronoUnit.SECONDS, false);
             return Value.of(instant.minusSeconds(amount).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_TEMPORAL_ARITHMETIC.formatted(startTime, seconds), e);
-        }
+        }, ERROR_TEMPORAL_ARITHMETIC, startTime, seconds);
     }
 
     @Function(docs = """
@@ -540,11 +489,7 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.epochSecond("2021-11-08T13:00:00Z")``` returns ```1636376400```.""")
     public static Value epochSecond(TextValue utcDateTime) {
-        try {
-            return Value.of(instantOf(utcDateTime).getEpochSecond());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(utcDateTime), e);
-        }
+        return guarded(() -> Value.of(instantOf(utcDateTime).getEpochSecond()), ERROR_INVALID_TIMESTAMP, utcDateTime);
     }
 
     @Function(docs = """
@@ -555,11 +500,7 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.epochMilli("2021-11-08T13:00:00Z")``` returns ```1636376400000```.""")
     public static Value epochMilli(TextValue utcDateTime) {
-        try {
-            return Value.of(instantOf(utcDateTime).toEpochMilli());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(utcDateTime), e);
-        }
+        return guarded(() -> Value.of(instantOf(utcDateTime).toEpochMilli()), ERROR_INVALID_TIMESTAMP, utcDateTime);
     }
 
     @Function(docs = """
@@ -569,11 +510,8 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.ofEpochSecond(1636376400)``` returns ```"2021-11-08T13:00:00Z"```.""")
     public static Value ofEpochSecond(NumberValue epochSeconds) {
-        try {
-            return Value.of(Instant.ofEpochSecond(exactLong(epochSeconds)).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_EPOCH_SECONDS.formatted(epochSeconds), e);
-        }
+        return guarded(() -> Value.of(Instant.ofEpochSecond(exactLong(epochSeconds)).toString()),
+                ERROR_INVALID_EPOCH_SECONDS, epochSeconds);
     }
 
     @Function(docs = """
@@ -583,11 +521,8 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.ofEpochMilli(1636376400000)``` returns ```"2021-11-08T13:00:00Z"```.""")
     public static Value ofEpochMilli(NumberValue epochMillis) {
-        try {
-            return Value.of(Instant.ofEpochMilli(exactLong(epochMillis)).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_EPOCH_MILLIS.formatted(epochMillis), e);
-        }
+        return guarded(() -> Value.of(Instant.ofEpochMilli(exactLong(epochMillis)).toString()),
+                ERROR_INVALID_EPOCH_MILLIS, epochMillis);
     }
 
     @Function(docs = """
@@ -600,12 +535,10 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.weekOfYear("2021-11-08T13:00:00Z")``` returns ```45```.""")
     public static Value weekOfYear(TextValue isoDateTime) {
-        try {
+        return guarded(() -> {
             return Value.of(
                     DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value()).get(IsoFields.WEEK_OF_WEEK_BASED_YEAR));
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ISO_DATETIME.formatted(isoDateTime), e);
-        }
+        }, ERROR_INVALID_ISO_DATETIME, isoDateTime);
     }
 
     @Function(docs = """
@@ -617,11 +550,9 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.dayOfYear("2021-11-08T13:00:00Z")``` returns ```312```.""")
     public static Value dayOfYear(TextValue isoDateTime) {
-        try {
-            return Value.of(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value()).get(ChronoField.DAY_OF_YEAR));
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ISO_DATETIME.formatted(isoDateTime), e);
-        }
+        return guarded(
+                () -> Value.of(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value()).get(ChronoField.DAY_OF_YEAR)),
+                ERROR_INVALID_ISO_DATETIME, isoDateTime);
     }
 
     @Function(docs = """
@@ -634,12 +565,10 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.dayOfWeek("2021-11-08T13:00:00Z")``` returns ```"MONDAY"```.""")
     public static Value dayOfWeek(TextValue isoDateTime) {
-        try {
+        return guarded(() -> {
             return Value.of(DayOfWeek
                     .from(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), LocalDateTime::from)).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ISO_DATETIME.formatted(isoDateTime), e);
-        }
+        }, ERROR_INVALID_ISO_DATETIME, isoDateTime);
     }
 
     @Function(docs = """
@@ -656,7 +585,7 @@ public class TemporalFunctionLibrary {
         try {
             instantOf(textValue);
             return Value.TRUE;
-        } catch (DateTimeParseException | IllegalArgumentException e) {
+        } catch (DateTimeParseException e) {
             return Value.FALSE;
         }
     }
@@ -699,13 +628,11 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.startOfDay("2021-11-08T13:45:30Z")``` returns ```"2021-11-08T00:00:00Z"```.""")
     public static Value startOfDay(TextValue dateTime) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(dateTime);
             val date    = LocalDate.ofInstant(instant, ZoneOffset.UTC);
             return Value.of(date.atStartOfDay(ZoneOffset.UTC).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        }, ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -715,13 +642,11 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.endOfDay("2021-11-08T13:45:30Z")``` returns ```"2021-11-08T23:59:59.999999999Z"```.""")
     public static Value endOfDay(TextValue dateTime) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(dateTime);
             val date    = LocalDate.ofInstant(instant, ZoneOffset.UTC);
             return Value.of(date.atTime(LocalTime.MAX).atZone(ZoneOffset.UTC).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        }, ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -734,14 +659,12 @@ public class TemporalFunctionLibrary {
             The expression ```time.startOfWeek("2021-11-08T13:45:30Z")``` returns ```"2021-11-08T00:00:00Z"```
             (November 8, 2021 was a Monday).""")
     public static Value startOfWeek(TextValue dateTime) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(dateTime);
             val date    = LocalDate.ofInstant(instant, ZoneOffset.UTC);
             val monday  = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             return Value.of(monday.atStartOfDay(ZoneOffset.UTC).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        }, ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -753,14 +676,12 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.endOfWeek("2021-11-08T13:45:30Z")``` returns ```"2021-11-14T23:59:59.999999999Z"```.""")
     public static Value endOfWeek(TextValue dateTime) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(dateTime);
             val date    = LocalDate.ofInstant(instant, ZoneOffset.UTC);
             val sunday  = date.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
             return Value.of(sunday.atTime(LocalTime.MAX).atZone(ZoneOffset.UTC).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        }, ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -770,13 +691,11 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.startOfMonth("2021-11-08T13:45:30Z")``` returns ```"2021-11-01T00:00:00Z"```.""")
     public static Value startOfMonth(TextValue dateTime) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(dateTime);
             val date    = LocalDate.ofInstant(instant, ZoneOffset.UTC);
             return Value.of(date.withDayOfMonth(1).atStartOfDay(ZoneOffset.UTC).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        }, ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -786,14 +705,12 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.endOfMonth("2021-11-08T13:45:30Z")``` returns ```"2021-11-30T23:59:59.999999999Z"```.""")
     public static Value endOfMonth(TextValue dateTime) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(dateTime);
             val date    = LocalDate.ofInstant(instant, ZoneOffset.UTC);
             val lastDay = date.withDayOfMonth(date.lengthOfMonth());
             return Value.of(lastDay.atTime(LocalTime.MAX).atZone(ZoneOffset.UTC).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        }, ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -803,13 +720,11 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.startOfYear("2021-11-08T13:45:30Z")``` returns ```"2021-01-01T00:00:00Z"```.""")
     public static Value startOfYear(TextValue dateTime) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(dateTime);
             val date    = LocalDate.ofInstant(instant, ZoneOffset.UTC);
             return Value.of(date.withDayOfYear(1).atStartOfDay(ZoneOffset.UTC).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        }, ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -819,14 +734,12 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.endOfYear("2021-11-08T13:45:30Z")``` returns ```"2021-12-31T23:59:59.999999999Z"```.""")
     public static Value endOfYear(TextValue dateTime) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(dateTime);
             val date    = LocalDate.ofInstant(instant, ZoneOffset.UTC);
             val lastDay = date.withDayOfYear(date.lengthOfYear());
             return Value.of(lastDay.atTime(LocalTime.MAX).atZone(ZoneOffset.UTC).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        }, ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -836,12 +749,10 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.truncateToHour("2021-11-08T13:45:30.123Z")``` returns ```"2021-11-08T13:00:00Z"```.""")
     public static Value truncateToHour(TextValue dateTime) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(dateTime);
             return Value.of(instant.truncatedTo(ChronoUnit.HOURS).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        }, ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -851,11 +762,7 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.truncateToDay("2021-11-08T13:45:30Z")``` returns ```"2021-11-08T00:00:00Z"```.""")
     public static Value truncateToDay(TextValue dateTime) {
-        try {
-            return startOfDay(dateTime);
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        return guarded(() -> startOfDay(dateTime), ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -865,11 +772,7 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.truncateToWeek("2021-11-08T13:45:30Z")``` returns ```"2021-11-08T00:00:00Z"```.""")
     public static Value truncateToWeek(TextValue dateTime) {
-        try {
-            return startOfWeek(dateTime);
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        return guarded(() -> startOfWeek(dateTime), ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -879,11 +782,7 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.truncateToMonth("2021-11-08T13:45:30Z")``` returns ```"2021-11-01T00:00:00Z"```.""")
     public static Value truncateToMonth(TextValue dateTime) {
-        try {
-            return startOfMonth(dateTime);
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        return guarded(() -> startOfMonth(dateTime), ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -893,11 +792,7 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.truncateToYear("2021-11-08T13:45:30Z")``` returns ```"2021-01-01T00:00:00Z"```.""")
     public static Value truncateToYear(TextValue dateTime) {
-        try {
-            return startOfYear(dateTime);
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMESTAMP.formatted(dateTime), e);
-        }
+        return guarded(() -> startOfYear(dateTime), ERROR_INVALID_TIMESTAMP, dateTime);
     }
 
     @Function(docs = """
@@ -909,13 +804,11 @@ public class TemporalFunctionLibrary {
             With system default timezone Europe/Berlin, the expression
             ```time.localIso("2021-11-08T13:00:00")``` returns ```"2021-11-08T12:00:00Z"```.""")
     public static Value localIso(TextValue localDateTime) {
-        try {
+        return guarded(() -> {
             return Value.of(localDateTimeToInstant(
                     parseLocalDateTime(localDateTime.value(), DateTimeFormatter.ISO_LOCAL_DATE_TIME),
                     ZoneId.systemDefault()).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_LOCAL_DATETIME.formatted(localDateTime), e);
-        }
+        }, ERROR_INVALID_LOCAL_DATETIME, localDateTime);
     }
 
     @Function(docs = """
@@ -927,12 +820,10 @@ public class TemporalFunctionLibrary {
             With system default timezone Europe/Berlin, the expression
             ```time.localDin("08.11.2021 13:00:00")``` returns ```"2021-11-08T12:00:00Z"```.""")
     public static Value localDin(TextValue dinDateTime) {
-        try {
+        return guarded(() -> {
             return Value.of(localDateTimeToInstant(parseLocalDateTime(dinDateTime.value(), DIN_DATE_TIME_FORMATTER),
                     ZoneId.systemDefault()).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_DIN_DATETIME.formatted(dinDateTime), e);
-        }
+        }, ERROR_INVALID_DIN_DATETIME, dinDateTime);
     }
 
     @Function(docs = """
@@ -944,13 +835,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.dateTimeAtOffset("2021-11-08T13:12:35", "+05:00")```
             returns ```"2021-11-08T08:12:35Z"```.""")
     public static Value dateTimeAtOffset(TextValue localDateTime, TextValue offsetId) {
-        try {
+        return guarded(() -> {
             val ldt = DateTimeFormatter.ISO_LOCAL_DATE_TIME.parse(localDateTime.value(), LocalDateTime::from);
             val odt = OffsetDateTime.of(ldt, parseZoneOffset(offsetId));
             return Value.of(odt.withOffsetSameInstant(ZoneOffset.UTC).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_OFFSET.formatted(offsetId, localDateTime), e);
-        }
+        }, ERROR_INVALID_OFFSET, offsetId, localDateTime);
     }
 
     @Function(docs = """
@@ -965,13 +854,11 @@ public class TemporalFunctionLibrary {
             The expression ```time.dateTimeAtZone("2021-11-08T13:12:35", "Europe/Berlin")```
             returns ```"2021-11-08T12:12:35Z"```.""")
     public static Value dateTimeAtZone(TextValue localDateTime, TextValue zoneId) {
-        try {
+        return guarded(() -> {
             val ldt = DateTimeFormatter.ISO_LOCAL_DATE_TIME.parse(localDateTime.value(), LocalDateTime::from);
             val zdt = ZonedDateTime.of(ldt, zoneIdOf(zoneId));
             return Value.of(zdt.withZoneSameInstant(ZoneId.of("UTC")).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMEZONE.formatted(zoneId, localDateTime), e);
-        }
+        }, ERROR_INVALID_TIMEZONE, zoneId, localDateTime);
     }
 
     @Function(docs = """
@@ -983,12 +870,10 @@ public class TemporalFunctionLibrary {
             The expression ```time.offsetDateTime("2021-11-08T13:12:35+05:00")```
             returns ```"2021-11-08T08:12:35Z"```.""")
     public static Value offsetDateTime(TextValue isoDateTime) {
-        try {
+        return guarded(() -> {
             val offsetDateTime = DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), OffsetDateTime::from);
             return Value.of(offsetDateTime.withOffsetSameInstant(ZoneOffset.UTC).toInstant().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ISO_DATETIME.formatted(isoDateTime), e);
-        }
+        }, ERROR_INVALID_ISO_DATETIME, isoDateTime);
     }
 
     @Function(docs = """
@@ -999,12 +884,10 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.offsetTime("13:12:35-05:00")``` returns ```"18:12:35"```.""")
     public static Value offsetTime(TextValue isoTime) {
-        try {
+        return guarded(() -> {
             val offsetTime = DateTimeFormatter.ISO_TIME.parse(isoTime.value(), OffsetTime::from);
             return Value.of(offsetTime.withOffsetSameInstant(ZoneOffset.UTC).toLocalTime().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIME.formatted(isoTime), e);
-        }
+        }, ERROR_INVALID_TIME, isoTime);
     }
 
     @Function(docs = """
@@ -1015,13 +898,11 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.timeAtOffset("13:12:35", "-05:00")``` returns ```"18:12:35"```.""")
     public static Value timeAtOffset(TextValue localTime, TextValue offsetId) {
-        try {
+        return guarded(() -> {
             val lt     = DateTimeFormatter.ISO_LOCAL_TIME.parse(localTime.value(), LocalTime::from);
             val offset = parseZoneOffset(offsetId);
             return Value.of(OffsetTime.of(lt, offset).withOffsetSameInstant(ZoneOffset.UTC).toLocalTime().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_OFFSET_TIME.formatted(offsetId, localTime), e);
-        }
+        }, ERROR_INVALID_OFFSET_TIME, offsetId, localTime);
     }
 
     @Function(docs = """
@@ -1032,14 +913,12 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.timeInZone("13:12:35", "2022-01-14", "US/Pacific")``` returns ```"21:12:35"```.""")
     public static Value timeInZone(TextValue localTime, TextValue localDate, TextValue zoneId) {
-        try {
+        return guarded(() -> {
             val zone          = zoneIdOf(zoneId);
             val lt            = DateTimeFormatter.ISO_LOCAL_TIME.parse(localTime.value(), LocalTime::from);
             val zonedDateTime = ZonedDateTime.of(lt.atDate(LocalDate.parse(localDate.value())), zone);
             return Value.of(zonedDateTime.withZoneSameInstant(ZoneId.of("UTC")).toLocalTime().toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ZONE_TIME.formatted(zoneId, localTime, localDate), e);
-        }
+        }, ERROR_INVALID_ZONE_TIME, zoneId, localTime, localDate);
     }
 
     @Function(docs = """
@@ -1049,12 +928,10 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.timeAMPM("08:12:35 PM")``` returns ```"20:12:35"```.""")
     public static Value timeAMPM(TextValue timeInAMPM) {
-        try {
+        return guarded(() -> {
             val lt = US_TIME_FORMATTER.parse(timeInAMPM.value(), LocalTime::from);
             return Value.of(lt.toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_AMPM_TIME.formatted(timeInAMPM), e);
-        }
+        }, ERROR_INVALID_AMPM_TIME, timeInAMPM);
     }
 
     @Function(docs = """
@@ -1064,11 +941,9 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.dateOf("2021-11-08T13:00:00Z")``` returns ```"2021-11-08"```.""")
     public static Value dateOf(TextValue isoDateTime) {
-        try {
-            return Value.of(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), LocalDate::from).toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ISO_DATETIME.formatted(isoDateTime), e);
-        }
+        return guarded(
+                () -> Value.of(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), LocalDate::from).toString()),
+                ERROR_INVALID_ISO_DATETIME, isoDateTime);
     }
 
     @Function(docs = """
@@ -1078,13 +953,11 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.timeOf("2021-11-08T13:00:00Z")``` returns ```"13:00:00"```.""")
     public static Value timeOf(TextValue isoDateTime) {
-        try {
+        return guarded(() -> {
             val time = DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), LocalTime::from)
                     .truncatedTo(ChronoUnit.SECONDS);
             return Value.of(time.format(DateTimeFormatter.ISO_LOCAL_TIME));
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ISO_DATETIME.formatted(isoDateTime), e);
-        }
+        }, ERROR_INVALID_ISO_DATETIME, isoDateTime);
     }
 
     @Function(docs = """
@@ -1094,11 +967,9 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.hourOf("2021-11-08T13:17:23Z")``` returns ```13```.""")
     public static Value hourOf(TextValue isoDateTime) {
-        try {
-            return Value.of(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), LocalTime::from).getHour());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ISO_DATETIME.formatted(isoDateTime), e);
-        }
+        return guarded(
+                () -> Value.of(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), LocalTime::from).getHour()),
+                ERROR_INVALID_ISO_DATETIME, isoDateTime);
     }
 
     @Function(docs = """
@@ -1108,11 +979,9 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.minuteOf("2021-11-08T13:17:23Z")``` returns ```17```.""")
     public static Value minuteOf(TextValue isoDateTime) {
-        try {
-            return Value.of(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), LocalTime::from).getMinute());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ISO_DATETIME.formatted(isoDateTime), e);
-        }
+        return guarded(
+                () -> Value.of(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), LocalTime::from).getMinute()),
+                ERROR_INVALID_ISO_DATETIME, isoDateTime);
     }
 
     @Function(docs = """
@@ -1122,11 +991,9 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.secondOf("2021-11-08T13:00:23Z")``` returns ```23```.""")
     public static Value secondOf(TextValue isoDateTime) {
-        try {
-            return Value.of(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), LocalTime::from).getSecond());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ISO_DATETIME.formatted(isoDateTime), e);
-        }
+        return guarded(
+                () -> Value.of(DateTimeFormatter.ISO_DATE_TIME.parse(isoDateTime.value(), LocalTime::from).getSecond()),
+                ERROR_INVALID_ISO_DATETIME, isoDateTime);
     }
 
     @Function(docs = """
@@ -1142,7 +1009,7 @@ public class TemporalFunctionLibrary {
             The expression ```time.durationFromISO("PT2H30M")``` returns ```9000000``` (2.5 hours in milliseconds).
             The expression ```time.durationFromISO("P1Y2M3DT4H5M6S")``` returns duration in milliseconds.""")
     public static Value durationFromISO(TextValue isoDuration) {
-        try {
+        return guarded(() -> {
             if (isoDuration.value().isBlank()) {
                 return Value.error(ERROR_ISO_DURATION_BLANK);
             }
@@ -1172,9 +1039,7 @@ public class TemporalFunctionLibrary {
             }
 
             return Value.of(totalMillis);
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_ISO_DURATION.formatted(isoDuration), e);
-        }
+        }, ERROR_INVALID_ISO_DURATION, isoDuration);
     }
 
     @Function(docs = """
@@ -1189,12 +1054,10 @@ public class TemporalFunctionLibrary {
             The expression ```time.durationToISOCompact(9000000)``` returns ```"PT2H30M"```.
             The expression ```time.durationToISOCompact(90061000)``` returns ```"P1DT1H1M1S"```.""")
     public static Value durationToISOCompact(NumberValue milliseconds) {
-        try {
+        return guarded(() -> {
             val duration = Duration.ofMillis(exactLong(milliseconds));
             return Value.of(duration.toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_DURATION_MILLIS.formatted(milliseconds), e);
-        }
+        }, ERROR_INVALID_DURATION_MILLIS, milliseconds);
     }
 
     @Function(docs = """
@@ -1208,7 +1071,7 @@ public class TemporalFunctionLibrary {
             The expression ```time.durationToISOVerbose(31536000000)``` returns approximately ```"P1Y"```.
             The expression ```time.durationToISOVerbose(86400000)``` returns ```"P1D"```.""")
     public static Value durationToISOVerbose(NumberValue milliseconds) {
-        try {
+        return guarded(() -> {
             var remainingMillis = exactLong(milliseconds);
 
             val years = remainingMillis / MILLIS_PER_YEAR;
@@ -1245,9 +1108,7 @@ public class TemporalFunctionLibrary {
                 result.append("T0S");
 
             return Value.of(result.toString());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_DURATION_MILLIS.formatted(milliseconds), e);
-        }
+        }, ERROR_INVALID_DURATION_MILLIS, milliseconds);
     }
 
     @Function(docs = """
@@ -1259,14 +1120,12 @@ public class TemporalFunctionLibrary {
             The expression ```time.toZone("2021-11-08T13:00:00Z", "Europe/Berlin")```
             returns ```"2021-11-08T14:00:00+01:00"```.""")
     public static Value toZone(TextValue utcTime, TextValue zoneId) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(utcTime);
             val zone    = zoneIdOf(zoneId);
             val zdt     = instant.atZone(zone);
             return Value.of(zdt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_TIMEZONE.formatted(zoneId, utcTime), e);
-        }
+        }, ERROR_INVALID_TIMEZONE, zoneId, utcTime);
     }
 
     @Function(docs = """
@@ -1278,14 +1137,12 @@ public class TemporalFunctionLibrary {
             The expression ```time.toOffset("2021-11-08T13:00:00Z", "+05:30")```
             returns ```"2021-11-08T18:30:00+05:30"```.""")
     public static Value toOffset(TextValue utcTime, TextValue offsetId) {
-        try {
+        return guarded(() -> {
             val instant = instantOf(utcTime);
             val offset  = parseZoneOffset(offsetId);
             val odt     = instant.atOffset(offset);
             return Value.of(odt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_OFFSET.formatted(offsetId, utcTime), e);
-        }
+        }, ERROR_INVALID_OFFSET, offsetId, utcTime);
     }
 
     @Function(docs = """
@@ -1298,13 +1155,11 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.ageInYears("1990-05-15", "2021-11-08")``` returns ```31```.""")
     public static Value ageInYears(TextValue birthDate, TextValue currentDate) {
-        try {
+        return guarded(() -> {
             val birth   = LocalDate.ofInstant(instantOf(birthDate), ZoneOffset.UTC);
             val current = LocalDate.ofInstant(instantOf(currentDate), ZoneOffset.UTC);
             return Value.of(Period.between(birth, current).getYears());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_DATES.formatted(birthDate, currentDate), e);
-        }
+        }, ERROR_INVALID_DATES, birthDate, currentDate);
     }
 
     @Function(docs = """
@@ -1317,14 +1172,12 @@ public class TemporalFunctionLibrary {
 
             The expression ```time.ageInMonths("1990-05-15", "1990-08-20")``` returns ```3```.""")
     public static Value ageInMonths(TextValue birthDate, TextValue currentDate) {
-        try {
+        return guarded(() -> {
             val birth   = LocalDate.ofInstant(instantOf(birthDate), ZoneOffset.UTC);
             val current = LocalDate.ofInstant(instantOf(currentDate), ZoneOffset.UTC);
             val period  = Period.between(birth, current);
             return Value.of(period.getYears() * 12L + period.getMonths());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_DATES.formatted(birthDate, currentDate), e);
-        }
+        }, ERROR_INVALID_DATES, birthDate, currentDate);
     }
 
     /**
@@ -1332,25 +1185,10 @@ public class TemporalFunctionLibrary {
      */
     private static Instant instantOf(TextValue time) {
         val text = time.value();
-        if (text.isBlank()) {
-            throw new IllegalArgumentException(ERROR_TIME_PARAMETER_BLANK);
-        }
-        return parseInstantOrDate(text);
-    }
-
-    private static Instant parseInstantOrDate(String text) {
         try {
             return Instant.parse(text);
-        } catch (DateTimeParseException instantException) {
-            return parseAsDateFallback(text, instantException);
-        }
-    }
-
-    private static Instant parseAsDateFallback(String text, DateTimeParseException originalException) {
-        try {
+        } catch (DateTimeParseException notAnInstant) {
             return LocalDate.parse(text).atStartOfDay().toInstant(ZoneOffset.UTC);
-        } catch (DateTimeParseException dateException) {
-            throw new IllegalArgumentException(ERROR_UNABLE_TO_PARSE_TIME.formatted(text), originalException);
         }
     }
 
@@ -1360,55 +1198,17 @@ public class TemporalFunctionLibrary {
      */
     private static ZoneId zoneIdOf(TextValue zone) {
         val zoneIdStr = zone.value().trim();
-        if (zoneIdStr.isBlank())
+        if (zoneIdStr.isBlank()) {
             return ZoneId.systemDefault();
-
-        try {
-            if (ZoneId.SHORT_IDS.containsKey(zoneIdStr))
-                return ZoneId.of(zoneIdStr, ZoneId.SHORT_IDS);
-
-            return ZoneId.of(zoneIdStr);
-        } catch (DateTimeException e) {
-            throw new IllegalArgumentException(ERROR_INVALID_ZONE_ID.formatted(zoneIdStr), e);
         }
+        if (ZoneId.SHORT_IDS.containsKey(zoneIdStr)) {
+            return ZoneId.of(zoneIdStr, ZoneId.SHORT_IDS);
+        }
+        return ZoneId.of(zoneIdStr);
     }
 
-    /**
-     * Parses offset parameter to a ZoneOffset.
-     */
     private static ZoneOffset parseZoneOffset(TextValue offset) {
-        val offsetStr = offset.value();
-        if (offsetStr.isBlank()) {
-            throw new IllegalArgumentException(ERROR_OFFSET_PARAMETER_BLANK);
-        }
-
-        try {
-            return ZoneOffset.of(offsetStr);
-        } catch (DateTimeException e) {
-            throw new IllegalArgumentException(ERROR_INVALID_ZONE_OFFSET.formatted(offsetStr), e);
-        }
-    }
-
-    /**
-     * Validates temporal arithmetic bounds to prevent overflow.
-     */
-    private static void validateTemporalBounds(Instant instant, long amount, ChronoUnit unit, boolean isAddition) {
-        try {
-            if (isAddition) {
-                instant.plus(amount, unit);
-            } else {
-                instant.minus(amount, unit);
-            }
-        } catch (ArithmeticException e) {
-            val operation = isAddition ? "adding" : "subtracting";
-            throw new IllegalArgumentException(
-                    ERROR_TEMPORAL_ARITHMETIC_OVERFLOW.formatted(operation, amount, unit, instant, "would overflow"),
-                    e);
-        } catch (DateTimeException e) {
-            val operation = isAddition ? "adding" : "subtracting";
-            throw new IllegalArgumentException(
-                    ERROR_TEMPORAL_ARITHMETIC_OVERFLOW.formatted(operation, amount, unit, instant, ""), e);
-        }
+        return ZoneOffset.of(offset.value());
     }
 
     /**

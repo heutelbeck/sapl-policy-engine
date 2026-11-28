@@ -49,7 +49,7 @@ import java.util.function.Predicate;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public class SmtddPolicyIndex implements PolicyIndex {
 
-    private static final String ERROR_UNEXPECTED_APPLICABILITY_TYPE = "Unexpected applicability expression type (streaming operators cannot be indexed): %s";
+    static final String ERROR_UNEXPECTED_APPLICABILITY_TYPE = "Unexpected applicability expression type (streaming operators cannot be indexed): %s.";
 
     private final SmtddNode                      root;
     private final BinaryVariableOrder            binaryOrder;

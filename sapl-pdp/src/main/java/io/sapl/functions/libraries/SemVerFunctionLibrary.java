@@ -178,13 +178,13 @@ public class SemVerFunctionLibrary {
     private static final Pattern CARET_BELOW_ONE = Pattern
             .compile("\\^0(?:\\.[xX*](?:\\.[xX*])?|\\.(\\d+)(?:\\.[xX*])?)?(?![0-9A-Za-z.+-])");
 
-    private static final String ERROR_CANNOT_COERCE_EMPTY           = "Cannot coerce empty string.";
-    private static final String ERROR_CANNOT_COERCE_INVALID         = "Cannot coerce to valid semantic version.";
-    private static final String ERROR_INVALID_SEMANTIC_VERSION      = "Invalid semantic version: %s.";
-    private static final String ERROR_INVALID_VERSION               = "Invalid version: %s.";
-    private static final String ERROR_INVALID_VERSION_IN_COMPARISON = "Invalid version in comparison: %s.";
-    private static final String ERROR_INVALID_VERSION_OR_RANGE      = "Invalid version or range: %s.";
-    private static final String ERROR_INVALID_VERSIONS_OR_RANGE     = "Invalid versions or range: %s.";
+    static final String ERROR_CANNOT_COERCE_EMPTY           = "Cannot coerce empty string.";
+    static final String ERROR_CANNOT_COERCE_INVALID         = "Cannot coerce to valid semantic version.";
+    static final String ERROR_INVALID_SEMANTIC_VERSION      = "Invalid semantic version: %s";
+    static final String ERROR_INVALID_VERSION               = "Invalid version: %s";
+    static final String ERROR_INVALID_VERSIONS_OR_RANGE     = "Invalid versions or range: %s";
+    static final String ERROR_INVALID_VERSION_IN_COMPARISON = "Invalid version in comparison: %s";
+    static final String ERROR_INVALID_VERSION_OR_RANGE      = "Invalid version or range: %s";
 
     private static final String FIELD_BUILD_METADATA = "buildMetadata";
     private static final String FIELD_IS_PRE_RELEASE = "isPreRelease";

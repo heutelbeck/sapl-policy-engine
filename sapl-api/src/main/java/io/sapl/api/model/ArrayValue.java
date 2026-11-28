@@ -62,10 +62,10 @@ public final class ArrayValue implements Value, List<Value> {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
-    private static final String ERROR_ARRAY_INDEX_OUT_OF_BOUNDS       = "Array index out of bounds: %d (size: %d).";
-    private static final String ERROR_BUILDER_ALREADY_USED            = "Builder has already been used.";
-    private static final String ERROR_CANNOT_GET_FIRST_OF_EMPTY_ARRAY = "Cannot get first element of empty array.";
-    private static final String ERROR_CANNOT_GET_LAST_OF_EMPTY_ARRAY  = "Cannot get last element of empty array.";
+    static final String ERROR_ARRAY_INDEX_OUT_OF_BOUNDS       = "Array index out of bounds: %d (size: %d).";
+    static final String ERROR_BUILDER_ALREADY_USED            = "Builder has already been used.";
+    static final String ERROR_CANNOT_GET_FIRST_OF_EMPTY_ARRAY = "Cannot get first element of empty array.";
+    static final String ERROR_CANNOT_GET_LAST_OF_EMPTY_ARRAY  = "Cannot get last element of empty array.";
 
     @Delegate(excludes = ExcludedMethods.class)
     private final List<Value> value;

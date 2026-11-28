@@ -143,7 +143,7 @@ class MockingFunctionBrokerTests {
     void whenMockWithNoReturnValues_thenThrowsException() {
         var argsParam = args();
         assertThatThrownBy(() -> broker.mock(FUNCTION_NAME, argsParam)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("At least one return value");
+                .hasMessage(MockingFunctionBroker.ERROR_NO_RETURN_VALUES);
     }
 
     @Test
@@ -383,7 +383,8 @@ class MockingFunctionBrokerTests {
         var value             = Value.of("value");
 
         assertThatThrownBy(() -> broker.mock(FUNCTION_NAME, invalidParameters, value))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("args()");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(MockingFunctionBroker.ERROR_ARGUMENTS_MUST_USE_ARGS);
     }
 
     @Test
@@ -766,7 +767,8 @@ class MockingFunctionBrokerTests {
         var onceVerify    = once();
 
         assertThatThrownBy(() -> broker.verify(FUNCTION_NAME, invalidParams, onceVerify))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("args()");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(MockingFunctionBroker.ERROR_ARGUMENTS_MUST_USE_ARGS);
     }
 
     private static FunctionInvocation invocation(String functionName, Value... arguments) {

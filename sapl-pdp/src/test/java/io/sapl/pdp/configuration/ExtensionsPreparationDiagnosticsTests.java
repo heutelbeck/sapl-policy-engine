@@ -152,8 +152,8 @@ class ExtensionsPreparationDiagnosticsTests {
 
             assertThat(source.getCurrentConfiguration(PDP_ID)).isEmpty();
             assertThat(source.getPdpStatus(PDP_ID)).get().returns(PdpState.ERROR, PdpStatus::state)
-                    .satisfies(status -> assertThat(status.lastError()).contains("returned no preparation result",
-                            "rejected", PDP_ID));
+                    .satisfies(status -> assertThat(status.lastError()).contains(
+                            PdpVoterSource.ERROR_EXTENSIONS_PREPARATION_RESULT_MISSING.formatted(PDP_ID), "rejected"));
         }
     }
 

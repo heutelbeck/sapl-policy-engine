@@ -17,6 +17,7 @@
  */
 package io.sapl.grammar.antlr;
 
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -58,8 +59,8 @@ class SAPLValidatorTests {
     void whenAttributeInSchema_thenValidationError(String description, String policy) {
         var errors = validatePolicy(policy);
 
-        assertThat(errors).as("Should detect attribute in schema: %s", description).isNotEmpty()
-                .anyMatch(e -> e.message().contains("Attribute access is forbidden in schema"));
+        assertThat(errors).as("Should detect attribute in schema: %s", description).extracting(ValidationError::message)
+                .contains(ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA);
     }
 
     static Stream<Arguments> importsWithMoreThanTwoSegments() {

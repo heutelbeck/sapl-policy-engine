@@ -118,14 +118,14 @@ public class MacFunctionLibrary {
             }
             """;
 
-    private static final String ERROR_FAILED_TO_COMPARE_MACS = "Failed to compare MACs: ";
-    private static final String ERROR_FAILED_TO_COMPUTE_HMAC = "Failed to compute HMAC: ";
-    private static final String ERROR_HMAC_ALGORITHM_UNAVAIL = "HMAC algorithm not available: ";
-    private static final String ERROR_INPUT_TOO_LARGE        = "Input exceeds the maximum length of %d characters.";
-    private static final String ERROR_INVALID_HEX_MAC_FORMAT = "Invalid hexadecimal MAC format: ";
-    private static final String ERROR_INVALID_HMAC_KEY       = "Invalid key for HMAC: ";
+    static final String ERROR_FAILED_TO_COMPARE_MACS = "Failed to compare MACs: %s";
+    static final String ERROR_FAILED_TO_COMPUTE_HMAC = "Failed to compute HMAC: %s";
+    static final String ERROR_HMAC_ALGORITHM_UNAVAIL = "HMAC algorithm not available: %s.";
+    static final String ERROR_INPUT_TOO_LARGE        = "Input exceeds the maximum length of %d characters.";
+    static final String ERROR_INVALID_HEX_MAC_FORMAT = "Invalid hexadecimal MAC format: %s";
+    static final String ERROR_INVALID_HMAC_KEY       = "Invalid key for HMAC: %s";
 
-    private static final int MAX_INPUT_LENGTH = 10_000_000;
+    static final int MAX_INPUT_LENGTH = 10_000_000;
 
     @Function(docs = """
             ```hmacSha256(TEXT message, TEXT key)```: Computes HMAC-SHA256 authentication code.
@@ -219,9 +219,9 @@ public class MacFunctionLibrary {
             val areEqual = MessageDigest.isEqual(bytes1, bytes2);
             return Value.of(areEqual);
         } catch (IllegalArgumentException exception) {
-            return new ErrorValue(ERROR_INVALID_HEX_MAC_FORMAT + exception.getMessage());
+            return Value.error(ERROR_INVALID_HEX_MAC_FORMAT, exception.getMessage());
         } catch (Exception exception) {
-            return new ErrorValue(ERROR_FAILED_TO_COMPARE_MACS + exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_COMPARE_MACS, exception.getMessage());
         }
     }
 
@@ -277,11 +277,11 @@ public class MacFunctionLibrary {
             val hexHmac   = HexFormat.of().formatHex(hmacBytes);
             return Value.of(hexHmac);
         } catch (NoSuchAlgorithmException exception) {
-            return new ErrorValue(ERROR_HMAC_ALGORITHM_UNAVAIL + algorithm);
+            return Value.error(ERROR_HMAC_ALGORITHM_UNAVAIL, algorithm);
         } catch (InvalidKeyException exception) {
-            return new ErrorValue(ERROR_INVALID_HMAC_KEY + exception.getMessage());
+            return Value.error(ERROR_INVALID_HMAC_KEY, exception.getMessage());
         } catch (Exception exception) {
-            return new ErrorValue(ERROR_FAILED_TO_COMPUTE_HMAC + exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_COMPUTE_HMAC, exception.getMessage());
         }
     }
 

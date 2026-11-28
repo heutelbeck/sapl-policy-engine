@@ -36,7 +36,7 @@ import java.io.InputStream;
 @UtilityClass
 public class TrojanSourceUtil {
 
-    private static final String ERROR_TROJAN_SOURCE = "Illegal bidirectional unicode control characters detected. This is indicative of a potential trojan source attack.";
+    static final String ERROR_TROJAN_SOURCE = "Illegal bidirectional unicode control characters detected. This is indicative of a potential trojan source attack.";
 
     private static final char EMBEDDING_RANGE_START = '\u202A';
     private static final char EMBEDDING_RANGE_END   = '\u202E';

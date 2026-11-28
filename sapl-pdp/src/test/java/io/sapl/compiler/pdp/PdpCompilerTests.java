@@ -111,7 +111,8 @@ class PdpCompilerTests {
             val context = compilationContext();
 
             assertThatThrownBy(() -> PdpCompiler.compilePDPConfiguration(config, context))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("duplicate");
+                    .isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(PdpCompiler.ERROR_NAME_COLLISION.formatted("duplicate"));
         }
 
         @Test
@@ -123,7 +124,8 @@ class PdpCompilerTests {
             val context = compilationContext();
 
             assertThatThrownBy(() -> PdpCompiler.compilePDPConfiguration(config, context))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("FIRST");
+                    .isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(PdpCompiler.ERROR_FIRST_NOT_ALLOWED.formatted(FIRST));
         }
     }
 

@@ -19,6 +19,8 @@ package io.sapl.functions.libraries;
 
 import lombok.val;
 
+import tools.jackson.core.JacksonException;
+
 import java.io.IOException;
 import java.io.Writer;
 
@@ -37,6 +39,14 @@ final class TextOutputLimits {
         val writer = new BoundedStringWriter(MAX_OUTPUT_CHARS);
         action.write(writer);
         return writer.toString();
+    }
+
+    // Jackson appends the source location to its message. The original message is the reason alone.
+    static String reason(Exception exception) {
+        if (exception instanceof JacksonException jacksonException) {
+            return jacksonException.getOriginalMessage();
+        }
+        return exception.getMessage();
     }
 
     @FunctionalInterface

@@ -108,7 +108,7 @@ class RSocketClientResourcesTests {
         await().atMost(Duration.ofSeconds(10)).until(eventLoop::isTerminated);
         val client = TcpClient.create();
         assertThatIllegalStateException().isThrownBy(() -> resources.configure(client))
-                .withMessage("RSocket client resources are closed.");
+                .withMessage(RSocketClientResources.ERROR_RESOURCES_CLOSED);
     }
 
     private Connection connect(RSocketClientResources resources) {

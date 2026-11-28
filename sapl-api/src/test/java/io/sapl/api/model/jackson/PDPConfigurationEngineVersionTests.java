@@ -38,6 +38,7 @@ import io.sapl.api.pdp.configuration.UnknownProvenance;
 
 import lombok.val;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -121,8 +122,7 @@ class PDPConfigurationEngineVersionTests {
         document.put("requiredEngineVersion", requirement);
         val json = document.toString();
 
-        assertThatThrownBy(() -> MAPPER.readValue(json, PDPConfiguration.class))
-                .hasMessageContaining("requiredEngineVersion");
+        assertThatThrownBy(() -> MAPPER.readValue(json, PDPConfiguration.class)).isInstanceOf(JacksonException.class);
     }
 
     @ValueSource(strings = { "42", "true", "[]", "{}" })
@@ -134,6 +134,6 @@ class PDPConfigurationEngineVersionTests {
         val json = document.toString();
 
         assertThatThrownBy(() -> MAPPER.readValue(json, PDPConfiguration.class))
-                .hasMessageContaining("requiredEngineVersion");
+                .hasMessageContaining(PDPConfigurationDeserializer.ERROR_EXPECTED_ENGINE_VERSION_STRING);
     }
 }

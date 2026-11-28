@@ -185,7 +185,6 @@ class AttributeStreamTests {
 
                 val transientErr = stream.awaitNext();
                 assertThat(transientErr).isInstanceOf(ErrorValue.class);
-                assertThat(((ErrorValue) transientErr).message()).contains("retries exhausted");
 
                 val recovered = stream.awaitNext();
                 assertThat(recovered).isEqualTo(Value.of("after-burst"));

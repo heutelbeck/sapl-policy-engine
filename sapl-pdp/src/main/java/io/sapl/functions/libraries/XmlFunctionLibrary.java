@@ -61,9 +61,9 @@ public class XmlFunctionLibrary {
             These limits apply because this input may originate from the authorization subscription or from policy information points, which are not vetted to the same degree as the policies and variables shipped with the PDP configuration.
             """;
 
-    private static final String ERROR_FAILED_TO_CONVERT = "Failed to convert value to XML: %s.";
-    private static final String ERROR_FAILED_TO_PARSE   = "Failed to parse XML: %s.";
-    static final String         ERROR_INVALID_NAME      = "Field names must be valid XML element names.";
+    static final String ERROR_FAILED_TO_CONVERT = "Failed to convert value to XML: %s";
+    static final String ERROR_FAILED_TO_PARSE   = "Failed to parse XML: %s";
+    static final String ERROR_INVALID_NAME      = "Field names must be valid XML element names.";
 
     private static final String SCHEMA_RETURNS_TEXT = """
             {
@@ -120,7 +120,7 @@ public class XmlFunctionLibrary {
             val jsonNode = XML_MAPPER.readTree(xml.value());
             return ValueJsonMarshaller.fromJsonNode(jsonNode);
         } catch (JacksonException exception) {
-            return Value.error(ERROR_FAILED_TO_PARSE, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_PARSE, exception.getOriginalMessage());
         }
     }
 
@@ -156,10 +156,8 @@ public class XmlFunctionLibrary {
             val jsonNode  = ValueJsonMarshaller.toJsonNode(value);
             val xmlString = TextOutputLimits.write(writer -> XML_MAPPER.writeValue(writer, jsonNode));
             return Value.of(xmlString);
-        } catch (TextOutputLimits.OutputLimitExceededException exception) {
-            return Value.error(exception.getMessage());
         } catch (JacksonException | IOException exception) {
-            return Value.error(ERROR_FAILED_TO_CONVERT, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_CONVERT, TextOutputLimits.reason(exception));
         }
     }
 

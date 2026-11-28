@@ -93,7 +93,7 @@ public class X509PolicyInformationPoint {
             ```
             """;
 
-    private static final String ERROR_FAILED_TO_PARSE_CERTIFICATE = "Failed to parse certificate: %s.";
+    static final String ERROR_FAILED_TO_PARSE_CERTIFICATE = "Failed to parse certificate: %s";
 
     /**
      * Upper bound on how far ahead a validity transition may be scheduled. The

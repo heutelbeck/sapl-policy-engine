@@ -43,9 +43,9 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class RegexCompiler {
 
-    private static final String          ERROR_REGEX_INVALID        = "Invalid regular expression '%s': %s.";
-    private static final String          ERROR_REGEX_MUST_BE_STRING = "Regular expression must be a string, but got: %s.";
-    private static final String          ERROR_REGEX_TIMEOUT        = "Regular expression evaluation exceeded its time budget.";
+    static final String                  ERROR_REGEX_INVALID        = "Invalid regular expression '%s': %s";
+    static final String                  ERROR_REGEX_MUST_BE_STRING = "Regular expression must be a string, but got: %s.";
+    static final String                  ERROR_REGEX_TIMEOUT        = "Regular expression evaluation exceeded its time budget.";
     private static final BinaryOperation MATCHER                    = RegexCompiler::matchRegex;
 
     public static CompiledExpression compile(BinaryOperator binaryOperation, CompilationContext ctx) {

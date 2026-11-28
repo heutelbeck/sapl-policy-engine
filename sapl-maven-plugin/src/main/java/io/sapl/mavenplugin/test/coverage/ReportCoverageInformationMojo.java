@@ -47,13 +47,15 @@ import lombok.val;
 @Mojo(name = "report-coverage-information", defaultPhase = LifecyclePhase.VERIFY)
 public class ReportCoverageInformationMojo extends AbstractMojo {
 
-    private static final String ERROR_CANNOT_REPORT_COVERAGE_DISABLED   = "Cannot report and validate SAPL code coverage requirements if coverage collection is disabled.";
-    private static final String ERROR_COVERAGE_FILE_NOT_FOUND           = "Coverage file not found: %s";
-    private static final String ERROR_COVERAGE_THRESHOLDS_NOT_MET       = "One or more SAPL coverage thresholds not met. See build log for details.";
-    private static final String ERROR_FAILED_READING_COVERAGE_DATA      = "Failed reading coverage data from SAPL tests.";
-    private static final String ERROR_GENERATING_HTML_REPORT            = "Error generating HTML coverage report.";
-    private static final String ERROR_GENERATING_SONARQUBE_REPORT       = "Error generating SonarQube coverage report.";
-    private static final String ERROR_SAPL_TEST_REQUIREMENTS_NOT_PASSED = "SAPL test requirements not passed. Tests must be enabled.";
+    static final String ERROR_CANNOT_REPORT_COVERAGE_DISABLED   = "Cannot report and validate SAPL code coverage requirements if coverage collection is disabled.";
+    static final String ERROR_COVERAGE_FILE_NOT_FOUND           = "Coverage file not found: %s";
+    static final String ERROR_COVERAGE_THRESHOLDS_NOT_MET       = "One or more SAPL coverage thresholds not met. See build log for details.";
+    static final String ERROR_FAILED_READING_COVERAGE_DATA      = "Failed reading coverage data from SAPL tests.";
+    static final String ERROR_GENERATING_HTML_REPORT            = "Error generating HTML coverage report.";
+    static final String ERROR_GENERATING_SONARQUBE_REPORT       = "Error generating SonarQube coverage report.";
+    static final String ERROR_SAPL_TEST_REQUIREMENTS_NOT_PASSED = "SAPL test requirements not passed. Tests must be enabled.";
+    static final String ERROR_TESTS_SKIPPED_BUT_ENFORCED        = "Tests were skipped, but the sapl-maven-plugin is configured to enforce tests to be run.";
+    static final String ERROR_TESTS_SKIPPED_CAUSE               = "Build used '-Dmaven.test.skip=true' or '-DskipTests'. Set 'failOnDisabledTests' to false to allow this.";
 
     @Parameter(defaultValue = "${project}", required = true, readonly = true)
     private MavenProject project;
@@ -154,10 +156,8 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
 
         if (testsSkipped) {
             if (failOnDisabledTests) {
-                getLog().error(
-                        "Tests were skipped, but the sapl-maven-plugin is configured to enforce tests to be run.");
-                getLog().error("Build used '-Dmaven.test.skip=true' or '-DskipTests'. "
-                        + "Set 'failOnDisabledTests' to false to allow this.");
+                getLog().error(ERROR_TESTS_SKIPPED_BUT_ENFORCED);
+                getLog().error(ERROR_TESTS_SKIPPED_CAUSE);
                 throw new MojoFailureException(ERROR_SAPL_TEST_REQUIREMENTS_NOT_PASSED);
             } else {
                 getLog().info("Tests disabled. Skipping coverage validation. "

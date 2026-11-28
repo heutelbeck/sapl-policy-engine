@@ -51,7 +51,7 @@ import reactor.core.publisher.Mono;
 @RequiredArgsConstructor
 public final class DelegatingBlockingPolicyDecisionPoint implements StreamingPolicyDecisionPoint {
 
-    private static final String WARN_DECISION_STREAM_FAILED = "Remote PDP decision stream terminated with an error: {}";
+    static final String WARN_DECISION_STREAM_FAILED = "Remote PDP decision stream terminated with an error: {}";
 
     private final ReactivePolicyDecisionPoint reactive;
 

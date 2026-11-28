@@ -15,12 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.pdp.configuration.realm;
-
-import java.security.GeneralSecurityException;
-import java.security.PublicKey;
-import java.security.Signature;
-import java.util.Set;
+package io.sapl.functions.libraries.crypto;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -28,23 +23,33 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSVerifier;
 import com.nimbusds.jose.jca.JCAContext;
 import com.nimbusds.jose.util.Base64URL;
-
 import lombok.val;
+
+import java.security.GeneralSecurityException;
+import java.security.PublicKey;
+import java.security.Signature;
+import java.util.Set;
 
 /**
  * {@link JWSVerifier} for the {@code EdDSA} JWS algorithm (RFC 8037), backed by
- * the JDK's native EdDSA {@link Signature}, so it needs no Tink dependency.
- * Nimbus' built-in EdDSA verifier requires Google Tink, which {@code sapl-pdp}
- * deliberately avoids; this fills the gap for realm-index verification.
+ * the JDK's native EdDSA {@link Signature}. Covers both Ed25519 and Ed448, the
+ * concrete curve is inferred from the public key. Nimbus' built-in EdDSA
+ * verifier requires Google Tink, which this avoids.
  */
-final class EdDsaJwsVerifier implements JWSVerifier {
+public final class EdDsaJwsVerifier implements JWSVerifier {
 
     private static final String ALGORITHM_EDDSA = "EdDSA";
+
+    static final String ERROR_UNSUPPORTED_ALGORITHM = "Unsupported JWS algorithm %s, must be EdDSA.";
+    static final String ERROR_VERIFICATION_FAILED   = "EdDSA signature verification failed: %s";
 
     private final PublicKey  publicKey;
     private final JCAContext jcaContext = new JCAContext();
 
-    EdDsaJwsVerifier(PublicKey publicKey) {
+    /**
+     * @param publicKey the EdDSA public key to verify signatures with
+     */
+    public EdDsaJwsVerifier(PublicKey publicKey) {
         this.publicKey = publicKey;
     }
 
@@ -61,7 +66,7 @@ final class EdDsaJwsVerifier implements JWSVerifier {
     @Override
     public boolean verify(JWSHeader header, byte[] signingInput, Base64URL signature) throws JOSEException {
         if (!JWSAlgorithm.EdDSA.equals(header.getAlgorithm())) {
-            throw new JOSEException("Unsupported JWS algorithm " + header.getAlgorithm() + ", must be EdDSA.");
+            throw new JOSEException(ERROR_UNSUPPORTED_ALGORITHM.formatted(header.getAlgorithm()));
         }
         try {
             val verifier = Signature.getInstance(ALGORITHM_EDDSA);
@@ -69,7 +74,7 @@ final class EdDsaJwsVerifier implements JWSVerifier {
             verifier.update(signingInput);
             return verifier.verify(signature.decode());
         } catch (GeneralSecurityException e) {
-            throw new JOSEException("EdDSA signature verification failed: " + e.getMessage(), e);
+            throw new JOSEException(ERROR_VERIFICATION_FAILED.formatted(e.getMessage()), e);
         }
     }
 }

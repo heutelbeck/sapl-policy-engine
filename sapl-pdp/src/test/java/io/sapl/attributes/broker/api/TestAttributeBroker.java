@@ -69,11 +69,8 @@ import java.util.function.Function;
 @Slf4j
 public final class TestAttributeBroker implements AttributeBroker {
 
-    private static final String ERROR_INITIAL_DEPS_EMPTY     = "initialDependencies must not be empty";
-    private static final String ERROR_ONUPDATE_THREW         = "Subscription {} onUpdate callback threw (engine invariant: it must never throw); ignoring this fire: {}";
-    private static final String ERROR_RETURNED_DEPS_EMPTY    = "Subscription {} onUpdate returned empty/null dependencies (engine invariant: it must return a non-empty set); ignoring this fire and keeping the current dependency set.";
-    private static final String ERROR_SUBSCRIPTION_ID_BLANK  = "subscriptionId must not be blank";
-    private static final String ERROR_SUBSCRIPTION_ID_IN_USE = "subscriptionId already open: %s";
+    private static final String ERROR_ONUPDATE_THREW      = "Subscription {} onUpdate callback threw (engine invariant: it must never throw); ignoring this fire: {}";
+    private static final String ERROR_RETURNED_DEPS_EMPTY = "Subscription {} onUpdate returned empty/null dependencies (engine invariant: it must return a non-empty set); ignoring this fire and keeping the current dependency set.";
 
     private static final Instant REFERENCE = Instant.parse("2025-01-01T00:00:00Z");
 
@@ -112,7 +109,7 @@ public final class TestAttributeBroker implements AttributeBroker {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
         if (initialDependencies == null || initialDependencies.isEmpty()) {
-            throw new IllegalArgumentException(ERROR_INITIAL_DEPS_EMPTY);
+            throw new IllegalArgumentException(ERROR_INITIAL_DEPENDENCIES_EMPTY);
         }
         SubscriptionImpl sub;
         boolean          fireImmediately;

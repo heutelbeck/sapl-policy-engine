@@ -64,15 +64,15 @@ import tools.jackson.databind.deser.std.StdDeserializer;
  */
 public class PDPConfigurationDeserializer extends StdDeserializer<PDPConfiguration> {
 
-    private static final String ERROR_COMBINING_ALGORITHM_REQUIRED   = "PDPConfiguration requires combiningAlgorithm field.";
-    private static final String ERROR_CONFIGURATION_ID_REQUIRED      = "PDPConfiguration requires configurationId field.";
-    private static final String ERROR_EXPECTED_ENGINE_VERSION_STRING = "requiredEngineVersion must be a string or null.";
-    private static final String ERROR_EXPECTED_START_ARRAY           = "Field '%s' must be an array of strings.";
-    private static final String ERROR_EXPECTED_START_OBJECT          = "Expected START_OBJECT for PDPConfiguration.";
-    private static final String ERROR_EXPECTED_START_OBJECT_MAP      = "Expected START_OBJECT for value map.";
-    private static final String ERROR_EXPECTED_STRING_ELEMENT        = "Field '%s' must contain only strings.";
-    private static final String ERROR_PDP_ID_REQUIRED                = "PDPConfiguration requires pdpId field.";
-    private static final String ERROR_UNKNOWN_FIELD                  = "Unknown PDPConfiguration field '%s'.";
+    static final String ERROR_COMBINING_ALGORITHM_REQUIRED   = "PDPConfiguration requires combiningAlgorithm field.";
+    static final String ERROR_CONFIGURATION_ID_REQUIRED      = "PDPConfiguration requires configurationId field.";
+    static final String ERROR_EXPECTED_ENGINE_VERSION_STRING = "The requiredEngineVersion must be a string or null.";
+    static final String ERROR_EXPECTED_START_ARRAY           = "Field '%s' must be an array of strings.";
+    static final String ERROR_EXPECTED_START_OBJECT          = "Expected START_OBJECT for PDPConfiguration.";
+    static final String ERROR_EXPECTED_START_OBJECT_MAP      = "Expected START_OBJECT for value map.";
+    static final String ERROR_EXPECTED_STRING_ELEMENT        = "Field '%s' must contain only strings.";
+    static final String ERROR_PDP_ID_REQUIRED                = "PDPConfiguration requires pdpId field.";
+    static final String ERROR_UNKNOWN_FIELD                  = "Unknown PDPConfiguration field '%s'.";
 
     private static final Set<String> OBJECT_FIELDS = Set.of("compilerOptions", "extensionSecrets", "extensions",
             "secrets", "variables");
@@ -133,13 +133,17 @@ public class PDPConfigurationDeserializer extends StdDeserializer<PDPConfigurati
             return context.reportInputMismatch(PDPConfiguration.class, ERROR_COMBINING_ALGORITHM_REQUIRED);
         }
 
-        return new PDPConfiguration(pdpId, configurationId, combiningAlgorithm,
-                objectFields.getOrDefault("compilerOptions", Value.EMPTY_OBJECT), saplDocuments,
-                new PdpData(objectFields.getOrDefault("variables", Value.EMPTY_OBJECT),
-                        objectFields.getOrDefault("secrets", Value.EMPTY_OBJECT)),
-                objectFields.getOrDefault("extensions", Value.EMPTY_OBJECT),
-                objectFields.getOrDefault("extensionSecrets", Value.EMPTY_OBJECT), requiredExtensions,
-                UnknownProvenance.INSTANCE, requiredEngineVersion);
+        try {
+            return new PDPConfiguration(pdpId, configurationId, combiningAlgorithm,
+                    objectFields.getOrDefault("compilerOptions", Value.EMPTY_OBJECT), saplDocuments,
+                    new PdpData(objectFields.getOrDefault("variables", Value.EMPTY_OBJECT),
+                            objectFields.getOrDefault("secrets", Value.EMPTY_OBJECT)),
+                    objectFields.getOrDefault("extensions", Value.EMPTY_OBJECT),
+                    objectFields.getOrDefault("extensionSecrets", Value.EMPTY_OBJECT), requiredExtensions,
+                    UnknownProvenance.INSTANCE, requiredEngineVersion);
+        } catch (IllegalArgumentException exception) {
+            return context.reportInputMismatch(PDPConfiguration.class, exception.getMessage());
+        }
     }
 
     private static @Nullable String deserializeEngineRequirement(JsonParser parser, DeserializationContext context) {

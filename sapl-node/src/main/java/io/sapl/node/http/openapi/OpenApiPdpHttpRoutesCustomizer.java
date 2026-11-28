@@ -52,7 +52,8 @@ import lombok.val;
 @Configuration(proxyBeanMethods = false)
 class OpenApiPdpHttpRoutesCustomizer {
 
-    private static final String PDP_HTTP_SPEC = "static/openapi/pdp-http.yaml";
+    static final String         ERROR_SPEC_MISSING = "Required classpath resource %s is missing from the deployment artifact. If this is a native image, verify that SaplNodeApplication.NativeResourceHints registers the resource pattern.";
+    private static final String PDP_HTTP_SPEC      = "static/openapi/pdp-http.yaml";
 
     @Bean
     OpenApiCustomizer pdpHttpRoutesCustomizer() {
@@ -68,9 +69,7 @@ class OpenApiPdpHttpRoutesCustomizer {
         try (InputStream in = new ClassPathResource(PDP_HTTP_SPEC).getInputStream()) {
             return Yaml31.mapper().readValue(in, OpenAPI.class);
         } catch (IOException e) {
-            throw new IllegalStateException("Required classpath resource " + PDP_HTTP_SPEC
-                    + " is missing from the deployment artifact. If this is a native image, verify that "
-                    + "SaplNodeApplication.NativeResourceHints registers the resource pattern.", e);
+            throw new IllegalStateException(ERROR_SPEC_MISSING.formatted(PDP_HTTP_SPEC), e);
         }
     }
 

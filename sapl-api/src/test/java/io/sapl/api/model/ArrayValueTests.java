@@ -91,7 +91,7 @@ class ArrayValueTests {
             assertThat(first).hasSize(1);
             val secondValue = Value.of(2);
             assertThatThrownBy(() -> builder.add(secondValue)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("already been used");
+                    .hasMessage(ArrayValue.ERROR_BUILDER_ALREADY_USED);
         }
 
         @Test
@@ -102,7 +102,7 @@ class ArrayValueTests {
 
             val additionalValue = Value.of("second");
             assertThatThrownBy(() -> builder.add(additionalValue)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("already been used");
+                    .hasMessage(ArrayValue.ERROR_BUILDER_ALREADY_USED);
         }
 
         @Test
@@ -114,7 +114,7 @@ class ArrayValueTests {
             val value1 = Value.of("second");
             val value2 = Value.of("third");
             assertThatThrownBy(() -> builder.addAll(value1, value2)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("already been used");
+                    .hasMessage(ArrayValue.ERROR_BUILDER_ALREADY_USED);
         }
 
         @Test
@@ -125,7 +125,7 @@ class ArrayValueTests {
 
             var moreValues = List.of(Value.of("second"), Value.of("third"));
             assertThatThrownBy(() -> builder.addAll(moreValues)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("already been used");
+                    .hasMessage(ArrayValue.ERROR_BUILDER_ALREADY_USED);
         }
 
         @Test
@@ -135,7 +135,7 @@ class ArrayValueTests {
             builder.build();
 
             assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("already been used");
+                    .hasMessage(ArrayValue.ERROR_BUILDER_ALREADY_USED);
         }
     }
 

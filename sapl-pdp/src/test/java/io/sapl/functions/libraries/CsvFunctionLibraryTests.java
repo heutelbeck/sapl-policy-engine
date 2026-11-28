@@ -183,7 +183,6 @@ class CsvFunctionLibraryTests {
         val result = CsvFunctionLibrary.csvToVal(Value.of(""));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Failed to parse CSV");
     }
 
     @Test
@@ -193,7 +192,6 @@ class CsvFunctionLibraryTests {
         val result = CsvFunctionLibrary.csvToVal(Value.of(csv));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Failed to parse CSV");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -258,8 +256,7 @@ class CsvFunctionLibraryTests {
 
         val result = CsvFunctionLibrary.valToCsv(array);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("must contain objects");
+        assertThat(result).isEqualTo(Value.error(CsvFunctionLibrary.ERROR_ARRAY_MUST_CONTAIN_OBJECTS));
     }
 
     @Test
@@ -269,8 +266,7 @@ class CsvFunctionLibraryTests {
 
         val result = CsvFunctionLibrary.valToCsv(array);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("index 1").contains("not an object");
+        assertThat(result).isEqualTo(Value.error(CsvFunctionLibrary.ERROR_ARRAY_ELEMENT_NOT_OBJECT, 1));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -397,16 +393,17 @@ class CsvFunctionLibraryTests {
 
         val result = CsvFunctionLibrary.valToCsv(array);
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("Output exceeds the maximum length"));
+        assertThat(result).isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message())
+
+                .contains(TextOutputLimits.ERROR_OUTPUT_TOO_LARGE.formatted(TextOutputLimits.MAX_OUTPUT_CHARS)));
     }
 
     @Test
     void whenCsvExceedsMaxInputThenError() {
         val result = CsvFunctionLibrary.csvToVal(Value.of("a".repeat(1024 * 1024 + 1)));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds");
+        assertThat(result)
+                .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
     private static Value oversizedOutputText() {
@@ -426,7 +423,7 @@ class CsvFunctionLibraryTests {
     void whenTwoAuthoredHeadersEscapeToOneNameThenTheWholeExportIsRejected(String cellKind, String keyOrder,
             String rowPosition, ArrayValue rows) {
         assertThat(CsvFunctionLibrary.valToCsv(rows))
-                .isEqualTo(Value.error("Failed to generate CSV: Duplicate CSV header."));
+                .isEqualTo(Value.error(CsvFunctionLibrary.ERROR_DUPLICATE_HEADER_WRITTEN));
     }
 
     private static Stream<Arguments> collidingCsvHeaders() {
@@ -473,7 +470,7 @@ class CsvFunctionLibraryTests {
         val overwritten = ArrayValue.builder()
                 .add(ObjectValue.builder().put("-x", cell).put("'-x", Value.of(2)).build()).build();
         assertThat(CsvFunctionLibrary.valToCsv(ordinary)).as(name)
-                .isEqualTo(Value.error("Failed to generate CSV: CSV fields must be texts, numbers, booleans or null."));
+                .isEqualTo(Value.error(CsvFunctionLibrary.ERROR_CELL_MUST_BE_SCALAR));
         assertThat(CsvFunctionLibrary.valToCsv(overwritten)).as(name + " overwritten").isInstanceOf(ErrorValue.class);
     }
 

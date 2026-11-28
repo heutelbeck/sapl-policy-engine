@@ -263,7 +263,8 @@ class FunctionCallCompilerTests {
         final ThrowingCallable compile   = () -> FunctionCallCompiler.compile(invalidName, arguments, TEST_LOCATION,
                 ctx);
 
-        assertThatThrownBy(compile).isInstanceOf(SaplCompilerException.class).hasMessageContaining(invalidName);
+        assertThatThrownBy(compile).isInstanceOf(SaplCompilerException.class)
+                .hasMessage(FunctionCallCompiler.ERROR_INVALID_FUNCTION_NAME.formatted(invalidName));
     }
 
     @Test

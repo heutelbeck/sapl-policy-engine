@@ -275,7 +275,7 @@ class BlockingWebClientTests {
             if (!(v instanceof ErrorValue err)) {
                 throw new AssertionError("Expected ErrorValue, got: " + v);
             }
-            assertThat(err.message()).contains("64");
+            assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_RESPONSE_TOO_LARGE.formatted(64));
         });
     }
 
@@ -291,7 +291,7 @@ class BlockingWebClientTests {
                 if (!(v instanceof ErrorValue err)) {
                     throw new AssertionError("Expected ErrorValue, got: " + v);
                 }
-                assertThat(err.message()).contains("500");
+                assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_HTTP_RESPONSE_STATUS.formatted(500));
             });
         }
     }
@@ -315,7 +315,7 @@ class BlockingWebClientTests {
                 if (!(v instanceof ErrorValue err)) {
                     throw new AssertionError("Expected ErrorValue, got: " + v);
                 }
-                assertThat(err.message()).contains("64");
+                assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_RESPONSE_TOO_LARGE.formatted(64));
             });
         }
     }
@@ -405,12 +405,9 @@ class BlockingWebClientTests {
         val request  = (ObjectValue) ValueJsonMarshaller.json(template.formatted(baseUrl));
 
         try (val stream = client.httpRequest("POST", request)) {
-            StreamAssertions.assertThat(stream).awaitsNext(v -> {
-                if (!(v instanceof ErrorValue err)) {
-                    throw new AssertionError("Expected ErrorValue, got: " + v);
-                }
-                assertThat(err.message()).contains("maxResponseBytes").contains("number");
-            });
+            StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(v).isInstanceOfSatisfying(ErrorValue.class,
+                    err -> assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_FIELD_MUST_BE_NUMBER_WRONG_TYPE
+                            .formatted(BlockingWebClient.MAX_RESPONSE_BYTES, "NullValue"))));
         }
     }
 
@@ -432,7 +429,8 @@ class BlockingWebClientTests {
                 if (!(v instanceof ErrorValue err)) {
                     throw new AssertionError("Expected ErrorValue, got: " + v);
                 }
-                assertThat(err.message()).contains("maxResponseBytes");
+                assertThat(err.message())
+                        .isEqualTo(BlockingWebClient.ERROR_MAX_RESPONSE_BYTES_NOT_POSITIVE.formatted(maxBytes));
             });
         }
     }
@@ -463,7 +461,7 @@ class BlockingWebClientTests {
                 if (!(v instanceof ErrorValue err)) {
                     throw new AssertionError("Expected ErrorValue, got: " + v);
                 }
-                assertThat(err.message()).contains("base URL");
+                assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_NO_BASE_URL_SPECIFIED_FOR_WEB_REQUEST);
             });
         }
     }
@@ -535,7 +533,7 @@ class BlockingWebClientTests {
             if (!(v instanceof ErrorValue err)) {
                 throw new AssertionError("Expected ErrorValue, got: " + v);
             }
-            assertThat(err.message()).contains("64");
+            assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_RESPONSE_TOO_LARGE.formatted(maxBytes));
         });
         assertThat(countingStream.bytesServed()).isLessThan(1_000_000L);
     }
@@ -560,7 +558,7 @@ class BlockingWebClientTests {
             if (!(v instanceof ErrorValue err)) {
                 throw new AssertionError("Expected ErrorValue, got: " + v);
             }
-            assertThat(err.message()).contains("64");
+            assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_RESPONSE_TOO_LARGE.formatted(64));
         });
     }
 
@@ -575,7 +573,7 @@ class BlockingWebClientTests {
                 if (!(v instanceof ErrorValue err)) {
                     throw new AssertionError("Expected ErrorValue, got: " + v);
                 }
-                assertThat(err.message()).contains("503");
+                assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_HTTP_RESPONSE_STATUS.formatted(503));
             });
         }
 
@@ -602,7 +600,7 @@ class BlockingWebClientTests {
             if (!(v instanceof ErrorValue err)) {
                 throw new AssertionError("Expected ErrorValue, got: " + v);
             }
-            assertThat(err.message()).contains("503");
+            assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_HTTP_RESPONSE_STATUS.formatted(503));
         });
         assertThat(bodyStream.wasClosed()).isTrue();
     }
@@ -648,7 +646,7 @@ class BlockingWebClientTests {
             if (!(v instanceof ErrorValue err)) {
                 throw new AssertionError("Expected ErrorValue, got: " + v);
             }
-            assertThat(err.message()).contains("16");
+            assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_RESPONSE_TOO_LARGE.formatted(16));
         });
     }
 

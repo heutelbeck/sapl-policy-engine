@@ -46,7 +46,7 @@ class NameValidatorTests {
     @DisplayName("when name is syntactically invalid then IllegalArgumentException is thrown")
     void whenNameIsInvalidThenIllegalArgumentExceptionIsThrown(String name) {
         assertThatThrownBy(() -> requireValidName(name)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(name);
+                .hasMessage(NameValidator.ERROR_INVALID_NAME.formatted(name));
     }
 
     @ParameterizedTest(name = "valid library name \"{0}\" is accepted")
@@ -62,20 +62,20 @@ class NameValidatorTests {
     @DisplayName("when library name is not a single identifier then IllegalArgumentException is thrown")
     void whenLibraryNameIsNotSingleIdentifierThenIllegalArgumentExceptionIsThrown(String name) {
         assertThatThrownBy(() -> requireValidLibraryName(name)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Name was: '" + name + "'.");
+                .hasMessage(NameValidator.ERROR_INVALID_LIBRARY_NAME.formatted(name));
     }
 
     @Test
     @DisplayName("when library name is null then IllegalArgumentException is thrown not NullPointerException")
     void whenLibraryNameIsNullThenIllegalArgumentExceptionIsThrown() {
         assertThatThrownBy(() -> requireValidLibraryName(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("null");
+                .hasMessage(NameValidator.ERROR_INVALID_LIBRARY_NAME.formatted((String) null));
     }
 
     @Test
     @DisplayName("when name is null then documented IllegalArgumentException is thrown not NullPointerException")
     void whenNameIsNullThenIllegalArgumentExceptionIsThrown() {
         assertThatThrownBy(() -> requireValidName(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("null");
+                .hasMessage(NameValidator.ERROR_INVALID_NAME.formatted((String) null));
     }
 }

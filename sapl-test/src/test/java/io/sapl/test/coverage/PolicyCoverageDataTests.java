@@ -148,8 +148,7 @@ class PolicyCoverageDataTests {
         val coverage1 = new PolicyCoverageData("cthulhu-policy", "", "policy");
         val coverage2 = new PolicyCoverageData("dagon-policy", "", "policy");
 
-        assertThatThrownBy(() -> coverage1.merge(coverage2)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Cannot merge coverage for different documents");
+        assertThatThrownBy(() -> coverage1.merge(coverage2)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

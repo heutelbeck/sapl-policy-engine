@@ -47,8 +47,8 @@ import static io.sapl.compiler.document.DocumentCompiler.compileDocument;
 @UtilityClass
 public class PdpCompiler {
 
-    private static final String ERROR_FIRST_NOT_ALLOWED = "FIRST is not allowed as combining algorithm option on PDP level as it implies an ordering that is not present here. Got: %s.";
-    private static final String ERROR_NAME_COLLISION    = "Name collision during compilation of PDP. The policy or policy set with the name \"%s\" is defined at least twice.";
+    static final String ERROR_FIRST_NOT_ALLOWED = "FIRST is not allowed as combining algorithm option on PDP level as it implies an ordering that is not present here. Got: %s.";
+    static final String ERROR_NAME_COLLISION    = "Name collision during compilation of PDP. The policy or policy set with the name \"%s\" is defined at least twice.";
 
     /**
      * Creates an error voter that returns INDETERMINATE for all authorization

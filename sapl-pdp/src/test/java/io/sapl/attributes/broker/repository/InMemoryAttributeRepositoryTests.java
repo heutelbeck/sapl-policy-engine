@@ -578,7 +578,7 @@ class InMemoryAttributeRepositoryTests {
             val value = Value.of("v");
             assertThatExceptionOfType(IllegalArgumentException.class)
                     .isThrownBy(() -> repository.publish(key, value, Duration.ZERO))
-                    .withMessageContaining("strictly positive");
+                    .withMessage(AttributeAssignment.BoundValue.ERROR_TTL_NOT_POSITIVE);
         }
 
         @Test
@@ -589,7 +589,7 @@ class InMemoryAttributeRepositoryTests {
             val negative = Duration.ofMillis(-1);
             assertThatExceptionOfType(IllegalArgumentException.class)
                     .isThrownBy(() -> repository.publish(key, value, negative))
-                    .withMessageContaining("strictly positive");
+                    .withMessage(AttributeAssignment.BoundValue.ERROR_TTL_NOT_POSITIVE);
         }
     }
 

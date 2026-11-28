@@ -365,7 +365,8 @@ class SaplFlatBuffersCodecTests {
             val malformed = valueWithoutPayload(kindType);
 
             assertThatThrownBy(() -> SaplFlatBuffersCodec.readValue(malformed))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessage("Malformed FlatBuffers buffer.")
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(SaplFlatBuffersCodec.ERROR_MALFORMED_BUFFER)
                     .hasRootCauseInstanceOf(IllegalArgumentException.class);
         }
 

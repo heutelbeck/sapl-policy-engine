@@ -75,11 +75,11 @@ public class StreamAttributeMethodSignatureProcessor {
     public static final String ERROR_BAD_PARAMETER_TYPE             = "Attributes must only have Value or its Sub-Types as parameters, but found: %s.";
     public static final String ERROR_BAD_RETURN_TYPE                = "Attribute method must return Stream<Value> or a Value subtype, but returns: %s.";
     public static final String ERROR_BAD_VARARGS_PARAMETER_TYPE     = "Varargs array must have Value or its Sub-Types as component type, but found: %s.";
-    public static final String ERROR_EXACT_ARG_COUNT_TEMPLATE       = "Attribute '%%s' requires exactly %d arguments, but received %%d";
+    public static final String ERROR_EXACT_ARG_COUNT_TEMPLATE       = "Attribute '%%s' requires exactly %d arguments, but received %%d.";
     public static final String ERROR_FAILED_TO_CREATE_METHOD_HANDLE = "Failed to create MethodHandle for attribute: %s.";
-    public static final String ERROR_MIN_ARG_COUNT_TEMPLATE         = "Attribute '%%s' requires at least %d arguments, but received %%d";
-    public static final String ERROR_TYPE_TEMPLATE                  = "Attribute '%%s' argument %d: expected %s but received %%s";
-    public static final String ERROR_VARARG_TYPE_TEMPLATE           = "Attribute '%%s' varargs argument %%d: expected %s but received %%s";
+    public static final String ERROR_MIN_ARG_COUNT_TEMPLATE         = "Attribute '%%s' requires at least %d arguments, but received %%d.";
+    public static final String ERROR_TYPE_TEMPLATE                  = "Attribute '%%s' argument %d: expected %s but received %%s.";
+    public static final String ERROR_VARARG_TYPE_TEMPLATE           = "Attribute '%%s' varargs argument %%d: expected %s but received %%s.";
 
     /**
      * Processes a method to create a {@link StreamAttributeFinderSpecification}.

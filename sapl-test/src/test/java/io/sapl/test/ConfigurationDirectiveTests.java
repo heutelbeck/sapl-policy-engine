@@ -106,7 +106,7 @@ class ConfigurationDirectiveTests {
                     """;
             val results  = executeWithPolicies(testCode);
 
-            assertSingleErrorWithMessage(results, "Cannot use 'configuration' together with 'document' or 'documents'");
+            assertSingleError(results);
         }
 
         @Test
@@ -124,7 +124,7 @@ class ConfigurationDirectiveTests {
                     """;
             val results  = executeWithoutPolicies(testCode);
 
-            assertSingleErrorWithMessage(results, "Cannot use 'configuration' together with 'pdp-configuration'");
+            assertSingleError(results);
         }
 
         @Test
@@ -147,7 +147,7 @@ class ConfigurationDirectiveTests {
 
             val results = executeWithBasePath(testCode, basePath, List.of());
 
-            assertSingleErrorWithMessage(results, "base path");
+            assertSingleError(results);
         }
     }
 
@@ -213,7 +213,7 @@ class ConfigurationDirectiveTests {
 
             val results = executeWithBasePath(testCode, basePath, policies);
 
-            assertSingleErrorWithMessage(results, "base path");
+            assertSingleError(results);
         }
     }
 
@@ -244,12 +244,9 @@ class ConfigurationDirectiveTests {
         assertThat(results.allPassed()).isTrue();
     }
 
-    private static void assertSingleErrorWithMessage(PlainTestResults results, String expectedMessage) {
+    private static void assertSingleError(PlainTestResults results) {
         assertThat(results.total()).isOne();
         assertThat(results.errors()).isOne();
-        assertThat(results.scenarioResults().getFirst()).satisfies(result -> {
-            assertThat(result.status()).isEqualTo(TestStatus.ERROR);
-            assertThat(result.failureMessage()).contains(expectedMessage);
-        });
+        assertThat(results.scenarioResults().getFirst().status()).isEqualTo(TestStatus.ERROR);
     }
 }

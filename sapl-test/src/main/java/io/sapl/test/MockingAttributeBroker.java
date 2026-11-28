@@ -71,17 +71,14 @@ import java.util.function.Function;
  */
 public final class MockingAttributeBroker implements AttributeBroker {
 
-    private static final String ERROR_ARGUMENTS_MUST_USE_ARGS     = "Arguments must be created via args().";
-    private static final String ERROR_INITIAL_DEPS_EMPTY          = "initialDependencies must not be empty";
-    private static final String ERROR_MOCK_ID_ALREADY_REGISTERED  = "Mock ID '%s' is already registered.";
-    private static final String ERROR_MOCK_ID_BLANK               = "Mock ID must not be blank.";
-    private static final String ERROR_NO_MOCK_FOR_ID              = "No mock registered with ID '%s'.";
-    private static final String ERROR_RETURNED_DEPS_EMPTY         = "Subscription %s returned empty/null dependencies; close externally instead.";
-    private static final String ERROR_SUBSCRIPTION_ID_BLANK       = "subscriptionId must not be blank";
-    private static final String ERROR_SUBSCRIPTION_ID_IN_USE      = "subscriptionId already open: %s";
-    private static final String ERROR_VERIFICATION_FAILED         = "Attribute verification failed for '%s'.%n";
-    private static final String ERROR_VERIFICATION_NO_INVOCATIONS = "%nNo invocations of '%s' were recorded.";
-    private static final String ERROR_VERIFICATION_RECORDED       = "%nRecorded invocations of '%s':";
+    static final String ERROR_ARGUMENTS_MUST_USE_ARGS     = "Arguments must be created via args().";
+    static final String ERROR_MOCK_ID_ALREADY_REGISTERED  = "Mock ID '%s' is already registered.";
+    static final String ERROR_MOCK_ID_BLANK               = "Mock ID must not be blank.";
+    static final String ERROR_NO_MOCK_FOR_ID              = "No mock registered with ID '%s'.";
+    static final String ERROR_RETURNED_DEPS_EMPTY         = "Subscription %s returned empty/null dependencies; close externally instead.";
+    static final String ERROR_VERIFICATION_FAILED         = "Attribute verification failed for '%s'.%n";
+    static final String ERROR_VERIFICATION_NO_INVOCATIONS = "%nNo invocations of '%s' were recorded.";
+    static final String ERROR_VERIFICATION_RECORDED       = "%nRecorded invocations of '%s':";
 
     private final Map<String, AttributeMock>              mocksById            = new HashMap<>();
     private final Map<String, List<AttributeMock>>        mocksByName          = new HashMap<>();
@@ -173,7 +170,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
         if (initialDependencies == null || initialDependencies.isEmpty()) {
-            throw new IllegalArgumentException(ERROR_INITIAL_DEPS_EMPTY);
+            throw new IllegalArgumentException(ERROR_INITIAL_DEPENDENCIES_EMPTY);
         }
         SubscriptionImpl sub;
         boolean          fireImmediately;

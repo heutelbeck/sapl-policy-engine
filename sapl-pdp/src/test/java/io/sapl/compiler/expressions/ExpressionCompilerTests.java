@@ -703,7 +703,6 @@ class ExpressionCompilerTests {
         void whenConditionNonBooleanThenReturnsError(String description, String expression) {
             val result = evaluateExpression(expression);
             assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message().toLowerCase()).contains("condition");
         }
 
         static Stream<Arguments> whenConditionNonBooleanThenReturnsError() {

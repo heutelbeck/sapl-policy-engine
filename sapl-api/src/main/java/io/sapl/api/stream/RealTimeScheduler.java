@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public final class RealTimeScheduler implements TimeScheduler, AutoCloseable {
 
-    private static final String ERROR_TASK_RAISED_UNHANDLED_EXCEPTION = "Scheduled task raised an unhandled exception";
+    static final String ERROR_TASK_RAISED_UNHANDLED_EXCEPTION = "Scheduled task raised an unhandled exception";
 
     private final Clock                    clock;
     private final ScheduledExecutorService executor;

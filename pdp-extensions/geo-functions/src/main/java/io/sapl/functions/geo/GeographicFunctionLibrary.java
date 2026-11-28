@@ -137,9 +137,9 @@ public class GeographicFunctionLibrary {
     static final String ERROR_INVALID_GEOJSON                = "Invalid GeoJSON geometry.";
     static final String ERROR_INVALID_WKT                    = "Invalid WKT.";
     static final String ERROR_IS_CLOSED_NOT_APPLICABLE_FOR_S = "Operation isClosed is not applicable for the type %s.";
+    static final String ERROR_NOT_A_GEOMETRY_COLLECTION      = "The second parameter of the geometryIsIn was not a geometry collection.";
     static final String ERROR_NO_GEOMETRIES_IN_GML           = "No geometries in GML.";
     static final String ERROR_NO_GEOMETRIES_IN_KML           = "No geometries in KML.";
-    static final String ERROR_NOT_A_GEOMETRY_COLLECTION      = "The second parameter of the geometryIsIn was not a geometry collection.";
     static final String ERROR_TOO_MANY_COMPARISONS           = "Geometry collection comparison exceeds the maximum of %d pairwise checks.";
 
     private static final String WGS84 = "EPSG:4326";
@@ -195,7 +195,7 @@ public class GeographicFunctionLibrary {
 
         private static final InputSource EMPTY_SOURCE = new InputSource(new StringReader(""));
 
-        private static final String ERROR_EXTERNAL_REFERENCE_BLOCKED = "External XML reference blocked (geo functions perform no I/O): ";
+        static final String ERROR_EXTERNAL_REFERENCE_BLOCKED = "External XML reference blocked (geo functions perform no I/O): %s.";
 
         // Bundled, classpath-local schema resources geotools ships for KML/GML.
         // Resolution is restricted to exactly these. Nothing else is fetched.
@@ -222,7 +222,7 @@ public class GeographicFunctionLibrary {
             // Fail closed: a non-bundled reference is rejected (throws), so geotools never
             // fetches it.
             return bundledLocalSchema(resolved)
-                    .orElseThrow(() -> new SAXException(ERROR_EXTERNAL_REFERENCE_BLOCKED + systemId));
+                    .orElseThrow(() -> new SAXException(ERROR_EXTERNAL_REFERENCE_BLOCKED.formatted(systemId)));
         }
 
         private static Optional<InputSource> bundledLocalSchema(String resolved) {

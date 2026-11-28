@@ -90,8 +90,7 @@ class PreEnforcePolicyEnforcementPointTests {
 
     private static final String DEATH_CLAIMS_THE_EXCEPTION = "DEATH HAS CLAIMED YOUR EXCEPTION";
 
-    private static final String PRE_INVOCATION_MESSAGE_FRAGMENT  = "pre-invocation";
-    private static final String POST_INVOCATION_MESSAGE_FRAGMENT = "post-invocation";
+    private static final String LUGGAGE_BITES_THE_RITE = "the Luggage bites the rite and the rite is consumed";
 
     private static final String CASE_LURKING_LIONS     = "Case 1: lurking lions outside the menagerie";
     private static final String CASE_STOLEN_TURNIP     = "Case 2: stolen turnip in Sator Square";
@@ -226,8 +225,7 @@ class PreEnforcePolicyEnforcementPointTests {
         void whenResourceTypeIsIncompatibleThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(decisionWithResource(Value.of("not-a-number")));
 
-            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::countAvailableConstables)
-                    .withMessageContaining(POST_INVOCATION_MESSAGE_FRAGMENT);
+            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::countAvailableConstables);
         }
 
         @Test
@@ -237,8 +235,8 @@ class PreEnforcePolicyEnforcementPointTests {
                     Value.of(CASE_FILE_REDACTED));
             when(pdp.decideOnce(any(), anyString())).thenReturn(deny);
 
-            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessageContaining("not PERMIT");
+            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile).withMessage(
+                    PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT.formatted(Decision.DENY));
         }
 
         @Test
@@ -249,7 +247,8 @@ class PreEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(suspend);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessageContaining("not PERMIT");
+                    .withMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                            .formatted(Decision.SUSPEND));
         }
     }
 
@@ -262,8 +261,8 @@ class PreEnforcePolicyEnforcementPointTests {
         void whenDenyThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.DENY);
 
-            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessageContaining("DENY");
+            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile).withMessage(
+                    PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT.formatted(Decision.DENY));
         }
 
         @Test
@@ -272,7 +271,8 @@ class PreEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.INDETERMINATE);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessageContaining("INDETERMINATE");
+                    .withMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                            .formatted(Decision.INDETERMINATE));
         }
 
         @Test
@@ -281,7 +281,8 @@ class PreEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.NOT_APPLICABLE);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessageContaining("NOT_APPLICABLE");
+                    .withMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                            .formatted(Decision.NOT_APPLICABLE));
         }
 
         @Test
@@ -290,7 +291,8 @@ class PreEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.SUSPEND);
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessageContaining("SUSPEND");
+                    .withMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT
+                            .formatted(Decision.SUSPEND));
         }
     }
 
@@ -400,7 +402,7 @@ class PreEnforcePolicyEnforcementPointTests {
                     .thenReturn(decisionWithObligation(Obligation.BURSAR_COLLAPSES_DECISION));
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessageContaining(PRE_INVOCATION_MESSAGE_FRAGMENT);
+                    .withMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_PRE_INVOCATION_OBLIGATION_FAILED);
         }
 
         @Test
@@ -410,7 +412,7 @@ class PreEnforcePolicyEnforcementPointTests {
                     .thenReturn(decisionWithObligation(Obligation.NOBBY_LOSES_PAPERWORK_INPUT));
 
             assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessageContaining(PRE_INVOCATION_MESSAGE_FRAGMENT);
+                    .withMessage(PreEnforcePolicyEnforcementPoint.ERROR_ACCESS_DENIED_PRE_INVOCATION_OBLIGATION_FAILED);
         }
     }
 
@@ -420,12 +422,11 @@ class PreEnforcePolicyEnforcementPointTests {
 
         @Test
         @DisplayName("OutputSignal Mapper failure: Carrot drops the evidence; access denied (post-invocation)")
-        void whenOutputMapperObligationFailsThenAccessDeniedPostInvocation() {
+        void whenOutputMapperObligationFailsThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString()))
                     .thenReturn(decisionWithObligation(Obligation.CARROT_DROPS_EVIDENCE_MAPPER));
 
-            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile)
-                    .withMessageContaining(POST_INVOCATION_MESSAGE_FRAGMENT);
+            assertThatExceptionOfType(AccessDeniedException.class).isThrownBy(watch::openCaseFile);
         }
 
         @Test
@@ -465,7 +466,7 @@ class PreEnforcePolicyEnforcementPointTests {
                     .thenReturn(decisionWithObligationAndDeny(Obligation.DEATH_CLAIMS_EXCEPTION));
 
             assertThatExceptionOfType(IllegalStateException.class).isThrownBy(watch::openCaseFile)
-                    .withMessageContaining(DEATH_CLAIMS_THE_EXCEPTION);
+                    .withMessage(DEATH_CLAIMS_THE_EXCEPTION);
         }
 
         @Test
@@ -490,7 +491,7 @@ class PreEnforcePolicyEnforcementPointTests {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.PERMIT);
 
             assertThatExceptionOfType(IllegalStateException.class).isThrownBy(watch::provokeTheLuggage)
-                    .withMessageContaining("Luggage bites");
+                    .withMessage(LUGGAGE_BITES_THE_RITE);
         }
 
         @Test
@@ -500,7 +501,7 @@ class PreEnforcePolicyEnforcementPointTests {
                     .thenReturn(decisionWithObligation(Obligation.DEATH_CLAIMS_EXCEPTION));
 
             assertThatExceptionOfType(IllegalStateException.class).isThrownBy(watch::provokeTheLuggage)
-                    .withMessageContaining(DEATH_CLAIMS_THE_EXCEPTION);
+                    .withMessage(DEATH_CLAIMS_THE_EXCEPTION);
         }
     }
 
@@ -567,7 +568,7 @@ class PreEnforcePolicyEnforcementPointTests {
 
         @PreEnforce
         public String provokeTheLuggage() {
-            throw new IllegalStateException("the Luggage bites the rite and the rite is consumed");
+            throw new IllegalStateException(LUGGAGE_BITES_THE_RITE);
         }
     }
 

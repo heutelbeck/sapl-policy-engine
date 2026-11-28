@@ -166,7 +166,8 @@ class PdpVoterSourceListenerConsistencyTests {
                         of(ORIGINAL_ENDPOINT));
                 softly.assertThat(status).returns(PdpState.STALE, PdpStatus::state).returns("original",
                         PdpStatus::configurationId);
-                softly.assertThat(status.lastError()).contains("Configuration 'rejected'", PDP_ID);
+                softly.assertThat(status.lastError())
+                        .startsWith(PdpVoterSource.ERROR_CONFIGURATION_REJECTED.formatted("rejected", PDP_ID, ""));
                 softly.assertThat(served.metadata().configurationId()).isEqualTo("original");
                 softly.assertThat(actualDecision).isEqualTo(Decision.PERMIT);
             });

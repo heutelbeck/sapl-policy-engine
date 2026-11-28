@@ -61,12 +61,12 @@ import java.util.stream.Collectors;
 @UtilityClass
 public class SchemaValidatorCompiler {
 
-    private static final String ERROR_SCHEMA_EVALUATION_FAILED   = "Schema expression evaluation failed: %s";
-    private static final String ERROR_SCHEMA_INVALID_JSON_SCHEMA = "Invalid JSON Schema: %s";
-    private static final String ERROR_SCHEMA_MUST_BE_CONSTANT    = "Schema must be a constant object literal, not a runtime expression. "
+    static final String ERROR_SCHEMA_EVALUATION_FAILED   = "Schema expression evaluation failed: %s";
+    static final String ERROR_SCHEMA_INVALID_JSON_SCHEMA = "Invalid JSON Schema: %s";
+    static final String ERROR_SCHEMA_MUST_BE_CONSTANT    = "Schema must be a constant object literal, not a runtime expression. "
             + "Variable references and function calls are not allowed in schema definitions.";
-    private static final String ERROR_SCHEMA_MUST_BE_OBJECT      = "Schema must be an object, got: %s";
-    private static final String ERROR_SCHEMA_VALIDATION_FAILED   = "Schema validation failed: %s";
+    static final String ERROR_SCHEMA_MUST_BE_OBJECT      = "Schema must be an object, got: %s.";
+    static final String ERROR_SCHEMA_VALIDATION_FAILED   = "Schema validation failed: %s";
 
     private static final String SCHEMA_ID_FIELD = "$id";
 

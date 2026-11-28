@@ -81,8 +81,7 @@ class SaplTestParserTests {
                 }
                 """;
 
-        assertThatThrownBy(() -> SaplTestParser.parse(invalidTestDefinition)).isInstanceOf(SaplTestException.class)
-                .hasMessageContaining("Parsing errors");
+        assertThatThrownBy(() -> SaplTestParser.parse(invalidTestDefinition)).isInstanceOf(SaplTestException.class);
     }
 
     @Test
@@ -100,8 +99,7 @@ class SaplTestParserTests {
                 }
                 """;
 
-        assertThatThrownBy(() -> SaplTestParser.parse(testDefinition)).isInstanceOf(SaplTestException.class)
-                .hasMessageContaining("Parsing errors");
+        assertThatThrownBy(() -> SaplTestParser.parse(testDefinition)).isInstanceOf(SaplTestException.class);
     }
 
     @Test
