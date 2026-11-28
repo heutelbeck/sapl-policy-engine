@@ -87,6 +87,14 @@ public class FunctionCallCompiler {
         return new PureFunction(functionName, compiled, location);
     }
 
+    // Functions do not know where they are called, so their errors have no location.
+    private static Value locatedAt(SourceLocation location, Value result) {
+        if (result instanceof ErrorValue error && error.location() == null) {
+            return new ErrorValue(error.message(), error.cause(), location);
+        }
+        return result;
+    }
+
     /**
      * Function with no arguments - simplest case.
      */
@@ -95,7 +103,8 @@ public class FunctionCallCompiler {
 
         @Override
         public Value evaluate(EvaluationContext ctx) {
-            return ctx.functionBroker().evaluateFunction(new FunctionInvocation(functionName, List.of()));
+            return locatedAt(location,
+                    ctx.functionBroker().evaluateFunction(new FunctionInvocation(functionName, List.of())));
         }
 
         @Override
@@ -133,7 +142,8 @@ public class FunctionCallCompiler {
                 }
                 argValues.add(value);
             }
-            return ctx.functionBroker().evaluateFunction(new FunctionInvocation(functionName, argValues));
+            return locatedAt(location,
+                    ctx.functionBroker().evaluateFunction(new FunctionInvocation(functionName, argValues)));
         }
 
         @Override
@@ -181,7 +191,8 @@ public class FunctionCallCompiler {
             implements StreamOperator {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
-            return functionLookup(functionName, arguments, ctx);
+            val lookup = functionLookup(functionName, arguments, ctx);
+            return new ExpressionResult(locatedAt(location, lookup.result()), lookup.dependencies());
         }
 
         /**

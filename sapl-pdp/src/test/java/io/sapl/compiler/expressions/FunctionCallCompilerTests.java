@@ -276,4 +276,50 @@ class FunctionCallCompilerTests {
         assertThat(eval.onlyInvocation().attributeName()).isEqualTo("test.attr");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "test.fn()", "test.fn(1)", "test.fn(x)" })
+    @DisplayName("An error returned by a function carries the location of its call")
+    void whenFunctionReturnsErrorWithoutLocationThenTheCallLocationIsSet(String call) {
+        val shared = Value.error("function errors");
+        val broker = functionBroker("test.fn", args -> shared);
+        val ctx    = testContext(broker, Map.of("x", Value.of(100)));
+
+        val atStart = evaluateExpression(call, ctx);
+        val shifted = evaluateExpression("    " + call, ctx);
+
+        assertThat(shared.location()).isNull();
+        assertThat(atStart).isInstanceOfSatisfying(ErrorValue.class,
+                first -> assertThat(shifted).isInstanceOfSatisfying(ErrorValue.class, second -> {
+                    assertThat(first.location()).isNotNull();
+                    assertThat(second.location()).isNotNull();
+                    assertThat(second.location().start()).isEqualTo(first.location().start() + 4);
+                    assertThat(first.message()).isEqualTo(shared.message());
+                }));
+    }
+
+    @Test
+    @DisplayName("An error returned by a function over a stream argument carries the location of its call")
+    void whenStreamFunctionReturnsErrorWithoutLocationThenTheCallLocationIsSet() {
+        val fnBroker = functionBroker("test.fn", args -> Value.error("function errors"));
+        val driver   = evaluate("test.fn(<stream.attr>)").withFunctionBroker(fnBroker);
+
+        driver.step();
+        driver.with("stream.attr", Value.of(1));
+
+        assertThat(driver.step().result()).isInstanceOfSatisfying(ErrorValue.class,
+                error -> assertThat(error.location()).isNotNull());
+    }
+
+    @Test
+    @DisplayName("An error that already has a location keeps it")
+    void whenFunctionReturnsErrorWithLocationThenTheLocationIsKept() {
+        val origin  = evaluateExpression("test.fn(x)", testContext(
+                functionBroker("test.fn", args -> Value.error("function errors")), Map.of("x", Value.TRUE)));
+        val located = (ErrorValue) origin;
+        val broker  = functionBroker("test.fn", args -> located);
+
+        assertThat(evaluateExpression("        test.fn(x)", testContext(broker, Map.of("x", Value.TRUE))))
+                .isInstanceOfSatisfying(ErrorValue.class,
+                        error -> assertThat(error.location()).isEqualTo(located.location()));
+    }
 }
