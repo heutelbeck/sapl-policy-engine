@@ -20,6 +20,9 @@ package io.sapl.functions.libraries;
 import org.semver4j.Semver;
 import org.semver4j.SemverException;
 
+import java.math.BigInteger;
+import java.util.regex.Pattern;
+
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.ArrayValue;
@@ -170,6 +173,10 @@ public class SemVerFunctionLibrary {
     private static final String DIFF_RESULT_NONE       = "none";
     private static final String DIFF_RESULT_PATCH      = "patch";
     private static final String DIFF_RESULT_PRERELEASE = "prerelease";
+
+    // A caret before major version zero with omitted or wildcard parts.
+    private static final Pattern CARET_BELOW_ONE = Pattern
+            .compile("\\^0(?:\\.[xX*](?:\\.[xX*])?|\\.(\\d+)(?:\\.[xX*])?)?(?![0-9A-Za-z.+-])");
 
     private static final String ERROR_CANNOT_COERCE_EMPTY           = "Cannot coerce empty string.";
     private static final String ERROR_CANNOT_COERCE_INVALID         = "Cannot coerce to valid semantic version.";
@@ -811,7 +818,7 @@ public class SemVerFunctionLibrary {
     public static Value satisfies(TextValue version, TextValue range) {
         try {
             val v = new Semver(version.value());
-            return Value.of(v.satisfies(range.value()));
+            return Value.of(v.satisfies(withExplicitCaretBounds(range.value())));
         } catch (SemverException exception) {
             return Value.error(ERROR_INVALID_VERSION_OR_RANGE, exception.getMessage());
         }
@@ -842,7 +849,7 @@ public class SemVerFunctionLibrary {
             """, schema = SCHEMA_RETURNS_TEXT_OR_NULL)
     public static Value maxSatisfying(ArrayValue versions, TextValue range) {
         try {
-            val rangeExpression = range.value();
+            val rangeExpression = withExplicitCaretBounds(range.value());
 
             Semver maxVersion = null;
             for (val element : versions) {
@@ -886,7 +893,7 @@ public class SemVerFunctionLibrary {
             """, schema = SCHEMA_RETURNS_TEXT_OR_NULL)
     public static Value minSatisfying(ArrayValue versions, TextValue range) {
         try {
-            val rangeExpression = range.value();
+            val rangeExpression = withExplicitCaretBounds(range.value());
 
             Semver minVersion = null;
             for (val element : versions) {
@@ -997,5 +1004,15 @@ public class SemVerFunctionLibrary {
         } catch (SemverException exception) {
             return Value.error(ERROR_INVALID_VERSION, exception.getMessage());
         }
+    }
+
+    private static String withExplicitCaretBounds(String range) {
+        return CARET_BELOW_ONE.matcher(range).replaceAll(match -> {
+            val minor = match.group(1);
+            if (minor == null) {
+                return ">=0.0.0 <1.0.0";
+            }
+            return ">=0." + minor + ".0 <0." + new BigInteger(minor).add(BigInteger.ONE) + ".0";
+        });
     }
 }
