@@ -35,6 +35,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.grammar.antlr.validation.SAPLValidator;
 import io.sapl.grammar.antlr.validation.ValidationError;
+import lombok.val;
 
 class SAPLValidatorTests {
 
@@ -57,7 +58,7 @@ class SAPLValidatorTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("attributesInSchema")
     void whenAttributeInSchema_thenValidationError(String description, String policy) {
-        var errors = validatePolicy(policy);
+        val errors = validatePolicy(policy);
 
         assertThat(errors).as("Should detect attribute in schema: %s", description).extracting(ValidationError::message)
                 .contains(ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA);
@@ -171,7 +172,7 @@ class SAPLValidatorTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("validPolicies")
     void whenValidPolicy_thenNoValidationErrors(String description, String policy) {
-        var errors = validatePolicy(policy);
+        val errors = validatePolicy(policy);
 
         assertThat(errors).as("Valid policy '%s' should have no validation errors", description).isEmpty();
     }
@@ -180,12 +181,12 @@ class SAPLValidatorTests {
 
     @Test
     void whenValidationError_thenErrorContainsLineAndColumn() {
-        var policy = """
+        val policy = """
                 subject schema <time.now>
                 policy "test" permit
                 """;
 
-        var errors = validatePolicy(policy);
+        val errors = validatePolicy(policy);
 
         assertThat(errors).isNotEmpty().first().satisfies(error -> {
             assertThat(error.line()).isGreaterThan(0);
@@ -196,29 +197,29 @@ class SAPLValidatorTests {
 
     @Test
     void whenValidationError_thenToStringFormatsCorrectly() {
-        var policy = """
+        val policy = """
                 subject schema <time.now>
                 policy "test" permit
                 """;
 
-        var errors = validatePolicy(policy);
+        val errors = validatePolicy(policy);
 
         assertThat(errors).isNotEmpty().first().extracting(ValidationError::toString).asString()
                 .matches("line \\d+:\\d+ .*");
     }
 
     private List<ValidationError> validatePolicy(String input) {
-        var charStream  = CharStreams.fromString(input);
-        var lexer       = new SAPLLexer(charStream);
-        var tokenStream = new CommonTokenStream(lexer);
-        var parser      = new SAPLParser(tokenStream);
+        val charStream  = CharStreams.fromString(input);
+        val lexer       = new SAPLLexer(charStream);
+        val tokenStream = new CommonTokenStream(lexer);
+        val parser      = new SAPLParser(tokenStream);
 
         // Remove default error listeners to avoid console output
         lexer.removeErrorListeners();
         parser.removeErrorListeners();
 
-        var tree      = parser.sapl();
-        var validator = new SAPLValidator();
+        val tree      = parser.sapl();
+        val validator = new SAPLValidator();
 
         return validator.validate(tree);
     }

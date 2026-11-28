@@ -36,6 +36,7 @@ import io.sapl.test.grammar.antlr.SAPLTestParser.ScenarioContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.StringMatchesRegexContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.StringWithLengthContext;
 import io.sapl.test.grammar.antlr.SAPLTestParserBaseListener;
+import lombok.val;
 
 /**
  * Semantic validator for SAPLTest documents. Validates constraints that cannot
@@ -60,11 +61,11 @@ public class SAPLTestValidator {
             return List.of();
         }
 
-        var errors = new ArrayList<ValidationError>();
+        val errors = new ArrayList<ValidationError>();
 
         validateUniqueRequirementNames(saplTest, errors::add);
 
-        for (var requirement : saplTest.requirement()) {
+        for (val requirement : saplTest.requirement()) {
             validateRequirement(requirement, errors::add);
         }
 
@@ -72,12 +73,12 @@ public class SAPLTestValidator {
     }
 
     private void validateUniqueRequirementNames(SaplTestContext saplTest, Consumer<ValidationError> errorConsumer) {
-        var names = new HashSet<String>();
-        for (var requirement : saplTest.requirement()) {
+        val names = new HashSet<String>();
+        for (val requirement : saplTest.requirement()) {
             if (requirement.name == null) {
                 continue;
             }
-            var name = unquote(requirement.name.getText());
+            val name = unquote(requirement.name.getText());
             if (!names.add(name)) {
                 errorConsumer.accept(ValidationError.fromToken(MSG_DUPLICATE_REQUIREMENT_NAME, requirement.name));
             }
@@ -87,7 +88,7 @@ public class SAPLTestValidator {
     private void validateRequirement(RequirementContext requirement, Consumer<ValidationError> errorConsumer) {
         validateUniqueScenarioNames(requirement, errorConsumer);
 
-        for (var scenario : requirement.scenario()) {
+        for (val scenario : requirement.scenario()) {
             validateScenario(scenario, errorConsumer);
         }
 
@@ -115,12 +116,12 @@ public class SAPLTestValidator {
     }
 
     private void validateUniqueScenarioNames(RequirementContext requirement, Consumer<ValidationError> errorConsumer) {
-        var names = new HashSet<String>();
-        for (var scenario : requirement.scenario()) {
+        val names = new HashSet<String>();
+        for (val scenario : requirement.scenario()) {
             if (scenario.name == null) {
                 continue;
             }
-            var name = unquote(scenario.name.getText());
+            val name = unquote(scenario.name.getText());
             if (!names.add(name)) {
                 errorConsumer.accept(ValidationError.fromToken(MSG_DUPLICATE_SCENARIO_NAME, scenario.name));
             }
@@ -139,7 +140,7 @@ public class SAPLTestValidator {
             return;
         }
         try {
-            var amount = new BigDecimal(context.amount.getText()).intValueExact();
+            val amount = new BigDecimal(context.amount.getText()).intValueExact();
             if (amount < 1) {
                 errorConsumer.accept(ValidationError.fromToken(MSG_INVALID_MULTIPLE_AMOUNT, context.amount));
             }
@@ -149,7 +150,7 @@ public class SAPLTestValidator {
     }
 
     private void validateRegex(StringMatchesRegexContext context, Consumer<ValidationError> errorConsumer) {
-        var regex = unquote(context.regex.getText());
+        val regex = unquote(context.regex.getText());
         if (LinearRegex.compileWholeText(regex) instanceof RegexError error) {
             errorConsumer.accept(ValidationError.fromToken(
                     MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX.formatted(regex, LinearRegex.describe(error)),
@@ -162,7 +163,7 @@ public class SAPLTestValidator {
             return;
         }
         try {
-            var length = new BigDecimal(context.length.getText()).intValueExact();
+            val length = new BigDecimal(context.length.getText()).intValueExact();
             if (length < 1) {
                 errorConsumer.accept(ValidationError.fromToken(MSG_INVALID_STRING_WITH_LENGTH, context.length));
             }
@@ -182,7 +183,7 @@ public class SAPLTestValidator {
         if (!text.contains("\\")) {
             return text;
         }
-        var result = new StringBuilder(text.length());
+        val result = new StringBuilder(text.length());
         int i      = 0;
         while (i < text.length()) {
             char c = text.charAt(i);

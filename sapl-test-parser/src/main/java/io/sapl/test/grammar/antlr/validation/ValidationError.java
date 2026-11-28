@@ -17,6 +17,7 @@
  */
 package io.sapl.test.grammar.antlr.validation;
 
+import lombok.val;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 
@@ -52,11 +53,11 @@ public record ValidationError(String message, int line, int charPositionInLine, 
         if (context == null) {
             return new ValidationError(message, 0, 0, "");
         }
-        var start   = context.getStart();
-        var stop    = context.getStop();
-        var text    = start != null && stop != null ? context.getText() : "";
-        var line    = start != null ? start.getLine() : 0;
-        var charPos = start != null ? start.getCharPositionInLine() : 0;
+        val start   = context.getStart();
+        val stop    = context.getStop();
+        val text    = start != null && stop != null ? context.getText() : "";
+        val line    = start != null ? start.getLine() : 0;
+        val charPos = start != null ? start.getCharPositionInLine() : 0;
         return new ValidationError(message, line, charPos, text);
     }
 

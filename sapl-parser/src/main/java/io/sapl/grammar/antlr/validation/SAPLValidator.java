@@ -41,6 +41,7 @@ import io.sapl.grammar.antlr.SAPLParser.SaplContext;
 import io.sapl.grammar.antlr.SAPLParser.ValueDefinitionContext;
 import io.sapl.grammar.antlr.SAPLParser.ValueDefinitionStatementContext;
 import io.sapl.grammar.antlr.SAPLParserBaseListener;
+import lombok.val;
 
 /**
  * Semantic validator for SAPL documents.
@@ -62,13 +63,13 @@ public class SAPLValidator {
             return List.of();
         }
 
-        var errors = new ArrayList<ValidationError>();
+        val errors = new ArrayList<ValidationError>();
 
-        for (var importStatement : sapl.importStatement()) {
+        for (val importStatement : sapl.importStatement()) {
             validateImport(importStatement, errors::add);
         }
 
-        for (var schema : sapl.schemaStatement()) {
+        for (val schema : sapl.schemaStatement()) {
             validateNoAttributes(schema.schemaExpression, ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA, errors::add);
         }
 
@@ -87,19 +88,19 @@ public class SAPLValidator {
         if (importStatement.libSteps.size() <= 1 || importStatement.functionName == null) {
             return;
         }
-        var importedName = Stream.concat(importStatement.libSteps.stream(), Stream.of(importStatement.functionName))
+        val importedName = Stream.concat(importStatement.libSteps.stream(), Stream.of(importStatement.functionName))
                 .map(RuleContext::getText).collect(Collectors.joining("."));
-        var firstSegment = importStatement.libSteps.getFirst().getStart();
-        var nameInSource = firstSegment.getInputStream().getText(
+        val firstSegment = importStatement.libSteps.getFirst().getStart();
+        val nameInSource = firstSegment.getInputStream().getText(
                 Interval.of(firstSegment.getStartIndex(), importStatement.functionName.getStop().getStopIndex()));
         errorConsumer.accept(new ValidationError(ERROR_INVALID_IMPORT.formatted(importedName), firstSegment.getLine(),
                 firstSegment.getCharPositionInLine(), nameInSource));
     }
 
     private void validatePolicy(PolicyContext policy, Consumer<ValidationError> errorConsumer) {
-        var body = policy.policyBody();
+        val body = policy.policyBody();
         if (body != null) {
-            for (var statement : body.statements) {
+            for (val statement : body.statements) {
                 if (statement instanceof ValueDefinitionStatementContext valueStatement) {
                     validateValueDefinition(valueStatement.valueDefinition(), errorConsumer);
                 }
@@ -114,7 +115,7 @@ public class SAPLValidator {
 
     private void validateValueDefinition(ValueDefinitionContext valueDefinition,
             Consumer<ValidationError> errorConsumer) {
-        for (var schemaExpression : valueDefinition.schemaVarExpression) {
+        for (val schemaExpression : valueDefinition.schemaVarExpression) {
             validateNoAttributes(schemaExpression, ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA, errorConsumer);
         }
     }

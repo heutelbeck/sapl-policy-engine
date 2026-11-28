@@ -23,6 +23,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import lombok.val;
 
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
@@ -78,7 +79,7 @@ class CountAndLengthTokenTests {
     @MethodSource("malformedCountsAndLengths")
     @DisplayName("signed, decimal, and exponential counts and lengths are rejected at parse time")
     void whenParsingMalformedCountOrLength_thenSyntaxErrorsAreReported(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Malformed count/length (%s) must be rejected by the grammar", description).isNotEmpty();
     }
 
@@ -130,18 +131,18 @@ class CountAndLengthTokenTests {
     @MethodSource("validVerificationCounts")
     @DisplayName("verification counts express never, once, and zero or more times")
     void whenParsingVerificationCount_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Verification count '%s' should parse without errors", description).isEmpty();
     }
 
     private List<String> parseAndCollectErrors(String input) {
-        var errors      = new ArrayList<String>();
-        var charStream  = CharStreams.fromString(input);
-        var lexer       = new SAPLTestLexer(charStream);
-        var tokenStream = new CommonTokenStream(lexer);
-        var parser      = new SAPLTestParser(tokenStream);
+        val errors      = new ArrayList<String>();
+        val charStream  = CharStreams.fromString(input);
+        val lexer       = new SAPLTestLexer(charStream);
+        val tokenStream = new CommonTokenStream(lexer);
+        val parser      = new SAPLTestParser(tokenStream);
 
-        var errorListener = new BaseErrorListener() {
+        val errorListener = new BaseErrorListener() {
             @Override
             public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line,
                     int charPositionInLine, String message, RecognitionException exception) {
