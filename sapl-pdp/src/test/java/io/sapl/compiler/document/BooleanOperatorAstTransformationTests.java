@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.document;
 
+import io.sapl.api.model.SourceLocation;
 import io.sapl.ast.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -476,11 +477,20 @@ class BooleanOperatorAstTransformationTests {
                     arguments("a <= b", BinaryOperatorType.GT), arguments("a >= b", BinaryOperatorType.LT));
         }
 
-        @Test
-        @DisplayName("!!a normalizes to a")
-        void whenDoubleNegationThenStripped() {
-            var ast = parseExpression("!!a");
-            assertThat(ast).isInstanceOfSatisfying(Identifier.class, id -> assertThat(id.name()).isEqualTo("a"));
+        @ParameterizedTest(name = "{0} checks that its operand is a boolean")
+        @ValueSource(strings = { "!!a", "!!!!a", "!!f.g(a)", "!!(a + b)" })
+        @DisplayName("An even number of negations becomes one boolean check")
+        void whenEvenNumberOfNegationsThenBooleanCheck(String source) {
+            assertThat(parseExpression(source)).isInstanceOfSatisfying(UnaryOperator.class,
+                    u -> assertThat(u.op()).isEqualTo(UnaryOperatorType.CHECK_BOOLEAN));
+        }
+
+        @ParameterizedTest(name = "!!({0}) needs no check")
+        @ValueSource(strings = { "a < b", "a == b", "a && b", "a || b", "a ^ b", "a in b", "a =~ b", "true" })
+        @DisplayName("A pair of negations around a boolean expression is dropped")
+        void whenOperandHasBooleanResultThenPairOfNegationsIsDropped(String operand) {
+            assertThat(parseExpression("!!(" + operand + ")")).usingRecursiveComparison()
+                    .ignoringFieldsOfTypes(SourceLocation.class).isEqualTo(parseExpression(operand));
         }
 
         @Test

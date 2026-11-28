@@ -49,6 +49,20 @@ public class BooleanOperators {
     }
 
     /**
+     * The value of an even number of negations.
+     *
+     * @param v the operand
+     * @param location the location of the negations
+     * @return the operand if it is a boolean, else an error
+     */
+    public static Value checkBoolean(Value v, SourceLocation location) {
+        if (v instanceof BooleanValue) {
+            return v;
+        }
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH, v);
+    }
+
+    /**
      * Logical XOR (exclusive or).
      * <p>
      * XOR is the only non-short-circuit boolean operator since both operands

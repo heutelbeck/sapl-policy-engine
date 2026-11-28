@@ -36,7 +36,8 @@ public class UnaryOperatorCompiler {
     static final String ERROR_UNIMPLEMENTED_UNARY_OPERATOR = "Unimplemented unary operator: %s.";
 
     static final Map<UnaryOperatorType, UnaryOperation> UNARY_OPERATIONS = Map.of(NOT, BooleanOperators::not, NEGATE,
-            ArithmeticOperators::unaryMinus, PLUS, ArithmeticOperators::unaryPlus);
+            ArithmeticOperators::unaryMinus, PLUS, ArithmeticOperators::unaryPlus, CHECK_BOOLEAN,
+            BooleanOperators::checkBoolean);
 
     public CompiledExpression compile(UnaryOperator unaryOp, CompilationContext ctx) {
         val op = UNARY_OPERATIONS.get(unaryOp.op());

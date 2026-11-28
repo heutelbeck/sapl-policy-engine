@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.document;
 
+import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
@@ -516,16 +517,42 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return switch (operand) {
         case
 
-                BinaryOperator(var op, var l, var r, var ignored) when NEGATION_MAP.containsKey(op) ->
+                BinaryOperator(var op, var l, var r, var ignored) when NEGATION_MAP.containsKey(
+                        op)                                                                                            ->
             new BinaryOperator(NEGATION_MAP.get(op), l, r, location);
         case
 
-                UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.NOT   ->
+                UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.NOT && hasBooleanResult(
+                        inner)                                                                                         ->
             inner;
-        default                                                                                  ->
+        case
+
+                UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.NOT                         ->
+            new UnaryOperator(UnaryOperatorType.CHECK_BOOLEAN, inner, location);
+        case
+
+                UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.CHECK_BOOLEAN               ->
+            new UnaryOperator(UnaryOperatorType.NOT, inner, location);
+        default                                                                                                        ->
             new UnaryOperator(UnaryOperatorType.NOT, operand, location);
         };
 
+    }
+
+    // These expressions produce a boolean or their own error, so a pair of
+    // negations around them needs no check.
+    private static boolean hasBooleanResult(Expression expression) {
+        return switch (expression) {
+        case Literal literal              -> literal.value() instanceof BooleanValue;
+        case BinaryOperator binary        ->
+            !binary.op().isArithmetic() && binary.op() != BinaryOperatorType.SUBTEMPLATE;
+        case UnaryOperator unary          ->
+            unary.op() == UnaryOperatorType.NOT || unary.op() == UnaryOperatorType.CHECK_BOOLEAN;
+        case Conjunction ignored          -> true;
+        case Disjunction ignored          -> true;
+        case ExclusiveDisjunction ignored -> true;
+        default                           -> false;
+        };
     }
 
     @Override

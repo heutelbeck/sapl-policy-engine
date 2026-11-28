@@ -62,3 +62,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `csv.valToCsv` ends records with CRLF. Before, it wrote LF.
 - Breaking: `toml.tomlToVal` returns an error for `inf`, `nan` and integers outside signed 64 bit. Before, infinity was an error value inside the result and larger integers were read.
 - Breaking: `toml.valToToml` returns an error for a value that is not an object, for null and for whole numbers outside signed 64 bit. The empty object writes the empty text.
+- Breaking: an even number of negations checks that its operand is a boolean. `!!5`, `!!"text"` and `!!{}` are errors. Before, they evaluated to the operand.
