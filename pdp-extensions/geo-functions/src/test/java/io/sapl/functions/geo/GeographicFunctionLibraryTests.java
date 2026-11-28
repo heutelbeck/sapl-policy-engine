@@ -937,7 +937,7 @@ class GeographicFunctionLibraryTests {
                 """;
         val result         = gml3ToGeoJSON(Value.of(singlePointGml));
         assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result);
+        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result).geometry();
         assertThat(geometry.getGeometryType()).isEqualTo("Point");
         assertThat(geometry.getCoordinate().x).isEqualTo(10.0);
         assertThat(geometry.getCoordinate().y).isEqualTo(20.0);
@@ -969,7 +969,7 @@ class GeographicFunctionLibraryTests {
                 """;
         val result       = gml3ToGeoJSON(Value.of(multiGeomGml));
         assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result);
+        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result).geometry();
         assertThat(geometry.getGeometryType()).isEqualTo("GeometryCollection");
         var gc = (GeometryCollection) geometry;
         assertThat(gc.getNumGeometries()).isEqualTo(2);
@@ -1010,7 +1010,7 @@ class GeographicFunctionLibraryTests {
                 """;
         val result    = gml2ToGeoJSON(Value.of(gml2Point));
         assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result);
+        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result).geometry();
         assertThat(geometry.getGeometryType()).isEqualTo("Point");
         assertThat(geometry.getCoordinate()).isEqualTo(new Coordinate(10.0, 20.0));
     }
@@ -1024,7 +1024,7 @@ class GeographicFunctionLibraryTests {
                 """;
         val result         = gml2ToGeoJSON(Value.of(gml2LineString));
         assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result);
+        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result).geometry();
         assertThat(geometry.getGeometryType()).isEqualTo("LineString");
         assertThat(geometry.getCoordinates()).containsExactly(new Coordinate(10, 10), new Coordinate(20, 20),
                 new Coordinate(30, 10));
@@ -1043,7 +1043,7 @@ class GeographicFunctionLibraryTests {
                 """;
         val result      = gml2ToGeoJSON(Value.of(gml2Polygon));
         assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result);
+        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result).geometry();
         assertThat(geometry.getGeometryType()).isEqualTo("Polygon");
         assertThat(geometry.getCoordinates()).containsExactly(new Coordinate(10, 10), new Coordinate(20, 10),
                 new Coordinate(20, 20), new Coordinate(10, 20), new Coordinate(10, 10));
@@ -1067,7 +1067,7 @@ class GeographicFunctionLibraryTests {
                 """;
         val result        = gml2ToGeoJSON(Value.of(gml2MultiGeom));
         assertThat(result).isNotInstanceOf(ErrorValue.class);
-        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result);
+        val geometry = GeographicFunctionLibrary.geoJsonToGeometry((ObjectValue) result).geometry();
         assertThat(geometry.getGeometryType()).isEqualTo("GeometryCollection");
         val gc = (GeometryCollection) geometry;
         assertThat(gc.getNumGeometries()).isEqualTo(2);
@@ -1111,25 +1111,25 @@ class GeographicFunctionLibraryTests {
     }
 
     @Test
-    void geoJsonToGeometryWhenVertexCountExceedsMaximumThenThrows() {
+    void geoJsonToGeometryWhenVertexCountExceedsMaximumThenReturnsError() {
         val coordinates = new Coordinate[MAX_GEOMETRY_VERTICES + 1];
         for (var i = 0; i < coordinates.length; i++) {
             coordinates[i] = new Coordinate(i % 180, i % 90);
         }
         val tooManyVertices = geometryToGeoJSON(GEO_FACTORY.createLineString(coordinates));
-        assertThatThrownBy(() -> GeographicFunctionLibrary.geoJsonToGeometry(tooManyVertices))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("vertices");
+        assertThat(GeographicFunctionLibrary.geoJsonToGeometry(tooManyVertices).error()).isEqualTo(
+                Value.error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT)));
     }
 
     @Test
-    void geoJsonToGeometryWhenMemberCountExceedsMaximumThenThrows() {
+    void geoJsonToGeometryWhenMemberCountExceedsMaximumThenReturnsError() {
         val geometries = new Geometry[MAX_GEOMETRY_COUNT + 1];
         for (var i = 0; i < geometries.length; i++) {
             geometries[i] = GEO_FACTORY.createPoint(new Coordinate(i % 180, i % 90));
         }
         val tooManyMembers = geometryToGeoJSON(GEO_FACTORY.createGeometryCollection(geometries));
-        assertThatThrownBy(() -> GeographicFunctionLibrary.geoJsonToGeometry(tooManyMembers))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("members");
+        assertThat(GeographicFunctionLibrary.geoJsonToGeometry(tooManyMembers).error()).isEqualTo(
+                Value.error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT)));
     }
 
     private static ObjectValue multiPointOf(int count, double latitudeBase, double spacing) {

@@ -49,6 +49,7 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.BinaryOperator;
 import java.util.function.UnaryOperator;
@@ -543,9 +544,11 @@ public class GeographicFunctionLibrary {
             - Use this function for proximity checks between geometries.
             """)
     public static Value isWithinDistance(ObjectValue thisGeometry, ObjectValue thatGeometry, NumberValue distance) {
-        return testGeometryBiPredicate(thisGeometry, thatGeometry, (thiz, that) -> {
-            requireNonempty(thiz, that);
-            return thiz.isWithinDistance(that, distance.value().doubleValue());
+        return withGeometries(thisGeometry, thatGeometry, (thiz, that) -> {
+            if (thiz.isEmpty() || that.isEmpty()) {
+                return Value.error(ERROR_EMPTY_DISTANCE);
+            }
+            return Value.of(thiz.isWithinDistance(that, distance.value().doubleValue()));
         });
     }
 
@@ -586,10 +589,39 @@ public class GeographicFunctionLibrary {
 
     private static Value testGeometryBiPredicate(ObjectValue thisGeometry, ObjectValue thatGeometry,
             BiPredicate<Geometry, Geometry> predicate) {
+        return withGeometries(thisGeometry, thatGeometry, (thiz, that) -> Value.of(predicate.test(thiz, that)));
+    }
+
+    private static Value withGeometry(ObjectValue geoJson, GeometryOperation<Geometry> operation) {
+        val parsed = geoJsonToGeometry(geoJson);
+        if (parsed.error() != null) {
+            return parsed.error();
+        }
         try {
-            return Value.of(predicate.test(geoJsonToGeometry(thisGeometry), geoJsonToGeometry(thatGeometry)));
+            return operation.apply(parsed.geometry());
         } catch (Exception e) {
-            return geometryError(e);
+            return Value.error(ERROR_INVALID_GEOJSON);
+        }
+    }
+
+    private static Value withGeometries(ObjectValue thisGeometry, ObjectValue thatGeometry,
+            BiFunction<Geometry, Geometry, Value> operation) {
+        return withGeometry(thisGeometry, thiz -> withGeometry(thatGeometry, that -> operation.apply(thiz, that)));
+    }
+
+    private static Value withAllGeometries(ObjectValue[] geoJsons, GeometryOperation<Geometry[]> operation) {
+        val geometries = new Geometry[geoJsons.length];
+        for (int i = 0; i < geoJsons.length; i++) {
+            val parsed = geoJsonToGeometry(geoJsons[i]);
+            if (parsed.error() != null) {
+                return parsed.error();
+            }
+            geometries[i] = parsed.geometry();
+        }
+        try {
+            return operation.apply(geometries);
+        } catch (Exception e) {
+            return Value.error(ERROR_INVALID_GEOJSON);
         }
     }
 
@@ -624,11 +656,7 @@ public class GeographicFunctionLibrary {
             - Use this function to validate geometry simplicity, especially for topological checks.
             """)
     public static Value isSimple(ObjectValue geometry) {
-        try {
-            return Value.of(geoJsonToGeometry(geometry).isSimple());
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+        return withGeometry(geometry, parsed -> Value.of(parsed.isSimple()));
     }
 
     @Function(docs = """
@@ -657,11 +685,7 @@ public class GeographicFunctionLibrary {
             - A valid geometry adheres to topological constraints such as no self-intersections.
             """)
     public static Value isValid(ObjectValue jsonGeometry) {
-        try {
-            return Value.of(geoJsonToGeometry(jsonGeometry).isValid());
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+        return withGeometry(jsonGeometry, parsed -> Value.of(parsed.isValid()));
     }
 
     @Function(docs = """
@@ -692,21 +716,20 @@ public class GeographicFunctionLibrary {
             - Use to ensure rings or loops are adequately closed.
             """)
     public static Value isClosed(ObjectValue geometry) {
-        try {
-            var jtsGeometry = geoJsonToGeometry(geometry);
-            if (Geometry.TYPENAME_POINT.equals(jtsGeometry.getGeometryType())
-                    || Geometry.TYPENAME_MULTIPOINT.equals(jtsGeometry.getGeometryType())) {
-                return Value.TRUE;
-            }
-            return switch (jtsGeometry.getGeometryType()) {
-            case Geometry.TYPENAME_LINESTRING      -> Value.of(((LineString) jtsGeometry).isClosed());
-            case Geometry.TYPENAME_MULTILINESTRING -> Value.of(((MultiLineString) jtsGeometry).isClosed());
-            default                                ->
-                Value.error(ERROR_IS_CLOSED_NOT_APPLICABLE_FOR_S.formatted(jtsGeometry.getGeometryType()));
-            };
-        } catch (Exception e) {
-            return geometryError(e);
+        return withGeometry(geometry, GeographicFunctionLibrary::isClosed);
+    }
+
+    private static Value isClosed(Geometry jtsGeometry) {
+        if (Geometry.TYPENAME_POINT.equals(jtsGeometry.getGeometryType())
+                || Geometry.TYPENAME_MULTIPOINT.equals(jtsGeometry.getGeometryType())) {
+            return Value.TRUE;
         }
+        return switch (jtsGeometry.getGeometryType()) {
+        case Geometry.TYPENAME_LINESTRING      -> Value.of(((LineString) jtsGeometry).isClosed());
+        case Geometry.TYPENAME_MULTILINESTRING -> Value.of(((MultiLineString) jtsGeometry).isClosed());
+        default                                ->
+            Value.error(ERROR_IS_CLOSED_NOT_APPLICABLE_FOR_S.formatted(jtsGeometry.getGeometryType()));
+        };
     }
 
     /*
@@ -831,11 +854,7 @@ public class GeographicFunctionLibrary {
     }
 
     private static Value applyUnaryTransformation(ObjectValue thisGeometry, UnaryOperator<Geometry> transformation) {
-        try {
-            return boundedGeometryToGeoJSON(transformation.apply(geoJsonToGeometry(thisGeometry)));
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+        return withGeometry(thisGeometry, thiz -> boundedGeometryToGeoJSON(transformation.apply(thiz)));
     }
 
     @Function(docs = """
@@ -865,19 +884,16 @@ public class GeographicFunctionLibrary {
             - Accepts geometry collections as input.
             """)
     public static Value union(ObjectValue... geometries) {
-        try {
-            if (geometries.length == 0) {
-                return geometryToGeoJSON(WGS84_FACTORY.createEmpty(-1));
-            }
-
-            var geomUnion = geoJsonToGeometry(geometries[0]);
-            for (int i = 1; i < geometries.length; i++) {
-                geomUnion = geomUnion.union(geoJsonToGeometry(geometries[i]));
+        if (geometries.length == 0) {
+            return geometryToGeoJSON(WGS84_FACTORY.createEmpty(-1));
+        }
+        return withAllGeometries(geometries, members -> {
+            var geomUnion = members[0];
+            for (int i = 1; i < members.length; i++) {
+                geomUnion = geomUnion.union(members[i]);
             }
             return boundedGeometryToGeoJSON(geomUnion);
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+        });
     }
 
     @Function(docs = """
@@ -975,12 +991,8 @@ public class GeographicFunctionLibrary {
 
     private static Value applyBinaryTransformation(ObjectValue thisGeometry, ObjectValue thatGeometry,
             BinaryOperator<Geometry> transformation) {
-        try {
-            return boundedGeometryToGeoJSON(
-                    transformation.apply(geoJsonToGeometry(thisGeometry), geoJsonToGeometry(thatGeometry)));
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+        return withGeometries(thisGeometry, thatGeometry,
+                (thiz, that) -> boundedGeometryToGeoJSON(transformation.apply(thiz, that)));
     }
 
     /*
@@ -1017,14 +1029,12 @@ public class GeographicFunctionLibrary {
             - Suitable for planar (non-geodesic) distance calculations.
             """)
     public static Value distance(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        try {
-            val first  = geoJsonToGeometry(thisGeometry);
-            val second = geoJsonToGeometry(thatGeometry);
-            requireNonempty(first, second);
+        return withGeometries(thisGeometry, thatGeometry, (first, second) -> {
+            if (first.isEmpty() || second.isEmpty()) {
+                return Value.error(ERROR_EMPTY_DISTANCE);
+            }
             return Value.of(first.distance(second));
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+        });
     }
 
     @Function(docs = """
@@ -1055,11 +1065,7 @@ public class GeographicFunctionLibrary {
             - Ideal for large-scale or global distance computations.
             """)
     public static Value geodesicDistance(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        try {
-            return Value.of(geodesicDistanceOfValues(thisGeometry, thatGeometry));
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+        return withGeometries(thisGeometry, thatGeometry, (thiz, that) -> Value.of(geodesicDistance(thiz, that)));
     }
 
     @Function(docs = """
@@ -1094,21 +1100,8 @@ public class GeographicFunctionLibrary {
             """)
     public static Value geoDistance(ObjectValue jsonGeometryThis, ObjectValue jsonGeometryThat,
             TextValue coordinateReferenceSystem) {
-        try {
-            return Value.of(geodesicDistance(jsonGeometryThis, jsonGeometryThat, coordinateReferenceSystem.value()));
-        } catch (Exception e) {
-            return geometryError(e);
-        }
-    }
-
-    private static double geodesicDistanceOfValues(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return geodesicDistance(geoJsonToGeometry(thisGeometry), geoJsonToGeometry(thatGeometry));
-    }
-
-    private static double geodesicDistance(ObjectValue thisGeometry, ObjectValue thatGeometry,
-            String coordinateReferenceSystem) {
-        return geodesicDistance(geoJsonToGeometry(thisGeometry), geoJsonToGeometry(thatGeometry),
-                coordinateReferenceSystem);
+        return withGeometries(jsonGeometryThis, jsonGeometryThat,
+                (thiz, that) -> Value.of(geodesicDistance(thiz, that, coordinateReferenceSystem.value())));
     }
 
     private static double geodesicDistance(Geometry thisGeometry, Geometry thatGeometry) {
@@ -1154,11 +1147,7 @@ public class GeographicFunctionLibrary {
             - Measures the total length or perimeter based on input geometry.
             """)
     public static Value length(ObjectValue geometry) {
-        try {
-            return Value.of(geoJsonToGeometry(geometry).getLength());
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+        return withGeometry(geometry, parsed -> Value.of(parsed.getLength()));
     }
 
     @Function(docs = """
@@ -1187,11 +1176,7 @@ public class GeographicFunctionLibrary {
             - Units depend on coordinate system or projection used.
             """)
     public static Value area(ObjectValue geometry) {
-        try {
-            return Value.of(geoJsonToGeometry(geometry).getArea());
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+        return withGeometry(geometry, parsed -> Value.of(parsed.getArea()));
     }
 
     /*
@@ -1232,28 +1217,20 @@ public class GeographicFunctionLibrary {
             - Suitable for verifying hierarchical relationships between geometry collections.
             """)
     public static Value subset(ObjectValue thisGeometryCollection, ObjectValue thatGeometryCollection) {
-        return testGeometryBiPredicate(thisGeometryCollection, thatGeometryCollection,
-                GeographicFunctionLibrary::subset);
+        return testPairwise(thisGeometryCollection, thatGeometryCollection, GeographicFunctionLibrary::subset);
     }
 
-    private static Value geometryError(Exception exception) {
-        return Value.error(exception instanceof GeometryProblem ? exception.getMessage() : ERROR_INVALID_GEOJSON);
+    private static Value testPairwise(ObjectValue thisGeometryCollection, ObjectValue thatGeometryCollection,
+            BiPredicate<Geometry, Geometry> predicate) {
+        return withGeometries(thisGeometryCollection, thatGeometryCollection, (thiz, that) -> {
+            if ((long) thiz.getNumGeometries() * that.getNumGeometries() > MAX_PAIRWISE_COMPARISONS) {
+                return Value.error(ERROR_TOO_MANY_COMPARISONS.formatted(MAX_PAIRWISE_COMPARISONS));
+            }
+            return Value.of(predicate.test(thiz, that));
+        });
     }
 
-    private static void requireNonempty(Geometry first, Geometry second) {
-        if (first.isEmpty() || second.isEmpty()) {
-            throw new GeometryProblem(ERROR_EMPTY_DISTANCE);
-        }
-    }
-
-    private static void enforcePairwiseBound(Geometry first, Geometry second) {
-        if ((long) first.getNumGeometries() * second.getNumGeometries() > MAX_PAIRWISE_COMPARISONS) {
-            throw new GeometryProblem(ERROR_TOO_MANY_COMPARISONS.formatted(MAX_PAIRWISE_COMPARISONS));
-        }
-    }
-
-    private static Boolean subset(Geometry geometryCollectionThis, Geometry geometryCollectionThat) {
-        enforcePairwiseBound(geometryCollectionThis, geometryCollectionThat);
+    private static boolean subset(Geometry geometryCollectionThis, Geometry geometryCollectionThat) {
         var resultSet = new BitSet(geometryCollectionThis.getNumGeometries());
         for (int i = 0; i < geometryCollectionThis.getNumGeometries(); i++) {
             for (int j = 0; j < geometryCollectionThat.getNumGeometries(); j++) {
@@ -1298,12 +1275,11 @@ public class GeographicFunctionLibrary {
             - Checks for partial membership between geometry collections.
             """)
     public static Value atLeastOneMemberOf(ObjectValue thisGeometryCollection, ObjectValue thatGeometryCollection) {
-        return testGeometryBiPredicate(thisGeometryCollection, thatGeometryCollection,
+        return testPairwise(thisGeometryCollection, thatGeometryCollection,
                 GeographicFunctionLibrary::atLeastOneMemberOf);
     }
 
-    private static Boolean atLeastOneMemberOf(Geometry geometryCollectionThis, Geometry geometryCollectionThat) {
-        enforcePairwiseBound(geometryCollectionThis, geometryCollectionThat);
+    private static boolean atLeastOneMemberOf(Geometry geometryCollectionThis, Geometry geometryCollectionThat) {
         for (int i = 0; i < geometryCollectionThis.getNumGeometries(); i++) {
             for (int j = 0; j < geometryCollectionThat.getNumGeometries(); j++) {
                 if (geometryCollectionThis.getGeometryN(i).equals(geometryCollectionThat.getGeometryN(j))) {
@@ -1342,11 +1318,7 @@ public class GeographicFunctionLibrary {
             - Useful for evaluating collection size.
             """)
     public static Value bagSize(ObjectValue jsonGeometry) {
-        try {
-            return Value.of(geoJsonToGeometry(jsonGeometry).getNumGeometries());
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+        return withGeometry(jsonGeometry, parsed -> Value.of(parsed.getNumGeometries()));
     }
 
     @Function(docs = """
@@ -1378,16 +1350,12 @@ public class GeographicFunctionLibrary {
             - Returns an error if more than one geometry is present.
             """)
     public static Value oneAndOnly(ObjectValue jsonGeometryCollection) {
-        try {
-            if (geoJsonToGeometry(jsonGeometryCollection) instanceof GeometryCollection geometryCollection
-                    && geometryCollection.getNumGeometries() == 1) {
+        return withGeometry(jsonGeometryCollection, parsed -> {
+            if (parsed instanceof GeometryCollection geometryCollection && geometryCollection.getNumGeometries() == 1) {
                 return geometryToGeoJSON(geometryCollection.getGeometryN(0));
-            } else {
-                return Value.error(ERROR_INCORRECT_NUMBER_OF_GEOMETRIES);
             }
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+            return Value.error(ERROR_INCORRECT_NUMBER_OF_GEOMETRIES);
+        });
     }
 
     @Function(docs = """
@@ -1420,20 +1388,19 @@ public class GeographicFunctionLibrary {
             - Checks for the existence of a specific geometry within a collection.
             """)
     public static Value geometryIsIn(ObjectValue jsonGeometry, ObjectValue jsonGeometryCollection) {
-        try {
-            if (geoJsonToGeometry(jsonGeometryCollection) instanceof GeometryCollection geometryCollection) {
-                var geometry = geoJsonToGeometry(jsonGeometry);
+        return withGeometry(jsonGeometryCollection, parsed -> {
+            if (!(parsed instanceof GeometryCollection geometryCollection)) {
+                return Value.error(ERROR_NOT_A_GEOMETRY_COLLECTION);
+            }
+            return withGeometry(jsonGeometry, geometry -> {
                 for (int i = 0; i < geometryCollection.getNumGeometries(); i++) {
                     if (geometry.equals(geometryCollection.getGeometryN(i))) {
                         return Value.TRUE;
                     }
                 }
                 return Value.FALSE;
-            }
-            return Value.error(ERROR_NOT_A_GEOMETRY_COLLECTION);
-        } catch (Exception e) {
-            return geometryError(e);
-        }
+            });
+        });
     }
 
     @Function(docs = """
@@ -1465,18 +1432,11 @@ public class GeographicFunctionLibrary {
             - Useful for grouping geometries into collections.
             """)
     public static Value geometryBag(ObjectValue... geometryValues) {
-        try {
-            if (geometryValues.length > MAX_GEOMETRY_COUNT) {
-                return Value.error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT));
-            }
-            var geometries = new Geometry[geometryValues.length];
-            for (int i = 0; i < geometryValues.length; i++) {
-                geometries[i] = geoJsonToGeometry(geometryValues[i]);
-            }
-            return boundedGeometryToGeoJSON(GEOMETRY_FACTORY.createGeometryCollection(geometries));
-        } catch (Exception e) {
-            return geometryError(e);
+        if (geometryValues.length > MAX_GEOMETRY_COUNT) {
+            return Value.error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT));
         }
+        return withAllGeometries(geometryValues,
+                geometries -> boundedGeometryToGeoJSON(GEOMETRY_FACTORY.createGeometryCollection(geometries)));
     }
 
     @Function(docs = """
@@ -1824,17 +1784,21 @@ public class GeographicFunctionLibrary {
      * Convert Value to Geometry and back
      */
 
-    @SneakyThrows
-    static Geometry geoJsonToGeometry(ObjectValue geoJson) {
-        val json = ValueJsonMarshaller.toJsonString(geoJson);
-        if (exceedsInputBound(json)) {
-            throw new GeometryProblem(ERROR_GEOMETRY_INPUT_TOO_LARGE.formatted(MAX_GEO_INPUT_BYTES));
+    static ParsedGeometry geoJsonToGeometry(ObjectValue geoJson) {
+        try {
+            val json = ValueJsonMarshaller.toJsonString(geoJson);
+            if (exceedsInputBound(json)) {
+                return ParsedGeometry.failed(ERROR_GEOMETRY_INPUT_TOO_LARGE.formatted(MAX_GEO_INPUT_BYTES));
+            }
+            val geometry = GEOJSON_READER.read(json);
+            if (exceedsComplexityBound(geometry)) {
+                return ParsedGeometry
+                        .failed(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT));
+            }
+            return new ParsedGeometry(geometry, null);
+        } catch (Exception e) {
+            return ParsedGeometry.failed(ERROR_INVALID_GEOJSON);
         }
-        val geometry = GEOJSON_READER.read(json);
-        if (exceedsComplexityBound(geometry)) {
-            throw new GeometryProblem(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT));
-        }
-        return geometry;
     }
 
     private static boolean exceedsInputBound(String input) {
@@ -1915,12 +1879,18 @@ public class GeographicFunctionLibrary {
         }
     }
 
+    @FunctionalInterface
+    private interface GeometryOperation<T> {
+        Value apply(T geometry);
+    }
+
     /**
-     * A problem with a geometry whose message is reported to the policy as is.
+     * The geometry read from GeoJSON, or the error that prevented reading it.
+     * Exactly one of the two components is set.
      */
-    static final class GeometryProblem extends IllegalArgumentException {
-        GeometryProblem(String message) {
-            super(message);
+    record ParsedGeometry(Geometry geometry, Value error) {
+        static ParsedGeometry failed(String message) {
+            return new ParsedGeometry(null, Value.error(message));
         }
     }
 }
