@@ -250,7 +250,7 @@ public class TemporalFunctionLibrary {
             Both time parameters must be ISO 8601 strings at UTC. Valid chronoUnits: NANOS, MICROS, MILLIS,
             SECONDS, MINUTES, HOURS, HALF_DAYS, DAYS, WEEKS, MONTHS, YEARS, DECADES, CENTURIES, MILLENNIA.
 
-            Month duration is estimated as one twelfth of 365.2425 days. Year duration is 365.2425 days.
+            Calendar units from WEEKS upward compare dates in UTC.
 
             **Example:**
 
@@ -282,8 +282,8 @@ public class TemporalFunctionLibrary {
         try {
             return unit.between(instantFrom, instantTo);
         } catch (UnsupportedTemporalTypeException e) {
-            val dateFrom = LocalDate.ofInstant(instantFrom, ZoneId.systemDefault());
-            val dateTo   = LocalDate.ofInstant(instantTo, ZoneId.systemDefault());
+            val dateFrom = LocalDate.ofInstant(instantFrom, ZoneOffset.UTC);
+            val dateTo   = LocalDate.ofInstant(instantTo, ZoneOffset.UTC);
             return unit.between(dateFrom, dateTo);
         }
     }

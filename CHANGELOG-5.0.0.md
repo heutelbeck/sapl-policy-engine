@@ -37,3 +37,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `csv.csvToVal` rejects duplicate headers. Before, the later column silently replaced the earlier one.
 - Breaking: `csv.valToCsv` rejects the export when two field names of one object become the same header after formula escaping. Before, one cell was lost.
 - Breaking: `csv.valToCsv` accepts only text, numbers, booleans and null as cells. Arrays and objects are rejected, and error and undefined cells return an error instead of throwing.
+- Breaking: `time.timeBetween` compares dates in UTC for `WEEKS` and larger units. Before, it used the default time zone of the host.

@@ -413,6 +413,17 @@ class TemporalFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("timeBetween compares calendar units in UTC under any default time zone")
+    void whenDefaultZoneDiffersThenTimeBetweenComparesCalendarUnitsInUtc() {
+        val defaultZoneId = ZoneId.of("Asia/Tokyo");
+        try (MockedStatic<ZoneId> zoneIdMock = Mockito.mockStatic(ZoneId.class, Mockito.CALLS_REAL_METHODS)) {
+            zoneIdMock.when(ZoneId::systemDefault).thenReturn(defaultZoneId);
+            assertThat(TemporalFunctionLibrary.timeBetween(Value.of("2021-01-01T23:30:00Z"),
+                    Value.of("2021-01-08T00:30:00Z"), Value.of("WEEKS"))).isEqualTo(Value.of(1L));
+        }
+    }
+
+    @Test
     void whenZoneIdHandlingThenHandlesShortIdsAndEmptyString() {
         val defaultZoneId = ZoneId.of("AET", ZoneId.SHORT_IDS);
         try (MockedStatic<ZoneId> zoneIdMock = Mockito.mockStatic(ZoneId.class, Mockito.CALLS_REAL_METHODS)) {
