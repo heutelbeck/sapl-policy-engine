@@ -21,6 +21,7 @@ import static org.slf4j.Logger.ROOT_LOGGER_NAME;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.List;
 import java.util.Set;
 
@@ -68,6 +69,8 @@ public class SaplNodeApplication {
     private static final Set<String> HELP_FLAGS = Set.of("--help", "-h", "--version", "-V");
 
     public static void main(String[] args) {
+        // Numbers in messages and reports look the same on every host.
+        Locale.setDefault(Locale.Category.FORMAT, Locale.ROOT);
         val exitCode = run(args);
         if (exitCode != 0 || !isServerMode(args)) {
             System.exit(exitCode);

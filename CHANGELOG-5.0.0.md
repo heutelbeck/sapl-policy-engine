@@ -138,3 +138,5 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - A leap second is accepted at any offset in the last second of a UTC day and reads as second 59 with the same fraction.
 - `time.validRFC3339` accepts lower-case `t` and `z` and refuses years with a sign and timestamps without seconds.
 - Breaking: `x509.isValidAt` refuses negative years.
+- A configuration has the same derived id under every JVM locale.
+- The node and its command line format numbers independently of the JVM locale.

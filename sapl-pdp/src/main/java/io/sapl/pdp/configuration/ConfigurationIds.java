@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -93,7 +94,7 @@ public final class ConfigurationIds {
         entries.put("secrets", utf8(ValueJsonMarshaller.toJsonString(configuration.data().secrets().expose())));
         val sortedDocuments = configuration.saplDocuments().stream().sorted().toList();
         for (var i = 0; i < sortedDocuments.size(); i++) {
-            entries.put("document-%05d".formatted(i), utf8(sortedDocuments.get(i)));
+            entries.put(String.format(Locale.ROOT, "document-%05d", i), utf8(sortedDocuments.get(i)));
         }
         configuration.extensions().forEach(
                 (name, value) -> entries.put("extension:" + name, utf8(ValueJsonMarshaller.toJsonString(value))));
