@@ -19,6 +19,7 @@ package io.sapl.compiler.operators;
 
 import io.sapl.api.model.*;
 import lombok.experimental.UtilityClass;
+import lombok.val;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -57,7 +58,7 @@ public class ArithmeticOperators {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
             try {
-                return new NumberValue(va.add(vb, MathContext.DECIMAL128));
+                return admitted(va.add(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
@@ -74,7 +75,7 @@ public class ArithmeticOperators {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
             try {
-                return new NumberValue(va.subtract(vb, MathContext.DECIMAL128));
+                return admitted(va.subtract(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
@@ -91,7 +92,7 @@ public class ArithmeticOperators {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
             try {
-                return new NumberValue(va.multiply(vb, MathContext.DECIMAL128));
+                return admitted(va.multiply(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
@@ -116,7 +117,7 @@ public class ArithmeticOperators {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
             try {
-                return new NumberValue(va.divide(vb, MathContext.DECIMAL128));
+                return admitted(va.divide(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
@@ -144,12 +145,21 @@ public class ArithmeticOperators {
                 if (result.signum() < 0 && vb.signum() > 0) {
                     result = result.add(vb, MathContext.DECIMAL128);
                 }
-                return new NumberValue(result);
+                return admitted(result, location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
         }
         return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
+    }
+
+    // A result outside the value model is an error where it arises.
+    private static Value admitted(BigDecimal result, SourceLocation location) {
+        val fitted = NumberValueLimits.fitted(result);
+        if (fitted == null) {
+            return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
+        }
+        return new NumberValue(fitted);
     }
 
     /** True if precision or scale exceeds the supported bounds. */

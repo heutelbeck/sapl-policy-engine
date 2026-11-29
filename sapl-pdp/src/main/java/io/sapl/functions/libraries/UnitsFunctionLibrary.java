@@ -19,6 +19,7 @@ package io.sapl.functions.libraries;
 
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import lombok.val;
@@ -316,7 +317,7 @@ public class UnitsFunctionLibrary {
         val normalizedUnit = isByteContext ? normalizeByteUnit(unitPart) : normalizeUnit(unitPart);
 
         if (normalizedUnit.isEmpty() && !isByteContext) {
-            return Value.of(numericValue);
+            return NumberValueLimits.boundedNumber(numericValue);
         }
 
         val multiplier = MULTIPLIERS.get(normalizedUnit);
@@ -327,7 +328,7 @@ public class UnitsFunctionLibrary {
         }
 
         val result = numericValue.multiply(multiplier);
-        return Value.of(result);
+        return NumberValueLimits.boundedNumber(result);
     }
 
     /**

@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The numbers the value model holds: a decimal of at most {@link #MAX_DIGITS}
@@ -86,8 +87,16 @@ public class NumberValueLimits {
         return boundedNumber(value);
     }
 
-    // The same value within the limits, or null if it has no such representation.
-    private static BigDecimal fitted(BigDecimal value) {
+    /**
+     * Fits a computed number to the limits without allocating when it is within
+     * them already.
+     *
+     * @param value the number
+     * @return the number itself if it is within the limits, else a number of
+     * exactly its value within the limits, or null if the value has no such
+     * representation
+     */
+    public static @Nullable BigDecimal fitted(BigDecimal value) {
         if (isWithinLimits(value)) {
             return value;
         }

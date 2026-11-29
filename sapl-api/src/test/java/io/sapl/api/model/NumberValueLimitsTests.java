@@ -85,6 +85,35 @@ class NumberValueLimitsTests {
     }
 
     @Nested
+    @DisplayName("fitted")
+    class Fitted {
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests$BoundedNumber#whenWithinBoundsThenNumberValue")
+        @DisplayName("keeps a number within the bounds as it is held")
+        void whenWithinBoundsThenSameNumber(String description, BigDecimal value) {
+            assertThat(NumberValueLimits.fitted(value)).isSameAs(value);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests$BoundedNumber#whenValueFitsThenSameValue")
+        @DisplayName("gives the same value within the bounds for a number held beyond them")
+        void whenValueFitsThenSameValueWithinBounds(String description, BigDecimal value) {
+            assertThat(NumberValueLimits.fitted(value)).isEqualByComparingTo(value).satisfies(fitted -> {
+                assertThat(fitted.precision()).isLessThanOrEqualTo(NumberValueLimits.MAX_DIGITS);
+                assertThat(Math.abs(fitted.scale())).isLessThanOrEqualTo(NumberValueLimits.MAX_SCALE);
+            });
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests$BoundedNumber#whenExceedsBoundsThenError")
+        @DisplayName("gives nothing for a number that has no representation within the bounds")
+        void whenExceedsBoundsThenNull(String description, BigDecimal value) {
+            assertThat(NumberValueLimits.fitted(value)).isNull();
+        }
+    }
+
+    @Nested
     @DisplayName("parseBoundedNumber")
     class ParseBoundedNumber {
 

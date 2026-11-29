@@ -119,3 +119,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `ValueJsonMarshaller.json` and `Value.ofJson` return an error value for JSON text with an unpaired surrogate. They no longer throw on a number with an exponent beyond 32 bit.
 - Breaking: `yaml.yamlToVal` and `toml.tomlToVal` are an error for a number outside the value model. `yaml.yamlToVal` no longer throws on an exponent beyond 32 bit.
 - Breaking: the `<jwt.token>` attribute exposes `null` for a header or payload with a number outside the value model.
+- Breaking: an arithmetic result outside the value model (at most 1000 digits, scale magnitude at most 1000) is an error at the operator. The same holds for `array.sum`, `array.multiply`, `math.ceil`, `math.floor`, `math.round`, `units.parse` and `units.parseBytes`.

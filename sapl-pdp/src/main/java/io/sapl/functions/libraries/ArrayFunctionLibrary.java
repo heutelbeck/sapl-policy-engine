@@ -21,6 +21,7 @@ import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import lombok.val;
@@ -848,7 +849,12 @@ public class ArrayFunctionLibrary {
             if (!(element instanceof NumberValue number)) {
                 return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
-            result = accumulator.apply(result, number.value());
+            // Bounding every step keeps the cost of the next step bounded.
+            val step = NumberValueLimits.boundedNumber(accumulator.apply(result, number.value()));
+            if (!(step instanceof NumberValue(var bounded))) {
+                return step;
+            }
+            result = bounded;
         }
 
         return Value.of(result);

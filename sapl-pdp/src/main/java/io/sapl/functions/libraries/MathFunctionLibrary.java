@@ -20,6 +20,7 @@ package io.sapl.functions.libraries;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.Value;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -156,7 +157,7 @@ public class MathFunctionLibrary {
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value ceil(NumberValue value) {
-        return Value.of(value.value().setScale(0, RoundingMode.CEILING));
+        return NumberValueLimits.boundedNumber(value.value().setScale(0, RoundingMode.CEILING));
     }
 
     /**
@@ -181,7 +182,7 @@ public class MathFunctionLibrary {
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value floor(NumberValue value) {
-        return Value.of(value.value().setScale(0, RoundingMode.FLOOR));
+        return NumberValueLimits.boundedNumber(value.value().setScale(0, RoundingMode.FLOOR));
     }
 
     /**
@@ -207,7 +208,7 @@ public class MathFunctionLibrary {
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value round(NumberValue value) {
-        return Value.of(value.value().add(ONE_HALF).setScale(0, RoundingMode.FLOOR));
+        return NumberValueLimits.boundedNumber(value.value().add(ONE_HALF).setScale(0, RoundingMode.FLOOR));
     }
 
     /**
