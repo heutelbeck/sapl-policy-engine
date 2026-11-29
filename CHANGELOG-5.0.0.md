@@ -73,7 +73,7 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: a protobuf subscription whose secrets are not an object is rejected. Before, the secrets were silently dropped.
 - Breaking: a protobuf text that is not valid UTF-8 is rejected. Before, the invalid bytes were replaced.
 - The protobuf codec leaves out fields that hold their default. A decision without obligations, advice and resource is two bytes.
-- New: `SaplBinaryCodec` in `sapl-api-proto` reads and writes authorization subscriptions and decisions in the SAPL binary format, MIME type `application/vnd.sapl.binary`.
+- New: `SaplBinaryCodec` in `sapl-api-codecs` reads and writes authorization subscriptions and decisions in the SAPL binary format, MIME type `application/vnd.sapl.binary`.
 - New: the RSocket transport speaks the SAPL binary format. A connection selects it with the data MIME type `application/vnd.sapl.binary` in its SETUP.
 - Breaking: the RSocket client sends the SAPL binary format by default. If the node refuses it, the client speaks protobuf for as long as it lives. `binaryFormat()` and `protobufFormat()` on the builder pin one format.
 - Breaking: the node refuses an RSocket SETUP whose data MIME type is not `application/vnd.sapl.binary`, `application/binary` or `application/x-protobuf` with `UNSUPPORTED_SETUP`. Before, any MIME type was read as protobuf.
