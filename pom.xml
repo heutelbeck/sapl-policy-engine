@@ -94,6 +94,10 @@
 		     their full size under the it profile (mvn verify -Pit). -->
 		<sapl.full.tests>false</sapl.full.tests>
 
+		<!-- JVM access flags for every JVM the build starts. The Maven JVM itself takes its flags from .mvn/jvm.config. -->
+		<jvm.access.args>--enable-native-access=ALL-UNNAMED</jvm.access.args>
+		<test.jvm.argLine>@{argLine} -javaagent:${project.build.directory}/mockito-agent/mockito-core.jar -Xshare:off -XX:+EnableDynamicAgentLoading ${jvm.access.args}</test.jvm.argLine>
+
 		<!-- Dependencies -->
 		<rustregex4j.version>0.1.0</rustregex4j.version>
 		<asm.version>9.11.1</asm.version>
@@ -528,9 +532,7 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>${maven-surefire-plugin.version}</version>
                     <configuration>
-                        <argLine>@{argLine}
-                            -javaagent:${project.build.directory}/mockito-agent/mockito-core.jar -Xshare:off
-                            -XX:+EnableDynamicAgentLoading</argLine>
+                        <argLine>${test.jvm.argLine}</argLine>
                         <systemPropertyVariables>
                             <sapl.fullTests>${sapl.full.tests}</sapl.fullTests>
                         </systemPropertyVariables>
@@ -550,9 +552,7 @@
                     <artifactId>maven-failsafe-plugin</artifactId>
                     <version>${maven-failsafe-plugin.version}</version>
                     <configuration>
-                        <argLine>@{argLine}
-                            -javaagent:${project.build.directory}/mockito-agent/mockito-core.jar -Xshare:off
-                            -XX:+EnableDynamicAgentLoading</argLine>
+                        <argLine>${test.jvm.argLine}</argLine>
                     </configuration>
                 </plugin>
 				<plugin>

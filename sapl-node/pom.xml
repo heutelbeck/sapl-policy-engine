@@ -304,7 +304,7 @@
 							<buildArg>-H:+SharedArenaSupport</buildArg>
 							<buildArg>-march=compatibility</buildArg>
 							<buildArg>-O3</buildArg>
-							<buildArg>--enable-native-access=ALL-UNNAMED</buildArg>
+							<buildArg>${jvm.access.args}</buildArg>
 							<!-- Initialise the GeoTools/ImageN AWT bootstrap at build time
 							     to avoid loading libawt.so through JNI at runtime. -->
 							<buildArg>--initialize-at-build-time=org.geotools.xsd.Parser,org.geotools.util.logging.Logging,org.geotools.util.logging.Logging$LogLevel,org.eclipse.imagen.ImageN,java.awt.Dimension,java.awt.Toolkit</buildArg>
@@ -327,19 +327,6 @@
 		</pluginManagement>
 		<plugins>
 			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-compiler-plugin</artifactId>
-				<configuration>
-					<annotationProcessorPaths>
-						<path>
-							<groupId>org.projectlombok</groupId>
-							<artifactId>lombok</artifactId>
-							<version>${lombok.version}</version>
-						</path>
-					</annotationProcessorPaths>
-				</configuration>
-			</plugin>
-			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 				<executions>
@@ -350,7 +337,7 @@
 					</execution>
 				</executions>
 				<configuration>
-					<jvmArguments>--enable-native-access=ALL-UNNAMED</jvmArguments>
+					<jvmArguments>${jvm.access.args}</jvmArguments>
 					<layout>ZIP</layout>
 					<layers>
 						<enabled>true</enabled>
@@ -397,7 +384,7 @@
 							<BPE_LOADER_PATH>file:/pdp/data/lib/</BPE_LOADER_PATH>
 							<BPE_JAVA_SECURITY_EGD>file:/dev/./urandom/</BPE_JAVA_SECURITY_EGD>
 							<BPE_DELIM_JAVA_TOOL_OPTIONS xml:space="preserve"> </BPE_DELIM_JAVA_TOOL_OPTIONS>
-							<BPE_APPEND_JAVA_TOOL_OPTIONS>--enable-native-access=ALL-UNNAMED -XX:+UseZGC</BPE_APPEND_JAVA_TOOL_OPTIONS>
+							<BPE_APPEND_JAVA_TOOL_OPTIONS>${jvm.access.args} -XX:+UseZGC</BPE_APPEND_JAVA_TOOL_OPTIONS>
 						</env>
 					</image>
 				</configuration>
