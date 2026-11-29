@@ -23,6 +23,9 @@ import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.EnumSource.Mode;
 
 import java.math.BigDecimal;
 
@@ -157,6 +160,26 @@ class SemanticHashingTests {
         void whenReorderedThenCommutativeMatchesButOrderedDoesNot() {
             assertThat(commutative(1L, 2L, 3L)).isEqualTo(commutative(1L, 3L, 2L));
             assertThat(ordered(1L, 2L, 3L)).isNotEqualTo(ordered(1L, 3L, 2L));
+        }
+    }
+
+    @Nested
+    @DisplayName("binaryOp - operand order")
+    class BinaryOperatorOrderTests {
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(names = { "EQ", "NE", "MUL", "EAGER_AND", "LAZY_AND", "EAGER_OR", "LAZY_OR", "XOR" })
+        @DisplayName("swapped operands produce the same hash where the order does not affect the result")
+        void whenOrderDoesNotAffectResultThenSameHash(BinaryOperatorType operator) {
+            assertThat(binaryOp(operator, 1L, 2L)).isEqualTo(binaryOp(operator, 2L, 1L));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(mode = Mode.EXCLUDE, names = { "EQ", "NE", "MUL", "EAGER_AND", "LAZY_AND", "EAGER_OR", "LAZY_OR",
+                "XOR" })
+        @DisplayName("swapped operands produce different hashes where the order affects the result")
+        void whenOrderAffectsResultThenDifferentHash(BinaryOperatorType operator) {
+            assertThat(binaryOp(operator, 1L, 2L)).isNotEqualTo(binaryOp(operator, 2L, 1L));
         }
     }
 

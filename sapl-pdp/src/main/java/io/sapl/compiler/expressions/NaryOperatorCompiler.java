@@ -19,21 +19,27 @@ package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.*;
 import io.sapl.ast.*;
+import io.sapl.compiler.expressions.BinaryOperationCompiler.BinaryPurePure;
+import io.sapl.compiler.expressions.BinaryOperationCompiler.BinaryPureValue;
+import io.sapl.compiler.expressions.BinaryOperationCompiler.BinaryValuePure;
 import io.sapl.compiler.index.SemanticHashing;
 import io.sapl.compiler.operators.ArithmeticOperators;
 import io.sapl.compiler.operators.BooleanOperators;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.ast.BinaryOperatorType.XOR;
 
 /**
- * Compiles N-ary operators: ExclusiveDisjunction (XOR), Sum, Product.
+ * Compiles N-ary operators: ExclusiveDisjunction (XOR), Product.
  * <p>
  * These operators cannot short-circuit (all operands must be evaluated),
  * but we still apply cost-stratified optimization:
@@ -45,8 +51,9 @@ import static io.sapl.api.model.StreamOperator.evalChild;
  * <p>
  * Cost strata (cheapest first): Value, Pure, Stream
  * <p>
- * Since these operations are commutative and associative, operands can be
- * safely reordered by strata and folded in any order.
+ * Operands are folded by strata, not in the order of the source. The result of
+ * XOR does not depend on the order. The result of a product can, because it is
+ * rounded after every step.
  */
 @UtilityClass
 public class NaryOperatorCompiler {
@@ -57,10 +64,6 @@ public class NaryOperatorCompiler {
         return compile(xd.operands(), ctx, xd.location(), BinaryOperatorType.XOR, BooleanOperators::xor);
     }
 
-    public CompiledExpression compileSum(Sum s, CompilationContext ctx) {
-        return compile(s.operands(), ctx, s.location(), BinaryOperatorType.ADD, ArithmeticOperators::add);
-    }
-
     public CompiledExpression compileProduct(Product p, CompilationContext ctx) {
         return compile(p.operands(), ctx, p.location(), BinaryOperatorType.MUL, ArithmeticOperators::multiply);
     }
@@ -68,17 +71,46 @@ public class NaryOperatorCompiler {
     private CompiledExpression compile(List<Expression> operands, CompilationContext ctx, SourceLocation location,
             BinaryOperatorType opType, BinaryOperation op) {
 
-        // Compile all operands and categorize by strata
+        return combine(operands.stream().map(operand -> ExpressionCompiler.compile(operand, ctx)).toList(), location,
+                opType, op);
+    }
+
+    /**
+     * Combines compiled operands. Operands of an exclusive or without streams that
+     * are exclusive ors take part with their own operands, so that parentheses do
+     * not make a difference.
+     */
+    static CompiledExpression combine(List<CompiledExpression> operands, SourceLocation location,
+            BinaryOperatorType opType, BinaryOperation op) {
+
+        // Categorize operands by strata
         val values  = new ArrayList<Value>();
         val pures   = new ArrayList<PureOperator>();
         val streams = new ArrayList<StreamOperator>();
 
         for (val operand : operands) {
-            val compiled = ExpressionCompiler.compile(operand, ctx);
-            switch (compiled) {
-            case Value v          -> values.add(v);
-            case PureOperator p   -> pures.add(p);
-            case StreamOperator s -> streams.add(s);
+            switch (operand) {
+            case Value v                                                      -> values.add(v);
+            case BinaryPurePure xor when opType == XOR && isExclusiveOr(xor)  -> {
+                pures.add(xor.lp());
+                pures.add(xor.rp());
+            }
+            case BinaryValuePure xor when opType == XOR && isExclusiveOr(xor) -> {
+                values.add(xor.lv());
+                pures.add(xor.rp());
+            }
+            case BinaryPureValue xor when opType == XOR && isExclusiveOr(xor) -> {
+                values.add(xor.rv());
+                pures.add(xor.lp());
+            }
+            case NaryPure xor when opType == XOR && isExclusiveOr(xor)        -> {
+                if (xor.valueResult() != null) {
+                    values.add(xor.valueResult());
+                }
+                pures.addAll(xor.pures());
+            }
+            case PureOperator p                                               -> pures.add(p);
+            case StreamOperator s                                             -> streams.add(s);
             }
         }
 
@@ -103,6 +135,16 @@ public class NaryOperatorCompiler {
 
         // Has streams: return StreamOperator
         return new NaryStream(op, valueResult, pures, streams, location);
+    }
+
+    static boolean isExclusiveOr(CompiledExpression expression) {
+        return switch (expression) {
+        case BinaryPurePure binary  -> binary.opType() == XOR;
+        case BinaryValuePure binary -> binary.opType() == XOR;
+        case BinaryPureValue binary -> binary.opType() == XOR;
+        case NaryPure nary          -> nary.opType() == XOR;
+        default                     -> false;
+        };
     }
 
     /**
@@ -177,13 +219,62 @@ public class NaryOperatorCompiler {
             val kind        = (long) opType.hashCode();
             val childHashes = pures.stream().mapToLong(PureOperator::semanticHash).toArray();
             if (valueResult == null) {
-                return SemanticHashing.commutative(kind, childHashes);
+                return combined(kind, childHashes);
             }
             val allHashes = new long[childHashes.length + 1];
             allHashes[0] = SemanticHashing.valueHash(valueResult);
             System.arraycopy(childHashes, 0, allHashes, 1, childHashes.length);
-            return SemanticHashing.commutative(kind, allHashes);
+            return combined(kind, allHashes);
         }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return other instanceof NaryPure(var otherType, var ignoredOp, var otherValue, var otherPures, var ignoredLocation, var ignoredDependency, var ignoredRelative)
+                    && opType == otherType && Objects.equals(valueResult, otherValue)
+                    && (isOrderIrrelevant() ? areEqualInAnyOrder(pures, otherPures)
+                            : areEqualInOrder(pures, otherPures));
+        }
+
+        // A product of three or more numbers is rounded after every step, so its order
+        // counts.
+        private boolean isOrderIrrelevant() {
+            return opType == BinaryOperatorType.XOR;
+        }
+
+        private long combined(long kind, long[] hashes) {
+            return isOrderIrrelevant() ? SemanticHashing.commutative(kind, hashes)
+                    : SemanticHashing.ordered(kind, hashes);
+        }
+    }
+
+    private static boolean areEqualInOrder(List<PureOperator> mine, List<PureOperator> yours) {
+        if (mine.size() != yours.size()) {
+            return false;
+        }
+        for (var i = 0; i < mine.size(); i++) {
+            if (!mine.get(i).semanticEquals(yours.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean areEqualInAnyOrder(List<PureOperator> mine, List<PureOperator> yours) {
+        if (mine.size() != yours.size()) {
+            return false;
+        }
+        val unmatched = new ArrayList<>(yours);
+        return mine.stream().allMatch(operand -> removeFirstEqual(unmatched, operand));
+    }
+
+    private static boolean removeFirstEqual(List<PureOperator> candidates, PureOperator operand) {
+        for (var i = 0; i < candidates.size(); i++) {
+            if (operand.semanticEquals(candidates.get(i))) {
+                candidates.remove(i);
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

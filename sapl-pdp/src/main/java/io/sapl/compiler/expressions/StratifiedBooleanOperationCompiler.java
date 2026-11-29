@@ -21,14 +21,18 @@ import io.sapl.api.model.*;
 import io.sapl.ast.BinaryOperator;
 import io.sapl.ast.BinaryOperatorType;
 import io.sapl.compiler.index.SemanticHashing;
+import io.sapl.compiler.expressions.NaryBooleanCompiler.NaryBooleanPure;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.compiler.expressions.NaryBooleanCompiler.operandsOf;
+import static io.sapl.compiler.expressions.NaryOperatorCompiler.areEqualInAnyOrder;
 
 /**
  * Compiler for boolean operators AND ({@code &&}, {@code &}) and OR
@@ -129,6 +133,13 @@ public class StratifiedBooleanOperationCompiler {
             SourceLocation location) {
         val depending  = p1.isDependingOnSubscription() || p2.isDependingOnSubscription();
         val isRelative = p1.isRelativeExpression() || p2.isRelativeExpression();
+        val dominator  = isAnd ? Value.FALSE : Value.TRUE;
+        val operands   = new ArrayList<>(operandsOf(p1, dominator));
+        operands.addAll(operandsOf(p2, dominator));
+        if (operands.size() > 2) {
+            return new NaryBooleanPure(operands, dominator, isAnd ? Value.TRUE : Value.FALSE, location, depending,
+                    isRelative, null);
+        }
         return isAnd ? new LazyAndPurePure(p1, p2, location, depending, isRelative)
                 : new LazyOrPurePure(p1, p2, location, depending, isRelative);
     }
@@ -247,6 +258,12 @@ public class StratifiedBooleanOperationCompiler {
         }
 
         @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return other instanceof LazyAndPurePure(var otherP1, var otherP2, var ignoredLocation, var ignoredDependency, var ignoredRelative)
+                    && areEqualInAnyOrder(List.of(p1, p2), List.of(otherP1, otherP2));
+        }
+
+        @Override
         public BooleanExpression booleanExpression() {
             return new BooleanExpression.And(p1.booleanExpression(), p2.booleanExpression());
         }
@@ -273,6 +290,12 @@ public class StratifiedBooleanOperationCompiler {
         @Override
         public long semanticHash() {
             return SemanticHashing.commutative(KIND, p1.semanticHash(), p2.semanticHash());
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return other instanceof LazyOrPurePure(var otherP1, var otherP2, var ignoredLocation, var ignoredDependency, var ignoredRelative)
+                    && areEqualInAnyOrder(List.of(p1, p2), List.of(otherP1, otherP2));
         }
 
         @Override

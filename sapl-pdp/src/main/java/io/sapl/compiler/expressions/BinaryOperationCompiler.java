@@ -28,10 +28,13 @@ import io.sapl.compiler.operators.ComparisonOperators;
 import io.sapl.compiler.operators.HasOperators;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
+import java.util.List;
 import java.util.Map;
 
 import static io.sapl.ast.BinaryOperatorType.*;
+import static io.sapl.compiler.expressions.NaryOperatorCompiler.isExclusiveOr;
 
 @UtilityClass
 public class BinaryOperationCompiler {
@@ -114,6 +117,9 @@ public class BinaryOperationCompiler {
         if (left instanceof StreamOperator || right instanceof StreamOperator) {
             return new BinaryStream(op, left, right, loc);
         }
+        if (operatorType == XOR && (isExclusiveOr(left) || isExclusiveOr(right))) {
+            return NaryOperatorCompiler.combine(List.of(left, right), loc, operatorType, op);
+        }
         return buildPureBinary(operatorType, op, left, right, loc);
     }
 
@@ -160,6 +166,17 @@ public class BinaryOperationCompiler {
         public long semanticHash() {
             return SemanticHashing.binaryOp(opType, lp.semanticHash(), rp.semanticHash());
         }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return other instanceof BinaryPurePure(var otherType, var ignoredOp, var otherLeft, var otherRight, var ignoredLocation, var ignoredDependency, var ignoredRelative)
+                    && (opType == otherType && areSemanticallyEqual(otherLeft, otherRight)
+                            || opType.swapped() == otherType && areSemanticallyEqual(otherRight, otherLeft));
+        }
+
+        private boolean areSemanticallyEqual(PureOperator otherLeft, PureOperator otherRight) {
+            return lp.semanticEquals(otherLeft) && rp.semanticEquals(otherRight);
+        }
     }
 
     public record BinaryValuePure(
@@ -183,6 +200,19 @@ public class BinaryOperationCompiler {
         public long semanticHash() {
             return SemanticHashing.binaryOp(opType, SemanticHashing.valueHash(lv), rp.semanticHash());
         }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return switch (other) {
+            case BinaryValuePure(var otherType, var ignoredOp, var otherValue, var otherOperand, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
+                opType == otherType && lv.equals(otherValue) && rp.semanticEquals(otherOperand);
+            case BinaryPureValue(var otherType, var ignoredOp, var otherOperand, var otherValue, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
+                opType.swapped() == otherType && lv.equals(otherValue) && rp.semanticEquals(otherOperand);
+            case null,
+                    default                                                                                                                                       ->
+                false;
+            };
+        }
     }
 
     public record BinaryPureValue(
@@ -205,6 +235,19 @@ public class BinaryOperationCompiler {
         @Override
         public long semanticHash() {
             return SemanticHashing.binaryOp(opType, lp.semanticHash(), SemanticHashing.valueHash(rv));
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return switch (other) {
+            case BinaryPureValue(var otherType, var ignoredOp, var otherOperand, var otherValue, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
+                opType == otherType && rv.equals(otherValue) && lp.semanticEquals(otherOperand);
+            case BinaryValuePure(var otherType, var ignoredOp, var otherValue, var otherOperand, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
+                opType.swapped() == otherType && rv.equals(otherValue) && lp.semanticEquals(otherOperand);
+            case null,
+                    default                                                                                                                                       ->
+                false;
+            };
         }
     }
 

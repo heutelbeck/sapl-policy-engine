@@ -222,7 +222,9 @@ public class SemanticHashing {
     /**
      * Combines a binary operator type with two operand hashes, respecting the
      * operator's commutativity. Delegates to {@link #commutative} or
-     * {@link #ordered} based on {@link BinaryOperatorType#isCommutative()}.
+     * {@link #ordered} based on {@link BinaryOperatorType#isCommutative()}. The
+     * hash of {@code a > b} is that of {@code b < a}, and the hash of
+     * {@code a >= b} that of {@code b <= a}.
      *
      * @param opType the binary operator type
      * @param leftHash hash of the left operand
@@ -233,7 +235,14 @@ public class SemanticHashing {
         if (opType.isCommutative()) {
             return commutative(opType.hashCode(), leftHash, rightHash);
         }
-        return ordered(opType.hashCode(), leftHash, rightHash);
+        // a > b computes the same as b < a, and a >= b the same as b <= a. Hashing both
+        // in the direction of < and <= gives them one hash, so that the index holds
+        // them as one predicate.
+        return switch (opType) {
+        case GT -> ordered(BinaryOperatorType.LT.hashCode(), rightHash, leftHash);
+        case GE -> ordered(BinaryOperatorType.LE.hashCode(), rightHash, leftHash);
+        default -> ordered(opType.hashCode(), leftHash, rightHash);
+        };
     }
 
     /**
