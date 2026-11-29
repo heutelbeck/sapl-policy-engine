@@ -1192,8 +1192,10 @@ Policies can then validate and inspect the token through the JWT PIP.
 policy "require valid token with admin scope"
 permit
     <jwt.token>.valid;
-    "admin" in <jwt.token>.payload.scope;
+    "admin" in patterns.split(" ", <jwt.token>.payload.scope);
 ```
+
+The `scope` claim is one text with the scope names separated by spaces. The policy splits it first, because `in` on a text tests for a substring and would also accept a scope such as `sysadmin-readonly`. If the provider sends the scopes as an array, for example in the `scp` claim, `"admin" in <jwt.token>.payload.scp` tests the membership directly.
 
 The corresponding `pdp.json` configures the JWT PIP with public key resolution.
 
