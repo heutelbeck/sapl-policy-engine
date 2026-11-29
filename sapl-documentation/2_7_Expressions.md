@@ -700,7 +700,7 @@ Extended filtering can be used to state more precisely how a value should be alt
 E.g., the expression
 
 ```sapl
-resource |- { @.credit_card : blacken }
+resource |- { @.credit_card : filter.blacken }
 ```
 
 would return the original resource except for the value of the attribute `credit_card` being blackened.
