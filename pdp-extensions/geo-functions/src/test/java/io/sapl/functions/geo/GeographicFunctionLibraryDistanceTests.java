@@ -17,10 +17,8 @@
  */
 package io.sapl.functions.geo;
 
-import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.ERROR_DISTANCE_COMPARISON_LIMIT;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.MAX_PAIRWISE_COMPARISONS;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.geoDistance;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.geodesicDistance;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.isWithinDistance;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.isWithinGeodesicDistance;
@@ -32,8 +30,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import org.geotools.referencing.GeodeticCalculator;
-import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -44,20 +40,19 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
-import org.locationtech.jts.io.geojson.GeoJsonWriter;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import lombok.val;
+import net.sf.geographiclib.Geodesic;
 
 @DisplayName("Distances of the geographic function library")
 class GeographicFunctionLibraryDistanceTests {
 
     private static final double          METERS_PER_DEGREE = 111_200.0;
     private static final GeometryFactory FACTORY           = new GeometryFactory();
-    private static final int             DECIMALS          = 15;
     private static final int             SAMPLES           = 4_000;
 
     private static final Value TOO_MUCH_WORK = Value
@@ -68,32 +63,26 @@ class GeographicFunctionLibraryDistanceTests {
     class GeodesicDistanceTests {
 
         static Stream<Arguments> edges() {
-            return Stream.of(arguments(0, 1, 45, 0.003), arguments(0, 100, 45, 0.003), arguments(0, 1000, 45, 0.003),
-                    arguments(50, 1, 45, 0.001), arguments(50, 100, 45, 0.001), arguments(50, 1000, 45, 0.02),
-                    arguments(70, 1, 45, 0.001), arguments(70, 100, 45, 0.001), arguments(70, 1000, 45, 0.1),
-                    arguments(50, 1, 0, 0.001), arguments(50, 100, 0, 0.001), arguments(50, 1000, 0, 0.001),
-                    arguments(70, 1, 0, 0.001), arguments(70, 100, 0, 0.001), arguments(70, 1000, 0, 0.001),
-                    arguments(50, 1, 90, 0.001), arguments(50, 100, 90, 0.002), arguments(50, 1000, 90, 0.2),
-                    arguments(70, 1, 90, 0.001), arguments(70, 100, 90, 0.01), arguments(70, 1000, 90, 1.0));
+            return Stream.of(0, 50, 70, 85).flatMap(latitude -> Stream.of(1, 100, 1000)
+                    .flatMap(kilometers -> Stream.of(0, 45, 90).map(angle -> arguments(latitude, kilometers, angle))));
         }
 
         @ParameterizedTest(name = "latitude {0}, {1} km, {2} degrees from the parallel")
         @MethodSource("edges")
         @DisplayName("is the sampled minimum, from points up to half the edge length away, in both argument orders")
-        void whenPointIsNearAnEdgeThenDistanceIsTheSampledMinimum(double latitude, double kilometers, double angle,
-                double percentage) {
+        void whenPointIsNearAnEdgeThenDistanceIsTheSampledMinimum(double latitude, double kilometers, double angle) {
             val halfHeight = kilometers * 500 / METERS_PER_DEGREE * Math.sin(Math.toRadians(angle));
             val halfWidth  = kilometers * 500 / METERS_PER_DEGREE * Math.cos(Math.toRadians(angle))
                     / Math.cos(Math.toRadians(latitude));
-            val from       = new Coordinate(10 - halfWidth, latitude - halfHeight);
-            val to         = new Coordinate(10 + halfWidth, latitude + halfHeight);
+            val from       = rounded(new Coordinate(10 - halfWidth, latitude - halfHeight));
+            val to         = rounded(new Coordinate(10 + halfWidth, latitude + halfHeight));
             val edge       = line(from, to);
             for (val azimuth : new int[] { 15, 60, 105, 150, -15, -60, -105, -150 }) {
                 for (val share : new double[] { 0.01, 0.1, 0.5 }) {
                     val position = moved(at(from, to, 0.4), azimuth, share * kilometers * 1000);
                     val expected = sampledDistance(position, from, to);
                     assertThat(meters(geodesicDistance(point(position), edge)))
-                            .isCloseTo(expected, withinPercentage(percentage))
+                            .isCloseTo(expected, withinPercentage(1e-3))
                             .isCloseTo(meters(geodesicDistance(edge, point(position))), within(1e-3));
                 }
             }
@@ -111,38 +100,39 @@ class GeographicFunctionLibraryDistanceTests {
                     within(1e-3));
         }
 
-        @Test
-        @DisplayName("between two lines is the sampled minimum")
-        void whenNoGeometryIsAPointThenDistanceIsTheSampledMinimum() {
-            val from = new Coordinate(10, 50);
-            val to   = new Coordinate(11, 51);
-            val end  = new Coordinate(10.6, 50.4);
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({ "-179.9, 0, 179.9, -1, 179.9, 1", "-179.9, 60, 179, 60, 180, 60", "180, 5, -180, 0, -180, 4" })
+        @DisplayName("across the antimeridian is the sampled minimum")
+        void whenPointIsAcrossTheAntimeridianThenDistanceIsTheSampledMinimum(double longitude, double latitude,
+                double fromLongitude, double fromLatitude, double toLongitude, double toLatitude) {
+            val from     = new Coordinate(fromLongitude, fromLatitude);
+            val to       = new Coordinate(toLongitude, toLatitude);
+            val position = new Coordinate(longitude, latitude);
 
-            assertThat(meters(geodesicDistance(line(new Coordinate(10.9, 50.2), end), line(from, to))))
-                    .isCloseTo(sampledDistance(end, from, to), withinPercentage(0.01));
+            assertThat(meters(geodesicDistance(point(position), line(from, to))))
+                    .isCloseTo(sampledDistance(position, from, to), withinPercentage(1e-3));
         }
 
         @Test
-        @DisplayName("honors the geographic reference system and is the same for EPSG:4326")
-        void whenReferenceSystemIsGeographicThenDistanceIsTheSampledMinimum() {
-            val from     = new Coordinate(10, 50);
-            val to       = new Coordinate(11, 51);
-            val position = new Coordinate(10.6, 50.4);
+        @DisplayName("to an edge all around a pole is found beyond the pole")
+        void whenEdgeSurroundsThePoleThenDistanceIsTheSampledMinimum() {
+            val from     = new Coordinate(-180, 85);
+            val to       = new Coordinate(180, 86);
+            val position = new Coordinate(-100, 89);
 
-            assertThat(meters(geoDistance(point(position), line(from, to), Value.of("EPSG:4326"))))
-                    .isCloseTo(sampledDistance(position, from, to), withinPercentage(0.01));
+            assertThat(meters(geodesicDistance(point(position), line(from, to))))
+                    .isCloseTo(sampledDistance(position, from, to), within(0.1));
         }
 
         @Test
-        @DisplayName("in a projected reference system uses the nearest points of the plane")
-        void whenReferenceSystemIsProjectedThenNearestPointsOfThePlaneAreUsed() {
-            val mercator = Value.of("EPSG:3857");
-            val position = point(new Coordinate(0, 100_000));
-            val edge     = line(new Coordinate(0, 0), new Coordinate(100_000, 100_000));
-            val nearest  = point(new Coordinate(50_000, 50_000));
+        @DisplayName("needs a point")
+        void whenNoGeometryIsAPointThenError() {
+            val line   = line(new Coordinate(10.9, 50.2), new Coordinate(10.6, 50.4));
+            val points = geoJson(FACTORY.createMultiPointFromCoords(new Coordinate[] { new Coordinate(1, 2) }));
 
-            assertThat(meters(geoDistance(position, edge, mercator)))
-                    .isCloseTo(meters(geoDistance(position, nearest, mercator)), within(1e-3));
+            assertThat(new Value[] { geodesicDistance(line, line), geodesicDistance(points, line),
+                    isWithinGeodesicDistance(line, points, Value.of(1)) })
+                    .containsOnly(Value.error(GeodesicDistance.ERROR_NO_POINT));
         }
 
         @ParameterizedTest(name = "point at longitude {0}, latitude {1}")
@@ -203,33 +193,17 @@ class GeographicFunctionLibraryDistanceTests {
 
         static Stream<Arguments> functions() {
             return Stream.of(function("distance", GeographicFunctionLibrary::distance),
-                    function("isWithinDistance", (first, second) -> isWithinDistance(first, second, Value.of(1))),
-                    function("geodesicDistance", GeographicFunctionLibrary::geodesicDistance),
-                    function("isWithinGeodesicDistance",
-                            (first, second) -> isWithinGeodesicDistance(first, second, Value.of(1))),
-                    function("geoDistance", (first, second) -> geoDistance(first, second, Value.of("EPSG:4326"))));
+                    function("isWithinDistance", (first, second) -> isWithinDistance(first, second, Value.of(1))));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("functions")
-        @DisplayName("refuses more pairs of facets than the limit and accepts the limit")
-        void whenFacetPairsExceedLimitThenError(String name, DistanceFunction function) {
-            val atLimit   = arc(1_000, 0);
-            val overLimit = arc(1_001, 1);
+        @DisplayName("refuses more pairs of positions than the limit and accepts the limit")
+        void whenPairsExceedLimitThenError(String name, DistanceFunction function) {
+            val atLimit = arc(999, 0);
 
-            assertThat(function.apply(atLimit, arc(1_000, 1))).isNotInstanceOf(ErrorValue.class);
-            assertThat(function.apply(atLimit, overLimit)).isEqualTo(TOO_MUCH_WORK);
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("functions")
-        @DisplayName("counts the containment tests of many members against the edges of a polygon")
-        void whenContainmentTestsExceedLimitThenError(String name, DistanceFunction function) {
-            val polygon = geoJson(FACTORY.createPolygon(ring(6_000)));
-            val points  = geoJson(FACTORY.createMultiPointFromCoords(coordinates(100, 3)));
-
-            assertThat(function.apply(polygon, points)).isEqualTo(TOO_MUCH_WORK);
-            assertThat(function.apply(points, polygon)).isEqualTo(TOO_MUCH_WORK);
+            assertThat(function.apply(atLimit, arc(999, 1))).isNotInstanceOf(ErrorValue.class);
+            assertThat(function.apply(atLimit, arc(1_000, 1))).isEqualTo(TOO_MUCH_WORK);
         }
 
         @Test
@@ -238,6 +212,19 @@ class GeographicFunctionLibraryDistanceTests {
             val polygon = geoJson(FACTORY.createPolygon(ring(50_000)));
 
             assertThat(geodesicDistance(point(new Coordinate(0, 0)), polygon)).isEqualTo(Value.of(0.0));
+            assertThat(meters(geodesicDistance(point(new Coordinate(3, 0)), polygon))).isCloseTo(222638.98158654713,
+                    within(0.01));
+        }
+
+        @Test
+        @DisplayName("refuses a geodesic distance to a geometry of too many long edges")
+        void whenManyLongEdgesAreCandidatesThenError() {
+            val zigzag = line(IntStream.range(0, 3_000)
+                    .mapToObj(index -> new Coordinate(index % 2 == 0 ? -180 : 180, 60)).toArray(Coordinate[]::new));
+
+            assertThat(geodesicDistance(point(new Coordinate(0, 89.9)), zigzag))
+                    .isEqualTo(Value.error(GeodesicDistance.ERROR_TOO_MANY_GEODESIC_MEASUREMENTS
+                            .formatted(GeodesicDistance.MAX_GEODESIC_MEASUREMENTS)));
         }
     }
 
@@ -246,7 +233,7 @@ class GeographicFunctionLibraryDistanceTests {
     }
 
     private static ObjectValue geoJson(Geometry geometry) {
-        return (ObjectValue) json(new GeoJsonWriter(DECIMALS).write(geometry));
+        return (ObjectValue) GeoJson.write(geometry);
     }
 
     private static ObjectValue point(Coordinate position) {
@@ -279,18 +266,17 @@ class GeographicFunctionLibraryDistanceTests {
     }
 
     private static double meters(Coordinate from, Coordinate to) {
-        val calculator = new GeodeticCalculator(DefaultGeographicCRS.WGS84);
-        calculator.setStartingGeographicPoint(from.x, from.y);
-        calculator.setDestinationGeographicPoint(to.x, to.y);
-        return calculator.getOrthodromicDistance();
+        return Geodesic.WGS84.Inverse(from.y, from.x, to.y, to.x).s12;
     }
 
     private static Coordinate moved(Coordinate from, double azimuth, double meters) {
-        val calculator = new GeodeticCalculator(DefaultGeographicCRS.WGS84);
-        calculator.setStartingGeographicPoint(from.x, from.y);
-        calculator.setDirection(azimuth, meters);
-        val destination = calculator.getDestinationGeographicPoint();
-        return new Coordinate(destination.getX(), destination.getY());
+        val destination = Geodesic.WGS84.Direct(from.y, from.x, azimuth, meters);
+        return rounded(new Coordinate(destination.lon2, destination.lat2));
+    }
+
+    // Written coordinates have eight decimals.
+    private static Coordinate rounded(Coordinate position) {
+        return new Coordinate(Math.floor(position.x * 1e8 + 0.5) / 1e8, Math.floor(position.y * 1e8 + 0.5) / 1e8);
     }
 
     private static Coordinate at(Coordinate from, Coordinate to, double share) {

@@ -19,15 +19,17 @@ package io.sapl.functions.geo.traccar;
 
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.BooleanValue;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.functions.geo.GeographicFunctionLibrary;
 import io.sapl.pip.geo.traccar.TraccarSchemata;
 import lombok.val;
-import org.locationtech.jts.geom.*;
-import org.locationtech.jts.io.ParseException;
-import org.locationtech.jts.io.geojson.GeoJsonWriter;
 
 /**
  * Utility function library for extracting geometries from Traccar positions and
@@ -38,16 +40,12 @@ public class TraccarFunctionLibrary {
 
     static final String DESCRIPTION = "An utility function library for extracting geometries from Traccar positions and geofences.";
 
-    private static final int             WGS84                  = 4326;
-    private static final GeoJsonWriter   GEOJSON_WRITER         = new GeoJsonWriter();
-    private static final GeometryFactory WGS84_GEOMETRY_FACTORY = new GeometryFactory(new PrecisionModel(), WGS84);
-
-    static final String ERROR_EXPECTED_GEOFENCE_BUT_GOT_S = "Expected a Traccar geofence object, but got: %s";
-    static final String ERROR_EXPECTED_POSITION_BUT_GOT_S = "Expected a Traccar position object, but got %s";
-    static final String ERROR_GEOFENCE_MISSING_AREA       = "The geofence object missing the 'area' field.";
-    static final String ERROR_GEOMETRY_PROCESSING_S       = "Error processing geometry: %s";
-    static final String ERROR_NO_VALID_LATITUDE_FIELD     = "Expected a Traccar position object, but there is no valid latitude field.";
-    static final String ERROR_NO_VALID_LONGITUDE_FIELD    = "Expected a Traccar position object, but there is no valid longitude field.";
+    static final String ERROR_GEOFENCE_MISSING_AREA    = "The geofence object missing the 'area' field.";
+    static final String ERROR_GEOMETRY_PROCESSING      = "Error processing geometry: %s";
+    static final String ERROR_NOT_JSON                 = "The fields of a Traccar object must be JSON values.";
+    static final String ERROR_NO_VALID_LATITUDE_FIELD  = "Expected a Traccar position object, but there is no valid latitude field.";
+    static final String ERROR_NO_VALID_LONGITUDE_FIELD = "Expected a Traccar position object, but there is no valid longitude field.";
+    static final String ERROR_POSITION_OUT_OF_RANGE    = "Expected a Traccar position object, but the longitude or the latitude is out of range.";
 
     /**
      * Converts a Traccar position object to a GeoJSON Point.
@@ -57,12 +55,13 @@ public class TraccarFunctionLibrary {
      * @return a GeoJSON Point value, or an error if conversion fails
      */
     @Function(docs = """
-            ```traccarPositionToGeoJSON(OBJECT traccarPosition)```: Converts a Traccar position object to a GeoJSON string
+            ```traccarPositionToGeoJSON(OBJECT traccarPosition)```: Converts a Traccar position object to a GeoJSON geometry object
             representing a Point.
             The function expects a Traccar position object as input, which must contain at least the `latitude` and
             `longitude` fields.
             If the position object also contains an `altitude` field, this will be included in the GeoJSON output.
-            The output GeoJSON will also include the WGS84 CRS (Coordinate Reference System) as "EPSG:4326".
+            The coordinates of the Point are longitude, latitude and optional altitude. Longitude must be in -180 to 180 and
+            latitude in -90 to 90.
 
             **Example:**
 
@@ -88,46 +87,32 @@ public class TraccarFunctionLibrary {
                       "motion": false
                       }
                 };
-                traccar.traccarPositionToGeoJSON(position) == {"type":"Point","coordinates":[-122.4194,37.7749,100.0],"crs":{"type":"name","properties":{"name":"EPSG:4326"}}};
+                traccar.traccarPositionToGeoJSON(position) == {"type":"Point","coordinates":[-122.4194,37.7749,100.0]};
             ```
             """)
     public static Value traccarPositionToGeoJSON(ObjectValue traccarPosition) {
-        val positionJson  = ValueJsonMarshaller.toJsonNode(traccarPosition);
-        val longitudeNode = positionJson.get(TraccarSchemata.LONGITUDE);
-        if (longitudeNode == null || !longitudeNode.isNumber()) {
+        if (!ValueJsonMarshaller.isJsonCompatible(traccarPosition)) {
+            return Value.error(ERROR_NOT_JSON);
+        }
+        if (!(traccarPosition.get(TraccarSchemata.LONGITUDE) instanceof NumberValue longitude)) {
             return Value.error(ERROR_NO_VALID_LONGITUDE_FIELD);
         }
-        val longitude    = longitudeNode.asDouble();
-        val latitudeNode = positionJson.get(TraccarSchemata.LATITUDE);
-        if (latitudeNode == null || !latitudeNode.isNumber()) {
+        if (!(traccarPosition.get(TraccarSchemata.LATITUDE) instanceof NumberValue latitude)) {
             return Value.error(ERROR_NO_VALID_LATITUDE_FIELD);
         }
-        val      latitude     = latitudeNode.asDouble();
-        Geometry geometry;
-        val      altitudeNode = positionJson.get(TraccarSchemata.ALTITUDE);
-        if (altitudeNode != null && altitudeNode.isNumber()) {
-            geometry = WGS84_GEOMETRY_FACTORY.createPoint(new Coordinate(longitude, latitude, altitudeNode.asDouble()));
-        } else {
-            geometry = WGS84_GEOMETRY_FACTORY.createPoint(new Coordinate(longitude, latitude));
+        val point = point(Value.ofArray(longitude, latitude));
+        // The library refuses a point that is not on the globe.
+        if (GeographicFunctionLibrary.isClosed(point) instanceof ErrorValue) {
+            return Value.error(ERROR_POSITION_OUT_OF_RANGE);
         }
-        try {
-            return ValueJsonMarshaller.json(GEOJSON_WRITER.write(geometry));
-        } catch (Exception e) {
-            return Value.error(ERROR_GEOMETRY_PROCESSING_S.formatted(e.getMessage()));
+        if (traccarPosition.get(TraccarSchemata.ALTITUDE) instanceof NumberValue altitude) {
+            return point(Value.ofArray(longitude, latitude, altitude));
         }
+        return point;
     }
 
-    /**
-     * Coordinate filter that swaps x and y coordinates. Traccar stores coordinates
-     * as latitude/longitude (y/x), but GeoJSON expects longitude/latitude (x/y).
-     */
-    public static class CoordinateFlippingFilter implements CoordinateFilter {
-        @Override
-        public void filter(Coordinate coord) {
-            double oldX = coord.x;
-            coord.x = coord.y;
-            coord.y = oldX;
-        }
+    private static ObjectValue point(ArrayValue coordinates) {
+        return ObjectValue.builder().put("type", Value.of("Point")).put("coordinates", coordinates).build();
     }
 
     /**
@@ -138,13 +123,14 @@ public class TraccarFunctionLibrary {
      * @return a GeoJSON geometry value, or an error if conversion fails
      */
     @Function(docs = """
-            ```traccarGeofenceToGeoJson(OBJECT geofence)```: Converts a Traccar geofence object to a GeoJSON string
+            ```traccarGeofenceToGeoJson(OBJECT geofence)```: Converts a Traccar geofence object to a GeoJSON geometry object
             representing the geofence's geometry.
             The function expects a Traccar geofence object as input, which must contain an `area` field. The `area` field
             represents the geofence's geometry in Well-Known Text (WKT) format.
             The WKT input is bounded by size and nesting depth before parsing.
+            A third ordinate needs a tag such as in `POINT Z (1 2 3)`. It is ignored.
             The function will flip the coordinates within the WKT to match the GeoJSON convention of [longitude, latitude].
-            The output GeoJSON will also include the WGS84 CRS (Coordinate Reference System) as "EPSG:4326".
+            The output is a plain GeoJSON geometry as RFC 7946 defines it, in WGS84 coordinates.
 
             **Example:**
 
@@ -161,26 +147,19 @@ public class TraccarFunctionLibrary {
                           "type": "polygon"
                       }
                    };
-                 traccar.traccarGeofenceToGeoJson(geofence) == {"type":"Polygon","coordinates":[[[10.0,30.0],[40.0,40.0],[40.0,20.0],[20.0,10.0],[10.0,30.0]]],"crs":{"type":"name","properties":{"name":"EPSG:4326"}}};
+                 traccar.traccarGeofenceToGeoJson(geofence) == {"type":"Polygon","coordinates":[[[10.0,30.0],[40.0,40.0],[40.0,20.0],[20.0,10.0],[10.0,30.0]]]};
             ```
             """)
     public static Value traccarGeofenceToGeoJson(ObjectValue geofence) {
-        val geofenceJson = ValueJsonMarshaller.toJsonNode(geofence);
-        val area         = geofenceJson.get(TraccarSchemata.AREA);
-        if (area == null || !area.isString()) {
+        if (!ValueJsonMarshaller.isJsonCompatible(geofence)) {
+            return Value.error(ERROR_NOT_JSON);
+        }
+        if (!(geofence.get(TraccarSchemata.AREA) instanceof TextValue area)) {
             return Value.error(ERROR_GEOFENCE_MISSING_AREA);
         }
-        try {
-            val areaString = area.asString();
-            val geometry   = GeographicFunctionLibrary.wktToGeometryWithinBounds(areaString);
-            geometry.setSRID(WGS84);
-            // GeoJSON needs coordinates in longitude then latitude. Geometry will have it
-            // the other way around.
-            geometry.apply(new CoordinateFlippingFilter());
-            return GeographicFunctionLibrary.boundedGeometryToGeoJSON(geometry);
-        } catch (ParseException | IllegalArgumentException e) {
-            return Value.error(ERROR_GEOMETRY_PROCESSING_S.formatted(e.getMessage()));
-        }
+        val geometry = GeographicFunctionLibrary.wktToGeoJSON(area, (BooleanValue) Value.TRUE);
+        return geometry instanceof ErrorValue error ? Value.error(ERROR_GEOMETRY_PROCESSING.formatted(error.message()))
+                : geometry;
     }
 
 }

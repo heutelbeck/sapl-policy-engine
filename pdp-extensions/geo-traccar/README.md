@@ -232,11 +232,9 @@ All function parameters are `ObjectValue` instances containing the GeoJSON repre
 * `symDifference(ObjectValue thisGeometry, ObjectValue thatGeometry)` returns the symmetric difference of both geometries
 * `distance(ObjectValue thisGeometry, ObjectValue thatGeometry)` returns the distance
 * `isWithinDistance(ObjectValue thisGeometry, ObjectValue thatGeometry, NumberValue distance)` returns a boolean
-* `geoDistance(ObjectValue thisGeometry, ObjectValue thatGeometry, TextValue crs)` returns the geodesic distance in a coordinate reference system
 * `isWithinGeodesicDistance(ObjectValue thisGeometry, ObjectValue thatGeometry, NumberValue distance)` returns a boolean
 * `length(ObjectValue jsonGeometry)` returns the length of the geometry
 * `area(ObjectValue jsonGeometry)` returns the area of the geometry
-* `isSimple(ObjectValue jsonGeometry)` returns whether the geometry is a simple feature
 * `isValid(ObjectValue jsonGeometry)` returns whether the geometry is valid per the OGC SFS specification
 * `isClosed(ObjectValue jsonGeometry)` returns a boolean
 * `milesToMeter(NumberValue value)` converts miles to meters

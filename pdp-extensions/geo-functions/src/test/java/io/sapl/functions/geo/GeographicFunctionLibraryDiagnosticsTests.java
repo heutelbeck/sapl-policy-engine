@@ -17,40 +17,49 @@
  */
 package io.sapl.functions.geo;
 
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.Geometry;
-import org.locationtech.jts.geom.GeometryFactory;
-import org.locationtech.jts.geom.Point;
-import org.locationtech.jts.io.geojson.GeoJsonWriter;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.ERROR_EMPTY_DISTANCE;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.ERROR_GEOMETRY_TOO_COMPLEX;
+import static io.sapl.functions.geo.GeoJson.ERROR_GEOMETRY_INPUT_TOO_LARGE;
+import static io.sapl.functions.geo.GeoJson.ERROR_GEOMETRY_TOO_COMPLEX;
+import static io.sapl.functions.geo.GeoJson.ERROR_INVALID_GEOJSON;
+import static io.sapl.functions.geo.GeoJson.ERROR_NESTING_TOO_DEEP;
+import static io.sapl.functions.geo.GeoJson.MAX_GEOMETRY_COUNT;
+import static io.sapl.functions.geo.GeoJson.MAX_GEOMETRY_VERTICES;
+import static io.sapl.functions.geo.GeoJson.MAX_GEO_INPUT_BYTES;
+import static io.sapl.functions.geo.GeoJson.MAX_NESTING_DEPTH;
+import static io.sapl.functions.geo.GeodesicDistance.ERROR_EMPTY_DISTANCE;
+import static io.sapl.functions.geo.GeographicFunctionLibrary.ERROR_BUFFER_WIDTH_OUT_OF_RANGE;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.ERROR_TOO_MANY_COMPARISONS;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.MAX_GEOMETRY_COUNT;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.MAX_GEOMETRY_VERTICES;
+import static io.sapl.functions.geo.GeographicFunctionLibrary.MAX_BUFFER_WIDTH;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.MAX_PAIRWISE_COMPARISONS;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.distance;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.isWithinDistance;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.length;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.subset;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-@DisplayName("Geographic diagnostics")
+@DisplayName("Geographic limits and diagnostics")
 class GeographicFunctionLibraryDiagnosticsTests {
 
-    private static final GeometryFactory GEO_FACTORY = new GeometryFactory();
-    private static final ObjectValue     POINT       = (ObjectValue) json("""
+    private static final ObjectValue POINT       = (ObjectValue) json("""
             { "type": "Point", "coordinates": [1, 2] }""");
+    private static final Value       TOO_COMPLEX = Value
+            .error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT));
 
     @ParameterizedTest(name = "{0}")
     @DisplayName("the distance to an empty geometry is an error and never within any distance")
@@ -61,31 +70,118 @@ class GeographicFunctionLibraryDiagnosticsTests {
     void whenGeometryIsEmptyThenDistancesAreErrors(String emptyGeometry) {
         val empty    = (ObjectValue) json(emptyGeometry);
         val expected = Value.error(ERROR_EMPTY_DISTANCE);
-        assertThat(new Value[] { isWithinDistance(empty, POINT, Value.of(5)),
-                isWithinDistance(POINT, empty, Value.of(5)), distance(empty, POINT), distance(POINT, empty) })
+        assertThat(new Value[] { GeographicFunctionLibrary.isWithinDistance(empty, POINT, Value.of(5)),
+                GeographicFunctionLibrary.isWithinDistance(POINT, empty, Value.of(5)),
+                GeographicFunctionLibrary.distance(empty, POINT), GeographicFunctionLibrary.distance(POINT, empty) })
                 .containsOnly(expected);
     }
 
-    @Test
-    @DisplayName("a geometry with too many vertices names the exceeded limit")
-    void whenGeometryExceedsVertexLimitThenErrorNamesTheLimit() {
-        val coordinates = IntStream.rangeClosed(0, MAX_GEOMETRY_VERTICES).mapToObj(i -> new Coordinate(i, 0))
-                .toArray(Coordinate[]::new);
-        val line        = geoJson(GEO_FACTORY.createLineString(coordinates));
-        assertThat(length(line)).isEqualTo(
-                Value.error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT)));
+    static Stream<Arguments> exceededLimits() {
+        val tooManyPoints = new ObjectValue[MAX_GEOMETRY_COUNT + 1];
+        Arrays.fill(tooManyPoints, POINT);
+        val collection  = collectionOf(1001);
+        val comparisons = Value.error(ERROR_TOO_MANY_COMPARISONS.formatted(MAX_PAIRWISE_COMPARISONS));
+        val nesting     = Value.error(ERROR_NESTING_TOO_DEEP.formatted(MAX_NESTING_DEPTH));
+        val bytes       = Value.error(ERROR_GEOMETRY_INPUT_TOO_LARGE.formatted(MAX_GEO_INPUT_BYTES));
+        return Stream.of(
+                limit("vertices", TOO_COMPLEX, () -> GeographicFunctionLibrary.length(line(MAX_GEOMETRY_VERTICES + 1))),
+                limit("members", TOO_COMPLEX,
+                        () -> GeographicFunctionLibrary.area(collectionOf(MAX_GEOMETRY_COUNT + 1))),
+                limit("members of members", TOO_COMPLEX,
+                        () -> GeographicFunctionLibrary.area(collection(collectionOf(MAX_GEOMETRY_COUNT / 2),
+                                collectionOf(MAX_GEOMETRY_COUNT / 2)))),
+                limit("members of a bag", TOO_COMPLEX, () -> GeographicFunctionLibrary.geometryBag(tooManyPoints)),
+                limit("elements of a bag", TOO_COMPLEX,
+                        () -> GeographicFunctionLibrary.flattenGeometryBag(new ArrayValue(tooManyPoints))),
+                limit("vertices of a bag", TOO_COMPLEX,
+                        () -> GeographicFunctionLibrary.geometryBag(line(60_000), line(60_000))),
+                limit("vertices of a buffer", TOO_COMPLEX,
+                        () -> GeographicFunctionLibrary.buffer(multiPoint(4_000), (NumberValue) Value.of(0.01))),
+                limit("nesting", nesting, () -> GeographicFunctionLibrary.area(nested(MAX_NESTING_DEPTH + 1))),
+                limit("nesting in WKT", nesting,
+                        () -> GeographicFunctionLibrary
+                                .wktToGeoJSON(Value.of("GEOMETRYCOLLECTION(".repeat(MAX_NESTING_DEPTH + 1)
+                                        + "POINT (1 1)" + ")".repeat(MAX_NESTING_DEPTH + 1)))),
+                limit("bytes of WKT", bytes,
+                        () -> GeographicFunctionLibrary
+                                .wktToGeoJSON(Value.of("POINT(1 1)" + " ".repeat(MAX_GEO_INPUT_BYTES)))),
+                limit("pairs in subset", comparisons, () -> GeographicFunctionLibrary.subset(collection, collection)),
+                limit("pairs in atLeastOneMemberOf", comparisons,
+                        () -> GeographicFunctionLibrary.atLeastOneMemberOf(collection, collection)),
+                limit("pairs in covers", comparisons, () -> GeographicFunctionLibrary.covers(collection, collection)),
+                limit("pairs in intersects", comparisons,
+                        () -> GeographicFunctionLibrary.intersects(collection, collection)),
+                limit("buffer width", Value.error(ERROR_BUFFER_WIDTH_OUT_OF_RANGE.formatted(MAX_BUFFER_WIDTH)),
+                        () -> GeographicFunctionLibrary.buffer(POINT, (NumberValue) json("1e400"))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("exceededLimits")
+    @DisplayName("an exceeded limit is an error that names the limit")
+    void whenLimitIsExceededThenErrorNamesTheLimit(String name, Value expected, Supplier<Value> call) {
+        assertThat(call.get()).isEqualTo(expected);
     }
 
     @Test
-    @DisplayName("a collection comparison with too many pairs names the exceeded limit")
-    void whenCollectionComparisonExceedsPairLimitThenErrorNamesTheLimit() {
-        val collection = geoJson(GEO_FACTORY.createGeometryCollection(IntStream.rangeClosed(0, 1000)
-                .mapToObj(i -> GEO_FACTORY.createPoint(new Coordinate(i, 0))).toArray(Point[]::new)));
-        assertThat(subset(collection, collection))
-                .isEqualTo(Value.error(ERROR_TOO_MANY_COMPARISONS.formatted(MAX_PAIRWISE_COMPARISONS)));
+    @DisplayName("geometries at the nesting limit are read")
+    void whenNestingIsAtTheLimitThenGeometryIsRead() {
+        assertThat(GeographicFunctionLibrary.area(nested(MAX_NESTING_DEPTH))).isEqualTo(Value.of(0));
     }
 
-    private static ObjectValue geoJson(Geometry geometry) {
-        return (ObjectValue) json(new GeoJsonWriter().write(geometry));
+    @Test
+    @DisplayName("a member that is not read must not hide an error or undefined")
+    void whenExtraMemberIsNoJsonThenError() {
+        assertThat(Stream.of(Value.UNDEFINED, Value.error("Sensor failed."), Value.ofArray(Value.UNDEFINED))
+                .map(GeographicFunctionLibraryDiagnosticsTests::pointWith).map(GeographicFunctionLibrary::area))
+                .containsOnly(Value.error(ERROR_INVALID_GEOJSON));
+    }
+
+    @Test
+    @DisplayName("an ordinate beyond the range of doubles is an error")
+    void whenOrdinateHasNoDoubleThenError() {
+        assertThat(GeographicFunctionLibrary.area((ObjectValue) json("""
+                { "type": "Point", "coordinates": [1e400, 0] }"""))).isInstanceOf(ErrorValue.class);
+    }
+
+    private static Arguments limit(String name, Value expected, Supplier<Value> call) {
+        return arguments(name, expected, call);
+    }
+
+    private static ObjectValue pointWith(Value note) {
+        return ObjectValue.builder().put("type", Value.of("Point")).put("coordinates", positions(1).getFirst())
+                .put("note", note).build();
+    }
+
+    private static ArrayValue positions(int count) {
+        return Value.ofArray(IntStream.range(0, count)
+                .mapToObj(i -> Value.ofArray(Value.of(i % 100 * 0.5), Value.of(i / 100 * 0.05))).toArray(Value[]::new));
+    }
+
+    private static ObjectValue line(int count) {
+        return geometry("LineString", "coordinates", positions(count));
+    }
+
+    private static ObjectValue multiPoint(int count) {
+        return geometry("MultiPoint", "coordinates", positions(count));
+    }
+
+    private static ObjectValue collectionOf(int count) {
+        return collection(Collections.nCopies(count, POINT).toArray(Value[]::new));
+    }
+
+    private static ObjectValue collection(Value... members) {
+        return geometry("GeometryCollection", "geometries", Value.ofArray(members));
+    }
+
+    private static ObjectValue nested(int depth) {
+        var geometry = POINT;
+        for (var i = 0; i < depth; i++) {
+            geometry = collection(geometry);
+        }
+        return geometry;
+    }
+
+    private static ObjectValue geometry(String type, String content, Value parts) {
+        return ObjectValue.builder().put("type", Value.of(type)).put(content, parts).build();
     }
 }

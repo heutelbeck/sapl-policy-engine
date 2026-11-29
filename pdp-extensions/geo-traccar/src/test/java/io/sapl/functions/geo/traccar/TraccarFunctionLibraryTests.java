@@ -19,20 +19,20 @@ package io.sapl.functions.geo.traccar;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.locationtech.jts.geom.Coordinate;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static io.sapl.functions.geo.traccar.TraccarFunctionLibrary.*;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.withPrecision;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("TraccarFunctionLibrary")
@@ -44,18 +44,15 @@ class TraccarFunctionLibraryTests {
         return Stream.of(arguments("""
                 { "latitude": 37.7749, "longitude": -122.4194, "altitude": 100.0 }
                 """, """
-                {"type":"Point","coordinates":[-122.4194,37.7749,100],
-                 "crs":{"type":"name","properties":{"name":"EPSG:4326"}}}
+                {"type":"Point","coordinates":[-122.4194,37.7749,100]}
                 """), arguments("""
                 { "latitude": 37.7749, "longitude": -122.4194 }
                 """, """
-                {"type":"Point","coordinates":[-122.4194,37.7749],
-                 "crs":{"type":"name","properties":{"name":"EPSG:4326"}}}
+                {"type":"Point","coordinates":[-122.4194,37.7749]}
                 """), arguments("""
                 { "latitude": 37.7749, "longitude": -122.4194, "altitude": "not-a-number" }
                 """, """
-                {"type":"Point","coordinates":[-122.4194,37.7749],
-                 "crs":{"type":"name","properties":{"name":"EPSG:4326"}}}
+                {"type":"Point","coordinates":[-122.4194,37.7749]}
                 """));
     }
 
@@ -87,13 +84,21 @@ class TraccarFunctionLibraryTests {
         assertThat(((ErrorValue) result).message()).contains(ERROR_NO_VALID_LATITUDE_FIELD);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { """
+            { "latitude": 91, "longitude": 1 }""", """
+            { "latitude": 1, "longitude": -180.1 }""" })
+    void whenTraccarPositionIsOutOfRangeThenReturnsError(String positionJson) {
+        val position = (ObjectValue) json(positionJson);
+        assertThat(traccarPositionToGeoJSON(position)).isEqualTo(Value.error(ERROR_POSITION_OUT_OF_RANGE));
+    }
+
     @Test
-    void whenCoordinateFlippingFilterAppliedThenSwapsXAndY() {
-        val filter = new CoordinateFlippingFilter();
-        val coord  = new Coordinate(10, 20);
-        filter.filter(coord);
-        assertThat(coord.x).isEqualTo(20, withPrecision(0.001d));
-        assertThat(coord.y).isEqualTo(10, withPrecision(0.001d));
+    void whenTraccarFieldIsNoJsonThenReturnsError() {
+        val position = ObjectValue.builder().put("latitude", Value.of(1)).put("longitude", Value.of(2))
+                .put("area", Value.of("POINT (1 2)")).put("speed", Value.error("Sensor failed.")).build();
+        assertThat(new Value[] { traccarPositionToGeoJSON(position), traccarGeofenceToGeoJson(position) })
+                .containsOnly(Value.error(ERROR_NOT_JSON));
     }
 
     @Test
@@ -106,13 +111,7 @@ class TraccarFunctionLibraryTests {
         val expected = json("""
                 {
                     "type":"Polygon",
-                    "coordinates":[[[10,30],[40,40],[40,20],[20,10],[10,30]]],
-                    "crs":{
-                        "type":"name",
-                        "properties":{
-                            "name":"EPSG:4326"
-                            }
-                        }
+                    "coordinates":[[[10,30],[40,40],[40,20],[20,10],[10,30]]]
                 }
                 """);
         assertThat(traccarGeofenceToGeoJson(geofence)).isEqualTo(expected);

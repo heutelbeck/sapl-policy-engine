@@ -38,7 +38,7 @@
 	<properties>
 		<jts.version>1.20.0</jts.version>
 		<geotools.version>35.2</geotools.version>
-		<spatial4j.version>0.8</spatial4j.version>
+		<geographiclib.version>2.1</geographiclib.version>
 		<main.basedir>${project.basedir}/../../</main.basedir>
 	</properties>
 
@@ -69,14 +69,9 @@
 			<version>${jts.version}</version>
     	</dependency>
 		<dependency>
-			<groupId>org.locationtech.spatial4j</groupId>
-			<artifactId>spatial4j</artifactId>
-			<version>${spatial4j.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>org.locationtech.jts.io</groupId>
-			<artifactId>jts-io-common</artifactId>
-			<version>${jts.version}</version>
+			<groupId>net.sf.geographiclib</groupId>
+			<artifactId>GeographicLib-Java</artifactId>
+			<version>${geographiclib.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.geotools.xsd</groupId>
