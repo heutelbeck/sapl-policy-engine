@@ -134,3 +134,7 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - `graphql.analyzeQuery` and `graphql.validateQuery` keep the exact value of floats. They were read as doubles.
 - Breaking: building a bundle, also with `sapl bundle create`, fails for extensions, extension secrets or `secrets.json` that hold no JSON value of the value model.
 - Numbers in error messages of function libraries and function argument checks use ASCII digits under every JVM locale.
+- Breaking: timestamps in the `time` library and `x509.isValidAt` need seconds and an offset of `Z` or `+HH:MM` up to 18:00. Hour 24, `+01`, `+0100` and years beyond 9999 are refused, also for dates alone.
+- A leap second is accepted at any offset in the last second of a UTC day and reads as second 59 with the same fraction.
+- `time.validRFC3339` accepts lower-case `t` and `z` and refuses years with a sign and timestamps without seconds.
+- Breaking: `x509.isValidAt` refuses negative years.

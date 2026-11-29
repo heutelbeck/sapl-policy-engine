@@ -28,7 +28,6 @@ import java.math.BigDecimal;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.IsoFields;
@@ -61,8 +60,13 @@ public class TemporalFunctionLibrary {
             RFC3339 is a strict profile of ISO 8601 requiring timezone information:
             YYYY-MM-DDTHH:MM:SS[.fraction](Z|±HH:MM)
 
-            All functions accept ISO 8601 and RFC3339 timestamps. RFC3339 leap seconds (e.g., "23:59:60Z")
-            are normalized to "23:59:59Z" by Java's temporal system.
+            A timestamp has a date, T, hours from 00 to 23, minutes and seconds. An optional fraction has one to
+            nine digits. The offset is Z or a signed HH:MM up to 18:00. The letters T and Z accept either case.
+            A leap second in the last second of a UTC day (e.g., "23:59:60Z") reads as "23:59:59Z" with the same
+            fraction, including when written at another offset.
+
+            The year of a timestamp has four digits. A negative year has four or six digits and is at least -9999.
+            Functions that compare or compute instants also accept a date alone as midnight UTC.
 
             ## Timezone Handling
 
@@ -572,7 +576,8 @@ public class TemporalFunctionLibrary {
     }
 
     @Function(docs = """
-            ```validUTC(TEXT utcDateTime)```: Returns true if the value is a valid ISO 8601 UTC timestamp.
+            ```validUTC(TEXT utcDateTime)```: Returns true if the value is a timestamp with an offset,
+            or a date, which stands for midnight UTC.
 
             **Example:**
 
@@ -582,18 +587,14 @@ public class TemporalFunctionLibrary {
         if (!(utcDateTime instanceof TextValue textValue)) {
             return Value.FALSE;
         }
-        try {
-            instantOf(textValue);
-            return Value.TRUE;
-        } catch (DateTimeParseException e) {
-            return Value.FALSE;
-        }
+        return Value.of(TimestampReader.readTimestampOrDate(textValue.value()).isPresent());
     }
 
     @Function(docs = """
             ```validRFC3339(TEXT timestamp)```: Returns true if the value is a valid RFC3339 timestamp.
 
-            RFC3339 requires a timezone designator (Z or offset like +05:00).
+            RFC3339 requires a timezone designator (Z or offset like +05:00), seconds, and a year of four digits
+            without a sign. A leap second is valid in the last second of a UTC day.
 
             **Example:**
 
@@ -604,21 +605,7 @@ public class TemporalFunctionLibrary {
         if (!(timestamp instanceof TextValue textValue)) {
             return Value.FALSE;
         }
-        try {
-            val text = textValue.value();
-            if (text.isBlank()) {
-                return Value.FALSE;
-            }
-
-            Instant.parse(text);
-            if (!text.contains("T") || (!text.endsWith("Z") && !text.matches(".*[+-]\\d{2}:\\d{2}$"))) {
-                return Value.FALSE;
-            }
-
-            return Value.TRUE;
-        } catch (DateTimeParseException e) {
-            return Value.FALSE;
-        }
+        return Value.of(TimestampReader.read(textValue.value()).isPresent());
     }
 
     @Function(docs = """
@@ -1182,15 +1169,12 @@ public class TemporalFunctionLibrary {
     }
 
     /**
-     * Parses time parameter to an Instant. Accepts ISO 8601 instant or date format.
+     * Parses time parameter to an Instant. Accepts a timestamp or a date.
      */
     private static Instant instantOf(TextValue time) {
         val text = time.value();
-        try {
-            return Instant.parse(text);
-        } catch (DateTimeParseException notAnInstant) {
-            return LocalDate.parse(text).atStartOfDay().toInstant(ZoneOffset.UTC);
-        }
+        return TimestampReader.readTimestampOrDate(text)
+                .orElseThrow(() -> new DateTimeException(ERROR_INVALID_TIMESTAMP.formatted(text)));
     }
 
     /**

@@ -44,7 +44,6 @@ import java.security.cert.CertificateException;
 import java.security.cert.CertificateParsingException;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -557,7 +556,8 @@ public class X509FunctionLibrary {
 
             Returns true if the given timestamp falls within the certificate's validity period
             (between notBefore and notAfter). Use this for time-based access or historical
-            audit validation.
+            audit validation. The timestamp has seconds, an offset, and a year of four digits without a sign.
+            A date alone is not accepted.
 
             Example - Check validity during maintenance window:
             ```sapl
@@ -644,11 +644,8 @@ public class X509FunctionLibrary {
      * if the timestamp format is invalid
      */
     private static Instant parseTimestamp(String isoTimestamp) {
-        try {
-            return Instant.parse(isoTimestamp);
-        } catch (DateTimeParseException exception) {
-            throw new CryptoException(ERROR_INVALID_ISO8601_FORMAT.formatted(isoTimestamp), exception);
-        }
+        return TimestampReader.read(isoTimestamp)
+                .orElseThrow(() -> new CryptoException(ERROR_INVALID_ISO8601_FORMAT.formatted(isoTimestamp)));
     }
 
     /**
