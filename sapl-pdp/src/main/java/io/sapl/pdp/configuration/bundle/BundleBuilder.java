@@ -19,6 +19,7 @@ package io.sapl.pdp.configuration.bundle;
 
 import static io.sapl.pdp.SaplBuildInfo.version;
 import static io.sapl.pdp.configuration.ExtensionFiles.validateIntegrity;
+import static io.sapl.pdp.configuration.ExtensionFiles.valueOf;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -508,7 +509,8 @@ public final class BundleBuilder {
      * @param name
      * the extension name (a slug, e.g. {@code paratron-gateway})
      * @param jsonContent
-     * the extension's JSON content
+     * the extension's JSON content, the build fails if it is null or not JSON of
+     * the value model
      *
      * @return this builder for method chaining
      *
@@ -536,7 +538,8 @@ public final class BundleBuilder {
      * @param name
      * the extension name (a slug, e.g. {@code paratron-gateway})
      * @param jsonContent
-     * the extension's secret JSON content
+     * the extension's secret JSON content, the build fails if it is null or not
+     * JSON of the value model
      *
      * @return this builder for method chaining
      *
@@ -714,8 +717,8 @@ public final class BundleBuilder {
         val allSecretNames = new LinkedHashSet<>(extensionSecrets.keySet());
         allSecretNames.addAll(sealedExtensionSecrets.keySet());
         validateIntegrity(requiredExtensions, extensions.keySet(), allSecretNames);
+        val allFiles = assembleFiles(resolvePdpJson(requiredExtensions));
         try (val zipStream = new ZipOutputStream(outputStream)) {
-            val allFiles = assembleFiles(resolvePdpJson(requiredExtensions));
             val manifest = buildManifest(allFiles);
 
             for (val entry : allFiles.entrySet()) {
@@ -736,19 +739,21 @@ public final class BundleBuilder {
         allFiles.putAll(policies);
 
         if (secrets != null) {
-            allFiles.put(ExtensionFiles.SEALED_SECRETS_FILE, sealDocument(secrets));
+            allFiles.put(ExtensionFiles.SEALED_SECRETS_FILE, sealDocument(ExtensionFiles.SECRETS_FILE, secrets));
         }
         if (sealedSecrets != null) {
             allFiles.put(ExtensionFiles.SEALED_SECRETS_FILE, sealedSecrets);
         }
         for (val entry : extensions.entrySet()) {
-            allFiles.put(ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.EXTENSION_SUFFIX,
-                    entry.getValue());
+            val fileName = ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.EXTENSION_SUFFIX;
+            valueOf(fileName, entry.getValue());
+            allFiles.put(fileName, entry.getValue());
         }
         for (val entry : extensionSecrets.entrySet()) {
+            val fileName = ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.EXTENSION_SECRETS_SUFFIX;
             allFiles.put(
                     ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.SEALED_EXTENSION_SECRETS_SUFFIX,
-                    sealDocument(entry.getValue()));
+                    sealDocument(fileName, entry.getValue()));
         }
         for (val entry : sealedExtensionSecrets.entrySet()) {
             allFiles.put(
@@ -880,8 +885,8 @@ public final class BundleBuilder {
         }
     }
 
-    private String sealDocument(String jsonContent) {
-        return ValueJsonMarshaller.toJsonString(ValueSealer.seal(secretsSealingKey, Value.ofJson(jsonContent)));
+    private String sealDocument(String fileName, String jsonContent) {
+        return ValueJsonMarshaller.toJsonString(ValueSealer.seal(secretsSealingKey, valueOf(fileName, jsonContent)));
     }
 
     private static String algorithmToJson(CombiningAlgorithm algorithm) {

@@ -132,3 +132,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - New: `<jwt.token>.scopeArray` holds the scope names of a token as an array.
 - `graphql.analyzeQuery` and `graphql.validateQuery` return an error when a number of the query has no representation in the value model, instead of a result with a nested error.
 - `graphql.analyzeQuery` and `graphql.validateQuery` keep the exact value of floats. They were read as doubles.
+- Breaking: building a bundle, also with `sapl bundle create`, fails for extensions, extension secrets or `secrets.json` that hold no JSON value of the value model.

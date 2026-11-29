@@ -546,6 +546,16 @@ class BundleParserTests {
         assertThat(config.data().secrets().expose()).containsKey("apiKey");
     }
 
+    @DisplayName("a bundle with an extension file without a JSON value is rejected")
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "{\"route\":", "{\"limit\":1E-1001}" })
+    void whenExtensionHoldsNoValueThenBundleIsRejected(String content) throws IOException {
+        val bundleBytes = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON, "ext-upstreams.json", content));
+
+        assertThatThrownBy(() -> BundleParser.parse(bundleBytes, TEST_PDP_ID, developmentPolicy))
+                .isInstanceOf(PDPConfigurationException.class);
+    }
+
     @Test
     @DisplayName("a required extension without any payload is rejected at parse time")
     void whenRequiredExtensionMissingPayloadThenRejected() throws IOException {
