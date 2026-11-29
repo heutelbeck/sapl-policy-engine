@@ -121,7 +121,7 @@ For denoting objects, the keys can be strings or bare identifiers, and the value
 ```sapl
 {
     "id" : (3+5),
-    "name" : functions.generate_name()
+    "name" : string.toUpperCase(subject.name)
 }
 ```
 
@@ -145,7 +145,7 @@ It evaluates to the variable’s or the subscription attribute’s value.
 A basic function expression consists of a function name and any number of arguments between parentheses which are separated by commas. The arguments must be expressions, e.g.
 
 ```sapl
-library.a_function(subject.name, (environment.day_of_week + 1))
+math.max(subject.clearance, (environment.threatLevel + 1))
 ```
 
 Each function is available under its fully qualified name. The fully qualified name consists of exactly two identifiers separated by a period `.`: the library name (e.g., `string`) followed by the function name (e.g., `string.append`). A name with more than two parts is an error. Which function libraries are available depends on the configuration of the PDP.
