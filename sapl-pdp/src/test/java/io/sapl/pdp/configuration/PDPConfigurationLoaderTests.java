@@ -89,6 +89,24 @@ class PDPConfigurationLoaderTests {
         assertThat(config.requiredExtensions()).containsExactly("upstreams");
     }
 
+    @ParameterizedTest(name = "{0}: {1}")
+    @MethodSource
+    @DisplayName("an extension file or extension secrets file without a JSON value rejects the configuration")
+    void whenExtensionFileHoldsNoValueThenThrows(String fileName, String content) throws IOException {
+        Files.writeString(tempDir.resolve("pdp.json"), "{}");
+        Files.writeString(tempDir.resolve(fileName), content);
+
+        assertThatThrownBy(() -> PDPConfigurationLoader.loadFromDirectory(tempDir, "arkham-pdp"))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(ExtensionFiles.ERROR_FILE_WITHOUT_VALUE.formatted(fileName));
+    }
+
+    static Stream<Arguments> whenExtensionFileHoldsNoValueThenThrows() {
+        return Stream.of("ext-upstreams.json", "ext-upstreams-secrets.json")
+                .flatMap(fileName -> Stream.of("{\"servers\":", "", "{\"limit\":1E-1001}", "[\"\\uD83D\"]")
+                        .map(content -> arguments(fileName, content)));
+    }
+
     @Test
     @DisplayName("a secrets.json file is loaded into the PDP data")
     void whenDirectoryHasSecretsFileThenLoaded() throws IOException {

@@ -34,6 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -208,6 +209,21 @@ class DirectoryPDPConfigurationSourceTests {
 
         assertThat(capture.errors()).singleElement().satisfies(error -> assertThat(error.pdpId()).isEqualTo("default"));
         assertThat(capture.configs()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "ext-upstreams.json", "ext-upstreams-secrets.json" })
+    @DisplayName("an extension file without a JSON value is a configuration error and leaves the running configuration in force")
+    void whenExtensionFileWithoutValueIsAddedThenErrorAndRunningConfigurationStays(String fileName) throws IOException {
+        createFile(tempDir.resolve("policy.sapl"), "policy \"p\" permit");
+        source = new DirectoryPDPConfigurationSource(tempDir);
+        val capture = new CapturingSubscriber();
+        source.subscribe(capture);
+
+        createFile(tempDir.resolve(fileName), "{\"limit\":1E-1001}");
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(capture.errors()).isNotEmpty());
+        assertThat(capture.configs()).singleElement().satisfies(config -> assertThat(config.extensions()).isEmpty());
     }
 
     @Test

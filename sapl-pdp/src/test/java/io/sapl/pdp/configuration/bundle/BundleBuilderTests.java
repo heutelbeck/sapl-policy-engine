@@ -754,6 +754,17 @@ class BundleBuilderTests {
             assertThat(config.extensions()).containsKey("paratron-gateway");
             assertThat(config.extensionSecrets()).containsKey("paratron-gateway");
         }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "{\"route\":", "{\"limit\":1E-1001}" })
+        @DisplayName("a bundle with an extension file without a JSON value is rejected")
+        void whenExtensionHoldsNoValueThenBundleIsRejected(String content) {
+            val bundle = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withExtension("paratron-gateway", content)
+                    .signWith(cultKeyPair.getPrivate(), "elder-key").build();
+
+            assertThatThrownBy(() -> BundleParser.parse(bundle, "pdp", signedPolicy))
+                    .isInstanceOf(PDPConfigurationException.class);
+        }
     }
 
     @Nested

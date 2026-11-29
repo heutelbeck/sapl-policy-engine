@@ -248,11 +248,11 @@ public class PDPConfigurationLoader {
                 hasPlaintext = true;
                 val raw = readExtensionFileContent(path);
                 rawFiles.put(name, raw);
-                extensionSecrets.put(ExtensionFiles.extensionSecretsNameOf(name), Value.ofJson(raw));
+                extensionSecrets.put(ExtensionFiles.extensionSecretsNameOf(name), ExtensionFiles.valueOf(name, raw));
             } else if (ExtensionFiles.isExtensionFile(name)) {
                 val raw = readExtensionFileContent(path);
                 rawFiles.put(name, raw);
-                extensions.put(ExtensionFiles.extensionNameOf(name), Value.ofJson(raw));
+                extensions.put(ExtensionFiles.extensionNameOf(name), ExtensionFiles.valueOf(name, raw));
             }
         }
 

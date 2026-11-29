@@ -17,14 +17,12 @@
  */
 package io.sapl.playground.domain;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-
 import io.sapl.api.SaplVersion;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
 import io.sapl.vaadin.Issue;
 import io.sapl.vaadin.IssueSeverity;
-import lombok.RequiredArgsConstructor;
 import lombok.val;
 import org.springframework.stereotype.Service;
 
@@ -34,7 +32,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
-import java.util.stream.StreamSupport;
 
 /**
  * Service for validating JSON documents in the SAPL playground. Provides
@@ -47,7 +44,6 @@ import java.util.stream.StreamSupport;
  * subscriptions contain mandatory fields
  */
 @Service
-@RequiredArgsConstructor
 public class PlaygroundValidator implements Serializable {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
@@ -70,11 +66,6 @@ public class PlaygroundValidator implements Serializable {
      */
     private static final List<String> MANDATORY_SUBSCRIPTION_FIELDS = List.of("subject", "action", "resource");
 
-    /*
-     * JSON object mapper for parsing and validating JSON content.
-     */
-    private final JsonMapper mapper;
-
     /**
      * Validates variables JSON document structure and variable names. Ensures the
      * document is a valid JSON object and
@@ -88,12 +79,12 @@ public class PlaygroundValidator implements Serializable {
      * @return validation result with status and descriptive message
      */
     public ValidationResult validateVariablesJson(String jsonContent) {
-        val jsonNodeOrError = parseAndValidateJsonObject(jsonContent, "Invalid JSON. Last valid will be used.");
-        if (jsonNodeOrError.isInvalid()) {
-            return jsonNodeOrError.error();
+        val objectOrError = parseAndValidateJsonObject(jsonContent, "Invalid JSON. Last valid will be used.");
+        if (objectOrError.isInvalid()) {
+            return objectOrError.error();
         }
 
-        val invalidNames = countInvalidVariableNames(jsonNodeOrError.node());
+        val invalidNames = countInvalidVariableNames(objectOrError.object());
         if (invalidNames > 0) {
             val message = "Invalid variable names found: " + invalidNames + " error(s)";
             return ValidationResult.error(message);
@@ -114,12 +105,12 @@ public class PlaygroundValidator implements Serializable {
      * @return validation result with status and descriptive message
      */
     public ValidationResult validateAuthorizationSubscription(String jsonContent) {
-        val jsonNodeOrError = parseAndValidateJsonObject(jsonContent, "Invalid Authorization Subscription.");
-        if (jsonNodeOrError.isInvalid()) {
-            return jsonNodeOrError.error();
+        val objectOrError = parseAndValidateJsonObject(jsonContent, "Invalid Authorization Subscription.");
+        if (objectOrError.isInvalid()) {
+            return objectOrError.error();
         }
 
-        val missingFields = findMissingMandatoryFields(jsonNodeOrError.node());
+        val missingFields = findMissingMandatoryFields(objectOrError.object());
         if (!missingFields.isEmpty()) {
             val message = "Missing mandatory fields: " + String.join(", ", missingFields);
             return ValidationResult.error(message);
@@ -182,22 +173,15 @@ public class PlaygroundValidator implements Serializable {
      * containing either the parsed node or an
      * error result.
      */
-    private JsonNodeOrError parseAndValidateJsonObject(String jsonContent, String errorMessage) {
+    private ObjectOrError parseAndValidateJsonObject(String jsonContent, String errorMessage) {
         if (jsonContent == null) {
-            return new JsonNodeOrError(ValidationResult.error(errorMessage));
+            return new ObjectOrError(ValidationResult.error(errorMessage));
         }
-        try {
-            val jsonNode = mapper.readTree(jsonContent);
-
-            if (!jsonNode.isObject()) {
-                return new JsonNodeOrError(ValidationResult.error("Must be a JSON Object"));
-            }
-
-            return new JsonNodeOrError(jsonNode);
-
-        } catch (JacksonException exception) {
-            return new JsonNodeOrError(ValidationResult.error(errorMessage));
-        }
+        return switch (Value.ofJson(jsonContent)) {
+        case ObjectValue object -> new ObjectOrError(object);
+        case ErrorValue ignored -> new ObjectOrError(ValidationResult.error(errorMessage));
+        default                 -> new ObjectOrError(ValidationResult.error("Must be a JSON Object"));
+        };
     }
 
     /*
@@ -205,10 +189,8 @@ public class PlaygroundValidator implements Serializable {
      * exceeds maximum length or doesn't match
      * the pattern.
      */
-    private int countInvalidVariableNames(JsonNode jsonNode) {
-        return (int) StreamSupport.stream(jsonNode.propertyNames().spliterator(), false).filter(
-                name -> name.length() > MAX_VARIABLE_NAME_LENGTH || !VALID_VARIABLE_NAME.matcher(name).matches())
-                .count();
+    private int countInvalidVariableNames(ObjectValue object) {
+        return (int) object.keySet().stream().filter(name -> !isValidVariableName(name)).count();
     }
 
     /*
@@ -216,10 +198,10 @@ public class PlaygroundValidator implements Serializable {
      * presence of subject, action, and
      * resource fields.
      */
-    private List<String> findMissingMandatoryFields(JsonNode jsonNode) {
+    private List<String> findMissingMandatoryFields(ObjectValue object) {
         val missingFields = new ArrayList<String>();
         for (val mandatoryField : MANDATORY_SUBSCRIPTION_FIELDS) {
-            if (jsonNode.get(mandatoryField) == null) {
+            if (!object.containsKey(mandatoryField)) {
                 missingFields.add(mandatoryField);
             }
         }
@@ -231,19 +213,19 @@ public class PlaygroundValidator implements Serializable {
      * returning both success and error cases
      * from parsing.
      */
-    private record JsonNodeOrError(JsonNode node, ValidationResult error) {
+    private record ObjectOrError(ObjectValue object, ValidationResult error) {
 
         /*
          * Creates wrapper with successful parse result.
          */
-        JsonNodeOrError(JsonNode node) {
-            this(node, null);
+        ObjectOrError(ObjectValue object) {
+            this(object, null);
         }
 
         /*
          * Creates wrapper with error result.
          */
-        JsonNodeOrError(ValidationResult error) {
+        ObjectOrError(ValidationResult error) {
             this(null, error);
         }
 

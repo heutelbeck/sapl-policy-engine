@@ -86,9 +86,10 @@ record Bundle(
                 configuration.combiningAlgorithm(), configuration.compilerOptions(), configuration.saplDocuments(),
                 configuration.data(), configuration.extensions(), configuration.extensionSecrets(),
                 configuration.requiredExtensions(), provenance, configuration.requiredEngineVersion());
-        val allSecrets     = toValues(extensionSecrets);
-        allSecrets.putAll(toValues(sealedExtensionSecrets));
-        return withProvenance.withExtensions(toValues(extensions), allSecrets, requiredExtensions);
+        val allSecrets     = toValues(extensionSecrets, ExtensionFiles.EXTENSION_SECRETS_SUFFIX);
+        allSecrets.putAll(toValues(sealedExtensionSecrets, ExtensionFiles.SEALED_EXTENSION_SECRETS_SUFFIX));
+        return withProvenance.withExtensions(toValues(extensions, ExtensionFiles.EXTENSION_SUFFIX), allSecrets,
+                requiredExtensions);
     }
 
     private void checkAudience(BundleSecurityPolicy securityPolicy) {
@@ -128,10 +129,11 @@ record Bundle(
         }
     }
 
-    private static Map<String, Value> toValues(Map<String, String> jsonByName) {
+    private static Map<String, Value> toValues(Map<String, String> jsonByName, String fileSuffix) {
         val values = new LinkedHashMap<String, Value>();
         for (val entry : jsonByName.entrySet()) {
-            values.put(entry.getKey(), Value.ofJson(entry.getValue()));
+            val fileName = ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + fileSuffix;
+            values.put(entry.getKey(), ExtensionFiles.valueOf(fileName, entry.getValue()));
         }
         return values;
     }
