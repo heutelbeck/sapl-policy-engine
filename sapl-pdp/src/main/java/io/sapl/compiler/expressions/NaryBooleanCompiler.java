@@ -21,8 +21,6 @@ import io.sapl.api.model.*;
 import io.sapl.ast.Conjunction;
 import io.sapl.ast.Disjunction;
 import io.sapl.compiler.index.SemanticHashing;
-import io.sapl.compiler.expressions.StratifiedBooleanOperationCompiler.LazyAndPurePure;
-import io.sapl.compiler.expressions.StratifiedBooleanOperationCompiler.LazyOrPurePure;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
@@ -31,10 +29,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
-import static io.sapl.compiler.expressions.NaryOperatorCompiler.areEqualInAnyOrder;
 
 /**
  * Compiles N-ary boolean operators: Conjunction ({@code &&}, {@code &}) and
@@ -119,7 +115,7 @@ public class NaryBooleanCompiler {
                     pendingError = typeError(v, location);
                 }
             }
-            case PureOperator pure                               -> pures.addAll(operandsOf(pure, shortCircuitValue));
+            case PureOperator pure                               -> pures.add(pure);
             case StreamOperator stream                           -> streams.add(stream);
             }
         }
@@ -139,28 +135,6 @@ public class NaryBooleanCompiler {
             return new NaryBooleanStreamEager(pures, streams, shortCircuitValue, identityValue, location, pendingError);
         }
         return new NaryBooleanStreamLazy(pures, streams, shortCircuitValue, identityValue, location, pendingError);
-    }
-
-    /**
-     * Returns the operands of a connective of the same kind, so that parentheses
-     * do not make a difference: {@code (a && b) && c} becomes {@code a && b && c}.
-     * Any other operator is its own operand.
-     *
-     * @param operator the operator to flatten
-     * @param dominator FALSE for AND, TRUE for OR
-     * @return the operands in order
-     */
-    static List<PureOperator> operandsOf(PureOperator operator, Value dominator) {
-        return switch (operator) {
-        case LazyAndPurePure and when Value.FALSE.equals(dominator)                                              ->
-            List.of(and.p1(), and.p2());
-        case LazyOrPurePure or when Value.TRUE.equals(dominator)                                                 ->
-            List.of(or.p1(), or.p2());
-        case NaryBooleanPure nary when nary.pendingError() == null && nary.shortCircuitValue().equals(dominator) ->
-            nary.operands();
-        default                                                                                                  ->
-            List.of(operator);
-        };
     }
 
     public static TracedValue mergeAttributes(List<AttributeRecord> preceding, TracedValue subsequent) {
@@ -211,8 +185,7 @@ public class NaryBooleanCompiler {
         // the streaming stratum.
         @Override
         public long semanticHash() {
-            val childHashes = operands.stream().mapToLong(PureOperator::semanticHash).toArray();
-            val base        = SemanticHashing.commutative(SemanticHashing.valueHash(shortCircuitValue), childHashes);
+            val base = SemanticOperands.connectiveHash(operands, shortCircuitValue);
             if (pendingError == null) {
                 return base;
             }
@@ -221,9 +194,12 @@ public class NaryBooleanCompiler {
 
         @Override
         public boolean semanticEquals(@Nullable PureOperator other) {
-            return other instanceof NaryBooleanPure(var otherOperands, var otherShortCircuit, var ignoredIdentity, var ignoredLocation, var ignoredDependency, var ignoredRelative, var otherError)
-                    && shortCircuitValue.equals(otherShortCircuit) && Objects.equals(pendingError, otherError)
-                    && areEqualInAnyOrder(operands, otherOperands);
+            if (pendingError == null) {
+                return SemanticOperands.areEqualConnectives(operands, shortCircuitValue, other);
+            }
+            return other instanceof NaryBooleanPure nary && shortCircuitValue.equals(nary.shortCircuitValue)
+                    && pendingError.equals(nary.pendingError)
+                    && SemanticOperands.areEqualConnectives(operands, nary.operands, shortCircuitValue);
         }
 
         @Override

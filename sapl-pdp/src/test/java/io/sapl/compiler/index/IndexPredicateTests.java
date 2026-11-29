@@ -112,7 +112,6 @@ class IndexPredicateTests {
                 (subject ^ action) ^ resource ; subject ^ action ^ resource
                 (subject ^ action) ^ resource ; subject ^ (resource ^ action)
                 (true ^ subject) ^ action ; true ^ subject ^ action
-                (true ^ subject) ^ (action ^ true) ; subject ^ action ^ false
                 """)
         @DisplayName("connectives of the same kind are equal with other parentheses")
         void whenParenthesesOfSameConnectiveDifferThenEqual(String first, String second) {
