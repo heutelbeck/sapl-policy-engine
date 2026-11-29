@@ -229,6 +229,13 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.sapl.node.cli.options.TransportOptions",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
     "name": "picocli.CommandLine$AutoHelpMixin",
     "allDeclaredConstructors": true,
     "allPublicConstructors": true,
