@@ -39,8 +39,10 @@ class TimestampReader {
     private static final long   SECONDS_PER_DAY    = 86_400L;
 
     // A negative year has four or six digits and is not zero.
-    private static final Pattern TIMESTAMP = Pattern.compile(
-            "((?:-(?:00)?(?!0000))?\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:)(\\d{2})((?:\\.\\d{1,9})?(?:[Zz]|[+-]\\d{2}:\\d{2}))");
+    private static final Pattern TIMESTAMP = Pattern
+            .compile("((?:-(?:00)?(?!0000))?\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:)(\\d{2})(.*)");
+
+    private static final Pattern FRACTION_AND_OFFSET = Pattern.compile("(?:\\.\\d{1,9})?(?:[Zz]|[+-]\\d{2}:\\d{2})");
 
     /**
      * @param text the text of a timestamp whose year has four digits and no sign
@@ -61,7 +63,7 @@ class TimestampReader {
 
     private static Optional<Instant> readWithSignedYear(String text) {
         val matcher = TIMESTAMP.matcher(text);
-        if (!matcher.matches()) {
+        if (!matcher.matches() || !FRACTION_AND_OFFSET.matcher(matcher.group(3)).matches()) {
             return Optional.empty();
         }
         val leap   = LEAP_SECOND.equals(matcher.group(2));

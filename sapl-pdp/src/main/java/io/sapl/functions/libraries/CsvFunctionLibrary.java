@@ -330,9 +330,6 @@ public class CsvFunctionLibrary {
      * later opens the generated CSV treats it as text, not an expression. The
      * same neutralization is applied to object keys, since they become the
      * header-row cells of the generated CSV.
-     */
-    /**
-     * Escapes formula prefixes in the field names and text cells of each row.
      *
      * @param array the rows to write
      * @return the escaped rows, or {@link Value#UNDEFINED} if a cell is not text,

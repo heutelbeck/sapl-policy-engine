@@ -286,7 +286,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
 
         var matchingCount = countMatchingInvocations(functionName, matchers);
         if (!times.verify(matchingCount)) {
-            throw new MockVerificationError(buildVerificationMessage(functionName, matchers, times, matchingCount));
+            throw new MockVerificationError(buildVerificationMessage(functionName, times, matchingCount));
         }
     }
 
@@ -335,8 +335,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
         return true;
     }
 
-    private String buildVerificationMessage(String functionName, List<ArgumentMatcher> matchers, Times times,
-            int actualCount) {
+    private String buildVerificationMessage(String functionName, Times times, int actualCount) {
         var sb = new StringBuilder();
         sb.append(ERROR_VERIFICATION_FAILED.formatted(functionName));
         sb.append(times.failureMessage(actualCount));

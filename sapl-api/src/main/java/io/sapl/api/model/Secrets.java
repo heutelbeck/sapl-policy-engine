@@ -40,7 +40,7 @@ public final class Secrets {
      */
     public static final Secrets NONE = new Secrets(Value.EMPTY_OBJECT);
 
-    private final @NonNull ObjectValue secrets;
+    private final @NonNull ObjectValue secretsByName;
 
     /**
      * Tells whether there is no secret.
@@ -48,7 +48,7 @@ public final class Secrets {
      * @return true if there is no secret
      */
     public boolean isEmpty() {
-        return secrets.isEmpty();
+        return secretsByName.isEmpty();
     }
 
     /**
@@ -57,7 +57,7 @@ public final class Secrets {
      * @return the named secrets
      */
     public ObjectValue expose() {
-        return secrets;
+        return secretsByName;
     }
 
     @Override

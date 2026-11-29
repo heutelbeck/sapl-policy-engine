@@ -518,10 +518,10 @@ public class BlockingWebClient {
     }
 
     private long maxResponseBytesOrDefault(ObjectValue requestSettings, String fieldName, long defaultValue) {
-        if (!requestSettings.containsKey(fieldName)) {
+        val value = requestSettings.get(fieldName);
+        if (value == null) {
             return defaultValue;
         }
-        val value = requestSettings.get(fieldName);
         if (value instanceof NumberValue(var n)) {
             val requested = n.longValue();
             if (requested <= 0L) {

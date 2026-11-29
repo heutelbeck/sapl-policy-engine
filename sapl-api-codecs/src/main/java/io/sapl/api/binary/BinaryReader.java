@@ -263,7 +263,7 @@ final class BinaryReader {
     /** The value of a tag, or null if the tag opened an array or object that is not empty. */
     private @Nullable Value scalarOrOpen(int tag) throws SaplBinaryFormatException {
         if (tag >= Tag.SMALL_INTEGER) {
-            return Value.of(tag - Tag.SMALL_INTEGER);
+            return Value.of((long) tag - Tag.SMALL_INTEGER);
         }
         if (tag >= Tag.SHORT_OBJECT) {
             return open(tag - Tag.SHORT_OBJECT, true);

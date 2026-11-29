@@ -630,7 +630,7 @@ public class SAPLCompletionProvider {
 
             // Policy set context
             case PolicySetContext policySetContext -> {
-                return analyzePolicySetContext(policySetContext, line, column);
+                return analyzePolicySetContext(policySetContext);
             }
 
             // Combining algorithm context
@@ -686,7 +686,7 @@ public class SAPLCompletionProvider {
     /**
      * Determines context within a policy set.
      */
-    private CompletionContext analyzePolicySetContext(PolicySetContext policySet, int line, int column) {
+    private CompletionContext analyzePolicySetContext(PolicySetContext policySet) {
         // Check if we have a combining algorithm yet
         if (policySet.combiningAlgorithm() == null) {
             return CompletionContext.COMBINING_ALGORITHM;

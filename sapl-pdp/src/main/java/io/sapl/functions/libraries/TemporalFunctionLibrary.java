@@ -1075,21 +1075,15 @@ public class TemporalFunctionLibrary {
             val seconds  = duration.toSecondsPart();
 
             val result = new StringBuilder("P");
-            if (years > 0)
-                result.append(years).append('Y');
-            if (months > 0)
-                result.append(months).append('M');
-            if (days > 0)
-                result.append(days).append('D');
+            appendIfPositive(result, years, 'Y');
+            appendIfPositive(result, months, 'M');
+            appendIfPositive(result, days, 'D');
 
             if (hours > 0 || minutes > 0 || seconds > 0) {
                 result.append('T');
-                if (hours > 0)
-                    result.append(hours).append('H');
-                if (minutes > 0)
-                    result.append(minutes).append('M');
-                if (seconds > 0)
-                    result.append(seconds).append('S');
+                appendIfPositive(result, hours, 'H');
+                appendIfPositive(result, minutes, 'M');
+                appendIfPositive(result, seconds, 'S');
             }
 
             if (result.length() == 1)
@@ -1097,6 +1091,12 @@ public class TemporalFunctionLibrary {
 
             return Value.of(result.toString());
         }, ERROR_INVALID_DURATION_MILLIS, milliseconds);
+    }
+
+    private static void appendIfPositive(StringBuilder result, long amount, char unit) {
+        if (amount > 0) {
+            result.append(amount).append(unit);
+        }
     }
 
     @Function(docs = """

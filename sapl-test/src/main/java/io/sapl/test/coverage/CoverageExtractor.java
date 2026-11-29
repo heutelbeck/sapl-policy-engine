@@ -77,18 +77,14 @@ public class CoverageExtractor {
             return extractFromContainedDocuments(psc.policyCoverages(), vote, policySources);
         }
 
-        val coverage = extractDocumentCoverage(docCoverage, vote, policySources);
-        return coverage != null ? List.of(coverage) : List.of();
+        return List.of(extractDocumentCoverage(docCoverage, vote, policySources));
     }
 
     private static List<PolicyCoverageData> extractFromContainedDocuments(List<DocumentCoverage> documents, Vote vote,
             Map<String, String> policySources) {
         val results = new ArrayList<PolicyCoverageData>(documents.size());
         for (val nestedCoverage : documents) {
-            val extracted = extractDocumentCoverage(nestedCoverage, vote, policySources);
-            if (extracted != null) {
-                results.add(extracted);
-            }
+            results.add(extractDocumentCoverage(nestedCoverage, vote, policySources));
         }
         return results;
     }
