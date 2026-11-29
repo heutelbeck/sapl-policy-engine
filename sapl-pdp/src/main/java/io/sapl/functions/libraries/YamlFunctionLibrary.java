@@ -21,6 +21,7 @@ import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
@@ -340,12 +341,12 @@ public class YamlFunctionLibrary {
                 return Value.error(ERROR_NOT_FINITE);
             }
             if (lowerCase.startsWith("0o")) {
-                return Value.of(new BigDecimal(new BigInteger(text.substring(2), 8)));
+                return NumberValueLimits.boundedNumber(new BigDecimal(new BigInteger(text.substring(2), 8)));
             }
             if (lowerCase.startsWith("0x")) {
-                return Value.of(new BigDecimal(new BigInteger(text.substring(2), 16)));
+                return NumberValueLimits.boundedNumber(new BigDecimal(new BigInteger(text.substring(2), 16)));
             }
-            return Value.of(new BigDecimal(text));
+            return NumberValueLimits.parseBoundedNumber(text);
         }
     }
 }

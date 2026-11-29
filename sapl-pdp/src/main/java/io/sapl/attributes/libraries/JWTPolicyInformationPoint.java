@@ -29,6 +29,7 @@ import io.sapl.functions.libraries.crypto.EdDsaJwsVerifier;
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.stream.Stream;
@@ -421,11 +422,18 @@ public class JWTPolicyInformationPoint {
         ifPresentReplaceEpochFieldWithIsoTime(payload, "exp");
         ifPresentReplaceEpochFieldWithIsoTime(payload, "iat");
 
-        val header       = signedJwt.getHeader();
-        val headerValue  = ValueJsonMarshaller
-                .fromJsonNode(exactTree(header.toJSONObject(), header.getParsedBase64URL().decodeToString()));
-        val payloadValue = ValueJsonMarshaller.fromJsonNode(payload);
-        return new ParsedToken(headerValue, payloadValue);
+        val header = signedJwt.getHeader();
+        return new ParsedToken(admitted(exactTree(header.toJSONObject(), header.getParsedBase64URL().decodeToString())),
+                admitted(payload));
+    }
+
+    // A tree the value model does not admit is not exposed, as JSON that is no object.
+    private static Value admitted(JsonNode tree) {
+        val value = ValueJsonMarshaller.fromJsonNode(tree);
+        if (value instanceof ErrorValue) {
+            return Value.NULL;
+        }
+        return value;
     }
 
     // The JOSE library reads numbers as double. Only JSON it accepted as an

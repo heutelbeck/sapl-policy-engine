@@ -18,6 +18,7 @@
 package io.sapl.functions.libraries;
 
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import lombok.val;
@@ -75,6 +76,9 @@ class TomlFunctionLibraryTests {
         return Stream.of(arguments("malformed", "a = "), arguments("a duplicate key", "a = 1\na = 2"),
                 arguments("an integer beyond 64 bit", "a = 9223372036854775808"), arguments("infinity", "a = inf"),
                 arguments("negative infinity", "a = -inf"), arguments("not a number", "a = nan"),
+                arguments("a float with too many decimal places",
+                        "a = 1\n[t]\nb = [1e-" + (NumberValueLimits.MAX_SCALE + 1) + "]"),
+                arguments("a float that is too large", "a = 1\nb = 1e" + (2 * NumberValueLimits.MAX_SCALE)),
                 arguments("input beyond the limit", "a = '" + "x".repeat(TextParseLimits.MAX_INPUT_CHARS) + "'"));
     }
 

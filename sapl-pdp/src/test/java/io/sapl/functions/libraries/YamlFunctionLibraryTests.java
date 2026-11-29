@@ -19,6 +19,7 @@ package io.sapl.functions.libraries;
 
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import lombok.val;
@@ -61,6 +62,8 @@ class YamlFunctionLibraryTests {
                         "{\"a\":123456789012345678901234567890}"),
                 arguments("decimals keep their digits", "a: 12345678901234567890.123\nb: .5\nc: 1e3",
                         "{\"a\":12345678901234567890.123,\"b\":0.5,\"c\":1E+3}"),
+                arguments("decimals at the limits of the value model", "a: 1E-1000\nb: 1E1000",
+                        "{\"a\":1E-1000,\"b\":1E+1000}"),
                 arguments("other plain scalars and quoted scalars are text",
                         "a: yes\nb: on\nc: 1_000\nd: 2001-12-14\ne: \"12\"\nf: 'true'",
                         "{\"a\":\"yes\",\"b\":\"on\",\"c\":\"1_000\",\"d\":\"2001-12-14\",\"e\":\"12\",\"f\":\"true\"}"),
@@ -85,6 +88,12 @@ class YamlFunctionLibraryTests {
         return Stream.of(arguments("no document", ""), arguments("only a comment", "# nothing"),
                 arguments("several documents", "---\na: 1\n---\nb: 2"), arguments("malformed", "a: [1, 2"),
                 arguments("infinity", "a: .inf"), arguments("not a number", "a: .nan"),
+                arguments("a decimal with too many decimal places",
+                        "a: [1, 1E-" + (NumberValueLimits.MAX_SCALE + 1) + "]"),
+                arguments("a decimal that is too large", "a: {b: 1E" + (2 * NumberValueLimits.MAX_SCALE) + "}"),
+                arguments("a decimal with an exponent beyond 32 bit", "a: 1E99999999999"),
+                arguments("a hexadecimal integer with too many digits",
+                        "a: 0x" + "f".repeat(NumberValueLimits.MAX_DIGITS - 100)),
                 arguments("a tag that does not match the content", "a: !!int abc"),
                 arguments("a tag that does not match the node", "a: !!map [1]"),
                 arguments("an unknown tag", "a: !custom 1"), arguments("an alias without anchor", "a: *nope"),

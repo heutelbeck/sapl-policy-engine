@@ -20,7 +20,6 @@ package io.sapl.api.model;
 import lombok.val;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.JsonNodeType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,6 +46,7 @@ class ValueJsonMarshallerTests {
     private static final String LOCATION_RLYEH      = "R'lyeh";
     private static final int    SANITY_THRESHOLD    = 42;
     private static final int    HORROR_LEVEL_MAX    = 100;
+    private static final String SURROGATE_PAIR      = "\uD83D\uDE00";
 
     // Round-trip Conversion Tests - Primitives
 
@@ -504,11 +504,8 @@ class ValueJsonMarshallerTests {
 
     @Test
     @DisplayName("json() with empty string returns error")
-    void whenJsonWithEmptyStringThenReturnsErrorForMissingNode() {
-        var result = ValueJsonMarshaller.json("");
-
-        assertThat(result).isEqualTo(
-                Value.error(ValueJsonMarshaller.ERROR_UNKNOWN_JSON_NODE_TYPE.formatted(JsonNodeType.MISSING)));
+    void whenJsonWithEmptyStringThenReturnsError() {
+        assertThat(ValueJsonMarshaller.json("")).isInstanceOf(ErrorValue.class);
     }
 
     @ParameterizedTest(name = "exact number: {0}")
@@ -528,18 +525,80 @@ class ValueJsonMarshallerTests {
     }
 
     @ParameterizedTest(name = "number outside the value model: {0}")
-    @MethodSource
-    @DisplayName("json() puts an error in the place of a number the value model cannot hold")
-    void whenJsonHoldsNumberOutsideValueModelThenErrorInItsPlace(String description, String literal) {
-        val outOfBounds = Value.error(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS);
-        val nested      = "{\"sanity\":%s,\"entity\":\"%s\"}".formatted(literal, ENTITY_CTHULHU);
+    @MethodSource("numbersOutsideValueModel")
+    @DisplayName("json() and Value.ofJson refuse the whole document for a number the value model cannot hold")
+    void whenJsonHoldsNumberOutsideValueModelThenWholeDocumentIsError(String description, String literal) {
+        val nested = "{\"entity\":\"%s\",\"sanity\":[%s]}".formatted(ENTITY_CTHULHU, literal);
 
-        assertThat(ValueJsonMarshaller.json(literal)).isEqualTo(outOfBounds);
-        assertThat(ValueJsonMarshaller.json(nested))
-                .isEqualTo(Value.ofObject(Map.of("sanity", outOfBounds, "entity", Value.of(ENTITY_CTHULHU))));
+        assertThat(Stream.of(ValueJsonMarshaller.json(literal), ValueJsonMarshaller.json(nested), Value.ofJson(nested)))
+                .allSatisfy(value -> assertThat(value).isInstanceOf(ErrorValue.class));
     }
 
-    static Stream<Arguments> whenJsonHoldsNumberOutsideValueModelThenErrorInItsPlace() {
+    @ParameterizedTest(name = "number outside the value model: {0}")
+    @MethodSource("numbersOutsideValueModel")
+    @DisplayName("fromJsonNode refuses the whole tree for a number the value model cannot hold")
+    void whenTreeHoldsNumberOutsideValueModelThenWholeTreeIsError(String description, String literal) {
+        val tree = FACTORY.objectNode();
+        tree.put("entity", ENTITY_CTHULHU);
+        tree.putArray("sanity").add(new BigDecimal(literal));
+
+        assertThat(ValueJsonMarshaller.fromJsonNode(tree))
+                .isEqualTo(Value.error(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS));
+    }
+
+    @ParameterizedTest(name = "inadmissible node: {0}")
+    @MethodSource
+    @DisplayName("fromJsonNode refuses the whole tree for a node without a value inside it")
+    void whenTreeHoldsInadmissibleNodeThenWholeTreeIsError(String description, JsonNode inadmissible, Value expected) {
+        val inObject = FACTORY.objectNode();
+        inObject.put("entity", ENTITY_CTHULHU);
+        inObject.set("sanity", inadmissible);
+        val inArray = FACTORY.arrayNode().add(ENTITY_AZATHOTH).add(FACTORY.objectNode().set("sanity", inadmissible));
+
+        assertThat(Stream.of(inObject, inArray).map(ValueJsonMarshaller::fromJsonNode))
+                .allSatisfy(value -> assertThat(value).isEqualTo(expected));
+    }
+
+    static Stream<Arguments> whenTreeHoldsInadmissibleNodeThenWholeTreeIsError() {
+        val binary = FACTORY.binaryNode(new byte[] { 0x01 });
+        return Stream.of(
+                arguments("not a number", FACTORY.numberNode(Double.NaN),
+                        Value.error(ValueJsonMarshaller.ERROR_NON_FINITE_NUMBER)),
+                arguments("binary", binary,
+                        Value.error(ValueJsonMarshaller.ERROR_UNKNOWN_JSON_NODE_TYPE, binary.getNodeType())));
+    }
+
+    @ParameterizedTest(name = "unpaired surrogate: {0}")
+    @ValueSource(strings = { "\"\\uD83D\"", "[\"\\uDE00 after\"]", "{\"entity\":{\"\\uD83D\":1}}",
+            "{\"entity\":[\"before \\uD83D after\"]}" })
+    @DisplayName("json() and Value.ofJson refuse the whole document for an unpaired surrogate")
+    void whenJsonHoldsUnpairedSurrogateThenWholeDocumentIsError(String json) {
+        assertThat(Stream.of(ValueJsonMarshaller.json(json), Value.ofJson(json)))
+                .allSatisfy(value -> assertThat(value).isInstanceOf(ErrorValue.class));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "1E99999999999", "0E99999999999", "[1E-99999999999]" })
+    @DisplayName("json() returns an error for an exponent beyond 32 bit and does not throw")
+    void whenJsonHoldsExponentBeyondIntegerRangeThenError(String json) {
+        assertThat(ValueJsonMarshaller.json(json)).isInstanceOf(ErrorValue.class);
+    }
+
+    @Test
+    @DisplayName("json() reads a document nested as deep as the value model allows")
+    void whenJsonIsNestedToTheLimitThenItIsRead() {
+        val depth = ValueJsonMarshaller.MAX_DEPTH;
+        assertThat(ValueJsonMarshaller.json("[".repeat(depth) + "]".repeat(depth))).isInstanceOf(ArrayValue.class);
+    }
+
+    @Test
+    @DisplayName("json() keeps a text with a surrogate pair")
+    void whenJsonHoldsSurrogatePairThenTextIsKept() {
+        assertThat(ValueJsonMarshaller.json("{\"\\uD83D\\uDE00\":\"\\uD83D\\uDE00\"}"))
+                .isEqualTo(Value.ofObject(Map.of(SURROGATE_PAIR, Value.of(SURROGATE_PAIR))));
+    }
+
+    static Stream<Arguments> numbersOutsideValueModel() {
         val tooManyDigits = NumberValueLimits.MAX_DIGITS + 1;
         return Stream.of(arguments("too many digits", "9".repeat(tooManyDigits)),
                 arguments("too many decimal places", "0." + "1".repeat(tooManyDigits)),

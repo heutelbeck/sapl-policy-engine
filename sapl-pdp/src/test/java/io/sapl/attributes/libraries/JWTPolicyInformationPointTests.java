@@ -690,7 +690,33 @@ class JWTPolicyInformationPointTests {
             return Stream.of(arguments("plain text", "Ph'nglui mglw'nafh"), arguments("array", "[1,2]"),
                     arguments("duplicate claim", """
                             {"sub":"user123","sub":"admin"}"""),
-                    arguments("number beyond the parser limit", "{\"n\":" + "9".repeat(2000) + "}"));
+                    arguments("number beyond the parser limit", "{\"n\":" + "9".repeat(2000) + "}"),
+                    arguments("number outside the value model", """
+                            {"sub":"user123","n":[1E-1001]}"""));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("a header the value model does not admit is not exposed")
+        void whenHeaderIsNotAdmittedThenHeaderIsNull(String description, String parameter)
+                throws JOSEException, ParseException {
+            val header = JWSHeader.parse(Base64URL.encode("""
+                    {"alg":"RS256","kid":"%s","extra":%s}""".formatted(kid, parameter)));
+            val token  = new JWSObject(header, new Payload("""
+                    {"sub":"user123"}"""));
+            token.sign(new RSASSASigner(keyPair.getPrivate()));
+            cacheServerKey(kid, keyPair.getPublic());
+            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null),
+                    Map.of("jwt", Value.of(token.serialize())));
+
+            try (val stream = sut.token(accessCtx)) {
+                StreamAssertions.assertThat(stream)
+                        .awaitsNext(v -> assertThat(field(v, "header")).isEqualTo(Value.NULL));
+            }
+        }
+
+        static Stream<Arguments> whenHeaderIsNotAdmittedThenHeaderIsNull() {
+            return Stream.of(arguments("number outside the value model", "[1E-1001]"));
         }
 
         @Test

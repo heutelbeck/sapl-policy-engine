@@ -115,3 +115,7 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: a `pdp.json` variable that the value model cannot hold refuses the configuration.
 - Breaking: the `sapl` command line keeps numbers in `-s`, `-a`, `-r`, environment and secrets exactly and refuses an empty JSON argument and a number the value model cannot hold.
 - Breaking: the module `sapl-api-proto` is renamed to `sapl-api-codecs`. The packages `io.sapl.api.proto` and `io.sapl.api.binary` are unchanged.
+- Breaking: `ValueJsonMarshaller.fromJsonNode`, `ValueJsonMarshaller.json` and `Value.ofJson` return an error value for the whole document if it holds a number outside the value model. Before, the error stood in the place of the number.
+- Breaking: `ValueJsonMarshaller.json` and `Value.ofJson` return an error value for JSON text with an unpaired surrogate. They no longer throw on a number with an exponent beyond 32 bit.
+- Breaking: `yaml.yamlToVal` and `toml.tomlToVal` are an error for a number outside the value model. `yaml.yamlToVal` no longer throws on an exponent beyond 32 bit.
+- Breaking: the `<jwt.token>` attribute exposes `null` for a header or payload with a number outside the value model.
