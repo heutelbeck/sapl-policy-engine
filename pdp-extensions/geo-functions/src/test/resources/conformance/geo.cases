@@ -1,0 +1,3922 @@
+The function library geo: geometries in GeoJSON, their relations, measurements, operations,
+collections, units and formats.
+
+A geometry is a GeoJSON object: a Point, LineString, Polygon, MultiPoint, MultiLineString,
+MultiPolygon or GeometryCollection. Feature and FeatureCollection objects are refused.
+Coordinates are longitude and latitude, or x and y in the plane, with an optional third ordinate.
+Results have no `crs` member. Positions require at least two numbers. A geometry that cannot
+be read is the error "Invalid GeoJSON geometry.". Each resource limit has its own error.
+
+A function that returns a geometry returns it in GeoJSON with the coordinates rounded to eight
+decimals. Its outcome is stated as `geometry:` and agrees with every topologically equal geometry:
+the same set of points, whatever the vertices and their order. The buffer is stated within a
+tolerance of its width, and the geodesic distances within one millimetre, as the libraries of the
+implementations approximate them differently. Where the nearest point lies within an edge, the
+stated distance is the least of densely sampled positions of the edges, with a tolerance in metres. The four overlays allow a boundary distance of
+0.000001 coordinate units for their different precision grids and intersection calculations.
+
+=== two equal points are exactly equal
+geo.equalsExact
+{"type":"Point","coordinates":[10,20]}
+{"type":"Point","coordinates":[10,20]}
+---
+value: true
+
+=== points with different coordinates are not exactly equal
+geo.equalsExact
+{"type":"Point","coordinates":[10,20]}
+{"type":"Point","coordinates":[10,21]}
+---
+value: false
+
+=== a third ordinate does not count for exact equality
+geo.equalsExact
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[1,2,3]}
+---
+value: true
+
+=== the same ring started at another vertex is not exactly equal
+geo.equalsExact
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,0]]]}
+{"type":"Polygon","coordinates":[[[10,0],[10,10],[0,0],[10,0]]]}
+---
+value: false
+
+=== a polygon is exactly equal to itself
+geo.equalsExact
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,0]]]}
+---
+value: true
+
+=== a point and a multi point of the same point are not exactly equal
+geo.equalsExact
+{"type":"Point","coordinates":[1,2]}
+{"type":"MultiPoint","coordinates":[[1,2]]}
+---
+value: false
+
+=== a line and its reverse are not exactly equal
+geo.equalsExact
+{"type":"LineString","coordinates":[[0,0],[1,1]]}
+{"type":"LineString","coordinates":[[1,1],[0,0]]}
+---
+value: false
+
+=== a feature is refused where a geometry is required
+geo.equalsExact
+{"type":"Feature","geometry":{"type":"Point","coordinates":[1,2]},"properties":{"name":"x"}}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a feature collection is refused where a geometry is required
+geo.equalsExact
+{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[1,2]}}]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]}]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a missing ordinate of a point is refused
+geo.equalsExact
+{"type":"Point","coordinates":[1]}
+{"type":"Point","coordinates":[1,0]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a point without coordinates and one with an empty array are both empty
+geo.equalsExact
+{"type":"Point","coordinates":[]}
+{"type":"Point"}
+---
+error: Invalid GeoJSON geometry.
+
+=== two empty collections are exactly equal
+geo.equalsExact
+{"type":"GeometryCollection","geometries":[]}
+{"type":"GeometryCollection","geometries":[]}
+---
+value: true
+
+=== an empty point and an empty line are not exactly equal
+geo.equalsExact
+{"type":"Point","coordinates":[]}
+{"type":"LineString","coordinates":[]}
+---
+value: false
+
+=== a type in lower case is no geometry
+geo.equalsExact
+{"type":"point","coordinates":[1,2]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== an object without a type is no geometry
+geo.equalsExact
+{"coordinates":[1,2]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a type that is no text is no geometry
+geo.equalsExact
+{"type":5,"coordinates":[1,2]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a linear ring is no type of GeoJSON
+geo.equalsExact
+{"type":"LinearRing","coordinates":[[0,0],[1,0],[0,1],[0,0]]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== an unknown type is no geometry
+geo.equalsExact
+{"type":"Circle","coordinates":[1,2]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== an empty object is no geometry
+geo.equalsExact
+{}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== an ordinate that is a text is no geometry
+geo.equalsExact
+{"type":"Point","coordinates":["a",2]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== an ordinate that is null is no geometry
+geo.equalsExact
+{"type":"Point","coordinates":[null,2]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== coordinates that are a text are no geometry
+geo.equalsExact
+{"type":"LineString","coordinates":"0 0, 1 1"}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a line of one point is no geometry
+geo.equalsExact
+{"type":"LineString","coordinates":[[1,2]]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a ring of three points is no geometry
+geo.equalsExact
+{"type":"Polygon","coordinates":[[[0,0],[1,0],[0,0]]]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a ring that is not closed is no geometry
+geo.equalsExact
+{"type":"Polygon","coordinates":[[[0,0],[1,0],[0,1],[0,2]]]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a polygon without rings is empty
+geo.isClosed
+{"type":"Polygon","coordinates":[]}
+---
+error: Operation isClosed is not applicable for the type Polygon.
+
+=== a polygon of one empty ring is empty
+geo.centroid
+{"type":"Polygon","coordinates":[[]]}
+---
+geometry: {"type":"Point","coordinates":[]}
+
+=== a polygon with an empty shell and a hole is no geometry
+geo.centroid
+{"type":"Polygon","coordinates":[[],[[0,0],[1,0],[0,1],[0,0]]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a multi polygon with a polygon without rings is no geometry
+geo.centroid
+{"type":"MultiPolygon","coordinates":[[]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a collection without geometries is no geometry
+geo.centroid
+{"type":"GeometryCollection"}
+---
+error: Invalid GeoJSON geometry.
+
+=== a feature without a geometry is no geometry
+geo.centroid
+{"type":"Feature","geometry":null}
+---
+error: Invalid GeoJSON geometry.
+
+=== a collection with an element that is no object is no geometry
+geo.centroid
+{"type":"GeometryCollection","geometries":[1]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a crs member names the coordinate reference system of the result
+geo.centroid
+{"type":"Point","coordinates":[1,2],"crs":{"type":"name","properties":{"name":"EPSG:3857"}}}
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== a crs member that names no EPSG code is no geometry
+geo.centroid
+{"type":"Point","coordinates":[1,2],"crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:EPSG::4326"}}}
+---
+error: Invalid GeoJSON geometry.
+
+=== a crs member without properties is no geometry
+geo.centroid
+{"type":"Point","coordinates":[1,2],"crs":{"type":"name"}}
+---
+error: Invalid GeoJSON geometry.
+
+=== a crs member that is null is no crs
+geo.centroid
+{"type":"Point","coordinates":[1,2],"crs":null}
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== coordinates are written with at most eight decimals
+geo.centroid
+{"type":"Point","coordinates":[1.123456789123,-2.000000004]}
+---
+value: {"type":"Point","coordinates":[1.12345679,-2]}
+
+=== small and large ordinates are written as they are
+geo.centroid
+{"type":"Point","coordinates":[0.0001234,10000000.123456789]}
+---
+value: {"type":"Point","coordinates":[0.0001234,10000000.12345679]}
+
+=== a third ordinate is kept and a fourth is dropped
+geo.oneAndOnly
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2,3,4]}]}
+---
+value: {"type":"Point","coordinates":[1,2,3]}
+
+=== an ordinate beyond the range of doubles is refused
+geo.centroid
+{"type":"Point","coordinates":[1e400,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a text is no geometry argument
+geo.centroid
+"POINT (1 2)"
+---
+error: Function 'geo.centroid' argument 0: expected ObjectValue but received TextValue
+
+=== undefined is no geometry argument
+geo.centroid
+undefined
+---
+error: Function 'geo.centroid' argument 0: expected ObjectValue but received UndefinedValue
+
+=== a point outside a square is disjoint from it
+geo.disjoint
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Point","coordinates":[20,20]}
+---
+value: true
+
+=== a point on the edge of a square is not disjoint from it
+geo.disjoint
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Point","coordinates":[10,5]}
+---
+value: false
+
+=== an empty geometry is disjoint from everything
+geo.disjoint
+{"type":"Point","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: true
+
+=== a member of a collection that overlaps makes it not disjoint
+geo.disjoint
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Polygon","coordinates":[[[20,0],[20,10],[30,10],[30,0],[20,0]]]}]}
+{"type":"Point","coordinates":[25,5]}
+---
+value: false
+
+=== two squares sharing an edge touch
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[10,0],[10,10],[20,10],[20,0],[10,0]]]}
+---
+value: true
+
+=== two overlapping squares do not touch
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+---
+value: false
+
+=== a point on the edge of a square touches it
+geo.touches
+{"type":"Point","coordinates":[10,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: true
+
+=== a point inside a square does not touch it
+geo.touches
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: false
+
+=== a line touching another at its end touches it
+geo.touches
+{"type":"LineString","coordinates":[[0,0],[5,5]]}
+{"type":"LineString","coordinates":[[5,5],[10,0]]}
+---
+value: true
+
+=== an empty geometry touches nothing
+geo.touches
+{"type":"Point","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: false
+
+=== two diagonals cross
+geo.crosses
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"LineString","coordinates":[[0,10],[10,0]]}
+---
+value: true
+
+=== a line through a square crosses it
+geo.crosses
+{"type":"LineString","coordinates":[[-5,5],[15,5]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: true
+
+=== a line inside a square does not cross it
+geo.crosses
+{"type":"LineString","coordinates":[[1,1],[9,9]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: false
+
+=== two overlapping squares do not cross
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+---
+value: false
+
+=== a point is within a square
+geo.within
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: true
+
+=== a point on the edge is not within a square
+geo.within
+{"type":"Point","coordinates":[10,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: false
+
+=== a line inside a square is within it
+geo.within
+{"type":"LineString","coordinates":[[1,1],[9,9]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: true
+
+=== a square is within itself
+geo.within
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: true
+
+=== a point within a member of a collection is within the collection
+geo.within
+{"type":"Point","coordinates":[25,5]}
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Polygon","coordinates":[[[20,0],[20,10],[30,10],[30,0],[20,0]]]}]}
+---
+value: true
+
+=== a point outside all members is not within the collection
+geo.within
+{"type":"Point","coordinates":[15,5]}
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Polygon","coordinates":[[[20,0],[20,10],[30,10],[30,0],[20,0]]]}]}
+---
+value: false
+
+=== a line spanning two adjacent members is within their union
+geo.within
+{"type":"LineString","coordinates":[[5,5],[15,5]]}
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Polygon","coordinates":[[[10,0],[10,10],[20,10],[20,0],[10,0]]]}]}
+---
+value: true
+
+=== an empty geometry is within nothing
+geo.within
+{"type":"Point","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: false
+
+=== a square contains a point inside
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Point","coordinates":[5,5]}
+---
+value: true
+
+=== a square does not contain a point on its edge
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Point","coordinates":[10,5]}
+---
+value: false
+
+=== a square does not contain an overlapping square
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+---
+value: false
+
+=== a collection contains a point in one of its members
+geo.contains
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Polygon","coordinates":[[[20,0],[20,10],[30,10],[30,0],[20,0]]]}]}
+{"type":"Point","coordinates":[25,5]}
+---
+value: true
+
+=== a collection of overlapping squares contains a point in their overlap
+geo.contains
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}]}
+{"type":"Point","coordinates":[8,8]}
+---
+value: true
+
+=== a line contains a point in its interior
+geo.contains
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"Point","coordinates":[5,5]}
+---
+value: true
+
+=== a line does not contain its end point
+geo.contains
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"Point","coordinates":[10,10]}
+---
+value: false
+
+=== two squares that overlap partly overlap
+geo.overlaps
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+---
+value: true
+
+=== a square does not overlap a square that only touches it
+geo.overlaps
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[10,0],[10,10],[20,10],[20,0],[10,0]]]}
+---
+value: false
+
+=== a square does not overlap itself
+geo.overlaps
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: false
+
+=== a point does not overlap a square
+geo.overlaps
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: false
+
+=== two collinear lines that share a part overlap
+geo.overlaps
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+{"type":"LineString","coordinates":[[5,0],[15,0]]}
+---
+value: true
+
+=== two crossing lines intersect
+geo.intersects
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"LineString","coordinates":[[0,10],[10,0]]}
+---
+value: true
+
+=== two squares sharing an edge intersect
+geo.intersects
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[10,0],[10,10],[20,10],[20,0],[10,0]]]}
+---
+value: true
+
+=== a point far away does not intersect a square
+geo.intersects
+{"type":"Point","coordinates":[50,50]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: false
+
+=== a point intersects a collection through one member
+geo.intersects
+{"type":"Point","coordinates":[25,5]}
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Polygon","coordinates":[[[20,0],[20,10],[30,10],[30,0],[20,0]]]}]}
+---
+value: true
+
+=== a point in the hole of a polygon does not intersect it
+geo.intersects
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+---
+value: false
+
+=== a point on the edge of the hole intersects the polygon
+geo.intersects
+{"type":"Point","coordinates":[2,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+---
+value: true
+
+=== empty geometries intersect nothing
+geo.intersects
+{"type":"Point","coordinates":[]}
+{"type":"Point","coordinates":[]}
+---
+value: false
+
+=== a feature cannot be used for a geometry relation
+geo.intersects
+{"type":"Point","coordinates":[5,5]}
+{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}}
+---
+error: Invalid GeoJSON geometry.
+
+=== points at distance five are within distance five
+geo.isWithinDistance
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[3,4]}
+5
+---
+value: true
+
+=== points at distance five are not within distance four point nine
+geo.isWithinDistance
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[3,4]}
+4.9
+---
+value: false
+
+=== a point inside a square is within distance zero
+geo.isWithinDistance
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+0
+---
+value: true
+
+=== the proximity of an empty geometry is refused
+geo.isWithinDistance
+{"type":"Point","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+0
+---
+error: Distances require nonempty geometries.
+
+=== a negative distance is never reached
+geo.isWithinDistance
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+-1
+---
+value: false
+
+=== a distance that is no number is refused
+geo.isWithinDistance
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+"5"
+---
+error: Function 'geo.isWithinDistance' argument 2: expected NumberValue but received TextValue
+
+=== a geometry that cannot be read is refused by a relation
+geo.intersects
+{"type":"Point","coordinates":"x"}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a geometry that cannot be read as the second argument is refused by a relation
+geo.within
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[1,0]]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a simple line is simple
+geo.isSimple
+{"type":"LineString","coordinates":[[0,0],[1,1],[2,0]]}
+---
+value: true
+
+=== a line crossing itself is not simple
+geo.isSimple
+{"type":"LineString","coordinates":[[0,0],[1,1],[1,0],[0,1]]}
+---
+value: false
+
+=== a closed line is simple
+geo.isSimple
+{"type":"LineString","coordinates":[[0,0],[1,1],[1,0],[0,0]]}
+---
+value: true
+
+=== a line returning to an inner vertex is not simple
+geo.isSimple
+{"type":"LineString","coordinates":[[0,0],[1,1],[1,0],[0.5,0.5]]}
+---
+value: false
+
+=== a line that runs back along itself is not simple
+geo.isSimple
+{"type":"LineString","coordinates":[[0,0],[2,0],[1,0]]}
+---
+value: false
+
+=== a line with a repeated vertex is simple
+geo.isSimple
+{"type":"LineString","coordinates":[[0,0],[1,1],[1,1],[2,0]]}
+---
+value: false
+
+=== a bow tie polygon is not simple
+geo.isSimple
+{"type":"Polygon","coordinates":[[[0,0],[4,4],[4,0],[0,4],[0,0]]]}
+---
+value: false
+
+=== a square is simple
+geo.isSimple
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: true
+
+=== a polygon whose hole touches the shell is simple
+geo.isSimple
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[0,5],[5,8],[5,2],[0,5]]]}
+---
+value: true
+
+=== a multi point with a repeated point is not simple
+geo.isSimple
+{"type":"MultiPoint","coordinates":[[1,1],[1,1]]}
+---
+value: false
+
+=== a multi point with distinct points is simple
+geo.isSimple
+{"type":"MultiPoint","coordinates":[[1,1],[2,2]]}
+---
+value: true
+
+=== lines that meet at their ends are simple
+geo.isSimple
+{"type":"MultiLineString","coordinates":[[[0,0],[1,1]],[[1,1],[2,0]]]}
+---
+value: true
+
+=== lines that cross each other are not simple
+geo.isSimple
+{"type":"MultiLineString","coordinates":[[[0,0],[2,2]],[[0,2],[2,0]]]}
+---
+value: false
+
+=== a line ending in the interior of another is not simple
+geo.isSimple
+{"type":"MultiLineString","coordinates":[[[0,0],[2,2]],[[1,1],[2,0]]]}
+---
+value: false
+
+=== three lines meeting at one end point are not simple
+geo.isSimple
+{"type":"MultiLineString","coordinates":[[[0,0],[1,1]],[[1,1],[2,0]],[[1,1],[1,2]]]}
+---
+value: true
+
+=== a point is simple
+geo.isSimple
+{"type":"Point","coordinates":[1,1]}
+---
+value: true
+
+=== an empty geometry is simple
+geo.isSimple
+{"type":"Point","coordinates":[]}
+---
+value: true
+
+=== a collection of simple members is simple
+geo.isSimple
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]},{"type":"Point","coordinates":[1,1]}]}
+---
+value: true
+
+=== a collection with a member that is not simple is not simple
+geo.isSimple
+{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[0,0],[1,1],[1,0],[0,1]]}]}
+---
+value: false
+
+=== a square is valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: true
+
+=== a bow tie polygon is not valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[4,4],[4,0],[0,4],[0,0]]]}
+---
+value: false
+
+=== a polygon with a hole inside is valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+---
+value: true
+
+=== a polygon with a hole outside its shell is not valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[20,20],[28,20],[28,28],[20,28],[20,20]]]}
+---
+value: false
+
+=== a polygon whose hole touches the shell at one point is valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[0,5],[5,8],[5,2],[0,5]]]}
+---
+value: true
+
+=== a polygon of zero area is not valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[1,1],[2,2],[0,0]]]}
+---
+value: false
+
+=== a multi polygon of overlapping squares is not valid
+geo.isValid
+{"type":"MultiPolygon","coordinates":[[[[0,0],[0,10],[10,10],[10,0],[0,0]]],[[[5,5],[5,15],[15,15],[15,5],[5,5]]]]}
+---
+value: false
+
+=== a multi polygon of squares sharing an edge is not valid
+geo.isValid
+{"type":"MultiPolygon","coordinates":[[[[0,0],[0,10],[10,10],[10,0],[0,0]]],[[[10,0],[10,10],[20,10],[20,0],[10,0]]]]}
+---
+value: false
+
+=== a line of two equal points is not valid
+geo.isValid
+{"type":"LineString","coordinates":[[1,1],[1,1]]}
+---
+value: false
+
+=== a line crossing itself is valid
+geo.isValid
+{"type":"LineString","coordinates":[[0,0],[1,1],[1,0],[0,1]]}
+---
+value: true
+
+=== a point is valid
+geo.isValid
+{"type":"Point","coordinates":[1,1]}
+---
+value: true
+
+=== an empty geometry is valid
+geo.isValid
+{"type":"Point","coordinates":[]}
+---
+value: true
+
+=== a collection of overlapping squares is valid
+geo.isValid
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}]}
+---
+value: true
+
+=== a collection with an invalid member is not valid
+geo.isValid
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[4,4],[4,0],[0,4],[0,0]]]}]}
+---
+value: false
+
+=== a ring as a line is closed
+geo.isClosed
+{"type":"LineString","coordinates":[[0,0],[0,10],[10,10],[10,0],[0,0]]}
+---
+value: true
+
+=== an open line is not closed
+geo.isClosed
+{"type":"LineString","coordinates":[[0,0],[0,10],[10,10]]}
+---
+value: false
+
+=== an empty line is not closed
+geo.isClosed
+{"type":"LineString","coordinates":[]}
+---
+value: false
+
+=== a point is closed
+geo.isClosed
+{"type":"Point","coordinates":[1,1]}
+---
+value: true
+
+=== an empty point is closed
+geo.isClosed
+{"type":"Point","coordinates":[]}
+---
+value: true
+
+=== a multi point is closed
+geo.isClosed
+{"type":"MultiPoint","coordinates":[[1,1],[2,2]]}
+---
+value: true
+
+=== lines that are all closed are closed
+geo.isClosed
+{"type":"MultiLineString","coordinates":[[[0,0],[1,1],[1,0],[0,0]],[[2,2],[3,3],[3,2],[2,2]]]}
+---
+value: true
+
+=== lines of which one is open are not closed
+geo.isClosed
+{"type":"MultiLineString","coordinates":[[[0,0],[1,1],[1,0],[0,0]],[[2,2],[3,3]]]}
+---
+value: false
+
+=== no lines are not closed
+geo.isClosed
+{"type":"MultiLineString","coordinates":[]}
+---
+value: false
+
+=== a polygon is neither closed nor open
+geo.isClosed
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+error: Operation isClosed is not applicable for the type Polygon.
+
+=== a multi polygon is neither closed nor open
+geo.isClosed
+{"type":"MultiPolygon","coordinates":[[[[0,0],[0,10],[10,10],[10,0],[0,0]]]]}
+---
+error: Operation isClosed is not applicable for the type MultiPolygon.
+
+=== a collection is neither closed nor open
+geo.isClosed
+{"type":"GeometryCollection","geometries":[]}
+---
+error: Operation isClosed is not applicable for the type GeometryCollection.
+
+=== a geometry that cannot be read is refused by a test
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[1,0]]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== the distance of two points
+geo.distance
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[3,4]}
+---
+value: 5.0
+
+=== the distance of a point to a line
+geo.distance
+{"type":"Point","coordinates":[0,5]}
+{"type":"LineString","coordinates":[[-1,0],[3,4]]}
+---
+value: 2.8284271247461903
+
+=== the distance of two lines
+geo.distance
+{"type":"LineString","coordinates":[[100,100],[200,200]]}
+{"type":"LineString","coordinates":[[0,50],[0,150]]}
+---
+value: 100.0
+
+=== the distance of crossing lines is zero
+geo.distance
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"LineString","coordinates":[[0,10],[10,0]]}
+---
+value: 0
+
+=== the distance of a point inside a polygon is zero
+geo.distance
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: 0
+
+=== the distance of a point in a hole to the polygon
+geo.distance
+{"type":"Point","coordinates":[5,4]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+---
+value: 2.0
+
+=== the distance of a square to another square
+geo.distance
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[13,14],[13,20],[20,20],[20,14],[13,14]]]}
+---
+value: 5.0
+
+=== the distance with irrational coordinates
+geo.distance
+{"type":"Point","coordinates":[0.1,0.2]}
+{"type":"LineString","coordinates":[[0.3,-0.7],[1.1,0.9]]}
+---
+value: 0.5813776741499453
+
+=== the distance to a collection is the distance to its nearest member
+geo.distance
+{"type":"Point","coordinates":[0,0]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[10,0]},{"type":"Point","coordinates":[0,2]}]}
+---
+value: 2.0
+
+=== the distance to an empty geometry is refused
+geo.distance
+{"type":"Point","coordinates":[]}
+{"type":"Point","coordinates":[1,1]}
+---
+error: Distances require nonempty geometries.
+
+=== the length of a line
+geo.length
+{"type":"LineString","coordinates":[[0,0],[0,10],[10,10],[10,0],[0,0]]}
+---
+value: 40.0
+
+=== the length of a diagonal
+geo.length
+{"type":"LineString","coordinates":[[0.1,0.1],[1.3,2.7],[-4.2,3.3]]}
+---
+value: 8.396194690104492
+
+=== the length of a polygon is its perimeter with its holes
+geo.length
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+---
+value: 64.0
+
+=== the length of a point is zero
+geo.length
+{"type":"Point","coordinates":[1,1]}
+---
+value: 0
+
+=== the length of a collection is the sum of its members
+geo.length
+{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[0,0],[3,4]]},{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}]}
+---
+value: 45.0
+
+=== the area of a square
+geo.area
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: 100.0
+
+=== the area of a polygon with a hole
+geo.area
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+---
+value: 64.0
+
+=== the area of a ring in clockwise order is positive
+geo.area
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+value: 100.0
+
+=== the area of a triangle with fractions
+geo.area
+{"type":"Polygon","coordinates":[[[0.1,0.2],[3.7,0.9],[1.3,4.4],[0.1,0.2]]]}
+---
+value: 7.140000000000001
+
+=== the area of a line is zero
+geo.area
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+---
+value: 0
+
+=== the area of a multi polygon is the sum of its polygons
+geo.area
+{"type":"MultiPolygon","coordinates":[[[[0,0],[0,10],[10,10],[10,0],[0,0]]],[[[20,0],[20,1],[21,1],[21,0],[20,0]]]]}
+---
+value: 101.0
+
+=== the area of a bow tie counts its halves against each other
+geo.area
+{"type":"Polygon","coordinates":[[[0,0],[4,4],[4,0],[0,4],[0,0]]]}
+---
+value: 0
+
+=== the centroid of a square
+geo.centroid
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: {"type":"Point","coordinates":[5,5]}
+
+=== the centroid of a polygon with a hole
+geo.centroid
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[1,1],[4,1],[4,4],[1,4],[1,1]]]}
+---
+value: {"type":"Point","coordinates":[5.24725275,5.24725275]}
+
+=== the centroid of a triangle with fractions
+geo.centroid
+{"type":"Polygon","coordinates":[[[0.1,0.2],[3.7,0.9],[1.3,4.4],[0.1,0.2]]]}
+---
+value: {"type":"Point","coordinates":[1.7,1.83333333]}
+
+=== the centroid of a line
+geo.centroid
+{"type":"LineString","coordinates":[[0,0],[10,0],[10,10]]}
+---
+value: {"type":"Point","coordinates":[7.5,2.5]}
+
+=== the centroid of points
+geo.centroid
+{"type":"MultiPoint","coordinates":[[0,0],[1,0],[5,3]]}
+---
+value: {"type":"Point","coordinates":[2,1]}
+
+=== the centroid of a collection weighs only its members of the highest dimension
+geo.centroid
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[100,100]},{"type":"LineString","coordinates":[[0,0],[2,0]]}]}
+---
+value: {"type":"Point","coordinates":[1,0]}
+
+=== the centroid of a line of zero length is its point
+geo.centroid
+{"type":"LineString","coordinates":[[3,3],[3,3]]}
+---
+value: {"type":"Point","coordinates":[3,3]}
+
+=== the centroid of a polygon of zero area is the centroid of its ring
+geo.centroid
+{"type":"Polygon","coordinates":[[[0,0],[1,1],[2,2],[0,0]]]}
+---
+value: {"type":"Point","coordinates":[1,1]}
+
+=== the centroid of an empty geometry is an empty point
+geo.centroid
+{"type":"Point","coordinates":[]}
+---
+value: {"type":"Point","coordinates":[]}
+
+=== an empty position in a multi point is refused
+geo.centroid
+{"type":"MultiPoint","coordinates":[[1,2],[]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a geometry that cannot be read is refused by a measurement
+geo.area
+{"type":"Polygon","coordinates":[[[0,0],[1,0]]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== the buffer of a point is a circle of 32 segments
+geo.buffer
+{"type":"Point","coordinates":[0,0]}
+10
+---
+geometry within 0.1: {"type":"Polygon","coordinates":[[[10,0],[9.8078528,-1.95090322],[9.23879533,-3.82683432],[8.31469612,-5.55570233],[7.07106781,-7.07106781],[5.55570233,-8.31469612],[3.82683432,-9.23879533],[1.95090322,-9.8078528],[0,-10],[-1.95090322,-9.8078528],[-3.82683432,-9.23879533],[-5.55570233,-8.31469612],[-7.07106781,-7.07106781],[-8.31469612,-5.55570233],[-9.23879533,-3.82683432],[-9.8078528,-1.95090322],[-10,0],[-9.8078528,1.95090322],[-9.23879533,3.82683432],[-8.31469612,5.55570233],[-7.07106781,7.07106781],[-5.55570233,8.31469612],[-3.82683432,9.23879533],[-1.95090322,9.8078528],[0,10],[1.95090322,9.8078528],[3.82683432,9.23879533],[5.55570233,8.31469612],[7.07106781,7.07106781],[8.31469612,5.55570233],[9.23879533,3.82683432],[9.8078528,1.95090322],[10,0]]]}
+
+=== the buffer of a line has round ends
+geo.buffer
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+1
+---
+geometry within 0.01: {"type":"Polygon","coordinates":[[[10,1],[10.19509032,0.98078528],[10.38268343,0.92387953],[10.55557023,0.83146961],[10.70710678,0.70710678],[10.83146961,0.55557023],[10.92387953,0.38268343],[10.98078528,0.19509032],[11,0],[10.98078528,-0.19509032],[10.92387953,-0.38268343],[10.83146961,-0.55557023],[10.70710678,-0.70710678],[10.55557023,-0.83146961],[10.38268343,-0.92387953],[10.19509032,-0.98078528],[10,-1],[0,-1],[-0.19509032,-0.98078528],[-0.38268343,-0.92387953],[-0.55557023,-0.83146961],[-0.70710678,-0.70710678],[-0.83146961,-0.55557023],[-0.92387953,-0.38268343],[-0.98078528,-0.19509032],[-1,0],[-0.98078528,0.19509032],[-0.92387953,0.38268343],[-0.83146961,0.55557023],[-0.70710678,0.70710678],[-0.55557023,0.83146961],[-0.38268343,0.92387953],[-0.19509032,0.98078528],[0,1],[10,1]]]}
+
+=== the buffer of a bent line has a round corner
+geo.buffer
+{"type":"LineString","coordinates":[[0,0],[10,0],[10,10]]}
+2
+---
+geometry within 0.02: {"type":"Polygon","coordinates":[[[8,2],[8,10],[8.03842944,10.39018064],[8.15224093,10.76536686],[8.33706078,11.11114047],[8.58578644,11.41421356],[8.88885953,11.66293922],[9.23463314,11.84775907],[9.60981936,11.96157056],[10,12],[10.39018064,11.96157056],[10.76536686,11.84775907],[11.11114047,11.66293922],[11.41421356,11.41421356],[11.66293922,11.11114047],[11.84775907,10.76536686],[11.96157056,10.39018064],[12,10],[12,0],[11.96157056,-0.39018064],[11.84775907,-0.76536686],[11.66293922,-1.11114047],[11.41421356,-1.41421356],[11.11114047,-1.66293922],[10.76536686,-1.84775907],[10.39018064,-1.96157056],[10,-2],[0,-2],[-0.39018064,-1.96157056],[-0.76536686,-1.84775907],[-1.11114047,-1.66293922],[-1.41421356,-1.41421356],[-1.66293922,-1.11114047],[-1.84775907,-0.76536686],[-1.96157056,-0.39018064],[-2,0],[-1.96157056,0.39018064],[-1.84775907,0.76536686],[-1.66293922,1.11114047],[-1.41421356,1.41421356],[-1.11114047,1.66293922],[-0.76536686,1.84775907],[-0.39018064,1.96157056],[0,2],[8,2]]]}
+
+=== the buffer of a square has round corners
+geo.buffer
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+1
+---
+geometry within 0.01: {"type":"Polygon","coordinates":[[[0,-1],[-0.19509032,-0.98078528],[-0.38268343,-0.92387953],[-0.55557023,-0.83146961],[-0.70710678,-0.70710678],[-0.83146961,-0.55557023],[-0.92387953,-0.38268343],[-0.98078528,-0.19509032],[-1,0],[-1,10],[-0.98078528,10.19509032],[-0.92387953,10.38268343],[-0.83146961,10.55557023],[-0.70710678,10.70710678],[-0.55557023,10.83146961],[-0.38268343,10.92387953],[-0.19509032,10.98078528],[0,11],[10,11],[10.19509032,10.98078528],[10.38268343,10.92387953],[10.55557023,10.83146961],[10.70710678,10.70710678],[10.83146961,10.55557023],[10.92387953,10.38268343],[10.98078528,10.19509032],[11,10],[11,0],[10.98078528,-0.19509032],[10.92387953,-0.38268343],[10.83146961,-0.55557023],[10.70710678,-0.70710678],[10.55557023,-0.83146961],[10.38268343,-0.92387953],[10.19509032,-0.98078528],[10,-1],[0,-1]]]}
+
+=== a negative buffer shrinks a square
+geo.buffer
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+-2
+---
+geometry within 0.02: {"type":"Polygon","coordinates":[[[2,2],[2,8],[8,8],[8,2],[2,2]]]}
+
+=== a negative buffer larger than a square leaves nothing
+geo.buffer
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+-6
+---
+geometry within 0.06: {"type":"Polygon","coordinates":[]}
+
+=== a buffer of width zero of a square is the square
+geo.buffer
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+0
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+
+=== a buffer of width zero of a point is empty
+geo.buffer
+{"type":"Point","coordinates":[1,1]}
+0
+---
+geometry: {"type":"Polygon","coordinates":[]}
+
+=== a buffer of points merges where the circles overlap
+geo.buffer
+{"type":"MultiPoint","coordinates":[[0,0],[1,0]]}
+1
+---
+geometry within 0.01: {"type":"Polygon","coordinates":[[[0.5,-0.86117252],[0.38268343,-0.92387953],[0.19509032,-0.98078528],[0,-1],[-0.19509032,-0.98078528],[-0.38268343,-0.92387953],[-0.55557023,-0.83146961],[-0.70710678,-0.70710678],[-0.83146961,-0.55557023],[-0.92387953,-0.38268343],[-0.98078528,-0.19509032],[-1,0],[-0.98078528,0.19509032],[-0.92387953,0.38268343],[-0.83146961,0.55557023],[-0.70710678,0.70710678],[-0.55557023,0.83146961],[-0.38268343,0.92387953],[-0.19509032,0.98078528],[0,1],[0.19509032,0.98078528],[0.38268343,0.92387953],[0.5,0.86117252],[0.61731657,0.92387953],[0.80490968,0.98078528],[1,1],[1.19509032,0.98078528],[1.38268343,0.92387953],[1.55557023,0.83146961],[1.70710678,0.70710678],[1.83146961,0.55557023],[1.92387953,0.38268343],[1.98078528,0.19509032],[2,0],[1.98078528,-0.19509032],[1.92387953,-0.38268343],[1.83146961,-0.55557023],[1.70710678,-0.70710678],[1.55557023,-0.83146961],[1.38268343,-0.92387953],[1.19509032,-0.98078528],[1,-1],[0.80490968,-0.98078528],[0.61731657,-0.92387953],[0.5,-0.86117252]]]}
+
+=== the buffer of a polygon with a hole keeps a smaller hole
+geo.buffer
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+1
+---
+geometry within 0.01: {"type":"Polygon","coordinates":[[[0,-1],[-0.19509032,-0.98078528],[-0.38268343,-0.92387953],[-0.55557023,-0.83146961],[-0.70710678,-0.70710678],[-0.83146961,-0.55557023],[-0.92387953,-0.38268343],[-0.98078528,-0.19509032],[-1,0],[-1,10],[-0.98078528,10.19509032],[-0.92387953,10.38268343],[-0.83146961,10.55557023],[-0.70710678,10.70710678],[-0.55557023,10.83146961],[-0.38268343,10.92387953],[-0.19509032,10.98078528],[0,11],[10,11],[10.19509032,10.98078528],[10.38268343,10.92387953],[10.55557023,10.83146961],[10.70710678,10.70710678],[10.83146961,10.55557023],[10.92387953,10.38268343],[10.98078528,10.19509032],[11,10],[11,0],[10.98078528,-0.19509032],[10.92387953,-0.38268343],[10.83146961,-0.55557023],[10.70710678,-0.70710678],[10.55557023,-0.83146961],[10.38268343,-0.92387953],[10.19509032,-0.98078528],[10,-1],[0,-1]],[[3,3],[7,3],[7,7],[3,7],[3,3]]]}
+
+=== the buffer of an empty geometry is empty
+geo.buffer
+{"type":"Point","coordinates":[]}
+1
+---
+geometry: {"type":"Polygon","coordinates":[]}
+
+=== a buffer width that is no number is refused
+geo.buffer
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+"1"
+---
+error: Function 'geo.buffer' argument 1: expected NumberValue but received TextValue
+
+=== the boundary of a polygon is its ring
+geo.boundary
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[0,0],[0,10],[10,10],[10,0],[0,0]]}
+
+=== the boundary of a polygon with a hole is its rings
+geo.boundary
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+---
+geometry: {"type":"MultiLineString","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+
+=== the boundary of a line is its end points
+geo.boundary
+{"type":"LineString","coordinates":[[0,0],[1,0],[0,1]]}
+---
+geometry: {"type":"MultiPoint","coordinates":[[0,0],[0,1]]}
+
+=== a closed line has no boundary
+geo.boundary
+{"type":"LineString","coordinates":[[0,0],[1,0],[0,1],[0,0]]}
+---
+geometry: {"type":"MultiPoint","coordinates":[]}
+
+=== the boundary of lines holds the end points that occur an odd number of times
+geo.boundary
+{"type":"MultiLineString","coordinates":[[[0,0],[1,0]],[[1,0],[2,0]]]}
+---
+geometry: {"type":"MultiPoint","coordinates":[[0,0],[2,0]]}
+
+=== a point has no boundary
+geo.boundary
+{"type":"Point","coordinates":[0,0]}
+---
+geometry: {"type":"GeometryCollection","geometries":[]}
+
+=== the boundary of a multi polygon is all its rings
+geo.boundary
+{"type":"MultiPolygon","coordinates":[[[[0,0],[0,10],[10,10],[10,0],[0,0]]],[[[20,0],[20,1],[21,1],[21,0],[20,0]]]]}
+---
+geometry: {"type":"MultiLineString","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[20,0],[20,1],[21,1],[21,0],[20,0]]]}
+
+=== a collection has no boundary
+geo.boundary
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]}]}
+---
+error: Invalid GeoJSON geometry.
+
+=== the convex hull of points is a polygon
+geo.convexHull
+{"type":"MultiPoint","coordinates":[[0,0],[0,10],[10,10],[10,0],[5,5]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+
+=== the convex hull of a bent line is a triangle
+geo.convexHull
+{"type":"LineString","coordinates":[[200,100],[200,200],[300,200],[300,100]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[200,100],[200,200],[300,200],[300,100],[200,100]]]}
+
+=== the convex hull of collinear points is a line
+geo.convexHull
+{"type":"MultiPoint","coordinates":[[0,0],[1,1],[3,3]]}
+---
+geometry: {"type":"LineString","coordinates":[[0,0],[3,3]]}
+
+=== the convex hull of one point is the point
+geo.convexHull
+{"type":"MultiPoint","coordinates":[[1,1],[1,1]]}
+---
+geometry: {"type":"Point","coordinates":[1,1]}
+
+=== the convex hull of an empty geometry is empty
+geo.convexHull
+{"type":"Point","coordinates":[]}
+---
+geometry: {"type":"GeometryCollection","geometries":[]}
+
+=== the convex hull of a collection covers all its members
+geo.convexHull
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"LineString","coordinates":[[4,0],[4,4]]}]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[4,4],[4,0],[0,0]]]}
+
+=== the union of two overlapping squares
+geo.union
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[5,10],[5,15],[15,15],[15,5],[10,5],[10,0],[0,0]]]}
+
+=== the union of two squares sharing an edge is one rectangle
+geo.union
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[10,0],[10,10],[20,10],[20,0],[10,0]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[20,10],[20,0],[10,0],[0,0]]]}
+
+=== the union of two points is a multi point
+geo.union
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[150,150]}
+---
+geometry: {"type":"MultiPoint","coordinates":[[1,2],[150,150]]}
+
+=== the union of a point with itself is the point
+geo.union
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[1,2]}
+---
+geometry: {"type":"Point","coordinates":[1,2]}
+
+=== the union of crossing lines
+geo.union
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"LineString","coordinates":[[0,10],[10,0]]}
+---
+geometry: {"type":"MultiLineString","coordinates":[[[0,0],[5,5]],[[5,5],[10,10]],[[0,10],[5,5]],[[5,5],[10,0]]]}
+
+=== the union of a line and a square keeps the part outside
+geo.union
+{"type":"LineString","coordinates":[[5,5],[20,5]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[10,5],[20,5]]},{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,5],[10,0],[0,0]]]}]}
+
+=== the union of a point inside a square is the square
+geo.union
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+
+=== the union of a point outside a square keeps the point
+geo.union
+{"type":"Point","coordinates":[50,50]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[50,50]},{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}]}
+
+=== the union of three squares
+geo.union
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+{"type":"Polygon","coordinates":[[[10,0],[10,10],[20,10],[20,0],[10,0]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[5,10],[5,15],[15,15],[15,10],[20,10],[20,0],[10,0],[0,0]]]}
+
+=== the union of one geometry is the geometry
+geo.union
+{"type":"Point","coordinates":[10,12]}
+---
+geometry: {"type":"Point","coordinates":[10,12]}
+
+=== the union of no geometries is empty
+geo.union
+---
+geometry: {"type":"GeometryCollection","geometries":[]}
+
+=== the union with an empty geometry is the other geometry
+geo.union
+{"type":"Point","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+
+=== the union with a collection is refused
+geo.union
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]}]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Invalid GeoJSON geometry.
+
+=== the union with an argument that is no geometry is refused
+geo.union
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+5
+---
+error: Function 'geo.union' varargs argument 1: expected ObjectValue but received NumberValue
+
+=== the intersection of two overlapping squares
+geo.intersection
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[5,10],[10,10],[10,5],[5,5],[5,10]]]}
+
+=== the intersection of two squares sharing an edge is the edge
+geo.intersection
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[10,0],[10,10],[20,10],[20,0],[10,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[10,10],[10,0]]}
+
+=== the intersection of two squares sharing a corner is the corner
+geo.intersection
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[10,10],[10,20],[20,20],[20,10],[10,10]]]}
+---
+geometry: {"type":"Point","coordinates":[10,10]}
+
+=== the intersection of crossing lines is their crossing point
+geo.intersection
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"LineString","coordinates":[[0,10],[10,0]]}
+---
+geometry: {"type":"Point","coordinates":[5,5]}
+
+=== the intersection of collinear lines is their shared part
+geo.intersection
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+{"type":"LineString","coordinates":[[5,0],[15,0]]}
+---
+geometry: {"type":"LineString","coordinates":[[5,0],[10,0]]}
+
+=== the intersection of a line and a square is the part inside
+geo.intersection
+{"type":"LineString","coordinates":[[5,5],[20,5]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[5,5],[10,5]]}
+
+=== the intersection of a line through a hole leaves out the hole
+geo.intersection
+{"type":"LineString","coordinates":[[-5,5],[15,5]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+---
+geometry: {"type":"MultiLineString","coordinates":[[[0,5],[2,5]],[[8,5],[10,5]]]}
+
+=== the intersection of a point and a square is the point
+geo.intersection
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"Point","coordinates":[5,5]}
+
+=== the intersection of disjoint squares is empty
+geo.intersection
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[50,50],[50,60],[60,60],[60,50],[50,50]]]}
+---
+geometry: {"type":"Polygon","coordinates":[]}
+
+=== the intersection with an empty geometry is empty
+geo.intersection
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Point","coordinates":[]}
+---
+geometry: {"type":"Point","coordinates":[]}
+
+=== the intersection of a collection is the intersection of each member
+geo.intersection
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[50,50]}]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]}]}
+
+=== the difference of two overlapping squares
+geo.difference
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[5,10],[5,5],[10,5],[10,0],[0,0]]]}
+
+=== the difference of a square and a square inside is a polygon with a hole
+geo.difference
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+
+=== the difference of a square and a line is the square
+geo.difference
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+
+=== the difference of a line and a square is the part outside
+geo.difference
+{"type":"LineString","coordinates":[[5,5],[20,5]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[10,5],[20,5]]}
+
+=== the difference of collinear lines is the part not shared
+geo.difference
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+{"type":"LineString","coordinates":[[5,0],[15,0]]}
+---
+geometry: {"type":"LineString","coordinates":[[0,0],[5,0]]}
+
+=== the difference of a line and a crossing line is the whole line
+geo.difference
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"LineString","coordinates":[[0,10],[10,0]]}
+---
+geometry: {"type":"MultiLineString","coordinates":[[[0,0],[5,5]],[[5,5],[10,10]]]}
+
+=== the difference of points
+geo.difference
+{"type":"MultiPoint","coordinates":[[1,2],[90,90],[150,150]]}
+{"type":"MultiPoint","coordinates":[[90,90]]}
+---
+geometry: {"type":"MultiPoint","coordinates":[[1,2],[150,150]]}
+
+=== the difference of a square and itself is empty
+geo.difference
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"Polygon","coordinates":[]}
+
+=== the difference from an empty geometry is empty
+geo.difference
+{"type":"Point","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"Point","coordinates":[]}
+
+=== the difference with an empty geometry is the geometry
+geo.difference
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Point","coordinates":[]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+
+=== the symmetric difference of two overlapping squares
+geo.symDifference
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+---
+geometry: {"type":"MultiPolygon","coordinates":[[[[0,0],[0,10],[5,10],[5,5],[10,5],[10,0],[0,0]]],[[[10,5],[10,10],[5,10],[5,15],[15,15],[15,5],[10,5]]]]}
+
+=== the symmetric difference of points
+geo.symDifference
+{"type":"MultiPoint","coordinates":[[1,2],[150,150]]}
+{"type":"MultiPoint","coordinates":[[90,90],[150,150]]}
+---
+geometry: {"type":"MultiPoint","coordinates":[[1,2],[90,90]]}
+
+=== the symmetric difference of collinear lines
+geo.symDifference
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+{"type":"LineString","coordinates":[[5,0],[15,0]]}
+---
+geometry: {"type":"MultiLineString","coordinates":[[[0,0],[5,0]],[[10,0],[15,0]]]}
+
+=== the symmetric difference of a square and a line through it
+geo.symDifference
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"LineString","coordinates":[[5,5],[20,5]]}
+---
+geometry: {"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[10,5],[20,5]]},{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,5],[10,0],[0,0]]]}]}
+
+=== the symmetric difference of a square and itself is empty
+geo.symDifference
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"Polygon","coordinates":[]}
+
+=== the symmetric difference with an empty geometry is the other geometry
+geo.symDifference
+{"type":"Point","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+
+=== the symmetric difference with a collection is refused
+geo.symDifference
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}]}
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== the difference with a collection is refused
+geo.difference
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}]}
+---
+error: Invalid GeoJSON geometry.
+
+=== an operation on a geometry that cannot be read is refused
+geo.difference
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[1,0]]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a collection is a subset of a collection with more members
+geo.subset
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]}]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"Point","coordinates":[1,1]}]}
+---
+value: true
+
+=== a collection is not a subset if a member is missing
+geo.subset
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"Point","coordinates":[1,1]}]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]}]}
+---
+value: false
+
+=== members are compared topologically
+geo.subset
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}]}
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[10,0],[0,0],[0,10],[10,10],[10,0]]]}]}
+---
+value: true
+
+=== repeated members are subsets once
+geo.subset
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}]}
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}]}
+---
+value: true
+
+=== an empty collection is a subset of every collection
+geo.subset
+{"type":"GeometryCollection","geometries":[]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]}]}
+---
+value: true
+
+=== a single geometry is a collection of itself
+geo.subset
+{"type":"Point","coordinates":[0,0]}
+{"type":"MultiPoint","coordinates":[[0,0],[1,1]]}
+---
+value: true
+
+=== an empty geometry is equal to no member
+geo.subset
+{"type":"Point","coordinates":[]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[]}]}
+---
+value: false
+
+=== one member in common is enough
+geo.atLeastOneMemberOf
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]},{"type":"Point","coordinates":[0,0]}]}
+---
+value: true
+
+=== no member in common
+geo.atLeastOneMemberOf
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]}]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]}]}
+---
+value: false
+
+=== an empty collection has no member in common
+geo.atLeastOneMemberOf
+{"type":"GeometryCollection","geometries":[]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]}]}
+---
+value: false
+
+=== a member that cannot be read is refused
+geo.atLeastOneMemberOf
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":"x"}]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]}]}
+---
+error: Invalid GeoJSON geometry.
+
+=== the size of a collection
+geo.bagSize
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"Point","coordinates":[1,1]}]}
+---
+value: 2
+
+=== the size of a multi point
+geo.bagSize
+{"type":"MultiPoint","coordinates":[[0,0],[1,1],[2,2]]}
+---
+value: 3
+
+=== the size of a single geometry is one
+geo.bagSize
+{"type":"LineString","coordinates":[[0,0],[1,1]]}
+---
+value: 1
+
+=== the size of an empty point is one
+geo.bagSize
+{"type":"Point","coordinates":[]}
+---
+value: 1
+
+=== the size of an empty collection is zero
+geo.bagSize
+{"type":"GeometryCollection","geometries":[]}
+---
+value: 0
+
+=== the only member of a collection
+geo.oneAndOnly
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}]}
+---
+value: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+
+=== the only member of a multi point
+geo.oneAndOnly
+{"type":"MultiPoint","coordinates":[[3,4]]}
+---
+value: {"type":"Point","coordinates":[3,4]}
+
+=== a collection of two members has no only member
+geo.oneAndOnly
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"Point","coordinates":[1,1]}]}
+---
+error: Input must be a GeometryCollection containing only one Geometry.
+
+=== an empty collection has no only member
+geo.oneAndOnly
+{"type":"GeometryCollection","geometries":[]}
+---
+error: Input must be a GeometryCollection containing only one Geometry.
+
+=== a single geometry is no collection
+geo.oneAndOnly
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+error: Input must be a GeometryCollection containing only one Geometry.
+
+=== a geometry equal to a member is in the collection
+geo.geometryIsIn
+{"type":"Polygon","coordinates":[[[10,0],[0,0],[0,10],[10,10],[10,0]]]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}]}
+---
+value: true
+
+=== a geometry equal to no member is not in the collection
+geo.geometryIsIn
+{"type":"Polygon","coordinates":[[[5,5],[5,15],[15,15],[15,5],[5,5]]]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}]}
+---
+value: false
+
+=== a point is in a multi point
+geo.geometryIsIn
+{"type":"Point","coordinates":[1,1]}
+{"type":"MultiPoint","coordinates":[[0,0],[1,1]]}
+---
+value: true
+
+=== a single geometry is no collection to be in
+geo.geometryIsIn
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[0,0]}
+---
+error: The second parameter of the geometryIsIn was not a geometry collection.
+
+=== a geometry that cannot be read is refused before it is looked for
+geo.geometryIsIn
+{"type":"Point","coordinates":"x"}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]}]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a collection that cannot be read is refused
+geo.geometryIsIn
+{"type":"Point","coordinates":[0,0]}
+{"type":"GeometryCollection"}
+---
+error: Invalid GeoJSON geometry.
+
+=== geometries in a bag
+geo.geometryBag
+{"type":"Point","coordinates":[0,0]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}]}
+
+=== a bag of no geometries is empty
+geo.geometryBag
+---
+value: {"type":"GeometryCollection","geometries":[]}
+
+=== a bag keeps a collection as a member
+geo.geometryBag
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]}]}
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]}]}]}
+
+=== a bag of a geometry that cannot be read is refused
+geo.geometryBag
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":"x"}
+---
+error: Invalid GeoJSON geometry.
+
+=== an array of geometries in a bag
+geo.flattenGeometryBag
+[{"type":"Point","coordinates":[0,0]},{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Point","coordinates":[1,1]}]
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Point","coordinates":[1,1]}]}
+
+=== an empty array is an empty bag
+geo.flattenGeometryBag
+[]
+---
+value: {"type":"GeometryCollection","geometries":[]}
+
+=== an array with an element that is no object is refused
+geo.flattenGeometryBag
+[{"type":"Point","coordinates":[0,0]},1]
+---
+error: Invalid GeoJSON geometry.
+
+=== an argument that is no array is refused
+geo.flattenGeometryBag
+{"type":"Point","coordinates":[0,0]}
+---
+error: Function 'geo.flattenGeometryBag' argument 0: expected ArrayValue but received ObjectValue
+
+=== one mile in meters
+geo.milesToMeter
+1
+---
+value: 1609.3440006146923
+
+=== a fraction of a mile in meters
+geo.milesToMeter
+0.25
+---
+value: 402.33600015367307
+
+=== zero miles
+geo.milesToMeter
+0
+---
+value: 0
+
+=== negative miles
+geo.milesToMeter
+-3
+---
+value: -4828.032001844076
+
+=== a distance in miles too large for doubles
+geo.milesToMeter
+1e400
+---
+error: Cannot create a number value from an infinite double: Infinity.
+
+=== one yard in meters
+geo.yardToMeter
+1
+---
+value: 0.9144000003492568
+
+=== many yards in meters
+geo.yardToMeter
+1760
+---
+value: 1609.3440006146923
+
+=== one degree in meters
+geo.degreeToMeter
+1
+---
+value: 111195.07973436874
+
+=== a tenth of a degree in meters
+geo.degreeToMeter
+0.1
+---
+value: 11119.507973436876
+
+=== a full circle in meters
+geo.degreeToMeter
+360
+---
+value: 40030228.70437275
+
+=== a unit conversion of a text is refused
+geo.degreeToMeter
+"1"
+---
+error: Function 'geo.degreeToMeter' argument 0: expected NumberValue but received TextValue
+
+=== the geodesic distance of two nearby points
+geo.geodesicDistance
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[0.001,0.001]}
+---
+value within 0.001: 156.90347192691746
+
+=== the geodesic distance from Berlin to Paris
+geo.geodesicDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+---
+value within 0.001: 879699.3161290121
+
+=== the geodesic distance of points ten millionths of a degree apart
+geo.geodesicDistance
+{"type":"Point","coordinates":[10,10]}
+{"type":"Point","coordinates":[10,10.000001]}
+---
+value within 0.001: 0.1106077648771435
+
+=== the geodesic distance of nearly antipodal points
+geo.geodesicDistance
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[179.5,0.5]}
+---
+value within 0.001: 19936288.578965314
+
+=== the geodesic distance of antipodal points on the equator
+geo.geodesicDistance
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[180,0]}
+---
+value within 0.001: 20003931.458625447
+
+=== the geodesic distance from pole to pole
+geo.geodesicDistance
+{"type":"Point","coordinates":[0,90]}
+{"type":"Point","coordinates":[0,-90]}
+---
+value within 0.001: 20003931.458625447
+
+=== a longitude beyond 180 degrees wraps around
+geo.geodesicDistance
+{"type":"Point","coordinates":[190,0]}
+{"type":"Point","coordinates":[0.001,0.001]}
+---
+value within 0.001: 18924424.7485551
+
+=== a latitude beyond 90 degrees is refused
+geo.geodesicDistance
+{"type":"Point","coordinates":[0,95]}
+{"type":"Point","coordinates":[0.001,0.001]}
+---
+error: Invalid GeoJSON geometry.
+
+=== the geodesic distance of a point to a line goes to the nearest point of the line
+geo.geodesicDistance
+{"type":"Point","coordinates":[10,50]}
+{"type":"LineString","coordinates":[[9,49],[11,49.5]]}
+---
+value within 1: 77840.7219998873
+
+=== the geodesic distance of a point inside a polygon is zero
+geo.geodesicDistance
+{"type":"Point","coordinates":[5,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value within 0.001: 0
+
+=== the geodesic distance of two squares
+geo.geodesicDistance
+{"type":"Polygon","coordinates":[[[0,0],[0,1],[1,1],[1,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[2,2],[2,3],[3,3],[3,2],[2,2]]]}
+---
+value within 0.001: 156876.14940188668
+
+=== the geodesic distance to an empty geometry is refused
+geo.geodesicDistance
+{"type":"Point","coordinates":[]}
+{"type":"Point","coordinates":[0.001,0.001]}
+---
+error: Distances require nonempty geometries.
+
+=== the geodesic distance in WGS 84
+geo.geoDistance
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[0.001,0.001]}
+"EPSG:4326"
+---
+value within 0.001: 156.90347192691746
+
+=== the code of the coordinate reference system ignores case
+geo.geoDistance
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[0.001,0.001]}
+"epsg:4326"
+---
+value within 0.001: 156.90347192691746
+
+=== CRS 84 is WGS 84 with longitude first
+geo.geoDistance
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[0.001,0.001]}
+"CRS:84"
+---
+value within 0.001: 156.90347192691746
+
+=== the coordinate reference system is a text
+geo.geoDistance
+{"type":"Point","coordinates":[0,0]}
+{"type":"Point","coordinates":[0.001,0.001]}
+4326
+---
+error: Function 'geo.geoDistance' argument 2: expected TextValue but received NumberValue
+
+=== geometries within a geodesic distance
+geo.isWithinGeodesicDistance
+{"type":"Point","coordinates":[90,90]}
+{"type":"Point","coordinates":[89.99,89.99]}
+1200
+---
+value: true
+
+=== geometries beyond a geodesic distance
+geo.isWithinGeodesicDistance
+{"type":"Point","coordinates":[90,90]}
+{"type":"Point","coordinates":[89.99,89.99]}
+2
+---
+value: false
+
+=== geometries far apart are within a large geodesic distance
+geo.isWithinGeodesicDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+900000
+---
+value: true
+
+=== a geodesic distance to an empty geometry is refused
+geo.isWithinGeodesicDistance
+{"type":"Point","coordinates":[]}
+{"type":"Point","coordinates":[0.001,0.001]}
+1
+---
+error: Distances require nonempty geometries.
+
+=== the geodesic distance from Berlin to Paris in EPSG:4269
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4269"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4258
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4258"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4267
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4267"
+---
+value within 0.001: 879722.8225854223
+
+=== the geodesic distance from Berlin to Paris in EPSG:4230
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4230"
+---
+value within 0.001: 879739.2423644619
+
+=== the geodesic distance from Berlin to Paris in EPSG:4277
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4277"
+---
+value within 0.001: 879615.7304939005
+
+=== the geodesic distance from Berlin to Paris in EPSG:4314
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4314"
+---
+value within 0.001: 879593.520762205
+
+=== the geodesic distance from Berlin to Paris in EPSG:4283
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4283"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:7844
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:7844"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4612
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4612"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:6668
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:6668"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4674
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4674"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4490
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4490"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4322
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4322"
+---
+value within 0.001: 879699.0286101532
+
+=== the geodesic distance from Berlin to Paris in EPSG:4301
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4301"
+---
+value within 0.001: 879593.520762205
+
+=== the geodesic distance from Berlin to Paris in EPSG:4148
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4148"
+---
+value within 0.001: 879699.3161290121
+
+=== the geodesic distance from Berlin to Paris in EPSG:4019
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4019"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4167
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4167"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4171
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4171"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4618
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4618"
+---
+value within 0.001: 879702.5187498754
+
+=== the geodesic distance from Berlin to Paris in EPSG:4140
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4140"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4152
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4152"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:6318
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:6318"
+---
+value within 0.001: 879699.3161351574
+
+=== the geodesic distance from Berlin to Paris in EPSG:4047
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4047"
+---
+value within 0.001: 877464.2900116065
+
+=== the geodesic distance from Berlin to Paris in EPSG:4024
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4024"
+---
+value within 0.001: 879714.0321546551
+
+=== the geodesic distance from Berlin to Paris in EPSG:4030
+geo.geoDistance
+{"type":"Point","coordinates":[13.4050,52.5200]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4030"
+---
+value within 0.001: 879699.3161290121
+
+=== a point in WKT
+geo.wktToGeoJSON
+"POINT (10 20)"
+---
+value: {"type":"Point","coordinates":[10,20]}
+
+=== WKT ignores the case of its keywords
+geo.wktToGeoJSON
+"point(1.5 2)"
+---
+value: {"type":"Point","coordinates":[1.5,2]}
+
+=== a point with a third ordinate in WKT
+geo.wktToGeoJSON
+"POINT Z (1 2 3)"
+---
+value: {"type":"Point","coordinates":[1,2,3]}
+
+=== a point with a measure in WKT keeps it as third ordinate
+geo.wktToGeoJSON
+"POINT M (1 2 3)"
+---
+value: {"type":"Point","coordinates":[1,2,3]}
+
+=== a point with height and measure in WKT keeps the height
+geo.wktToGeoJSON
+"POINT ZM (1 2 3 4)"
+---
+value: {"type":"Point","coordinates":[1,2,3]}
+
+=== an empty point in WKT
+geo.wktToGeoJSON
+"POINT EMPTY"
+---
+value: {"type":"Point","coordinates":[]}
+
+=== a line in WKT
+geo.wktToGeoJSON
+"LINESTRING (0 0, 1 1, 2 0.5)"
+---
+value: {"type":"LineString","coordinates":[[0,0],[1,1],[2,0.5]]}
+
+=== a polygon with a hole in WKT
+geo.wktToGeoJSON
+"POLYGON ((10 10, 20 10, 20 20, 10 20, 10 10), (12 12, 18 12, 18 18, 12 18, 12 12))"
+---
+value: {"type":"Polygon","coordinates":[[[10,10],[20,10],[20,20],[10,20],[10,10]],[[12,12],[18,12],[18,18],[12,18],[12,12]]]}
+
+=== a multi line in WKT
+geo.wktToGeoJSON
+"MULTILINESTRING ((0 0, 1 1), (2 2, 3 3))"
+---
+value: {"type":"MultiLineString","coordinates":[[[0,0],[1,1]],[[2,2],[3,3]]]}
+
+=== a multi polygon in WKT
+geo.wktToGeoJSON
+"MULTIPOLYGON (((0 0, 1 0, 0 1, 0 0)), ((5 5, 6 5, 5 6, 5 5)))"
+---
+value: {"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[0,1],[0,0]]],[[[5,5],[6,5],[5,6],[5,5]]]]}
+
+=== a collection in WKT
+geo.wktToGeoJSON
+"GEOMETRYCOLLECTION (POINT (1 2), LINESTRING (0 0, 1 1))"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"LineString","coordinates":[[0,0],[1,1]]}]}
+
+=== an empty collection in WKT
+geo.wktToGeoJSON
+"GEOMETRYCOLLECTION EMPTY"
+---
+value: {"type":"GeometryCollection","geometries":[]}
+
+=== an empty polygon in WKT
+geo.wktToGeoJSON
+"POLYGON EMPTY"
+---
+value: {"type":"Polygon","coordinates":[]}
+
+=== numbers in WKT with exponents and signs
+geo.wktToGeoJSON
+"POINT (1e3 -2.5E-1)"
+---
+value: {"type":"Point","coordinates":[1000,-0.25]}
+
+=== WKT with white space around it
+geo.wktToGeoJSON
+"  POINT ( 1  2 )\n"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== a polygon in WKT that is not closed is refused
+geo.wktToGeoJSON
+"POLYGON ((0 0, 1 0, 0 1))"
+---
+error: Invalid WKT geometry. A LinearRing must be closed.
+
+=== a ring in WKT of three positions is read
+geo.wktToGeoJSON
+"POLYGON ((0 0, 1 0, 0 0))"
+---
+value: {"type":"Polygon","coordinates":[[[0,0],[1,0],[0,0]]]}
+
+=== a line in WKT of one point is refused
+geo.wktToGeoJSON
+"LINESTRING (1 1)"
+---
+error: Invalid WKT geometry. A LineString must have zero or at least two positions.
+
+=== WKT without parentheses is refused
+geo.wktToGeoJSON
+"POINT 10 20"
+---
+error: Invalid WKT.
+
+=== WKT with a comma between ordinates is refused
+geo.wktToGeoJSON
+"POINT (1, 2)"
+---
+error: Invalid WKT.
+
+=== WKT with an SRID prefix is refused
+geo.wktToGeoJSON
+"SRID=4326;POINT (1 2)"
+---
+error: Invalid WKT.
+
+=== an unknown type in WKT is refused
+geo.wktToGeoJSON
+"CIRCLE (1 2 3)"
+---
+error: Invalid WKT.
+
+=== empty WKT is refused
+geo.wktToGeoJSON
+""
+---
+error: Invalid WKT.
+
+=== WKT nested 128 levels deep is read
+geo.wktToGeoJSON
+"<127 times GEOMETRYCOLLECTION(>POINT (1 1)<127 times )>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
+
+=== WKT nested 129 levels deep is refused
+geo.wktToGeoJSON
+"<128 times GEOMETRYCOLLECTION(>POINT (1 1)<128 times )>"
+---
+error: WKT nesting exceeds the maximum of 128 levels.
+
+=== a point in KML
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Point><coordinates>-122.0822035425683,37.42228990140251,0</coordinates></Point></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[-122.08220354,37.4222899,0]}
+
+=== a point in KML without a namespace
+geo.kmlToGeoJSON
+"<kml><Placemark><Point><coordinates>10,20</coordinates></Point></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[10,20]}
+
+=== a point in KML 2.1
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.1\"><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== a point in KML keeps its altitude
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Point><coordinates>10,20,5</coordinates></Point></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[10,20,5]}
+
+=== a point in KML with exponents
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Point><coordinates>1e2,2.5</coordinates></Point></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[100,2.5]}
+
+=== a line in KML
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><LineString><coordinates>1,2 3,4</coordinates></LineString></Placemark></kml>"
+---
+value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
+
+=== coordinates in KML on several lines
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><LineString><coordinates>\n  0,0,0\n  1,1,0\n  2,0,0\n</coordinates></LineString></Placemark></kml>"
+---
+value: {"type":"LineString","coordinates":[[0,0,0],[1,1,0],[2,0,0]]}
+
+=== a polygon with a hole in KML
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>10,10,0 20,10,0 20,20,0 10,20,0 10,10,0</coordinates></LinearRing></outerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>12,12,0 18,12,0 18,18,0 12,18,0 12,12,0</coordinates></LinearRing></innerBoundaryIs></Polygon></Placemark></kml>"
+---
+value: {"type":"Polygon","coordinates":[[[10,10,0],[20,10,0],[20,20,0],[10,20,0],[10,10,0]],[[12,12,0],[18,12,0],[18,18,0],[12,18,0],[12,12,0]]]}
+
+=== a ring in KML that is not closed is closed
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 1,0 0,1</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>"
+---
+value: {"type":"Polygon","coordinates":[[[0,0],[1,0],[0,1],[0,0]]]}
+
+=== points of a multi geometry in KML are a multi point
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><MultiGeometry><Point><coordinates>1,2</coordinates></Point><Point><coordinates>3,4</coordinates></Point></MultiGeometry></Placemark></kml>"
+---
+value: {"type":"MultiPoint","coordinates":[[1,2],[3,4]]}
+
+=== lines of a multi geometry in KML are a multi line
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><MultiGeometry><LineString><coordinates>1,2 3,4</coordinates></LineString><LineString><coordinates>5,6 7,8</coordinates></LineString></MultiGeometry></Placemark></kml>"
+---
+value: {"type":"MultiLineString","coordinates":[[[1,2],[3,4]],[[5,6],[7,8]]]}
+
+=== polygons of a multi geometry in KML are a multi polygon
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><MultiGeometry><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 1,0 0,1 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon><Polygon><outerBoundaryIs><LinearRing><coordinates>5,5 6,5 5,6 5,5</coordinates></LinearRing></outerBoundaryIs></Polygon></MultiGeometry></Placemark></kml>"
+---
+value: {"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[0,1],[0,0]]],[[[5,5],[6,5],[5,6],[5,5]]]]}
+
+=== mixed geometries of a multi geometry in KML are a collection
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><name>MultiGeometry Example</name><MultiGeometry><Point><coordinates>1.0,2.0,0</coordinates></Point><LineString><coordinates>0.0,0.0,0 1.0,1.0,0 2.0,0.0,0</coordinates></LineString><Polygon><outerBoundaryIs><LinearRing><coordinates>3.0,3.0,0 5.0,3.0,0 5.0,5.0,0 3.0,5.0,0 3.0,3.0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></MultiGeometry></Placemark></kml>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2,0]},{"type":"LineString","coordinates":[[0,0,0],[1,1,0],[2,0,0]]},{"type":"Polygon","coordinates":[[[3,3,0],[5,3,0],[5,5,0],[3,5,0],[3,3,0]]]}]}
+
+=== a nested multi geometry in KML
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><MultiGeometry><MultiGeometry><Point><coordinates>1,2</coordinates></Point></MultiGeometry></MultiGeometry></Placemark></kml>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"MultiPoint","coordinates":[[1,2]]}]}
+
+=== an empty multi geometry in KML is an empty collection
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><MultiGeometry></MultiGeometry></Placemark></kml>"
+---
+value: {"type":"GeometryCollection","geometries":[]}
+
+=== placemarks of a document in KML are a collection
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document><Placemark><name>First Placemark</name><Point><coordinates>-10,10,0</coordinates></Point></Placemark><Placemark><name>Second Placemark</name><LineString><coordinates>-10,12,0 -9,13,0 -8,12,0</coordinates></LineString></Placemark></Document></kml>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[-10,10,0]},{"type":"LineString","coordinates":[[-10,12,0],[-9,13,0],[-8,12,0]]}]}
+
+=== a placemark in a folder of a document in KML
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document><Folder><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark></Folder></Document></kml>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== a point in KML without a kml element
+geo.kmlToGeoJSON
+"<Point><coordinates>1,2</coordinates></Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== a point with two coordinates in KML is the first
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Point><coordinates>1,2 3,4</coordinates></Point></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== a placemark without a geometry in KML holds no geometry
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><name>No geometry here</name></Placemark></kml>"
+---
+error: No geometries in KML.
+
+=== a geometry outside a placemark in KML is no geometry
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Point><coordinates>1,2</coordinates></Point></kml>"
+---
+error: No geometries in KML.
+
+=== coordinates in KML with spaces after commas are read
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Point><coordinates> 10 , 20 </coordinates></Point></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[10,20]}
+
+=== coordinates in KML that are no numbers are refused
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Point><coordinates>a,b</coordinates></Point></Placemark></kml>"
+---
+error: Failed to parse KML.
+
+=== empty coordinates in KML are refused
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Point><coordinates></coordinates></Point></Placemark></kml>"
+---
+error: Failed to parse KML.
+
+=== a coordinate in KML of one ordinate is refused
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Point><coordinates>1</coordinates></Point></Placemark></kml>"
+---
+error: Failed to parse KML.
+
+=== a KML document that is not closed is refused
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Point>"
+---
+error: Failed to parse KML.
+
+=== a text that is no XML is no KML
+geo.kmlToGeoJSON
+"not xml"
+---
+error: Failed to parse KML.
+
+=== an empty text is no KML
+geo.kmlToGeoJSON
+""
+---
+error: Failed to parse KML.
+
+=== a point in GML 3
+geo.gml3ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:coordinates>10,20</gml:coordinates></gml:Point>"
+---
+value: {"type":"Point","coordinates":[10,20]}
+
+=== a point in GML 3 with a position
+geo.gml3ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>10 20</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[10,20]}
+
+=== a point in GML 3 with a third ordinate
+geo.gml3ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>10 20 30</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[10,20,30]}
+
+=== a line in GML 3 with a list of positions
+geo.gml3ToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList>1 2 3 4</gml:posList></gml:LineString>"
+---
+value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
+
+=== a line in GML 3 with positions
+geo.gml3ToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>1 2</gml:pos><gml:pos>3 4</gml:pos></gml:LineString>"
+---
+value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
+
+=== a line in GML 3 with three dimensions
+geo.gml3ToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList srsDimension=\"3\">1 2 3 4 5 6</gml:posList></gml:LineString>"
+---
+value: {"type":"LineString","coordinates":[[1,2,3],[4,5,6]]}
+
+=== a polygon in GML 3
+geo.gml3ToGeoJSON
+"<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:exterior><gml:LinearRing><gml:posList>0 0 1 0 0 1 0 0</gml:posList></gml:LinearRing></gml:exterior><gml:interior><gml:LinearRing><gml:posList>0.1 0.1 0.2 0.1 0.1 0.2 0.1 0.1</gml:posList></gml:LinearRing></gml:interior></gml:Polygon>"
+---
+value: {"type":"Polygon","coordinates":[[[0,0],[1,0],[0,1],[0,0]],[[0.1,0.1],[0.2,0.1],[0.1,0.2],[0.1,0.1]]]}
+
+=== points in GML 3
+geo.gml3ToGeoJSON
+"<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml\"><gml:pointMember><gml:Point><gml:pos>1 2</gml:pos></gml:Point></gml:pointMember><gml:pointMember><gml:Point><gml:pos>3 4</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint>"
+---
+value: {"type":"MultiPoint","coordinates":[[1,2],[3,4]]}
+
+=== curves in GML 3
+geo.gml3ToGeoJSON
+"<gml:MultiCurve xmlns:gml=\"http://www.opengis.net/gml\"><gml:curveMember><gml:LineString><gml:posList>1 2 3 4</gml:posList></gml:LineString></gml:curveMember></gml:MultiCurve>"
+---
+geometry: {"type":"MultiLineString","coordinates":[[[1,2],[3,4]]]}
+
+=== surfaces in GML 3
+geo.gml3ToGeoJSON
+"<gml:MultiSurface xmlns:gml=\"http://www.opengis.net/gml\"><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 1 0 0 1 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface>"
+---
+geometry: {"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[0,1],[0,0]]]]}
+
+=== lines in GML 3
+geo.gml3ToGeoJSON
+"<gml:MultiLineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:lineStringMember><gml:LineString><gml:posList>1 2 3 4</gml:posList></gml:LineString></gml:lineStringMember></gml:MultiLineString>"
+---
+value: {"type":"MultiLineString","coordinates":[[[1,2],[3,4]]]}
+
+=== polygons in GML 3
+geo.gml3ToGeoJSON
+"<gml:MultiPolygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:polygonMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 1 0 0 1 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:polygonMember></gml:MultiPolygon>"
+---
+value: {"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[0,1],[0,0]]]]}
+
+=== a collection in GML 3
+geo.gml3ToGeoJSON
+"<gml:MultiGeometry xmlns:gml=\"http://www.opengis.net/gml\"><gml:geometryMember><gml:Point><gml:pos>1 2</gml:pos></gml:Point></gml:geometryMember><gml:geometryMember><gml:LineString><gml:posList>1 2 3 4</gml:posList></gml:LineString></gml:geometryMember></gml:MultiGeometry>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"LineString","coordinates":[[1,2],[3,4]]}]}
+
+=== a linear ring in GML 3
+geo.gml3ToGeoJSON
+"<gml:LinearRing xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList>0 0 1 0 0 1 0 0</gml:posList></gml:LinearRing>"
+---
+value: {"type":"LineString","coordinates":[[0,0],[1,0],[0,1],[0,0]]}
+
+=== features in GML 3 are a collection
+geo.gml3ToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:myNS=\"http://example.com/myNS\"><gml:featureMember><myNS:someFeature><myNS:the_geom><gml:Point srsName=\"EPSG:4326\"><gml:coordinates>1,2</gml:coordinates></gml:Point></myNS:the_geom></myNS:someFeature></gml:featureMember><gml:featureMember><myNS:someFeature><myNS:the_geom><gml:Point srsName=\"EPSG:4326\"><gml:coordinates>3,4</gml:coordinates></gml:Point></myNS:the_geom></myNS:someFeature></gml:featureMember></gml:FeatureCollection>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[3,4]}]}
+
+=== features in GML 3 without geometries hold none
+geo.gml3ToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\"><gml:featureMember><SomeFeatureWithoutGeometry><SomeProperty>42</SomeProperty></SomeFeatureWithoutGeometry></gml:featureMember></gml:FeatureCollection>"
+---
+error: No geometries in GML.
+
+=== a GML 3 document that is not closed is refused
+geo.gml3ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\">"
+---
+error: Failed to parse GML.
+
+=== a point in GML 2
+geo.gml2ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>10,20</gml:coordinates></gml:Point>"
+---
+value: {"type":"Point","coordinates":[10,20]}
+
+=== a point in GML 2 with a third ordinate
+geo.gml2ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>10,20,30</gml:coordinates></gml:Point>"
+---
+value: {"type":"Point","coordinates":[10,20,30]}
+
+=== a point in GML 2 with a coord element
+geo.gml2ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coord><gml:X>10</gml:X><gml:Y>20</gml:Y></gml:coord></gml:Point>"
+---
+value: {"type":"Point","coordinates":[10,20]}
+
+=== coordinates in GML 2 with their own separators
+geo.gml2ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates cs=\";\" ts=\"|\">10;20</gml:coordinates></gml:Point>"
+---
+value: {"type":"Point","coordinates":[10,20]}
+
+=== a line in GML 2
+geo.gml2ToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>10,10 20,20 30,10</gml:coordinates></gml:LineString>"
+---
+value: {"type":"LineString","coordinates":[[10,10],[20,20],[30,10]]}
+
+=== a polygon in GML 2
+geo.gml2ToGeoJSON
+"<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates>10,10 20,10 20,20 10,20 10,10</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs></gml:Polygon>"
+---
+value: {"type":"Polygon","coordinates":[[[10,10],[20,10],[20,20],[10,20],[10,10]]]}
+
+=== points in GML 2
+geo.gml2ToGeoJSON
+"<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml\"><gml:pointMember><gml:Point><gml:coordinates>1,2</gml:coordinates></gml:Point></gml:pointMember></gml:MultiPoint>"
+---
+value: {"type":"MultiPoint","coordinates":[[1,2]]}
+
+=== lines in GML 2
+geo.gml2ToGeoJSON
+"<gml:MultiLineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:lineStringMember><gml:LineString><gml:coordinates>1,2 3,4</gml:coordinates></gml:LineString></gml:lineStringMember></gml:MultiLineString>"
+---
+value: {"type":"MultiLineString","coordinates":[[[1,2],[3,4]]]}
+
+=== polygons with holes in GML 2
+geo.gml2ToGeoJSON
+"<gml:MultiPolygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:polygonMember><gml:Polygon><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates>0,0 1,0 0,1 0,0</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs><gml:innerBoundaryIs><gml:LinearRing><gml:coordinates>0.1,0.1 0.2,0.1 0.1,0.2 0.1,0.1</gml:coordinates></gml:LinearRing></gml:innerBoundaryIs></gml:Polygon></gml:polygonMember></gml:MultiPolygon>"
+---
+value: {"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[0,1],[0,0]],[[0.1,0.1],[0.2,0.1],[0.1,0.2],[0.1,0.1]]]]}
+
+=== a collection in GML 2
+geo.gml2ToGeoJSON
+"<gml:MultiGeometry xmlns:gml=\"http://www.opengis.net/gml\"><gml:geometryMember><gml:Point><gml:coordinates>10,20</gml:coordinates></gml:Point></gml:geometryMember><gml:geometryMember><gml:LineString><gml:coordinates>10,10 20,20</gml:coordinates></gml:LineString></gml:geometryMember></gml:MultiGeometry>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[10,20]},{"type":"LineString","coordinates":[[10,10],[20,20]]}]}
+
+=== geometries of one feature in GML 2 are a collection
+geo.gml2ToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://m\"><gml:featureMember><m:f><m:g><gml:Point><gml:coordinates>1,2</gml:coordinates></gml:Point></m:g><m:h><gml:Point><gml:coordinates>3,4</gml:coordinates></gml:Point></m:h></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[3,4]}]}
+
+=== an empty feature collection in GML 2 holds no geometry
+geo.gml2ToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\"></gml:FeatureCollection>"
+---
+error: No geometries in GML.
+
+=== coordinates in GML 2 separated by spaces are refused
+geo.gml2ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>10 20</gml:coordinates></gml:Point>"
+---
+error: Failed to parse GML.
+
+=== a line in GML 2 of one point is refused
+geo.gml2ToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>1,2</gml:coordinates></gml:LineString>"
+---
+error: Failed to parse GML.
+
+=== coordinates in GML 2 that are no numbers are refused
+geo.gml2ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>a,b</gml:coordinates></gml:Point>"
+---
+error: Failed to parse GML.
+
+=== a point in GML 2 without coordinates is refused
+geo.gml2ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"></gml:Point>"
+---
+error: Failed to parse GML.
+
+=== a GML 2 document that is not closed is refused
+geo.gml2ToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\">"
+---
+error: Failed to parse GML.
+
+=== an external entity in KML is not resolved
+geo.kmlToGeoJSON
+"<?xml version=\"1.0\"?><!DOCTYPE kml [ <!ENTITY xxe SYSTEM \"file:///etc/hostname\"> ]><kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><Point><coordinates>&xxe;</coordinates></Point></Placemark></kml>"
+---
+error: Failed to parse KML.
+
+=== an external entity in GML is not resolved
+geo.gml3ToGeoJSON
+"<?xml version=\"1.0\"?><!DOCTYPE gml [ <!ENTITY xxe SYSTEM \"file:///etc/hostname\"> ]><gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:coordinates>&xxe;</gml:coordinates></gml:Point>"
+---
+error: Failed to parse GML.
+
+=== a remote schema location in KML is not fetched
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"http://attacker.example/ns http://127.0.0.1:9/leak.xsd\"><Placemark><Point><coordinates>133.7,42.0,0</coordinates></Point></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[133.7,42,0]}
+
+=== GeoJSON of 4194304 bytes is read
+geo.centroid
+{"type":"Point","coordinates":[1,2],"pad":"<4194259 times x>"}
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== GeoJSON of 4194305 bytes is refused
+geo.centroid
+{"type":"Point","coordinates":[1,2],"pad":"<4194260 times x>"}
+---
+error: Geographic input exceeds the maximum size of 4194304 bytes.
+
+=== a geometry of 100000 vertices is read
+geo.bagSize
+{"type":"LineString","coordinates":[<99999 times [0,0],>[1,1]]}
+---
+value: 1
+
+=== a geometry of 100001 vertices is refused
+geo.bagSize
+{"type":"LineString","coordinates":[<100000 times [0,0],>[1,1]]}
+---
+error: Geometry exceeds the maximum of 100000 vertices.
+
+=== a collection of 50000 members is read
+geo.bagSize
+{"type":"MultiPoint","coordinates":[<49999 times [0,0],>[1,1]]}
+---
+value: 50000
+
+=== a collection of 50001 members is refused
+geo.bagSize
+{"type":"MultiPoint","coordinates":[<50000 times [0,0],>[1,1]]}
+---
+error: Geometry exceeds the maximum of 50000 members.
+
+=== an array of 50001 geometries is too many for a bag
+geo.flattenGeometryBag
+[<50000 times {"type":"Point","coordinates":[0,0]},>{"type":"Point","coordinates":[0,0]}]
+---
+error: Geometry exceeds the maximum of 50000 members.
+
+=== a comparison of 1000 by 1000 members is made
+geo.atLeastOneMemberOf
+{"type":"GeometryCollection","geometries":[<999 times {"type":"Point","coordinates":[0,0]},>{"type":"Point","coordinates":[0,0]}]}
+{"type":"GeometryCollection","geometries":[<999 times {"type":"Point","coordinates":[0,0]},>{"type":"Point","coordinates":[0,0]}]}
+---
+value: true
+
+=== a comparison of 1001 by 1000 members is refused
+geo.subset
+{"type":"GeometryCollection","geometries":[<1000 times {"type":"Point","coordinates":[0,0]},>{"type":"Point","coordinates":[0,0]}]}
+{"type":"GeometryCollection","geometries":[<999 times {"type":"Point","coordinates":[0,0]},>{"type":"Point","coordinates":[0,0]}]}
+---
+error: Geometry collection comparison exceeds the maximum of 1000000 pairwise checks.
+
+=== WKT of 4194304 bytes is read
+geo.wktToGeoJSON
+"POINT (1 1)<4194293 times  >"
+---
+value: {"type":"Point","coordinates":[1,1]}
+
+=== WKT of 4194305 bytes is refused
+geo.wktToGeoJSON
+"POINT (1 1)<4194294 times  >"
+---
+error: Geographic input exceeds the maximum size of 4194304 bytes.
+
+=== WKT of 100001 vertices is refused
+geo.wktToGeoJSON
+"LINESTRING (<100000 times 0 0, >1 1)"
+---
+error: Geometry exceeds the maximum of 100000 vertices.
+
+=== WKT of 50001 members is refused
+geo.wktToGeoJSON
+"MULTIPOINT (<50000 times 0 0, >1 1)"
+---
+error: Geometry exceeds the maximum of 50000 members.
+
+=== KML of 4194305 bytes is refused
+geo.kmlToGeoJSON
+"<kml/><4194299 times  >"
+---
+error: Geographic input exceeds the maximum size of 4194304 bytes.
+
+=== GML of 4194305 bytes is refused
+geo.gml2ToGeoJSON
+"<x/><4194301 times  >"
+---
+error: Geographic input exceeds the maximum size of 4194304 bytes.
+
+=== GML 3 of 4194305 bytes is refused
+geo.gml3ToGeoJSON
+"<x/><4194301 times  >"
+---
+error: Geographic input exceeds the maximum size of 4194304 bytes.
+
+=== the union of triangles with fractions
+geo.union
+{"type":"Polygon","coordinates":[[[0.1,0.2],[3.7,0.9],[1.3,4.4],[0.1,0.2]]]}
+{"type":"Polygon","coordinates":[[[1.05,0.33],[4.1,2.2],[0.25,3.75],[1.05,0.33]]]}
+---
+geometry within 0.000001: {"type":"Polygon","coordinates":[[[1.03775637,0.38234152],[0.1,0.2],[0.63906752,2.08673633],[0.25,3.75],[1.02512479,3.43793677],[1.3,4.4],[2.31609431,2.9181958],[4.1,2.2],[3.19081316,1.64256414],[3.7,0.9],[1.18070481,0.41013705],[1.05,0.33],[1.03775637,0.38234152]]]}
+
+=== the intersection of triangles with fractions
+geo.intersection
+{"type":"Polygon","coordinates":[[[0.1,0.2],[3.7,0.9],[1.3,4.4],[0.1,0.2]]]}
+{"type":"Polygon","coordinates":[[[1.05,0.33],[4.1,2.2],[0.25,3.75],[1.05,0.33]]]}
+---
+geometry within 0.000001: {"type":"Polygon","coordinates":[[[1.18070481,0.41013705],[1.03775637,0.38234152],[0.63906752,2.08673633],[1.02512479,3.43793677],[2.31609431,2.9181958],[3.19081316,1.64256414],[1.18070481,0.41013705]]]}
+
+=== the difference of triangles with fractions
+geo.difference
+{"type":"Polygon","coordinates":[[[0.1,0.2],[3.7,0.9],[1.3,4.4],[0.1,0.2]]]}
+{"type":"Polygon","coordinates":[[[1.05,0.33],[4.1,2.2],[0.25,3.75],[1.05,0.33]]]}
+---
+geometry within 0.000001: {"type":"MultiPolygon","coordinates":[[[[1.03775637,0.38234152],[0.1,0.2],[0.63906752,2.08673633],[1.03775637,0.38234152]]],[[[3.19081316,1.64256414],[3.7,0.9],[1.18070481,0.41013705],[3.19081316,1.64256414]]],[[[1.02512479,3.43793677],[1.3,4.4],[2.31609431,2.9181958],[1.02512479,3.43793677]]]]}
+
+=== the symmetric difference of triangles with fractions
+geo.symDifference
+{"type":"Polygon","coordinates":[[[0.1,0.2],[3.7,0.9],[1.3,4.4],[0.1,0.2]]]}
+{"type":"Polygon","coordinates":[[[1.05,0.33],[4.1,2.2],[0.25,3.75],[1.05,0.33]]]}
+---
+geometry within 0.000001: {"type":"MultiPolygon","coordinates":[[[[1.03775637,0.38234152],[0.1,0.2],[0.63906752,2.08673633],[1.03775637,0.38234152]]],[[[1.03775637,0.38234152],[1.18070481,0.41013705],[1.05,0.33],[1.03775637,0.38234152]]],[[[3.19081316,1.64256414],[3.7,0.9],[1.18070481,0.41013705],[3.19081316,1.64256414]]],[[[3.19081316,1.64256414],[2.31609431,2.9181958],[4.1,2.2],[3.19081316,1.64256414]]],[[[1.02512479,3.43793677],[1.3,4.4],[2.31609431,2.9181958],[1.02512479,3.43793677]]],[[[1.02512479,3.43793677],[0.63906752,2.08673633],[0.25,3.75],[1.02512479,3.43793677]]]]}
+
+=== the intersection of polygons that overlap and also share an edge elsewhere
+geo.intersection
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[5,12],[12,12],[12,-2],[10,-2],[10,2],[11,2],[11,5],[5,5]]]}
+---
+geometry: {"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[10,2],[10,0]]},{"type":"Polygon","coordinates":[[[5,10],[10,10],[10,5],[5,5],[5,10]]]}]}
+
+=== the intersection of a square and a polygon touching it along an edge and overlapping elsewhere
+geo.intersection
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"Polygon","coordinates":[[[5,5],[15,5],[15,-5],[20,-5],[20,15],[5,15],[5,5]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[5,10],[10,10],[10,5],[5,5],[5,10]]]}
+
+=== the union of overlapping collinear lines
+geo.union
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+{"type":"LineString","coordinates":[[5,0],[15,0],[15,5]]}
+---
+geometry: {"type":"MultiLineString","coordinates":[[[0,0],[5,0]],[[5,0],[10,0]],[[10,0],[15,0],[15,5]]]}
+
+=== the intersection of a line touching a square at a corner is the corner
+geo.intersection
+{"type":"LineString","coordinates":[[10,10],[20,20]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"Point","coordinates":[10,10]}
+
+=== the intersection of a line along an edge of a square is the edge
+geo.intersection
+{"type":"LineString","coordinates":[[0,-5],[0,5]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[0,0],[0,5]]}
+
+=== the difference of a line along an edge of a square leaves the part outside
+geo.difference
+{"type":"LineString","coordinates":[[0,-5],[0,5]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[0,-5],[0,0]]}
+
+=== the difference of a point on the edge of a square is empty
+geo.difference
+{"type":"Point","coordinates":[10,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"Point","coordinates":[]}
+
+=== the difference of points and a square keeps the points outside
+geo.difference
+{"type":"MultiPoint","coordinates":[[5,5],[10,5],[20,5]]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+geometry: {"type":"Point","coordinates":[20,5]}
+
+=== the union of points and a line keeps the points off the line
+geo.union
+{"type":"MultiPoint","coordinates":[[5,0],[5,5]]}
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+---
+geometry: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[5,5]},{"type":"LineString","coordinates":[[0,0],[10,0]]}]}
+
+=== the intersection of points and a line is the points on it
+geo.intersection
+{"type":"MultiPoint","coordinates":[[5,0],[5,5],[0,0]]}
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+---
+geometry: {"type":"MultiPoint","coordinates":[[0,0],[5,0]]}
+
+=== the symmetric difference of a line and a crossing line
+geo.symDifference
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"LineString","coordinates":[[0,10],[10,0]]}
+---
+geometry: {"type":"MultiLineString","coordinates":[[[0,0],[5,5]],[[5,5],[10,10]],[[0,10],[5,5]],[[5,5],[10,0]]]}
+
+=== the intersection of a multi polygon and a line
+geo.intersection
+{"type":"MultiPolygon","coordinates":[[[[0,0],[0,10],[10,10],[10,0],[0,0]]],[[[20,0],[20,10],[30,10],[30,0],[20,0]]]]}
+{"type":"LineString","coordinates":[[-5,5],[35,5]]}
+---
+geometry: {"type":"MultiLineString","coordinates":[[[0,5],[10,5]],[[20,5],[30,5]]]}
+
+=== the union of a polygon with a hole and a square filling the hole
+geo.union
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+{"type":"Polygon","coordinates":[[[2,2],[8,2],[8,8],[2,8],[2,2]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+
+=== the buffer of a line with an acute angle
+geo.buffer
+{"type":"LineString","coordinates":[[0,0],[10,0],[0,1]]}
+1
+---
+geometry within 0.01: {"type":"Polygon","coordinates":[[[-0.86185096,0.49873072],[-0.88262449,0.52992128],[-0.95737292,0.7111452],[-0.99533004,0.90346966],[-0.99503719,1.09950372],[-0.95650562,1.29171391],[-0.88121607,1.4727137],[-0.77206188,1.63554736],[-0.63323779,1.7739573],[-0.47007872,1.88262449],[-0.2888548,1.95737292],[-0.09653034,1.99533004],[0.09950372,1.99503719],[10.09950372,0.99503719],[10.29787286,0.95460555],[10.48403367,0.87504937],[10.65035635,0.75962926],[10.79002415,0.61307572],[10.89731278,0.44139526],[10.96782502,0.25162419],[10.99867092,0.05154029],[10.98858625,-0.15065598],[10.93798435,-0.34667761],[10.84893912,-0.52849065],[10.72510009,-0.68864349],[10.57154282,-0.82057224],[10.39456084,-0.91886982],[10.20140777,-0.97950748],[10,-1],[0,-1],[-0.19509032,-0.98078528],[-0.38268343,-0.92387953],[-0.55557023,-0.83146961],[-0.70710678,-0.70710678],[-0.83146961,-0.55557023],[-0.92387953,-0.38268343],[-0.98078528,-0.19509032],[-1,0],[-0.98078528,0.19509032],[-0.92387953,0.38268343],[-0.86185096,0.49873072]]]}
+
+=== the buffer of a closed line
+geo.buffer
+{"type":"LineString","coordinates":[[0,0],[10,0],[10,10],[0,10],[0,0]]}
+1
+---
+geometry within 0.01: {"type":"Polygon","coordinates":[[[-1,0],[-1,10],[-0.98078528,10.19509032],[-0.92387953,10.38268343],[-0.83146961,10.55557023],[-0.70710678,10.70710678],[-0.55557023,10.83146961],[-0.38268343,10.92387953],[-0.19509032,10.98078528],[0,11],[10,11],[10.19509032,10.98078528],[10.38268343,10.92387953],[10.55557023,10.83146961],[10.70710678,10.70710678],[10.83146961,10.55557023],[10.92387953,10.38268343],[10.98078528,10.19509032],[11,10],[11,0],[10.98078528,-0.19509032],[10.92387953,-0.38268343],[10.83146961,-0.55557023],[10.70710678,-0.70710678],[10.55557023,-0.83146961],[10.38268343,-0.92387953],[10.19509032,-0.98078528],[10,-1],[0,-1],[-0.19509032,-0.98078528],[-0.38268343,-0.92387953],[-0.55557023,-0.83146961],[-0.70710678,-0.70710678],[-0.83146961,-0.55557023],[-0.92387953,-0.38268343],[-0.98078528,-0.19509032],[-1,0]],[[1,1],[9,1],[9,9],[1,9],[1,1]]]}
+
+=== the buffer of a triangle with fractions
+geo.buffer
+{"type":"Polygon","coordinates":[[[0.1,0.2],[3.7,0.9],[1.3,4.4],[0.1,0.2]]]}
+0.5
+---
+geometry within 0.005: {"type":"Polygon","coordinates":[[[-0.38076197,0.33736056],[0.81923803,4.53736056],[0.85349756,4.62502348],[0.90357846,4.70471292],[0.96770616,4.77360515],[1.04360837,4.82925905],[1.12859557,4.86970259],[1.21965631,4.89350268],[1.31356395,4.89981599],[1.40699096,4.88841881],[1.49662686,4.859715],[1.57929547,4.81472164],[1.65206753,4.75503303],[1.71236443,4.68276418],[4.11236443,1.18276418],[4.15992634,1.09613199],[4.18951936,1.00183711],[4.1999873,0.90356354],[4.19092119,0.80515075],[4.16267524,0.71044363],[4.11635299,0.6231423],[4.05376421,0.54665756],[3.97735419,0.48397758],[3.89010818,0.43755122],[3.79543483,0.40919231],[0.19543483,-0.29080769],[0.09396695,-0.2999636],[-0.00725044,-0.2883619],[-0.10401498,-0.25648427],[-0.19230918,-0.20565421],[-0.26846722,-0.13798211],[-0.32932715,-0.05627759],[-0.37236217,0.03606713],[-0.39578554,0.13521806],[-0.39862477,0.23705862],[-0.38076197,0.33736056]]]}
+
+=== a negative buffer of a polygon with a hole widens the hole
+geo.buffer
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[4,4],[6,4],[6,6],[4,6],[4,4]]]}
+-1
+---
+geometry within 0.01: {"type":"Polygon","coordinates":[[[1,1],[1,9],[9,9],[9,1],[1,1]],[[3,4],[3.01921472,3.80490968],[3.07612047,3.61731657],[3.16853039,3.44442977],[3.29289322,3.29289322],[3.44442977,3.16853039],[3.61731657,3.07612047],[3.80490968,3.01921472],[4,3],[6,3],[6.19509032,3.01921472],[6.38268343,3.07612047],[6.55557023,3.16853039],[6.70710678,3.29289322],[6.83146961,3.44442977],[6.92387953,3.61731657],[6.98078528,3.80490968],[7,4],[7,6],[6.98078528,6.19509032],[6.92387953,6.38268343],[6.83146961,6.55557023],[6.70710678,6.70710678],[6.55557023,6.83146961],[6.38268343,6.92387953],[6.19509032,6.98078528],[6,7],[4,7],[3.80490968,6.98078528],[3.61731657,6.92387953],[3.44442977,6.83146961],[3.29289322,6.70710678],[3.16853039,6.55557023],[3.07612047,6.38268343],[3.01921472,6.19509032],[3,6],[3,4]]]}
+
+=== the buffer of a collection
+geo.buffer
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]},{"type":"LineString","coordinates":[[5,0],[10,0]]}]}
+1
+---
+geometry within 0.01: {"type":"MultiPolygon","coordinates":[[[[10,1],[10.19509032,0.98078528],[10.38268343,0.92387953],[10.55557023,0.83146961],[10.70710678,0.70710678],[10.83146961,0.55557023],[10.92387953,0.38268343],[10.98078528,0.19509032],[11,0],[10.98078528,-0.19509032],[10.92387953,-0.38268343],[10.83146961,-0.55557023],[10.70710678,-0.70710678],[10.55557023,-0.83146961],[10.38268343,-0.92387953],[10.19509032,-0.98078528],[10,-1],[5,-1],[4.80490968,-0.98078528],[4.61731657,-0.92387953],[4.44442977,-0.83146961],[4.29289322,-0.70710678],[4.16853039,-0.55557023],[4.07612047,-0.38268343],[4.01921472,-0.19509032],[4,0],[4.01921472,0.19509032],[4.07612047,0.38268343],[4.16853039,0.55557023],[4.29289322,0.70710678],[4.44442977,0.83146961],[4.61731657,0.92387953],[4.80490968,0.98078528],[5,1],[10,1]]],[[[1,0],[0.98078528,-0.19509032],[0.92387953,-0.38268343],[0.83146961,-0.55557023],[0.70710678,-0.70710678],[0.55557023,-0.83146961],[0.38268343,-0.92387953],[0.19509032,-0.98078528],[0,-1],[-0.19509032,-0.98078528],[-0.38268343,-0.92387953],[-0.55557023,-0.83146961],[-0.70710678,-0.70710678],[-0.83146961,-0.55557023],[-0.92387953,-0.38268343],[-0.98078528,-0.19509032],[-1,0],[-0.98078528,0.19509032],[-0.92387953,0.38268343],[-0.83146961,0.55557023],[-0.70710678,0.70710678],[-0.55557023,0.83146961],[-0.38268343,0.92387953],[-0.19509032,0.98078528],[0,1],[0.19509032,0.98078528],[0.38268343,0.92387953],[0.55557023,0.83146961],[0.70710678,0.70710678],[0.83146961,0.55557023],[0.92387953,0.38268343],[0.98078528,0.19509032],[1,0]]]]}
+
+=== the convex hull of scattered points
+geo.convexHull
+{"type":"MultiPoint","coordinates":[[0.5,1.25],[3,7],[-2,4.5],[6.25,-1],[2,2],[1,6],[-1.5,-0.5]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[6.25,-1],[-1.5,-0.5],[-2,4.5],[3,7],[6.25,-1]]]}
+
+=== the convex hull of a polygon with a notch
+geo.convexHull
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[5,5],[0,10],[0,0]]]}
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+
+=== the distance of two lines with fractions
+geo.distance
+{"type":"LineString","coordinates":[[0.1,0.2],[3.7,0.9],[1.3,4.4]]}
+{"type":"LineString","coordinates":[[5.05,1.33],[8.1,2.2],[6.25,3.75]]}
+---
+value: 1.4168274418573348
+
+=== the distance of a point to a polygon with fractions
+geo.distance
+{"type":"Point","coordinates":[-1.7,2.3]}
+{"type":"Polygon","coordinates":[[[0.1,0.2],[3.7,0.9],[1.3,4.4],[0.1,0.2]]]}
+---
+value: 2.307657474337976
+
+=== the geodesic distance of a line to a line
+geo.geodesicDistance
+{"type":"LineString","coordinates":[[9.1,48.2],[9.4,48.7]]}
+{"type":"LineString","coordinates":[[9.6,48.1],[9.9,48.6],[10.2,48.3]]}
+---
+value within 2: 38352.223921950615
+
+=== the geodesic distance of a point on the edge of a polygon is zero
+geo.geodesicDistance
+{"type":"Point","coordinates":[10,5]}
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value within 0.001: 0
+
+=== the geodesic distance to the nearest member of a collection
+geo.geodesicDistance
+{"type":"Point","coordinates":[0,0]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]},{"type":"LineString","coordinates":[[0.5,-1],[0.5,1]]}]}
+---
+value within 0.001: 55659.74539663678
+
+=== lines within a distance
+geo.isWithinDistance
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+{"type":"LineString","coordinates":[[0,2],[10,3]]}
+2
+---
+value: true
+
+=== a polygon whose shell touches itself is not valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[5,0],[0,10],[0,0]]]}
+---
+value: false
+
+=== a polygon with holes touching each other at a point is valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[1,1],[5,1],[5,5],[1,5],[1,1]],[[5,5],[9,5],[9,9],[5,9],[5,5]]]}
+---
+value: true
+
+=== a polygon with a hole sharing an edge with another hole is not valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[1,1],[5,1],[5,5],[1,5],[1,1]],[[5,1],[9,1],[9,5],[5,5],[5,1]]]}
+---
+value: false
+
+=== a multi polygon with a polygon inside the other is not valid
+geo.isValid
+{"type":"MultiPolygon","coordinates":[[[[0,0],[0,10],[10,10],[10,0],[0,0]]],[[[2,2],[2,8],[8,8],[8,2],[2,2]]]]}
+---
+value: false
+
+=== a multi polygon of squares touching at a corner is valid
+geo.isValid
+{"type":"MultiPolygon","coordinates":[[[[0,0],[0,10],[10,10],[10,0],[0,0]]],[[[10,10],[10,20],[20,20],[20,10],[10,10]]]]}
+---
+value: true
+
+=== a polygon with a repeated vertex is valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[0,10],[10,10],[10,0],[0,0]]]}
+---
+value: true
+
+=== a polygon of three positions is not valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[1,0],[0,0]]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a polygon with a hole crossing its shell is not valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]],[[5,5],[15,5],[15,8],[5,8],[5,5]]]}
+---
+value: false
+
+=== a collection of disjoint members touches a geometry that one member touches
+geo.touches
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]},{"type":"Polygon","coordinates":[[[20,0],[20,10],[30,10],[30,0],[20,0]]]}]}
+{"type":"Point","coordinates":[10,5]}
+---
+value: true
+
+=== a square crosses a line that passes through it
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
+{"type":"LineString","coordinates":[[-5,5],[15,5]]}
+---
+value: true
+
+=== a line through the boundary of a polygon with fractions
+geo.intersects
+{"type":"LineString","coordinates":[[0.0,0.0],[2.2,2.4]]}
+{"type":"Polygon","coordinates":[[[0.1,0.2],[3.7,0.9],[1.3,4.4],[0.1,0.2]]]}
+---
+value: true
+
+=== a line within a polygon with fractions
+geo.within
+{"type":"LineString","coordinates":[[1.0,1.0],[2.0,1.5]]}
+{"type":"Polygon","coordinates":[[[0.1,0.2],[3.7,0.9],[1.3,4.4],[0.1,0.2]]]}
+---
+value: true
+
+=== a Point position needs two numbers
+geo.bagSize
+{"type":"Point","coordinates":[5]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a MultiPoint position needs two numbers
+geo.bagSize
+{"type":"MultiPoint","coordinates":[[]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a LineString position needs two numbers
+geo.bagSize
+{"type":"LineString","coordinates":[[1],[2,3]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== a Polygon position needs two numbers
+geo.bagSize
+{"type":"Polygon","coordinates":[[[0],[1,0],[0,1],[0]]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== Feature is refused where a geometry is required
+geo.bagSize
+{"type":"Feature","geometry":{"type":"Point","coordinates":[1,2]}}
+---
+error: Invalid GeoJSON geometry.
+
+=== FeatureCollection is refused where a geometry is required
+geo.bagSize
+{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[1,2]}}]}
+---
+error: Invalid GeoJSON geometry.
+
+=== an empty first geometry has no distance
+geo.distance
+{"type":"Point","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty second geometry has no distance
+geo.distance
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty first geometry has no isWithinDistance
+geo.isWithinDistance
+{"type":"Point","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty second geometry has no isWithinDistance
+geo.isWithinDistance
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty first geometry has no geodesicDistance
+geo.geodesicDistance
+{"type":"Point","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty second geometry has no geodesicDistance
+geo.geodesicDistance
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty first geometry has no isWithinGeodesicDistance
+geo.isWithinGeodesicDistance
+{"type":"Point","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty second geometry has no isWithinGeodesicDistance
+geo.isWithinGeodesicDistance
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty first geometry has no geoDistance
+geo.geoDistance
+{"type":"Point","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:4326"
+---
+error: Distances require nonempty geometries.
+
+=== an empty second geometry has no geoDistance
+geo.geoDistance
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[]}
+"EPSG:4326"
+---
+error: Distances require nonempty geometries.
+
+=== geodesic distances refuse EPSG:3857
+geo.geoDistance
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:3857"
+---
+error: The coordinate reference system 'EPSG:3857' is not supported. Geodesic distances take a geographic coordinate reference system such as EPSG:4326.
+
+=== geodesic distances refuse EPSG:999999
+geo.geoDistance
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:999999"
+---
+error: The coordinate reference system 'EPSG:999999' is not supported. Geodesic distances take a geographic coordinate reference system such as EPSG:4326.
+
+=== geodesic distances refuse EPSG:4979
+geo.geoDistance
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:4979"
+---
+error: The coordinate reference system 'EPSG:4979' is not supported. Geodesic distances take a geographic coordinate reference system such as EPSG:4326.
+
+=== geodesic distances refuse urn:ogc:def:crs:EPSG::4326
+geo.geoDistance
+{"type":"Point","coordinates":[1,2]}
+{"type":"Point","coordinates":[1,2]}
+"urn:ogc:def:crs:EPSG::4326"
+---
+error: The coordinate reference system 'urn:ogc:def:crs:EPSG::4326' is not supported. Geodesic distances take a geographic coordinate reference system such as EPSG:4326.
+
+=== all geometries of a placemark are kept
+geo.kmlToGeoJSON
+"<kml><Placemark><Point><coordinates>1,2</coordinates></Point><LineString><coordinates>10,10 20,20</coordinates></LineString></Placemark></kml>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"LineString","coordinates":[[10,10],[20,20]]}]}
+
+=== KML coordinate separators allow surrounding whitespace
+geo.kmlToGeoJSON
+"<kml><Placemark><LineString><coordinates>1 , 2  3, 4</coordinates></LineString></Placemark></kml>"
+---
+value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
+
+=== GML 3 features keep their own geometry kinds
+geo.gml3ToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://m\"><gml:featureMember><m:f><m:g><gml:Point><gml:pos>1 2</gml:pos></gml:Point></m:g></m:f></gml:featureMember><gml:featureMember><m:f><m:g><gml:LineString><gml:posList>10 10 20 20</gml:posList></gml:LineString></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"LineString","coordinates":[[10,10],[20,20]]}]}
+
+=== trailing text after POINT(1 2) garbage is refused
+geo.wktToGeoJSON
+"POINT(1 2) garbage"
+---
+error: Invalid WKT.
+
+=== trailing text after POINT EMPTY garbage is refused
+geo.wktToGeoJSON
+"POINT EMPTY garbage"
+---
+error: Invalid WKT.
+
+=== trailing text after GEOMETRYCOLLECTION(POINT(1 2)) POINT(3 4) is refused
+geo.wktToGeoJSON
+"GEOMETRYCOLLECTION(POINT(1 2)) POINT(3 4)"
+---
+error: Invalid WKT.
+
+=== an empty LineString has no distance
+geo.distance
+{"type":"LineString","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty LineString has no isWithinDistance
+geo.isWithinDistance
+{"type":"LineString","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty LineString has no geodesicDistance
+geo.geodesicDistance
+{"type":"LineString","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty LineString has no isWithinGeodesicDistance
+geo.isWithinGeodesicDistance
+{"type":"LineString","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty LineString has no geoDistance
+geo.geoDistance
+{"type":"LineString","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:4326"
+---
+error: Distances require nonempty geometries.
+
+=== an empty Polygon has no distance
+geo.distance
+{"type":"Polygon","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty Polygon has no isWithinDistance
+geo.isWithinDistance
+{"type":"Polygon","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty Polygon has no geodesicDistance
+geo.geodesicDistance
+{"type":"Polygon","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty Polygon has no isWithinGeodesicDistance
+geo.isWithinGeodesicDistance
+{"type":"Polygon","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty Polygon has no geoDistance
+geo.geoDistance
+{"type":"Polygon","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:4326"
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiPoint has no distance
+geo.distance
+{"type":"MultiPoint","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiPoint has no isWithinDistance
+geo.isWithinDistance
+{"type":"MultiPoint","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiPoint has no geodesicDistance
+geo.geodesicDistance
+{"type":"MultiPoint","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiPoint has no isWithinGeodesicDistance
+geo.isWithinGeodesicDistance
+{"type":"MultiPoint","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiPoint has no geoDistance
+geo.geoDistance
+{"type":"MultiPoint","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:4326"
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiLineString has no distance
+geo.distance
+{"type":"MultiLineString","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiLineString has no isWithinDistance
+geo.isWithinDistance
+{"type":"MultiLineString","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiLineString has no geodesicDistance
+geo.geodesicDistance
+{"type":"MultiLineString","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiLineString has no isWithinGeodesicDistance
+geo.isWithinGeodesicDistance
+{"type":"MultiLineString","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiLineString has no geoDistance
+geo.geoDistance
+{"type":"MultiLineString","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:4326"
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiPolygon has no distance
+geo.distance
+{"type":"MultiPolygon","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiPolygon has no isWithinDistance
+geo.isWithinDistance
+{"type":"MultiPolygon","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiPolygon has no geodesicDistance
+geo.geodesicDistance
+{"type":"MultiPolygon","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiPolygon has no isWithinGeodesicDistance
+geo.isWithinGeodesicDistance
+{"type":"MultiPolygon","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty MultiPolygon has no geoDistance
+geo.geoDistance
+{"type":"MultiPolygon","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:4326"
+---
+error: Distances require nonempty geometries.
+
+=== an empty GeometryCollection has no distance
+geo.distance
+{"type":"GeometryCollection","geometries":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty GeometryCollection has no isWithinDistance
+geo.isWithinDistance
+{"type":"GeometryCollection","geometries":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty GeometryCollection has no geodesicDistance
+geo.geodesicDistance
+{"type":"GeometryCollection","geometries":[]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== an empty GeometryCollection has no isWithinGeodesicDistance
+geo.isWithinGeodesicDistance
+{"type":"GeometryCollection","geometries":[]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== an empty GeometryCollection has no geoDistance
+geo.geoDistance
+{"type":"GeometryCollection","geometries":[]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:4326"
+---
+error: Distances require nonempty geometries.
+
+=== a collection with an empty member has no distance
+geo.distance
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[]}]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== a collection with an empty member has no isWithinDistance
+geo.isWithinDistance
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[]}]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== a collection with an empty member has no geodesicDistance
+geo.geodesicDistance
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[]}]}
+{"type":"Point","coordinates":[1,2]}
+---
+error: Distances require nonempty geometries.
+
+=== a collection with an empty member has no isWithinGeodesicDistance
+geo.isWithinGeodesicDistance
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[]}]}
+{"type":"Point","coordinates":[1,2]}
+2
+---
+error: Distances require nonempty geometries.
+
+=== a collection with an empty member has no geoDistance
+geo.geoDistance
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[]}]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:4326"
+---
+error: Distances require nonempty geometries.
+
+=== all direct placemarks in KML are read
+geo.kmlToGeoJSON
+"<kml><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark><Placemark><Point><coordinates>3,4</coordinates></Point></Placemark></kml>"
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[3,4]}]}
+
+=== a placemark can hold a linear ring
+geo.kmlToGeoJSON
+"<kml><Placemark><LinearRing><coordinates>0,0 1,0 0,1 0,0</coordinates></LinearRing></Placemark></kml>"
+---
+value: {"type":"LineString","coordinates":[[0,0],[1,0],[0,1],[0,0]]}
+
+=== a geographic distance on EPSG:4019
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4019"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:4024
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4024"
+---
+value within 0.001: 879714.0321546551
+
+=== a geographic distance on EPSG:4030
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4030"
+---
+value within 0.001: 879699.3161290121
+
+=== a geographic distance on EPSG:4047
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4047"
+---
+value within 0.001: 877464.2900116065
+
+=== a geographic distance on EPSG:4140
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4140"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:4148
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4148"
+---
+value within 0.001: 879699.3161290121
+
+=== a geographic distance on EPSG:4152
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4152"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:4167
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4167"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:4171
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4171"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:4230
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4230"
+---
+value within 0.001: 879739.2423644619
+
+=== a geographic distance on EPSG:4258
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4258"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:4267
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4267"
+---
+value within 0.001: 879722.8225854223
+
+=== a geographic distance on EPSG:4269
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4269"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:4277
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4277"
+---
+value within 0.001: 879615.7304939005
+
+=== a geographic distance on EPSG:4283
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4283"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:4301
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4301"
+---
+value within 0.001: 879593.520762205
+
+=== a geographic distance on EPSG:4314
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4314"
+---
+value within 0.001: 879593.520762205
+
+=== a geographic distance on EPSG:4322
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4322"
+---
+value within 0.001: 879699.0286101532
+
+=== a geographic distance on EPSG:4326
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4326"
+---
+value within 0.001: 879699.3161290121
+
+=== a geographic distance on EPSG:4490
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4490"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:4612
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4612"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:4618
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4618"
+---
+value within 0.001: 879702.5187498754
+
+=== a geographic distance on EPSG:4674
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:4674"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:6318
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:6318"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:6668
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:6668"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on EPSG:7844
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"EPSG:7844"
+---
+value within 0.001: 879699.3161351574
+
+=== a geographic distance on CRS:84
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"CRS:84"
+---
+value within 0.001: 879699.3161290121
+
+=== a geographic distance on epsg:4326
+geo.geoDistance
+{"type":"Point","coordinates":[13.405,52.52]}
+{"type":"Point","coordinates":[2.3522,48.8566]}
+"epsg:4326"
+---
+value within 0.001: 879699.3161290121
+
+=== GML 3 reads polygon boundaries written as GML 2 rings
+geo.gml3ToGeoJSON
+"<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates>0,0 4,0 0,4 0,0</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs><gml:innerBoundaryIs><gml:LinearRing><gml:coordinates>1,1 2,1 1,2 1,1</gml:coordinates></gml:LinearRing></gml:innerBoundaryIs></gml:Polygon>"
+---
+value: {"type":"Polygon","coordinates":[[[0,0],[4,0],[0,4],[0,0]],[[1,1],[2,1],[1,2],[1,1]]]}
+
+=== trailing punctuation after POINT(1 2) /garbage is refused
+geo.wktToGeoJSON
+"POINT(1 2) /garbage"
+---
+error: Invalid WKT.
+
+=== trailing punctuation after POINT EMPTY# is refused
+geo.wktToGeoJSON
+"POINT EMPTY#"
+---
+error: Invalid WKT.
+
+=== trailing punctuation after POINT EMPTY/ is refused
+geo.wktToGeoJSON
+"POINT EMPTY/"
+---
+error: Invalid WKT.
+
+=== trailing punctuation after POINT(1 2) # is refused
+geo.wktToGeoJSON
+"POINT(1 2) #"
+---
+error: Invalid WKT.
+
+=== GML 2 coordinate commas allow surrounding whitespace
+geo.gml2ToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>1 , 2 3, 4</gml:coordinates></gml:LineString>"
+---
+value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
+
+=== GML 3 coordinate commas allow surrounding whitespace
+geo.gml3ToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>1 , 2 3, 4</gml:coordinates></gml:LineString>"
+---
+value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
+
+=== an empty geometry has no distance even with an unknown coordinate system
+geo.geoDistance
+{"type":"Point","coordinates":[]}
+{"type":"Point","coordinates":[1,2]}
+"EPSG:999999"
+---
+error: Distances require nonempty geometries.
+
+=== a point requires an array coordinates member
+geo.area
+{"type":"Point","coordinates":null}
+---
+error: Invalid GeoJSON geometry.
+
+=== same-double endpoint coordinates are still distinct positions
+geo.area
+{"type":"Polygon","coordinates":[[[9007199254740992,0],[9007199254740993,1],[9007199254740994,0],[9007199254740993,0]]]}
+---
+error: Invalid GeoJSON geometry.
+
+=== closing position must retain every ordinate
+geo.area
+{"type":"Polygon","coordinates":[[[0,0,1],[1,0,1],[0,1,1],[0,0,2]]]}
+---
+error: Invalid GeoJSON geometry.
