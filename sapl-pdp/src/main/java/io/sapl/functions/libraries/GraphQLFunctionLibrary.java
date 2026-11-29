@@ -68,28 +68,28 @@ public class GraphQLFunctionLibrary {
             var gql = graphql.validateQuery(resource.query, resource."schema");
 
             // Access properties directly
-            gql.valid                   // boolean - query validity
-            gql.fields                  // array - all field names
-            gql.depth                   // integer - maximum nesting depth
-            gql.operation               // string - operation type (query/mutation/subscription)
-            gql.complexity              // integer - complexity score
+            gql.valid;                  // boolean - query validity
+            gql.fields;                 // array - all field names
+            gql.depth;                  // integer - maximum nesting depth
+            gql.operation;              // string - operation type (query/mutation/subscription)
+            gql.complexity;             // integer - complexity score
 
             // Security metrics
-            gql.security.aliasCount              // integer - aliased field count
-            gql.security.batchingScore           // integer - batching attack indicator
-            gql.security.maxPaginationLimit      // integer - highest pagination limit
-            gql.security.hasCircularFragments    // boolean - circular fragment detection
-            gql.security.isIntrospection         // boolean - introspection query
-            gql.security.directiveCount          // integer - directive count
-            gql.security.directivesPerField      // number - average directives per field
+            gql.security.aliasCount;             // integer - aliased field count
+            gql.security.batchingScore;          // integer - batching attack indicator
+            gql.security.maxPaginationLimit;     // integer - highest pagination limit
+            gql.security.hasCircularFragments;   // boolean - circular fragment detection
+            gql.security.isIntrospection;        // boolean - introspection query
+            gql.security.directiveCount;         // integer - directive count
+            gql.security.directivesPerField;     // number - average directives per field
 
             // AST details
-            gql.ast.operationName       // string - operation name
-            gql.ast.types               // array - types used
-            gql.ast.variables           // object - variable definitions
-            gql.ast.arguments           // object - field arguments
-            gql.ast.fragments           // object - fragment definitions
-            gql.ast.directives          // array - directive details
+            gql.ast.operationName;      // string - operation name
+            gql.ast.types;              // array - types used
+            gql.ast.variables;          // object - variable definitions
+            gql.ast.arguments;          // object - field arguments
+            gql.ast.fragments;          // object - fragment definitions
+            gql.ast.directives;         // array - directive details
             ```
 
             ## Functions
@@ -158,7 +158,7 @@ public class GraphQLFunctionLibrary {
             deny action == "execute";
               var gql = graphql.validateQuery(resource.query, resource."schema");
               var piiFields = ["ssn", "creditCard", "taxId"];
-              array.containsAny(gql.fields, piiFields);
+              piiFields any in gql.fields;
             ```
 
             ### Depth and Complexity Limiting

@@ -86,7 +86,7 @@ public class KeysFunctionLibrary {
             permit action == "api.call";
               // Assume JWKS already retrieved via HTTP PIP
               var signingKey = keys.publicKeyFromJwk(resource.jwks.keys[0]);
-              jwt.verify(request.token, signingKey);
+              signature.isValidRsaSha256(resource.payload, resource.signature, signingKey);
             ```
 
             ## Certificate-Based Access Control
@@ -96,7 +96,7 @@ public class KeysFunctionLibrary {
             ```sapl
             policy "require strong client cert"
             permit action == "admin.access";
-              var publicKey = keys.publicKeyFromCertificate(request.clientCert);
+              var publicKey = keys.publicKeyFromCertificate(subject.clientCert);
               var algorithm = keys.algorithmFromKey(publicKey);
               var keySize = keys.sizeFromKey(publicKey);
 
@@ -155,7 +155,7 @@ public class KeysFunctionLibrary {
             ```sapl
             policy "validate cert chain"
             permit
-              var leafKey = keys.publicKeyFromCertificate(request.cert);
+              var leafKey = keys.publicKeyFromCertificate(subject.cert);
               var caKey = keys.publicKeyFromCertificate(trust.caCert);
 
               keys.algorithmFromKey(leafKey) == keys.algorithmFromKey(caKey);
@@ -170,7 +170,7 @@ public class KeysFunctionLibrary {
             policy "safe key handling"
             permit
               var keyResult = keys.publicKeyFromPem(untrustedInput);
-              keyResult.isDefined();  // Check before using
+              reflect.isDefined(keyResult);  // Check before using
               keyResult.algorithm == "RSA";
             ```
 
@@ -190,8 +190,8 @@ public class KeysFunctionLibrary {
               // Assume JWKS already retrieved via HTTP PIP
               var key = keys.publicKeyFromJwk(resource.jwks.keys[0]);
 
-              // Verify JWT
-              jwt.verify(request.token, key);
+              // Verify signature
+              signature.isValidRsaSha256(resource.payload, resource.signature, key);
 
               // Additional validation
               keys.sizeFromKey(key) >= 2048;
@@ -298,7 +298,7 @@ public class KeysFunctionLibrary {
             policy "extract key from cert"
             permit
               var publicKey = keys.publicKeyFromCertificate(clientCert);
-              signature.verifyRsaSha256(message, sig, publicKey);
+              signature.isValidRsaSha256(message, sig, publicKey);
             ```
             """, schema = RETURNS_TEXT)
     public Value publicKeyFromCertificate(TextValue certPem) {
@@ -427,7 +427,7 @@ public class KeysFunctionLibrary {
             policy "convert from jwk"
             permit
               var publicKeyPem = keys.publicKeyFromJwk(jwkObject);
-              signature.verifyRsaSha256(message, sig, publicKeyPem);
+              signature.isValidRsaSha256(message, sig, publicKeyPem);
             ```
 
             ```sapl
@@ -435,8 +435,7 @@ public class KeysFunctionLibrary {
             permit action == "api.access";
               // Assume JWKS already retrieved via HTTP PIP
               var publicKey = keys.publicKeyFromJwk(resource.jwks.keys[0]);
-              var publicKey = keys.publicKeyFromJwk(jwk);
-              jwt.verify(request.token, publicKey);
+              signature.isValidRsaSha256(resource.payload, resource.signature, publicKey);
             ```
             """, schema = RETURNS_TEXT)
     public Value publicKeyFromJwk(ObjectValue jwk) {

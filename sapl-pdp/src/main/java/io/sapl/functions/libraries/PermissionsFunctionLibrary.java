@@ -72,8 +72,7 @@ public class PermissionsFunctionLibrary {
             ```sapl
             policy "require editor permissions"
             permit
-                action == "edit"
-            where
+                action == "edit";
                 var CREATE = permissions.bit(0);
                 var READ   = permissions.bit(1);
                 var UPDATE = permissions.bit(2);
@@ -91,8 +90,7 @@ public class PermissionsFunctionLibrary {
             ```sapl
             policy "owner can write"
             permit
-                action == "write"
-            where
+                action == "write";
                 subject.uid == resource.ownerUid;
                 var ownerPerms = permissions.unixOwner(resource.mode);
                 permissions.unixCanWrite(ownerPerms);
@@ -109,8 +107,7 @@ public class PermissionsFunctionLibrary {
             ```sapl
             policy "delegate only owned permissions"
             permit
-                action == "delegate"
-            where
+                action == "delegate";
                 permissions.isSubsetOf(action.permissionsToGrant, subject.permissions);
             ```
 
@@ -903,7 +900,7 @@ public class PermissionsFunctionLibrary {
             ```sapl
             policy "example"
             permit
-              subject.permissions == permissions.all();
+              subject.permissions == permissions.`all`();
             ```
             """, schema = RETURNS_NUMBER)
     public static Value all() {

@@ -238,19 +238,19 @@ public class SanitizationFunctionLibrary {
 
             These inputs pass through:
             ```
-            sanitize.assertNoSqlInjection("O'Brien")                    // Apostrophe in name
-            sanitize.assertNoSqlInjection("Portland OR Seattle")        // OR as word
-            sanitize.assertNoSqlInjection("What's your name?")          // Contractions
-            sanitize.assertNoSqlInjection("Department: HR-001")         // Structured data
+            sanitize.assertNoSqlInjection("O'Brien");                   // Apostrophe in name
+            sanitize.assertNoSqlInjection("Portland OR Seattle");       // OR as word
+            sanitize.assertNoSqlInjection("What's your name?");         // Contractions
+            sanitize.assertNoSqlInjection("Department: HR-001");        // Structured data
             ```
 
             These get blocked:
             ```
-            sanitize.assertNoSqlInjection("' OR '1'='1")                // Classic injection
-            sanitize.assertNoSqlInjection("admin'--")                   // Comment injection
-            sanitize.assertNoSqlInjection("1; DROP TABLE users")        // Stacked query
-            sanitize.assertNoSqlInjection("1' UNION SELECT * FROM")     // Union injection
-            sanitize.assertNoSqlInjection("SELECT * FROM users")        // Complete SQL query
+            sanitize.assertNoSqlInjection("' OR '1'='1");               // Classic injection
+            sanitize.assertNoSqlInjection("admin'--");                  // Comment injection
+            sanitize.assertNoSqlInjection("1; DROP TABLE users");       // Stacked query
+            sanitize.assertNoSqlInjection("1' UNION SELECT * FROM");    // Union injection
+            sanitize.assertNoSqlInjection("SELECT * FROM users");       // Complete SQL query
             ```
 
             Example usage:
@@ -303,16 +303,16 @@ public class SanitizationFunctionLibrary {
 
             These inputs pass through:
             ```
-            sanitize.assertNoSqlInjectionStrict("USER123")              // Alphanumeric ID
-            sanitize.assertNoSqlInjectionStrict("dept-hr")              // Hyphenated code
-            sanitize.assertNoSqlInjectionStrict("US")                   // Country code
+            sanitize.assertNoSqlInjectionStrict("USER123");             // Alphanumeric ID
+            sanitize.assertNoSqlInjectionStrict("dept-hr");             // Hyphenated code
+            sanitize.assertNoSqlInjectionStrict("US");                  // Country code
             ```
 
             These get rejected (even though some are harmless):
             ```
-            sanitize.assertNoSqlInjectionStrict("O'Brien")              // Apostrophe (blocked)
-            sanitize.assertNoSqlInjectionStrict("Portland OR Seattle")  // Contains OR (blocked)
-            sanitize.assertNoSqlInjectionStrict("user@email.com")       // Special chars (blocked)
+            sanitize.assertNoSqlInjectionStrict("O'Brien");             // Apostrophe (blocked)
+            sanitize.assertNoSqlInjectionStrict("Portland OR Seattle"); // Contains OR (blocked)
+            sanitize.assertNoSqlInjectionStrict("user@email.com");      // Special chars (blocked)
             ```
 
             Example usage:

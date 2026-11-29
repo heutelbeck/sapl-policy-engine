@@ -93,8 +93,7 @@ public class SignatureFunctionLibrary {
             ```sapl
             policy "verify api signature"
             permit
-                action == "api:call"
-            where
+                action == "api:call";
                 var payload = action.requestBody;
                 var sig = action.headers.signature;
                 var pubKey = subject.registeredPublicKey;
@@ -113,8 +112,7 @@ public class SignatureFunctionLibrary {
             ```sapl
             policy "verify document"
             permit
-                action == "view"
-            where
+                action == "view";
                 signature.isValidRsaSha256(
                     resource.content,
                     resource.signature,

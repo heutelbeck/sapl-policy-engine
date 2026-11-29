@@ -71,8 +71,7 @@ public class DigestFunctionLibrary {
             ```sapl
             policy "verify document integrity"
             permit
-                action == "download"
-            where
+                action == "download";
                 digest.sha256(resource.content) == resource.expectedHash;
             ```
 

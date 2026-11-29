@@ -64,7 +64,7 @@ public class ArrayFunctionLibrary {
                 var direct = subject.directPermissions;
                 var inherited = subject.groupPermissions;
                 var allOfSubjectsPermissions = array.union(direct, inherited);
-                allOfSubjectsPermissions contains each ["read", "write"];
+                ["read", "write"] all in allOfSubjectsPermissions;
             ```
 
             Find common capabilities between user privileges and resource requirements to
@@ -215,7 +215,7 @@ public class ArrayFunctionLibrary {
                 var granted = subject.grantedPermissions;
                 var revoked = subject.revokedPermissions;
                 var effective = array.difference(granted, revoked);
-                effective contains each resource.requiredPermissions;
+                resource.requiredPermissions all in effective;
             ```
             """, schema = RETURNS_ARRAY)
     public static Value difference(ArrayValue array1, ArrayValue array2) {
@@ -254,8 +254,8 @@ public class ArrayFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                var all = array.union(subject.directPermissions, subject.groupPermissions);
-                all contains each ["read", "write"];
+                var allPermissions = array.union(subject.directPermissions, subject.groupPermissions);
+                ["read", "write"] all in allPermissions;
             ```
             """, schema = RETURNS_ARRAY)
     public static Value union(ArrayValue... arrays) {

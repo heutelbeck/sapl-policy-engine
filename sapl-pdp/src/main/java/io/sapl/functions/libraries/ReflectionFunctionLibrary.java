@@ -45,8 +45,7 @@ public class ReflectionFunctionLibrary {
             ```sapl
             policy "safe metadata access"
             permit
-                action == "read"
-            where
+                action == "read";
                 reflect.isObject(resource.metadata);
                 reflect.isArray(resource.metadata.tags);
             ```
@@ -58,7 +57,6 @@ public class ReflectionFunctionLibrary {
             ```sapl
             policy "require defined department"
             permit
-            where
                 reflect.isDefined(subject.department);
                 subject.department == "engineering";
             ```
@@ -70,7 +68,6 @@ public class ReflectionFunctionLibrary {
             ```sapl
             policy "type-aware validation"
             permit
-            where
                 var id = resource.id;
                 reflect.isText(id) | reflect.isNumber(id);
             ```

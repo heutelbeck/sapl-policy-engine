@@ -84,8 +84,7 @@ public class EncodingFunctionLibrary {
             ```sapl
             policy "validate token format"
             permit
-                action == "authenticate"
-            where
+                action == "authenticate";
                 encoding.isValidBase64UrlStrict(resource.token);
             ```
 
@@ -96,7 +95,6 @@ public class EncodingFunctionLibrary {
             ```sapl
             policy "verify signature format"
             permit
-            where
                 var sig = encoding.base64Decode(resource.signature);
                 standard.length(sig) > 0;
             ```

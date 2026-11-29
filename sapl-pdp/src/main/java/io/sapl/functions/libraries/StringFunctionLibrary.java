@@ -87,7 +87,6 @@ public class StringFunctionLibrary {
             ```sapl
             policy "tenant resource"
             permit
-            where
                 var resourceKey = string.join([subject.tenant, resource.type, resource.id], ":");
                 resourceKey in subject.accessibleResources;
             ```
@@ -261,10 +260,10 @@ public class StringFunctionLibrary {
 
             **Examples:**
             ```sapl
-            policy "require_reason"
+            policy "require_purpose"
             deny
               action.name == "delete";
-              string.isBlank(request.reason);
+              string.isBlank(action.purpose);
             ```
 
             ```sapl
@@ -355,16 +354,16 @@ public class StringFunctionLibrary {
 
             **Examples:**
             ```sapl
-            policy "password_length"
+            policy "reference_length"
             permit
-              string.length(request.password) >= 12;
+              string.length(resource.reference) >= 12;
             ```
 
             ```sapl
             policy "comment_limit"
             permit
               action.name == "comment";
-              string.length(request.text) <= 500;
+              string.length(resource.text) <= 500;
             ```
             """, schema = RETURNS_NUMBER)
     public static Value length(TextValue str) {

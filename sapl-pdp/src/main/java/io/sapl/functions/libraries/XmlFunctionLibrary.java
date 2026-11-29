@@ -108,8 +108,8 @@ public class XmlFunctionLibrary {
             policy "permit_with_resource_attributes"
             permit
                var resourceXml = "<Resource><owner>alice</owner><classification>PUBLIC</classification></Resource>";
-               var resource = xml.xmlToVal(resourceXml);
-               resource.owner == subject.name;
+               var parsedResource = xml.xmlToVal(resourceXml);
+               parsedResource.owner == subject.name;
             ```
             """)
     public static Value xmlToVal(TextValue xml) {

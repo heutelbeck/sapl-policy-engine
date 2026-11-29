@@ -41,7 +41,6 @@ public class StandardFunctionLibrary {
             ```sapl
             policy "safe division"
             permit
-            where
                 var ratio = standard.onErrorMap(resource.count / resource.total, 0);
                 ratio > 0.5;
             ```
@@ -111,7 +110,7 @@ public class StandardFunctionLibrary {
             ```sapl
             policy "example"
             permit
-              standard.asString([1,2,3]) == "[1,2,3]";
+              standard.toString([1,2,3]) == "[1, 2, 3]";
             ```
             """, schema = """
             {

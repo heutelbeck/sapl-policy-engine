@@ -65,9 +65,9 @@ import java.util.Locale;
  * <pre>{@code
  * policy "allow known clients"
  * permit action == "api.call";
- *   var clientCert = x509.parseCertificate(request.clientCertificate);
+ *   var clientCert = x509.parseCertificate(subject.clientCertificate);
  *   clientCert.subject =~ "O=Trusted Partners";
- *   x509.hasDnsName(request.clientCertificate, resource.serviceName);
+ *   x509.hasDnsName(subject.clientCertificate, resource.serviceName);
  * }</pre>
  */
 @FunctionLibrary(name = X509FunctionLibrary.NAME, description = X509FunctionLibrary.DESCRIPTION, libraryDocumentation = X509FunctionLibrary.DOCUMENTATION)
@@ -121,8 +121,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "pin payment gateway cert"
             permit
-                action == "payment"
-            where
+                action == "payment";
                 x509.matchesFingerprint(
                     resource.serverCertificate,
                     "a4b2c8d1e5f6789012345678901234567890abcdef1234567890abcdef123456",
@@ -204,7 +203,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "require valid partner certificate"
             permit action == "api.call";
-              var cert = x509.parseCertificate(request.clientCertificate);
+              var cert = x509.parseCertificate(subject.clientCertificate);
               cert.subject =~ "O=Trusted Partners Inc";
               cert.issuer =~ "CN=Internal CA";
               cert.serialNumber in resource.allowedSerials;
@@ -225,8 +224,8 @@ public class X509FunctionLibrary {
             Example - Restrict access to specific department:
             ```sapl
             policy "allow hr department only"
-            permit action == "read" && resource.type == "personnel-records"
-              var subjectDn = x509.extractSubjectDn(request.clientCertificate);
+            permit action == "read" && resource.type == "personnel-records";
+              var subjectDn = x509.extractSubjectDn(subject.clientCertificate);
               subjectDn =~ "OU=Human Resources,O=Acme Corp";
             ```
             """, schema = RETURNS_TEXT)
@@ -246,7 +245,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "internal ca only"
             permit
-              var issuerDn = x509.extractIssuerDn(request.clientCertificate);
+              var issuerDn = x509.extractIssuerDn(subject.clientCertificate);
               issuerDn =~ "CN=Acme Internal CA,O=Acme Corp";
             ```
             """, schema = RETURNS_TEXT)
@@ -267,7 +266,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "service-to-service auth"
             permit action == "invoke";
-              var serviceName = x509.extractCommonName(request.clientCertificate);
+              var serviceName = x509.extractCommonName(subject.clientCertificate);
               serviceName in resource.allowedServices;
             ```
             """, schema = RETURNS_TEXT)
@@ -292,7 +291,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "check revocation list"
             deny
-              var serial = x509.extractSerialNumber(request.clientCertificate);
+              var serial = x509.extractSerialNumber(subject.clientCertificate);
               serial in data.revokedSerials;
             ```
             """, schema = RETURNS_TEXT)
@@ -311,8 +310,8 @@ public class X509FunctionLibrary {
             ```sapl
             policy "new certificates only after cutover"
             permit
-              var notBefore = x509.extractNotBefore(request.clientCertificate);
-              notBefore >= "2025-01-01T00:00:00Z";
+              var notBefore = x509.extractNotBefore(subject.clientCertificate);
+              !time.before(notBefore, "2025-01-01T00:00:00Z");
             ```
             """, schema = RETURNS_TEXT)
     public static Value extractNotBefore(TextValue certificatePem) {
@@ -331,8 +330,8 @@ public class X509FunctionLibrary {
             ```sapl
             policy "certificate expiring soon"
             permit
-              var notAfter = x509.extractNotAfter(request.clientCertificate);
-              notAfter < time.plusDays(time.now(), 30);
+              var notAfter = x509.extractNotAfter(subject.clientCertificate);
+              time.before(notAfter, time.plusDays(<time.now>, 30));
             advice
               "certificate-renewal-warning"
             ```
@@ -353,9 +352,9 @@ public class X509FunctionLibrary {
             Example - Certificate pinning for critical services:
             ```sapl
             policy "pin database certificate"
-            permit action == "query" && resource.type == "production-db"
-              var fingerprint = x509.extractFingerprint(request.clientCertificate, "SHA-256");
-              x509.matchesFingerprint(request.clientCertificate, resource.expectedFingerprint, "SHA-256");
+            permit action == "query" && resource.type == "production-db";
+              var fingerprint = x509.extractFingerprint(subject.clientCertificate, "SHA-256");
+              x509.matchesFingerprint(subject.clientCertificate, resource.expectedFingerprint, "SHA-256");
             ```
             """, schema = RETURNS_TEXT)
     public static Value extractFingerprint(TextValue certificatePem, TextValue algorithm) {
@@ -373,9 +372,9 @@ public class X509FunctionLibrary {
             Example - Pin production service certificates:
             ```sapl
             policy "verify pinned certificate"
-            permit action == "connect" && resource.type == "payment-gateway"
+            permit action == "connect" && resource.type == "payment-gateway";
               x509.matchesFingerprint(
-                request.clientCertificate,
+                subject.clientCertificate,
                 "a1b2c3d4e5f6...",
                 "SHA-256"
               );
@@ -404,7 +403,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "allow san-based routing"
             permit action == "route";
-              var sans = x509.extractSubjectAltNames(request.clientCertificate);
+              var sans = x509.extractSubjectAltNames(subject.clientCertificate);
               resource.hostname in sans[*].value;
             ```
             """, schema = RETURNS_ARRAY)
@@ -440,7 +439,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "validate domain match"
             permit action == "connect";
-              x509.hasDnsName(request.serverCertificate, resource.domain);
+              x509.hasDnsName(resource.serverCertificate, resource.domain);
             ```
             """, schema = RETURNS_BOOLEAN)
     public static Value hasDnsName(TextValue certificatePem, TextValue dnsName) {
@@ -472,7 +471,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "allow specific ips"
             permit action == "connect";
-              x509.hasIpAddress(request.clientCertificate, request.sourceIp);
+              x509.hasIpAddress(subject.clientCertificate, environment.sourceIp);
             ```
             """, schema = RETURNS_BOOLEAN)
     public static Value hasIpAddress(TextValue certificatePem, TextValue ipAddress) {
@@ -563,9 +562,9 @@ public class X509FunctionLibrary {
             Example - Check validity during maintenance window:
             ```sapl
             policy "maintenance window access"
-            permit action == "admin" && resource.type == "production"
+            permit action == "admin" && resource.type == "production";
               var maintenanceStart = "2025-06-15T02:00:00Z";
-              x509.isValidAt(request.adminCertificate, maintenanceStart);
+              x509.isValidAt(subject.adminCertificate, maintenanceStart);
             ```
             """, schema = RETURNS_BOOLEAN)
     public static Value isValidAt(TextValue certificatePem, TextValue isoTimestamp) {

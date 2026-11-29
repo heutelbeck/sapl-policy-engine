@@ -108,7 +108,7 @@ public class SaplFunctionLibrary {
             policy "require_jdk21"
             permit action == "system:deploy";
               var info = sapl.info();
-              info.jdkVersion >= "21";
+              semver.isHigherOrEqual(semver.coerce(info.jdkVersion), "21.0.0");
             ```
 
             **Example - Platform-Specific Access Control:**

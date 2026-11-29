@@ -62,8 +62,7 @@ public class UnitsFunctionLibrary {
             ```sapl
             policy "enforce upload limit"
             permit
-                action == "upload"
-            where
+                action == "upload";
                 units.parseBytes(resource.size) <= units.parseBytes(subject.quota);
             ```
 
@@ -77,7 +76,6 @@ public class UnitsFunctionLibrary {
             ```sapl
             policy "bandwidth check"
             permit
-            where
                 var limit = units.parse(environment.rateLimit);
                 var usage = units.parse(subject.currentUsage);
                 usage < limit;

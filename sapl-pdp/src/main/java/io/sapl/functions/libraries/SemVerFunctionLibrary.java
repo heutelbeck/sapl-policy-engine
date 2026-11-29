@@ -244,7 +244,7 @@ public class SemVerFunctionLibrary {
             ```sapl
             policy "require_stable_major_2"
             permit
-              var parsed = semver.parse(request.clientVersion);
+              var parsed = semver.parse(subject.clientVersion);
               parsed.major >= 2;
               parsed.isStable;
             ```
@@ -471,7 +471,7 @@ public class SemVerFunctionLibrary {
             policy "feature_gate"
             permit
               action.name == "advancedFeature";
-              semver.isHigherOrEqual(request.version, "2.5.0");
+              semver.isHigherOrEqual(resource.version, "2.5.0");
             ```
             """, schema = SCHEMA_RETURNS_BOOLEAN)
     public static Value isHigherOrEqual(TextValue version1, TextValue version2) {
@@ -635,7 +635,7 @@ public class SemVerFunctionLibrary {
             ```sapl
             policy "compatibility_window"
             permit
-              semver.isBetween(request.version, resource.minVersion, resource.maxVersion);
+              semver.isBetween(subject.clientVersion, resource.minVersion, resource.maxVersion);
             ```
             """, schema = SCHEMA_RETURNS_BOOLEAN)
     public static Value isBetween(TextValue version, TextValue minimum, TextValue maximum) {
@@ -750,8 +750,8 @@ public class SemVerFunctionLibrary {
             ```sapl
             policy "feature_availability"
             permit
-              semver.getMajor(subject.version) == 2;
-              semver.getMinor(subject.version) >= 3;
+              semver.getMajor(resource.version) == 2;
+              semver.getMinor(resource.version) >= 3;
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value getMinor(TextValue version) {
@@ -777,9 +777,9 @@ public class SemVerFunctionLibrary {
             ```sapl
             policy "specific_patch"
             permit
-              semver.getMajor(subject.version) == 1;
-              semver.getMinor(subject.version) == 0;
-              semver.getPatch(subject.version) >= 5;
+              semver.getMajor(resource.version) == 1;
+              semver.getMinor(resource.version) == 0;
+              semver.getPatch(resource.version) >= 5;
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value getPatch(TextValue version) {
@@ -929,7 +929,7 @@ public class SemVerFunctionLibrary {
             ```sapl
             policy "normalize_version"
             permit
-              var normalized = semver.coerce(request.version);
+              var normalized = semver.coerce(resource.version);
               semver.isHigherOrEqual(normalized, "2.0.0");
             ```
             """, schema = SCHEMA_RETURNS_TEXT)
@@ -967,7 +967,7 @@ public class SemVerFunctionLibrary {
             policy "breaking_change_approval"
             permit action.name == "deploy";
               var changeType = semver.diff(resource.currentVersion, resource.newVersion);
-              changeType == "major" implies subject.role == "architect";
+              changeType != "major" || subject.role == "architect";
             ```
             """, schema = SCHEMA_RETURNS_TEXT)
     public static Value diff(TextValue version1, TextValue version2) {

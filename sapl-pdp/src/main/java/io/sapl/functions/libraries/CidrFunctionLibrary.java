@@ -785,7 +785,7 @@ public class CidrFunctionLibrary {
             policy "rate_limit"
             deny
                 var hash = cidr.hashIpPrefix(subject.ipAddress, 24, environment.salt);
-                var count = cache.get(hash);
+                var count = environment.requestCounts[(hash)];
                 count > 100;
             advice
                 {

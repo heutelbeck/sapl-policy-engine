@@ -89,7 +89,7 @@ public class JsonFunctionLibrary {
                   "userId": subject.id,
                   "resourceId": resource.id,
                   "action": action.method,
-                  "timestamp": time.now()
+                  "timestamp": |<time.now>
                 })
               }
             ```
