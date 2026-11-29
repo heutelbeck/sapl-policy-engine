@@ -27,9 +27,12 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.functions.geo.GeodesicCircle;
 import io.sapl.functions.geo.GeographicFunctionLibrary;
 import io.sapl.pip.geo.traccar.TraccarSchemata;
 import lombok.val;
+
+import java.util.regex.Pattern;
 
 /**
  * Utility function library for extracting geometries from Traccar positions and
@@ -42,10 +45,25 @@ public class TraccarFunctionLibrary {
 
     static final String ERROR_GEOFENCE_MISSING_AREA    = "The geofence object missing the 'area' field.";
     static final String ERROR_GEOMETRY_PROCESSING      = "Error processing geometry: %s";
+    static final String ERROR_INVALID_CIRCLE           = "Invalid circle.";
+    static final String ERROR_INVALID_DISTANCE         = "The 'polylineDistance' of a geofence must be a number that is not negative.";
     static final String ERROR_NOT_JSON                 = "The fields of a Traccar object must be JSON values.";
+    static final String ERROR_NO_LINE                  = "The area of the geofence is not a line.";
     static final String ERROR_NO_VALID_LATITUDE_FIELD  = "Expected a Traccar position object, but there is no valid latitude field.";
     static final String ERROR_NO_VALID_LONGITUDE_FIELD = "Expected a Traccar position object, but there is no valid longitude field.";
     static final String ERROR_POSITION_OUT_OF_RANGE    = "Expected a Traccar position object, but the longitude or the latitude is out of range.";
+
+    private static final String CIRCLE            = "CIRCLE";
+    private static final String LINESTRING        = "LINESTRING";
+    private static final String POLYLINE_DISTANCE = "polylineDistance";
+
+    private static final String  NUMBER      = "[+-]?(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]++)(?:[eE][+-]?[0-9]++)?+";
+    private static final String  SPACE       = "[ \\t\\r\\n]";
+    private static final Pattern CIRCLE_AREA = Pattern.compile(
+            "CIRCLE%2$s*+\\(%2$s*+(?<latitude>%1$s)%2$s++(?<longitude>%1$s)%2$s*+,%2$s*+(?<radius>%1$s)%2$s*+\\)%2$s*+"
+                    .formatted(NUMBER, SPACE));
+
+    private static final Value DEFAULT_POLYLINE_DISTANCE = Value.of(25);
 
     /**
      * Converts a Traccar position object to a GeoJSON Point.
@@ -127,6 +145,12 @@ public class TraccarFunctionLibrary {
             representing the geofence's geometry.
             The function expects a Traccar geofence object as input, which must contain an `area` field. The `area` field
             represents the geofence's geometry in Well-Known Text (WKT) format.
+            A `CIRCLE` with the latitude and longitude of its center and a radius in meters becomes a polygon of 128 corners.
+            The corners lie on the circle, so the polygon is never larger than it. Its edges are at most 0.04 percent of the radius
+            nearer to the center, or 2 percent if the circle almost reaches a pole. The radius is at most 1,000,000 meters. A circle
+            that crosses the antimeridian or holds a pole is an error.
+            A `LINESTRING` becomes a line. Traccar counts positions near the line as inside, see `traccarGeofenceDistance`.
+            The attributes `floor` and `ceiling` and the calendar of the geofence are not considered.
             The WKT input is bounded by size and nesting depth before parsing.
             A third ordinate needs a tag such as in `POINT Z (1 2 3)`. It is ignored.
             The function will flip the coordinates within the WKT to match the GeoJSON convention of [longitude, latitude].
@@ -151,15 +175,78 @@ public class TraccarFunctionLibrary {
             ```
             """)
     public static Value traccarGeofenceToGeoJson(ObjectValue geofence) {
+        val area = areaOf(geofence);
+        if (!(area instanceof TextValue text)) {
+            return area;
+        }
+        val geometry = text.value().startsWith(CIRCLE) ? circle(text.value())
+                : GeographicFunctionLibrary.wktToGeoJSON(text, (BooleanValue) Value.TRUE);
+        return geometry instanceof ErrorValue error ? Value.error(ERROR_GEOMETRY_PROCESSING.formatted(error.message()))
+                : geometry;
+    }
+
+    private static Value areaOf(ObjectValue geofence) {
         if (!ValueJsonMarshaller.isJsonCompatible(geofence)) {
             return Value.error(ERROR_NOT_JSON);
         }
-        if (!(geofence.get(TraccarSchemata.AREA) instanceof TextValue area)) {
-            return Value.error(ERROR_GEOFENCE_MISSING_AREA);
+        return geofence.get(TraccarSchemata.AREA) instanceof TextValue area ? area
+                : Value.error(ERROR_GEOFENCE_MISSING_AREA);
+    }
+
+    private static Value circle(String area) {
+        val circle = CIRCLE_AREA.matcher(area);
+        return circle.matches()
+                ? GeodesicCircle.polygon(Double.parseDouble(circle.group("longitude")),
+                        Double.parseDouble(circle.group("latitude")), Double.parseDouble(circle.group("radius")))
+                : Value.error(ERROR_INVALID_CIRCLE);
+    }
+
+    /**
+     * Returns the distance up to which a position is inside of a geofence that is a
+     * line.
+     *
+     * @param geofence the Traccar geofence object containing an area field in WKT
+     * format
+     * @return the distance in meters, or an error if the geofence is no line
+     */
+    @Function(docs = """
+            ```traccarGeofenceDistance(OBJECT geofence)```: Returns the distance in meters up to which a position counts as inside of
+            a Traccar geofence that is a line.
+            The function expects a Traccar geofence object whose `area` is a `LINESTRING`. The distance is the attribute
+            `polylineDistance` of the geofence, or 25 meters as in Traccar if there is none. Any other area is an error.
+
+            **Example:**
+
+            ```sapl
+            policy "example"
+            permit
+                 var geofence = {
+                     "id": 790,
+                     "name": "Delivery Route",
+                     "area": "LINESTRING (51.36 7.48, 51.37 7.49)",
+                     "attributes": { "polylineDistance": 50 }
+                   };
+                 var position = { "type": "Point", "coordinates": [7.4805, 51.36] };
+                 var route = traccar.traccarGeofenceToGeoJson(geofence);
+                 geo.isWithinGeodesicDistance(position, route, traccar.traccarGeofenceDistance(geofence));
+            ```
+            """)
+    public static Value traccarGeofenceDistance(ObjectValue geofence) {
+        val area = areaOf(geofence);
+        if (!(area instanceof TextValue text)) {
+            return area;
         }
-        val geometry = GeographicFunctionLibrary.wktToGeoJSON(area, (BooleanValue) Value.TRUE);
-        return geometry instanceof ErrorValue error ? Value.error(ERROR_GEOMETRY_PROCESSING.formatted(error.message()))
-                : geometry;
+        if (!text.value().startsWith(LINESTRING)) {
+            return Value.error(ERROR_NO_LINE);
+        }
+        val distance = geofence.get(TraccarSchemata.ATTRIBUTES) instanceof ObjectValue attributes
+                ? attributes.get(POLYLINE_DISTANCE)
+                : null;
+        if (distance == null) {
+            return DEFAULT_POLYLINE_DISTANCE;
+        }
+        return distance instanceof NumberValue(var meters) && meters.signum() >= 0 ? distance
+                : Value.error(ERROR_INVALID_DISTANCE);
     }
 
 }

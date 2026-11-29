@@ -38,7 +38,8 @@ import lombok.val;
 @DisplayName("Geographic function library against the conformance cases")
 class GeographicFunctionLibraryConformanceTests {
 
-    private static final List<String> CASE_FILES      = List.of("geo.cases", "geo-natural-earth.cases");
+    private static final List<String> CASE_FILES      = List.of("geo.cases", "geo-documents.cases",
+            "geo-natural-earth.cases");
     private static final String       DEVIATIONS_FILE = "geo-deviations.txt";
     private static final String       REASON          = "# ";
 

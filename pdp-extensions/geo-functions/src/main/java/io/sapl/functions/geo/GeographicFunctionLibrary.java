@@ -25,13 +25,8 @@ import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
+import io.sapl.functions.geo.GeoJson.ParsedGeometry;
 import lombok.val;
-import org.geotools.api.feature.Feature;
-import org.geotools.api.feature.Property;
-import org.geotools.feature.FeatureCollection;
-import org.geotools.kml.v22.KMLConfiguration;
-import org.geotools.xsd.Configuration;
-import org.geotools.xsd.Parser;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -44,36 +39,16 @@ import org.locationtech.jts.geom.util.LineStringExtracter;
 import org.locationtech.jts.geom.util.PolygonExtracter;
 import org.locationtech.jts.operation.overlayng.OverlayNG;
 import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
-import org.xml.sax.InputSource;
-import org.xml.sax.SAXException;
-import org.xml.sax.ext.EntityResolver2;
 
-import javax.xml.parsers.ParserConfigurationException;
-
-import java.io.IOException;
-import java.io.StringReader;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 @FunctionLibrary(name = "geo", description = GeographicFunctionLibrary.DESCRIPTION, libraryDocumentation = GeographicFunctionLibrary.DOCUMENTATION)
 public class GeographicFunctionLibrary {
-
-    // GeoTools logs every intentionally blocked external reference at WARNING with
-    // a full stack trace. The JDK holds loggers weakly, so the level only lasts
-    // while this reference does.
-    private static final Logger GEOTOOLS_XSD_LOGGER = Logger.getLogger("org.geotools.xsd");
-
-    static {
-        GEOTOOLS_XSD_LOGGER.setLevel(Level.SEVERE);
-    }
 
     static final String DESCRIPTION   = "A function library to relate, measure, combine and convert geometries.";
     static final String DOCUMENTATION = """
@@ -98,11 +73,21 @@ public class GeographicFunctionLibrary {
             - Geometries that cross the antimeridian must be split there. An area around a pole needs an edge along latitude 90 or -90.
             - Relations are exact on the given positions. Where the decision depends on less than 0.00000001 degrees, PDP implementations can differ. Measures and geodesic distances can differ in the last digits, buffers by 1 percent of their width.
 
+            ## Formats
+
+            - `wktToGeoJSON`, `kmlToGeoJSON`, `gml2ToGeoJSON` and `gml3ToGeoJSON` read text. Several geometries of a document are a `GeometryCollection` in their order. Anything that cannot be read inside a geometry is an error for the whole document, so no geometry is lost.
+            - KML is always longitude, then latitude. KML 2.0 to 2.2 is read: `Point`, `LineString`, `LinearRing`, `Polygon` and `MultiGeometry` of the placemarks. `Model`, `Track`, `MultiTrack`, `NetworkLink` and geometries outside of placemarks are errors.
+            - GML 2 and 3 are read by both functions: `Point`, `LineString`, `LinearRing`, `Polygon`, `Curve` with `LineStringSegment`, `Surface` with one `PolygonPatch`, and the `Multi` kinds of these. Arcs and other curved edges, solids, composite geometries and references by `xlink:href` in place of a geometry are errors. References in elements of other namespaces are not followed.
+            - The reference system of a GML geometry is its `srsName`, else that of the geometry around it or of the bounds of its feature. Without any, it is longitude and latitude on WGS 84.
+            - Reference systems are 4326, 4258, 3857, 25828 to 25838, 32601 to 32660 and 32701 to 32760 of EPSG, and CRS84. ETRS89 is taken as WGS 84, which is off by less than a meter. Any other is an error.
+            - `urn:ogc:def:crs:EPSG::4326` and `http://www.opengis.net/def/crs/EPSG/0/4326` mean latitude first, and the same holds for 4258. `EPSG:4326` and `http://www.opengis.net/gml/srs/epsg.xml#4326` are read with the longitude first. All others have east first. With `swapAxes`, the first two ordinates are in the other order.
+            - Ordinates out of the range of their reference system are errors: eastings from 0 to 1,000,000 and northings from 0 to 10,000,000 in UTM.
+
             ## Geofences
 
             - `covers` and `coveredBy` include the edge of the fence. `contains` and `within` exclude it.
             - In `intersects`, `disjoint`, `within`, `contains`, `covers` and `coveredBy` the members of a `GeometryCollection` count on their own. A collection of areas is a list of fences.
-            - The result of a relation on an invalid polygon is undefined. Check fences with `isValid`.
+            - A geometry that is not valid, such as an area whose edges cross or a line without two distinct positions, is an error in all relations, distances, overlays and comparisons of members, and in `area`, `centroid`, `buffer` and `convexHull`. Nothing is repaired. Check fences with `isValid`.
 
             ## Limits
 
@@ -112,19 +97,17 @@ public class GeographicFunctionLibrary {
             - A geometry has at most 100,000 positions and 50,000 members, and collections nest at most 128 levels deep.
             - At most 1,000,000 pairs of members are compared, and planar distances take geometries whose numbers of positions multiply to at most 1,000,000.
             - A geodesic distance takes at most 500,000 measurements.
+            - KML and GML documents have at most 200,000 elements, nested at most 500 levels deep, with at most 100 attributes each.
+            - Areas are validated with at most 1,000,000 pairs of edges whose bounding rectangles meet, and rings whose bounding rectangles meet are compared with at most 100,000,000 positions. An area beyond these limits is an error wherever a geometry must be valid.
             """;
 
     static final String ERROR_BUFFER_WIDTH_OUT_OF_RANGE      = "The width of a buffer must be between -%1$d and %1$d degrees.";
     static final String ERROR_DISTANCE_COMPARISON_LIMIT      = "Geometry distance calculation exceeds the maximum of %d comparisons.";
     static final String ERROR_EMPTY_CENTROID                 = "An empty geometry has no centroid.";
-    static final String ERROR_FAILED_TO_PARSE_GML            = "Failed to parse GML.";
-    static final String ERROR_FAILED_TO_PARSE_KML            = "Failed to parse KML.";
     static final String ERROR_INCORRECT_NUMBER_OF_GEOMETRIES = "Input must be a GeometryCollection containing only one Geometry.";
     static final String ERROR_IS_CLOSED_NOT_APPLICABLE       = "Operation isClosed is only applicable to points and lines.";
     static final String ERROR_NOT_APPLICABLE_TO_COLLECTION   = "The operation is not applicable to a GeometryCollection.";
     static final String ERROR_NOT_A_GEOMETRY_COLLECTION      = "The second parameter of the geometryIsIn was not a geometry collection.";
-    static final String ERROR_NO_GEOMETRIES_IN_GML           = "No geometries in GML.";
-    static final String ERROR_NO_GEOMETRIES_IN_KML           = "No geometries in KML.";
     static final String ERROR_OPERATION_FAILED               = "The geometries cannot be processed.";
     static final String ERROR_OVERLAY_NOT_APPLICABLE         = "The operation is not applicable to geometries of these kinds.";
     static final String ERROR_TOO_MANY_COMPARISONS           = "Geometry collection comparison exceeds the maximum of %d pairwise checks.";
@@ -133,13 +116,6 @@ public class GeographicFunctionLibrary {
     static final long MAX_PAIRWISE_COMPARISONS = 1_000_000L;
 
     private static final GeometryFactory FACTORY = new GeometryFactory();
-
-    // GeoTools Parser is stateful and not thread-safe. A fresh one is built per
-    // call (see hardenedParser). gml2/gml3 GMLConfiguration share a class name,
-    // hence the FQNs.
-    private static final Configuration GML2_CONFIG = new org.geotools.gml2.GMLConfiguration();
-    private static final Configuration GML3_CONFIG = new org.geotools.gml3.GMLConfiguration();
-    private static final Configuration KML_CONFIG  = new KMLConfiguration();
 
     private static final double METERS_PER_DEGREE = 111_195.079_734_368_74; // Sphere with the mean radius of the earth.
     private static final double METERS_PER_MILE   = 1609.344;
@@ -175,7 +151,7 @@ public class GeographicFunctionLibrary {
             - Altitudes are not compared.
             """)
     public static Value equalsExact(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return related(thisGeometry, thatGeometry, Geometry::equalsExact);
+        return withGeometry(thisGeometry, thiz -> withGeometry(thatGeometry, that -> Value.of(thiz.equalsExact(that))));
     }
 
     @Function(docs = """
@@ -576,10 +552,11 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - The rings of a polygon must not cross, touch themselves or run back along themselves. Holes must lie in the shell. Polygons of a `MultiPolygon` must not share an area or an edge.
+            - The rings of a polygon must not cross, touch themselves or run back along themselves. Holes must lie in the shell and leave its interior in one piece. Polygons of a `MultiPolygon` must not share an area or an edge.
+            - The work of the validation is limited, see the limits of the library.
             """)
     public static Value isValid(ObjectValue geometry) {
-        return withGeometry(geometry, parsed -> Value.of(parsed.isValid()));
+        return withGeometry(geometry, GeometryValidity::isValid);
     }
 
     @Function(docs = """
@@ -652,7 +629,7 @@ public class GeographicFunctionLibrary {
         if (Math.abs(width) > MAX_BUFFER_WIDTH) {
             return Value.error(ERROR_BUFFER_WIDTH_OUT_OF_RANGE.formatted(MAX_BUFFER_WIDTH));
         }
-        return withGeometry(geometry,
+        return withValidGeometry(geometry,
                 parsed -> width < 0 && GeoJson.isMixedCollection(parsed)
                         ? Value.error(ERROR_NOT_APPLICABLE_TO_COLLECTION)
                         : GeoJson.write(parsed.buffer(width)));
@@ -717,7 +694,7 @@ public class GeographicFunctionLibrary {
             - Only the members of the highest dimension count.
             """)
     public static Value centroid(ObjectValue geometry) {
-        return withGeometry(geometry,
+        return withValidGeometry(geometry,
                 parsed -> parsed.isEmpty() ? Value.error(ERROR_EMPTY_CENTROID) : GeoJson.write(parsed.getCentroid()));
     }
 
@@ -743,7 +720,7 @@ public class GeographicFunctionLibrary {
             ```
             """)
     public static Value convexHull(ObjectValue geometry) {
-        return withGeometry(geometry, parsed -> GeoJson.write(parsed.convexHull()));
+        return withValidGeometry(geometry, parsed -> GeoJson.write(parsed.convexHull()));
     }
 
     @Function(docs = """
@@ -781,6 +758,11 @@ public class GeographicFunctionLibrary {
         return withAllGeometries(geometries, members -> {
             if (!members.stream().allMatch(Polygonal.class::isInstance)) {
                 return Value.error(ERROR_OVERLAY_NOT_APPLICABLE);
+            }
+            val problem = GeometryValidity
+                    .problemOf(FACTORY.createGeometryCollection(members.toArray(Geometry[]::new)));
+            if (problem != null) {
+                return problem;
             }
             var united = members.getFirst();
             for (val member : members.subList(1, members.size())) {
@@ -1020,7 +1002,7 @@ public class GeographicFunctionLibrary {
             ```
             """)
     public static Value area(ObjectValue geometry) {
-        return withGeometry(geometry, parsed -> Value.of(parsed.getArea()));
+        return withValidGeometry(geometry, parsed -> Value.of(parsed.getArea()));
     }
 
     @Function(docs = """
@@ -1382,11 +1364,11 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - No external entity or schema is fetched. A third ordinate is ignored.
-            - Longitude must be in -180 to 180 and latitude in -90 to 90.
+            - No entity is expanded and no schema is fetched. A document type is an error. A third ordinate is ignored.
+            - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions.
             """)
     public static Value kmlToGeoJSON(TextValue kml) {
-        return markupToGeoJson(kml, KML_CONFIG, ERROR_FAILED_TO_PARSE_KML, ERROR_NO_GEOMETRIES_IN_KML);
+        return written(Kml.read(kml.value()));
     }
 
     @Function(docs = """
@@ -1417,7 +1399,7 @@ public class GeographicFunctionLibrary {
             - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions. Empty points are errors, and so are empty members of a multi geometry.
             """)
     public static Value wktToGeoJSON(TextValue wkt) {
-        return readWkt(wkt, false);
+        return written(WellKnownText.read(wkt.value(), false));
     }
 
     @Function(docs = """
@@ -1449,7 +1431,7 @@ public class GeographicFunctionLibrary {
             - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions. Empty points are errors, and so are empty members of a multi geometry.
             """)
     public static Value wktToGeoJSON(TextValue wkt, BooleanValue swapAxes) {
-        return readWkt(wkt, swapAxes.value());
+        return written(WellKnownText.read(wkt.value(), swapAxes.value()));
     }
 
     @Function(docs = """
@@ -1475,11 +1457,42 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - No external entity or schema is fetched. A third ordinate is ignored.
-            - Longitude must be in -180 to 180 and latitude in -90 to 90.
+            - No entity is expanded and no schema is fetched. A document type is an error. A third ordinate is ignored.
+            - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions.
             """)
     public static Value gml3ToGeoJSON(TextValue gml) {
-        return markupToGeoJson(gml, GML3_CONFIG, ERROR_FAILED_TO_PARSE_GML, ERROR_NO_GEOMETRIES_IN_GML);
+        return written(Gml.read(gml.value(), false));
+    }
+
+    @Function(docs = """
+            ```gml3ToGeoJSON(TEXT gml, BOOLEAN swapAxes)```:
+            Converts the geometries of a GML 3 document to GeoJSON, with the axes in the other order if `swapAxes` is `true`.
+
+            **Inputs:**
+
+            - `gml`: A GML 3 document.
+            - `swapAxes`: `true` if the first two ordinates are in the other order than the reference system says, else `false`.
+
+            **Output:**
+
+            - Returns the geometry, or a `GeometryCollection` of several geometries.
+
+            **Example:**
+
+            ```sapl
+            policy "example"
+            permit
+                var gmlData = "<gml:Point xmlns:gml='http://www.opengis.net/gml' srsName='EPSG:4326'><gml:coordinates>20,10</gml:coordinates></gml:Point>";
+                geo.gml3ToGeoJSON(gmlData, true) == { "type": "Point", "coordinates": [10, 20] };
+            ```
+
+            **Notes:**
+
+            - No entity is expanded and no schema is fetched. A document type is an error. A third ordinate is ignored.
+            - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions.
+            """)
+    public static Value gml3ToGeoJSON(TextValue gml, BooleanValue swapAxes) {
+        return written(Gml.read(gml.value(), swapAxes.value()));
     }
 
     @Function(docs = """
@@ -1505,11 +1518,42 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - No external entity or schema is fetched. A third ordinate is ignored.
-            - Longitude must be in -180 to 180 and latitude in -90 to 90.
+            - No entity is expanded and no schema is fetched. A document type is an error. A third ordinate is ignored.
+            - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions.
             """)
     public static Value gml2ToGeoJSON(TextValue gml) {
-        return markupToGeoJson(gml, GML2_CONFIG, ERROR_FAILED_TO_PARSE_GML, ERROR_NO_GEOMETRIES_IN_GML);
+        return written(Gml.read(gml.value(), false));
+    }
+
+    @Function(docs = """
+            ```gml2ToGeoJSON(TEXT gml, BOOLEAN swapAxes)```:
+            Converts the geometries of a GML 2 document to GeoJSON, with the axes in the other order if `swapAxes` is `true`.
+
+            **Inputs:**
+
+            - `gml`: A GML 2 document.
+            - `swapAxes`: `true` if the first two ordinates are in the other order than the reference system says, else `false`.
+
+            **Output:**
+
+            - Returns the geometry, or a `GeometryCollection` of several geometries.
+
+            **Example:**
+
+            ```sapl
+            policy "example"
+            permit
+                var gmlData = "<gml:Point xmlns:gml='http://www.opengis.net/gml' srsName='EPSG:4326'><gml:coordinates>20,10</gml:coordinates></gml:Point>";
+                geo.gml2ToGeoJSON(gmlData, true) == { "type": "Point", "coordinates": [10, 20] };
+            ```
+
+            **Notes:**
+
+            - No entity is expanded and no schema is fetched. A document type is an error. A third ordinate is ignored.
+            - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions.
+            """)
+    public static Value gml2ToGeoJSON(TextValue gml, BooleanValue swapAxes) {
+        return written(Gml.read(gml.value(), swapAxes.value()));
     }
 
     @FunctionalInterface
@@ -1529,9 +1573,17 @@ public class GeographicFunctionLibrary {
         }
     }
 
+    private static Value withValidGeometry(ObjectValue geoJson, GeometryOperation<Geometry> operation) {
+        return withGeometry(geoJson, geometry -> {
+            val problem = GeometryValidity.problemOf(geometry);
+            return problem == null ? operation.apply(geometry) : problem;
+        });
+    }
+
     private static Value withGeometries(ObjectValue thisGeometry, ObjectValue thatGeometry,
             BiFunction<Geometry, Geometry, Value> operation) {
-        return withGeometry(thisGeometry, thiz -> withGeometry(thatGeometry, that -> operation.apply(thiz, that)));
+        return withValidGeometry(thisGeometry,
+                thiz -> withValidGeometry(thatGeometry, that -> operation.apply(thiz, that)));
     }
 
     private static Value withAllGeometries(ObjectValue[] geoJsons, GeometryOperation<List<Geometry>> operation) {
@@ -1556,11 +1608,6 @@ public class GeographicFunctionLibrary {
         } catch (Exception e) {
             return Value.error(ERROR_OPERATION_FAILED);
         }
-    }
-
-    private static Value related(ObjectValue thisGeometry, ObjectValue thatGeometry,
-            BiPredicate<Geometry, Geometry> relation) {
-        return withGeometries(thisGeometry, thatGeometry, (thiz, that) -> Value.of(relation.test(thiz, that)));
     }
 
     private static Value relatedWithoutCollections(ObjectValue thisGeometry, ObjectValue thatGeometry,
@@ -1643,151 +1690,7 @@ public class GeographicFunctionLibrary {
         return lines.isEmpty() ? FACTORY.createLineString() : FACTORY.buildGeometry(lines);
     }
 
-    private static Value readWkt(TextValue wkt, boolean swapAxes) {
-        val parsed = WellKnownText.read(wkt.value(), swapAxes);
+    private static Value written(ParsedGeometry parsed) {
         return parsed.error() == null ? GeoJson.write(parsed.geometry()) : parsed.error();
-    }
-
-    /**
-     * Resolves external entities and schema references against a fixed allowlist
-     * of the XML Schema documents geotools bundles on the classpath for KML/GML
-     * parsing, and resolves nothing else. This closes the XXE and external-entity
-     * SSRF vector on caller-supplied documents: any entity or schema the document
-     * declares is mapped to a bundled local resource if and only if it matches the
-     * allowlist, otherwise resolution is rejected by throwing so nothing is ever
-     * fetched. The resolver never returns
-     * {@code null} for a non-null system identifier, because per the SAX
-     * EntityResolver contract {@code null} tells the parser to fetch the URI
-     * itself. An attacker-controlled URI such as
-     * {@code http://169.254.169.254/x.xsd} or {@code file:///etc/passwd} is never
-     * fetched regardless of its suffix, and resolution fails closed.
-     * <p>
-     * Geotools loads its own bundled schemas through its internal schema index
-     * rather than through this resolver, so in normal operation the allowlist
-     * branch is not exercised by legitimate documents. It exists to keep local
-     * schema resolution available without ever permitting a remote or arbitrary
-     * local fetch.
-     * <p>
-     * Implements {@link EntityResolver2} because geotools' parser consults the
-     * four-argument resolution path; a plain {@code EntityResolver} is bypassed
-     * for general external entities.
-     */
-    private static final class SchemaOnlyEntityResolver implements EntityResolver2 {
-
-        private static final SchemaOnlyEntityResolver INSTANCE = new SchemaOnlyEntityResolver();
-
-        private static final InputSource EMPTY_SOURCE = new InputSource(new StringReader(""));
-
-        static final String ERROR_EXTERNAL_REFERENCE_BLOCKED = "External XML reference blocked (geo functions perform no I/O): %s.";
-
-        // Bundled, classpath-local schema resources geotools ships for KML/GML.
-        // Resolution is restricted to exactly these. Nothing else is fetched.
-        private static final List<String> ALLOWED_LOCAL_SCHEMA_RESOURCES = List.of("org/geotools/kml/v22/ogckml22.xsd",
-                "org/geotools/kml/kml21.xsd", "org/geotools/gml3/gml.xsd", "org/geotools/gml2/feature.xsd");
-
-        @Override
-        public InputSource getExternalSubset(String name, String baseUri) {
-            return EMPTY_SOURCE;
-        }
-
-        @Override
-        public InputSource resolveEntity(String publicId, String systemId) throws SAXException {
-            return resolveEntity(null, publicId, null, systemId);
-        }
-
-        @Override
-        public InputSource resolveEntity(String name, String publicId, String baseUri, String systemId)
-                throws SAXException {
-            if (systemId == null) {
-                return EMPTY_SOURCE;
-            }
-            val resolved = resolveSystemId(baseUri, systemId);
-            // Fail closed: a non-bundled reference is rejected (throws), so geotools never
-            // fetches it.
-            return bundledLocalSchema(resolved)
-                    .orElseThrow(() -> new SAXException(ERROR_EXTERNAL_REFERENCE_BLOCKED.formatted(systemId)));
-        }
-
-        private static Optional<InputSource> bundledLocalSchema(String resolved) {
-            val path = resolved.split("[?#]", 2)[0];
-            return ALLOWED_LOCAL_SCHEMA_RESOURCES.stream().filter(path::endsWith)
-                    .map(resource -> GeographicFunctionLibrary.class.getClassLoader().getResource(resource))
-                    .filter(url -> url != null && path.equals(url.toString())).findFirst()
-                    .map(url -> new InputSource(url.toString()));
-        }
-
-        private static String resolveSystemId(String baseUri, String systemId) {
-            try {
-                return baseUri == null ? URI.create(systemId).toString()
-                        : URI.create(baseUri).resolve(systemId).toString();
-            } catch (RuntimeException e) {
-                return systemId;
-            }
-        }
-    }
-
-    private static Parser hardenedParser(Configuration configuration) {
-        val parser = new Parser(configuration);
-        parser.setEntityResolver(SchemaOnlyEntityResolver.INSTANCE);
-        return parser;
-    }
-
-    private static Value markupToGeoJson(TextValue markup, Configuration configuration, String malformed,
-            String withoutGeometries) {
-        if (GeoJson.exceedsInputBound(markup.value())) {
-            return GeoJson.tooLarge();
-        }
-        try {
-            val geometries = collect(hardenedParser(configuration).parse(new StringReader(markup.value())));
-            if (geometries.isEmpty()) {
-                return Value.error(withoutGeometries);
-            }
-            if (!geometries.stream().allMatch(GeoJson::isWellFormed)) {
-                return Value.error(malformed);
-            }
-            return GeoJson.write(geometries.size() == 1 ? geometries.getFirst()
-                    : FACTORY.createGeometryCollection(geometries.toArray(Geometry[]::new)));
-        } catch (IOException | SAXException | ParserConfigurationException | RuntimeException e) {
-            return Value.error(malformed);
-        }
-    }
-
-    private static List<Geometry> collect(Object o) {
-        if (o instanceof Feature feature) {
-            return collectGeometries(feature);
-        } else if (o instanceof FeatureCollection<?, ?> featureCollection) {
-            return collectGeometries(featureCollection);
-        } else if (o instanceof List<?> featureList) {
-            return collectGeometries(featureList);
-        } else if (o instanceof Geometry geometry) {
-            return List.of(geometry);
-        }
-        return List.of();
-    }
-
-    private static List<Geometry> collectGeometries(List<?> featureList) {
-        var geometries = new ArrayList<Geometry>();
-        for (var feature : featureList) {
-            geometries.addAll(collect(feature));
-        }
-        return geometries;
-    }
-
-    private static List<Geometry> collectGeometries(FeatureCollection<?, ?> featureCollection) {
-        var geometries = new ArrayList<Geometry>();
-        try (var features = featureCollection.features()) {
-            while (features.hasNext()) {
-                geometries.addAll(collect(features.next()));
-            }
-        }
-        return geometries;
-    }
-
-    private static List<Geometry> collectGeometries(Feature feature) {
-        var geometries = new ArrayList<Geometry>();
-        for (Property property : feature.getProperties()) {
-            geometries.addAll(collect(property.getValue()));
-        }
-        return geometries;
     }
 }

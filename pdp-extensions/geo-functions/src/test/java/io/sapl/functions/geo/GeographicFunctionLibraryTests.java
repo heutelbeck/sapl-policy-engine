@@ -113,10 +113,8 @@ class GeographicFunctionLibraryTests {
         });
         server.start();
         try {
-            // The .xsd suffix is the only thing the suffix-based check looked at, so an
-            // attacker-controlled internal URL ending in .xsd previously slipped past the
-            // resolver and triggered an outbound fetch (blind SSRF). The hardened resolver
-            // must never reach out to a remote host regardless of the suffix.
+            // The address looks like that of a schema. No document makes the library reach
+            // out to a host.
             val externalUri = "http://%s:%d/leak.xsd".formatted(server.getAddress().getHostString(),
                     server.getAddress().getPort());
             val document    = switch (xxeCase) {
@@ -164,9 +162,8 @@ class GeographicFunctionLibraryTests {
         });
         server.start();
         try {
-            // xsi:schemaLocation is a separate fetch path from DOCTYPE entities. Geotools'
-            // schema loader fetched it whenever the resolver did not throw. A function
-            // library must never reach out, so this resolves to an error with no I/O.
+            // A schema location is only a hint where a schema is. A function library must
+            // never reach out.
             val externalUri = "http://%s:%d/leak.xsd".formatted(server.getAddress().getHostString(),
                     server.getAddress().getPort());
             val document    = switch (xxeCase) {
@@ -192,8 +189,6 @@ class GeographicFunctionLibraryTests {
             };
 
             assertThat(requestCount).hasValue(0);
-            // No outbound fetch: resolution falls back to the bundled schema and the
-            // document still parses.
             assertThat(result).isNotInstanceOf(ErrorValue.class);
         } finally {
             server.stop(0);

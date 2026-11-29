@@ -42,10 +42,12 @@ class WellKnownText {
     static final String ERROR_INVALID_WKT = "Invalid WKT.";
 
     private static final String COLLECTION = "GEOMETRYCOLLECTION(%s)";
-    // What the parser accepts beyond WKT: empty parts, numbers with a suffix, and
-    // dimension tags that repeat or follow no kind of geometry.
-    private static final Pattern NO_WKT           = Pattern
-            .compile("\\(\\s*EMPTY|[0-9.][A-DF-Z]|(?:[ZM]\\s+|[,(]\\s*)(?:ZM|Z|M)\\b", Pattern.CASE_INSENSITIVE);
+    // What the parser accepts beyond WKT: empty parts, numbers with a suffix,
+    // dimension tags that repeat or follow no kind of geometry, and points with and
+    // without parentheses in a multi point.
+    private static final Pattern NO_WKT           = Pattern.compile(
+            "\\(\\s*EMPTY|[0-9.](?:[A-DF-Z]|\\s*,\\s*\\()|(?:[ZM]\\s+|[,(]\\s*)(?:ZM|Z|M)\\b",
+            Pattern.CASE_INSENSITIVE);
     private static final String  OTHER_THAN_ALNUM = " \t\r\n,+-.()";
 
     /**

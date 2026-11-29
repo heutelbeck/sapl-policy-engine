@@ -70,6 +70,9 @@ final class GeoJson {
     static final int MAX_NESTING_DEPTH     = 128;
     static final int MIN_RING_POSITIONS    = 4;
 
+    static final double MAX_LATITUDE  = 90.0;
+    static final double MAX_LONGITUDE = 180.0;
+
     private static final String COORDINATES = "coordinates";
     private static final String CRS         = "crs";
     private static final String GEOMETRIES  = "geometries";
@@ -80,10 +83,8 @@ final class GeoJson {
             "urn:ogc:def:crs:OGC:1.3:CRS84", "urn:ogc:def:crs:OGC::CRS84",
             "http://www.opengis.net/def/crs/OGC/1.3/CRS84");
 
-    private static final double MAX_LATITUDE  = 90.0;
-    private static final double MAX_LONGITUDE = 180.0;
-    private static final double PRECISION     = 1e8;
-    private static final double ROUNDING      = 1e-6;
+    private static final double PRECISION = 1e8;
+    private static final double ROUNDING  = 1e-6;
 
     private static final GeometryFactory FACTORY = new GeometryFactory();
 

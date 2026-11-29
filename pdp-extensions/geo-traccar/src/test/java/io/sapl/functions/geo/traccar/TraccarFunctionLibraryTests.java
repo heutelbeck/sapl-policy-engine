@@ -20,6 +20,7 @@ package io.sapl.functions.geo.traccar;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.functions.geo.GeographicFunctionLibrary;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -115,6 +116,46 @@ class TraccarFunctionLibraryTests {
                 }
                 """);
         assertThat(traccarGeofenceToGeoJson(geofence)).isEqualTo(expected);
+    }
+
+    @Test
+    void whenTraccarGeofenceIsACircleThenReturnsPolygonWithTheRadiusInMeters() {
+        val circle  = (ObjectValue) traccarGeofenceToGeoJson((ObjectValue) json("""
+                { "area": "CIRCLE (51.36 7.48, 500)" }
+                """));
+        val inside  = (ObjectValue) json("""
+                { "type": "Point", "coordinates": [7.4871, 51.36] }
+                """);
+        val outside = (ObjectValue) json("""
+                { "type": "Point", "coordinates": [7.4873, 51.36] }
+                """);
+        assertThat(GeographicFunctionLibrary.covers(circle, inside)).isEqualTo(Value.TRUE);
+        assertThat(GeographicFunctionLibrary.covers(circle, outside)).isEqualTo(Value.FALSE);
+    }
+
+    @Test
+    void whenTraccarCircleIsMalformedThenReturnsError() {
+        val circle = (ObjectValue) json("""
+                { "area": "CIRCLE (51 7)" }
+                """);
+        assertThat(traccarGeofenceToGeoJson(circle))
+                .isEqualTo(Value.error(ERROR_GEOMETRY_PROCESSING.formatted(ERROR_INVALID_CIRCLE)));
+    }
+
+    @Test
+    void whenTraccarGeofenceIsNoLineThenItHasNoDistance() {
+        val area = (ObjectValue) json("""
+                { "area": "POINT (51 7)" }
+                """);
+        assertThat(traccarGeofenceDistance(area)).isEqualTo(Value.error(ERROR_NO_LINE));
+    }
+
+    @Test
+    void whenTraccarGeofenceDistanceIsNoNumberThenReturnsError() {
+        val route = (ObjectValue) json("""
+                { "area": "LINESTRING (51 7, 52 7)", "attributes": { "polylineDistance": "far" } }
+                """);
+        assertThat(traccarGeofenceDistance(route)).isEqualTo(Value.error(ERROR_INVALID_DISTANCE));
     }
 
     @Test

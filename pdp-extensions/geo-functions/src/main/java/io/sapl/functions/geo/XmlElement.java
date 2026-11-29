@@ -1,0 +1,172 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.functions.geo;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.val;
+
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
+
+import java.io.StringReader;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * An element of an XML document with its children, its text and the attributes
+ * that have no namespace.
+ * <p>
+ * Documents are read without what could reach outside of them. A document type
+ * is refused, and with it every entity but the predefined ones. Schema
+ * locations are attributes like any other.
+ */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+final class XmlElement {
+
+    static final int MAX_ATTRIBUTES    = 100;
+    static final int MAX_ELEMENTS      = 200_000;
+    static final int MAX_ELEMENT_DEPTH = 500;
+
+    private static final String BYTE_ORDER_MARK = "\uFEFF";
+    private static final int    NO_LIMIT        = 0; // The limits of this class and the size of the text apply.
+    private static final String XLINK           = "http://www.w3.org/1999/xlink";
+
+    private final String              namespace;
+    private final String              name;
+    private final Map<String, String> attributes;
+    private final boolean             isReference;
+    private final List<XmlElement>    children = new ArrayList<>(0);
+    private final StringBuilder       text     = new StringBuilder(0);
+
+    /**
+     * @param document an XML document, with at most one leading byte order mark
+     * @return its root, or {@code null} if it is malformed, has a document type or
+     * exceeds a limit
+     */
+    static XmlElement rootOf(String document) {
+        val text = document.startsWith(BYTE_ORDER_MARK) ? document.substring(1) : document;
+        try {
+            val reader = hardenedFactory().createXMLStreamReader(new StringReader(text));
+            val root   = read(reader);
+            reader.close();
+            return root;
+        } catch (XMLStreamException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static XMLInputFactory hardenedFactory() {
+        val factory = XMLInputFactory.newDefaultFactory();
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        factory.setProperty("jdk.xml.maxElementDepth", NO_LIMIT);
+        factory.setProperty("jdk.xml.maxXMLNameLimit", NO_LIMIT);
+        return factory;
+    }
+
+    private static XmlElement read(XMLStreamReader reader) throws XMLStreamException {
+        if (reader.getVersion() != null && !"1.0".equals(reader.getVersion())) {
+            return null;
+        }
+        val        open     = new ArrayDeque<XmlElement>();
+        var        elements = 0;
+        XmlElement root     = null;
+        while (reader.hasNext()) {
+            switch (reader.next()) {
+            case XMLStreamConstants.START_ELEMENT                            -> {
+                elements++;
+                if (elements > MAX_ELEMENTS || open.size() >= MAX_ELEMENT_DEPTH
+                        || reader.getAttributeCount() > MAX_ATTRIBUTES) {
+                    return null;
+                }
+                open.push(opened(reader, open));
+            }
+            case XMLStreamConstants.END_ELEMENT                              -> root = open.pop();
+            case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA     -> append(reader, open);
+            case XMLStreamConstants.DTD, XMLStreamConstants.ENTITY_REFERENCE -> {
+                return null;
+            }
+            default                                                          -> { /* no content */ }
+            }
+        }
+        return root;
+    }
+
+    private static XmlElement opened(XMLStreamReader reader, Deque<XmlElement> open) {
+        val attributes  = new HashMap<String, String>();
+        var isReference = false;
+        for (var i = 0; i < reader.getAttributeCount(); i++) {
+            val namespace = reader.getAttributeNamespace(i);
+            if (namespace == null || namespace.isEmpty()) {
+                attributes.put(reader.getAttributeLocalName(i), reader.getAttributeValue(i));
+            }
+            isReference |= XLINK.equals(namespace) && "href".equals(reader.getAttributeLocalName(i));
+        }
+        val namespace = reader.getNamespaceURI();
+        val element   = new XmlElement(namespace == null ? "" : namespace, reader.getLocalName(), attributes,
+                isReference);
+        if (!open.isEmpty()) {
+            open.peek().children.add(element);
+        }
+        return element;
+    }
+
+    private static void append(XMLStreamReader reader, Deque<XmlElement> open) {
+        if (!open.isEmpty()) {
+            open.peek().text.append(reader.getTextCharacters(), reader.getTextStart(), reader.getTextLength());
+        }
+    }
+
+    String namespace() {
+        return namespace;
+    }
+
+    String name() {
+        return name;
+    }
+
+    /**
+     * @param attribute the name of an attribute without a namespace
+     * @return its value, or {@code null} if the element does not have it
+     */
+    String attribute(String attribute) {
+        return attributes.get(attribute);
+    }
+
+    /**
+     * @return whether the content is in another place, named by an XLink
+     */
+    boolean isReference() {
+        return isReference;
+    }
+
+    List<XmlElement> children() {
+        return children;
+    }
+
+    String text() {
+        return text.toString();
+    }
+}

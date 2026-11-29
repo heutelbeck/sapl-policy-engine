@@ -247,6 +247,10 @@ public class TraccarPolicyInformationPoint {
                var fence    = subject.geofence.<traccar.geofenceGeometry>;
                geo.contains(fence, position);
              ```
+
+             A geofence that is a circle in Traccar is a polygon that is never larger than the
+             circle. A geofence that is a line stays a line. Positions near it are tested with
+             `geo.isWithinGeodesicDistance` and `traccar.traccarGeofenceDistance`.
             """;
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
