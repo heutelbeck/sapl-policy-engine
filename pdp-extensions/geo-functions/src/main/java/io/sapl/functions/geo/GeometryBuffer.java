@@ -27,7 +27,6 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Puntal;
 import org.locationtech.jts.geom.util.LinearComponentExtracter;
-import org.locationtech.jts.geom.util.PolygonExtracter;
 import org.locationtech.jts.operation.overlayng.OverlayNG;
 import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 
@@ -42,11 +41,11 @@ import java.util.List;
 @UtilityClass
 class GeometryBuffer {
 
-    static final String ERROR_BUFFER_WIDTH_OUT_OF_RANGE = "The width of a buffer must be between -%1$d and %1$d degrees.";
-    static final String ERROR_BUFFER_WIDTH_TOO_SMALL    = "The width of a buffer must be 0, or at least 0.0000001 degrees and the %dth part of the extent of the geometry.";
-    static final String ERROR_TOO_MANY_BUFFERED_EDGES   = "Geometry exceeds the maximum of %d edges and points with a buffer.";
+    static final String ERROR_BUFFER_WIDTH_OUT_OF_RANGE = "The width of a buffer must be between -%1$s and %1$s degrees.";
+    static final String ERROR_BUFFER_WIDTH_TOO_SMALL    = "The width of a buffer must be 0, or at least 0.0000001 degrees and the %sth part of the extent of the geometry.";
+    static final String ERROR_TOO_MANY_BUFFERED_EDGES   = "Geometry exceeds the maximum of %s edges and points with a buffer.";
 
-    static final int MAX_BUFFERED_EDGES   = 5_000;
+    static final int MAX_BUFFERED_EDGES   = 21_000;
     static final int MAX_CROSSINGS        = 2_500;
     static final int MAX_EXTENT_IN_WIDTHS = 1_000_000;
     static final int MAX_WIDTH            = 360;
@@ -67,10 +66,12 @@ class GeometryBuffer {
         if (width < 0 && GeoJson.isMixedCollection(geometry)) {
             return failed(GeographicFunctionLibrary.ERROR_NOT_APPLICABLE_TO_COLLECTION);
         }
-        val polygons = PolygonExtracter.getPolygons(geometry);
-        val areas    = polygons.isEmpty() ? FACTORY.createPolygon() : OverlayNGRobust.union(polygons);
-        if (width == 0 || width < 0 && polygons.isEmpty()) {
-            return GeometryOverlays.areaOf(areas);
+        val polygons = GeometryRelations.polygonsOf(geometry);
+        if (width <= 0 && polygons.isEmpty()) {
+            return ParsedGeometry.of(FACTORY.createPolygon());
+        }
+        if (width == 0) {
+            return GeometryOverlays.union(polygons);
         }
         if (isTooNarrow(geometry, Math.abs(width))) {
             return failed(ERROR_BUFFER_WIDTH_TOO_SMALL.formatted(MAX_EXTENT_IN_WIDTHS));
@@ -79,11 +80,12 @@ class GeometryBuffer {
         if (segments.size() > MAX_BUFFERED_EDGES) {
             return failed(ERROR_TOO_MANY_BUFFERED_EDGES.formatted(MAX_BUFFERED_EDGES));
         }
-        val problem = GeometryWork.problemOfOverlay(GeometryRelations.partsOf(geometry), MAX_CROSSINGS);
+        val problem = GeometryWork.problemOfOverlay(segments, MAX_CROSSINGS);
         if (problem != null) {
             return ParsedGeometry.failed(problem);
         }
-        val near = near(segments, Math.abs(width));
+        val areas = polygons.isEmpty() ? FACTORY.createPolygon() : OverlayNGRobust.union(polygons);
+        val near  = near(segments, Math.abs(width));
         return GeometryOverlays
                 .areaOf(OverlayNGRobust.overlay(areas, near, width < 0 ? OverlayNG.DIFFERENCE : OverlayNG.UNION));
     }
@@ -117,8 +119,7 @@ class GeometryBuffer {
     }
 
     private static Geometry segment(Coordinate start, Coordinate end) {
-        return start.equals2D(end) ? FACTORY.createPoint(start)
-                : FACTORY.createLineString(new Coordinate[] { start, end });
+        return FACTORY.createLineString(new Coordinate[] { start, end });
     }
 
     private static Geometry near(List<Geometry> segments, double width) {

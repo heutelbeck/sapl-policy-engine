@@ -37,8 +37,15 @@ import org.locationtech.jts.geom.Puntal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
-import java.util.function.BiPredicate;
 import java.util.stream.Stream;
+
+import static io.sapl.functions.geo.SpatialRelation.CONTAINS;
+import static io.sapl.functions.geo.SpatialRelation.COVERS;
+import static io.sapl.functions.geo.SpatialRelation.CROSSES;
+import static io.sapl.functions.geo.SpatialRelation.EQUALS;
+import static io.sapl.functions.geo.SpatialRelation.INTERSECTS;
+import static io.sapl.functions.geo.SpatialRelation.OVERLAPS;
+import static io.sapl.functions.geo.SpatialRelation.TOUCHES;
 
 @FunctionLibrary(name = "geo", description = GeographicFunctionLibrary.DESCRIPTION, libraryDocumentation = GeographicFunctionLibrary.DOCUMENTATION)
 public class GeographicFunctionLibrary {
@@ -64,18 +71,20 @@ public class GeographicFunctionLibrary {
             - Edges are straight in longitude and latitude. Between the same two positions, the shortest path on the ground can be kilometers away for edges of hundreds of kilometers. Use more positions for long edges.
             - All relations, measures and operations are planar in degrees, except `geodesicDistance` and `isWithinGeodesicDistance`, which measure in meters.
             - Geometries that cross the antimeridian must be split there. An area around a pole needs an edge along latitude 90 or -90.
-            - Relations are exact on the rounded positions, up to the precision of computed crossings. Where the decision depends on less than 0.00000001 degrees, PDP implementations can differ. Measures and geodesic distances can differ in the last digits, buffers by 1 percent of their width and by 0.00000001 degrees.
+            - Relations are decided on the rounded positions. They are exact where positions, edges and their crossings are at least 0.00000001 degrees apart. Where the decision depends on less, the answer can be that for a geometry that is that close, and PDP implementations can differ. Whether a line that crosses itself covers another one can be `false` although it does, if they run along each other without common positions.
+            - Measures and geodesic distances can differ in the last digits between PDP implementations, buffers by 1 percent of their width and by 0.00000001 degrees, overlays by 0.0000005 degrees.
 
             ## Formats
 
             - `wktToGeoJSON`, `kmlToGeoJSON`, `gmlToGeoJSON` read text. Several geometries of a document are a `GeometryCollection` in their order. Anything that cannot be read inside a geometry is an error for the whole document, so no geometry is lost.
             - KML is always longitude, then latitude. KML 2.0 to 2.3 is read: `Point`, `LineString`, `LinearRing`, `Polygon` and `MultiGeometry` of the placemarks. `Model`, `Track`, `MultiTrack`, `NetworkLink` and geometries outside of placemarks are errors.
-            - GML 2 and 3 are read: `Point`, `LineString`, `LinearRing`, `Polygon`, `Curve` with `LineStringSegment`, `Surface` and `PolyhedralSurface` with `PolygonPatch`, and the `Multi` kinds of these. A surface of several patches is the area of them, a `Polygon` or a `MultiPolygon`. Other patches are errors, and so are patches that are not valid. Arcs and other curved edges, solids and composite geometries are errors. Convert them to lines and polygons where the document enters, before it gets to the PDP. Errors are also `additionalObjects` of WFS, which are no part of the answer.
-            - A reference by `xlink:href` to a geometry of the document, in place of a geometry, or in a property of GML to what is not in the document is an error. Other references are not followed.
+            - GML 2 and 3 are read: `Point`, `LineString`, `LinearRing`, `Polygon`, `Curve` with `LineStringSegment`, `Surface` and `PolyhedralSurface` with `patches` of `PolygonPatch`, and the `Multi` kinds of these. A surface of several patches is the area of them, a `Polygon` or a `MultiPolygon`, so that the edges between patches are not edges of it. Other patches, the `polygonPatches` of GML 3.1 and patches that are not valid are errors. Arcs and other curved edges, oriented and composite geometries, solids and grids are errors, with or without content. Convert them to lines and polygons where the document enters, before it gets to the PDP. Errors are also `additionalObjects` of WFS, which are no part of the answer.
+            - A reference by `xlink:href` is never followed. It is an error if it is to a geometry of the document, or on any element of GML, other than its metadata, to what is not in the document.
+            - Positions outside of a geometry that is read are an error, whatever their namespace. In KML, so are elements with the name of a geometry.
             - A geometry of KML or GML without any content is left out if the document has another one.
-            - The reference system of a GML geometry is its `srsName`, else that of the geometry around it or of the bounds of its feature. Without any, it is longitude and latitude on WGS 84.
+            - The reference system of a GML geometry is its `srsName`, else that of the geometry around it or of the bounds of its feature. Without any, it is longitude and latitude on WGS 84. A feature with several bounds is an error if a geometry would take over theirs.
             - Reference systems are 4326, 4258, 3857, 25828 to 25838, 32601 to 32660 and 32701 to 32760 of EPSG, 4979 and 4937 as the first two with heights, CRS84, and `urn:adv:crs:ETRS89_UTM31` to `ETRS89_UTM33`. One of them may be the horizontal part of a compound such as `EPSG:25832+7837`, `urn:ogc:def:crs,crs:EPSG::25832,crs:EPSG::7837` or `urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH`. Heights are ignored. ETRS89 is taken as WGS 84, which is off by less than a meter. Any other is an error, and so is a name of more than 200 characters.
-            - A list of positions has as many ordinates for each position as `srsDimension` or else the reference system says.
+            - A list of positions has as many ordinates for each position as `srsDimension` or else the reference system says. A `srsDimension` around another `srsName` must be the dimension of that reference system, else positions are errors.
             - `urn:ogc:def:crs:EPSG::4326` and `http://www.opengis.net/def/crs/EPSG/0/4326` mean latitude first, and the same holds for 4258, 4979 and 4937. `EPSG:4326` and `http://www.opengis.net/gml/srs/epsg.xml#4326` do not state an order, so that they and the same forms of the other three are an error without `swapAxes`. With `swapAxes`, they have the longitude first if it is `false` and the latitude first if it is `true`. All others have east first, and `swapAxes` puts the first two ordinates in the other order.
             - Ordinates out of the range of their reference system are errors: eastings from 0 to 1,000,000 and northings from 0 to 10,000,000 in UTM.
 
@@ -86,7 +95,8 @@ public class GeographicFunctionLibrary {
             - Hostile or broken geometries are errors. An error in a policy that denies in a fence makes that policy indeterminate. Combine it with an algorithm in which errors propagate, or write a policy that permits outside of the fence instead, so that an error does not permit.
             - In a policy that denies in a fence, use `intersects`, so that its edge and every part of a geometry count.
             - In `intersects`, `disjoint`, `within`, `contains`, `covers` and `coveredBy` the members of a `GeometryCollection` count on their own. A collection of areas is a list of fences.
-            - An empty geometry, or one with an empty member, is an error in all relations, in distances and in `subset`.
+            - An empty geometry, or one with an empty member, is an error in all relations but `equalsExact`, in distances and in `subset`. Empty geometries are equal to no member in `geometryIsIn` and `atLeastOneMemberOf`. Use `isEmpty` to find out whether a geometry is empty.
+            - To check that a geometry lies in a fence, use `covers`. The area of what is left of it outside of the fence says nothing about lines and points, whose area is 0, and neither does `isEmpty` of a geometry that is refused.
             - A geometry that is not valid, such as an area whose edges cross or a line without two distinct positions, is an error in all relations, distances, overlays and comparisons of members, and in `area`, `centroid`, `buffer` and `convexHull`. Nothing is repaired. Check fences with `isValid`.
 
             ## Limits
@@ -96,20 +106,24 @@ public class GeographicFunctionLibrary {
             - Text in WKT, KML or GML has at most 4 MB.
             - A geometry has at most 100,000 positions and 50,000 members, and collections nest at most 128 levels deep.
             - At most 1,000,000 pairs of members are compared, and planar distances take geometries whose numbers of positions multiply to at most 1,000,000.
-            - Comparisons take at most 200,000,000 steps. Locating a point in an area takes a step for each position of the area. In other comparisons, positions and pairs of edges whose bounding rectangles meet take 100 steps each. Geometries whose bounding rectangles do not meet take none.
-            - An overlay takes at most 1,000,000 pairs of edges whose bounding rectangles meet, and 50,000 pairs that cross. A buffer takes at most 5,000 edges and points, 50,000 pairs that meet and 2,500 that cross.
+            - Comparisons take at most 200,000,000 steps. Locating a point takes a step for each position of the other geometry. Pairs of edges whose bounding rectangles meet, and the positions of two areas whose edges may meet, take 200 steps each. The edges of one geometry count among themselves in comparisons of two lines, where a pair takes twice as many steps, and of two areas, where each pair of edges that overlap from west to east takes a step more. Lines are compared with areas in pieces of 50 edges, of which each that touches an edge of the area takes two steps for each position of the area. Geometries whose bounding rectangles do not meet take none.
+            - An overlay takes at most 1,000,000 pairs of edges whose bounding rectangles meet, and 50,000 pairs that cross. A buffer takes at most 21,000 edges and points, 50,000 pairs that meet and 2,500 that cross. In both, at most 50,000,000 pairs of a ring or line and an edge overlap from south to north.
+            - A result has at most 100,000 positions and 50,000 members. The buffer of an area of many positions reaches that if its width is small against its details.
             - A geodesic distance takes at most 500,000 measurements.
             - KML and GML documents have at most 200,000 elements, nested at most 200 levels deep, with at most 100 attributes each. At most 128 declarations of namespaces are in scope.
             - Areas are validated with at most 1,000,000 pairs of edges whose bounding rectangles meet, and rings whose bounding rectangles meet are compared with at most 100,000,000 positions. An area beyond these limits is an error wherever a geometry must be valid.
             """;
 
-    static final String ERROR_DISTANCE_COMPARISON_LIMIT      = "Geometry distance calculation exceeds the maximum of %d comparisons.";
+    static final String ERROR_DISTANCE_COMPARISON_LIMIT      = "Geometry distance calculation exceeds the maximum of %s comparisons.";
     static final String ERROR_EMPTY_CENTROID                 = "An empty geometry has no centroid.";
     static final String ERROR_INCORRECT_NUMBER_OF_GEOMETRIES = "Input must be a GeometryCollection containing only one Geometry.";
     static final String ERROR_IS_CLOSED_NOT_APPLICABLE       = "Operation isClosed is only applicable to points and lines.";
     static final String ERROR_NOT_APPLICABLE_TO_COLLECTION   = "The operation is not applicable to a GeometryCollection.";
     static final String ERROR_NOT_A_GEOMETRY_COLLECTION      = "The second parameter of the geometryIsIn was not a geometry collection.";
     static final String ERROR_OPERATION_FAILED               = "The geometries cannot be processed.";
+    static final String ERROR_TOO_MANY_COMPARISONS           = "Geometry collection comparison exceeds the maximum of %s pairwise checks.";
+
+    static final long MAX_PAIRWISE_COMPARISONS = 1_000_000L;
 
     private static final GeometryFactory FACTORY = new GeometryFactory();
 
@@ -180,7 +194,8 @@ public class GeographicFunctionLibrary {
             - An empty geometry is an error.
             """)
     public static Value disjoint(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return comparedParts(thisGeometry, thatGeometry, (thiz, that) -> !GeometryRelations.intersects(thiz, that));
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> !GeometryRelations.any(thiz, that, INTERSECTS, work));
     }
 
     @Function(docs = """
@@ -213,7 +228,7 @@ public class GeographicFunctionLibrary {
             - A `GeometryCollection` is an error.
             """)
     public static Value touches(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return relatedWithoutCollections(thisGeometry, thatGeometry, Geometry::touches);
+        return relatedWithoutCollections(thisGeometry, thatGeometry, TOUCHES);
     }
 
     @Function(docs = """
@@ -246,7 +261,7 @@ public class GeographicFunctionLibrary {
             - A `GeometryCollection` is an error.
             """)
     public static Value crosses(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return relatedWithoutCollections(thisGeometry, thatGeometry, Geometry::crosses);
+        return relatedWithoutCollections(thisGeometry, thatGeometry, CROSSES);
     }
 
     @Function(docs = """
@@ -279,7 +294,8 @@ public class GeographicFunctionLibrary {
             - In a `GeometryCollection` each member counts on its own: each member of the inner geometry must be in a single member of the outer one.
             """)
     public static Value within(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return comparedParts(thisGeometry, thatGeometry, (thiz, that) -> GeometryRelations.contains(that, thiz));
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> GeometryRelations.each(that, thiz, CONTAINS, work));
     }
 
     @Function(docs = """
@@ -312,7 +328,8 @@ public class GeographicFunctionLibrary {
             - In a `GeometryCollection` each member counts on its own: each member of the inner geometry must be in a single member of the outer one.
             """)
     public static Value contains(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return comparedParts(thisGeometry, thatGeometry, GeometryRelations::contains);
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> GeometryRelations.each(thiz, that, CONTAINS, work));
     }
 
     @Function(docs = """
@@ -345,7 +362,8 @@ public class GeographicFunctionLibrary {
             - In a `GeometryCollection` each member counts on its own: each member of the inner geometry must be in a single member of the outer one.
             """)
     public static Value covers(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return comparedParts(thisGeometry, thatGeometry, GeometryRelations::covers);
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> GeometryRelations.each(thiz, that, COVERS, work));
     }
 
     @Function(docs = """
@@ -378,7 +396,8 @@ public class GeographicFunctionLibrary {
             - In a `GeometryCollection` each member counts on its own: each member of the inner geometry must be in a single member of the outer one.
             """)
     public static Value coveredBy(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return comparedParts(thisGeometry, thatGeometry, (thiz, that) -> GeometryRelations.covers(that, thiz));
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> GeometryRelations.each(that, thiz, COVERS, work));
     }
 
     @Function(docs = """
@@ -411,7 +430,7 @@ public class GeographicFunctionLibrary {
             - A `GeometryCollection` is an error.
             """)
     public static Value overlaps(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return relatedWithoutCollections(thisGeometry, thatGeometry, Geometry::overlaps);
+        return relatedWithoutCollections(thisGeometry, thatGeometry, OVERLAPS);
     }
 
     @Function(docs = """
@@ -444,7 +463,8 @@ public class GeographicFunctionLibrary {
             - An empty geometry is an error.
             """)
     public static Value intersects(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return comparedParts(thisGeometry, thatGeometry, GeometryRelations::intersects);
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> GeometryRelations.any(thiz, that, INTERSECTS, work));
     }
 
     @Function(docs = """
@@ -553,6 +573,38 @@ public class GeographicFunctionLibrary {
             """)
     public static Value isValid(ObjectValue geometry) {
         return withGeometry(geometry, GeometryValidity::isValid);
+    }
+
+    @Function(docs = """
+            ```isEmpty(GEOMETRY geometry)```:
+            Tests whether a geometry has no position.
+
+            **Inputs:**
+
+            - `geometry`: A geometry object in GeoJSON format.
+
+            **Output:**
+
+            - Returns `true` if the geometry has no position, such as the empty result of an overlay.
+            - Returns `false` otherwise.
+
+            **Example:**
+
+            ```sapl
+            policy "example"
+            permit
+                var first = { "type": "Polygon", "coordinates": [[[0,0], [1,0], [1,1], [0,0]]] };
+                var second = { "type": "Polygon", "coordinates": [[[5,5], [6,5], [6,6], [5,5]]] };
+                geo.isEmpty(geo.intersection(first, second));
+            ```
+
+            **Notes:**
+
+            - A collection is empty if all of its members are. A collection with an empty member and another one is not empty, but an error in relations and distances.
+            - The geometry need not be valid.
+            """)
+    public static Value isEmpty(ObjectValue geometry) {
+        return withGeometry(geometry, parsed -> Value.of(parsed.isEmpty()));
     }
 
     @Function(docs = """
@@ -777,7 +829,7 @@ public class GeographicFunctionLibrary {
 
             - Results have the dimension of the input of the lower dimension: areas for two areas, lines for a line and an area. Where the inputs only meet in a lower dimension, the result is empty.
             - Positions where edges cross are computed and rounded. Compare the result of an overlay with its inputs only with a margin of 0.000001 degrees.
-            - The parts of a line along the edge of an area belong to the intersection. What a line runs over more than once is in the result once. Lines of the result end where they cross or branch.
+            - The parts of a line along the edge of an area belong to the intersection. What a line runs over more than once along the same straight edge is in the result once. Parts that run beside each other within 0.00000001 degrees can both be in it. Lines of the result end where they cross or branch.
             """)
     public static Value intersection(ObjectValue thisGeometry, ObjectValue thatGeometry) {
         return withGeometries(thisGeometry, thatGeometry,
@@ -1008,7 +1060,7 @@ public class GeographicFunctionLibrary {
     public static Value subset(ObjectValue thisGeometryCollection, ObjectValue thatGeometryCollection) {
         return withNonemptyGeometries(thisGeometryCollection, thatGeometryCollection,
                 (thiz, that) -> compared(membersOf(thiz), membersOf(that),
-                        (members, others) -> members.stream().allMatch(member -> isMember(member, others))));
+                        (members, others, work) -> GeometryRelations.each(others, members, EQUALS, work)));
     }
 
     @Function(docs = """
@@ -1048,7 +1100,7 @@ public class GeographicFunctionLibrary {
             """)
     public static Value atLeastOneMemberOf(ObjectValue thisGeometryCollection, ObjectValue thatGeometryCollection) {
         return comparedMembers(thisGeometryCollection, thatGeometryCollection,
-                (thiz, that) -> thiz.stream().anyMatch(member -> isMember(member, that)));
+                (thiz, that, work) -> GeometryRelations.any(thiz, that, EQUALS, work));
     }
 
     @Function(docs = """
@@ -1150,7 +1202,8 @@ public class GeographicFunctionLibrary {
             if (!(collection instanceof GeometryCollection)) {
                 return Value.error(ERROR_NOT_A_GEOMETRY_COLLECTION);
             }
-            return compared(List.of(parsed), membersOf(collection), (thiz, that) -> isMember(thiz.getFirst(), that));
+            return compared(List.of(parsed), membersOf(collection),
+                    (thiz, that, work) -> GeometryRelations.any(thiz, that, EQUALS, work));
         });
     }
 
@@ -1516,12 +1569,9 @@ public class GeographicFunctionLibrary {
     }
 
     private static Value relatedWithoutCollections(ObjectValue thisGeometry, ObjectValue thatGeometry,
-            BiPredicate<Geometry, Geometry> relation) {
-        return withNonemptyGeometries(thisGeometry, thatGeometry,
-                (thiz, that) -> GeoJson.isMixedCollection(thiz) || GeoJson.isMixedCollection(that)
-                        ? Value.error(ERROR_NOT_APPLICABLE_TO_COLLECTION)
-                        : comparedWithinBounds(List.of(thiz), List.of(that),
-                                (parts, others) -> relation.test(thiz, that)));
+            SpatialRelation relation) {
+        return withNonemptyGeometries(thisGeometry, thatGeometry, (thiz, that) -> compared(List.of(thiz), List.of(that),
+                (parts, others, work) -> GeometryRelations.any(parts, others, relation, work)));
     }
 
     private static Value withNonemptyGeometries(ObjectValue thisGeometry, ObjectValue thatGeometry,
@@ -1532,31 +1582,38 @@ public class GeographicFunctionLibrary {
                         : operation.apply(thiz, that));
     }
 
-    private static Value comparedParts(ObjectValue thisGeometry, ObjectValue thatGeometry,
-            BiPredicate<List<Geometry>, List<Geometry>> relation) {
+    @FunctionalInterface
+    private interface Comparison {
+        boolean holds(List<GeometryPart> parts, List<GeometryPart> others, ComparisonWork work);
+    }
+
+    private static Value comparedParts(ObjectValue thisGeometry, ObjectValue thatGeometry, Comparison comparison) {
         return withNonemptyGeometries(thisGeometry, thatGeometry,
                 (thiz, that) -> comparedWithinBounds(GeometryRelations.partsOf(thiz), GeometryRelations.partsOf(that),
-                        relation));
+                        comparison));
     }
 
     private static Value comparedMembers(ObjectValue thisGeometryCollection, ObjectValue thatGeometryCollection,
-            BiPredicate<List<Geometry>, List<Geometry>> relation) {
+            Comparison comparison) {
         return withGeometries(thisGeometryCollection, thatGeometryCollection,
-                (thiz, that) -> compared(membersOf(thiz), membersOf(that), relation));
+                (thiz, that) -> compared(membersOf(thiz), membersOf(that), comparison));
     }
 
-    private static Value compared(List<Geometry> members, List<Geometry> others,
-            BiPredicate<List<Geometry>, List<Geometry>> relation) {
+    private static Value compared(List<Geometry> members, List<Geometry> others, Comparison comparison) {
         if (Stream.concat(members.stream(), others.stream()).anyMatch(GeoJson::isMixedCollection)) {
             return Value.error(ERROR_NOT_APPLICABLE_TO_COLLECTION);
         }
-        return comparedWithinBounds(members, others, relation);
+        return comparedWithinBounds(members, others, comparison);
     }
 
-    private static Value comparedWithinBounds(List<Geometry> members, List<Geometry> others,
-            BiPredicate<List<Geometry>, List<Geometry>> relation) {
-        val problem = GeometryWork.problemOfComparison(members, others);
-        return problem == null ? Value.of(relation.test(members, others)) : problem;
+    private static Value comparedWithinBounds(List<Geometry> members, List<Geometry> others, Comparison comparison) {
+        if ((long) members.size() * others.size() > MAX_PAIRWISE_COMPARISONS) {
+            return Value.error(ERROR_TOO_MANY_COMPARISONS, MAX_PAIRWISE_COMPARISONS);
+        }
+        val work  = new ComparisonWork();
+        val holds = comparison.holds(members.stream().map(GeometryPart::new).toList(),
+                others.stream().map(GeometryPart::new).toList(), work);
+        return work.resultOf(holds);
     }
 
     private static Value withinDistanceWork(ObjectValue thisGeometry, ObjectValue thatGeometry,
@@ -1565,8 +1622,8 @@ public class GeographicFunctionLibrary {
             if (GeodesicDistance.hasEmptyMember(thiz) || GeodesicDistance.hasEmptyMember(that)) {
                 return Value.error(GeodesicDistance.ERROR_EMPTY_DISTANCE);
             }
-            if ((long) thiz.getNumPoints() * that.getNumPoints() > GeometryWork.MAX_PAIRWISE_COMPARISONS) {
-                return Value.error(ERROR_DISTANCE_COMPARISON_LIMIT.formatted(GeometryWork.MAX_PAIRWISE_COMPARISONS));
+            if ((long) thiz.getNumPoints() * that.getNumPoints() > MAX_PAIRWISE_COMPARISONS) {
+                return Value.error(ERROR_DISTANCE_COMPARISON_LIMIT.formatted(MAX_PAIRWISE_COMPARISONS));
             }
             return measurement.apply(thiz, that);
         });
@@ -1574,10 +1631,6 @@ public class GeographicFunctionLibrary {
 
     private static Value isAtMost(Value distance, double limit) {
         return distance instanceof NumberValue(var meters) ? Value.of(meters.doubleValue() <= limit) : distance;
-    }
-
-    private static boolean isMember(Geometry geometry, List<Geometry> members) {
-        return members.stream().anyMatch(member -> GeometryRelations.areEqual(geometry, member));
     }
 
     private static List<Geometry> membersOf(Geometry geometry) {

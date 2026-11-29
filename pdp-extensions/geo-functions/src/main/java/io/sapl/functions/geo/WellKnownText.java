@@ -61,8 +61,7 @@ class WellKnownText {
         }
         val depth = depthOf(wkt);
         if (depth > GeoJson.MAX_NESTING_DEPTH) {
-            return ParsedGeometry
-                    .failed(Value.error(GeoJson.ERROR_NESTING_TOO_DEEP.formatted(GeoJson.MAX_NESTING_DEPTH)));
+            return ParsedGeometry.failed(Value.error(GeoJson.ERROR_NESTING_TOO_DEEP, GeoJson.MAX_NESTING_DEPTH));
         }
         if (depth < 0 || NO_WKT.matcher(wkt).find()) {
             return invalid();
@@ -78,7 +77,6 @@ class WellKnownText {
         if (!GeoJson.isWellFormed(geometry)) {
             return invalid();
         }
-        GeoJson.round(geometry);
         return ParsedGeometry.of(geometry);
     }
 

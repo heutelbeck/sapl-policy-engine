@@ -31,7 +31,7 @@
 	</parent>
 	
 	<artifactId>geo-functions</artifactId>
-	<name>SAPL geospatioal function library</name>
+	<name>SAPL geospatial function library</name>
 
 	<url>http://maven.apache.org</url>
 

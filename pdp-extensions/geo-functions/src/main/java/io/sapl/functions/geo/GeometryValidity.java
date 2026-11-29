@@ -41,7 +41,7 @@ import java.util.stream.IntStream;
 class GeometryValidity {
 
     static final String ERROR_INVALID_GEOMETRY         = "The geometry is not valid.";
-    static final String ERROR_TOO_MANY_RINGS_THAT_MEET = "Geometry exceeds the maximum of %d positions in pairs of close rings that can be validated.";
+    static final String ERROR_TOO_MANY_RINGS_THAT_MEET = "Geometry exceeds the maximum of %s positions in pairs of close rings that can be validated.";
 
     static final int MAX_CLOSE_RING_POSITIONS = 100_000_000;
 
@@ -76,7 +76,7 @@ class GeometryValidity {
             edges     += meetingEdges(rings, 2L * GeometryWork.MAX_CLOSE_EDGES - edges);
             positions += meetingRings(rings, MAX_CLOSE_RING_POSITIONS - positions);
             if (edges > 2L * GeometryWork.MAX_CLOSE_EDGES) {
-                return Value.error(GeometryWork.ERROR_TOO_MANY_CLOSE_EDGES.formatted(GeometryWork.MAX_CLOSE_EDGES));
+                return Value.error(GeometryWork.ERROR_TOO_MANY_CLOSE_EDGES, GeometryWork.MAX_CLOSE_EDGES);
             }
             if (positions > MAX_CLOSE_RING_POSITIONS) {
                 return Value.error(ERROR_TOO_MANY_RINGS_THAT_MEET.formatted(MAX_CLOSE_RING_POSITIONS));

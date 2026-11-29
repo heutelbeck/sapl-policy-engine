@@ -20,8 +20,6 @@ package io.sapl.functions.geo.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -38,12 +36,8 @@ import lombok.val;
 @DisplayName("Geographic function library against the conformance cases")
 class GeographicFunctionLibraryConformanceTests {
 
-    private static final List<String> CASE_FILES      = List.of("geo.cases", "geo-documents.cases",
+    private static final List<String> CASE_FILES = List.of("geo.cases", "geo-documents.cases",
             "geo-natural-earth.cases");
-    private static final String       DEVIATIONS_FILE = "geo-deviations.txt";
-    private static final String       REASON          = "# ";
-
-    private static final Map<String, String> DEVIATIONS = deviations();
 
     private static final DefaultFunctionBroker BROKER = broker();
 
@@ -53,19 +47,17 @@ class GeographicFunctionLibraryConformanceTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("cases")
-    @DisplayName("a call returns what its case states, unless the case is a listed deviation")
+    @DisplayName("a call returns what its case states")
     void whenFunctionIsCalledThenItReturnsWhatTheCaseStates(GeoCase geoCase) {
         val result = resultOf(geoCase);
         assertThat(GeoOutcome.agrees(geoCase.outcome(), result)).as("%s of %s: stated %.400s, returned %.400s",
-                geoCase.heading(), geoCase.function(), geoCase.outcome(), result)
-                .isNotEqualTo(DEVIATIONS.containsKey(geoCase.heading()));
+                geoCase.heading(), geoCase.function(), geoCase.outcome(), result).isTrue();
     }
 
     @Test
-    @DisplayName("headings are unique and every listed deviation is a case")
-    void whenDeviationsAreListedThenEachNamesExactlyOneCase() {
-        val headings = cases().map(GeoCase::heading).toList();
-        assertThat(headings).doesNotHaveDuplicates().containsAll(DEVIATIONS.keySet());
+    @DisplayName("headings are unique")
+    void whenCasesAreReadThenHeadingsAreUnique() {
+        assertThat(cases().map(GeoCase::heading)).doesNotHaveDuplicates();
     }
 
     private static Value resultOf(GeoCase geoCase) {
@@ -76,18 +68,5 @@ class GeographicFunctionLibraryConformanceTests {
         val broker = new DefaultFunctionBroker();
         broker.load(new GeographicFunctionLibrary());
         return broker;
-    }
-
-    private static Map<String, String> deviations() {
-        val deviations = new TreeMap<String, String>();
-        var reason     = "";
-        for (val line : GeoCase.lines(DEVIATIONS_FILE)) {
-            if (line.startsWith(REASON)) {
-                reason = line.substring(REASON.length());
-            } else if (!line.isEmpty()) {
-                deviations.put(line, reason);
-            }
-        }
-        return deviations;
     }
 }

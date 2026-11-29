@@ -62,11 +62,11 @@ record ReferenceSystem(
     private static final Map<String, Integer> ADV = Map.of("urn:adv:crs:etrs89_utm31", 25831,
             "urn:adv:crs:etrs89_utm32", 25832, "urn:adv:crs:etrs89_utm33", 25833);
 
-    private static final Pattern COMPOUND_ADV = Pattern.compile("(urn:adv:crs:[^*]*+)\\*.*+");
-    private static final Pattern COMPOUND_EPSG = Pattern.compile("(epsg:[^+]*+)\\+.*+");
+    private static final Pattern COMPOUND_ADV = Pattern.compile("(urn:adv:crs:[^*]*+)\\*[^*]++");
+    private static final Pattern COMPOUND_EPSG = Pattern.compile("(epsg:[^+]*+)\\+[1-9][0-9]{3,4}+");
     private static final Pattern COMPOUND_URI = Pattern
-            .compile("http://www\\.opengis\\.net/def/crs-compound\\?1=([^&]*+)&2=.*+");
-    private static final Pattern COMPOUND_URN = Pattern.compile("urn:ogc:def:crs,crs:([^,]*+),crs:.*+");
+            .compile("http://www\\.opengis\\.net/def/crs-compound\\?1=([^&]*+)&2=[^&]++");
+    private static final Pattern COMPOUND_URN = Pattern.compile("urn:ogc:def:crs,crs:([^,]*+),crs:[^,]++");
 
     // These names do not state an order.
     private static final Pattern EAST_FIRST = Pattern
@@ -198,7 +198,8 @@ record ReferenceSystem(
 
     /**
      * @param position a position in this reference system, east first
-     * @return its longitude and latitude, or {@code null} if it is out of range
+     * @return its longitude and latitude, or {@code null} if it is out of the range of
+     * this reference system
      */
     Coordinate toWgs84(Coordinate position) {
         if (!(position.x >= minimum.x && position.x <= maximum.x && position.y >= minimum.y
@@ -208,8 +209,7 @@ record ReferenceSystem(
         if (projection == null) {
             return position;
         }
-        val converted  = projection.inverseProject(new ProjCoordinate(position.x, position.y), new ProjCoordinate());
-        val geographic = new Coordinate(converted.x, converted.y);
-        return GeoJson.isInRange(geographic) ? geographic : null;
+        val converted = projection.inverseProject(new ProjCoordinate(position.x, position.y), new ProjCoordinate());
+        return new Coordinate(converted.x, converted.y);
     }
 }

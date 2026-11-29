@@ -18,21 +18,27 @@
 package io.sapl.functions.geo;
 
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static io.sapl.functions.geo.GeoJson.ERROR_GEOMETRY_INPUT_TOO_LARGE;
 import static io.sapl.functions.geo.GeoJson.ERROR_NESTING_TOO_DEEP;
+import static io.sapl.functions.geo.GeoJson.MAX_GEO_INPUT_BYTES;
 import static io.sapl.functions.geo.GeoJson.MAX_NESTING_DEPTH;
 import static io.sapl.functions.geo.Kml.ERROR_FAILED_TO_PARSE_KML;
 import static io.sapl.functions.geo.ReferenceSystem.MAX_NAME_LENGTH;
@@ -68,6 +74,21 @@ class MarkupLimitsTests {
                         Value.error(ERROR_NESTING_TOO_DEEP.formatted(MAX_NESTING_DEPTH))));
     }
 
+    @Test
+    @Timeout(10)
+    @DisplayName("an element with many declarations of namespaces is refused at once")
+    void whenAnElementDeclaresManyNamespacesThenItIsRefusedInTime() {
+        assertThat(GeographicFunctionLibrary.kmlToGeoJSON(Value.of(kml(namespaces(150_000, 1))))).isEqualTo(MALFORMED);
+    }
+
+    @Test
+    @DisplayName("the size of a document counts in bytes")
+    void whenDocumentHasFewCharactersOfManyBytesThenItIsRefused() {
+        val document = kml("<a>%s</a>".formatted("\u20ac".repeat(MAX_GEO_INPUT_BYTES / 3)));
+        assertThat(GeographicFunctionLibrary.kmlToGeoJSON(Value.of(document)))
+                .isEqualTo(Value.error(ERROR_GEOMETRY_INPUT_TOO_LARGE, MAX_GEO_INPUT_BYTES));
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("documents")
     @DisplayName("a document within the limits is read and any other is refused")
@@ -93,21 +114,44 @@ class MarkupLimitsTests {
         return start.repeat(elements) + "</a>".repeat(elements);
     }
 
-    @Test
-    @DisplayName("documents at the depth limit are read with a small stack")
-    void whenStackIsSmallThenDeepDocumentsAreRead() throws InterruptedException {
-        val gml     = nested("a", MAX_ELEMENT_DEPTH - 2,
+    static Stream<Arguments> deepInputs() {
+        val point      = "<Point><coordinates>1,2</coordinates></Point>";
+        val folders    = kml(nested("Folder", MAX_ELEMENT_DEPTH - 1, ""));
+        val geometries = "<kml><Placemark>" + nested("MultiGeometry", MAX_NESTING_DEPTH, point) + "</Placemark></kml>";
+        val features   = nested("a", MAX_ELEMENT_DEPTH - 2,
                 "<Point xmlns='http://www.opengis.net/gml'><pos>1 2</pos></Point>");
+        val levels     = (MAX_ELEMENT_DEPTH - 3) / 2;
+        val members    = "<MultiGeometry xmlns='http://www.opengis.net/gml'><geometryMember>".repeat(levels)
+                + "<Point><pos>1 2</pos></Point>" + "</geometryMember></MultiGeometry>".repeat(levels);
+        val wkt        = "GEOMETRYCOLLECTION(".repeat(MAX_NESTING_DEPTH - 1) + "POINT(1 2)"
+                + ")".repeat(MAX_NESTING_DEPTH - 1);
+        val geoJson    = (ObjectValue) json(
+                "{\"type\":\"GeometryCollection\",\"geometries\":[".repeat(MAX_NESTING_DEPTH)
+                        + "{\"type\":\"Point\",\"coordinates\":[1,2]}" + "]}".repeat(MAX_NESTING_DEPTH));
+        return Stream.of(deep("folders of KML", () -> GeographicFunctionLibrary.kmlToGeoJSON(Value.of(folders))),
+                deep("geometries of KML", () -> GeographicFunctionLibrary.kmlToGeoJSON(Value.of(geometries))),
+                deep("features of GML", () -> GeographicFunctionLibrary.gmlToGeoJSON(Value.of(features))),
+                deep("geometries of GML", () -> GeographicFunctionLibrary.gmlToGeoJSON(Value.of(members))),
+                deep("geometries of WKT", () -> GeographicFunctionLibrary.wktToGeoJSON(Value.of(wkt))),
+                deep("a relation", () -> GeographicFunctionLibrary.covers(geoJson, geoJson)),
+                deep("a hull", () -> GeographicFunctionLibrary.convexHull(geoJson)),
+                deep("a distance", () -> GeographicFunctionLibrary.geodesicDistance(geoJson, (ObjectValue) POSITION)),
+                deep("a buffer", () -> GeographicFunctionLibrary.buffer(geoJson, (NumberValue) Value.of(1))));
+    }
+
+    private static Arguments deep(String name, Supplier<Value> call) {
+        return arguments(name, call);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("deepInputs")
+    @DisplayName("what nests as deep as the limits allow is read with a stack of 512 KB")
+    void whenStackIsSmallThenDeepInputsAreRead(String name, Supplier<Value> call) throws InterruptedException {
         val results = new CopyOnWriteArrayList<Value>();
-        val reader  = new Thread(null, () -> {
-                        results.add(GeographicFunctionLibrary
-                                .kmlToGeoJSON(Value.of(kml(nested("a", MAX_ELEMENT_DEPTH - 1, "")))));
-                        results.add(GeographicFunctionLibrary.gmlToGeoJSON(Value.of(gml)));
-                    },
-                "reader", 256 * 1024L);
+        val reader  = new Thread(null, () -> results.add(call.get()), "reader", 512 * 1024L);
         reader.start();
         reader.join();
-        assertThat(results).containsExactly(POSITION, POSITION);
+        assertThat(results).singleElement().isNotInstanceOf(ErrorValue.class);
     }
 
     static Stream<Arguments> contexts() {

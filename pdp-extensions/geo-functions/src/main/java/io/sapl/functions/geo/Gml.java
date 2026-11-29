@@ -57,18 +57,20 @@ final class Gml extends MarkupReader {
             "identifier", "name");
     static final Set<String>         NAMESPACES = Set.of("http://www.opengis.net/gml",
             "http://www.opengis.net/gml/3.2");
-    private static final Set<String> OTHERS     = Set.of("CompositeCurve", "CompositeSolid", "CompositeSurface",
-            "GeometricComplex", "Grid", "MultiSolid", "OrientableCurve", "OrientableSurface", "RectifiedGrid", "Ring",
-            "Shell", "Solid", "Tin", "TriangulatedSurface");
+    private static final Set<String> OTHERS     = Set.of("Arc", "ArcByBulge", "ArcByCenterPoint", "ArcString",
+            "ArcStringByBulge", "BSpline", "Bezier", "Circle", "CircleByCenterPoint", "Clothoid", "CompositeCurve",
+            "CompositeSolid", "CompositeSurface", "Cone", "CubicSpline", "Cylinder", "Geodesic", "GeodesicString",
+            "GeometricComplex", "Grid", "LineStringSegment", "MultiSolid", "OffsetCurve", "OrientableCurve",
+            "OrientableSurface", "PolygonPatch", "Rectangle", "RectifiedGrid", "Ring", "Shell", "Solid", "Sphere",
+            "Tin", "Triangle", "TriangulatedSurface");
     private static final Set<String> POSITIONS  = Set.of("coord", "coordinates", "lowerCorner", "pos", "posList",
             "upperCorner");
     private static final Set<String> SURFACES   = Set.of("Polygon", "Surface", "PolyhedralSurface");
 
-    private static final String  ADDITIONAL_OBJECTS  = "additionalObjects";
-    private static final int     DIMENSION_INVALID   = -1;
-    private static final int     DIMENSION_NOT_KNOWN = 0;
-    private static final Pattern REFERENCE           = Pattern.compile(".+(?:Members?|Property)");
-    private static final String  WFS                 = "http://www.opengis.net/wfs/2.0";
+    private static final String ADDITIONAL_OBJECTS  = "additionalObjects";
+    private static final int    DIMENSION_INVALID   = -1;
+    private static final int    DIMENSION_NOT_KNOWN = 0;
+    private static final String WFS                 = "http://www.opengis.net/wfs/2.0";
 
     private final List<Geometry> geometries  = new ArrayList<>();
     private final Set<String>    geometryIds = new HashSet<>();
@@ -88,7 +90,7 @@ final class Gml extends MarkupReader {
     /**
      * What a geometry takes over from the elements around it.
      */
-    private record Context(ReferenceSystem system, int dimension) {}
+    private record Context(ReferenceSystem system, String systemName, int dimension) {}
 
     /**
      * @param document a GML document
@@ -113,7 +115,7 @@ final class Gml extends MarkupReader {
     List<Geometry> geometriesOf(XmlElement root) {
         isWithoutNamespace = root.namespace().isEmpty() && GEOMETRIES.contains(root.name());
         addIds(root);
-        val context = new Context(ReferenceSystem.GEOGRAPHIC, DIMENSION_NOT_KNOWN);
+        val context = new Context(ReferenceSystem.GEOGRAPHIC, null, DIMENSION_NOT_KNOWN);
         return isRead(root, context, false) && (!geometries.isEmpty() || !hasVacant) ? geometries : null;
     }
 
@@ -139,7 +141,7 @@ final class Gml extends MarkupReader {
             val geometry = isInObject ? null : geometry(element, context, 0);
             return geometry != null && geometries.add(geometry);
         }
-        if (isOneOf(POSITIONS, element) || isReferenceToGeometry(element)
+        if (POSITIONS.contains(element.name()) || isOneOf(OTHERS, element) || isReferenceToGeometry(element)
                 || WFS.equals(element.namespace()) && ADDITIONAL_OBJECTS.equals(element.name())) {
             return false;
         }
@@ -158,13 +160,23 @@ final class Gml extends MarkupReader {
      * dimension
      */
     private Context in(Context outer, XmlElement element) {
-        val name      = element.attribute("srsName");
-        val dimension = element.attribute(element.attribute("srsDimension") == null ? "dimension" : "srsDimension");
-        if (name == null && dimension == null) {
+        val name   = element.attribute("srsName");
+        val stated = element.attribute(element.attribute("srsDimension") == null ? "dimension" : "srsDimension");
+        if (name == null && stated == null) {
             return outer;
         }
-        return new Context(name == null ? outer.system() : systemNamed(name),
-                dimension == null ? outer.dimension() : dimensionOf(dimension));
+        val inner     = name == null || name.equals(outer.systemName()) ? outer
+                : new Context(systemNamed(name), name, dimensionIn(systemNamed(name), outer.dimension()));
+        val dimension = stated == null ? inner.dimension() : dimensionOf(stated);
+        return new Context(inner.system(), inner.systemName(), dimension);
+    }
+
+    /**
+     * The dimension around another reference system must be that of the system.
+     */
+    private static int dimensionIn(ReferenceSystem system, int outer) {
+        return system == null || outer == DIMENSION_NOT_KNOWN || outer == system.dimension() ? outer
+                : DIMENSION_INVALID;
     }
 
     private ReferenceSystem systemNamed(String name) {
@@ -190,15 +202,13 @@ final class Gml extends MarkupReader {
      * The reference system of the bounds of a feature holds for its geometries.
      */
     private Context inBounds(XmlElement element, Context outer) {
-        var context = outer;
-        for (val child : element.children()) {
-            for (val bounds : child.children()) {
-                if (isBounds(child, bounds)) {
-                    context = in(context, bounds);
-                }
-            }
-        }
-        return context;
+        val bounds = element.children().stream()
+                .flatMap(child -> child.children().stream().filter(part -> isBounds(child, part))).toList();
+        return switch (bounds.size()) {
+        case 0  -> outer;
+        case 1  -> in(outer, bounds.getFirst());
+        default -> new Context(null, null, DIMENSION_INVALID);
+        };
     }
 
     private boolean isBounds(XmlElement parent, XmlElement element) {
@@ -206,20 +216,15 @@ final class Gml extends MarkupReader {
     }
 
     /**
-     * @return whether an element refers to a geometry of the document, or is a
-     * geometry or a property of GML that refers to what is not in the document
+     * @return whether an element refers to a geometry of the document, or is an
+     * element of GML that refers to what is not in the document
      */
     private boolean isReferenceToGeometry(XmlElement element) {
         if (!element.isReference()) {
             return false;
         }
         val id = element.reference().startsWith("#") ? element.reference().substring(1) : null;
-        if (geometryIds.contains(id)) {
-            return true;
-        }
-        val isGeometry = GEOMETRIES.contains(element.name())
-                || REFERENCE.matcher(element.name()).matches() && !METADATA.contains(element.name());
-        return isGeometry && isInGml(element) && !ids.contains(id);
+        return geometryIds.contains(id) || isInGml(element) && !METADATA.contains(element.name()) && !ids.contains(id);
     }
 
     /**
@@ -227,7 +232,15 @@ final class Gml extends MarkupReader {
      * as such
      */
     private boolean isVacant(XmlElement element) {
-        return element.isBlank() && content(element).stream().allMatch(this::isVacant);
+        if (!element.isBlank()) {
+            return false;
+        }
+        for (val part : content(element)) {
+            if (!isVacant(part)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean isOneOf(Set<String> names, XmlElement element) {
@@ -349,7 +362,7 @@ final class Gml extends MarkupReader {
         if (polygons == null || polygons.length == 0) {
             return null;
         }
-        return polygons.length == 1 ? polygons[0] : united(List.of(polygons));
+        return polygons.length == 1 ? validated(polygons[0]) : united(List.of(polygons));
     }
 
     private Coordinate[] curve(XmlElement element, Context context) {

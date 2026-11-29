@@ -65,11 +65,7 @@ record GeoCase(String heading, String function, List<Value> arguments, String ou
         return cases;
     }
 
-    /**
-     * @param file the name of a file in the test resources
-     * @return its lines
-     */
-    static List<String> lines(String file) {
+    private static List<String> lines(String file) {
         try (val stream = GeoCase.class.getResourceAsStream(DIRECTORY + file)) {
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
         } catch (IOException e) {

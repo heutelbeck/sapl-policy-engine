@@ -37,6 +37,8 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
+import static io.sapl.functions.geo.ComparisonWork.ERROR_TOO_MANY_STEPS;
+import static io.sapl.functions.geo.ComparisonWork.MAX_COMPARISON_STEPS;
 import static io.sapl.functions.geo.GeoJson.ERROR_GEOMETRY_INPUT_TOO_LARGE;
 import static io.sapl.functions.geo.GeoJson.ERROR_GEOMETRY_TOO_COMPLEX;
 import static io.sapl.functions.geo.GeoJson.ERROR_INVALID_GEOJSON;
@@ -46,6 +48,9 @@ import static io.sapl.functions.geo.GeoJson.MAX_GEOMETRY_VERTICES;
 import static io.sapl.functions.geo.GeoJson.MAX_GEO_INPUT_BYTES;
 import static io.sapl.functions.geo.GeoJson.MAX_NESTING_DEPTH;
 import static io.sapl.functions.geo.GeodesicDistance.ERROR_EMPTY_DISTANCE;
+import static io.sapl.functions.geo.GeographicFunctionLibrary.ERROR_DISTANCE_COMPARISON_LIMIT;
+import static io.sapl.functions.geo.GeographicFunctionLibrary.ERROR_TOO_MANY_COMPARISONS;
+import static io.sapl.functions.geo.GeographicFunctionLibrary.MAX_PAIRWISE_COMPARISONS;
 import static io.sapl.functions.geo.GeometryBuffer.ERROR_BUFFER_WIDTH_OUT_OF_RANGE;
 import static io.sapl.functions.geo.GeometryBuffer.ERROR_BUFFER_WIDTH_TOO_SMALL;
 import static io.sapl.functions.geo.GeometryBuffer.ERROR_TOO_MANY_BUFFERED_EDGES;
@@ -54,13 +59,11 @@ import static io.sapl.functions.geo.GeometryBuffer.MAX_CROSSINGS;
 import static io.sapl.functions.geo.GeometryBuffer.MAX_EXTENT_IN_WIDTHS;
 import static io.sapl.functions.geo.GeometryBuffer.MAX_WIDTH;
 import static io.sapl.functions.geo.GeometryWork.ERROR_TOO_MANY_CLOSE_EDGES;
-import static io.sapl.functions.geo.GeometryWork.ERROR_TOO_MANY_COMPARISONS;
 import static io.sapl.functions.geo.GeometryWork.ERROR_TOO_MANY_CROSSINGS;
-import static io.sapl.functions.geo.GeometryWork.ERROR_TOO_MANY_STEPS;
+import static io.sapl.functions.geo.GeometryWork.ERROR_TOO_MANY_OVERLAPS;
 import static io.sapl.functions.geo.GeometryWork.MAX_CLOSE_EDGES;
-import static io.sapl.functions.geo.GeometryWork.MAX_COMPARISON_STEPS;
 import static io.sapl.functions.geo.GeometryWork.MAX_CROSSING_EDGES;
-import static io.sapl.functions.geo.GeometryWork.MAX_PAIRWISE_COMPARISONS;
+import static io.sapl.functions.geo.GeometryWork.MAX_OVERLAPS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -95,7 +98,7 @@ class GeographicFunctionLibraryDiagnosticsTests {
         val nesting     = Value.error(ERROR_NESTING_TOO_DEEP.formatted(MAX_NESTING_DEPTH));
         val steps       = Value.error(ERROR_TOO_MANY_STEPS.formatted(MAX_COMPARISON_STEPS));
         val crossings   = Value.error(ERROR_TOO_MANY_CROSSINGS.formatted(MAX_CROSSING_EDGES));
-        val closeEdges  = Value.error(ERROR_TOO_MANY_CLOSE_EDGES.formatted(MAX_CLOSE_EDGES));
+        val overlaps    = Value.error(ERROR_TOO_MANY_OVERLAPS.formatted(MAX_OVERLAPS));
         val tooNarrow   = Value.error(ERROR_BUFFER_WIDTH_TOO_SMALL.formatted(MAX_EXTENT_IN_WIDTHS));
         val bytes       = Value.error(ERROR_GEOMETRY_INPUT_TOO_LARGE.formatted(MAX_GEO_INPUT_BYTES));
         return Stream.of(
@@ -112,6 +115,9 @@ class GeographicFunctionLibraryDiagnosticsTests {
                         () -> GeographicFunctionLibrary.geometryBag(line(60_000), line(60_000))),
                 limit("vertices of a buffer", TOO_COMPLEX,
                         () -> GeographicFunctionLibrary.buffer(multiPoint(4_000), (NumberValue) Value.of(0.01))),
+                limit("vertices of a union", TOO_COMPLEX,
+                        () -> GeographicFunctionLibrary.union(zigzag(60_000), zigzag(60_000))),
+                limit("members of a union", TOO_COMPLEX, () -> GeographicFunctionLibrary.union(tooManyPoints)),
                 limit("nesting", nesting, () -> GeographicFunctionLibrary.area(nested(MAX_NESTING_DEPTH + 1))),
                 limit("nesting in WKT", nesting,
                         () -> GeographicFunctionLibrary
@@ -127,17 +133,39 @@ class GeographicFunctionLibraryDiagnosticsTests {
                 limit("pairs in intersects", comparisons,
                         () -> GeographicFunctionLibrary.intersects(collection, collection)),
                 limit("steps of points in an area", steps,
-                        () -> GeographicFunctionLibrary.covers(zigzag(90_000), multiPoint(4_000))),
-                limit("steps of lines", steps,
-                        () -> GeographicFunctionLibrary.intersects(
-                                collection(Collections.nCopies(800, line(2)).toArray(Value[]::new)),
-                                collection(Collections.nCopies(800, line(2)).toArray(Value[]::new)))),
-                limit("steps of equality", steps,
-                        () -> GeographicFunctionLibrary.atLeastOneMemberOf(
-                                collection(Collections.nCopies(800, line(2)).toArray(Value[]::new)),
-                                collection(Collections.nCopies(800, line(2)).toArray(Value[]::new)))),
-                limit("edges of lines that cross", closeEdges,
-                        () -> GeographicFunctionLibrary.crosses(zigzag(4), crossing(1_100))),
+                        () -> GeographicFunctionLibrary.intersects(zigzag(90_000), multiPoint(4_000))),
+                limit("steps of lines that do not meet", steps,
+                        () -> GeographicFunctionLibrary.intersects(copies(800, 0, 0, 1, 1),
+                                copies(800, 0.5, 0, 1, 0.4))),
+                limit("steps of lines that are not equal", steps,
+                        () -> GeographicFunctionLibrary.atLeastOneMemberOf(copies(800, 0, 0, 1, 1),
+                                copies(800, 0, 1, 1, 0))),
+                limit("steps of a line that crosses itself", steps,
+                        () -> GeographicFunctionLibrary.crosses(crossing(800), crossing(100))),
+                limit("steps of lines that cross", steps,
+                        () -> GeographicFunctionLibrary.intersects(slope(2_000), strips(2_000))),
+                limit("steps of areas that cross", steps,
+                        () -> GeographicFunctionLibrary.overlaps(comb(600, false), comb(600, true))),
+                limit("steps of areas with edges above each other", steps,
+                        () -> GeographicFunctionLibrary.overlaps(comb(15_000, true), comb(2, false))),
+                limit("steps of an area along a line", steps,
+                        () -> GeographicFunctionLibrary.covers(zigzag(90_000), along(80_000))),
+                limit("steps of points of a collection in an area", steps,
+                        () -> GeographicFunctionLibrary.covers(zigzag(90_000),
+                                collection(Collections.nCopies(2_300, inside()).toArray(Value[]::new)))),
+                limit("steps of areas that touch no edge", steps,
+                        () -> GeographicFunctionLibrary.covers(zigzag(85_000), parcels(2_400, 0.2, 10))),
+                limit("close edges of an overlay", Value.error(ERROR_TOO_MANY_CLOSE_EDGES.formatted(MAX_CLOSE_EDGES)),
+                        () -> GeographicFunctionLibrary.intersection(slope(1_500), comb(2, false))),
+                limit("edges that overlap in an overlay", crossings,
+                        () -> GeographicFunctionLibrary.intersection(ledge(30_000, 0), ledge(30_000, 0.5))),
+                limit("comparisons of a distance",
+                        Value.error(ERROR_DISTANCE_COMPARISON_LIMIT.formatted(MAX_PAIRWISE_COMPARISONS)),
+                        () -> GeographicFunctionLibrary.distance(line(1_001), line(1_000))),
+                limit("edges beside each other in a union", overlaps,
+                        () -> GeographicFunctionLibrary.union(strips(6_000), comb(2, false))),
+                limit("edges beside each other in a buffer", overlaps,
+                        () -> GeographicFunctionLibrary.buffer(slope(8_000), (NumberValue) json("0.0001"))),
                 limit("crossings of an overlay", crossings,
                         () -> GeographicFunctionLibrary.intersection(zigzag(700), crossing(350))),
                 limit("crossings of a buffer", Value.error(ERROR_TOO_MANY_CROSSINGS.formatted(MAX_CROSSINGS)),
@@ -158,6 +186,41 @@ class GeographicFunctionLibraryDiagnosticsTests {
     @DisplayName("an exceeded limit is an error that names the limit")
     void whenLimitIsExceededThenErrorNamesTheLimit(String name, Value expected, Supplier<Value> call) {
         assertThat(call.get()).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> largeInputs() {
+        val line    = insideLine(40_000, 0.2, 20);
+        val outside = insideLine(90_000, -0.09, 10);
+        return Stream.of(
+                arguments("parcels in a district", true,
+                        call(() -> GeographicFunctionLibrary.covers(zigzag(1_000), parcels(10_000, 0.2, 10)))),
+                arguments("parcels apart from each other", false, call(
+                        () -> GeographicFunctionLibrary.intersects(parcels(1_000, 0.2, 10), parcels(1_000, 0.2, 30)))),
+                arguments("a track in a detailed area", true,
+                        call(() -> GeographicFunctionLibrary.covers(zigzag(60_000), line))),
+                arguments("a track in the bounds of an area and outside of it", true,
+                        call(() -> GeographicFunctionLibrary.disjoint(zigzag(8_000), outside))),
+                arguments("a track that runs to and fro", true,
+                        call(() -> GeographicFunctionLibrary.covers(zigzag(1_000), insideLine(90_000, 0.5, 20)))));
+    }
+
+    private static Supplier<Value> call(Supplier<Value> call) {
+        return call;
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("largeInputs")
+    @DisplayName("a relation of usual large geometries is answered")
+    void whenGeometriesAreLargeThenTheirRelationIsAnswered(String name, boolean expected, Supplier<Value> call) {
+        assertThat(call.get()).isEqualTo(Value.of(expected));
+    }
+
+    @Test
+    @DisplayName("adjacent parcels are joined")
+    void whenParcelsAreAdjacentThenTheirUnionIsComputed() {
+        val parcels = ((ArrayValue) adjacentParcels(100).get("geometries")).stream().map(ObjectValue.class::cast)
+                .toArray(ObjectValue[]::new);
+        assertThat(GeographicFunctionLibrary.union(parcels)).isInstanceOf(ObjectValue.class);
     }
 
     @Test
@@ -227,6 +290,101 @@ class GeographicFunctionLibraryDiagnosticsTests {
                     : Value.ofArray(position(at, -1), position(at, 0));
         });
         return geometry("MultiLineString", "coordinates", Value.ofArray(lines.toArray(Value[]::new)));
+    }
+
+    private static ObjectValue copies(int count, double fromX, double fromY, double toX, double toY) {
+        val copy = geometry("LineString", "coordinates", Value.ofArray(position(fromX, fromY), position(toX, toY)));
+        return collection(Collections.nCopies(count, copy).toArray(Value[]::new));
+    }
+
+    /**
+     * Areas beside each other.
+     */
+    private static ObjectValue strips(int count) {
+        val strips = IntStream.range(0, count).mapToObj(i -> {
+            val west = (double) i / count;
+            val east = (i + 0.5) / count;
+            val ring = Value.ofArray(position(west, -50), position(east, -50), position(east, 50), position(west, 50),
+                    position(west, -50));
+            return new ArrayValue(new Value[] { ring });
+        });
+        return geometry("MultiPolygon", "coordinates", Value.ofArray(strips.toArray(Value[]::new)));
+    }
+
+    /**
+     * Lines beside each other, from west to east a little to the north.
+     */
+    private static ObjectValue slope(int count) {
+        val lines = IntStream.range(0, count).mapToObj(i -> Value
+                .ofArray(position(-0.1 + 0.00001 * i, (double) i / count - 1), position(1.1, (double) i / count)));
+        return geometry("MultiLineString", "coordinates", Value.ofArray(lines.toArray(Value[]::new)));
+    }
+
+    /**
+     * An area with long teeth.
+     */
+    private static ObjectValue comb(int teeth, boolean isEastward) {
+        val edge = IntStream.range(0, 3 * teeth)
+                .mapToObj(i -> i % 3 == 1 ? at(isEastward, i, teeth, 2) : at(isEastward, i - 0.1 * (i % 3), teeth, 0));
+        val rest = Stream.of(at(isEastward, 3.0 * teeth, teeth, -1), at(isEastward, 0, teeth, -1),
+                at(isEastward, 0, teeth, 0));
+        val ring = Value.ofArray(Stream.concat(edge, rest).toArray(Value[]::new));
+        return geometry("Polygon", "coordinates", new ArrayValue(new Value[] { ring }));
+    }
+
+    private static Value at(boolean isEastward, double along, int teeth, double across) {
+        val ordinate = along / (3 * teeth);
+        return isEastward ? position(across, ordinate) : position(ordinate, across);
+    }
+
+    /**
+     * A line from tooth to tooth of a zigzag.
+     */
+    private static ObjectValue along(int count) {
+        val edge = IntStream.range(0, count).mapToObj(i -> position(i / 90_000.0, 0));
+        return geometry("LineString", "coordinates", Value.ofArray(edge.toArray(Value[]::new)));
+    }
+
+    private static Value inside() {
+        return geometry("Point", "coordinates", position(0.5, 10));
+    }
+
+    private static ObjectValue parcel(double west, double south, double size) {
+        val ring = Value.ofArray(position(west, south), position(west + size, south),
+                position(west + size, south + size), position(west, south + size), position(west, south));
+        return geometry("Polygon", "coordinates", new ArrayValue(new Value[] { ring }));
+    }
+
+    /**
+     * Small areas in rows of 100 that do not meet.
+     */
+    private static ObjectValue parcels(int count, double west, double south) {
+        return collection(IntStream.range(0, count)
+                .mapToObj(i -> parcel(west + i % 100 * 0.001, south + i / 100 * 0.001, 0.0005)).toArray(Value[]::new));
+    }
+
+    private static ObjectValue adjacentParcels(int rows) {
+        return collection(IntStream.range(0, rows * rows).mapToObj(i -> parcel(i % rows * 0.5, i / rows * 0.5, 0.5))
+                .toArray(Value[]::new));
+    }
+
+    /**
+     * A line that runs to and fro.
+     */
+    private static ObjectValue insideLine(int count, double west, double south) {
+        val positions = IntStream.range(0, count)
+                .mapToObj(i -> position(west + i % 2 * 0.01, south + i % 500 * 0.00001));
+        return geometry("LineString", "coordinates", Value.ofArray(positions.toArray(Value[]::new)));
+    }
+
+    /**
+     * An area with many positions on a straight edge.
+     */
+    private static ObjectValue ledge(int count, double offset) {
+        val edge = IntStream.range(0, count).mapToObj(i -> position((i + offset) / count, 0));
+        val rest = Stream.of(position(2, 0), position(2, 1), position(offset / count, 0));
+        val ring = Value.ofArray(Stream.concat(edge, rest).toArray(Value[]::new));
+        return geometry("Polygon", "coordinates", new ArrayValue(new Value[] { ring }));
     }
 
     private static ObjectValue collectionOf(int count) {

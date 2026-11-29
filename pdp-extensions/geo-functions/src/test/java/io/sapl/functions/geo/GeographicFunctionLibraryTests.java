@@ -37,7 +37,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import static io.sapl.functions.geo.GeographicFunctionLibrary.gmlToGeoJSON;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.gmlToGeoJSON;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.kmlToGeoJSON;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -55,8 +54,7 @@ class GeographicFunctionLibraryTests {
 
     private enum XxeCase {
         KML,
-        GML2,
-        GML3
+        GML
     }
 
     @ParameterizedTest
@@ -73,13 +71,13 @@ class GeographicFunctionLibraryTests {
         val externalUri = payloadFile.toUri().toString();
 
         val document = switch (xxeCase) {
-        case KML        -> """
+        case KML -> """
                 <?xml version="1.0"?>
                 <!DOCTYPE kml [ <!ENTITY xxe SYSTEM "%s"> ]>
                 <kml xmlns="http://www.opengis.net/kml/2.2"><Placemark>
                 <Point><coordinates>&xxe;</coordinates></Point></Placemark></kml>
                 """.formatted(externalUri);
-        case GML2, GML3 ->
+        case GML ->
             """
                     <?xml version="1.0"?>
                     <!DOCTYPE gml [ <!ENTITY xxe SYSTEM "%s"> ]>
@@ -89,9 +87,8 @@ class GeographicFunctionLibraryTests {
         };
 
         val result = switch (xxeCase) {
-        case KML  -> kmlToGeoJSON(Value.of(document));
-        case GML2 -> gmlToGeoJSON(Value.of(document));
-        case GML3 -> gmlToGeoJSON(Value.of(document));
+        case KML -> kmlToGeoJSON(Value.of(document));
+        case GML -> gmlToGeoJSON(Value.of(document));
         };
 
         assertThat(result.toString()).doesNotContain(injectedLon);
@@ -118,13 +115,13 @@ class GeographicFunctionLibraryTests {
             val externalUri = "http://%s:%d/leak.xsd".formatted(server.getAddress().getHostString(),
                     server.getAddress().getPort());
             val document    = switch (xxeCase) {
-                            case KML        -> """
+                            case KML -> """
                                     <?xml version="1.0"?>
                                     <!DOCTYPE kml [ <!ENTITY xxe SYSTEM "%s"> ]>
                                     <kml xmlns="http://www.opengis.net/kml/2.2"><Placemark>
                                     <Point><coordinates>&xxe;</coordinates></Point></Placemark></kml>
                                     """.formatted(externalUri);
-                            case GML2, GML3 ->
+                            case GML ->
                                 """
                                         <?xml version="1.0"?>
                                         <!DOCTYPE gml [ <!ENTITY xxe SYSTEM "%s"> ]>
@@ -134,9 +131,8 @@ class GeographicFunctionLibraryTests {
                             };
 
             val result = switch (xxeCase) {
-            case KML  -> kmlToGeoJSON(Value.of(document));
-            case GML2 -> gmlToGeoJSON(Value.of(document));
-            case GML3 -> gmlToGeoJSON(Value.of(document));
+            case KML -> kmlToGeoJSON(Value.of(document));
+            case GML -> gmlToGeoJSON(Value.of(document));
             };
 
             assertThat(requestCount).hasValue(0);
@@ -167,14 +163,14 @@ class GeographicFunctionLibraryTests {
             val externalUri = "http://%s:%d/leak.xsd".formatted(server.getAddress().getHostString(),
                     server.getAddress().getPort());
             val document    = switch (xxeCase) {
-                            case KML        ->
+                            case KML ->
                                 """
                                         <?xml version="1.0"?>
                                         <kml xmlns="http://www.opengis.net/kml/2.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://attacker.example/ns %s">
                                         <Placemark><Point><coordinates>133.7,42.0,0</coordinates></Point></Placemark></kml>
                                         """
                                         .formatted(externalUri);
-                            case GML2, GML3 ->
+                            case GML ->
                                 """
                                         <?xml version="1.0"?>
                                         <gml:Point xmlns:gml="http://www.opengis.net/gml" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://attacker.example/ns %s" srsName="OGC:CRS84"><gml:coordinates>133.7,42.0</gml:coordinates></gml:Point>
@@ -183,9 +179,8 @@ class GeographicFunctionLibraryTests {
                             };
 
             val result = switch (xxeCase) {
-            case KML  -> kmlToGeoJSON(Value.of(document));
-            case GML2 -> gmlToGeoJSON(Value.of(document));
-            case GML3 -> gmlToGeoJSON(Value.of(document));
+            case KML -> kmlToGeoJSON(Value.of(document));
+            case GML -> gmlToGeoJSON(Value.of(document));
             };
 
             assertThat(requestCount).hasValue(0);

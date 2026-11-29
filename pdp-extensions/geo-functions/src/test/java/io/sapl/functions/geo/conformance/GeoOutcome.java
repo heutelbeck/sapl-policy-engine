@@ -40,7 +40,6 @@ class GeoOutcome {
     private static final String     VALUE              = "value: ";
     private static final String     VALUE_WITHIN       = "value within ";
     private static final String     WITHIN_END         = ": ";
-    private static final String     CRS                = "crs";
     private static final String     TYPE               = "type";
     private static final BigDecimal RELATIVE_TOLERANCE = new BigDecimal("1e-9");
 
@@ -75,7 +74,7 @@ class GeoOutcome {
         }
         if (stated instanceof ObjectValue expected && result instanceof ObjectValue actual
                 && GeoJsonComparison.isGeometry(stated)) {
-            return expected.get(TYPE).equals(actual.get(TYPE)) && expected.containsKey(CRS) == actual.containsKey(CRS)
+            return expected.keySet().equals(actual.keySet()) && expected.get(TYPE).equals(actual.get(TYPE))
                     && GeoJsonComparison.haveEqualParts(stated, result);
         }
         return stated.equals(result);

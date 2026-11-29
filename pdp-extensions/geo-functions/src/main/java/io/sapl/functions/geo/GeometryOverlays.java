@@ -21,17 +21,13 @@ import io.sapl.api.model.Value;
 import io.sapl.functions.geo.GeoJson.ParsedGeometry;
 import lombok.experimental.UtilityClass;
 import lombok.val;
-import org.locationtech.jts.geom.CoordinateArrays;
 import org.locationtech.jts.geom.CoordinateFilter;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
-import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Lineal;
 import org.locationtech.jts.geom.Polygonal;
 import org.locationtech.jts.geom.PrecisionModel;
-import org.locationtech.jts.geom.util.LineStringExtracter;
 import org.locationtech.jts.geom.util.LinearComponentExtracter;
-import org.locationtech.jts.geom.util.PolygonExtracter;
 import org.locationtech.jts.operation.linemerge.LineMerger;
 import org.locationtech.jts.operation.overlayng.OverlayNG;
 import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
@@ -145,7 +141,7 @@ class GeometryOverlays {
     }
 
     private static Geometry polygonsOf(Geometry result) {
-        val polygons = PolygonExtracter.getPolygons(result);
+        val polygons = GeometryRelations.polygonsOf(result);
         return polygons.isEmpty() ? FACTORY.createPolygon() : FACTORY.buildGeometry(polygons);
     }
 
@@ -156,12 +152,7 @@ class GeometryOverlays {
         result.apply((CoordinateFilter) GRID::makePrecise);
         result.geometryChanged();
         val merger = new LineMerger();
-        for (val line : LineStringExtracter.getLines(result)) {
-            val positions = CoordinateArrays.removeRepeatedPoints(((LineString) line).getCoordinates());
-            if (positions.length > 1) {
-                merger.add(FACTORY.createLineString(positions));
-            }
-        }
+        merger.add(result);
         val lines = merger.getMergedLineStrings();
         return ParsedGeometry.of(lines.isEmpty() ? FACTORY.createLineString() : FACTORY.buildGeometry(lines));
     }

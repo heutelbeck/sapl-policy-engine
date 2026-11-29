@@ -99,6 +99,18 @@ abstract class MarkupReader {
     }
 
     /**
+     * @param polygon a polygon
+     * @return it, or {@code null} if it is not valid or too much work
+     */
+    final Geometry validated(Geometry polygon) {
+        val invalid = GeometryValidity.problemOf(polygon);
+        if (invalid != null) {
+            problem = invalid;
+        }
+        return invalid == null ? polygon : null;
+    }
+
+    /**
      * @param polygons polygons
      * @return their area, or {@code null} if they are not valid or too much work
      */
@@ -176,7 +188,7 @@ abstract class MarkupReader {
         if (depth < GeoJson.MAX_NESTING_DEPTH) {
             return true;
         }
-        problem = Value.error(GeoJson.ERROR_NESTING_TOO_DEEP.formatted(GeoJson.MAX_NESTING_DEPTH));
+        problem = Value.error(GeoJson.ERROR_NESTING_TOO_DEEP, GeoJson.MAX_NESTING_DEPTH);
         return false;
     }
 }

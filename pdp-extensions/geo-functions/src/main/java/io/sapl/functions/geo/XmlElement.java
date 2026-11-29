@@ -21,6 +21,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 
+import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -36,7 +37,7 @@ import java.util.Map;
 
 /**
  * An element of an XML document with its children, its text and the attributes
- * that have no namespace.
+ * that have no namespace or that of GML.
  * <p>
  * Documents are read without what could reach outside of them. A document type
  * is refused, and with it every entity but the predefined ones. Schema
@@ -74,6 +75,9 @@ final class XmlElement {
      */
     static XmlElement rootOf(String document) {
         val text = document.startsWith(BYTE_ORDER_MARK) ? document.substring(1) : document;
+        if (hasTooManyDeclarations(text)) {
+            return null;
+        }
         try {
             val reader = hardenedFactory().createXMLStreamReader(new StringReader(text));
             val root   = read(reader);
@@ -82,6 +86,25 @@ final class XmlElement {
         } catch (XMLStreamException | RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * The parser compares each declaration of a namespace with all others of the
+     * element.
+     */
+    private static boolean hasTooManyDeclarations(String text) {
+        var declarations = 0;
+        for (var i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == '<') {
+                declarations = 0;
+            } else if (text.startsWith(XMLConstants.XMLNS_ATTRIBUTE, i)) {
+                declarations++;
+            }
+            if (declarations > MAX_ATTRIBUTES + MAX_NAMESPACES) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static XMLInputFactory hardenedFactory() {
@@ -110,7 +133,14 @@ final class XmlElement {
                         || reader.getAttributeCount() > MAX_ATTRIBUTES) {
                     return null;
                 }
-                open.push(opened(reader, open));
+                val element = opened(reader);
+                if (element == null) {
+                    return null;
+                }
+                if (!open.isEmpty()) {
+                    open.peek().children.add(element);
+                }
+                open.push(element);
             }
             case XMLStreamConstants.END_ELEMENT                              -> {
                 namespaces -= reader.getNamespaceCount();
@@ -126,28 +156,28 @@ final class XmlElement {
         return root;
     }
 
-    private static XmlElement opened(XMLStreamReader reader, Deque<XmlElement> open) {
+    private static XmlElement opened(XMLStreamReader reader) {
         val    attributes = new HashMap<String, String>();
         String id         = null;
         String reference  = null;
         for (var i = 0; i < reader.getAttributeCount(); i++) {
-            val namespace = reader.getAttributeNamespace(i);
+            val namespace = orEmpty(reader.getAttributeNamespace(i));
             val attribute = reader.getAttributeLocalName(i);
-            if (namespace == null || namespace.isEmpty()) {
-                attributes.put(attribute, reader.getAttributeValue(i));
-            } else if (XLINK.equals(namespace) && "href".equals(attribute)) {
-                reference = reader.getAttributeValue(i);
-            } else if (Gml.NAMESPACES.contains(namespace) && "id".equals(attribute)) {
-                id = reader.getAttributeValue(i);
+            val value     = reader.getAttributeValue(i);
+            val isInGml   = Gml.NAMESPACES.contains(namespace);
+            if (XLINK.equals(namespace) && "href".equals(attribute)) {
+                reference = value;
+            } else if (isInGml && "id".equals(attribute)) {
+                id = value;
+            } else if ((isInGml || namespace.isEmpty()) && attributes.put(attribute, value) != null) {
+                return null;
             }
         }
-        val namespace = reader.getNamespaceURI();
-        val element   = new XmlElement(namespace == null ? "" : namespace, reader.getLocalName(), attributes, id,
-                reference);
-        if (!open.isEmpty()) {
-            open.peek().children.add(element);
-        }
-        return element;
+        return new XmlElement(orEmpty(reader.getNamespaceURI()), reader.getLocalName(), attributes, id, reference);
+    }
+
+    private static String orEmpty(String namespace) {
+        return namespace == null ? "" : namespace;
     }
 
     private static void append(XMLStreamReader reader, Deque<XmlElement> open) {
@@ -165,7 +195,7 @@ final class XmlElement {
     }
 
     /**
-     * @param attribute the name of an attribute without a namespace
+     * @param attribute the name of an attribute without a namespace or of GML
      * @return its value, or {@code null} if the element does not have it
      */
     String attribute(String attribute) {

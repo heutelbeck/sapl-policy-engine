@@ -28,7 +28,6 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.val;
 import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.CoordinateFilter;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -60,10 +59,10 @@ import static io.sapl.functions.geo.GeometryRelations.membersOf;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class GeoJson {
 
-    static final String ERROR_GEOMETRY_INPUT_TOO_LARGE     = "Geographic input exceeds the maximum size of %d bytes.";
-    static final String ERROR_GEOMETRY_TOO_COMPLEX         = "Geometry exceeds the maximum of %d vertices or %d members.";
+    static final String ERROR_GEOMETRY_INPUT_TOO_LARGE     = "Geographic input exceeds the maximum size of %s bytes.";
+    static final String ERROR_GEOMETRY_TOO_COMPLEX         = "Geometry exceeds the maximum of %s vertices or %s members.";
     static final String ERROR_INVALID_GEOJSON              = "Invalid GeoJSON geometry.";
-    static final String ERROR_NESTING_TOO_DEEP             = "Geometry nesting exceeds the maximum of %d levels.";
+    static final String ERROR_NESTING_TOO_DEEP             = "Geometry nesting exceeds the maximum of %s levels.";
     static final String ERROR_OUT_OF_RANGE                 = "The geometry leaves the range of longitude and latitude.";
     static final String ERROR_UNSUPPORTED_REFERENCE_SYSTEM = "Only the coordinate reference systems EPSG:4326 and CRS84 are supported.";
 
@@ -155,16 +154,6 @@ final class GeoJson {
         return isInRange(position) ? rounded(position) : null;
     }
 
-    /**
-     * Gives the positions of a geometry the precision of the library.
-     *
-     * @param geometry a geometry
-     */
-    static void round(Geometry geometry) {
-        geometry.apply((CoordinateFilter) position -> position.setCoordinate(rounded(position)));
-        geometry.geometryChanged();
-    }
-
     static boolean isInRange(Coordinate position) {
         return Math.abs(position.x) <= MAX_LONGITUDE && Math.abs(position.y) <= MAX_LATITUDE;
     }
@@ -204,7 +193,7 @@ final class GeoJson {
 
     private Geometry geometry(Value value, int depth) {
         if (depth > MAX_NESTING_DEPTH) {
-            problem = Value.error(ERROR_NESTING_TOO_DEEP.formatted(MAX_NESTING_DEPTH));
+            problem = Value.error(ERROR_NESTING_TOO_DEEP, MAX_NESTING_DEPTH);
             return null;
         }
         if (!(value instanceof ObjectValue geometry) || !hasReadableMembers(geometry)

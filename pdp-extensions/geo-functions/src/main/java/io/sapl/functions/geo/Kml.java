@@ -49,7 +49,8 @@ final class Kml extends MarkupReader {
             "http://earth.google.com/kml/2.1", "http://earth.google.com/kml/2.2", "http://www.google.com/kml/ext/2.2");
     private static final Set<String> STYLES     = Set.of("extrude", "tessellate", "altitudeMode", "altitudeOffset",
             "drawOrder");
-    private static final Set<String> UNREADABLE = Set.of("Model", "Track", "MultiTrack", "NetworkLink", PLACEMARK);
+    private static final Set<String> UNREADABLE = Set.of("Model", "Track", "MultiTrack", "NetworkLink", "coord",
+            "coordinates", PLACEMARK);
 
     private final List<Geometry> geometries = new ArrayList<>();
 
@@ -78,7 +79,12 @@ final class Kml extends MarkupReader {
 
     private boolean isRead(XmlElement element) {
         if (isOneOf(CONTAINERS, element)) {
-            return element.children().stream().allMatch(this::isRead);
+            for (val child : element.children()) {
+                if (!isRead(child)) {
+                    return false;
+                }
+            }
+            return true;
         }
         return isPlacemark(element) ? isPlacemarkRead(element) : !holdsGeometry(element);
     }
@@ -108,9 +114,20 @@ final class Kml extends MarkupReader {
         return true;
     }
 
+    /**
+     * @return whether an element is, or holds, positions or what could be meant as a
+     * geometry, whatever its namespace
+     */
     private static boolean holdsGeometry(XmlElement element) {
-        return isOneOf(GEOMETRIES, element) || isOneOf(UNREADABLE, element)
-                || element.children().stream().anyMatch(Kml::holdsGeometry);
+        if (GEOMETRIES.contains(element.name()) || UNREADABLE.contains(element.name())) {
+            return true;
+        }
+        for (val child : element.children()) {
+            if (holdsGeometry(child)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -118,7 +135,15 @@ final class Kml extends MarkupReader {
      * as such
      */
     private static boolean isVacant(XmlElement element) {
-        return element.isBlank() && content(element).stream().allMatch(Kml::isVacant);
+        if (!element.isBlank()) {
+            return false;
+        }
+        for (val part : content(element)) {
+            if (!isVacant(part)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isOneOf(Set<String> names, XmlElement element) {

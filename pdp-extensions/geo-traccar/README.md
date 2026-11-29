@@ -8,7 +8,7 @@ This module connects policies with [Traccar](https://www.traccar.org/) GPS track
 | Function | Result |
 | --- | --- |
 | `traccar.traccarPositionToGeoJSON(position)` | A `Point` with the longitude first and the altitude, if there is one. |
-| `traccar.traccarGeofenceToGeoJson(geofence)` | The geometry of the geofence with the longitude first. A `CIRCLE` becomes a polygon that is never larger than the circle, a `LINESTRING` stays a line. |
+| `traccar.traccarGeofenceToGeoJson(geofence)` | The geometry of the geofence with the longitude first. A `CIRCLE` becomes a polygon whose corners are on the circle, a `LINESTRING` stays a line. |
 | `traccar.traccarGeofenceDistance(geofence)` | The distance in meters up to which a position near a `LINESTRING` counts as inside. |
 
 ```sapl

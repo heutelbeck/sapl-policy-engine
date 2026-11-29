@@ -6289,3 +6289,1478 @@ geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25832\"><gml:pos>500000 0</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[9,0]}
+
+=== covers: a line that crosses itself and its last part
+geo.covers
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+---
+value: true
+
+=== contains: a line that crosses itself and its last part
+geo.contains
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+---
+value: true
+
+=== coveredBy: a line that crosses itself and its last part
+geo.coveredBy
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+---
+value: false
+
+=== within: a line that crosses itself and its last part
+geo.within
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+---
+value: false
+
+=== overlaps: a line that crosses itself and its last part
+geo.overlaps
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+---
+value: false
+
+=== crosses: a line that crosses itself and its last part
+geo.crosses
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+---
+value: false
+
+=== touches: a line that crosses itself and its last part
+geo.touches
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+---
+value: false
+
+=== intersects: a line that crosses itself and its last part
+geo.intersects
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+---
+value: true
+
+=== disjoint: a line that crosses itself and its last part
+geo.disjoint
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+---
+value: false
+
+=== coveredBy: the last part of a line that crosses itself and the line
+geo.coveredBy
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+---
+value: true
+
+=== within: the last part of a line that crosses itself and the line
+geo.within
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+---
+value: true
+
+=== covers: the last part of a line that crosses itself and the line
+geo.covers
+{"type":"LineString","coordinates":[[0,2],[2,1]]}
+{"type":"LineString","coordinates":[[1,0],[0,3],[0,2],[2,1]]}
+---
+value: false
+
+=== a line that crosses itself equals the line there and back
+geo.geometryIsIn
+{"type":"LineString","coordinates":[[2.1,1.3],[3.4,4.7],[3.2,0.1],[1.3,4.9]]}
+{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[2.1,1.3],[3.4,4.7],[3.2,0.1],[1.3,4.9],[3.2,0.1],[3.4,4.7],[2.1,1.3]]}]}
+---
+value: true
+
+=== a line that crosses itself and the line there and back are subsets
+geo.subset
+{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[2.1,1.3],[3.4,4.7],[3.2,0.1],[1.3,4.9]]}]}
+{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[2.1,1.3],[3.4,4.7],[3.2,0.1],[1.3,4.9],[3.2,0.1],[3.4,4.7],[2.1,1.3]]}]}
+---
+value: true
+
+=== a line that crosses itself is not equal to a part of it
+geo.geometryIsIn
+{"type":"LineString","coordinates":[[2.1,1.3],[3.4,4.7],[3.2,0.1]]}
+{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[2.1,1.3],[3.4,4.7],[3.2,0.1],[1.3,4.9]]}]}
+---
+value: false
+
+=== a line that crosses itself is not at least one member of its parts
+geo.atLeastOneMemberOf
+{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[2.1,1.3],[3.4,4.7],[3.2,0.1],[1.3,4.9]]}]}
+{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[2.1,1.3],[3.4,4.7],[3.2,0.1]]},{"type":"LineString","coordinates":[[3.2,0.1],[1.3,4.9]]}]}
+---
+value: false
+
+=== overlaps: lines that cross themselves and run along each other in part
+geo.overlaps
+{"type":"LineString","coordinates":[[0,3],[3,0],[0,2]]}
+{"type":"LineString","coordinates":[[0,2],[4,3],[0,3],[3,0]]}
+---
+value: true
+
+=== covers: lines that cross themselves and run along each other in part
+geo.covers
+{"type":"LineString","coordinates":[[0,3],[3,0],[0,2]]}
+{"type":"LineString","coordinates":[[0,2],[4,3],[0,3],[3,0]]}
+---
+value: false
+
+=== coveredBy: lines that cross themselves and run along each other in part
+geo.coveredBy
+{"type":"LineString","coordinates":[[0,3],[3,0],[0,2]]}
+{"type":"LineString","coordinates":[[0,2],[4,3],[0,3],[3,0]]}
+---
+value: false
+
+=== crosses: lines that cross themselves and run along each other in part
+geo.crosses
+{"type":"LineString","coordinates":[[0,3],[3,0],[0,2]]}
+{"type":"LineString","coordinates":[[0,2],[4,3],[0,3],[3,0]]}
+---
+value: false
+
+=== touches: lines that cross themselves and run along each other in part
+geo.touches
+{"type":"LineString","coordinates":[[0,3],[3,0],[0,2]]}
+{"type":"LineString","coordinates":[[0,2],[4,3],[0,3],[3,0]]}
+---
+value: false
+
+=== covers: a line covered by two others in parts
+geo.covers
+{"type":"MultiLineString","coordinates":[[[0,0],[2,2]],[[1,1],[4,4]]]}
+{"type":"LineString","coordinates":[[0.5,0.5],[3,3]]}
+---
+value: true
+
+=== overlaps: a line covered by two others in parts
+geo.overlaps
+{"type":"MultiLineString","coordinates":[[[0,0],[2,2]],[[1,1],[4,4]]]}
+{"type":"LineString","coordinates":[[0.5,0.5],[3,3]]}
+---
+value: false
+
+=== covers: a line of which a middle part is not covered
+geo.covers
+{"type":"MultiLineString","coordinates":[[[0,0],[1,1]],[[2,2],[4,4]]]}
+{"type":"LineString","coordinates":[[0,0],[4,4]]}
+---
+value: false
+
+=== coveredBy: a line of which a middle part is not covered
+geo.coveredBy
+{"type":"MultiLineString","coordinates":[[[0,0],[1,1]],[[2,2],[4,4]]]}
+{"type":"LineString","coordinates":[[0,0],[4,4]]}
+---
+value: true
+
+=== touches: a line through an end of another that lies on its middle part
+geo.touches
+{"type":"MultiLineString","coordinates":[[[6,1],[4,5],[5,3]],[[3,6],[2,1],[4,0],[1,4]]]}
+{"type":"LineString","coordinates":[[6,3],[4,3]]}
+---
+value: true
+
+=== crosses: a line through an end of another that lies on its middle part
+geo.crosses
+{"type":"MultiLineString","coordinates":[[[6,1],[4,5],[5,3]],[[3,6],[2,1],[4,0],[1,4]]]}
+{"type":"LineString","coordinates":[[6,3],[4,3]]}
+---
+value: false
+
+=== touches: lines that share an end
+geo.touches
+{"type":"LineString","coordinates":[[0,0],[1,1]]}
+{"type":"LineString","coordinates":[[1,1],[2,0]]}
+---
+value: true
+
+=== crosses: lines that share an end
+geo.crosses
+{"type":"LineString","coordinates":[[0,0],[1,1]]}
+{"type":"LineString","coordinates":[[1,1],[2,0]]}
+---
+value: false
+
+=== overlaps: lines that share an end
+geo.overlaps
+{"type":"LineString","coordinates":[[0,0],[1,1]]}
+{"type":"LineString","coordinates":[[1,1],[2,0]]}
+---
+value: false
+
+=== covers: lines that share an end
+geo.covers
+{"type":"LineString","coordinates":[[0,0],[1,1]]}
+{"type":"LineString","coordinates":[[1,1],[2,0]]}
+---
+value: false
+
+=== crosses: a closed line and one through its first position
+geo.crosses
+{"type":"LineString","coordinates":[[0,0],[2,0],[2,2],[0,0]]}
+{"type":"LineString","coordinates":[[-1,1],[1,-1]]}
+---
+value: true
+
+=== touches: a closed line and one through its first position
+geo.touches
+{"type":"LineString","coordinates":[[0,0],[2,0],[2,2],[0,0]]}
+{"type":"LineString","coordinates":[[-1,1],[1,-1]]}
+---
+value: false
+
+=== intersects: points where two lines end
+geo.intersects
+{"type":"MultiLineString","coordinates":[[[4,3],[4,1]],[[4,0],[1,5],[4,1]]]}
+{"type":"MultiPoint","coordinates":[[1,6],[4,1],[0,2]]}
+---
+value: true
+
+=== crosses: points where two lines end
+geo.crosses
+{"type":"MultiLineString","coordinates":[[[4,3],[4,1]],[[4,0],[1,5],[4,1]]]}
+{"type":"MultiPoint","coordinates":[[1,6],[4,1],[0,2]]}
+---
+value: true
+
+=== touches: points where two lines end
+geo.touches
+{"type":"MultiLineString","coordinates":[[[4,3],[4,1]],[[4,0],[1,5],[4,1]]]}
+{"type":"MultiPoint","coordinates":[[1,6],[4,1],[0,2]]}
+---
+value: false
+
+=== intersects: points where one line ends
+geo.intersects
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+{"type":"MultiPoint","coordinates":[[0,0],[9,9]]}
+---
+value: true
+
+=== touches: points where one line ends
+geo.touches
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+{"type":"MultiPoint","coordinates":[[0,0],[9,9]]}
+---
+value: true
+
+=== crosses: points where one line ends
+geo.crosses
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+{"type":"MultiPoint","coordinates":[[0,0],[9,9]]}
+---
+value: false
+
+=== crosses: points on and off a line
+geo.crosses
+{"type":"MultiPoint","coordinates":[[1,0],[9,9]]}
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+---
+value: true
+
+=== within: points on and off a line
+geo.within
+{"type":"MultiPoint","coordinates":[[1,0],[9,9]]}
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+---
+value: false
+
+=== covers: points on and off a line
+geo.covers
+{"type":"MultiPoint","coordinates":[[1,0],[9,9]]}
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+---
+value: false
+
+=== covers: points on a line and its end
+geo.covers
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+{"type":"MultiPoint","coordinates":[[1,0],[0,0]]}
+---
+value: true
+
+=== contains: points on a line and its end
+geo.contains
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+{"type":"MultiPoint","coordinates":[[1,0],[0,0]]}
+---
+value: true
+
+=== covers: only ends of a line
+geo.covers
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+{"type":"MultiPoint","coordinates":[[4,0],[0,0]]}
+---
+value: true
+
+=== contains: only ends of a line
+geo.contains
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+{"type":"MultiPoint","coordinates":[[4,0],[0,0]]}
+---
+value: false
+
+=== overlaps: points of which some are in both sets
+geo.overlaps
+{"type":"MultiPoint","coordinates":[[0,0],[1,1]]}
+{"type":"MultiPoint","coordinates":[[1,1],[2,2]]}
+---
+value: true
+
+=== covers: points of which some are in both sets
+geo.covers
+{"type":"MultiPoint","coordinates":[[0,0],[1,1]]}
+{"type":"MultiPoint","coordinates":[[1,1],[2,2]]}
+---
+value: false
+
+=== crosses: points of which some are in both sets
+geo.crosses
+{"type":"MultiPoint","coordinates":[[0,0],[1,1]]}
+{"type":"MultiPoint","coordinates":[[1,1],[2,2]]}
+---
+value: false
+
+=== touches: points of which some are in both sets
+geo.touches
+{"type":"MultiPoint","coordinates":[[0,0],[1,1]]}
+{"type":"MultiPoint","coordinates":[[1,1],[2,2]]}
+---
+value: false
+
+=== covers: the position where two polygons touch
+geo.covers
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"MultiPoint","coordinates":[[2,2],[1,1]]}
+---
+value: true
+
+=== contains: the position where two polygons touch
+geo.contains
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"MultiPoint","coordinates":[[2,2],[1,1]]}
+---
+value: true
+
+=== covers: only the position where two polygons touch
+geo.covers
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"MultiPoint","coordinates":[[2,2]]}
+---
+value: true
+
+=== contains: only the position where two polygons touch
+geo.contains
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"MultiPoint","coordinates":[[2,2]]}
+---
+value: false
+
+=== touches: only the position where two polygons touch
+geo.touches
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"MultiPoint","coordinates":[[2,2]]}
+---
+value: true
+
+=== intersects: only the position where two polygons touch
+geo.intersects
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"MultiPoint","coordinates":[[2,2]]}
+---
+value: true
+
+=== covers: a line through the position where two polygons touch
+geo.covers
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"LineString","coordinates":[[1,1],[3,3]]}
+---
+value: true
+
+=== contains: a line through the position where two polygons touch
+geo.contains
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"LineString","coordinates":[[1,1],[3,3]]}
+---
+value: true
+
+=== crosses: a line through the position where two polygons touch
+geo.crosses
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"LineString","coordinates":[[1,1],[3,3]]}
+---
+value: false
+
+=== covers: a line past the position where two polygons touch
+geo.covers
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"LineString","coordinates":[[1,1],[2.25,1.75],[3,3]]}
+---
+value: false
+
+=== crosses: a line past the position where two polygons touch
+geo.crosses
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"LineString","coordinates":[[1,1],[2.25,1.75],[3,3]]}
+---
+value: true
+
+=== covers: a line along the edge and beyond it and back
+geo.covers
+{"type":"Polygon","coordinates":[[[8,49],[8.5,49.5],[8.5,50],[8,50],[8,49]]]}
+{"type":"LineString","coordinates":[[8,49],[9,50],[8,49]]}
+---
+value: false
+
+=== contains: a line along the edge and beyond it and back
+geo.contains
+{"type":"Polygon","coordinates":[[[8,49],[8.5,49.5],[8.5,50],[8,50],[8,49]]]}
+{"type":"LineString","coordinates":[[8,49],[9,50],[8,49]]}
+---
+value: false
+
+=== intersects: a line along the edge and beyond it and back
+geo.intersects
+{"type":"Polygon","coordinates":[[[8,49],[8.5,49.5],[8.5,50],[8,50],[8,49]]]}
+{"type":"LineString","coordinates":[[8,49],[9,50],[8,49]]}
+---
+value: true
+
+=== touches: a line along the edge and beyond it and back
+geo.touches
+{"type":"Polygon","coordinates":[[[8,49],[8.5,49.5],[8.5,50],[8,50],[8,49]]]}
+{"type":"LineString","coordinates":[[8,49],[9,50],[8,49]]}
+---
+value: true
+
+=== crosses: a line along the edge and beyond it and back
+geo.crosses
+{"type":"Polygon","coordinates":[[[8,49],[8.5,49.5],[8.5,50],[8,50],[8,49]]]}
+{"type":"LineString","coordinates":[[8,49],[9,50],[8,49]]}
+---
+value: false
+
+=== covers: a line along the edge of a hole
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[2,2],[6,2],[6,6]]}
+---
+value: true
+
+=== contains: a line along the edge of a hole
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[2,2],[6,2],[6,6]]}
+---
+value: false
+
+=== touches: a line along the edge of a hole
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[2,2],[6,2],[6,6]]}
+---
+value: true
+
+=== covers: a line along the edge of a hole and into the area
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[2,2],[6,2],[7,1]]}
+---
+value: true
+
+=== contains: a line along the edge of a hole and into the area
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[2,2],[6,2],[7,1]]}
+---
+value: true
+
+=== touches: a line along the edge of a hole and into the area
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[2,2],[6,2],[7,1]]}
+---
+value: false
+
+=== covers: a line through a hole from edge to edge
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[2,4],[6,4]]}
+---
+value: false
+
+=== contains: a line through a hole from edge to edge
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[2,4],[6,4]]}
+---
+value: false
+
+=== touches: a line through a hole from edge to edge
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[2,4],[6,4]]}
+---
+value: true
+
+=== crosses: a line through a hole from edge to edge
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[2,4],[6,4]]}
+---
+value: false
+
+=== covers: a line through a hole
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[1,4],[7,4]]}
+---
+value: false
+
+=== crosses: a line through a hole
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[1,4],[7,4]]}
+---
+value: true
+
+=== covers: a line that crosses itself in a fence
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[1,0.5],[7,0.5],[7,1.5],[1,1.5],[4,0.25],[5,1.75]]}
+---
+value: true
+
+=== contains: a line that crosses itself in a fence
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[1,0.5],[7,0.5],[7,1.5],[1,1.5],[4,0.25],[5,1.75]]}
+---
+value: true
+
+=== crosses: a line that crosses itself in a fence
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[1,0.5],[7,0.5],[7,1.5],[1,1.5],[4,0.25],[5,1.75]]}
+---
+value: false
+
+=== touches: a line that crosses itself in a fence
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[1,0.5],[7,0.5],[7,1.5],[1,1.5],[4,0.25],[5,1.75]]}
+---
+value: false
+
+=== covers: a line of which only the end is on the edge
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[1,1],[0,1]]}
+---
+value: true
+
+=== contains: a line of which only the end is on the edge
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[1,1],[0,1]]}
+---
+value: true
+
+=== touches: a line that ends on the edge from outside
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[-1,1],[0,1]]}
+---
+value: true
+
+=== covers: a line that ends on the edge from outside
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[-1,1],[0,1]]}
+---
+value: false
+
+=== crosses: a line that ends on the edge from outside
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[-1,1],[0,1]]}
+---
+value: false
+
+=== touches: a line from corner to corner in an area with a notch
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[2,2],[4,4],[0,4],[0,0]]]}
+{"type":"LineString","coordinates":[[4,0],[4,4]]}
+---
+value: true
+
+=== covers: a line from corner to corner in an area with a notch
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[2,2],[4,4],[0,4],[0,0]]]}
+{"type":"LineString","coordinates":[[4,0],[4,4]]}
+---
+value: false
+
+=== intersects: a line from corner to corner in an area with a notch
+geo.intersects
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[2,2],[4,4],[0,4],[0,0]]]}
+{"type":"LineString","coordinates":[[4,0],[4,4]]}
+---
+value: true
+
+=== touches: a line over a corner of an area
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]}
+{"type":"LineString","coordinates":[[3,5],[5,3]]}
+---
+value: true
+
+=== intersects: a line over a corner of an area
+geo.intersects
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]}
+{"type":"LineString","coordinates":[[3,5],[5,3]]}
+---
+value: true
+
+=== crosses: a line over a corner of an area
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]}
+{"type":"LineString","coordinates":[[3,5],[5,3]]}
+---
+value: false
+
+=== covers: an area with a hole that touches the edge it shares with the one around
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,5],[0,5],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]],[[2,2],[1,3],[4,3],[2,2]]]}
+---
+value: true
+
+=== contains: an area with a hole that touches the edge it shares with the one around
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,5],[0,5],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]],[[2,2],[1,3],[4,3],[2,2]]]}
+---
+value: true
+
+=== overlaps: an area with a hole that touches the edge it shares with the one around
+geo.overlaps
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,5],[0,5],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]],[[2,2],[1,3],[4,3],[2,2]]]}
+---
+value: false
+
+=== touches: an area with a hole that touches the edge it shares with the one around
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,5],[0,5],[0,0]]]}
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]],[[2,2],[1,3],[4,3],[2,2]]]}
+---
+value: false
+
+=== overlaps: areas of which one holds another and lies apart
+geo.overlaps
+{"type":"MultiPolygon","coordinates":[[[[0,0],[4,0],[4,4],[0,4],[0,0]]],[[[8,8],[9,8],[9,9],[8,9],[8,8]]]]}
+{"type":"MultiPolygon","coordinates":[[[[1,1],[2,1],[2,2],[1,2],[1,1]]],[[[6,6],[7,6],[7,7],[6,7],[6,6]]]]}
+---
+value: true
+
+=== intersects: areas of which one holds another and lies apart
+geo.intersects
+{"type":"MultiPolygon","coordinates":[[[[0,0],[4,0],[4,4],[0,4],[0,0]]],[[[8,8],[9,8],[9,9],[8,9],[8,8]]]]}
+{"type":"MultiPolygon","coordinates":[[[[1,1],[2,1],[2,2],[1,2],[1,1]]],[[[6,6],[7,6],[7,7],[6,7],[6,6]]]]}
+---
+value: true
+
+=== covers: areas of which one holds another and lies apart
+geo.covers
+{"type":"MultiPolygon","coordinates":[[[[0,0],[4,0],[4,4],[0,4],[0,0]]],[[[8,8],[9,8],[9,9],[8,9],[8,8]]]]}
+{"type":"MultiPolygon","coordinates":[[[[1,1],[2,1],[2,2],[1,2],[1,1]]],[[[6,6],[7,6],[7,7],[6,7],[6,6]]]]}
+---
+value: false
+
+=== touches: areas of which one holds another and lies apart
+geo.touches
+{"type":"MultiPolygon","coordinates":[[[[0,0],[4,0],[4,4],[0,4],[0,0]]],[[[8,8],[9,8],[9,9],[8,9],[8,8]]]]}
+{"type":"MultiPolygon","coordinates":[[[[1,1],[2,1],[2,2],[1,2],[1,1]]],[[[6,6],[7,6],[7,7],[6,7],[6,6]]]]}
+---
+value: false
+
+=== covers: an area in a hole
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[3,3],[5,3],[5,5],[3,5],[3,3]]]}
+---
+value: false
+
+=== intersects: an area in a hole
+geo.intersects
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[3,3],[5,3],[5,5],[3,5],[3,3]]]}
+---
+value: false
+
+=== disjoint: an area in a hole
+geo.disjoint
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[3,3],[5,3],[5,5],[3,5],[3,3]]]}
+---
+value: true
+
+=== touches: an area in a hole
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[3,3],[5,3],[5,5],[3,5],[3,3]]]}
+---
+value: false
+
+=== overlaps: an area in a hole
+geo.overlaps
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[3,3],[5,3],[5,5],[3,5],[3,3]]]}
+---
+value: false
+
+=== covers: an area around a hole
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[1,1],[7,1],[7,7],[1,7],[1,1]]]}
+---
+value: false
+
+=== intersects: an area around a hole
+geo.intersects
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[1,1],[7,1],[7,7],[1,7],[1,1]]]}
+---
+value: true
+
+=== overlaps: an area around a hole
+geo.overlaps
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[1,1],[7,1],[7,7],[1,7],[1,1]]]}
+---
+value: true
+
+=== covers: an area with the same hole
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[1,1],[7,1],[7,7],[1,7],[1,1]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+---
+value: true
+
+=== contains: an area with the same hole
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[1,1],[7,1],[7,7],[1,7],[1,1]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+---
+value: true
+
+=== covers: an area with a larger hole
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[1,1],[7,1],[7,7],[1,7],[1,1]],[[1.5,1.5],[6.5,1.5],[6.5,6.5],[1.5,6.5],[1.5,1.5]]]}
+---
+value: true
+
+=== overlaps: an area with a larger hole
+geo.overlaps
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"Polygon","coordinates":[[[1,1],[7,1],[7,7],[1,7],[1,1]],[[1.5,1.5],[6.5,1.5],[6.5,6.5],[1.5,6.5],[1.5,1.5]]]}
+---
+value: false
+
+=== covers: an area that another one surrounds
+geo.covers
+{"type":"Polygon","coordinates":[[[3,3],[5,3],[5,5],[3,5],[3,3]]]}
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]]]}
+---
+value: false
+
+=== coveredBy: an area that another one surrounds
+geo.coveredBy
+{"type":"Polygon","coordinates":[[[3,3],[5,3],[5,5],[3,5],[3,3]]]}
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]]]}
+---
+value: true
+
+=== within: an area that another one surrounds
+geo.within
+{"type":"Polygon","coordinates":[[[3,3],[5,3],[5,5],[3,5],[3,3]]]}
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]]]}
+---
+value: true
+
+=== intersects: an area that another one surrounds
+geo.intersects
+{"type":"Polygon","coordinates":[[[3,3],[5,3],[5,5],[3,5],[3,3]]]}
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]]]}
+---
+value: true
+
+=== overlaps: an area that another one surrounds
+geo.overlaps
+{"type":"Polygon","coordinates":[[[3,3],[5,3],[5,5],[3,5],[3,3]]]}
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]]]}
+---
+value: false
+
+=== areas of equal bounds are not equal
+geo.geometryIsIn
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,0]]]}
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[4,4],[0,4],[0,0]]]},{"type":"MultiPoint","coordinates":[[0,0],[4,4]]}]}
+---
+value: false
+
+=== lines of equal bounds are not equal
+geo.geometryIsIn
+{"type":"LineString","coordinates":[[0,0],[4,4]]}
+{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[[0,4],[4,0]]},{"type":"LineString","coordinates":[[0,0],[4,0],[4,4]]}]}
+---
+value: false
+
+=== covers: a line through a corner of an area
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]}
+{"type":"LineString","coordinates":[[1,1],[5,5]]}
+---
+value: false
+
+=== crosses: a line through a corner of an area
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]}
+{"type":"LineString","coordinates":[[1,1],[5,5]]}
+---
+value: true
+
+=== contains: a line through a corner of an area
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]}
+{"type":"LineString","coordinates":[[1,1],[5,5]]}
+---
+value: false
+
+=== contains: a line of one edge and its part
+geo.contains
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+{"type":"LineString","coordinates":[[1,0],[2,0]]}
+---
+value: true
+
+=== covers: a line of one edge and its part
+geo.covers
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+{"type":"LineString","coordinates":[[1,0],[2,0]]}
+---
+value: true
+
+=== overlaps: a line of one edge and its part
+geo.overlaps
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+{"type":"LineString","coordinates":[[1,0],[2,0]]}
+---
+value: false
+
+=== covers: lines that run along each other within others
+geo.covers
+{"type":"MultiLineString","coordinates":[[[0,0],[4,0]],[[1,0],[2,0]]]}
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+---
+value: true
+
+=== contains: lines that run along each other within others
+geo.contains
+{"type":"MultiLineString","coordinates":[[[0,0],[4,0]],[[1,0],[2,0]]]}
+{"type":"LineString","coordinates":[[0,0],[4,0]]}
+---
+value: true
+
+=== covers: a small area beside a line
+geo.covers
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"Polygon","coordinates":[[[4,2],[5,2],[5,3],[4,2]]]}
+---
+value: false
+
+=== contains: a small area beside a line
+geo.contains
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"Polygon","coordinates":[[[4,2],[5,2],[5,3],[4,2]]]}
+---
+value: false
+
+=== intersects: a small area beside a line
+geo.intersects
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+{"type":"Polygon","coordinates":[[[4,2],[5,2],[5,3],[4,2]]]}
+---
+value: false
+
+=== covers: a line with points on it
+geo.covers
+{"type":"MultiPoint","coordinates":[[0,0],[10,10]]}
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+---
+value: false
+
+=== contains: a line with points on it
+geo.contains
+{"type":"MultiPoint","coordinates":[[0,0],[10,10]]}
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+---
+value: false
+
+=== intersects: a line with points on it
+geo.intersects
+{"type":"MultiPoint","coordinates":[[0,0],[10,10]]}
+{"type":"LineString","coordinates":[[0,0],[10,10]]}
+---
+value: true
+
+=== covers: a line that starts on an edge at a small angle
+geo.covers
+{"type":"Polygon","coordinates":[[[-23.06817286,8.64338329],[-23.2020635,14.47487037],[-28.96660526,11.42523619],[-23.06817286,8.64338329]]]}
+{"type":"LineString","coordinates":[[-23.06817286,8.64338329],[-23.2020635,14.47487037],[-28.96660526,11.42523619],[-26.01738906,10.03430974]]}
+---
+value: true
+
+=== isValid: a hole in the notch of an area
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,2],[2,2],[2,8],[0,8],[0,0]],[[4,4],[6,4],[6,6],[4,4]]]}
+---
+value: false
+
+=== isValid: holes that cross
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[1,1],[5,1],[5,5],[1,5],[1,1]],[[3,3],[7,3],[7,7],[3,7],[3,3]]]}
+---
+value: false
+
+=== isValid: holes that share an edge
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[1,1],[3,1],[3,3],[1,3],[1,1]],[[3,1],[5,1],[5,3],[3,3],[3,1]]]}
+---
+value: false
+
+=== isValid: a hole that shares a part of an edge
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[0,2],[2,2],[2,4],[0,4],[0,2]]]}
+---
+value: false
+
+=== isEmpty: a point
+geo.isEmpty
+{"type":"Point","coordinates":[1,2]}
+---
+value: false
+
+=== isEmpty: a polygon without positions
+geo.isEmpty
+{"type":"Polygon","coordinates":[]}
+---
+value: true
+
+=== isEmpty: a line without positions
+geo.isEmpty
+{"type":"LineString","coordinates":[]}
+---
+value: true
+
+=== isEmpty: a multi point without members
+geo.isEmpty
+{"type":"MultiPoint","coordinates":[]}
+---
+value: true
+
+=== isEmpty: a collection without members
+geo.isEmpty
+{"type":"GeometryCollection","geometries":[]}
+---
+value: true
+
+=== isEmpty: a collection of empty members
+geo.isEmpty
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[]},{"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[]}]}]}
+---
+value: true
+
+=== isEmpty: a collection with an empty member and another one
+geo.isEmpty
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[]},{"type":"Point","coordinates":[1,2]}]}
+---
+value: false
+
+=== isEmpty: an area that is not valid
+geo.isEmpty
+{"type":"Polygon","coordinates":[[[0,0],[2,2],[2,0],[0,2],[0,0]]]}
+---
+value: false
+
+=== isEmpty: an empty point is refused
+geo.isEmpty
+{"type":"Point","coordinates":[]}
+---
+error: Invalid GeoJSON geometry.
+
+=== isEmpty: a feature is refused
+geo.isEmpty
+{"type":"Feature","geometry":{"type":"Point","coordinates":[1,2]},"properties":{}}
+---
+error: Invalid GeoJSON geometry.
+
+=== the part of a bent line in an area is one line
+geo.intersection
+{"type":"LineString","coordinates":[[-1,1],[4,1],[6,2],[12,2]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+value: {"type":"LineString","coordinates":[[0,1],[4,1],[6,2],[10,2]]}
+
+=== a line there and back in an area is there once
+geo.intersection
+{"type":"LineString","coordinates":[[1,1],[4,1],[6,2],[4,1],[1,1]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+value: {"type":"LineString","coordinates":[[1,1],[4,1],[6,2]]}
+
+=== a line over a part of itself in an area is there once
+geo.intersection
+{"type":"LineString","coordinates":[[1,1],[4,1],[2,1],[6,1]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[1,1],[6,1]]}
+
+=== lines of a result end where they branch
+geo.intersection
+{"type":"MultiLineString","coordinates":[[[1,5],[9,5]],[[5,5],[5,9]]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+value: {"type":"MultiLineString","coordinates":[[[1,5],[5,5]],[[5,5],[5,9]],[[5,5],[9,5]]]}
+
+=== a closed line in an area stays one line
+geo.intersection
+{"type":"LineString","coordinates":[[1,1],[4,1],[4,4],[1,1]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+value: {"type":"LineString","coordinates":[[1,1],[4,1],[4,4],[1,1]]}
+
+=== a line along the edge of an area is no difference
+geo.difference
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+value: {"type":"LineString","coordinates":[]}
+
+=== a line along the edge of an area is the intersection
+geo.intersection
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+value: {"type":"LineString","coordinates":[[0,0],[10,0]]}
+
+=== a part of a line in an area that rounds to a position is no line
+geo.intersection
+{"type":"LineString","coordinates":[[-1,1],[2,-1.99999999]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+value: {"type":"LineString","coordinates":[]}
+
+=== touches: a line in a hole that meets no edge
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[3,3],[5,5]]}
+---
+value: false
+
+=== crosses: a line in a hole that meets no edge
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[3,3],[5,5]]}
+---
+value: false
+
+=== crosses: a line in an area that meets no edge
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,2],[6,2],[6,6],[2,6],[2,2]]]}
+{"type":"LineString","coordinates":[[1,1],[1.5,1]]}
+---
+value: false
+
+=== an overlay of small areas has the precision of positions
+geo.intersection
+{"type":"Polygon","coordinates":[[[8,50],[8.0000012,50],[8.0000012,50.0000012],[8,50.0000012],[8,50]]]}
+{"type":"Polygon","coordinates":[[[8.00000033,50.00000047],[8.1,50.00000047],[8.1,50.1],[8.00000033,50.1],[8.00000033,50.00000047]]]}
+---
+geometry within 0.000000011: {"type":"Polygon","coordinates":[[[8.00000033,50.00000047],[8.0000012,50.00000047],[8.0000012,50.0000012],[8.00000033,50.0000012],[8.00000033,50.00000047]]]}
+
+=== a buffer of width 0 of areas beside each other is their union
+geo.buffer
+{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,1],[0,0]]]},{"type":"Polygon","coordinates":[[[1,0],[2,0],[2,1],[1,1],[1,0]]]}]}
+0
+---
+geometry: {"type":"Polygon","coordinates":[[[0,0],[2,0],[2,1],[0,1],[0,0]]]}
+
+=== the geodesic distance to a long edge along a meridian near the pole
+geo.geodesicDistance
+{"type":"Point","coordinates":[10.001,85]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[10.1,85]},{"type":"LineString","coordinates":[[10,80],[10,89]]}]}
+---
+value within 0.002: 9.734522577
+
+=== the geodesic distance to a long edge along a parallel
+geo.geodesicDistance
+{"type":"Point","coordinates":[5,60.001]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[5.01,60]},{"type":"LineString","coordinates":[[0,60],[10,60]]}]}
+---
+value within 0.002: 111.412295955
+
+=== the geodesic distance to a long edge across the equator
+geo.geodesicDistance
+{"type":"Point","coordinates":[30.0001,0]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[30.01,0]},{"type":"LineString","coordinates":[[0,-30],[60,30]]}]}
+---
+value within 0.002: 7.844996626
+
+=== the geodesic distance to an edge in no main direction
+geo.geodesicDistance
+{"type":"Point","coordinates":[8,51]}
+{"type":"LineString","coordinates":[[8.2,50.5],[9.1,51.4]]}
+---
+value within 0.002: 41620.112762542
+
+=== the geodesic distance to an edge in no main direction in the north
+geo.geodesicDistance
+{"type":"Point","coordinates":[8,80]}
+{"type":"LineString","coordinates":[[10,79.6],[12,80.5]]}
+---
+value within 0.002: 52637.271299694
+
+=== the geodesic distance to an area counts the edges of its holes
+geo.geodesicDistance
+{"type":"Point","coordinates":[4,4]}
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[3.999,3.999],[4.001,3.999],[4.001,4.001],[3.999,4.001],[3.999,3.999]]]}
+---
+value within 0.2: 110.58
+
+=== an empty gml:Arc next to a geometry is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:Arc/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== an empty gml:Solid next to a geometry is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:Solid/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== an empty gml:OrientableSurface next to a geometry is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:OrientableSurface/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== an empty gml:OrientableCurve next to a geometry is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:OrientableCurve/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== an empty gml:CompositeSurface next to a geometry is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:CompositeSurface/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== an empty gml:Grid next to a geometry is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:Grid/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== an empty gml:Circle next to a geometry is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:Circle/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== an empty gml:Triangle next to a geometry is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:Triangle/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== a part of a surface in GML that is elsewhere is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:baseSurface xlink:href=\"http://example.org/s\"/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== a curve in GML that is elsewhere is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:baseCurve xlink:href=\"http://example.org/s#c\"/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== an oriented surface in GML that is elsewhere is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:OrientableSurface xlink:href=\"#s\"/></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== any content of GML that is elsewhere is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><gml:location xlink:href=\"http://example.org/l\"/></app:feature>"
+---
+error: The document cannot be read.
+
+=== metadata in GML that is elsewhere is not read
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><gml:descriptionReference xlink:href=\"http://example.org/d\"/><gml:metaDataProperty xlink:href=\"http://example.org/m\"/></app:feature>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== content of an application that is elsewhere is not read
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:owner xlink:href=\"http://example.org/o\"/></app:feature>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== content of GML in another place of the document that is no geometry is not read
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:a gml:id=\"t\"/><gml:validTime xlink:href=\"#t\"/></app:feature>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== positions in another namespace in GML are refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:pos>3 4</app:pos></app:feature>"
+---
+error: The document cannot be read.
+
+=== a list of positions without a namespace in GML is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><posList>3 4 5 6</posList></app:feature>"
+---
+error: The document cannot be read.
+
+=== a reference system in the namespace of GML is read
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" gml:srsName=\"urn:ogc:def:crs:EPSG::4326\"><gml:pos>52 13</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[13,52]}
+
+=== a dimension in the namespace of GML is read
+geo.gmlToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" gml:srsDimension=\"3\"><gml:posList>1 2 0 3 4 0</gml:posList></gml:LineString>"
+---
+value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
+
+=== a reference system with and without a namespace is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" gml:srsName=\"urn:ogc:def:crs:EPSG::4326\" srsName=\"OGC:CRS84\"><gml:pos>52 13</gml:pos></gml:Point>"
+---
+error: The document cannot be read.
+
+=== two bounds of a feature in GML are refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><gml:boundedBy><gml:Envelope srsName=\"urn:ogc:def:crs:EPSG::4326\"><gml:lowerCorner>0 0</gml:lowerCorner><gml:upperCorner>1 1</gml:upperCorner></gml:Envelope></gml:boundedBy><gml:boundedBy><gml:Envelope srsName=\"OGC:CRS84\"><gml:lowerCorner>0 0</gml:lowerCorner><gml:upperCorner>1 1</gml:upperCorner></gml:Envelope></gml:boundedBy><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry></app:feature>"
+---
+error: The document cannot be read.
+
+=== two rectangles in the bounds of a feature in GML are refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><gml:boundedBy><gml:Envelope srsName=\"OGC:CRS84\"><gml:lowerCorner>0 0</gml:lowerCorner><gml:upperCorner>1 1</gml:upperCorner></gml:Envelope><gml:Envelope srsName=\"OGC:CRS84\"><gml:lowerCorner>0 0</gml:lowerCorner><gml:upperCorner>1 1</gml:upperCorner></gml:Envelope></gml:boundedBy><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry></app:feature>"
+---
+error: The document cannot be read.
+
+=== the same reference system within keeps the dimension in GML
+geo.gmlToGeoJSON
+"<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"EPSG:25832\" srsDimension=\"3\"><gml:pointMember><gml:Point srsName=\"EPSG:25832\"><gml:pos>500000 0 7</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint>"
+---
+value: {"type":"MultiPoint","coordinates":[[9,0]]}
+
+=== another reference system within does not keep another dimension in GML
+geo.gmlToGeoJSON
+"<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"EPSG:25832+7837\" srsDimension=\"3\"><gml:pointMember><gml:Point srsName=\"EPSG:25832\"><gml:pos>500000 0 7</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint>"
+---
+error: The document cannot be read.
+
+=== another reference system within with the same dimension is read in GML
+geo.gmlToGeoJSON
+"<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"OGC:CRS84\" srsDimension=\"2\"><gml:pointMember><gml:Point srsName=\"EPSG:25832\"><gml:pos>500000 0</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint>"
+---
+value: {"type":"MultiPoint","coordinates":[[9,0]]}
+
+=== another reference system within with its own dimension is read in GML
+geo.gmlToGeoJSON
+"<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"EPSG:25832+7837\" srsDimension=\"3\"><gml:pointMember><gml:Point srsName=\"EPSG:25832\" srsDimension=\"2\"><gml:pos>500000 0</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint>"
+---
+value: {"type":"MultiPoint","coordinates":[[9,0]]}
+
+=== a list in another reference system does not keep the dimension in GML
+geo.gmlToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"EPSG:25832+7837\" srsDimension=\"3\"><gml:posList srsName=\"EPSG:25833\">500000 0 7 500000 10 7</gml:posList></gml:LineString>"
+---
+error: The document cannot be read.
+
+=== the compound reference system EPSG:25832+ is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"EPSG:25832+\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+error: The reference system is not supported.
+
+=== the compound reference system EPSG:25832+7837+1 is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"EPSG:25832+7837+1\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+error: The reference system is not supported.
+
+=== the compound reference system EPSG:25832+07837 is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"EPSG:25832+07837\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+error: The reference system is not supported.
+
+=== the compound reference system EPSG:25832+x is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"EPSG:25832+x\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+error: The reference system is not supported.
+
+=== the compound reference system urn:ogc:def:crs,crs:EPSG::25832,crs: is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"urn:ogc:def:crs,crs:EPSG::25832,crs:\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+error: The reference system is not supported.
+
+=== the compound reference system urn:ogc:def:crs,crs:EPSG::25832,crs:EPSG::7837,crs:EPSG::5783 is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"urn:ogc:def:crs,crs:EPSG::25832,crs:EPSG::7837,crs:EPSG::5783\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+error: The reference system is not supported.
+
+=== the compound reference system urn:adv:crs:ETRS89_UTM32* is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"urn:adv:crs:ETRS89_UTM32*\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+error: The reference system is not supported.
+
+=== the compound reference system urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH*x is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH*x\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+error: The reference system is not supported.
+
+=== the compound reference system http://www.opengis.net/def/crs-compound?1=http://www.opengis.net/def/crs/EPSG/0/25832&amp;2= is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"http://www.opengis.net/def/crs-compound?1=http://www.opengis.net/def/crs/EPSG/0/25832&amp;2=\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+error: The reference system is not supported.
+
+=== a line in a compound reference system has three ordinates each
+geo.gmlToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\" srsName=\"EPSG:25832+7837\"><gml:posList>500000 0 7 500000 10 7</gml:posList></gml:LineString>"
+---
+geometry within 0.00000003: {"type":"LineString","coordinates":[[9,0],[9,0.00009047]]}
+
+=== a surface of one patch that is not valid in GML is refused
+geo.gmlToGeoJSON
+"<gml:Surface xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 2 2 2 0 0 2 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface>"
+---
+error: The geometry is not valid.
+
+=== a boundary of a polygon in GML that is elsewhere is refused
+geo.gmlToGeoJSON
+"<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><gml:exterior xlink:href=\"#r\"><gml:LinearRing><gml:posList>0 0 1 0 1 1 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>"
+---
+error: The document cannot be read.
+
+=== a geometry in an unknown object of GML is refused
+geo.gmlToGeoJSON
+"<app:feature xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:app=\"http://example.org/app\"><app:geometry><gml:Point><gml:pos>1 2</gml:pos></gml:Point></app:geometry><app:other><gml:Unknown><gml:part><gml:Point><gml:pos>3 4</gml:pos></gml:Point></gml:part></gml:Unknown></app:other></app:feature>"
+---
+error: The document cannot be read.
+
+=== a geometry in another namespace in KML is refused
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\" xmlns:x=\"http://example.org/x\"><Placemark><Point><coordinates>1,2</coordinates></Point><x:Point><x:coordinates>3,4</x:coordinates></x:Point></Placemark></kml>"
+---
+error: The document cannot be read.
+
+=== coordinates in another namespace in KML are refused
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\" xmlns:x=\"http://example.org/x\"><Placemark><Point><coordinates>1,2</coordinates></Point><ExtendedData><x:place><x:coordinates>3,4</x:coordinates></x:place></ExtendedData></Placemark></kml>"
+---
+error: The document cannot be read.
+
+=== coordinates outside of a geometry in KML are refused
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\" xmlns:x=\"http://example.org/x\"><Placemark><Point><coordinates>1,2</coordinates></Point><ExtendedData><coordinates>3,4</coordinates></ExtendedData></Placemark></kml>"
+---
+error: The document cannot be read.
+
+=== other data in another namespace in KML is not read
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\" xmlns:x=\"http://example.org/x\"><Placemark><Point><coordinates>1,2</coordinates></Point><ExtendedData><x:place>3,4</x:place></ExtendedData></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== an empty geometry in KML alone is refused
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><LineString/></Placemark></kml>"
+---
+error: The document cannot be read.
+
+=== a ring in WKT that only rounding closes is refused
+geo.wktToGeoJSON
+"POLYGON ((0 0, 1 0, 1 1, 0 0.000000004))"
+---
+error: Invalid WKT.
+
+=== a ring in WKT that rounding opens no more is read
+geo.wktToGeoJSON
+"POLYGON ((0 0, 1 0, 1 1, 0 0.000000004, 0 0))"
+---
+value: {"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,0],[0,0]]]}
+
+=== a line in WKT is rounded
+geo.wktToGeoJSON
+"LINESTRING (1.123456789 2, 3 4.000000006)"
+---
+value: {"type":"LineString","coordinates":[[1.12345679,2],[3,4.00000001]]}
+
+=== characters that are no part of WKT are refused
+geo.wktToGeoJSON
+"POINT (1 2) ;"
+---
+error: Invalid WKT.
+
+=== a comment in WKT is refused
+geo.wktToGeoJSON
+"POINT (1 #\n 2)"
+---
+error: Invalid WKT.
+
+=== a letter that is not ASCII in WKT is refused
+geo.wktToGeoJSON
+"POINT (١ 2)"
+---
+error: Invalid WKT.
+
+=== an ordinate a little out of range after a buffer is put back
+geo.buffer
+{"type":"Polygon","coordinates":[[[170,0],[180,0],[180,10],[170,10],[170,0]]]}
+0
+---
+geometry: {"type":"Polygon","coordinates":[[[170,0],[180,0],[180,10],[170,10],[170,0]]]}

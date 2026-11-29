@@ -40,7 +40,7 @@ import lombok.val;
 
 /**
  * Compares GeoJSON geometries as sets of points in the plane, whatever the
- * order of their parts and vertices and their third ordinates.
+ * order of their parts and vertices.
  */
 @UtilityClass
 class GeoJsonComparison {
@@ -105,10 +105,6 @@ class GeoJsonComparison {
         }
     }
 
-    /**
-     * Linear rings, and the curves and surfaces of GML, are lines and polygons as
-     * sets of points.
-     */
     private static Geometry read(Value value) {
         if (!(value instanceof ObjectValue geometry) || !(geometry.get("type") instanceof TextValue(var type))) {
             throw new IllegalArgumentException("Not a geometry.");
@@ -116,18 +112,18 @@ class GeoJsonComparison {
         val parts = (ArrayValue) geometry.getOrDefault("GeometryCollection".equals(type) ? "geometries" : "coordinates",
                 Value.UNDEFINED);
         return switch (type) {
-        case "Point"                         -> point(parts);
-        case "LineString", "LinearRing"      -> line(parts);
-        case "Polygon"                       -> polygon(parts);
-        case "MultiPoint"                    ->
+        case "Point"              -> point(parts);
+        case "LineString"         -> line(parts);
+        case "Polygon"            -> polygon(parts);
+        case "MultiPoint"         ->
             FACTORY.createMultiPoint(arrays(parts).stream().map(GeoJsonComparison::point).toArray(Point[]::new));
-        case "MultiLineString", "MultiCurve" -> FACTORY
+        case "MultiLineString"    -> FACTORY
                 .createMultiLineString(arrays(parts).stream().map(GeoJsonComparison::line).toArray(LineString[]::new));
-        case "MultiPolygon", "MultiSurface"  ->
+        case "MultiPolygon"       ->
             FACTORY.createMultiPolygon(arrays(parts).stream().map(GeoJsonComparison::polygon).toArray(Polygon[]::new));
-        case "GeometryCollection"            ->
+        case "GeometryCollection" ->
             FACTORY.createGeometryCollection(parts.stream().map(GeoJsonComparison::read).toArray(Geometry[]::new));
-        default                              -> throw new IllegalArgumentException("Not a geometry.");
+        default                   -> throw new IllegalArgumentException("Not a geometry.");
         };
     }
 
@@ -136,7 +132,7 @@ class GeoJsonComparison {
     }
 
     private static Point point(ArrayValue position) {
-        return position.isEmpty() ? FACTORY.createPoint() : FACTORY.createPoint(coordinate(position));
+        return FACTORY.createPoint(coordinate(position));
     }
 
     private static LineString line(ArrayValue positions) {

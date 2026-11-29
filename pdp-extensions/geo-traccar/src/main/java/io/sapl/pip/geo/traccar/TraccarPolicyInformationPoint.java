@@ -61,7 +61,7 @@ public class TraccarPolicyInformationPoint {
     public static final String NAME           = "traccar";
     public static final String DESCRIPTION    = "This policy information point can fetch device positions and geofences from a traccar server.";
 
-    static final String ERROR_BAD_RESPONSE_EXPECTED_ARRAY = "Bad response. Expected a non-empty array, but got: %s.";
+    static final String ERROR_BAD_RESPONSE_EXPECTED_ARRAY = "Bad response. Expected a non-empty array.";
     static final String ERROR_CREDENTIAL_NOT_TEXT         = "Traccar credentials must be text values.";
     static final String ERROR_INSECURE_SCHEME             = "Traccar server '%s' baseUrl does not use https. Set 'allowInsecureHttp': true on that server entry to permit insecure transport.";
     static final String ERROR_REQUIRED_FIELD_MISSING      = "Required field '%s' missing from traccar configuration.";
@@ -267,7 +267,7 @@ public class TraccarPolicyInformationPoint {
                geo.covers(fence, traccar.traccarPositionToGeoJSON(position));
              ```
 
-             A geofence that is a circle in Traccar is a polygon that is never larger than the
+             A geofence that is a circle in Traccar is a polygon whose corners are on the
              circle. A geofence that is a line stays a line. Positions near it are tested with
              `geo.isWithinGeodesicDistance` and `traccar.traccarGeofenceDistance`.
             """;
@@ -843,7 +843,7 @@ public class TraccarPolicyInformationPoint {
             return maybeArray;
         }
         if (!(maybeArray instanceof ArrayValue array) || array.isEmpty()) {
-            return Value.error(ERROR_BAD_RESPONSE_EXPECTED_ARRAY.formatted(maybeArray));
+            return Value.error(ERROR_BAD_RESPONSE_EXPECTED_ARRAY);
         }
         return array.getFirst();
     }

@@ -25,13 +25,11 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygonal;
 
 import java.util.List;
-import java.util.function.BiPredicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
- * The spatial relations of geometries. The members of a geometry collection
- * count on their own.
+ * Compares geometries. The members of a geometry collection count on their own.
  */
 @UtilityClass
 class GeometryRelations {
@@ -52,6 +50,15 @@ class GeometryRelations {
         return IntStream.range(0, geometry.getNumGeometries()).mapToObj(geometry::getGeometryN);
     }
 
+    /**
+     * @param geometry a geometry
+     * @return the polygons in it
+     */
+    static List<Geometry> polygonsOf(Geometry geometry) {
+        return streamOfParts(geometry).filter(Polygonal.class::isInstance).flatMap(GeometryRelations::membersOf)
+                .toList();
+    }
+
     private static Stream<Geometry> streamOfParts(Geometry geometry) {
         if (GeoJson.isMixedCollection(geometry)) {
             return membersOf(geometry).flatMap(GeometryRelations::streamOfParts);
@@ -59,40 +66,28 @@ class GeometryRelations {
         return geometry.isEmpty() ? Stream.empty() : Stream.of(geometry);
     }
 
-    static boolean intersects(List<Geometry> parts, List<Geometry> others) {
-        return parts.stream().anyMatch(part -> others.stream().anyMatch(other -> intersects(part, other)));
+    /**
+     * @param parts the parts of a geometry
+     * @param others the parts of another geometry
+     * @param relation a relation
+     * @param work counts the steps
+     * @return whether any part and any other one are in the relation
+     */
+    static boolean any(List<GeometryPart> parts, List<GeometryPart> others, SpatialRelation relation,
+            ComparisonWork work) {
+        return parts.stream().anyMatch(part -> others.stream().anyMatch(other -> relation.holds(part, other, work)));
     }
 
-    static boolean covers(List<Geometry> outer, List<Geometry> inner) {
-        return eachInOne(outer, inner, GeometryRelations::covers);
-    }
-
-    static boolean contains(List<Geometry> outer, List<Geometry> inner) {
-        return eachInOne(outer, inner, GeometryRelations::contains);
-    }
-
-    private static boolean intersects(Geometry geometry, Geometry other) {
-        if (geometry instanceof Polygonal && other instanceof Point point) {
-            return isInOrOn(geometry, point);
-        }
-        if (geometry instanceof Point point && other instanceof Polygonal) {
-            return isInOrOn(other, point);
-        }
-        return geometry.intersects(other);
-    }
-
-    private static boolean covers(Geometry outer, Geometry inner) {
-        if (outer instanceof Polygonal && inner instanceof Point point) {
-            return isInOrOn(outer, point);
-        }
-        return outer.covers(inner);
-    }
-
-    private static boolean contains(Geometry outer, Geometry inner) {
-        if (outer instanceof Polygonal && inner instanceof Point point) {
-            return locate(outer, point) == Location.INTERIOR;
-        }
-        return outer.contains(inner);
+    /**
+     * @param outer the parts of a geometry
+     * @param inner the parts of another geometry
+     * @param relation a relation
+     * @param work counts the steps
+     * @return whether each inner part has an outer one that is in the relation to it
+     */
+    static boolean each(List<GeometryPart> outer, List<GeometryPart> inner, SpatialRelation relation,
+            ComparisonWork work) {
+        return inner.stream().allMatch(part -> outer.stream().anyMatch(other -> relation.holds(other, part, work)));
     }
 
     /**
@@ -101,25 +96,6 @@ class GeometryRelations {
      * @return whether the point is in the area or on its edge
      */
     static boolean isInOrOn(Geometry area, Point point) {
-        return locate(area, point) != Location.EXTERIOR;
-    }
-
-    private static int locate(Geometry area, Point point) {
-        return SimplePointInAreaLocator.locate(point.getCoordinate(), area);
-    }
-
-    private static boolean eachInOne(List<Geometry> outer, List<Geometry> inner,
-            BiPredicate<Geometry, Geometry> contains) {
-        return !inner.isEmpty()
-                && inner.stream().allMatch(part -> outer.stream().anyMatch(other -> contains.test(other, part)));
-    }
-
-    /**
-     * @param geometry a geometry
-     * @param other another geometry
-     * @return whether they are the same set of points and not empty
-     */
-    static boolean areEqual(Geometry geometry, Geometry other) {
-        return !geometry.isEmpty() && !other.isEmpty() && geometry.equalsTopo(other);
+        return SimplePointInAreaLocator.locate(point.getCoordinate(), area) != Location.EXTERIOR;
     }
 }

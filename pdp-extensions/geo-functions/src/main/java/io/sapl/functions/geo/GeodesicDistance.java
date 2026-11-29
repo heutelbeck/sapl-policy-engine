@@ -49,7 +49,7 @@ final class GeodesicDistance {
 
     static final String ERROR_EMPTY_DISTANCE                 = "Distances and relations require nonempty geometries.";
     static final String ERROR_NO_POINT                       = "Geodesic distances require a Point as one of the geometries.";
-    static final String ERROR_TOO_MANY_GEODESIC_MEASUREMENTS = "Geodesic distance calculation exceeds the maximum of %d measurements.";
+    static final String ERROR_TOO_MANY_GEODESIC_MEASUREMENTS = "Geodesic distance calculation exceeds the maximum of %s measurements.";
 
     static final int MAX_GEODESIC_MEASUREMENTS = 500_000;
 

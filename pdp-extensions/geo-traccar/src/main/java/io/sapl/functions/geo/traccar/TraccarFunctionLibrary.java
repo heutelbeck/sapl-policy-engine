@@ -72,7 +72,8 @@ public class TraccarFunctionLibrary {
     private static final Pattern RING = Pattern
             .compile("POLYGON%1$s*+\\(\\((?<ring>[^()]*+)\\)\\)%1$s*+".formatted(SPACE));
 
-    private static final double FAR_LONGITUDE = 90.0;
+    private static final double FAR_LONGITUDE   = 90.0;
+    private static final int    MAX_AREA_LENGTH = 4 * 1024 * 1024; // Longer WKT is refused.
 
     private static final Value DEFAULT_POLYLINE_DISTANCE = Value.of(25);
 
@@ -157,9 +158,11 @@ public class TraccarFunctionLibrary {
             The function expects a Traccar geofence object as input, which must contain an `area` field. The `area` field
             represents the geofence's geometry in Well-Known Text (WKT) format.
             A `CIRCLE` with the latitude and longitude of its center and a radius in meters becomes a polygon of 128 corners.
-            The corners lie on the circle, so the polygon is never larger than it. Its edges are at most 0.04 percent of the radius
-            nearer to the center, or 2 percent if the circle almost reaches a pole. The radius is at most 1,000,000 meters. A circle
-            that crosses the antimeridian or holds a pole is an error.
+            The corners lie on the circle, rounded to eight decimals, so that they are at most 2 millimeters beyond it. From a radius
+            of 10 meters, the edges are at most 0.05 percent of the radius nearer to the center, or 2 percent if the circle almost
+            reaches a pole. Smaller circles are less exact: up to 0.15 percent at 1 meter, 1.5 percent at 10 centimeters and 3 percent
+            at 5 centimeters. A circle of less than 5 centimeters can be a polygon that is not valid, which relations refuse. The radius
+            is greater than 0 and at most 1,000,000 meters. A circle that crosses the antimeridian or holds a pole is an error.
             A `POLYGON` whose ring is not closed is closed, as Traccar does. It needs at least three positions.
             A polygon or a line with a longitude above 90 and another one below -90 is an error, since Traccar takes it as one that
             crosses the antimeridian.
@@ -207,7 +210,7 @@ public class TraccarFunctionLibrary {
      */
     private static TextValue closed(TextValue area) {
         val polygon = RING.matcher(area.value());
-        if (!polygon.matches()) {
+        if (area.value().length() > MAX_AREA_LENGTH || !polygon.matches()) {
             return area;
         }
         val ring      = polygon.group("ring");
@@ -245,7 +248,7 @@ public class TraccarFunctionLibrary {
 
     private static Value circle(String area) {
         val circle = CIRCLE_AREA.matcher(area);
-        return circle.matches()
+        return area.length() <= MAX_AREA_LENGTH && circle.matches()
                 ? GeodesicCircle.polygon(Double.parseDouble(circle.group("longitude")),
                         Double.parseDouble(circle.group("latitude")), Double.parseDouble(circle.group("radius")))
                 : Value.error(ERROR_INVALID_CIRCLE);
