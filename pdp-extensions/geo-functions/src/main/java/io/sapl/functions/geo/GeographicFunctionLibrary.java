@@ -59,10 +59,13 @@ import java.util.logging.Logger;
 @FunctionLibrary(name = "geo", description = GeographicFunctionLibrary.DESCRIPTION, libraryDocumentation = GeographicFunctionLibrary.DOCUMENTATION)
 public class GeographicFunctionLibrary {
 
+    // GeoTools logs every intentionally blocked external reference at WARNING with
+    // a full stack trace. The JDK holds loggers weakly, so the level only lasts
+    // while this reference does.
+    private static final Logger GEOTOOLS_XSD_LOGGER = Logger.getLogger("org.geotools.xsd");
+
     static {
-        // GeoTools logs every intentionally blocked external reference at WARNING with
-        // a full stack trace, so silence it to prevent log flooding in production.
-        Logger.getLogger("org.geotools.xsd").setLevel(Level.SEVERE);
+        GEOTOOLS_XSD_LOGGER.setLevel(Level.SEVERE);
     }
 
     static final String DESCRIPTION   = "A function library to manipulate, inspect, and convert geograpihc data.";
