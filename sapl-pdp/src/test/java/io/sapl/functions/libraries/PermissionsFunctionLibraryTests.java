@@ -28,8 +28,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import java.util.stream.Stream;
 
+import static io.sapl.util.SaplTesting.evaluateExpression;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -423,15 +425,29 @@ class PermissionsFunctionLibraryTests {
         );
     }
 
+    @ParameterizedTest(name = "{0} is {1}")
+    @MethodSource("namedConstantsInPolicies")
+    @DisplayName("The constants for all and no permissions are called in a policy without escaping the name")
+    void whenConstantIsCalledInAnExpressionThenItNeedsNoBackticks(String expression, long expected) {
+        val functionBroker = new DefaultFunctionBroker();
+        functionBroker.load(new PermissionsFunctionLibrary());
+
+        assertThat(evaluateExpression(expression, functionBroker, Map.of())).isEqualTo(Value.of(expected));
+    }
+
+    private static Stream<Arguments> namedConstantsInPolicies() {
+        return Stream.of(arguments("permissions.allPermissions()", -1L), arguments("permissions.noPermissions()", 0L));
+    }
+
     @Test
     void whenNoneThenReturnsZero() {
-        val actual = PermissionsFunctionLibrary.none();
+        val actual = PermissionsFunctionLibrary.noPermissions();
         assertThat(actual).isInstanceOf(NumberValue.class).isEqualTo(Value.of(0L));
     }
 
     @Test
     void whenAllThenReturnsMinusOne() {
-        val actual = PermissionsFunctionLibrary.all();
+        val actual = PermissionsFunctionLibrary.allPermissions();
         assertThat(actual).isInstanceOf(NumberValue.class).isEqualTo(Value.of(-1L));
     }
 

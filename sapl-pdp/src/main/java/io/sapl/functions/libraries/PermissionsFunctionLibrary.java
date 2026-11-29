@@ -62,7 +62,7 @@ public class PermissionsFunctionLibrary {
             | Mutation        | `grant`, `revoke`, `toggle`                        |
             | Unix extraction | `unixOwner`, `unixGroup`, `unixOther`              |
             | Unix checks     | `unixCanRead`, `unixCanWrite`, `unixCanExecute`    |
-            | Constants       | `bit`, `none`, `all`, `posixRead/Write/Execute`    |
+            | Constants       | `bit`, `noPermissions`, `allPermissions`, `posixRead/Write/Execute` |
             | Mode presets    | `posixMode755`, `posixMode644`, `posixMode600`     |
 
             ## Custom Permission Scheme
@@ -875,7 +875,7 @@ public class PermissionsFunctionLibrary {
     }
 
     @Function(docs = """
-            ```none()```: Returns zero (0), representing no permissions set.
+            ```noPermissions()```: Returns zero (0), representing no permissions set.
 
             Semantic constant for the absence of any permissions. All 64 bits are unset.
 
@@ -883,15 +883,15 @@ public class PermissionsFunctionLibrary {
             ```sapl
             policy "example"
             permit
-              subject.permissions != permissions.none();
+              subject.permissions != permissions.noPermissions();
             ```
             """, schema = RETURNS_NUMBER)
-    public static Value none() {
+    public static Value noPermissions() {
         return NONE;
     }
 
     @Function(docs = """
-            ```all()```: Returns -1, representing all permissions set.
+            ```allPermissions()```: Returns -1, representing all permissions set.
 
             Semantic constant for maximum permissions. All 64 bits are set.
             In two's complement representation, -1 has all bits set to 1.
@@ -900,10 +900,10 @@ public class PermissionsFunctionLibrary {
             ```sapl
             policy "example"
             permit
-              subject.permissions == permissions.`all`();
+              subject.permissions == permissions.allPermissions();
             ```
             """, schema = RETURNS_NUMBER)
-    public static Value all() {
+    public static Value allPermissions() {
         return ALL;
     }
 

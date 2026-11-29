@@ -102,3 +102,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: the engine needs the native library of rustregex4j, for now available for Linux x86_64 with glibc and musl.
 - New: the compiler options `regexMaxPatternBytes`, `regexSizeLimitKibibytes` and `regexMaxTextBytes` set the limits for `=~` and for enforced schemas.
 - The patterns library no longer logs refused patterns.
+- Breaking: `permissions.all()` and `permissions.none()` are renamed to `permissions.allPermissions()` and `permissions.noPermissions()`.
