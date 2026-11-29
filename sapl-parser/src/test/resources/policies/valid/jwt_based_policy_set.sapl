@@ -28,7 +28,8 @@ permit
 policy "Reading scopes from JWT via PIP"
 permit
     resource == "faculty";
-	"faculty.read" in <jwt.token>.payload.scope;
+	<jwt.token>.valid;
+	"faculty.read" in <jwt.token>.scopeArray;
 
 /*
  * Read JWT claims from the PIP. The token is securely stored
@@ -37,7 +38,8 @@ permit
 policy "Reading scopes from JWT PIP attribute"
 permit
     resource == "bestiary";
-    "bestiary.read" in <jwt.token>.payload.scope;
+    <jwt.token>.valid;
+    "bestiary.read" in <jwt.token>.scopeArray;
 
 /*
  * This policy will evaluate to permit for the time the token is valid

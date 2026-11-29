@@ -36,6 +36,7 @@ import io.sapl.pdp.PolicyDecisionPointBuilder;
 import lombok.val;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -45,8 +46,11 @@ import java.io.IOException;
 import java.security.KeyPair;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -64,11 +68,18 @@ class JWTScopeClaimPolicyTests {
                 "admin" in <jwt.token>.payload.scope;
             """;
 
-    private static final String IN_ON_SPLIT_SCOPE_TEXT = """
+    private static final String IN_ON_SCOPE_ARRAY = """
             policy "require valid token with admin scope"
             permit
                 <jwt.token>.valid;
-                "admin" in patterns.split(" ", <jwt.token>.payload.scope);
+                "admin" in <jwt.token>.scopeArray;
+            """;
+
+    private static final String NOT_IN_ON_SCOPE_ARRAY = """
+            policy "require valid token without blocked scope"
+            permit
+                <jwt.token>.valid;
+                !("blocked" in <jwt.token>.scopeArray);
             """;
 
     private static final String IN_ON_SCP_ARRAY = """
@@ -113,26 +124,79 @@ class JWTScopeClaimPolicyTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
-    @DisplayName("splitting the scope text at spaces first grants only the exact scope name")
-    void whenScopeTextIsSplitFirstThenOnlyTheExactScopeNameIsGranted(String description, String claim,
-            Object claimValue, Decision expected) throws JOSEException {
-        assertThat(decide(IN_ON_SPLIT_SCOPE_TEXT, claim, claimValue)).isEqualTo(expected);
+    @DisplayName("the operator in on scopeArray grants only the exact scope name")
+    void whenInIsAppliedToScopeArrayThenOnlyTheExactScopeNameIsGranted(String description, Map<String, Object> claims,
+            Decision expected) throws JOSEException {
+        assertThat(decide(IN_ON_SCOPE_ARRAY, claims)).isEqualTo(expected);
     }
 
-    static Stream<Arguments> whenScopeTextIsSplitFirstThenOnlyTheExactScopeNameIsGranted() {
-        return Stream
-                .of(arguments("scope text naming admin is granted", SCOPE, "read write admin", Decision.PERMIT),
-                        arguments("scope text naming admin only is granted", SCOPE, "admin", Decision.PERMIT),
-                        arguments("scope text with several spaces between names is granted", SCOPE,
-                                "read  write   admin", Decision.PERMIT),
-                        arguments("scope text with sysadmin-readonly is not granted", SCOPE, "read sysadmin-readonly",
-                                Decision.DENY),
-                        arguments("scope text with administer-own-profile is not granted", SCOPE,
-                                "read administer-own-profile", Decision.DENY),
-                        arguments("empty scope text is not granted", SCOPE, "", Decision.DENY),
-                        arguments("scope array is an error, the split needs a text", SCOPE, List.of("read", "admin"),
-                                Decision.INDETERMINATE),
-                        arguments("token without scope claim is an error", null, null, Decision.INDETERMINATE));
+    static Stream<Arguments> whenInIsAppliedToScopeArrayThenOnlyTheExactScopeNameIsGranted() {
+        return Stream.of(scope("text naming admin", "read write admin", Decision.PERMIT),
+                scope("text naming admin only", "admin", Decision.PERMIT),
+                scope("text with sysadmin-readonly", "read sysadmin-readonly", Decision.DENY),
+                scope("text with several spaces", "  read  write   admin ", Decision.PERMIT),
+                scope("text separated by a tab", "read\tadmin", Decision.DENY),
+                scope("text separated by a newline", "read\nadmin", Decision.DENY),
+                scope("text of spaces", "   ", Decision.DENY), scope("empty text", "", Decision.DENY),
+                scope("array naming admin", List.of("read", "admin"), Decision.PERMIT),
+                scope("array of a text with two names", List.of("read admin"), Decision.DENY),
+                scope("array with other types", List.of("read", 42, Map.of("admin", true)), Decision.DENY),
+                scope("empty array", List.of(), Decision.DENY), scope("number", 42, Decision.DENY),
+                scope("object", Map.of("admin", true), Decision.DENY), scope("null", null, Decision.DENY),
+                arguments("missing", Map.of(), Decision.DENY),
+                arguments("only scp, an array", Map.of(SCP, List.of("read", "admin")), Decision.PERMIT),
+                arguments("only scp, a text", Map.of(SCP, "read admin"), Decision.PERMIT),
+                both("scp with admin, scope without", "read", Decision.DENY),
+                both("scp with admin, scope an empty text", "", Decision.DENY),
+                both("scp with admin, scope an empty array", List.of(), Decision.DENY),
+                both("scp with admin, scope null", null, Decision.PERMIT), arguments("scope with admin, scp without",
+                        Map.of(SCOPE, "admin", SCP, List.of("read")), Decision.PERMIT));
+    }
+
+    private static Arguments scope(String description, Object scope, Decision expected) {
+        return arguments("scope " + description, Collections.singletonMap(SCOPE, scope), expected);
+    }
+
+    private static Arguments both(String description, Object scope, Decision expected) {
+        val claims = new HashMap<String, Object>(Map.of(SCP, List.of("admin")));
+        claims.put(SCOPE, scope);
+        return arguments(description, claims, expected);
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a negated test on scopeArray holds when the claim is missing or malformed")
+    void whenScopeArrayIsTestedNegatedThenMissingOrMalformedClaimIsGranted(String description,
+            Map<String, Object> claims, Decision expected) throws JOSEException {
+        assertThat(decide(NOT_IN_ON_SCOPE_ARRAY, claims)).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> whenScopeArrayIsTestedNegatedThenMissingOrMalformedClaimIsGranted() {
+        return Stream.of(scope("text naming blocked", "read blocked", Decision.DENY),
+                scope("object", Map.of("blocked", true), Decision.PERMIT),
+                arguments("missing", Map.of(), Decision.PERMIT));
+    }
+
+    @Test
+    @DisplayName("an expired token with the wanted scope is denied")
+    void whenTokenIsExpiredThenScopeDoesNotGrant() throws JOSEException {
+        val expired = signedToken(Map.of(SCOPE, "admin"), keyPair, Instant.now().minusSeconds(3600));
+        assertThat(decide(IN_ON_SCOPE_ARRAY, expired)).isEqualTo(Decision.DENY);
+    }
+
+    @Test
+    @DisplayName("a wrongly signed token with the wanted scope is denied")
+    void whenTokenIsWronglySignedThenScopeDoesNotGrant() throws JOSEException, NoSuchAlgorithmException {
+        val untrusted = signedToken(Map.of(SCOPE, "admin"), Base64DataUtil.generateRSAKeyPair(),
+                Instant.now().plusSeconds(3600));
+        assertThat(decide(IN_ON_SCOPE_ARRAY, untrusted)).isEqualTo(Decision.DENY);
+    }
+
+    @Test
+    @DisplayName("a valid token with the wanted scope is permitted")
+    void whenTokenIsValidThenScopeGrants() throws JOSEException {
+        val valid = signedToken(Map.of(SCOPE, "admin"), keyPair, Instant.now().plusSeconds(3600));
+        assertThat(decide(IN_ON_SCOPE_ARRAY, valid)).isEqualTo(Decision.PERMIT);
     }
 
     @MethodSource
@@ -151,10 +215,18 @@ class JWTScopeClaimPolicyTests {
     }
 
     private static Decision decide(String policy, String claim, Object claimValue) throws JOSEException {
+        return decide(policy, claim == null ? Map.of() : Map.of(claim, claimValue));
+    }
+
+    private static Decision decide(String policy, Map<String, Object> claims) throws JOSEException {
+        return decide(policy, signedToken(claims, keyPair, Instant.now().plusSeconds(3600)));
+    }
+
+    private static Decision decide(String policy, Value token) {
         val variables     = Value.ofObject(JsonTestUtility.publicKeyWhitelistVariablesWithConfig(kid, keyPair, null));
         val configuration = new PDPConfiguration("default", "jwt-scope", CombiningAlgorithm.DEFAULT, List.of(policy),
                 new PdpData(variables, Value.EMPTY_OBJECT));
-        val secrets       = ObjectValue.builder().put("jwt", signedToken(claim, claimValue)).build();
+        val secrets       = ObjectValue.builder().put("jwt", token).build();
         val subscription  = new AuthorizationSubscription(Value.of("alice"), Value.of("read"), Value.of("report"),
                 Value.UNDEFINED, secrets);
         try (val components = PolicyDecisionPointBuilder.withDefaults().withConfiguration(configuration).build()) {
@@ -162,14 +234,13 @@ class JWTScopeClaimPolicyTests {
         }
     }
 
-    private static Value signedToken(String claim, Object claimValue) throws JOSEException {
+    private static Value signedToken(Map<String, Object> additionalClaims, KeyPair signer, Instant expiration)
+            throws JOSEException {
         val header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(kid).build();
-        val claims = new JWTClaimsSet.Builder().subject("alice")
-                .expirationTime(Date.from(Instant.now().plusSeconds(3600)));
-        if (claim != null) {
-            claims.claim(claim, claimValue);
-        }
-        return JWTTestUtility.buildAndSignJwt(header, claims.build(), keyPair);
+        val claims = new JWTClaimsSet.Builder().subject("alice").expirationTime(Date.from(expiration))
+                .serializeNullClaims(true);
+        additionalClaims.forEach(claims::claim);
+        return JWTTestUtility.buildAndSignJwt(header, claims.build(), signer);
     }
 
 }

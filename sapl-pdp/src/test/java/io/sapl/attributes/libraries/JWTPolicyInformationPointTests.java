@@ -681,8 +681,10 @@ class JWTPolicyInformationPointTests {
                     Map.of("jwt", Value.of(token.serialize())));
 
             try (val stream = sut.token(accessCtx)) {
-                StreamAssertions.assertThat(stream)
-                        .awaitsNext(v -> assertThat(field(v, "payload")).isEqualTo(Value.NULL));
+                StreamAssertions.assertThat(stream).awaitsNext(v -> {
+                    assertThat(field(v, "payload")).isEqualTo(Value.NULL);
+                    assertThat(field(v, "scopeArray")).isEqualTo(Value.EMPTY_ARRAY);
+                });
             }
         }
 
@@ -728,6 +730,7 @@ class JWTPolicyInformationPointTests {
                 StreamAssertions.assertThat(stream).awaitsNext(v -> {
                     assertThat(field(v, "header")).isEqualTo(Value.EMPTY_OBJECT);
                     assertThat(field(v, "payload")).isEqualTo(Value.EMPTY_OBJECT);
+                    assertThat(field(v, "scopeArray")).isEqualTo(Value.EMPTY_ARRAY);
                     assertThat(validity(v)).isEqualTo("MISSING_TOKEN");
                 });
             }
