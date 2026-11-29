@@ -19,7 +19,6 @@ package io.sapl.playground.ui;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.MissingNode;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.ClientCallable;
 import com.vaadin.flow.component.Component;
@@ -80,6 +79,7 @@ import io.sapl.pdp.interceptors.ReportBuilderUtil;
 import io.sapl.pdp.interceptors.ReportTextRenderUtil;
 import io.sapl.playground.config.PermalinkConfiguration;
 import io.sapl.playground.domain.PermalinkService;
+import io.sapl.playground.domain.PlaygroundJson;
 import io.sapl.playground.domain.PlaygroundPolicyDecisionPoint;
 import io.sapl.playground.domain.PlaygroundValidator;
 import io.sapl.playground.examples.Example;
@@ -750,18 +750,8 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      * Formats JSON content in an editor.
      */
     private void formatJsonEditorLsp(JsonEditor editor) {
-        val jsonString = editor.getDocument();
-        try {
-            val json = mapper.readTree(jsonString);
-            if (json instanceof MissingNode) {
-                showNotification(MESSAGE_CANNOT_FORMAT_JSON);
-                return;
-            }
-            val formattedJson = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(json);
-            editor.setDocument(formattedJson);
-        } catch (JacksonException exception) {
-            showNotification(MESSAGE_CANNOT_FORMAT_JSON);
-        }
+        PlaygroundJson.formatted(editor.getDocument()).ifPresentOrElse(editor::setDocument,
+                () -> showNotification(MESSAGE_CANNOT_FORMAT_JSON));
     }
 
     /*
@@ -1408,7 +1398,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         updateVariablesValidation(validationResult);
 
         if (validationResult.isValid()) {
-            this.policyDecisionPoint.setVariables(parseVariablesFromJson(event.getNewValue()));
+            this.policyDecisionPoint.setVariables(PlaygroundJson.variablesOf(event.getNewValue()));
             updatePdpStatusDisplay();
         }
     }
@@ -1422,29 +1412,6 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         } else {
             val issue = new Issue(result.message(), IssueSeverity.ERROR, null, null, null, null);
             variablesValidationDisplay.setIssues(List.of(issue));
-        }
-    }
-
-    /*
-     * Parses variables from JSON string.
-     */
-    private Map<String, Value> parseVariablesFromJson(String variablesJson) {
-        try {
-            val variablesObject = mapper.readTree(variablesJson);
-            val variables       = HashMap.<String, Value>newHashMap(variablesObject.size());
-
-            variablesObject.forEachEntry((name, value) -> {
-                if (!PlaygroundValidator.isValidVariableName(name)) {
-                    log.warn("Invalid variable name, skipping: {}", name);
-                    return;
-                }
-                variables.put(name, ValueJsonMarshaller.fromJsonNode(value));
-            });
-
-            return variables;
-        } catch (JacksonException exception) {
-            log.error("Unexpected invalid JSON in variables after validation", exception);
-            return Map.of();
         }
     }
 

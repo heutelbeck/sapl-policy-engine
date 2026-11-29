@@ -40,6 +40,7 @@ import io.sapl.compiler.document.TracedVote;
 import io.sapl.playground.config.PermalinkConfiguration;
 import io.sapl.playground.domain.PermalinkService;
 import io.sapl.playground.domain.PermalinkService.PlaygroundState;
+import io.sapl.playground.domain.PlaygroundJson;
 import io.sapl.playground.domain.PlaygroundPolicyDecisionPoint;
 import io.sapl.playground.domain.PlaygroundValidator;
 import io.sapl.vaadin.DocumentChangedEvent;
@@ -59,7 +60,6 @@ import org.springframework.web.context.support.WebApplicationContextUtils;
 import reactor.core.Disposable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.MissingNode;
 
 import java.io.ObjectInputStream;
 import java.io.Serial;
@@ -239,12 +239,7 @@ public final class EmbeddedSaplPlayground extends Composite<VerticalLayout> {
      */
     public void setSubscription(String subscription) {
         if (subscriptionEditor != null && isExplicitAttributeValue(subscription)) {
-            try {
-                val json = mapper.readTree(subscription);
-                subscriptionEditor.setDocument(mapper.writerWithDefaultPrettyPrinter().writeValueAsString(json));
-            } catch (JacksonException e) {
-                subscriptionEditor.setDocument(subscription);
-            }
+            subscriptionEditor.setDocument(PlaygroundJson.formatted(subscription).orElse(subscription));
         }
     }
 
@@ -556,16 +551,8 @@ public final class EmbeddedSaplPlayground extends Composite<VerticalLayout> {
     }
 
     private void formatSubscriptionEditor() {
-        val jsonString = subscriptionEditor.getDocument();
-        try {
-            val json = mapper.readTree(jsonString);
-            if (json instanceof MissingNode) {
-                return;
-            }
-            subscriptionEditor.setDocument(mapper.writerWithDefaultPrettyPrinter().writeValueAsString(json));
-        } catch (JacksonException exception) {
-            log.debug(MESSAGE_CANNOT_FORMAT_JSON);
-        }
+        PlaygroundJson.formatted(subscriptionEditor.getDocument()).ifPresentOrElse(subscriptionEditor::setDocument,
+                () -> log.debug(MESSAGE_CANNOT_FORMAT_JSON));
     }
 
     private void openInPlayground() {

@@ -122,3 +122,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: an arithmetic result outside the value model (at most 1000 digits, scale magnitude at most 1000) is an error at the operator. The same holds for `array.sum`, `array.multiply`, `math.ceil`, `math.floor`, `math.round`, `units.parse` and `units.parseBytes`.
 - The OpenID Authorization API endpoint keeps the numbers in `properties` and `context` exactly. They were read as doubles.
 - Breaking: the OpenID Authorization API endpoint answers 400 for an attribute the value model does not admit.
+- The playground keeps the digits of variables and the spelling of numbers when it formats JSON.
