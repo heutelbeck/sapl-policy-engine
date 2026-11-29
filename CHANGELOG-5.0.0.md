@@ -130,3 +130,5 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Protobuf carries every number of the value model.
 - Breaking: an extension file or extension secrets file that holds no JSON value of the value model rejects the configuration.
 - New: `<jwt.token>.scopeArray` holds the scope names of a token as an array.
+- `graphql.analyzeQuery` and `graphql.validateQuery` return an error when a number of the query has no representation in the value model, instead of a result with a nested error.
+- `graphql.analyzeQuery` and `graphql.validateQuery` keep the exact value of floats. They were read as doubles.
