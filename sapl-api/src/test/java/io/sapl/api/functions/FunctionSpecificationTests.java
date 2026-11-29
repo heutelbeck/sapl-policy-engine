@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -49,6 +50,12 @@ class FunctionSpecificationTests {
     @DisplayName("invalid names are rejected during construction")
     void whenNameInvalidThenConstructionRejectsIt(String namespace, String functionName) {
         assertThatThrownBy(() -> specification(namespace, functionName)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("a function does not accept errors unless it is declared to")
+    void whenAcceptingErrorsIsNotDeclaredThenTheFunctionDoesNotAcceptErrors() {
+        assertThat(specification("reflect", "isText").acceptsErrors()).isFalse();
     }
 
     static Stream<Arguments> validNames() {

@@ -17,6 +17,8 @@
  */
 package io.sapl.functions;
 
+import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
+
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionInvocation;
 import io.sapl.api.functions.FunctionSpecification;
@@ -70,7 +72,8 @@ public class MethodSignatureProcessor {
      * if the method is invalid (non-static without instance, bad
      * parameter types)
      * @throws IllegalArgumentException
-     * if the return type is not a Value subtype
+     * if the return type is not a Value subtype or the function name needs
+     * backticks in a policy
      */
     public static FunctionSpecification functionSpecification(Object libraryInstance, String namespace, Method method) {
         if (!method.isAnnotationPresent(Function.class)) {
@@ -85,9 +88,11 @@ public class MethodSignatureProcessor {
         val parameterInfo = extractParameterTypes(method);
 
         try {
-            val function = createFunctionForMethod(libraryInstance, method, parameterInfo);
-            return new FunctionSpecification(namespace, name, parameterInfo.parameterTypes,
-                    parameterInfo.varArgsParameterType, function);
+            val function      = createFunctionForMethod(libraryInstance, method, parameterInfo);
+            val specification = new FunctionSpecification(namespace, name, parameterInfo.parameterTypes,
+                    parameterInfo.varArgsParameterType, function, annotation.acceptsErrors());
+            requireNoKeyword(name);
+            return specification;
         } catch (IllegalAccessException exception) {
             throw new IllegalStateException(ERROR_FAILED_TO_CREATE_METHOD_HANDLE.formatted(name), exception);
         }

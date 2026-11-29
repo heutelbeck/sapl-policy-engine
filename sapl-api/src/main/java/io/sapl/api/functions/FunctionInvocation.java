@@ -39,18 +39,6 @@ public record FunctionInvocation(String functionName, List<Value> arguments) {
     }
 
     public Match matches(FunctionSpecification spec) {
-        if (!spec.functionName().equals(functionName())) {
-            return Match.NO_MATCH;
-        }
-
-        if (arguments.size() == spec.numberOfArguments()) {
-            return Match.EXACT_MATCH;
-        }
-
-        if (spec.hasVariableNumberOfArguments() && arguments.size() >= spec.numberOfArguments()) {
-            return Match.VARARGS_MATCH;
-        }
-
-        return Match.NO_MATCH;
+        return spec.matches(functionName, arguments.size());
     }
 }

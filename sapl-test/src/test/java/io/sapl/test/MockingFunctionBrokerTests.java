@@ -23,11 +23,13 @@ import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.test.verification.MockVerificationError;
 import io.sapl.test.verification.Times;
+import lombok.val;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 
 import java.util.List;
@@ -71,6 +73,25 @@ class MockingFunctionBrokerTests {
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(expected);
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(expected);
         verify(delegate, never()).evaluateFunction(ArgumentMatchers.any());
+    }
+
+    @ParameterizedTest(name = "delegate answers {0}")
+    @ValueSource(booleans = { true, false })
+    @DisplayName("Whether a call accepts errors is decided by the delegate, also for a mocked function")
+    void whenAskedWhetherCallAcceptsErrorsThenTheDelegateDecides(boolean delegateAnswer) {
+        broker.mock(FUNCTION_NAME, args(any()), Value.of("mocked"));
+        when(delegate.acceptsErrors(FUNCTION_NAME, 1)).thenReturn(delegateAnswer);
+
+        assertThat(broker.acceptsErrors(FUNCTION_NAME, 1)).isEqualTo(delegateAnswer);
+    }
+
+    @Test
+    @DisplayName("Without a delegate no call accepts errors")
+    void whenNoDelegateThenNoCallAcceptsErrors() {
+        val withoutDelegate = new MockingFunctionBroker();
+        withoutDelegate.mock(FUNCTION_NAME, args(any()), Value.of("mocked"));
+
+        assertThat(withoutDelegate.acceptsErrors(FUNCTION_NAME, 1)).isFalse();
     }
 
     @Test

@@ -620,6 +620,32 @@ class PolicyInformationPointAttributeBrokerTests {
             assertThat(broker.catalog()).containsExactly(handle);
         }
 
+        static List<Arguments> pipsWithKeywordNames() {
+            return List.of(arguments("PIP named like a keyword", new KeywordNamePip()),
+                    arguments("PIP named like a keyword without attributes", new EmptyKeywordNamePip()),
+                    arguments("attribute whose method is named like a keyword", new KeywordMethodPip()),
+                    arguments("attribute whose declared name is a keyword", new KeywordAttributeNamePip()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("pipsWithKeywordNames")
+        @DisplayName("PIP is refused as a whole if its name or the name of an attribute is a keyword of the language")
+        void whenPipOrAttributeIsNamedLikeAKeywordThenLoadIsRefusedAndCatalogUnchanged(String description, Object pip) {
+            val handle = broker.load(new StaticPip());
+
+            assertThatThrownBy(() -> broker.load(pip)).isInstanceOf(PipLoadException.class);
+            assertThat(broker.catalog()).containsExactly(handle);
+            assertThat(broker.resolve(envInvocation("keywords.fine"))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("PIP and attribute named like words the grammar accepts without backticks are loaded")
+        void whenNamesAreReservedIdentifiersThenPipIsLoaded() {
+            broker.load(new ReservedIdentifierPip());
+
+            assertThat(broker.resolve(envInvocation("priority.first"))).isPresent();
+        }
+
         @Test
         @DisplayName("swap to a PIP whose declared name contains a dot is refused and leaves the original loaded")
         void whenSwappingToPipWithDottedNameThenSwapIsRefusedAndOriginalIntact() {
@@ -1431,6 +1457,52 @@ class PolicyInformationPointAttributeBrokerTests {
 
     @PolicyInformationPoint(name = "dotted.name")
     static class EmptyDottedNamePip {
+    }
+
+    @PolicyInformationPoint(name = "all")
+    static class KeywordNamePip {
+        @EnvironmentAttribute
+        public static Value fine() {
+            return Value.TRUE;
+        }
+    }
+
+    @PolicyInformationPoint(name = "import")
+    static class EmptyKeywordNamePip {
+    }
+
+    @PolicyInformationPoint(name = "keywords")
+    static class KeywordMethodPip {
+        @EnvironmentAttribute
+        public static Value fine() {
+            return Value.TRUE;
+        }
+
+        @EnvironmentAttribute
+        public static Value all() {
+            return Value.TRUE;
+        }
+    }
+
+    @PolicyInformationPoint(name = "priority")
+    static class ReservedIdentifierPip {
+        @EnvironmentAttribute
+        public static Value first() {
+            return Value.TRUE;
+        }
+    }
+
+    @PolicyInformationPoint(name = "keywords")
+    static class KeywordAttributeNamePip {
+        @EnvironmentAttribute
+        public static Value fine() {
+            return Value.TRUE;
+        }
+
+        @EnvironmentAttribute(name = "in")
+        public static Value contained() {
+            return Value.TRUE;
+        }
     }
 
     @PolicyInformationPoint(name = "empty")

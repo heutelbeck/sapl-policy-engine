@@ -289,7 +289,7 @@ public class ReflectionFunctionLibrary {
      */
     @Function(docs = """
             ```reflect.isUndefined(ANY value)```: Returns ```true``` if the value is ```undefined```, ```false``` otherwise.
-            This is distinct from ```null``` or an error.
+            ```null``` is not ```undefined```. If the value is an error, the result is that error.
 
             **Example:**
             ```sapl
@@ -313,7 +313,7 @@ public class ReflectionFunctionLibrary {
      *
      * @return Value.TRUE if the value is defined, Value.FALSE otherwise
      */
-    @Function(docs = """
+    @Function(acceptsErrors = true, docs = """
             ```reflect.isDefined(ANY value)```: Returns ```true``` if the value is defined (not ```undefined``` and not an error),
             ```false``` otherwise. ```null``` is considered defined.
 
@@ -325,6 +325,7 @@ public class ReflectionFunctionLibrary {
               reflect.isDefined(role);           // true if role exists (even if null)
               reflect.isDefined(null);           // true
               reflect.isDefined(undefined);      // false
+              reflect.isDefined(10 / 0);         // false (division by zero)
             ```
             """, schema = SCHEMA_BOOLEAN)
     public static Value isDefined(Value value) {
@@ -339,7 +340,7 @@ public class ReflectionFunctionLibrary {
      *
      * @return Value.TRUE if the value is an error, Value.FALSE otherwise
      */
-    @Function(docs = """
+    @Function(acceptsErrors = true, docs = """
             ```reflect.isError(ANY value)```: Returns ```true``` if the value represents an error, ```false``` otherwise.
 
             **Example:**
@@ -347,7 +348,7 @@ public class ReflectionFunctionLibrary {
             policy "handle_computation_errors"
             permit
               var result = resource.computedValue;
-              !reflect.isError(result);          // deny if computation failed
+              !reflect.isError(result);          // false if computation failed
               reflect.isError(10 / 0);           // true (division by zero)
               reflect.isError(100);              // false
               reflect.isError(undefined);        // false
@@ -397,7 +398,7 @@ public class ReflectionFunctionLibrary {
      *
      * @return a text value describing the type
      */
-    @Function(docs = """
+    @Function(acceptsErrors = true, docs = """
             ```reflect.typeOf(ANY value)```: Returns a text string describing the type of the value.
             Possible return values are: ```"ARRAY"```, ```"OBJECT"```, ```"STRING"```, ```"NUMBER"```,
             ```"BOOLEAN"```, ```"NULL"```, ```"undefined"```, or ```"ERROR"```.
@@ -412,6 +413,7 @@ public class ReflectionFunctionLibrary {
               reflect.typeOf(data.name) == "STRING";
               reflect.typeOf(data.version) == "NUMBER";
               reflect.typeOf(data.enabled) == "BOOLEAN";
+              reflect.typeOf(10 / 0) == "ERROR";
             ```
             """, schema = SCHEMA_STRING)
     public static Value typeOf(Value value) {

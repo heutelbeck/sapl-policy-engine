@@ -70,6 +70,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 import static io.sapl.api.shared.NameValidator.requireValidLibraryName;
+import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
 
 /**
  * In-memory {@link AttributeBroker} backed by a runtime catalog of Policy
@@ -671,6 +672,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
         try {
             requireValidLibraryName(namespace);
+            requireNoKeyword(namespace);
         } catch (IllegalArgumentException e) {
             throw new PipLoadException(ERROR_LOAD_PROCESSOR_FAILED.formatted(namespace, e.getMessage()), e);
         }

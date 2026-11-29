@@ -20,7 +20,7 @@ A class annotated with `@FunctionLibrary` is recognized as a function library:
 | `libraryDocumentation` | Detailed documentation (supports Markdown)               | `""`             |
 
 ```java
-@FunctionLibrary(name = "sample.functions", description = "A sample function library")
+@FunctionLibrary(name = "sample", description = "A sample function library")
 public class SampleFunctionLibrary {
     ...
 }
@@ -36,6 +36,9 @@ Methods annotated with `@Function` are exposed as SAPL functions:
 | `docs`         | Function documentation                                | `""`             |
 | `schema`       | Inline JSON schema for the return value               | `""`             |
 | `pathToSchema` | Classpath path to a JSON schema file                  | `""`             |
+| `acceptsErrors`| Whether the function receives errors as arguments     | `false`          |
+
+The name of a library and the name of a function must be names that a policy can write without backticks. A keyword of the SAPL language such as `all`, `in` or `transform` is refused, and the PDP does not load a library with such a name. The [reserved identifiers](../2_7_Expressions/#reserved-identifiers), such as `first` or `subject`, are allowed, because the language accepts them in function names.
 
 Function methods must be `static` and return `Value`. Parameters use `Value` subtypes directly for type safety:
 
@@ -137,6 +140,18 @@ public static Value parseUTC(TextValue input) {
 ```
 
 An error value propagates through the policy evaluation and causes the enclosing condition to evaluate to `INDETERMINATE`.
+
+An error in an argument is the result of the function call, and the function is not invoked. A function therefore never sees an error in its parameters, unless it declares `acceptsErrors = true`. Declare this only for functions whose purpose is to inspect or replace errors. Such a function is invoked with the `ErrorValue` as the argument, so the parameter must be of type `Value`:
+
+```java
+@Function(acceptsErrors = true, docs = "Returns the fallback if the value is an error.")
+public static Value onErrorMap(Value value, Value fallback) {
+    if (value instanceof ErrorValue) {
+        return fallback;
+    }
+    return value;
+}
+```
 
 ### Registering Custom Libraries
 

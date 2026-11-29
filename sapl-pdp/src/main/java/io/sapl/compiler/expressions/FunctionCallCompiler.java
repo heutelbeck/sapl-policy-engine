@@ -39,8 +39,10 @@ import lombok.val;
  * <p>
  * Functions are synchronous operations that take arguments and return a value.
  * Unlike attribute finders, functions do not produce streams - they are pure
- * computations. The compiler classifies arguments at compile time and emits
- * one of three records:
+ * computations. An error in an argument is the result of the call, unless the
+ * called function declares that it accepts errors. The broker is only asked
+ * for that once an argument is an error. The compiler classifies arguments at
+ * compile time and emits one of three records:
  * <ul>
  * <li>{@link NoArgsFunction} - zero arguments</li>
  * <li>{@link PureFunction} - all arguments are Value/PureOperator</li>
@@ -72,7 +74,8 @@ public class FunctionCallCompiler {
         boolean hasStream = false;
         for (val argExpr : arguments) {
             val result = ExpressionCompiler.compile(argExpr, ctx);
-            if (result instanceof ErrorValue err) {
+            if (result instanceof ErrorValue err
+                    && !ctx.getFunctionBroker().acceptsErrors(functionName, arguments.size())) {
                 return err;
             }
             if (result instanceof StreamOperator) {
@@ -137,7 +140,8 @@ public class FunctionCallCompiler {
                 case PureOperator p         -> p.evaluate(ctx);
                 case StreamOperator ignored -> Value.error(ERROR_PURE_FUNCTION_RECEIVED_STREAM_OPERATOR);
                 };
-                if (value instanceof ErrorValue) {
+                if (value instanceof ErrorValue
+                        && !ctx.functionBroker().acceptsErrors(functionName, arguments.size())) {
                     return value;
                 }
                 argValues.add(value);
@@ -198,10 +202,11 @@ public class FunctionCallCompiler {
         /**
          * Walks all arguments via {@link StreamOperator#evalChild} accumulating
          * subscriptions from any stream children, holds the first
-         * {@link ErrorValue} and returns it after the full walk, defers
-         * {@code null} (incomplete child) to the end. Function invocation itself
-         * is synchronous and adds no subscriptions. Precedence at the end:
-         * error &gt; null &gt; function result.
+         * {@link ErrorValue} and returns it after the full walk unless the
+         * function accepts errors, defers {@code null} (incomplete child) to the
+         * end. Function invocation itself is synchronous and adds no
+         * subscriptions. Precedence at the end: error &gt; null &gt; function
+         * result.
          */
         private static ExpressionResult functionLookup(String functionName,
                 List<? extends CompiledExpression> arguments, EvaluationContext ctx) {
@@ -215,15 +220,12 @@ public class FunctionCallCompiler {
                     seenNull = true;
                     continue;
                 }
-                if (v instanceof ErrorValue err) {
-                    if (firstError == null) {
-                        firstError = err;
-                    }
-                    continue;
+                if (v instanceof ErrorValue err && firstError == null) {
+                    firstError = err;
                 }
                 argValues.add(v);
             }
-            if (firstError != null) {
+            if (firstError != null && !ctx.functionBroker().acceptsErrors(functionName, arguments.size())) {
                 return new ExpressionResult(firstError, deps);
             }
             if (seenNull) {

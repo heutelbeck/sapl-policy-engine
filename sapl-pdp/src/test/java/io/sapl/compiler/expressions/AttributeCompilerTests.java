@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.expressions;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
@@ -31,9 +32,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static io.sapl.compiler.expressions.AttributeCompiler.DEFAULT_OPTIONS;
@@ -211,6 +214,18 @@ class AttributeCompilerTests {
 
         assertThat(invocation.entity()).isEqualTo(Value.of("alice"));
         assertThat(invocation.attributeName()).isEqualTo("user.role");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "<user.role(1/0)>", "<user.role(subject.n / 0)>", "<user.role(<failing.attribute>)>",
+            "subject.<user.role(\"a\", subject.n / 0)>" })
+    @DisplayName("An error in a parameter of an attribute access is the result and the attribute is not accessed")
+    void whenParameterOfAttributeAccessIsAnErrorThenTheAttributeIsNotAccessed(String source) {
+        val eval = evaluate(source).withSubject(Value.ofObject(Map.of("n", Value.of(1))))
+                .with("user.role", Value.of("admin")).with("failing.attribute", Value.error("The attribute failed."));
+
+        assertThat(eval.value()).isInstanceOf(ErrorValue.class);
+        assertThat(eval.invocations()).extracting(AttributeFinderInvocation::attributeName).doesNotContain("user.role");
     }
 
     @Test

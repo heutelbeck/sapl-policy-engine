@@ -104,6 +104,20 @@ public final class MockingFunctionBroker implements FunctionBroker {
         });
     }
 
+    /**
+     * A mock stands in for the function of the delegate, so the delegate
+     * decides.
+     *
+     * @param functionName the fully qualified name of the called function
+     * @param argumentCount the number of arguments of the call
+     * @return true if the delegate resolves the call to a function that accepts
+     * errors, false if it does not or if there is no delegate
+     */
+    @Override
+    public boolean acceptsErrors(String functionName, int argumentCount) {
+        return delegate != null && delegate.acceptsErrors(functionName, argumentCount);
+    }
+
     private void recordInvocation(FunctionInvocation invocation) {
         var invocationRecord = new FunctionInvocationRecord(invocation.functionName(), invocation.arguments(),
                 sequenceCounter.getAndIncrement());

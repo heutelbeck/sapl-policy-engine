@@ -133,15 +133,18 @@ public class StandardFunctionLibrary {
      *
      * @return the guardedExpression if not an error, otherwise the fallback
      */
-    @Function(docs = """
-            ```onErrorMap(guardedExpression, fallbackExpression)```: If evaluation of ```guardedExpression``` results in an error,
+    @Function(acceptsErrors = true, docs = """
+            ```onErrorMap(guardedExpression, fallback)```: If evaluation of ```guardedExpression``` results in an error,
             the ```fallback``` is returned instead. Otherwise the result of ```guardedExpression``` is returned.
+            The ```fallback``` only matters if ```guardedExpression``` is an error. An error in the ```fallback```
+            is ignored otherwise.
 
             **Example:**
             ```sapl
             policy "example"
             permit
               standard.onErrorMap(1/0,999) == 999;
+              standard.onErrorMap(1,1/0) == 1;
             ```
             """)
     public static Value onErrorMap(Value guardedExpression, Value fallback) {

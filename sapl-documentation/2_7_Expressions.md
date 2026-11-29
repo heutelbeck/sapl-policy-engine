@@ -154,6 +154,8 @@ Each function is available under its fully qualified name. The fully qualified n
 
 If there are no arguments passed to the function, empty parentheses have to be denoted (e.g., `random_number()`).
 
+If an argument evaluates to an error, the function is not called and the error is the result of the function call. The only exceptions are functions that declare that they accept errors. Such a function is called with the error as its argument, so that it can inspect or replace it. The standard libraries have four of them: `standard.onErrorMap`, `reflect.isError`, `reflect.isDefined` and `reflect.typeOf`. For example, `standard.onErrorMap(1/0, 999)` is `999`, while `standard.length(1/0)` is the error of the division.
+
 When evaluating a function expression, the expressions representing the function call arguments are evaluated first. Afterward, the results are passed to the function as arguments. The expression evaluates to the function's return value.
 
 For the conceptual model of functions (purity, determinism, target safety) and how they differ from attribute finders, see [Functions and Attribute Finders](../2_8_FunctionsAndAttributes/).

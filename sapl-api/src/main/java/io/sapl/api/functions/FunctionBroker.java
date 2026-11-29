@@ -32,5 +32,19 @@ public interface FunctionBroker {
 
     Value evaluateFunction(FunctionInvocation invocation);
 
+    /**
+     * Tells whether the function that a call resolves to receives errors as
+     * arguments. The call is resolved like an invocation with the same name and
+     * number of arguments.
+     *
+     * @param functionName the fully qualified name of the called function
+     * @param argumentCount the number of arguments of the call
+     * @return true if the call resolves to a function that accepts errors, false
+     * if it does not or if the call resolves to no function
+     */
+    default boolean acceptsErrors(String functionName, int argumentCount) {
+        return false;
+    }
+
     List<Class<?>> getRegisteredLibraries();
 }

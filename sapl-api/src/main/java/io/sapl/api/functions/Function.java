@@ -53,4 +53,14 @@ public @interface Function {
      */
     String pathToSchema() default "";
 
+    /**
+     * An error in an argument of a function call is the result of the call and
+     * the function is not invoked. A function that accepts errors is invoked
+     * with the error as the argument instead, so that it can inspect or replace
+     * it.
+     *
+     * @return true if the function receives errors as arguments
+     */
+    boolean acceptsErrors() default false;
+
 }

@@ -103,3 +103,7 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - New: the compiler options `regexMaxPatternBytes`, `regexSizeLimitKibibytes` and `regexMaxTextBytes` set the limits for `=~` and for enforced schemas.
 - The patterns library no longer logs refused patterns.
 - Breaking: `permissions.all()` and `permissions.none()` are renamed to `permissions.allPermissions()` and `permissions.noPermissions()`.
+- New: a function can declare `@Function(acceptsErrors = true)` to receive errors as arguments. Every other function is not called when an argument is an error, and that error is the result of the call.
+- `standard.onErrorMap`, `reflect.isError`, `reflect.isDefined` and `reflect.typeOf` receive the error they are meant to handle. `standard.onErrorMap(1/0, 999)` is `999` and `reflect.typeOf(1/0)` is `"ERROR"`.
+- New: `FunctionBroker.acceptsErrors(functionName, argumentCount)` and the `acceptsErrors` component of `FunctionSpecification`.
+- Breaking: loading a function library or policy information point fails if its name or the name of a function or attribute is a keyword that a policy can only write with backticks, such as `all` or `in`. Reserved identifiers such as `first` or `subject` stay allowed.

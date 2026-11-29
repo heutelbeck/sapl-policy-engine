@@ -40,6 +40,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
+import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
+
 /**
  * Reflective registration helper. Inspects a PIP class for methods
  * annotated with {@link io.sapl.api.attributes.Attribute} or
@@ -93,6 +95,8 @@ public class StreamAttributeMethodSignatureProcessor {
      * not annotated as an attribute
      * @throws IllegalStateException if the method is invalid (non-static
      * without instance, bad parameter or return type)
+     * @throws IllegalArgumentException if the attribute name needs backticks
+     * in a policy
      */
     public static StreamAttributeFinderSpecification processAttributeMethod(Object pipInstance, String namespace,
             Method method) {
@@ -111,8 +115,10 @@ public class StreamAttributeMethodSignatureProcessor {
 
         try {
             val attributeFinder = createAttributeFinderForMethod(pipInstance, method, signatureInfo, returnsStream);
-            return new StreamAttributeFinderSpecification(namespace, name, hasEnvironmentAttribute,
+            val specification   = new StreamAttributeFinderSpecification(namespace, name, hasEnvironmentAttribute,
                     signatureInfo.parameterTypes, signatureInfo.varArgsParameterType, attributeFinder);
+            requireNoKeyword(name);
+            return specification;
         } catch (IllegalAccessException exception) {
             throw new IllegalStateException(ERROR_FAILED_TO_CREATE_METHOD_HANDLE.formatted(name), exception);
         }

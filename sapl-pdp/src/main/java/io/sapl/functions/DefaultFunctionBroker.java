@@ -18,6 +18,7 @@
 package io.sapl.functions;
 
 import static io.sapl.api.shared.NameValidator.requireValidLibraryName;
+import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -109,8 +110,8 @@ public class DefaultFunctionBroker implements FunctionBroker {
      * @throws IllegalStateException if the class lacks {@link FunctionLibrary}
      * or a function method has an invalid signature
      * @throws IllegalArgumentException if {@code libraryInstance} is null, the
-     * library name or a function name is invalid, or a function signature
-     * collides with one already registered
+     * library name or a function name is invalid or needs backticks in a policy,
+     * or a function signature collides with one already registered
      */
     @Override
     public void load(Object libraryInstance) {
@@ -130,6 +131,7 @@ public class DefaultFunctionBroker implements FunctionBroker {
         }
 
         requireValidLibraryName(libName);
+        requireNoKeyword(libName);
 
         val specifications = new ArrayList<FunctionSpecification>();
         for (Method method : libraryType.getDeclaredMethods()) {
@@ -212,35 +214,56 @@ public class DefaultFunctionBroker implements FunctionBroker {
         return functionCache.get(invocation, this::invokeFunction);
     }
 
+    /**
+     * Tells whether the function that a call resolves to receives errors as
+     * arguments. Lock-free, like evaluation.
+     *
+     * @param functionName the fully qualified name of the called function
+     * @param argumentCount the number of arguments of the call
+     * @return true if the call resolves to exactly one function and that
+     * function accepts errors
+     */
+    @Override
+    public boolean acceptsErrors(String functionName, int argumentCount) {
+        val resolution = resolve(functionName, argumentCount);
+        return !resolution.ambiguous() && resolution.bestMatch() != null && resolution.bestMatch().acceptsErrors();
+    }
+
     private Value invokeFunction(FunctionInvocation invocation) {
-        val specs = functionIndex.get(invocation.functionName());
+        val resolution = resolve(invocation.functionName(), invocation.argumentCount());
+        if (resolution.ambiguous()) {
+            return Value.error(ERROR_AMBIGUOUS_FUNCTION_MATCH, invocation);
+        }
+        if (resolution.bestMatch() != null) {
+            return resolution.bestMatch().function().apply(invocation);
+        }
+        return Value.error(ERROR_NO_MATCHING_FUNCTION_FOUND, invocation);
+    }
 
-        if (specs != null) {
-            FunctionSpecification bestMatch = null;
-            var                   match     = Match.NO_MATCH;
-            var                   ambiguous = false;
+    private Resolution resolve(String functionName, int argumentCount) {
+        val specs = functionIndex.get(functionName);
+        if (specs == null) {
+            return Resolution.NONE;
+        }
+        FunctionSpecification bestMatch = null;
+        var                   match     = Match.NO_MATCH;
+        var                   ambiguous = false;
 
-            for (val spec : specs) {
-                val newMatch = invocation.matches(spec);
-                if (newMatch.isBetterThan(match)) {
-                    match     = newMatch;
-                    bestMatch = spec;
-                    ambiguous = false;
-                } else if (match != Match.NO_MATCH && newMatch == match) {
-                    ambiguous = true;
-                }
-            }
-
-            if (ambiguous) {
-                return Value.error(ERROR_AMBIGUOUS_FUNCTION_MATCH, invocation);
-            }
-
-            if (bestMatch != null) {
-                return bestMatch.function().apply(invocation);
+        for (val spec : specs) {
+            val newMatch = spec.matches(functionName, argumentCount);
+            if (newMatch.isBetterThan(match)) {
+                match     = newMatch;
+                bestMatch = spec;
+                ambiguous = false;
+            } else if (match != Match.NO_MATCH && newMatch == match) {
+                ambiguous = true;
             }
         }
+        return new Resolution(bestMatch, ambiguous);
+    }
 
-        return Value.error(ERROR_NO_MATCHING_FUNCTION_FOUND, invocation);
+    private record Resolution(FunctionSpecification bestMatch, boolean ambiguous) {
+        private static final Resolution NONE = new Resolution(null, false);
     }
 
 }
