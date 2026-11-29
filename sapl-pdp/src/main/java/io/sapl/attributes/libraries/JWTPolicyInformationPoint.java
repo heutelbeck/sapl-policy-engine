@@ -39,7 +39,10 @@ import io.sapl.api.stream.Streams;
 import io.sapl.api.stream.TimeScheduler;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -49,6 +52,7 @@ import java.security.PublicKey;
 import java.text.ParseException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -98,7 +102,9 @@ public class JWTPolicyInformationPoint {
             policy "require valid jwt"
             permit
               <jwt.token>.valid;
+            ```
 
+            ```sapl
             policy "role check"
             permit action == "admin:action";
               "admin" in <jwt.token>.payload.roles;
@@ -207,7 +213,9 @@ public class JWTPolicyInformationPoint {
     static final String ERROR_KEY_PROVIDER_CONFIG_FAIL = "Key provider rejected the key-server configuration: {}";
 
     private static final JsonNodeFactory JSON   = JsonNodeFactory.instance;
-    private static final JsonMapper      MAPPER = JsonMapper.builder().build();
+    private static final JsonMapper      MAPPER = JsonMapper
+            .builder(JsonFactory.builder().streamReadConstraints(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS).build())
+            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
     private static final JWSVerifierFactory VERIFIER_FACTORY = new DefaultJWSVerifierFactory();
 
@@ -407,16 +415,30 @@ public class JWTPolicyInformationPoint {
     private record ParsedToken(Value header, Value payload) {}
 
     private ParsedToken extractParsedToken(SignedJWT signedJwt) {
-        val payload = MAPPER.convertValue(signedJwt.getPayload().toJSONObject(), JsonNode.class);
+        val payload = exactTree(signedJwt.getPayload().toJSONObject(), signedJwt.getPayload().toString());
 
         ifPresentReplaceEpochFieldWithIsoTime(payload, "nbf");
         ifPresentReplaceEpochFieldWithIsoTime(payload, "exp");
         ifPresentReplaceEpochFieldWithIsoTime(payload, "iat");
 
+        val header       = signedJwt.getHeader();
         val headerValue  = ValueJsonMarshaller
-                .fromJsonNode(MAPPER.convertValue(signedJwt.getHeader().toJSONObject(), JsonNode.class));
+                .fromJsonNode(exactTree(header.toJSONObject(), header.getParsedBase64URL().decodeToString()));
         val payloadValue = ValueJsonMarshaller.fromJsonNode(payload);
         return new ParsedToken(headerValue, payloadValue);
+    }
+
+    // The JOSE library reads numbers as double. Only JSON it accepted as an
+    // object is read again, as a tree that keeps the numbers as written.
+    private static JsonNode exactTree(Map<String, Object> accepted, String json) {
+        if (accepted == null) {
+            return JSON.nullNode();
+        }
+        try {
+            return MAPPER.readTree(json);
+        } catch (JacksonException e) {
+            return JSON.nullNode();
+        }
     }
 
     private void ifPresentReplaceEpochFieldWithIsoTime(JsonNode payload, String key) {

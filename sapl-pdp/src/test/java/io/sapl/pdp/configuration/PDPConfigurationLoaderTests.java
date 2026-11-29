@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +43,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
@@ -527,6 +529,22 @@ class PDPConfigurationLoaderTests {
 
         assertThat(config.data().variables()).containsKey("nullValue").containsEntry("realValue", Value.of("test"))
                 .containsKey("roles").containsKey("permissions");
+    }
+
+    @ParameterizedTest(name = "variable {0}")
+    @ValueSource(strings = { "2.50", "12345678901234567890.5", "0.1234567890123456789012345678901234567890",
+            "123456789012345678901234567890", "1E+3" })
+    @DisplayName("a number in the variables of pdp.json is kept exactly as written")
+    void whenPdpJsonVariableIsNumberThenValueIsExact(String literal) {
+        val config = PDPConfigurationLoader.loadFromContent("""
+                {
+                  "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "ABSTAIN" },
+                  "variables": { "sanity": %s }
+                }
+                """.formatted(literal), Map.of(), "test-pdp", "/test/policies");
+
+        assertThat(config.data().variables().get("sanity")).isInstanceOfSatisfying(NumberValue.class,
+                number -> assertThat(number.value()).isEqualTo(new BigDecimal(literal)));
     }
 
     @Test

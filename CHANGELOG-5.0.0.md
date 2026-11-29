@@ -107,3 +107,10 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - `standard.onErrorMap`, `reflect.isError`, `reflect.isDefined` and `reflect.typeOf` receive the error they are meant to handle. `standard.onErrorMap(1/0, 999)` is `999` and `reflect.typeOf(1/0)` is `"ERROR"`.
 - New: `FunctionBroker.acceptsErrors(functionName, argumentCount)` and the `acceptsErrors` component of `FunctionSpecification`.
 - Breaking: loading a function library or policy information point fails if its name or the name of a function or attribute is a keyword that a policy can only write with backticks, such as `all` or `in`. Reserved identifiers such as `first` or `subject` stay allowed.
+- `Value.ofJson` and `ValueJsonMarshaller.json` keep numbers exactly as written. Decimals were read through `double` and lost digits beyond 17 and trailing zeros.
+- Breaking: `Value.ofJson` puts an error value in the place of a number beyond 1000 digits or a scale beyond 1000. Such decimals were rounded, and `1E-1001` was read as `0`.
+- `Value.ofJson` reads numbers with large exponents such as `1E1000`. They were refused as not finite.
+- The HTTP, JWT and MQTT policy information points keep the numbers of responses, tokens and payloads exactly.
+- Variables and compiler options in `pdp.json` keep their numbers exactly, also when the bundle builder rewrites `pdp.json`.
+- Breaking: a `pdp.json` variable that the value model cannot hold refuses the configuration.
+- Breaking: the `sapl` command line keeps numbers in `-s`, `-a`, `-r`, environment and secrets exactly and refuses an empty JSON argument and a number the value model cannot hold.

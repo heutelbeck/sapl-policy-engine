@@ -48,6 +48,7 @@ import lombok.val;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -133,7 +134,7 @@ public class PDPConfigurationLoader {
 
     private static JsonMapper createMapper() {
         return JsonMapper.builder().enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS)
-                .addModule(new SaplJacksonModule()).build();
+                .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).addModule(new SaplJacksonModule()).build();
     }
 
     /**

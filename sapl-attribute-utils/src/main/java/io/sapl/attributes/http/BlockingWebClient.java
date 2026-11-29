@@ -27,7 +27,6 @@ import io.sapl.api.stream.Streams;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -203,10 +202,10 @@ public class BlockingWebClient {
                 }
                 val body = new String(bytes, StandardCharsets.UTF_8);
                 if (MEDIATYPE_APPLICATION_JSON.equals(accept)) {
-                    return body.isBlank() ? Value.UNDEFINED : ValueJsonMarshaller.fromJsonNode(mapper.readTree(body));
+                    return body.isBlank() ? Value.UNDEFINED : ValueJsonMarshaller.json(body);
                 }
                 return Value.of(body);
-            } catch (JacksonException | IOException e) {
+            } catch (IOException e) {
                 return Value.error(messageOf(e));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -336,16 +335,8 @@ public class BlockingWebClient {
 
     private void flushEvent(ServerSentEventData data, Consumer<Value> emit) {
         if (!data.isEmpty()) {
-            emit.accept(parseServerSentEventData(data.payload()));
+            emit.accept(ValueJsonMarshaller.json(data.payload()));
             data.clear();
-        }
-    }
-
-    private Value parseServerSentEventData(String data) {
-        try {
-            return ValueJsonMarshaller.fromJsonNode(mapper.readTree(data));
-        } catch (JacksonException e) {
-            return Value.error(messageOf(e));
         }
     }
 
@@ -355,7 +346,7 @@ public class BlockingWebClient {
             val builder     = httpClient.newWebSocketBuilder();
             applyWebSocketHeaders(builder, headers);
 
-            val listener = new WebSocketListener(accumulator, emit, complete, mapper, maxBytes);
+            val listener = new WebSocketListener(accumulator, emit, complete, maxBytes);
             val wsRef    = new AtomicReference<WebSocket>();
             try {
                 CompletableFuture<WebSocket> future = builder.buildAsync(uri, listener).toCompletableFuture();
@@ -591,7 +582,6 @@ public class BlockingWebClient {
         private final StringBuilder   accumulator;
         private final Consumer<Value> emit;
         private final Runnable        complete;
-        private final JsonMapper      mapper;
         private final long            maxBytes;
         private long                  accumulatedBytes;
 
@@ -614,7 +604,7 @@ public class BlockingWebClient {
             accumulator.append(data);
             accumulatedBytes += dataBytes;
             if (last) {
-                emit.accept(parsePayload(accumulator.toString()));
+                emit.accept(ValueJsonMarshaller.json(accumulator.toString()));
                 accumulator.setLength(0);
                 accumulatedBytes = 0L;
             }
@@ -632,14 +622,6 @@ public class BlockingWebClient {
         public void onError(WebSocket webSocket, Throwable error) {
             emit.accept(Value.error(messageOf(error)));
             complete.run();
-        }
-
-        private Value parsePayload(String payload) {
-            try {
-                return ValueJsonMarshaller.fromJsonNode(mapper.readTree(payload));
-            } catch (JacksonException e) {
-                return Value.error(messageOf(e));
-            }
         }
     }
 

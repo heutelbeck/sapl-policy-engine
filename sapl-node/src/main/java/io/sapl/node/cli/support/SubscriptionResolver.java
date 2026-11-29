@@ -17,13 +17,14 @@
  */
 package io.sapl.node.cli.support;
 
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.node.cli.options.NamedSubscriptionOptions;
 import io.sapl.node.cli.options.SubscriptionInputOptions;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -92,20 +93,20 @@ public class SubscriptionResolver {
         }
     }
 
-    private static JsonNode parseJson(JsonMapper mapper, String value) {
+    private static Value parseJson(JsonMapper mapper, String value) {
         try {
-            return mapper.readTree(value);
+            return mapper.readValue(value, Value.class);
         } catch (JacksonException e) {
             throw new IllegalArgumentException(ERROR_INVALID_JSON_VALUE.formatted(value), e);
         }
     }
 
-    private static JsonNode parseSecretsJson(JsonMapper mapper, String value) {
-        val node = parseJson(mapper, value);
-        if (!node.isObject()) {
+    private static Value parseSecretsJson(JsonMapper mapper, String value) {
+        val secrets = parseJson(mapper, value);
+        if (!(secrets instanceof ObjectValue)) {
             throw new IllegalArgumentException(ERROR_SECRETS_NOT_OBJECT);
         }
-        return node;
+        return secrets;
     }
 
     private static AuthorizationSubscription deserializeSubscription(JsonMapper mapper, String json) {

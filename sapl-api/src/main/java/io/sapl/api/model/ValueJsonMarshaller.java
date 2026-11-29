@@ -22,6 +22,7 @@ import tools.jackson.core.StreamWriteConstraints;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import io.sapl.api.SaplVersion;
@@ -70,9 +71,11 @@ public class ValueJsonMarshaller {
     public static final StreamWriteConstraints STREAM_WRITE_CONSTRAINTS = StreamWriteConstraints.builder()
             .maxNestingDepth(MAX_DEPTH + MAX_ENVELOPE_DEPTH).build();
 
-    private static final JsonMapper OBJECT_MAPPER = JsonMapper.builder(JsonFactory.builder()
-            .streamReadConstraints(STREAM_READ_CONSTRAINTS).streamWriteConstraints(STREAM_WRITE_CONSTRAINTS).build())
-            .build();
+    // A tree reads decimals as double unless told otherwise, which drops digits.
+    private static final JsonMapper OBJECT_MAPPER = JsonMapper
+            .builder(JsonFactory.builder().streamReadConstraints(STREAM_READ_CONSTRAINTS)
+                    .streamWriteConstraints(STREAM_WRITE_CONSTRAINTS).build())
+            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
     static final String ERROR_CANNOT_MARSHALL_ERROR_VALUE     = "Cannot marshall ErrorValue to JSON: %s";
     static final String ERROR_CANNOT_MARSHALL_NULL            = "Cannot marshall null to JsonNode.";

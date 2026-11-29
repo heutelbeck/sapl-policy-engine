@@ -26,6 +26,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,6 +53,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
@@ -772,6 +776,23 @@ class BundleBuilderTests {
                 assertThat(configuration.path("requiredEngineVersion").asString()).isEqualTo(">=5.0.0-0");
                 assertThat(configuration.path("variables").path("tenant").asString()).isEqualTo("arkham");
             });
+        }
+
+        @ParameterizedTest(name = "variable {0}")
+        @ValueSource(strings = { "2.50", "12345678901234567890.5", "0.1234567890123456789012345678901234567890",
+                "123456789012345678901234567890", "1E+3" })
+        @DisplayName("Builder additions keep the numbers of pdp.json exactly as written")
+        void whenBuilderAddsRequiredExtensionThenNumbersOfPdpJsonAreExact(String literal) throws IOException {
+            val bundle  = BundleBuilder.create().withPdpJson("""
+                    {"variables":{"sanity":%s}}
+                    """.formatted(literal)).withExtension("upstreams", "{}").withRequiredExtension("upstreams").build();
+            val pdpJson = Value.ofJson(extractEntries(bundle).get("pdp.json"));
+
+            assertThat(pdpJson).isInstanceOfSatisfying(ObjectValue.class,
+                    configuration -> assertThat(configuration.get("variables")).isInstanceOfSatisfying(
+                            ObjectValue.class,
+                            variables -> assertThat(variables.get("sanity")).isInstanceOfSatisfying(NumberValue.class,
+                                    number -> assertThat(number.value()).isEqualTo(new BigDecimal(literal)))));
         }
 
         @Test

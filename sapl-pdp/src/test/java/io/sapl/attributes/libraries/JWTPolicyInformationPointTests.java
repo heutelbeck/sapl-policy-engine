@@ -20,8 +20,14 @@ package io.sapl.attributes.libraries;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.JWSObject;
+import com.nimbusds.jose.Payload;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.JWTClaimsSet;
 import io.sapl.api.attributes.AttributeAccessContext;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
@@ -49,12 +55,15 @@ import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.security.Key;
 import java.security.KeyPair;
 import java.security.NoSuchAlgorithmException;
+import java.text.ParseException;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
@@ -117,6 +126,10 @@ class JWTPolicyInformationPointTests {
 
     private static Value field(Value v, String key) {
         return ((ObjectValue) v).get(key);
+    }
+
+    private static List<BigDecimal> numbersOf(Value v) {
+        return ((ArrayValue) field(v, "numbers")).stream().map(number -> ((NumberValue) number).value()).toList();
     }
 
     @Nested
@@ -628,6 +641,56 @@ class JWTPolicyInformationPointTests {
                     assertThat(payload.get("iat")).isEqualTo(Value.of("2021-10-26T12:30:15Z"));
                 });
             }
+        }
+
+        @Test
+        @DisplayName("numbers in the header and the payload are kept exactly as written")
+        void whenTokenHoldsNumbersThenValuesAreExact() throws JOSEException, ParseException {
+            dispatcher.setDispatchMode(DispatchMode.TRUE);
+            val literals = List.of("12345678901234567890.5", "0.1234567890123456789012345678901234567890",
+                    "123456789012345678901234567890", "2.50");
+            val expected = literals.stream().map(BigDecimal::new).toList();
+            val numbers  = String.join(",", literals);
+            val header   = JWSHeader.parse(Base64URL.encode("""
+                    {"alg":"RS256","kid":"%s","numbers":[%s]}""".formatted(kid, numbers)));
+            val token    = new JWSObject(header, new Payload("""
+                    {"sub":"user123","exp":1635251715,"numbers":[%s]}""".formatted(numbers)));
+            token.sign(new RSASSASigner(keyPair.getPrivate()));
+            cacheServerKey(kid, keyPair.getPublic());
+            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null),
+                    Map.of("jwt", Value.of(token.serialize())));
+
+            try (val stream = sut.token(accessCtx)) {
+                StreamAssertions.assertThat(stream).awaitsNext(v -> {
+                    assertThat(numbersOf(field(v, "header"))).containsExactlyElementsOf(expected);
+                    assertThat(numbersOf(field(v, "payload"))).containsExactlyElementsOf(expected);
+                    assertThat(field(field(v, "payload"), "exp")).isEqualTo(Value.of("2021-10-26T12:35:15Z"));
+                });
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource
+        @DisplayName("a payload that is no JSON object is not exposed")
+        void whenPayloadIsNoJsonObjectThenPayloadIsNull(String description, String payload) throws JOSEException {
+            val header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(kid).build();
+            val token  = new JWSObject(header, new Payload(payload));
+            token.sign(new RSASSASigner(keyPair.getPrivate()));
+            cacheServerKey(kid, keyPair.getPublic());
+            val accessCtx = ctx(JsonTestUtility.publicKeyUriVariables(server, null),
+                    Map.of("jwt", Value.of(token.serialize())));
+
+            try (val stream = sut.token(accessCtx)) {
+                StreamAssertions.assertThat(stream)
+                        .awaitsNext(v -> assertThat(field(v, "payload")).isEqualTo(Value.NULL));
+            }
+        }
+
+        static Stream<Arguments> whenPayloadIsNoJsonObjectThenPayloadIsNull() {
+            return Stream.of(arguments("plain text", "Ph'nglui mglw'nafh"), arguments("array", "[1,2]"),
+                    arguments("duplicate claim", """
+                            {"sub":"user123","sub":"admin"}"""),
+                    arguments("number beyond the parser limit", "{\"n\":" + "9".repeat(2000) + "}"));
         }
 
         @Test

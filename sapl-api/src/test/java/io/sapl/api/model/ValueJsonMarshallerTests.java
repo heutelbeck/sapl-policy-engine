@@ -17,6 +17,7 @@
  */
 package io.sapl.api.model;
 
+import lombok.val;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.JsonNodeType;
@@ -508,6 +509,43 @@ class ValueJsonMarshallerTests {
 
         assertThat(result).isEqualTo(
                 Value.error(ValueJsonMarshaller.ERROR_UNKNOWN_JSON_NODE_TYPE.formatted(JsonNodeType.MISSING)));
+    }
+
+    @ParameterizedTest(name = "exact number: {0}")
+    @ValueSource(strings = { "2.50", "12345678901234567890.5", "0.1234567890123456789012345678901234567890",
+            "123456789012345678901234567890", "-9223372036854775809", "1E+3", "1.5e2", "1E-7", "1E1000", "1E-1000" })
+    @DisplayName("json() and Value.ofJson keep a number exactly as written")
+    void whenJsonHoldsNumberThenValueIsExact(String literal) {
+        val expected = new BigDecimal(literal);
+        val nested   = Value.ofJson("{\"sanity\":[%s]}".formatted(literal));
+        val inArray  = nested instanceof ObjectValue object && object.get("sanity") instanceof ArrayValue array
+                ? array.getFirst()
+                : nested;
+
+        assertThat(Stream.of(ValueJsonMarshaller.json(literal), Value.ofJson(literal), inArray))
+                .allSatisfy(value -> assertThat(value).isInstanceOfSatisfying(NumberValue.class,
+                        number -> assertThat(number.value()).isEqualTo(expected)));
+    }
+
+    @ParameterizedTest(name = "number outside the value model: {0}")
+    @MethodSource
+    @DisplayName("json() puts an error in the place of a number the value model cannot hold")
+    void whenJsonHoldsNumberOutsideValueModelThenErrorInItsPlace(String description, String literal) {
+        val outOfBounds = Value.error(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS);
+        val nested      = "{\"sanity\":%s,\"entity\":\"%s\"}".formatted(literal, ENTITY_CTHULHU);
+
+        assertThat(ValueJsonMarshaller.json(literal)).isEqualTo(outOfBounds);
+        assertThat(ValueJsonMarshaller.json(nested))
+                .isEqualTo(Value.ofObject(Map.of("sanity", outOfBounds, "entity", Value.of(ENTITY_CTHULHU))));
+    }
+
+    static Stream<Arguments> whenJsonHoldsNumberOutsideValueModelThenErrorInItsPlace() {
+        val tooManyDigits = NumberValueLimits.MAX_DIGITS + 1;
+        return Stream.of(arguments("too many digits", "9".repeat(tooManyDigits)),
+                arguments("too many decimal places", "0." + "1".repeat(tooManyDigits)),
+                arguments("exponent too large", "1E" + (2 * NumberValueLimits.MAX_SCALE)),
+                arguments("exponent too small", "1E-" + (NumberValueLimits.MAX_SCALE + 1)),
+                arguments("extreme exponent", "1E-1000000000"));
     }
 
     // toJsonString Tests

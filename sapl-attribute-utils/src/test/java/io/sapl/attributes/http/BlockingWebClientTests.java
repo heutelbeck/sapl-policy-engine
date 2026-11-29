@@ -17,7 +17,9 @@
  */
 package io.sapl.attributes.http;
 
+import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
@@ -39,6 +41,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.net.Authenticator;
 import java.net.CookieHandler;
 import java.net.ProxySelector;
@@ -75,14 +78,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("BlockingWebClient")
 class BlockingWebClientTests {
 
-    private static final JsonMapper   MAPPER           = JsonMapper.builder().build();
-    private static final String       DEFAULT_BODY     = """
+    private static final JsonMapper       MAPPER                = JsonMapper.builder().build();
+    private static final String           DEFAULT_BODY          = """
             {"message":"success"}""";
-    private static final MockResponse DEFAULT_RESPONSE = new MockResponse().setBody(DEFAULT_BODY)
+    private static final MockResponse     DEFAULT_RESPONSE      = new MockResponse().setBody(DEFAULT_BODY)
             .addHeader("Content-Type", "application/json");
-    private MockWebServer             server;
-    private String                    baseUrl;
-    private BlockingWebClient         client;
+    private static final List<String>     EXACT_NUMBER_LITERALS = List.of("12345678901234567890.5",
+            "0.1234567890123456789012345678901234567890", "123456789012345678901234567890", "2.50", "1E+3");
+    private static final String           EXACT_NUMBERS_BODY    = "[" + String.join(",", EXACT_NUMBER_LITERALS) + "]";
+    private static final List<BigDecimal> EXACT_NUMBERS         = EXACT_NUMBER_LITERALS.stream().map(BigDecimal::new)
+            .toList();
+    private MockWebServer                 server;
+    private String                        baseUrl;
+    private BlockingWebClient             client;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -648,6 +656,55 @@ class BlockingWebClientTests {
             }
             assertThat(err.message()).isEqualTo(BlockingWebClient.ERROR_RESPONSE_TOO_LARGE.formatted(16));
         });
+    }
+
+    @Test
+    @DisplayName("a JSON response keeps its numbers exactly as written")
+    void whenJsonResponseHoldsNumbersThenValuesAreExact() {
+        server.enqueue(new MockResponse().setBody(EXACT_NUMBERS_BODY).addHeader("Content-Type", "application/json"));
+
+        try (val stream = client.httpRequest("GET", defaultRequest("application/json"))) {
+            StreamAssertions.assertThat(stream).awaitsNext(BlockingWebClientTests::assertExactNumbers);
+        }
+    }
+
+    @Test
+    @DisplayName("a server-sent event keeps its numbers exactly as written")
+    void whenServerSentEventHoldsNumbersThenValuesAreExact() {
+        val eventStream = "data:" + EXACT_NUMBERS_BODY + "\n\n";
+        server.enqueue(new MockResponse().setBody(eventStream).addHeader("Content-Type", "text/event-stream"));
+
+        val drained = StreamAssertions.assertThat(client.httpRequest("GET", defaultRequest("text/event-stream")))
+                .withinTimeout(Duration.ofSeconds(2L)).drain();
+
+        assertThat(drained).singleElement().satisfies(BlockingWebClientTests::assertExactNumbers);
+    }
+
+    @Test
+    @DisplayName("a WebSocket message keeps its numbers exactly as written")
+    void whenWebSocketMessageHoldsNumbersThenValuesAreExact() {
+        val webSocketClient = new BlockingWebClient(MAPPER,
+                new FragmentedWebSocketHttpClient(List.of(EXACT_NUMBERS_BODY)));
+        val request         = (ObjectValue) ValueJsonMarshaller.json("""
+                {
+                    "baseUrl" : "ws://localhost:1"
+                }
+                """);
+
+        val drained = StreamAssertions.assertThat(webSocketClient.consumeWebSocket(request))
+                .withinTimeout(Duration.ofSeconds(2L)).drain();
+
+        assertThat(drained).singleElement().satisfies(BlockingWebClientTests::assertExactNumbers);
+    }
+
+    private static void assertExactNumbers(Value value) {
+        assertThat(value).isInstanceOfSatisfying(ArrayValue.class,
+                array -> assertThat(array.stream().map(BlockingWebClientTests::decimalOf))
+                        .containsExactlyElementsOf(EXACT_NUMBERS));
+    }
+
+    private static BigDecimal decimalOf(Value value) {
+        return value instanceof NumberValue(BigDecimal decimal) ? decimal : null;
     }
 
     /**
