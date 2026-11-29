@@ -134,10 +134,10 @@ public class CidrFunctionLibrary {
     private static final String ADDRESS_FAMILY_IPV6 = "IPv6";
     private static final String ALGORITHM_SHA256    = "SHA-256";
 
-    static final String ERROR_ADDRESS_ARRAY_EXCEEDS_MAXIMUM     = "Address array size %d exceeds the maximum of %d.";
+    static final String ERROR_ADDRESS_ARRAY_EXCEEDS_MAXIMUM     = "Address array size %s exceeds the maximum of %s.";
     static final String ERROR_ALGORITHM_NOT_AVAILABLE           = "%s not available: %s";
     static final String ERROR_ARRAY_MUST_BE_STRINGS             = "Array must contain only strings.";
-    static final String ERROR_CIDR_EXPANSION_EXCEEDS_MAXIMUM    = "CIDR contains %d addresses, maximum is %d.";
+    static final String ERROR_CIDR_EXPANSION_EXCEEDS_MAXIMUM    = "CIDR contains %s addresses, maximum is %s.";
     static final String ERROR_CIDR_MATCH_COMPARISONS_TOO_LARGE  = "CIDR comparison count %d exceeds the maximum of %d.";
     static final String ERROR_CIDR_MATCH_OUTPUT_EXCEEDS_MAXIMUM = "CIDR match output exceeds the maximum of %d tuples.";
     static final String ERROR_CIDR_MISSING_PREFIX               = "CIDR missing prefix length: %s.";

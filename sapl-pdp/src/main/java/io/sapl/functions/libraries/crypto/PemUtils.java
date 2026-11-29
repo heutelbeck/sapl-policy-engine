@@ -48,7 +48,7 @@ import static io.sapl.functions.libraries.crypto.CryptoConstants.ERROR_INVALID_B
 @UtilityClass
 public class PemUtils {
 
-    static final String ERROR_INPUT_TOO_LARGE     = "Cryptographic input exceeds the maximum length of %d characters.";
+    static final String ERROR_INPUT_TOO_LARGE     = "Cryptographic input exceeds the maximum length of %s characters.";
     static final String ERROR_NO_PEM_CONTENT      = "No PEM content found.";
     static final String ERROR_PEM_DECODING_FAILED = "PEM decoding failed: %s";
     static final String ERROR_PEM_ENCODING_FAILED = "PEM encoding failed: %s";

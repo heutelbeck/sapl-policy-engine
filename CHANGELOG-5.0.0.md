@@ -133,3 +133,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - `graphql.analyzeQuery` and `graphql.validateQuery` return an error when a number of the query has no representation in the value model, instead of a result with a nested error.
 - `graphql.analyzeQuery` and `graphql.validateQuery` keep the exact value of floats. They were read as doubles.
 - Breaking: building a bundle, also with `sapl bundle create`, fails for extensions, extension secrets or `secrets.json` that hold no JSON value of the value model.
+- Numbers in error messages of function libraries and function argument checks use ASCII digits under every JVM locale.

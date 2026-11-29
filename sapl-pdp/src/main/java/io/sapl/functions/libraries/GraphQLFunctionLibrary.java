@@ -266,9 +266,9 @@ public class GraphQLFunctionLibrary {
 
     static final String ERROR_NO_OPERATION_FOUND   = "No operation definition found.";
     static final String ERROR_QUERY_PARSE_FAILED   = "Failed to parse GraphQL query: %s";
-    static final String ERROR_QUERY_TOO_LARGE      = "Query exceeds maximum size of %d bytes.";
+    static final String ERROR_QUERY_TOO_LARGE      = "Query exceeds maximum size of %s bytes.";
     static final String ERROR_SCHEMA_PARSE_FAILED  = "Schema parsing failed: %s";
-    static final String ERROR_SCHEMA_TOO_LARGE     = "Schema exceeds maximum size of %d bytes.";
+    static final String ERROR_SCHEMA_TOO_LARGE     = "Schema exceeds maximum size of %s bytes.";
     static final String ERROR_SHA256_NOT_AVAILABLE = "SHA-256 algorithm not available.";
 
     // JSON field names - common fields

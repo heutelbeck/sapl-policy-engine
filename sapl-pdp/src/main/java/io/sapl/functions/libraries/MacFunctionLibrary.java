@@ -121,7 +121,7 @@ public class MacFunctionLibrary {
     static final String ERROR_FAILED_TO_COMPARE_MACS = "Failed to compare MACs: %s";
     static final String ERROR_FAILED_TO_COMPUTE_HMAC = "Failed to compute HMAC: %s";
     static final String ERROR_HMAC_ALGORITHM_UNAVAIL = "HMAC algorithm not available: %s.";
-    static final String ERROR_INPUT_TOO_LARGE        = "Input exceeds the maximum length of %d characters.";
+    static final String ERROR_INPUT_TOO_LARGE        = "Input exceeds the maximum length of %s characters.";
     static final String ERROR_INVALID_HEX_MAC_FORMAT = "Invalid hexadecimal MAC format: %s";
     static final String ERROR_INVALID_HMAC_KEY       = "Invalid key for HMAC: %s";
 

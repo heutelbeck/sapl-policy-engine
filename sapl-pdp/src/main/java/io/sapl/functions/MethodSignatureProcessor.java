@@ -47,13 +47,13 @@ public class MethodSignatureProcessor {
     public static final String ERROR_BAD_PARAMETER_TYPE             = "Functions must only have Value or its Sub-Types as parameters, but found: %s.";
     public static final String ERROR_BAD_RETURN_TYPE                = "Function method must return Value or a subtype, but returns: %s.";
     public static final String ERROR_BAD_VARARGS_PARAMETER_TYPE     = "Varargs array must have Value or its Sub-Types as component type, but found: %s.";
-    public static final String ERROR_EXACT_ARG_COUNT_TEMPLATE       = "Function '%%s' requires exactly %d arguments, but received %%d.";
+    public static final String ERROR_EXACT_ARG_COUNT_TEMPLATE       = "Function '%%s' requires exactly %s arguments, but received %%s.";
     public static final String ERROR_FAILED_TO_CREATE_METHOD_HANDLE = "Failed to create MethodHandle for function: %s.";
     public static final String ERROR_FUNCTION_EXECUTION_TEMPLATE    = "Function '%s' execution failed: %s";
     public static final String ERROR_FUNCTION_NOT_STATIC            = "Function method '%s' must be static when no library instance is provided.";
-    public static final String ERROR_MIN_ARG_COUNT_TEMPLATE         = "Function '%%s' requires at least %d arguments, but received %%d.";
-    public static final String ERROR_TYPE_TEMPLATE                  = "Function '%%s' argument %d: expected %s but received %%s.";
-    public static final String ERROR_VARARG_TYPE_TEMPLATE           = "Function '%%s' varargs argument %%d: expected %s but received %%s.";
+    public static final String ERROR_MIN_ARG_COUNT_TEMPLATE         = "Function '%%s' requires at least %s arguments, but received %%s.";
+    public static final String ERROR_TYPE_TEMPLATE                  = "Function '%%s' argument %s: expected %s but received %%s.";
+    public static final String ERROR_VARARG_TYPE_TEMPLATE           = "Function '%%s' varargs argument %%s: expected %s but received %%s.";
 
     /**
      * Creates a function specification from an annotated method.

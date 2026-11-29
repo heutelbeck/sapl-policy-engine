@@ -131,7 +131,7 @@ public class EncodingFunctionLibrary {
     private static final String UNDERSCORE   = "_";
 
     static final String ERROR_DECODED_INVALID_UTF8     = "Decoded data contains invalid UTF-8 sequences: %s";
-    static final String ERROR_INPUT_EXCEEDS_MAX_LENGTH = "Input length %d exceeds maximum allowed length of %d.";
+    static final String ERROR_INPUT_EXCEEDS_MAX_LENGTH = "Input length %s exceeds maximum allowed length of %s.";
     static final String ERROR_INVALID_BASE64           = "Expected canonical %s data with %s padding.";
     static final String ERROR_INVALID_HEX              = "Invalid hexadecimal data: %s";
 

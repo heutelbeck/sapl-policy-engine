@@ -160,19 +160,19 @@ public class PatternsFunctionLibrary {
 
     static final String ERROR_DELIMITERS_EMPTY    = "Delimiters cannot be empty.";
     static final String ERROR_DELIMITERS_TEXT     = "All delimiters must be text values.";
-    static final String ERROR_GLOB_TOO_NESTED     = "Glob pattern too deeply nested (max %d levels).";
-    static final String ERROR_INPUT_TOO_LONG      = "Input too long (max %d bytes of UTF-8).";
+    static final String ERROR_GLOB_TOO_NESTED     = "Glob pattern too deeply nested (max %s levels).";
+    static final String ERROR_INPUT_TOO_LONG      = "Input too long (max %s bytes of UTF-8).";
     static final String ERROR_INVALID_GLOB        = "Invalid glob pattern: %s";
     static final String ERROR_INVALID_REGEX       = "Invalid regular expression '%s': %s";
     static final String ERROR_INVALID_TEMPLATE    = "Invalid regex in template: %s";
     static final String ERROR_LIMIT_NEGATIVE      = "Limit must be non-negative.";
-    static final String ERROR_PATTERN_TOO_LONG    = "Pattern too long (max %d characters).";
+    static final String ERROR_PATTERN_TOO_LONG    = "Pattern too long (max %s characters).";
     static final String ERROR_SEARCH_FAILED       = "Searching with the regular expression '%s' failed: %s";
     static final String ERROR_TEMPLATE_FORMAT     = "Invalid template format: mismatched or nested delimiters.";
     static final String ERROR_TEMPLATE_LENGTH     = "Template or value exceeds maximum length.";
-    static final String ERROR_TOO_MANY_ALT_GROUPS = "Too many alternative groups (max %d groups).";
-    static final String ERROR_UNCLOSED_ALT_GROUP  = "Unclosed alternative group starting at position %d.";
-    static final String ERROR_UNCLOSED_CHAR_CLASS = "Unclosed character class starting at position %d.";
+    static final String ERROR_TOO_MANY_ALT_GROUPS = "Too many alternative groups (max %s groups).";
+    static final String ERROR_UNCLOSED_ALT_GROUP  = "Unclosed alternative group starting at position %s.";
+    static final String ERROR_UNCLOSED_CHAR_CLASS = "Unclosed character class starting at position %s.";
 
     private static final char   REGEX_ANCHOR_START      = '^';
     private static final char   REGEX_ANCHOR_END        = '$';
