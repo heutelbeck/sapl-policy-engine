@@ -106,16 +106,16 @@ public class TimePolicyInformationPoint {
      * interval is invalid
      */
     @EnvironmentAttribute(docs = """
-            ```<time.now(INTEGER>0 updateIntervalInMillis>``` is an environment attribute stream and takes no left-hand arguments.
-            ```<time.now(updateIntervalInMillis>``` emits the current date and time as an ISO 8601 String at UTC.
+            ```<time.now(INTEGER>0 updateIntervalInMillis)>``` is an environment attribute stream and takes no left-hand arguments.
+            ```<time.now(updateIntervalInMillis)>``` emits the current date and time as an ISO 8601 String at UTC.
             The first time is emitted instantly.
-            After that the time is emitted once every ```updateIntervalInMillis`` milliseconds.
+            After that the time is emitted once every ```updateIntervalInMillis``` milliseconds.
 
             Example:
             ```sapl
             policy "time example"
             permit
-               time.dayOfWeek(<time.now(time.durationOfMinutes(5)>) == "MONDAY";
+               time.dayOfWeek(<time.now(time.durationOfMinutes(5))>) == "MONDAY";
             ```
             """)
     public Stream<Value> now(NumberValue updateIntervalInMillis) {

@@ -27,6 +27,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -334,6 +337,24 @@ class TemporalFunctionLibraryTests {
     void whenDurationFromIsoInvalidFormatThenReturnsError() {
         assertThat(TemporalFunctionLibrary.durationFromISO(Value.of("INVALID"))).isInstanceOf(ErrorValue.class);
         assertThat(TemporalFunctionLibrary.durationFromISO(Value.of(""))).isInstanceOf(ErrorValue.class);
+    }
+
+    @ParameterizedTest(name = "{0} ms")
+    @ValueSource(longs = { 0L, 1L, 999L, 1_500L, 9_000_000L, 86_400_000L, 90_061_000L, 31_556_952_000L, -1_500L,
+            -90_061_000L })
+    @DisplayName("A compact ISO duration reads back to the same milliseconds")
+    void whenDurationIsWrittenCompactThenItReadsBackToTheSameMilliseconds(long milliseconds) {
+        val compact = TemporalFunctionLibrary.durationToISOCompact(Value.of(milliseconds));
+
+        assertThat(compact).isInstanceOfSatisfying(TextValue.class,
+                text -> assertThat(TemporalFunctionLibrary.durationFromISO(text)).isEqualTo(Value.of(milliseconds)));
+    }
+
+    @ParameterizedTest(name = "{0} ms is {1}")
+    @CsvSource({ "86400000, PT24H", "9000000, PT2H30M", "90061000, PT25H1M1S" })
+    @DisplayName("A compact ISO duration uses hours, minutes and seconds and no days")
+    void whenDurationIsWrittenCompactThenItUsesNoDays(long milliseconds, String expected) {
+        assertThat(TemporalFunctionLibrary.durationToISOCompact(Value.of(milliseconds))).isEqualTo(Value.of(expected));
     }
 
     @Test
