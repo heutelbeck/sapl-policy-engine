@@ -123,3 +123,5 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - The OpenID Authorization API endpoint keeps the numbers in `properties` and `context` exactly. They were read as doubles.
 - Breaking: the OpenID Authorization API endpoint answers 400 for an attribute the value model does not admit.
 - The playground keeps the digits of variables and the spelling of numbers when it formats JSON.
+- `geo.geodesicDistance`, `geo.isWithinGeodesicDistance` and `geo.geoDistance` overstated the distance to lines and polygons away from the equator, about 10 percent at latitude 50. Proximity checks could be wrongly false.
+- Breaking: the distance functions of the geo library return an error for more than 1,000,000 comparisons.

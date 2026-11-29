@@ -24,10 +24,14 @@ import lombok.SneakyThrows;
 import lombok.val;
 import org.geotools.api.feature.Feature;
 import org.geotools.api.feature.Property;
+import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
+import org.geotools.api.referencing.crs.GeographicCRS;
+import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.feature.FeatureCollection;
 import org.geotools.geometry.jts.JTS;
 import org.geotools.kml.v22.KMLConfiguration;
 import org.geotools.referencing.CRS;
+import org.geotools.referencing.CRS.AxisOrder;
 import org.geotools.referencing.GeodeticCalculator;
 import org.geotools.xsd.Configuration;
 import org.geotools.xsd.Parser;
@@ -35,6 +39,7 @@ import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 import org.xml.sax.ext.EntityResolver2;
 import org.locationtech.jts.geom.*;
+import org.locationtech.jts.geom.util.AffineTransformation;
 import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 import org.locationtech.jts.io.geojson.GeoJsonReader;
@@ -129,6 +134,7 @@ public class GeographicFunctionLibrary {
             For more details, refer to individual function documentation.
             """;
 
+    static final String ERROR_DISTANCE_COMPARISON_LIMIT      = "Geometry distance calculation exceeds the maximum of %d comparisons.";
     static final String ERROR_EMPTY_DISTANCE                 = "Distances require nonempty geometries.";
     static final String ERROR_FAILED_TO_PARSE_GML            = "Failed to parse GML.";
     static final String ERROR_FAILED_TO_PARSE_KML            = "Failed to parse KML.";
@@ -167,6 +173,9 @@ public class GeographicFunctionLibrary {
     static final int  MAX_GEOMETRY_COUNT       = 50_000;
     static final long MAX_PAIRWISE_COMPARISONS = 1_000_000L;
     static final int  MAX_WKT_NESTING_DEPTH    = 128;
+
+    private static final double MIN_LONGITUDE_SCALE           = 1e-6;
+    private static final int    SCALED_NEAREST_POINT_SEARCHES = 3;
 
     /**
      * Resolves external entities and schema references against a fixed allowlist
@@ -545,9 +554,10 @@ public class GeographicFunctionLibrary {
             **Notes:**
 
             - Use this function for proximity checks between geometries.
+            - Comparing more than 1,000,000 pairs of edges or points is an error.
             """)
     public static Value isWithinDistance(ObjectValue thisGeometry, ObjectValue thatGeometry, NumberValue distance) {
-        return withGeometries(thisGeometry, thatGeometry, (thiz, that) -> {
+        return withBoundedGeometries(thisGeometry, thatGeometry, (thiz, that) -> {
             if (thiz.isEmpty() || that.isEmpty()) {
                 return Value.error(ERROR_EMPTY_DISTANCE);
             }
@@ -583,11 +593,17 @@ public class GeographicFunctionLibrary {
             **Notes:**
 
             - Suitable for geodesic distance checks, especially for large-scale geographic data.
+            - Edges are straight lines in longitude and latitude, as in GeoJSON (RFC 7946).
+            - The nearest points are searched with longitudes scaled by the cosine of the latitude. For short distances
+              the result is exact to a few thousandths of a percent. For distances of hundreds of kilometers to edges of
+              that length it can be too long by some percent.
+            - Geometries that cross the antimeridian must be split there.
+            - Comparing more than 1,000,000 pairs of edges or points is an error.
             """)
     public static Value isWithinGeodesicDistance(ObjectValue thisGeometry, ObjectValue thatGeometry,
             NumberValue distance) {
-        return testGeometryBiPredicate(thisGeometry, thatGeometry,
-                (thiz, that) -> geodesicDistance(thiz, that) <= distance.value().doubleValue());
+        return withBoundedGeometries(thisGeometry, thatGeometry,
+                (thiz, that) -> Value.of(geodesicDistance(thiz, that) <= distance.value().doubleValue()));
     }
 
     private static Value testGeometryBiPredicate(ObjectValue thisGeometry, ObjectValue thatGeometry,
@@ -610,6 +626,16 @@ public class GeographicFunctionLibrary {
     private static Value withGeometries(ObjectValue thisGeometry, ObjectValue thatGeometry,
             BiFunction<Geometry, Geometry, Value> operation) {
         return withGeometry(thisGeometry, thiz -> withGeometry(thatGeometry, that -> operation.apply(thiz, that)));
+    }
+
+    private static Value withBoundedGeometries(ObjectValue thisGeometry, ObjectValue thatGeometry,
+            BiFunction<Geometry, Geometry, Value> operation) {
+        return withGeometries(thisGeometry, thatGeometry, (thiz, that) -> {
+            if (DistanceWork.of(thiz).comparisonsWith(DistanceWork.of(that)) > MAX_PAIRWISE_COMPARISONS) {
+                return Value.error(ERROR_DISTANCE_COMPARISON_LIMIT.formatted(MAX_PAIRWISE_COMPARISONS));
+            }
+            return operation.apply(thiz, that);
+        });
     }
 
     private static Value withAllGeometries(ObjectValue[] geoJsons, GeometryOperation<Geometry[]> operation) {
@@ -1030,9 +1056,10 @@ public class GeographicFunctionLibrary {
 
             - The distance is calculated based on the coordinate units.
             - Suitable for planar (non-geodesic) distance calculations.
+            - Comparing more than 1,000,000 pairs of edges or points is an error.
             """)
     public static Value distance(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return withGeometries(thisGeometry, thatGeometry, (first, second) -> {
+        return withBoundedGeometries(thisGeometry, thatGeometry, (first, second) -> {
             if (first.isEmpty() || second.isEmpty()) {
                 return Value.error(ERROR_EMPTY_DISTANCE);
             }
@@ -1066,9 +1093,16 @@ public class GeographicFunctionLibrary {
 
             - Uses geodesic calculations suitable for geographic coordinates.
             - Ideal for large-scale or global distance computations.
+            - Edges are straight lines in longitude and latitude, as in GeoJSON (RFC 7946).
+            - The nearest points are searched with longitudes scaled by the cosine of the latitude. For short distances
+              the result is exact to a few thousandths of a percent. For distances of hundreds of kilometers to edges of
+              that length it can be too long by some percent.
+            - Geometries that cross the antimeridian must be split there.
+            - Comparing more than 1,000,000 pairs of edges or points is an error.
             """)
     public static Value geodesicDistance(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return withGeometries(thisGeometry, thatGeometry, (thiz, that) -> Value.of(geodesicDistance(thiz, that)));
+        return withBoundedGeometries(thisGeometry, thatGeometry,
+                (thiz, that) -> Value.of(geodesicDistance(thiz, that)));
     }
 
     @Function(docs = """
@@ -1100,10 +1134,16 @@ public class GeographicFunctionLibrary {
 
             - Uses geodesic calculations suitable for geographic coordinates.
             - Ideal for large-scale or global distance computations.
+            - Edges are straight lines in longitude and latitude, as in GeoJSON (RFC 7946).
+            - The nearest points are searched with longitudes scaled by the cosine of the latitude. For short distances
+              the result is exact to a few thousandths of a percent. For distances of hundreds of kilometers to edges of
+              that length it can be too long by some percent.
+            - Geometries that cross the antimeridian must be split there.
+            - Comparing more than 1,000,000 pairs of edges or points is an error.
             """)
     public static Value geoDistance(ObjectValue jsonGeometryThis, ObjectValue jsonGeometryThat,
             TextValue coordinateReferenceSystem) {
-        return withGeometries(jsonGeometryThis, jsonGeometryThat,
+        return withBoundedGeometries(jsonGeometryThis, jsonGeometryThat,
                 (thiz, that) -> Value.of(geodesicDistance(thiz, that, coordinateReferenceSystem.value())));
     }
 
@@ -1114,15 +1154,58 @@ public class GeographicFunctionLibrary {
     @SneakyThrows
     private static double geodesicDistance(Geometry thisGeometry, Geometry thatGeometry,
             String coordinateReferenceSystem) {
-        var crs              = CRS.decode(coordinateReferenceSystem);
-        var distOp           = new DistanceOp(thisGeometry, thatGeometry);
-        var nearestPoints    = distOp.nearestPoints();
-        var nearestPointThis = nearestPoints[0];
-        var nearestPointThat = nearestPoints[1];
-        var gc               = new GeodeticCalculator(crs);
-        gc.setStartingPosition(JTS.toDirectPosition(nearestPointThis, crs));
-        gc.setDestinationPosition(JTS.toDirectPosition(nearestPointThat, crs));
-        return gc.getOrthodromicDistance();
+        val crs           = CRS.decode(coordinateReferenceSystem);
+        val calculator    = new GeodeticCalculator(crs);
+        var nearestPoints = new DistanceOp(thisGeometry, thatGeometry).nearestPoints();
+        var distance      = geodesicDistance(nearestPoints, crs, calculator);
+        if (!(crs instanceof GeographicCRS) || CRS.getAxisOrder(crs) != AxisOrder.EAST_NORTH) {
+            return distance;
+        }
+        var latitude = latitudeNear(thisGeometry, thatGeometry, nearestPoints);
+        for (int search = 0; search < SCALED_NEAREST_POINT_SEARCHES; search++) {
+            nearestPoints = nearestPointsScaledAt(latitude, thisGeometry, thatGeometry);
+            distance      = Math.min(distance, geodesicDistance(nearestPoints, crs, calculator));
+            latitude      = meanLatitude(nearestPoints);
+        }
+        return distance;
+    }
+
+    private static double geodesicDistance(Coordinate[] points, CoordinateReferenceSystem crs,
+            GeodeticCalculator calculator) throws TransformException {
+        calculator.setStartingPosition(JTS.toDirectPosition(points[0], crs));
+        calculator.setDestinationPosition(JTS.toDirectPosition(points[1], crs));
+        return calculator.getOrthodromicDistance();
+    }
+
+    private static double latitudeNear(Geometry thisGeometry, Geometry thatGeometry, Coordinate[] nearestPoints) {
+        if (thisGeometry instanceof Point point) {
+            return point.getY();
+        }
+        if (thatGeometry instanceof Point point) {
+            return point.getY();
+        }
+        return meanLatitude(nearestPoints);
+    }
+
+    private static double meanLatitude(Coordinate[] points) {
+        return (points[0].y + points[1].y) / 2;
+    }
+
+    // A degree of longitude spans the cosine of the latitude times a degree of
+    // latitude, so degrees compare as lengths on the ground only after scaling.
+    private static Coordinate[] nearestPointsScaledAt(double latitude, Geometry thisGeometry, Geometry thatGeometry) {
+        val scale         = Math.max(MIN_LONGITUDE_SCALE, Math.cos(Math.toRadians(latitude)));
+        val scaling       = AffineTransformation.scaleInstance(scale, 1);
+        val nearestPoints = new DistanceOp(scaling.transform(thisGeometry), scaling.transform(thatGeometry))
+                .nearestPoints();
+        unscaleLongitude(nearestPoints[0], scale, thisGeometry.getEnvelopeInternal());
+        unscaleLongitude(nearestPoints[1], scale, thatGeometry.getEnvelopeInternal());
+        return nearestPoints;
+    }
+
+    // The envelope keeps a rounding error from leaving the valid longitudes.
+    private static void unscaleLongitude(Coordinate point, double scale, Envelope bounds) {
+        point.x = Math.clamp(point.x / scale, bounds.getMinX(), bounds.getMaxX());
     }
 
     @Function(docs = """
@@ -1885,6 +1968,37 @@ public class GeographicFunctionLibrary {
     @FunctionalInterface
     private interface GeometryOperation<T> {
         Value apply(T geometry);
+    }
+
+    /**
+     * The parts of a geometry that a distance search compares: the points and
+     * edges, the edges that bound an area, and the members that can lie in one.
+     */
+    private record DistanceWork(long facets, long areaEdges, long members) {
+        static DistanceWork of(Geometry geometry) {
+            if (geometry instanceof GeometryCollection) {
+                var work = new DistanceWork(0, 0, 0);
+                for (int i = 0; i < geometry.getNumGeometries(); i++) {
+                    work = work.plus(of(geometry.getGeometryN(i)));
+                }
+                return work;
+            }
+            if (geometry instanceof Polygon) {
+                return new DistanceWork(geometry.getNumPoints(), geometry.getNumPoints(), 1);
+            }
+            if (geometry instanceof LineString) {
+                return new DistanceWork(Math.max(0, geometry.getNumPoints() - 1L), 0, 1);
+            }
+            return new DistanceWork(geometry.getNumPoints(), 0, 1);
+        }
+
+        DistanceWork plus(DistanceWork other) {
+            return new DistanceWork(facets + other.facets, areaEdges + other.areaEdges, members + other.members);
+        }
+
+        long comparisonsWith(DistanceWork other) {
+            return facets * other.facets + areaEdges * other.members + other.areaEdges * members;
+        }
     }
 
     /**
