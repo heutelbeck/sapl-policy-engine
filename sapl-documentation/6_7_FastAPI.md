@@ -468,18 +468,20 @@ For SSE endpoints returning async iterators, `@stream_enforce` provides continuo
 
 The decorator returns a Starlette `StreamingResponse` with `media_type="text/event-stream"`. Each yielded item is rendered as an SSE `data:` event (dicts are JSON-serialized).
 
-A time-based policy that cycles between `PERMIT` and `SUSPEND`, so the stream pauses and resumes without terminating:
+A time-based policy set that cycles between `PERMIT` and `SUSPEND`, so the stream pauses and resumes without terminating:
 
 ```
-policy "streaming-heartbeat-time-based"
+set "streaming-heartbeat-time-based"
+first or abstain
+for action == "stream:heartbeat" && resource == "heartbeat"
+
+policy "permit outside the pause"
 permit
-  action == "stream:heartbeat";
-  resource == "heartbeat";
   var second = time.secondOf(<time.now>);
-  second >= 0 && second < 20 || second >= 40;
+  second < 20 || second >= 40;
+
+policy "suspend during the pause"
 suspend
-  action == "stream:heartbeat";
-  resource == "heartbeat";
 ```
 
 Connect with curl to observe streaming behavior:
