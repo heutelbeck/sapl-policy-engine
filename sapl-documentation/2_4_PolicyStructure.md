@@ -209,7 +209,7 @@ A transformation statement starts with the keyword `transform` followed by an ex
 Transformations enable **field-level access control**: instead of writing a separate policy for each attribute of a resource, a single policy can redact or filter sensitive fields. The original resource is accessible via the identifier `resource`:
 
 ```sapl
-transform resource |- { @.someValue : remove, @.anotherValue : filter.blacken }
+transform resource |- { @.someValue : filter.remove, @.anotherValue : filter.blacken }
 ```
 
 This removes the attribute `someValue` and blackens the value of `anotherValue`.

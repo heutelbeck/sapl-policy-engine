@@ -84,7 +84,7 @@ If you use a function or attribute finder without importing it or qualifying it 
 policy "example"
 permit
 obligation
-  blacken(data);   // Error: Unresolved reference 'blacken'
+  blacken(data)   // Error: Unresolved reference 'blacken'
 ```
 
 **Solutions:**

@@ -845,13 +845,13 @@ obligation {
                {
                  "path":  "$.ageRating",
                  "type":  "<=",
-                 "value": timeBetween(subject.birthday, dateOf(|<now>), "years")
+                 "value": time.timeBetween(subject.birthday, time.dateOf(|<time.now>), "years")
                }
              ]
            }
 ```
 
-This example uses SAPL's built-in `timeBetween` and `dateOf` functions to calculate the user's age and filter out books with age ratings above that age. The schema accepts only `conditions`, with the same shape as in `filterJsonContent`. Elements that do not match all conditions are dropped from the collection.
+This example uses SAPL's built-in `time.timeBetween` and `time.dateOf` functions to calculate the user's age and filter out books with age ratings above that age. The schema accepts only `conditions`, with the same shape as in `filterJsonContent`. Elements that do not match all conditions are dropped from the collection.
 
 #### Query Rewriting
 
@@ -1192,7 +1192,7 @@ Policies can then validate and inspect the token through the JWT PIP.
 policy "require valid token with admin scope"
 permit
     <jwt.token>.valid;
-    "admin" in <jwt.token>.payload.scope
+    "admin" in <jwt.token>.payload.scope;
 ```
 
 The corresponding `pdp.json` configures the JWT PIP with public key resolution.

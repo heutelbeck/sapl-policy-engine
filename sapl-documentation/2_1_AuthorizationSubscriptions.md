@@ -100,7 +100,7 @@ For example, compare these two equivalent policies:
 
 ```sapl
 policy "allow GET on patient API"
-permit action =~ "^GET" & resource =~ "^https://medical\.org/api/patients/.*";
+permit action =~ "^GET" & resource =~ "^https://medical\\.org/api/patients/.*";
 ```
 
 ```sapl

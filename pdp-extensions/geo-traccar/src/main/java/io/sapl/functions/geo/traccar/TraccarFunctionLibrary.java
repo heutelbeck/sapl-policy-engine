@@ -88,7 +88,7 @@ public class TraccarFunctionLibrary {
                       "motion": false
                       }
                 };
-                traccar.traccarPositionToGeoJSON(position) == '{"type":"Point","coordinates":[-122.4194,37.7749,100.0],"crs":{"type":"name","properties":{"name":"EPSG:4326"}}}';
+                traccar.traccarPositionToGeoJSON(position) == {"type":"Point","coordinates":[-122.4194,37.7749,100.0],"crs":{"type":"name","properties":{"name":"EPSG:4326"}}};
             ```
             """)
     public static Value traccarPositionToGeoJSON(ObjectValue traccarPosition) {
@@ -161,7 +161,7 @@ public class TraccarFunctionLibrary {
                           "type": "polygon"
                       }
                    };
-                 traccar.traccarGeofenceToGeoJson(geofence) == '{"type":"Polygon","coordinates":[[[10.0,30.0],[40.0,40.0],[40.0,20.0],[20.0,10.0],[10.0,30.0]]],"crs":{"type":"name","properties":{"name":"EPSG:4326"}}}';
+                 traccar.traccarGeofenceToGeoJson(geofence) == {"type":"Polygon","coordinates":[[[10.0,30.0],[40.0,40.0],[40.0,20.0],[20.0,10.0],[10.0,30.0]]],"crs":{"type":"name","properties":{"name":"EPSG:4326"}}};
             ```
             """)
     public static Value traccarGeofenceToGeoJson(ObjectValue geofence) {
