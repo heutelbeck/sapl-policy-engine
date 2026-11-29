@@ -18,7 +18,6 @@
 package io.sapl.api.binary;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assumptions.assumeThat;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -148,10 +147,9 @@ class JsonAndProtobufWireCasesTests {
     @DisplayName("a decision is written in protobuf byte for byte and reads back unchanged")
     void whenDecisionIsWrittenInProtobufThenItGivesItsStatedBytesAndReadsBack(Case vector) throws IOException {
         val decision = WireCases.decisionOf(vector);
-        val stated   = WireCases.form(vector.expectation(), "protobuf");
-        assumeThat(stated).isPresent();
-        val written = SaplProtobufCodec.writeAuthorizationDecision(decision);
-        assertThat(HEX.formatHex(written)).isEqualTo(HEX.formatHex(stated.get()));
-        assertThat(SaplProtobufCodec.readAuthorizationDecision(stated.get())).isEqualTo(decision);
+        val stated   = WireCases.form(vector.expectation(), "protobuf").orElseThrow();
+        val written  = SaplProtobufCodec.writeAuthorizationDecision(decision);
+        assertThat(HEX.formatHex(written)).isEqualTo(HEX.formatHex(stated));
+        assertThat(SaplProtobufCodec.readAuthorizationDecision(stated)).isEqualTo(decision);
     }
 }

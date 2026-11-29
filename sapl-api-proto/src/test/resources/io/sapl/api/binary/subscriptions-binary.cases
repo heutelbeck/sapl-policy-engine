@@ -1,7 +1,7 @@
 Authorization subscriptions in the SAPL binary format, as the RSocket API receives them on a
 connection with the data MIME type application/vnd.sapl.binary.
 
-The format is specified in BINARY_FORMAT.md of this crate. A payload is the lead byte 00, which
+The format is specified in sapl-documentation/6_13_BinaryFormat.md. A payload is the lead byte 00, which
 is the version of the format, the length of the text region, the region with all texts in UTF-8,
 and the structure: subject, action, resource, environment and secrets, one value each. A value is
 one tag byte, followed by what the tag needs; a text names the next bytes of the region. The
