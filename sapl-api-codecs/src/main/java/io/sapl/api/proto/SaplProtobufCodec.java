@@ -272,13 +272,19 @@ public class SaplProtobufCodec {
             output.writeUInt32NoTag(0); // empty message
         }
         case BooleanValue(boolean b)   -> output.writeBool(VALUE_BOOL, b);
-        case NumberValue(BigDecimal n) -> output.writeString(VALUE_NUMBER, n.toPlainString());
+        case NumberValue(BigDecimal n) -> output.writeString(VALUE_NUMBER, numberText(n));
         case TextValue(String s)       -> output.writeString(VALUE_TEXT, s);
         case ArrayValue arr            -> writeArrayValue(arr, output);
         case ObjectValue obj           -> writeObjectValue(obj, output);
         case UndefinedValue ignored    -> output.writeBool(VALUE_UNDEFINED, true);
         case ErrorValue err            -> writeErrorValue(err, output);
         }
+    }
+
+    /** The plain notation, or the scientific one of a number whose plain notation is too long to be read. */
+    private static String numberText(BigDecimal number) {
+        val plain = number.toPlainString();
+        return plain.length() <= NumberValueLimits.MAX_NUMBER_LENGTH ? plain : number.toString();
     }
 
     private static void writeArrayValue(ArrayValue array, CodedOutputStream output) throws IOException {
@@ -316,7 +322,7 @@ public class SaplProtobufCodec {
         return switch (value) {
         case NullValue ignored         -> 1 + 1; // tag + 0 length
         case BooleanValue ignored      -> 1 + 1; // tag + bool
-        case NumberValue(BigDecimal n) -> CodedOutputStream.computeStringSize(VALUE_NUMBER, n.toPlainString());
+        case NumberValue(BigDecimal n) -> CodedOutputStream.computeStringSize(VALUE_NUMBER, numberText(n));
         case TextValue(String s)       -> CodedOutputStream.computeStringSize(VALUE_TEXT, s);
         case ArrayValue arr            -> {
             // Compute the content size once. Sizing twice per level is exponential in the

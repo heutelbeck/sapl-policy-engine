@@ -127,3 +127,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: the distance functions of the geo library return an error for more than 1,000,000 comparisons.
 - Breaking: `NumberValue` refuses a number outside the value model, `Value.of(BigDecimal)` returns an error value for it.
 - Breaking: a number literal in policies and in the test language is an error exactly if the value model cannot hold it. `1E1500` is accepted.
+- Protobuf carries every number of the value model.
