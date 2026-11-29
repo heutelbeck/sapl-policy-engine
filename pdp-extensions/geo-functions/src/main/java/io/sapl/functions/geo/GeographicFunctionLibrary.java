@@ -577,7 +577,7 @@ public class GeographicFunctionLibrary {
             permit
                 var point1 = { "type": "Point", "coordinates": [0, 0] };
                 var point2 = { "type": "Point", "coordinates": [0.001, 0.001] };
-                geo.isWithinGeoDistance(point1, point2, 150) == true;
+                geo.isWithinGeodesicDistance(point1, point2, 160) == true;
             ```
 
             **Notes:**
@@ -650,7 +650,7 @@ public class GeographicFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                var line = { "type": "LineString", "coordinates": [[0,0], [1,1], [1,0], [0,0]] };
+                var line = { "type": "LineString", "coordinates": [[0,0], [1,1], [1,0], [0,1]] };
                 geo.isSimple(line) == false;
             ```
 
@@ -758,7 +758,7 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var point = { "type": "Point", "coordinates": [0, 0] };
-                geo.buffer(point, 10.0) == { "type": "Polygon", "coordinates": [[[10,0], [0,10], [-10,0], [0,-10], [10,0]]] };
+                geo.buffer(point, 10.0).type == "Polygon";
             ```
 
             **Notes:**
@@ -786,7 +786,7 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var polygon = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                geo.boundary(polygon) == { "type": "LineString", "coordinates": [[0,0], [0,10], [10,10], [10,0], [0,0]] };
+                geo.boundary(polygon).coordinates == [[0,0], [0,10], [10,10], [10,0], [0,0]];
             ```
 
             **Notes:**
@@ -815,7 +815,7 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var polygon = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                geo.centroid(polygon) == { "type": "Point", "coordinates": [5, 5] };
+                geo.centroid(polygon).coordinates == [5, 5];
             ```
 
             **Notes:**
@@ -844,7 +844,7 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var points = { "type": "MultiPoint", "coordinates": [[0,0], [0,10], [10,10], [10,0]] };
-                geo.convexHull(points) == { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
+                geo.convexHull(points).coordinates == [[[0,0], [0,10], [10,10], [10,0], [0,0]]];
             ```
 
             **Notes:**
@@ -878,7 +878,7 @@ public class GeographicFunctionLibrary {
             permit
                 var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
                 var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [5,15], [15,15], [15,5], [5,5]]] };
-                geo.union(polygon1, polygon2) == { "type": "Polygon", "coordinates": [[[0,0], [0,10], [5,10], [5,15], [15,15], [15,5], [10,5], [10,0], [0,0]]] };
+                geo.union(polygon1, polygon2).coordinates == [[[0,0], [0,10], [5,10], [5,15], [15,15], [15,5], [10,5], [10,0], [0,0]]];
             ```
 
             **Notes:**
@@ -918,7 +918,7 @@ public class GeographicFunctionLibrary {
             permit
                 var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
                 var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [5,15], [15,15], [15,5], [5,5]]] };
-                geo.intersection(polygon1, polygon2) == { "type": "Polygon", "coordinates": [[[5,5], [5,10], [10,10], [10,5], [5,5]]] };
+                geo.intersection(polygon1, polygon2).coordinates == [[[5,10], [10,10], [10,5], [5,5], [5,10]]];
             ```
 
             **Notes:**
@@ -949,7 +949,7 @@ public class GeographicFunctionLibrary {
             permit
                 var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
                 var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [5,15], [15,15], [15,5], [5,5]]] };
-                geo.difference(polygon1, polygon2) == { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
+                geo.difference(polygon1, polygon2).coordinates == [[[0,0], [0,10], [5,10], [5,5], [10,5], [10,0], [0,0]]];
             ```
 
             **Notes:**
@@ -980,7 +980,7 @@ public class GeographicFunctionLibrary {
             permit
                 var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
                 var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [5,15], [15,15], [15,5], [5,5]]] };
-                geo.symDifference(polygon1, polygon2) == { "type": "MultiPolygon", "coordinates": [[[[0,0], [0,10], [10,10], [10,0], [0,0]]], [[[5,5], [5,15], [15,15], [15,5], [5,5]]]] };
+                geo.symDifference(polygon1, polygon2).coordinates == [[[[0,0], [0,10], [5,10], [5,5], [10,5], [10,0], [0,0]]], [[[10,5], [10,10], [5,10], [5,15], [15,15], [15,5], [10,5]]]];
             ```
 
             **Notes:**
@@ -1059,7 +1059,7 @@ public class GeographicFunctionLibrary {
             permit
                 var point1 = { "type": "Point", "coordinates": [0, 0] };
                 var point2 = { "type": "Point", "coordinates": [0.001, 0.001] };
-                geo.geoDistance(point1, point2) <= 157.25;
+                geo.geodesicDistance(point1, point2) <= 157.25;
             ```
 
             **Notes:**
@@ -1344,7 +1344,7 @@ public class GeographicFunctionLibrary {
                 var collection = { "type": "GeometryCollection", "geometries": [
                     { "type": "Point", "coordinates": [0, 0] }
                 ] };
-                geo.oneAndOnly(collection) == { "type": "Point", "coordinates": [0, 0] };
+                geo.oneAndOnly(collection).coordinates == [0, 0];
             ```
 
             **Notes:**
@@ -1424,10 +1424,10 @@ public class GeographicFunctionLibrary {
             permit
                 var point1 = { "type": "Point", "coordinates": [0, 0] };
                 var point2 = { "type": "Point", "coordinates": [1, 1] };
-                geo.geometryBag(point1, point2) == { "type": "GeometryCollection", "geometries": [
+                geo.geometryBag(point1, point2).geometries == [
                     { "type": "Point", "coordinates": [0, 0] },
                     { "type": "Point", "coordinates": [1, 1] }
-                ] };
+                ];
             ```
 
             **Notes:**
@@ -1463,10 +1463,10 @@ public class GeographicFunctionLibrary {
                     { "type": "Point", "coordinates": [0, 0] },
                     { "type": "Point", "coordinates": [1, 1] }
                 ];
-                geo.flattenGeometryBag(geometries) == { "type": "GeometryCollection", "geometries": [
+                geo.flattenGeometryBag(geometries).geometries == [
                     { "type": "Point", "coordinates": [0, 0] },
                     { "type": "Point", "coordinates": [1, 1] }
-                ] };
+                ];
             ```
 
             **Notes:**
@@ -1507,7 +1507,7 @@ public class GeographicFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                geo.milesToMeter(1.0) == 1609.34;
+                math.round(geo.milesToMeter(1.0)) == 1609;
             ```
 
             **Notes:**
@@ -1538,7 +1538,7 @@ public class GeographicFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                geo.yardToMeter(1.0) == 0.9144;
+                math.round(geo.yardToMeter(1000.0)) == 914;
             ```
 
             **Notes:**
@@ -1569,7 +1569,7 @@ public class GeographicFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                geo.degreeToMeter(1.0) == 111319.9;
+                math.round(geo.degreeToMeter(1.0) / 1000) == 111;
             ```
 
             **Notes:**
@@ -1601,7 +1601,7 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var kmlData = "<kml><Placemark><Point><coordinates>10,20</coordinates></Point></Placemark></kml>";
-                geo.kmlToGeoJSON(kmlData) == { "type": "Point", "coordinates": [10, 20] };
+                geo.kmlToGeoJSON(kmlData).coordinates == [10, 20];
             ```
 
             **Notes:**
@@ -1690,7 +1690,7 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var wktData = "POINT(10 20)";
-                geo.wktToGeoJSON(wktData) == { "type": "Point", "coordinates": [10, 20] };
+                geo.wktToGeoJSON(wktData).coordinates == [10, 20];
             ```
 
             **Notes:**
@@ -1723,8 +1723,8 @@ public class GeographicFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                var gmlData = "<gml:Point><gml:coordinates>10,20</gml:coordinates></gml:Point>";
-                geo.gml3ToGeoJSON(gmlData) == { "type": "Point", "coordinates": [10, 20] };
+                var gmlData = "<gml:Point xmlns:gml='http://www.opengis.net/gml'><gml:coordinates>10,20</gml:coordinates></gml:Point>";
+                geo.gml3ToGeoJSON(gmlData).coordinates == [10, 20];
             ```
 
             **Notes:**
@@ -1751,8 +1751,8 @@ public class GeographicFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                var gmlData = "<gml:Point><gml:coordinates>10,20</gml:coordinates></gml:Point>";
-                geo.gml2ToGeoJSON(gmlData) == { "type": "Point", "coordinates": [10, 20] };
+                var gmlData = "<gml:Point xmlns:gml='http://www.opengis.net/gml'><gml:coordinates>10,20</gml:coordinates></gml:Point>";
+                geo.gml2ToGeoJSON(gmlData).coordinates == [10, 20];
             ```
 
             **Notes:**
