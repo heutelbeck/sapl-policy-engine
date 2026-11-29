@@ -173,7 +173,7 @@ class TraccarFunctionLibraryTests {
     void whenTraccarGeofencePolygonIsDegenerateThenReturnsError() {
         val geofence = (ObjectValue) json("""
                 {
-                  "area" : "POLYGON ((30 10, 40 40, 20 40))"
+                  "area" : "POLYGON ((30 10, 40 40))"
                 }
                 """);
         val result   = traccarGeofenceToGeoJson(geofence);

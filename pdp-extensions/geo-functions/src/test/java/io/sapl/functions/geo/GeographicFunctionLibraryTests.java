@@ -36,8 +36,8 @@ import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
-import static io.sapl.functions.geo.GeographicFunctionLibrary.gml2ToGeoJSON;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.gml3ToGeoJSON;
+import static io.sapl.functions.geo.GeographicFunctionLibrary.gmlToGeoJSON;
+import static io.sapl.functions.geo.GeographicFunctionLibrary.gmlToGeoJSON;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.kmlToGeoJSON;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -83,15 +83,15 @@ class GeographicFunctionLibraryTests {
             """
                     <?xml version="1.0"?>
                     <!DOCTYPE gml [ <!ENTITY xxe SYSTEM "%s"> ]>
-                    <gml:Point xmlns:gml="http://www.opengis.net/gml" srsName="EPSG:4326"><gml:coordinates>&xxe;</gml:coordinates></gml:Point>
+                    <gml:Point xmlns:gml="http://www.opengis.net/gml" srsName="OGC:CRS84"><gml:coordinates>&xxe;</gml:coordinates></gml:Point>
                     """
                     .formatted(externalUri);
         };
 
         val result = switch (xxeCase) {
         case KML  -> kmlToGeoJSON(Value.of(document));
-        case GML2 -> gml2ToGeoJSON(Value.of(document));
-        case GML3 -> gml3ToGeoJSON(Value.of(document));
+        case GML2 -> gmlToGeoJSON(Value.of(document));
+        case GML3 -> gmlToGeoJSON(Value.of(document));
         };
 
         assertThat(result.toString()).doesNotContain(injectedLon);
@@ -128,15 +128,15 @@ class GeographicFunctionLibraryTests {
                                 """
                                         <?xml version="1.0"?>
                                         <!DOCTYPE gml [ <!ENTITY xxe SYSTEM "%s"> ]>
-                                        <gml:Point xmlns:gml="http://www.opengis.net/gml" srsName="EPSG:4326"><gml:coordinates>&xxe;</gml:coordinates></gml:Point>
+                                        <gml:Point xmlns:gml="http://www.opengis.net/gml" srsName="OGC:CRS84"><gml:coordinates>&xxe;</gml:coordinates></gml:Point>
                                         """
                                         .formatted(externalUri);
                             };
 
             val result = switch (xxeCase) {
             case KML  -> kmlToGeoJSON(Value.of(document));
-            case GML2 -> gml2ToGeoJSON(Value.of(document));
-            case GML3 -> gml3ToGeoJSON(Value.of(document));
+            case GML2 -> gmlToGeoJSON(Value.of(document));
+            case GML3 -> gmlToGeoJSON(Value.of(document));
             };
 
             assertThat(requestCount).hasValue(0);
@@ -177,15 +177,15 @@ class GeographicFunctionLibraryTests {
                             case GML2, GML3 ->
                                 """
                                         <?xml version="1.0"?>
-                                        <gml:Point xmlns:gml="http://www.opengis.net/gml" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://attacker.example/ns %s" srsName="EPSG:4326"><gml:coordinates>133.7,42.0</gml:coordinates></gml:Point>
+                                        <gml:Point xmlns:gml="http://www.opengis.net/gml" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://attacker.example/ns %s" srsName="OGC:CRS84"><gml:coordinates>133.7,42.0</gml:coordinates></gml:Point>
                                         """
                                         .formatted(externalUri);
                             };
 
             val result = switch (xxeCase) {
             case KML  -> kmlToGeoJSON(Value.of(document));
-            case GML2 -> gml2ToGeoJSON(Value.of(document));
-            case GML3 -> gml3ToGeoJSON(Value.of(document));
+            case GML2 -> gmlToGeoJSON(Value.of(document));
+            case GML3 -> gmlToGeoJSON(Value.of(document));
             };
 
             assertThat(requestCount).hasValue(0);

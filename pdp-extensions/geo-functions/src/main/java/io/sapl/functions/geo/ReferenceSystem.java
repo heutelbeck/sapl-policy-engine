@@ -25,9 +25,12 @@ import org.locationtech.proj4j.proj.ExtendedTransverseMercatorProjection;
 import org.locationtech.proj4j.proj.MercatorProjection;
 import org.locationtech.proj4j.proj.Projection;
 
-import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * A coordinate reference system from which positions are converted to WGS 84.
@@ -37,23 +40,47 @@ import java.util.regex.Pattern;
  * @param minimum the smallest first and second ordinate, east first
  * @param maximum the largest first and second ordinate, east first
  * @param isNorthFirst whether positions are written with the latitude first
+ * @param dimension how many ordinates positions have, the third is a height
+ * @param isOrderStated whether the name says which axis is first
  */
-record ReferenceSystem(Projection projection, Coordinate minimum, Coordinate maximum, boolean isNorthFirst) {
+record ReferenceSystem(
+        Projection projection,
+        Coordinate minimum,
+        Coordinate maximum,
+        boolean isNorthFirst,
+        int dimension,
+        boolean isOrderStated) {
 
-    private static final List<String> CRS84 = List.of("ogc:crs84", "urn:ogc:def:crs:ogc:1.3:crs84",
-            "urn:ogc:def:crs:ogc::crs84", "http://www.opengis.net/def/crs/ogc/1.3/crs84");
+    static final int MAX_NAME_LENGTH = 200;
 
-    // Longitude is first in practice where the name does not state an order.
+    private static final Set<String> CRS84 = Set.of("crs:84", "ogc:crs84", "urn:ogc:def:crs:crs::84",
+            "urn:ogc:def:crs:crs:1.3:84", "urn:ogc:def:crs:ogc::crs84", "urn:ogc:def:crs:ogc:1.3:crs84",
+            "urn:ogc:def:crs:ogc:2:84", "http://www.opengis.net/def/crs/ogc/0/crs84",
+            "http://www.opengis.net/def/crs/ogc/1.3/crs84");
+
+    // The names of the surveying authorities of Germany.
+    private static final Map<String, Integer> ADV = Map.of("urn:adv:crs:etrs89_utm31", 25831,
+            "urn:adv:crs:etrs89_utm32", 25832, "urn:adv:crs:etrs89_utm33", 25833);
+
+    private static final Pattern COMPOUND_ADV = Pattern.compile("(urn:adv:crs:[^*]*+)\\*.*+");
+    private static final Pattern COMPOUND_EPSG = Pattern.compile("(epsg:[^+]*+)\\+.*+");
+    private static final Pattern COMPOUND_URI = Pattern
+            .compile("http://www\\.opengis\\.net/def/crs-compound\\?1=([^&]*+)&2=.*+");
+    private static final Pattern COMPOUND_URN = Pattern.compile("urn:ogc:def:crs,crs:([^,]*+),crs:.*+");
+
+    // These names do not state an order.
     private static final Pattern EAST_FIRST = Pattern
             .compile("(?:epsg:|http://www\\.opengis\\.net/gml/srs/epsg\\.xml#)([1-9][0-9]{3,4})");
     private static final Pattern NORTH_FIRST = Pattern.compile(
             "(?:urn:(?:x-)?ogc:def:crs:epsg:(?:[0-9.]*:)?|http://www\\.opengis\\.net/def/crs/epsg/[0-9.]+/)([1-9][0-9]{3,4})");
 
     private static final int ETRS89 = 4258;
+    private static final int ETRS89_3D = 4937;
     private static final int ETRS89_UTM = 25800;
     private static final int ETRS89_UTM_FIRST_ZONE = 28;
     private static final int ETRS89_UTM_LAST_ZONE = 38;
     private static final int WGS84 = 4326;
+    private static final int WGS84_3D = 4979;
     private static final int WGS84_UTM_NORTH = 32600;
     private static final int WGS84_UTM_SOUTH = 32700;
     private static final int WGS84_UTM_LAST_ZONE = 60;
@@ -71,28 +98,67 @@ record ReferenceSystem(Projection projection, Coordinate minimum, Coordinate max
     static final ReferenceSystem GEOGRAPHIC = geographic(false);
 
     /**
-     * @param name the name of a reference system, {@code null} for none
+     * @param name the name of a reference system
      * @return the reference system, or {@code null} if it is not supported
      */
     static ReferenceSystem named(String name) {
-        if (name == null) {
+        if (name.length() > MAX_NAME_LENGTH) {
+            return null;
+        }
+        val lowerCase  = name.trim().toLowerCase(Locale.ROOT);
+        val unified    = lowerCase.startsWith("https:") ? "http:" + lowerCase.substring("https:".length()) : lowerCase;
+        val horizontal = horizontalPartOf(unified);
+        return horizontal == null ? simple(unified) : withHeight(simple(horizontal));
+    }
+
+    /**
+     * @return the name of the horizontal part of a reference system that has
+     * heights as another part, or {@code null} if it has no such parts
+     */
+    private static String horizontalPartOf(String name) {
+        val urn = COMPOUND_URN.matcher(name);
+        if (urn.matches()) {
+            return "urn:ogc:def:crs:" + urn.group(1);
+        }
+        return Stream.of(COMPOUND_ADV, COMPOUND_EPSG, COMPOUND_URI).map(pattern -> pattern.matcher(name))
+                .filter(Matcher::matches).map(matcher -> matcher.group(1)).findFirst().orElse(null);
+    }
+
+    private static ReferenceSystem withHeight(ReferenceSystem system) {
+        return system == null ? null
+                : new ReferenceSystem(system.projection, system.minimum, system.maximum, system.isNorthFirst, 3,
+                        system.isOrderStated);
+    }
+
+    /**
+     * The east of projected systems is first whatever the name.
+     */
+    private static ReferenceSystem withoutOrder(ReferenceSystem system) {
+        return system == null || system.projection != null ? system
+                : new ReferenceSystem(null, system.minimum, system.maximum, false, system.dimension, false);
+    }
+
+    private static ReferenceSystem simple(String name) {
+        if (CRS84.contains(name)) {
             return GEOGRAPHIC;
         }
-        val lowerCase = name.trim().toLowerCase(Locale.ROOT);
-        if (CRS84.contains(lowerCase)) {
-            return GEOGRAPHIC;
+        if (ADV.containsKey(name)) {
+            return ofCode(ADV.get(name), false);
         }
-        val eastFirst = EAST_FIRST.matcher(lowerCase);
+        val eastFirst = EAST_FIRST.matcher(name);
         if (eastFirst.matches()) {
-            return ofCode(Integer.parseInt(eastFirst.group(1)), false);
+            return withoutOrder(ofCode(Integer.parseInt(eastFirst.group(1)), false));
         }
-        val northFirst = NORTH_FIRST.matcher(lowerCase);
+        val northFirst = NORTH_FIRST.matcher(name);
         return northFirst.matches() ? ofCode(Integer.parseInt(northFirst.group(1)), true) : null;
     }
 
     private static ReferenceSystem ofCode(int code, boolean isNorthFirst) {
         if (code == WGS84 || code == ETRS89) {
             return geographic(isNorthFirst);
+        }
+        if (code == WGS84_3D || code == ETRS89_3D) {
+            return withHeight(geographic(isNorthFirst));
         }
         if (code == WGS84_WEB_MERCATOR) {
             return webMercator();
@@ -111,7 +177,7 @@ record ReferenceSystem(Projection projection, Coordinate minimum, Coordinate max
 
     private static ReferenceSystem geographic(boolean isNorthFirst) {
         val limit = new Coordinate(GeoJson.MAX_LONGITUDE, GeoJson.MAX_LATITUDE);
-        return new ReferenceSystem(null, new Coordinate(-limit.x, -limit.y), limit, isNorthFirst);
+        return new ReferenceSystem(null, new Coordinate(-limit.x, -limit.y), limit, isNorthFirst, 2, true);
     }
 
     private static ReferenceSystem webMercator() {
@@ -119,7 +185,7 @@ record ReferenceSystem(Projection projection, Coordinate minimum, Coordinate max
         projection.setEllipsoid(new Ellipsoid("", WEB_MERCATOR_RADIUS, WEB_MERCATOR_RADIUS, 0.0, ""));
         projection.initialize();
         return new ReferenceSystem(projection, new Coordinate(-WEB_MERCATOR_EXTENT, -WEB_MERCATOR_EXTENT),
-                new Coordinate(WEB_MERCATOR_EXTENT, WEB_MERCATOR_EXTENT), false);
+                new Coordinate(WEB_MERCATOR_EXTENT, WEB_MERCATOR_EXTENT), false, 2, true);
     }
 
     private static ReferenceSystem utm(Ellipsoid ellipsoid, int zone, double northing) {
@@ -127,7 +193,7 @@ record ReferenceSystem(Projection projection, Coordinate minimum, Coordinate max
         return new ReferenceSystem(
                 new ExtendedTransverseMercatorProjection(ellipsoid, centralMeridian, 0.0, UTM_SCALE, UTM_EASTING,
                         northing),
-                new Coordinate(0.0, 0.0), new Coordinate(2 * UTM_EASTING, UTM_NORTHING_SOUTH), false);
+                new Coordinate(0.0, 0.0), new Coordinate(2 * UTM_EASTING, UTM_NORTHING_SOUTH), false, 2, true);
     }
 
     /**

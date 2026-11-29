@@ -47,16 +47,23 @@ final class XmlElement {
 
     static final int MAX_ATTRIBUTES    = 100;
     static final int MAX_ELEMENTS      = 200_000;
-    static final int MAX_ELEMENT_DEPTH = 500;
+    static final int MAX_ELEMENT_DEPTH = 200;
+    static final int MAX_NAMESPACES    = 128;
 
     private static final String BYTE_ORDER_MARK = "\uFEFF";
     private static final int    NO_LIMIT        = 0; // The limits of this class and the size of the text apply.
-    private static final String XLINK           = "http://www.w3.org/1999/xlink";
+
+    private static final List<String> LIMITS_OF_ENTITIES_AND_NAMES = List.of("jdk.xml.entityExpansionLimit",
+            "jdk.xml.entityReplacementLimit", "jdk.xml.maxElementDepth", "jdk.xml.maxGeneralEntitySizeLimit",
+            "jdk.xml.maxParameterEntitySizeLimit", "jdk.xml.maxXMLNameLimit", "jdk.xml.totalEntitySizeLimit");
+
+    private static final String XLINK = "http://www.w3.org/1999/xlink";
 
     private final String              namespace;
     private final String              name;
     private final Map<String, String> attributes;
-    private final boolean             isReference;
+    private final String              id;
+    private final String              reference;
     private final List<XmlElement>    children = new ArrayList<>(0);
     private final StringBuilder       text     = new StringBuilder(0);
 
@@ -81,8 +88,8 @@ final class XmlElement {
         val factory = XMLInputFactory.newDefaultFactory();
         factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        factory.setProperty("jdk.xml.maxElementDepth", NO_LIMIT);
-        factory.setProperty("jdk.xml.maxXMLNameLimit", NO_LIMIT);
+        factory.setProperty("jdk.xml.elementAttributeLimit", MAX_ATTRIBUTES + MAX_NAMESPACES);
+        LIMITS_OF_ENTITIES_AND_NAMES.forEach(limit -> factory.setProperty(limit, NO_LIMIT));
         return factory;
     }
 
@@ -90,20 +97,25 @@ final class XmlElement {
         if (reader.getVersion() != null && !"1.0".equals(reader.getVersion())) {
             return null;
         }
-        val        open     = new ArrayDeque<XmlElement>();
-        var        elements = 0;
-        XmlElement root     = null;
+        val        open       = new ArrayDeque<XmlElement>();
+        var        elements   = 0;
+        var        namespaces = 0;
+        XmlElement root       = null;
         while (reader.hasNext()) {
             switch (reader.next()) {
             case XMLStreamConstants.START_ELEMENT                            -> {
                 elements++;
-                if (elements > MAX_ELEMENTS || open.size() >= MAX_ELEMENT_DEPTH
+                namespaces += reader.getNamespaceCount();
+                if (elements > MAX_ELEMENTS || open.size() >= MAX_ELEMENT_DEPTH || namespaces > MAX_NAMESPACES
                         || reader.getAttributeCount() > MAX_ATTRIBUTES) {
                     return null;
                 }
                 open.push(opened(reader, open));
             }
-            case XMLStreamConstants.END_ELEMENT                              -> root = open.pop();
+            case XMLStreamConstants.END_ELEMENT                              -> {
+                namespaces -= reader.getNamespaceCount();
+                root        = open.pop();
+            }
             case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA     -> append(reader, open);
             case XMLStreamConstants.DTD, XMLStreamConstants.ENTITY_REFERENCE -> {
                 return null;
@@ -115,18 +127,23 @@ final class XmlElement {
     }
 
     private static XmlElement opened(XMLStreamReader reader, Deque<XmlElement> open) {
-        val attributes  = new HashMap<String, String>();
-        var isReference = false;
+        val    attributes = new HashMap<String, String>();
+        String id         = null;
+        String reference  = null;
         for (var i = 0; i < reader.getAttributeCount(); i++) {
             val namespace = reader.getAttributeNamespace(i);
+            val attribute = reader.getAttributeLocalName(i);
             if (namespace == null || namespace.isEmpty()) {
-                attributes.put(reader.getAttributeLocalName(i), reader.getAttributeValue(i));
+                attributes.put(attribute, reader.getAttributeValue(i));
+            } else if (XLINK.equals(namespace) && "href".equals(attribute)) {
+                reference = reader.getAttributeValue(i);
+            } else if (Gml.NAMESPACES.contains(namespace) && "id".equals(attribute)) {
+                id = reader.getAttributeValue(i);
             }
-            isReference |= XLINK.equals(namespace) && "href".equals(reader.getAttributeLocalName(i));
         }
         val namespace = reader.getNamespaceURI();
-        val element   = new XmlElement(namespace == null ? "" : namespace, reader.getLocalName(), attributes,
-                isReference);
+        val element   = new XmlElement(namespace == null ? "" : namespace, reader.getLocalName(), attributes, id,
+                reference);
         if (!open.isEmpty()) {
             open.peek().children.add(element);
         }
@@ -156,10 +173,29 @@ final class XmlElement {
     }
 
     /**
-     * @return whether the content is in another place, named by an XLink
+     * @return the {@code gml:id}, or {@code null} if there is none
      */
+    String id() {
+        return id;
+    }
+
+    /**
+     * @return the place of the content, or {@code null} if no XLink names it
+     */
+    String reference() {
+        return reference;
+    }
+
     boolean isReference() {
-        return isReference;
+        return reference != null;
+    }
+
+    /**
+     * @return whether there is only white space as text and the content is not in
+     * another place
+     */
+    boolean isBlank() {
+        return !isReference() && text().trim().isEmpty();
     }
 
     List<XmlElement> children() {

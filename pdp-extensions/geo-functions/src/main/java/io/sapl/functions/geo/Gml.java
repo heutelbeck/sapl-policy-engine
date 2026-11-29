@@ -27,7 +27,7 @@ import org.locationtech.jts.geom.LinearRing;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -55,22 +55,32 @@ final class Gml extends MarkupReader {
             "geometryMembers");
     private static final Set<String> METADATA   = Set.of("metaDataProperty", "description", "descriptionReference",
             "identifier", "name");
-    private static final Set<String> NAMESPACES = Set.of("http://www.opengis.net/gml",
+    static final Set<String>         NAMESPACES = Set.of("http://www.opengis.net/gml",
             "http://www.opengis.net/gml/3.2");
+    private static final Set<String> OTHERS     = Set.of("CompositeCurve", "CompositeSolid", "CompositeSurface",
+            "GeometricComplex", "Grid", "MultiSolid", "OrientableCurve", "OrientableSurface", "RectifiedGrid", "Ring",
+            "Shell", "Solid", "Tin", "TriangulatedSurface");
     private static final Set<String> POSITIONS  = Set.of("coord", "coordinates", "lowerCorner", "pos", "posList",
             "upperCorner");
     private static final Set<String> SURFACES   = Set.of("Polygon", "Surface", "PolyhedralSurface");
 
-    private static final Pattern REFERENCE = Pattern.compile(".+(?:Members?|Property)");
+    private static final String  ADDITIONAL_OBJECTS  = "additionalObjects";
+    private static final int     DIMENSION_INVALID   = -1;
+    private static final int     DIMENSION_NOT_KNOWN = 0;
+    private static final Pattern REFERENCE           = Pattern.compile(".+(?:Members?|Property)");
+    private static final String  WFS                 = "http://www.opengis.net/wfs/2.0";
 
-    private final List<Geometry> geometries = new ArrayList<>();
-    private final boolean        swapAxes;
+    private final List<Geometry> geometries  = new ArrayList<>();
+    private final Set<String>    geometryIds = new HashSet<>();
+    private final Set<String>    ids         = new HashSet<>();
+    private final Boolean        swapAxes;
 
+    private boolean         hasVacant;
     private boolean         isWithoutNamespace;
-    private ReferenceSystem system = ReferenceSystem.GEOGRAPHIC;
+    private ReferenceSystem system;
     private String          systemName;
 
-    private Gml(boolean swapAxes) {
+    private Gml(Boolean swapAxes) {
         super(Value.error(ERROR_FAILED_TO_PARSE_GML));
         this.swapAxes = swapAxes;
     }
@@ -78,16 +88,7 @@ final class Gml extends MarkupReader {
     /**
      * What a geometry takes over from the elements around it.
      */
-    private record Context(String systemName, String dimension) {
-
-        Context in(XmlElement element) {
-            val ownSystem    = element.attribute("srsName");
-            val ownDimension = element
-                    .attribute(element.attribute("srsDimension") == null ? "dimension" : "srsDimension");
-            return new Context(ownSystem == null ? systemName : ownSystem,
-                    ownDimension == null ? dimension : ownDimension);
-        }
-    }
+    private record Context(ReferenceSystem system, int dimension) {}
 
     /**
      * @param document a GML document
@@ -99,25 +100,90 @@ final class Gml extends MarkupReader {
         return new Gml(swapAxes).read(document, Value.error(ERROR_NO_GEOMETRIES_IN_GML));
     }
 
+    /**
+     * @param document a GML document, whose reference systems state the order of
+     * their axes
+     * @return its geometry or the collection of its geometries, or an error
+     */
+    static ParsedGeometry read(String document) {
+        return new Gml(null).read(document, Value.error(ERROR_NO_GEOMETRIES_IN_GML));
+    }
+
     @Override
     List<Geometry> geometriesOf(XmlElement root) {
         isWithoutNamespace = root.namespace().isEmpty() && GEOMETRIES.contains(root.name());
-        return isRead(root, new Context(null, null), false) ? geometries : null;
+        addIds(root);
+        val context = new Context(ReferenceSystem.GEOGRAPHIC, DIMENSION_NOT_KNOWN);
+        return isRead(root, context, false) && (!geometries.isEmpty() || !hasVacant) ? geometries : null;
+    }
+
+    private void addIds(XmlElement element) {
+        if (element.id() != null) {
+            ids.add(element.id());
+        }
+        if (element.id() != null && (isOneOf(GEOMETRIES, element) || isOneOf(OTHERS, element))) {
+            geometryIds.add(element.id());
+        }
+        for (val child : element.children()) {
+            addIds(child);
+        }
     }
 
     private boolean isRead(XmlElement element, Context outer, boolean isInObject) {
         val context = inBounds(element, outer);
         if (isOneOf(GEOMETRIES, element)) {
+            if (isVacant(element)) {
+                hasVacant = true;
+                return true;
+            }
             val geometry = isInObject ? null : geometry(element, context, 0);
             return geometry != null && geometries.add(geometry);
         }
-        if (isOneOf(POSITIONS, element) || isInGml(element) && isReferenceToGeometry(element)) {
+        if (isOneOf(POSITIONS, element) || isReferenceToGeometry(element)
+                || WFS.equals(element.namespace()) && ADDITIONAL_OBJECTS.equals(element.name())) {
             return false;
         }
         val isObject = isInObject || isInGml(element) && Character.isUpperCase(element.name().charAt(0))
                 && !COLLECTION.contains(element.name());
-        return element.children().stream().filter(child -> !isBounds(element, child))
-                .allMatch(child -> isRead(child, context, isObject));
+        for (val child : element.children()) {
+            if (!isBounds(element, child) && !isRead(child, context, isObject)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * @return what holds within an element that states a reference system or a
+     * dimension
+     */
+    private Context in(Context outer, XmlElement element) {
+        val name      = element.attribute("srsName");
+        val dimension = element.attribute(element.attribute("srsDimension") == null ? "dimension" : "srsDimension");
+        if (name == null && dimension == null) {
+            return outer;
+        }
+        return new Context(name == null ? outer.system() : systemNamed(name),
+                dimension == null ? outer.dimension() : dimensionOf(dimension));
+    }
+
+    private ReferenceSystem systemNamed(String name) {
+        if (!name.equals(systemName)) {
+            systemName = name;
+            system     = ReferenceSystem.named(name);
+        }
+        return system;
+    }
+
+    private static int dimensionOf(String dimension) {
+        if (dimension.length() > ReferenceSystem.MAX_NAME_LENGTH) {
+            return DIMENSION_INVALID;
+        }
+        return switch (dimension.trim()) {
+        case "2" -> 2;
+        case "3" -> 3;
+        default  -> DIMENSION_INVALID;
+        };
     }
 
     /**
@@ -128,7 +194,7 @@ final class Gml extends MarkupReader {
         for (val child : element.children()) {
             for (val bounds : child.children()) {
                 if (isBounds(child, bounds)) {
-                    context = context.in(bounds);
+                    context = in(context, bounds);
                 }
             }
         }
@@ -139,9 +205,29 @@ final class Gml extends MarkupReader {
         return "boundedBy".equals(parent.name()) && isOneOf(BOUNDS, element);
     }
 
-    private static boolean isReferenceToGeometry(XmlElement element) {
-        return element.isReference() && REFERENCE.matcher(element.name()).matches()
-                && !METADATA.contains(element.name());
+    /**
+     * @return whether an element refers to a geometry of the document, or is a
+     * geometry or a property of GML that refers to what is not in the document
+     */
+    private boolean isReferenceToGeometry(XmlElement element) {
+        if (!element.isReference()) {
+            return false;
+        }
+        val id = element.reference().startsWith("#") ? element.reference().substring(1) : null;
+        if (geometryIds.contains(id)) {
+            return true;
+        }
+        val isGeometry = GEOMETRIES.contains(element.name())
+                || REFERENCE.matcher(element.name()).matches() && !METADATA.contains(element.name());
+        return isGeometry && isInGml(element) && !ids.contains(id);
+    }
+
+    /**
+     * @return whether an element holds no positions and nothing that could be meant
+     * as such
+     */
+    private boolean isVacant(XmlElement element) {
+        return element.isBlank() && content(element).stream().allMatch(this::isVacant);
     }
 
     private boolean isOneOf(Set<String> names, XmlElement element) {
@@ -153,13 +239,13 @@ final class Gml extends MarkupReader {
     }
 
     private Geometry geometry(XmlElement element, Context outer, int depth) {
-        val context = outer.in(element);
+        val context = in(outer, element);
         return switch (element.name()) {
         case "Point"                         -> point(positions(element, context));
         case "LineString", "Curve"           -> line(curve(element, context));
         case "LinearRing"                    -> lineOf(ring(positions(element, context)));
         case "Polygon"                       -> polygon(element, context);
-        case "Surface", "PolyhedralSurface"  -> surface(element, context, depth);
+        case "Surface", "PolyhedralSurface"  -> surface(element, context);
         case "MultiPoint"                    ->
             multi(element, context, depth, Geometry.TYPENAME_POINT, MarkupReader::multiPoint);
         case "MultiLineString", "MultiCurve" ->
@@ -180,16 +266,14 @@ final class Gml extends MarkupReader {
     }
 
     /**
-     * A surface of several patches is no polygon, its multi surface is a collection.
+     * A surface can have several polygons.
      */
     private Geometry multiSurface(XmlElement element, Context context, int depth) {
-        val members = members(element, context, depth);
-        if (areAll(Geometry.TYPENAME_POLYGON, members)) {
-            return multiPolygon(members);
-        }
+        val members     = members(element, context, depth);
         val areSurfaces = content(element).stream().flatMap(property -> content(property).stream())
                 .allMatch(part -> SURFACES.contains(part.name()));
-        return areSurfaces ? collection(members) : null;
+        return members.isEmpty() || !areSurfaces ? null
+                : multiPolygon(members.stream().flatMap(GeometryRelations::membersOf).toList());
     }
 
     private List<Geometry> members(XmlElement element, Context context, int depth) {
@@ -200,6 +284,9 @@ final class Gml extends MarkupReader {
                 return List.of();
             }
             for (val part : parts) {
+                if (isOneOf(GEOMETRIES, part) && isVacant(part)) {
+                    continue;
+                }
                 val member = isOneOf(GEOMETRIES, part) && isWithinDepth(depth) ? geometry(part, context, depth + 1)
                         : null;
                 if (member == null) {
@@ -232,7 +319,7 @@ final class Gml extends MarkupReader {
     }
 
     private LinearRing ringOf(XmlElement element, Context outer) {
-        val context = outer.in(element);
+        val context = in(outer, element);
         if (isOneOf(Set.of("LinearRing"), element)) {
             return ring(positions(element, context));
         }
@@ -241,33 +328,28 @@ final class Gml extends MarkupReader {
         }
         val curves = all(content(element), member -> {
             val curve = isOneOf(Set.of("curveMember"), member) ? only(content(member)) : null;
-            return curve != null && isOneOf(CURVES, curve) ? curve(curve, context.in(curve)) : null;
+            return curve != null && isOneOf(CURVES, curve) ? curve(curve, in(context, curve)) : null;
         }, Coordinate[][]::new);
         return ring(joined(curves));
     }
 
     /**
-     * Patches share edges, which the members of a multi polygon must not.
+     * @return the area of the patches
      */
-    private Geometry surface(XmlElement element, Context context, int depth) {
+    private Geometry surface(XmlElement element, Context context) {
         val patches = only(content(element));
         if (patches == null || !isOneOf(Set.of("patches"), patches)) {
             return null;
         }
-        val parts = content(patches);
-        if (parts.size() > 1 && !isWithinDepth(depth)) {
-            return null;
-        }
-        val polygons = all(parts,
+        val polygons = all(content(patches),
                 patch -> isOneOf(Set.of("PolygonPatch"), patch) && isInterpolated(patch, "planar")
                         ? polygon(patch, context)
                         : null,
                 Geometry[]::new);
-        return polygons == null || polygons.length == 0 ? null : oneOrCollection(polygons);
-    }
-
-    private static Geometry oneOrCollection(Geometry[] polygons) {
-        return polygons.length == 1 ? polygons[0] : collection(List.of(polygons));
+        if (polygons == null || polygons.length == 0) {
+            return null;
+        }
+        return polygons.length == 1 ? polygons[0] : united(List.of(polygons));
     }
 
     private Coordinate[] curve(XmlElement element, Context context) {
@@ -313,12 +395,12 @@ final class Gml extends MarkupReader {
             return null;
         }
         val first   = content.getFirst();
-        val context = outer.in(first);
+        val context = in(outer, first);
         return switch (first.name()) {
         case "coordinates"  -> content.size() == 1 && isText(first) ? tuples(first, context) : null;
         case "posList"      -> content.size() == 1 && isText(first) ? positionList(first, context) : null;
         case "pos", "coord" -> all(content,
-                part -> first.name().equals(part.name()) ? position(part, outer.in(part)) : null, Coordinate[]::new);
+                part -> first.name().equals(part.name()) ? position(part, in(outer, part)) : null, Coordinate[]::new);
         default             -> null;
         };
     }
@@ -380,10 +462,10 @@ final class Gml extends MarkupReader {
 
     private Coordinate[] positionList(XmlElement list, Context context) {
         val numbers = Ordinates.numbers(Ordinates.words(list.text()));
-        val size    = context.dimension() == null ? 2 : dimension(context);
-        val count   = list.attribute("count");
-        if (numbers == null || size == 0 || numbers.length % size != 0
-                || count != null && !count.trim().equals(Integer.toString(numbers.length / size))) {
+        val size    = context.dimension() == DIMENSION_NOT_KNOWN && context.system() != null
+                ? context.system().dimension()
+                : Math.max(context.dimension(), 2);
+        if (numbers == null || numbers.length % size != 0) {
             return null;
         }
         return all(IntStream.range(0, numbers.length / size).boxed().toList(),
@@ -391,22 +473,11 @@ final class Gml extends MarkupReader {
     }
 
     private Coordinate position(double[] ordinates, Context context) {
-        if (ordinates == null || context.dimension() != null && ordinates.length != dimension(context)) {
+        if (ordinates == null
+                || context.dimension() != DIMENSION_NOT_KNOWN && ordinates.length != context.dimension()) {
             return null;
         }
-        if (!Objects.equals(systemName, context.systemName())) {
-            systemName = context.systemName();
-            system     = ReferenceSystem.named(systemName);
-        }
-        return position(ordinates, system, system != null && system.isNorthFirst() != swapAxes);
-    }
-
-    private static int dimension(Context context) {
-        return switch (context.dimension().trim()) {
-        case "2" -> 2;
-        case "3" -> 3;
-        default  -> 0;
-        };
+        return position(ordinates, context.system(), swapAxes);
     }
 
     private boolean isText(XmlElement element) {

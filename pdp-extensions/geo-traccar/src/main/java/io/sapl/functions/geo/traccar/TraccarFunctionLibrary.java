@@ -32,7 +32,10 @@ import io.sapl.functions.geo.GeographicFunctionLibrary;
 import io.sapl.pip.geo.traccar.TraccarSchemata;
 import lombok.val;
 
+import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Utility function library for extracting geometries from Traccar positions and
@@ -43,6 +46,7 @@ public class TraccarFunctionLibrary {
 
     static final String DESCRIPTION = "An utility function library for extracting geometries from Traccar positions and geofences.";
 
+    static final String ERROR_CROSSES_ANTIMERIDIAN     = "The geofence crosses the antimeridian.";
     static final String ERROR_GEOFENCE_MISSING_AREA    = "The geofence object missing the 'area' field.";
     static final String ERROR_GEOMETRY_PROCESSING      = "Error processing geometry: %s";
     static final String ERROR_INVALID_CIRCLE           = "Invalid circle.";
@@ -54,7 +58,9 @@ public class TraccarFunctionLibrary {
     static final String ERROR_POSITION_OUT_OF_RANGE    = "Expected a Traccar position object, but the longitude or the latitude is out of range.";
 
     private static final String CIRCLE            = "CIRCLE";
+    private static final String COORDINATES       = "coordinates";
     private static final String LINESTRING        = "LINESTRING";
+    private static final String POLYGON           = "POLYGON ((%s, %s))";
     private static final String POLYLINE_DISTANCE = "polylineDistance";
 
     private static final String  NUMBER      = "[+-]?(?:[0-9]++(?:\\.[0-9]*+)?|\\.[0-9]++)(?:[eE][+-]?[0-9]++)?+";
@@ -62,6 +68,11 @@ public class TraccarFunctionLibrary {
     private static final Pattern CIRCLE_AREA = Pattern.compile(
             "CIRCLE%2$s*+\\(%2$s*+(?<latitude>%1$s)%2$s++(?<longitude>%1$s)%2$s*+,%2$s*+(?<radius>%1$s)%2$s*+\\)%2$s*+"
                     .formatted(NUMBER, SPACE));
+
+    private static final Pattern RING = Pattern
+            .compile("POLYGON%1$s*+\\(\\((?<ring>[^()]*+)\\)\\)%1$s*+".formatted(SPACE));
+
+    private static final double FAR_LONGITUDE = 90.0;
 
     private static final Value DEFAULT_POLYLINE_DISTANCE = Value.of(25);
 
@@ -118,19 +129,19 @@ public class TraccarFunctionLibrary {
         if (!(traccarPosition.get(TraccarSchemata.LATITUDE) instanceof NumberValue latitude)) {
             return Value.error(ERROR_NO_VALID_LATITUDE_FIELD);
         }
-        val point = point(Value.ofArray(longitude, latitude));
-        // The library refuses a point that is not on the globe.
-        if (GeographicFunctionLibrary.isClosed(point) instanceof ErrorValue) {
+        // The centroid is the point with the precision of the library, if it is on the globe.
+        val point = GeographicFunctionLibrary.centroid(point(Value.ofArray(longitude, latitude)));
+        if (!(point instanceof ObjectValue geometry) || !(geometry.get(COORDINATES) instanceof ArrayValue position)) {
             return Value.error(ERROR_POSITION_OUT_OF_RANGE);
         }
         if (traccarPosition.get(TraccarSchemata.ALTITUDE) instanceof NumberValue altitude) {
-            return point(Value.ofArray(longitude, latitude, altitude));
+            return point(Value.ofArray(position.getFirst(), position.getLast(), altitude));
         }
         return point;
     }
 
     private static ObjectValue point(ArrayValue coordinates) {
-        return ObjectValue.builder().put("type", Value.of("Point")).put("coordinates", coordinates).build();
+        return ObjectValue.builder().put("type", Value.of("Point")).put(COORDINATES, coordinates).build();
     }
 
     /**
@@ -149,6 +160,9 @@ public class TraccarFunctionLibrary {
             The corners lie on the circle, so the polygon is never larger than it. Its edges are at most 0.04 percent of the radius
             nearer to the center, or 2 percent if the circle almost reaches a pole. The radius is at most 1,000,000 meters. A circle
             that crosses the antimeridian or holds a pole is an error.
+            A `POLYGON` whose ring is not closed is closed, as Traccar does. It needs at least three positions.
+            A polygon or a line with a longitude above 90 and another one below -90 is an error, since Traccar takes it as one that
+            crosses the antimeridian.
             A `LINESTRING` becomes a line. Traccar counts positions near the line as inside, see `traccarGeofenceDistance`.
             The attributes `floor` and `ceiling` and the calendar of the geofence are not considered.
             The WKT input is bounded by size and nesting depth before parsing.
@@ -180,9 +194,45 @@ public class TraccarFunctionLibrary {
             return area;
         }
         val geometry = text.value().startsWith(CIRCLE) ? circle(text.value())
-                : GeographicFunctionLibrary.wktToGeoJSON(text, (BooleanValue) Value.TRUE);
-        return geometry instanceof ErrorValue error ? Value.error(ERROR_GEOMETRY_PROCESSING.formatted(error.message()))
-                : geometry;
+                : GeographicFunctionLibrary.wktToGeoJSON(closed(text), (BooleanValue) Value.TRUE);
+        if (geometry instanceof ErrorValue error) {
+            return Value.error(ERROR_GEOMETRY_PROCESSING.formatted(error.message()));
+        }
+        return isFarOnBothSides(geometry) ? Value.error(ERROR_CROSSES_ANTIMERIDIAN) : geometry;
+    }
+
+    /**
+     * @return the text of an area in which the ring of a polygon ends where it
+     * starts
+     */
+    private static TextValue closed(TextValue area) {
+        val polygon = RING.matcher(area.value());
+        if (!polygon.matches()) {
+            return area;
+        }
+        val ring      = polygon.group("ring");
+        val positions = Arrays.stream(ring.split(",", -1)).map(String::trim).toList();
+        return positions.size() < 3 || positions.getFirst().equals(positions.getLast()) ? area
+                : Value.of(POLYGON.formatted(ring, positions.getFirst()));
+    }
+
+    private static boolean isFarOnBothSides(Value geometry) {
+        val longitudes = longitudes(geometry).mapToDouble(BigDecimal::doubleValue).summaryStatistics();
+        return longitudes.getMax() > FAR_LONGITUDE && longitudes.getMin() < -FAR_LONGITUDE;
+    }
+
+    private static Stream<BigDecimal> longitudes(Value content) {
+        return switch (content) {
+        case ArrayValue position when !position.isEmpty() && position
+                .getFirst() instanceof NumberValue(var longitude)                                                      ->
+            Stream.of(longitude);
+        case ArrayValue parts                                                                                          ->
+            parts.stream().flatMap(TraccarFunctionLibrary::longitudes);
+        case ObjectValue member                                                                                        ->
+            member.values().stream().flatMap(TraccarFunctionLibrary::longitudes);
+        default                                                                                                        ->
+            Stream.empty();
+        };
     }
 
     private static Value areaOf(ObjectValue geofence) {

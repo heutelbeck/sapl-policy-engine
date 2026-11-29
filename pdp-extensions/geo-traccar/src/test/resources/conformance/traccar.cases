@@ -281,3 +281,75 @@ traccar.traccarGeofenceDistance
 {"attributes": {"polylineDistance": 50}}
 ---
 error: The geofence object missing the 'area' field.
+
+=== a service area that is not closed
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((51 6, 51 7, 52 7))"}
+---
+value: {"type":"Polygon","coordinates":[[[6,51],[7,51],[7,52],[6,51]]]}
+
+=== a service area that is not closed in other spacing
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON((51 6,51 7,52 7) )"}
+---
+error: Error processing geometry: Invalid WKT.
+
+=== a service area that is not closed without spacing
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON((51 6,51 7,52 7))"}
+---
+value: {"type":"Polygon","coordinates":[[[6,51],[7,51],[7,52],[6,51]]]}
+
+=== a service area of two positions
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((51 6, 51 7))"}
+---
+error: Error processing geometry: Invalid WKT.
+
+=== a service area with a hole that is not closed
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((51 6, 51 9, 54 9, 51 6), (51.5 7, 51.5 8, 52 8))"}
+---
+error: Error processing geometry: Invalid WKT.
+
+=== a service area across the antimeridian
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((-10 179, -10 -179, -20 -179, -20 179, -10 179))"}
+---
+error: The geofence crosses the antimeridian.
+
+=== a service area from -91 to 91 degrees of longitude
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((0 -91, 0 91, 10 91, 0 -91))"}
+---
+error: The geofence crosses the antimeridian.
+
+=== a service area from -90 to 91 degrees of longitude
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((0 -90, 0 91, 10 91, 0 -90))"}
+---
+value: {"type":"Polygon","coordinates":[[[-90,0],[91,0],[91,10],[-90,0]]]}
+
+=== a route across the antimeridian
+traccar.traccarGeofenceToGeoJson
+{"area": "LINESTRING (-10 179, -10 -179)"}
+---
+error: The geofence crosses the antimeridian.
+
+=== the distance -1e-400 of a route
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)", "attributes": {"polylineDistance": -1e-400}}
+---
+error: The 'polylineDistance' of a geofence must be a number that is not negative.
+
+=== the distance -0.0 of a route
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)", "attributes": {"polylineDistance": -0.0}}
+---
+value: 0
+
+=== a position is rounded to eight decimals
+traccar.traccarPositionToGeoJSON
+{"longitude":7.123456789,"latitude":-0.000000001,"altitude":1.123456789}
+---
+value: {"type":"Point","coordinates":[7.12345679,0,1.123456789]}

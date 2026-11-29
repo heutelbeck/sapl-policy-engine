@@ -44,10 +44,17 @@ class GeometryRelations {
         return streamOfParts(geometry).toList();
     }
 
+    /**
+     * @param geometry a geometry
+     * @return its members, itself if it is neither a multi geometry nor a collection
+     */
+    static Stream<Geometry> membersOf(Geometry geometry) {
+        return IntStream.range(0, geometry.getNumGeometries()).mapToObj(geometry::getGeometryN);
+    }
+
     private static Stream<Geometry> streamOfParts(Geometry geometry) {
         if (GeoJson.isMixedCollection(geometry)) {
-            return IntStream.range(0, geometry.getNumGeometries()).mapToObj(geometry::getGeometryN)
-                    .flatMap(GeometryRelations::streamOfParts);
+            return membersOf(geometry).flatMap(GeometryRelations::streamOfParts);
         }
         return geometry.isEmpty() ? Stream.empty() : Stream.of(geometry);
     }

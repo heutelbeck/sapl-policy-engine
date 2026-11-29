@@ -30,6 +30,7 @@ import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
 
+import java.util.Arrays;
 import java.util.stream.IntStream;
 
 /**
@@ -46,7 +47,7 @@ import java.util.stream.IntStream;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class GeodesicDistance {
 
-    static final String ERROR_EMPTY_DISTANCE                 = "Distances require nonempty geometries.";
+    static final String ERROR_EMPTY_DISTANCE                 = "Distances and relations require nonempty geometries.";
     static final String ERROR_NO_POINT                       = "Geodesic distances require a Point as one of the geometries.";
     static final String ERROR_TOO_MANY_GEODESIC_MEASUREMENTS = "Geodesic distance calculation exceeds the maximum of %d measurements.";
 
@@ -55,7 +56,6 @@ final class GeodesicDistance {
     private static final double ECCENTRICITY_SQUARED = 0.006_694_379_990_141_317;
     private static final double MAX_RADIUS           = 6_399_594.0;
     private static final double MAX_SPAN             = 1.0;
-    private static final int    MAX_STEPS            = 40;
     private static final double PRECISION            = 1e-3;
 
     private final Point point;
@@ -90,8 +90,7 @@ final class GeodesicDistance {
 
     static boolean hasEmptyMember(Geometry geometry) {
         if (geometry instanceof GeometryCollection && !geometry.isEmpty()) {
-            return IntStream.range(0, geometry.getNumGeometries()).mapToObj(geometry::getGeometryN)
-                    .anyMatch(GeodesicDistance::hasEmptyMember);
+            return GeometryRelations.membersOf(geometry).anyMatch(GeodesicDistance::hasEmptyMember);
         }
         return geometry.isEmpty();
     }
@@ -110,12 +109,10 @@ final class GeodesicDistance {
 
     private void measure(Geometry geometry) {
         switch (geometry) {
-        case Point other                   -> measure(other.getCoordinate());
         case LineString line               -> measureLine(line);
         case Polygon polygon               -> measurePolygon(polygon);
-        case GeometryCollection collection ->
-            IntStream.range(0, collection.getNumGeometries()).mapToObj(collection::getGeometryN).forEach(this::measure);
-        default                            -> throw new IllegalArgumentException(GeoJson.ERROR_INVALID_GEOJSON);
+        case GeometryCollection collection -> GeometryRelations.membersOf(collection).forEach(this::measure);
+        default                            -> Arrays.stream(geometry.getCoordinates()).forEach(this::measure);
         }
     }
 
@@ -153,7 +150,7 @@ final class GeodesicDistance {
         val east  = to.position().x - from.position().x;
         val north = to.position().y - from.position().y;
         if (Math.max(Math.abs(east), Math.abs(north)) > MAX_SPAN) {
-            val middle = measure(along(from, to, 0.5));
+            val middle = measure(middle(from, to));
             searchEdge(from, middle);
             searchEdge(middle, to);
         } else {
@@ -162,39 +159,28 @@ final class GeodesicDistance {
     }
 
     /**
-     * Finds where the distance stops falling by false position on its slope.
-     * Halving the slope of an end that stays keeps both ends moving.
+     * Finds where the distance stops falling by halving.
      */
     private void searchShortEdge(Measured from, Measured to, double east, double north) {
-        var start   = from;
-        var end     = to;
-        var falling = slope(start, east, north);
-        var rising  = slope(end, east, north);
-        for (var step = 0; step < MAX_STEPS; step++) {
-            if (falling >= 0.0 || rising <= 0.0 || longest(start, end) < PRECISION) {
-                return;
-            }
-            val next = measure(along(start, end, falling / (falling - rising)));
-            if (Math.min(longest(start, next), longest(next, end)) < PRECISION) {
-                return;
-            }
-            val slope = slope(next, east, north);
-            if (slope < 0.0) {
-                start    = next;
-                falling  = slope;
-                rising  /= 2;
+        if (slope(from, east, north) >= 0.0 || slope(to, east, north) <= 0.0) {
+            return;
+        }
+        var start = from;
+        var end   = to;
+        while (longest(start, end) >= PRECISION) {
+            val middle = measure(middle(start, end));
+            if (slope(middle, east, north) < 0.0) {
+                start = middle;
             } else {
-                end      = next;
-                rising   = slope;
-                falling /= 2;
+                end = middle;
             }
         }
     }
 
-    private static Coordinate along(Measured from, Measured to, double share) {
+    private static Coordinate middle(Measured from, Measured to) {
         val start = from.position();
         val end   = to.position();
-        return new Coordinate(start.x + (end.x - start.x) * share, start.y + (end.y - start.y) * share);
+        return new Coordinate((start.x + end.x) / 2, (start.y + end.y) / 2);
     }
 
     /**

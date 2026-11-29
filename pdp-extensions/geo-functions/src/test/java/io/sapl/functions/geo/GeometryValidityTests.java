@@ -33,10 +33,10 @@ import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static io.sapl.functions.geo.GeometryValidity.ERROR_INVALID_GEOMETRY;
-import static io.sapl.functions.geo.GeometryValidity.ERROR_TOO_MANY_EDGES_THAT_MEET;
 import static io.sapl.functions.geo.GeometryValidity.ERROR_TOO_MANY_RINGS_THAT_MEET;
-import static io.sapl.functions.geo.GeometryValidity.MAX_CLOSE_EDGES;
 import static io.sapl.functions.geo.GeometryValidity.MAX_CLOSE_RING_POSITIONS;
+import static io.sapl.functions.geo.GeometryWork.ERROR_TOO_MANY_CLOSE_EDGES;
+import static io.sapl.functions.geo.GeometryWork.MAX_CLOSE_EDGES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -62,9 +62,9 @@ class GeometryValidityTests {
         val rings = circle(8) + "," + String.join(",", Collections.nCopies(9_000, circle(8)));
         return Stream.of(
                 arguments("close edges", teeth(3_000),
-                        Value.error(ERROR_TOO_MANY_EDGES_THAT_MEET.formatted(MAX_CLOSE_EDGES))),
+                        Value.error(ERROR_TOO_MANY_CLOSE_EDGES.formatted(MAX_CLOSE_EDGES))),
                 arguments("close edges of many rings", polygon(rings),
-                        Value.error(ERROR_TOO_MANY_EDGES_THAT_MEET.formatted(MAX_CLOSE_EDGES))),
+                        Value.error(ERROR_TOO_MANY_CLOSE_EDGES.formatted(MAX_CLOSE_EDGES))),
                 arguments("close rings", nestedHoles(4_000),
                         Value.error(ERROR_TOO_MANY_RINGS_THAT_MEET.formatted(MAX_CLOSE_RING_POSITIONS))));
     }

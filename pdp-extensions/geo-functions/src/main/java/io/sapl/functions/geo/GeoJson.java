@@ -28,6 +28,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.val;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateFilter;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -47,11 +48,13 @@ import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static io.sapl.functions.geo.GeometryRelations.membersOf;
+
 /**
  * Reads geometries from GeoJSON values and writes them to GeoJSON values.
  * <p>
- * A geometry is in WGS 84 with the longitude first. Further ordinates are
- * ignored. Empty coordinate arrays are empty geometries, but a point has a
+ * A geometry is in WGS 84 with the longitude first, with eight decimals. Further
+ * ordinates are ignored. Empty coordinate arrays are empty geometries, but a point has a
  * position and a multi geometry has no empty members.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -83,7 +86,7 @@ final class GeoJson {
             "urn:ogc:def:crs:OGC:1.3:CRS84", "urn:ogc:def:crs:OGC::CRS84",
             "http://www.opengis.net/def/crs/OGC/1.3/CRS84");
 
-    private static final double PRECISION = 1e8;
+    static final double         PRECISION = 1e8;
     private static final double ROUNDING  = 1e-6;
 
     private static final GeometryFactory FACTORY = new GeometryFactory();
@@ -143,6 +146,25 @@ final class GeoJson {
                 || input.getBytes(StandardCharsets.UTF_8).length > MAX_GEO_INPUT_BYTES;
     }
 
+    /**
+     * @param position a position
+     * @return the position with the precision of the library, or {@code null} if it
+     * is out of range
+     */
+    static Coordinate positionInRange(Coordinate position) {
+        return isInRange(position) ? rounded(position) : null;
+    }
+
+    /**
+     * Gives the positions of a geometry the precision of the library.
+     *
+     * @param geometry a geometry
+     */
+    static void round(Geometry geometry) {
+        geometry.apply((CoordinateFilter) position -> position.setCoordinate(rounded(position)));
+        geometry.geometryChanged();
+    }
+
     static boolean isInRange(Coordinate position) {
         return Math.abs(position.x) <= MAX_LONGITUDE && Math.abs(position.y) <= MAX_LATITUDE;
     }
@@ -159,7 +181,7 @@ final class GeoJson {
         return switch (geometry) {
         case Point point                   -> !point.isEmpty();
         case Polygon polygon               -> polygon.isEmpty() ? polygon.getNumInteriorRing() == 0 : hasRings(polygon);
-        case GeometryCollection collection -> partsOf(collection)
+        case GeometryCollection collection -> membersOf(collection)
                 .allMatch(member -> hasForm(member) && (isMixedCollection(collection) || !member.isEmpty()));
         default                            -> true;
         };
@@ -177,7 +199,7 @@ final class GeoJson {
         if (!(geometry instanceof GeometryCollection collection)) {
             return 0;
         }
-        return collection.getNumGeometries() + partsOf(collection).mapToInt(GeoJson::memberCount).sum();
+        return collection.getNumGeometries() + membersOf(collection).mapToInt(GeoJson::memberCount).sum();
     }
 
     private Geometry geometry(Value value, int depth) {
@@ -295,8 +317,7 @@ final class GeoJson {
                 || !ordinates.stream().allMatch(NumberValue.class::isInstance)) {
             return null;
         }
-        val position = new Coordinate(ordinate(ordinates.get(0)), ordinate(ordinates.get(1)));
-        return isInRange(position) ? position : null;
+        return positionInRange(new Coordinate(ordinate(ordinates.get(0)), ordinate(ordinates.get(1))));
     }
 
     private static double ordinate(Value number) {
@@ -305,8 +326,7 @@ final class GeoJson {
 
     private static Value written(Geometry geometry) {
         if (isMixedCollection(geometry)) {
-            return geoJson("GeometryCollection", GEOMETRIES,
-                    array(partsOf((GeometryCollection) geometry).map(GeoJson::written)));
+            return geoJson("GeometryCollection", GEOMETRIES, array(membersOf(geometry).map(GeoJson::written)));
         }
         return geoJson(kindOf(geometry), COORDINATES, coordinates(geometry));
     }
@@ -326,7 +346,7 @@ final class GeoJson {
         return switch (geometry) {
         case Point point                   -> position(point.getCoordinate());
         case Polygon polygon               -> array(ringsOf(polygon).map(GeoJson::coordinates));
-        case GeometryCollection collection -> array(partsOf(collection).map(GeoJson::coordinates));
+        case GeometryCollection collection -> array(membersOf(collection).map(GeoJson::coordinates));
         default                            -> array(Arrays.stream(geometry.getCoordinates()).map(GeoJson::position));
         };
     }
@@ -337,10 +357,6 @@ final class GeoJson {
 
     private static Value array(Stream<Value> elements) {
         return Value.ofArray(elements.toArray(Value[]::new));
-    }
-
-    private static Stream<Geometry> partsOf(GeometryCollection collection) {
-        return IntStream.range(0, collection.getNumGeometries()).mapToObj(collection::getGeometryN);
     }
 
     private static Stream<LinearRing> ringsOf(Polygon polygon) {
@@ -365,6 +381,6 @@ final class GeoJson {
      */
     private static double rounded(double ordinate, double limit) {
         val inRange = Math.abs(ordinate) <= limit + ROUNDING ? Math.clamp(ordinate, -limit, limit) : ordinate;
-        return Math.floor(inRange * PRECISION + 0.5) / PRECISION;
+        return Math.floor(inRange * PRECISION + 0.5) / PRECISION + 0.0;
     }
 }

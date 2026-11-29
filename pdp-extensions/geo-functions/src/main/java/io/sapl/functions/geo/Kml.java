@@ -43,14 +43,17 @@ final class Kml extends MarkupReader {
     private static final Set<String> CONTAINERS = Set.of("kml", "Document", "Folder");
     private static final Set<String> GEOMETRIES = Set.of("Point", "LineString", "LinearRing", "Polygon",
             MULTI_GEOMETRY);
-    private static final Set<String> NAMESPACES = Set.of("", "http://www.opengis.net/kml/2.2",
-            "http://www.opengis.net/kml/2.1", "http://earth.google.com/kml/2.0", "http://earth.google.com/kml/2.1",
-            "http://earth.google.com/kml/2.2", "http://www.google.com/kml/ext/2.2");
+    private static final Set<String> NAMESPACES = Set.of("", "http://www.opengis.net/kml/2.1",
+            "http://www.opengis.net/kml/2.2", "http://www.opengis.net/kml/2.3", "https://www.opengis.net/kml/2.1",
+            "https://www.opengis.net/kml/2.2", "https://www.opengis.net/kml/2.3", "http://earth.google.com/kml/2.0",
+            "http://earth.google.com/kml/2.1", "http://earth.google.com/kml/2.2", "http://www.google.com/kml/ext/2.2");
     private static final Set<String> STYLES     = Set.of("extrude", "tessellate", "altitudeMode", "altitudeOffset",
             "drawOrder");
     private static final Set<String> UNREADABLE = Set.of("Model", "Track", "MultiTrack", "NetworkLink", PLACEMARK);
 
     private final List<Geometry> geometries = new ArrayList<>();
+
+    private boolean hasVacant;
 
     private Kml() {
         super(Value.error(ERROR_FAILED_TO_PARSE_KML));
@@ -70,7 +73,7 @@ final class Kml extends MarkupReader {
             val geometry = geometry(root, 0);
             return geometry == null ? null : List.of(geometry);
         }
-        return isRead(root) ? geometries : null;
+        return isRead(root) && (!geometries.isEmpty() || !hasVacant) ? geometries : null;
     }
 
     private boolean isRead(XmlElement element) {
@@ -87,7 +90,9 @@ final class Kml extends MarkupReader {
     private boolean isPlacemarkRead(XmlElement placemark) {
         val parts = new ArrayList<Geometry>();
         for (val child : placemark.children()) {
-            if (isOneOf(GEOMETRIES, child)) {
+            if (isOneOf(GEOMETRIES, child) && isVacant(child)) {
+                hasVacant = true;
+            } else if (isOneOf(GEOMETRIES, child)) {
                 val geometry = geometry(child, 0);
                 if (geometry == null) {
                     return false;
@@ -106,6 +111,14 @@ final class Kml extends MarkupReader {
     private static boolean holdsGeometry(XmlElement element) {
         return isOneOf(GEOMETRIES, element) || isOneOf(UNREADABLE, element)
                 || element.children().stream().anyMatch(Kml::holdsGeometry);
+    }
+
+    /**
+     * @return whether an element holds no positions and nothing that could be meant
+     * as such
+     */
+    private static boolean isVacant(XmlElement element) {
+        return element.isBlank() && content(element).stream().allMatch(Kml::isVacant);
     }
 
     private static boolean isOneOf(Set<String> names, XmlElement element) {
@@ -155,6 +168,9 @@ final class Kml extends MarkupReader {
     private Geometry multiGeometry(XmlElement element, int depth) {
         val members = new ArrayList<Geometry>();
         for (val child : content(element)) {
+            if (isOneOf(GEOMETRIES, child) && isVacant(child)) {
+                continue;
+            }
             val member = isOneOf(GEOMETRIES, child) && isWithinDepth(depth) ? geometry(child, depth + 1) : null;
             if (member == null) {
                 return null;
@@ -184,7 +200,7 @@ final class Kml extends MarkupReader {
     }
 
     private Coordinate position(String tuple) {
-        return position(Ordinates.numbers(tuple.split(",", -1)), ReferenceSystem.GEOGRAPHIC, false);
+        return position(Ordinates.numbers(tuple.split(",", -1)), ReferenceSystem.GEOGRAPHIC, null);
     }
 
     private static List<XmlElement> content(XmlElement element) {

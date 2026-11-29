@@ -75,7 +75,11 @@ class WellKnownText {
             geometry.apply((CoordinateFilter) WellKnownText::swap);
             geometry.geometryChanged();
         }
-        return GeoJson.isWellFormed(geometry) ? ParsedGeometry.of(geometry) : invalid();
+        if (!GeoJson.isWellFormed(geometry)) {
+            return invalid();
+        }
+        GeoJson.round(geometry);
+        return ParsedGeometry.of(geometry);
     }
 
     /**
@@ -90,7 +94,7 @@ class WellKnownText {
             return collection.getNumGeometries() == 1 && !hasRing(collection.getGeometryN(0))
                     ? collection.getGeometryN(0)
                     : null;
-        } catch (ParseException | IllegalArgumentException e) {
+        } catch (ParseException | RuntimeException e) {
             return null;
         }
     }

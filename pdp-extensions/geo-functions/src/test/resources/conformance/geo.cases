@@ -304,12 +304,12 @@ geo.disjoint
 ---
 value: false
 
-=== an empty geometry is disjoint from everything
+=== an empty geometry is refused in disjoint
 geo.disjoint
 {"type":"MultiPoint","coordinates":[]}
 {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
 ---
-value: true
+error: The geometries are empty.
 
 === a member of a collection that overlaps makes it not disjoint
 geo.disjoint
@@ -353,12 +353,12 @@ geo.touches
 ---
 value: true
 
-=== an empty geometry touches nothing
+=== an empty geometry is refused in touches
 geo.touches
 {"type":"MultiPoint","coordinates":[]}
 {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
 ---
-value: false
+error: The geometries are empty.
 
 === two diagonals cross
 geo.crosses
@@ -437,12 +437,12 @@ geo.within
 ---
 value: false
 
-=== an empty geometry is within nothing
+=== an empty geometry is refused in within
 geo.within
 {"type":"MultiPoint","coordinates":[]}
 {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
 ---
-value: false
+error: The geometries are empty.
 
 === a square contains a point inside
 geo.contains
@@ -570,12 +570,12 @@ geo.intersects
 ---
 value: true
 
-=== empty geometries intersect nothing
+=== empty geometries are refused in intersects
 geo.intersects
 {"type":"MultiPoint","coordinates":[]}
 {"type":"MultiPoint","coordinates":[]}
 ---
-value: false
+error: The geometries are empty.
 
 === a feature cannot be used for a geometry relation
 geo.intersects
@@ -1518,12 +1518,12 @@ geo.subset
 ---
 value: true
 
-=== an empty collection is a subset of every collection
+=== an empty collection is refused in subset
 geo.subset
 {"type":"GeometryCollection","geometries":[]}
 {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[0,0]}]}
 ---
-value: true
+error: The geometries are empty.
 
 === a single geometry is a collection of itself
 geo.subset
@@ -1532,12 +1532,12 @@ geo.subset
 ---
 value: true
 
-=== an empty geometry is equal to no member
+=== an empty geometry and an empty member are refused in subset
 geo.subset
 {"type":"LineString","coordinates":[]}
 {"type":"GeometryCollection","geometries":[{"type":"LineString","coordinates":[]}]}
 ---
-value: false
+error: The geometries are empty.
 
 === one member in common is enough
 geo.atLeastOneMemberOf
@@ -2140,6 +2140,42 @@ geo.kmlToGeoJSON
 ---
 error: Failed to parse KML.
 
+=== KML in the namespace https://www.opengis.net/kml/2.2
+geo.kmlToGeoJSON
+"<kml xmlns=\"https://www.opengis.net/kml/2.2\"><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== KML in the namespace http://www.opengis.net/kml/2.3
+geo.kmlToGeoJSON
+"<kml xmlns=\"http://www.opengis.net/kml/2.3\"><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark></kml>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== a geometry in KML with a word in place of positions is refused
+geo.kmlToGeoJSON
+"<kml><Document><Placemark><Polygon>x</Polygon></Placemark><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark></Document></kml>"
+---
+error: Failed to parse KML.
+
+=== KML with only empty geometries is refused
+geo.kmlToGeoJSON
+"<kml><Document><Placemark><MultiGeometry/></Placemark><Placemark><Point/></Placemark></Document></kml>"
+---
+error: Failed to parse KML.
+
+=== an empty member of a multi geometry in KML is left out
+geo.kmlToGeoJSON
+"<kml><Placemark><MultiGeometry><Polygon/><Point><coordinates>1,2</coordinates></Point></MultiGeometry></Placemark></kml>"
+---
+value: {"type":"MultiPoint","coordinates":[[1,2]]}
+
+=== an empty geometry in KML next to another one is left out
+geo.kmlToGeoJSON
+"<kml><Document><Placemark><MultiGeometry/></Placemark><Placemark><LineString><coordinates> </coordinates></LineString></Placemark><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark></Document></kml>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
 === placemarks of a document in KML are a collection
 geo.kmlToGeoJSON
 "<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document><Placemark><name>First Placemark</name><Point><coordinates>-10,10,0</coordinates></Point></Placemark><Placemark><name>Second Placemark</name><LineString><coordinates>-10,12,0 -9,13,0 -8,12,0</coordinates></LineString></Placemark></Document></kml>"
@@ -2219,205 +2255,205 @@ geo.kmlToGeoJSON
 error: Failed to parse KML.
 
 === a point in GML 3
-geo.gml3ToGeoJSON
-"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:coordinates>10,20</gml:coordinates></gml:Point>"
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"OGC:CRS84\"><gml:coordinates>10,20</gml:coordinates></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[10,20]}
 
 === a point in GML 3 with a position
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>10 20</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[10,20]}
 
 === a point in GML 3 with a third ordinate
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>10 20 30</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[10,20]}
 
 === a line in GML 3 with a list of positions
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList>1 2 3 4</gml:posList></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
 
 === a line in GML 3 with positions
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>1 2</gml:pos><gml:pos>3 4</gml:pos></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
 
 === a line in GML 3 with three dimensions
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList srsDimension=\"3\">1 2 3 4 5 6</gml:posList></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[4,5]]}
 
 === a polygon in GML 3
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:exterior><gml:LinearRing><gml:posList>0 0 1 0 0 1 0 0</gml:posList></gml:LinearRing></gml:exterior><gml:interior><gml:LinearRing><gml:posList>0.1 0.1 0.2 0.1 0.1 0.2 0.1 0.1</gml:posList></gml:LinearRing></gml:interior></gml:Polygon>"
 ---
 value: {"type":"Polygon","coordinates":[[[0,0],[1,0],[0,1],[0,0]],[[0.1,0.1],[0.2,0.1],[0.1,0.2],[0.1,0.1]]]}
 
 === points in GML 3
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml\"><gml:pointMember><gml:Point><gml:pos>1 2</gml:pos></gml:Point></gml:pointMember><gml:pointMember><gml:Point><gml:pos>3 4</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint>"
 ---
 value: {"type":"MultiPoint","coordinates":[[1,2],[3,4]]}
 
 === curves in GML 3
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiCurve xmlns:gml=\"http://www.opengis.net/gml\"><gml:curveMember><gml:LineString><gml:posList>1 2 3 4</gml:posList></gml:LineString></gml:curveMember></gml:MultiCurve>"
 ---
 geometry: {"type":"MultiLineString","coordinates":[[[1,2],[3,4]]]}
 
 === surfaces in GML 3
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiSurface xmlns:gml=\"http://www.opengis.net/gml\"><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 1 0 0 1 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface>"
 ---
 geometry: {"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[0,1],[0,0]]]]}
 
 === lines in GML 3
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiLineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:lineStringMember><gml:LineString><gml:posList>1 2 3 4</gml:posList></gml:LineString></gml:lineStringMember></gml:MultiLineString>"
 ---
 value: {"type":"MultiLineString","coordinates":[[[1,2],[3,4]]]}
 
 === polygons in GML 3
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiPolygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:polygonMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 1 0 0 1 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:polygonMember></gml:MultiPolygon>"
 ---
 value: {"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[0,1],[0,0]]]]}
 
 === a collection in GML 3
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiGeometry xmlns:gml=\"http://www.opengis.net/gml\"><gml:geometryMember><gml:Point><gml:pos>1 2</gml:pos></gml:Point></gml:geometryMember><gml:geometryMember><gml:LineString><gml:posList>1 2 3 4</gml:posList></gml:LineString></gml:geometryMember></gml:MultiGeometry>"
 ---
 value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"LineString","coordinates":[[1,2],[3,4]]}]}
 
 === a linear ring in GML 3
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LinearRing xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList>0 0 1 0 0 1 0 0</gml:posList></gml:LinearRing>"
 ---
 value: {"type":"LineString","coordinates":[[0,0],[1,0],[0,1],[0,0]]}
 
 === features in GML 3 are a collection
-geo.gml3ToGeoJSON
-"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:myNS=\"http://example.com/myNS\"><gml:featureMember><myNS:someFeature><myNS:the_geom><gml:Point srsName=\"EPSG:4326\"><gml:coordinates>1,2</gml:coordinates></gml:Point></myNS:the_geom></myNS:someFeature></gml:featureMember><gml:featureMember><myNS:someFeature><myNS:the_geom><gml:Point srsName=\"EPSG:4326\"><gml:coordinates>3,4</gml:coordinates></gml:Point></myNS:the_geom></myNS:someFeature></gml:featureMember></gml:FeatureCollection>"
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:myNS=\"http://example.com/myNS\"><gml:featureMember><myNS:someFeature><myNS:the_geom><gml:Point srsName=\"OGC:CRS84\"><gml:coordinates>1,2</gml:coordinates></gml:Point></myNS:the_geom></myNS:someFeature></gml:featureMember><gml:featureMember><myNS:someFeature><myNS:the_geom><gml:Point srsName=\"OGC:CRS84\"><gml:coordinates>3,4</gml:coordinates></gml:Point></myNS:the_geom></myNS:someFeature></gml:featureMember></gml:FeatureCollection>"
 ---
 value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[3,4]}]}
 
 === features in GML 3 without geometries hold none
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\"><gml:featureMember><SomeFeatureWithoutGeometry><SomeProperty>42</SomeProperty></SomeFeatureWithoutGeometry></gml:featureMember></gml:FeatureCollection>"
 ---
 error: No geometries in GML.
 
 === a GML 3 document that is not closed is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\">"
 ---
 error: Failed to parse GML.
 
 === a point in GML 2
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>10,20</gml:coordinates></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[10,20]}
 
 === a point in GML 2 with a third ordinate
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>10,20,30</gml:coordinates></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[10,20]}
 
 === a point in GML 2 with a coord element
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coord><gml:X>10</gml:X><gml:Y>20</gml:Y></gml:coord></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[10,20]}
 
 === coordinates in GML 2 with their own separators
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates cs=\";\" ts=\"|\">10;20</gml:coordinates></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[10,20]}
 
 === a line in GML 2
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>10,10 20,20 30,10</gml:coordinates></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[10,10],[20,20],[30,10]]}
 
 === a polygon in GML 2
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates>10,10 20,10 20,20 10,20 10,10</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs></gml:Polygon>"
 ---
 value: {"type":"Polygon","coordinates":[[[10,10],[20,10],[20,20],[10,20],[10,10]]]}
 
 === points in GML 2
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml\"><gml:pointMember><gml:Point><gml:coordinates>1,2</gml:coordinates></gml:Point></gml:pointMember></gml:MultiPoint>"
 ---
 value: {"type":"MultiPoint","coordinates":[[1,2]]}
 
 === lines in GML 2
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiLineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:lineStringMember><gml:LineString><gml:coordinates>1,2 3,4</gml:coordinates></gml:LineString></gml:lineStringMember></gml:MultiLineString>"
 ---
 value: {"type":"MultiLineString","coordinates":[[[1,2],[3,4]]]}
 
 === polygons with holes in GML 2
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiPolygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:polygonMember><gml:Polygon><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates>0,0 1,0 0,1 0,0</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs><gml:innerBoundaryIs><gml:LinearRing><gml:coordinates>0.1,0.1 0.2,0.1 0.1,0.2 0.1,0.1</gml:coordinates></gml:LinearRing></gml:innerBoundaryIs></gml:Polygon></gml:polygonMember></gml:MultiPolygon>"
 ---
 value: {"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[0,1],[0,0]],[[0.1,0.1],[0.2,0.1],[0.1,0.2],[0.1,0.1]]]]}
 
 === a collection in GML 2
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiGeometry xmlns:gml=\"http://www.opengis.net/gml\"><gml:geometryMember><gml:Point><gml:coordinates>10,20</gml:coordinates></gml:Point></gml:geometryMember><gml:geometryMember><gml:LineString><gml:coordinates>10,10 20,20</gml:coordinates></gml:LineString></gml:geometryMember></gml:MultiGeometry>"
 ---
 value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[10,20]},{"type":"LineString","coordinates":[[10,10],[20,20]]}]}
 
 === geometries of one feature in GML 2 are a collection
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://m\"><gml:featureMember><m:f><m:g><gml:Point><gml:coordinates>1,2</gml:coordinates></gml:Point></m:g><m:h><gml:Point><gml:coordinates>3,4</gml:coordinates></gml:Point></m:h></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"Point","coordinates":[3,4]}]}
 
 === an empty feature collection in GML 2 holds no geometry
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\"></gml:FeatureCollection>"
 ---
 error: No geometries in GML.
 
 === coordinates in GML 2 separated by spaces are refused
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>10 20</gml:coordinates></gml:Point>"
 ---
 error: Failed to parse GML.
 
 === a line in GML 2 of one point is refused
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>1,2</gml:coordinates></gml:LineString>"
 ---
 error: Failed to parse GML.
 
 === coordinates in GML 2 that are no numbers are refused
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>a,b</gml:coordinates></gml:Point>"
 ---
 error: Failed to parse GML.
 
 === a point in GML 2 without coordinates is refused
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"></gml:Point>"
 ---
 error: Failed to parse GML.
 
 === a GML 2 document that is not closed is refused
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\">"
 ---
 error: Failed to parse GML.
@@ -2429,8 +2465,8 @@ geo.kmlToGeoJSON
 error: Failed to parse KML.
 
 === an external entity in GML is not resolved
-geo.gml3ToGeoJSON
-"<?xml version=\"1.0\"?><!DOCTYPE gml [ <!ENTITY xxe SYSTEM \"file:///etc/hostname\"> ]><gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:coordinates>&xxe;</gml:coordinates></gml:Point>"
+geo.gmlToGeoJSON
+"<?xml version=\"1.0\"?><!DOCTYPE gml [ <!ENTITY xxe SYSTEM \"file:///etc/hostname\"> ]><gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"OGC:CRS84\"><gml:coordinates>&xxe;</gml:coordinates></gml:Point>"
 ---
 error: Failed to parse GML.
 
@@ -2527,13 +2563,13 @@ geo.kmlToGeoJSON
 error: Geographic input exceeds the maximum size of 4194304 bytes.
 
 === GML of 4194305 bytes is refused
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<x/><4194301 times  >"
 ---
 error: Geographic input exceeds the maximum size of 4194304 bytes.
 
 === GML 3 of 4194305 bytes is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<x/><4194301 times  >"
 ---
 error: Geographic input exceeds the maximum size of 4194304 bytes.
@@ -2932,7 +2968,7 @@ geo.kmlToGeoJSON
 value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
 
 === GML 3 features keep their own geometry kinds
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://m\"><gml:featureMember><m:f><m:g><gml:Point><gml:pos>1 2</gml:pos></gml:Point></m:g></m:f></gml:featureMember><gml:featureMember><m:f><m:g><gml:LineString><gml:posList>10 10 20 20</gml:posList></gml:LineString></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,2]},{"type":"LineString","coordinates":[[10,10],[20,20]]}]}
@@ -3178,7 +3214,7 @@ geo.kmlToGeoJSON
 value: {"type":"LineString","coordinates":[[0,0],[1,0],[0,1],[0,0]]}
 
 === GML 3 reads polygon boundaries written as GML 2 rings
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:outerBoundaryIs><gml:LinearRing><gml:coordinates>0,0 4,0 0,4 0,0</gml:coordinates></gml:LinearRing></gml:outerBoundaryIs><gml:innerBoundaryIs><gml:LinearRing><gml:coordinates>1,1 2,1 1,2 1,1</gml:coordinates></gml:LinearRing></gml:innerBoundaryIs></gml:Polygon>"
 ---
 value: {"type":"Polygon","coordinates":[[[0,0],[4,0],[0,4],[0,0]],[[1,1],[2,1],[1,2],[1,1]]]}
@@ -3208,13 +3244,13 @@ geo.wktToGeoJSON
 error: Invalid WKT.
 
 === GML 2 coordinate commas allow surrounding whitespace
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>1 , 2 3, 4</gml:coordinates></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
 
 === GML 3 coordinate commas allow surrounding whitespace
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>1 , 2 3, 4</gml:coordinates></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
@@ -3286,12 +3322,12 @@ geo.covers
 ---
 value: false
 
-=== a square covers no empty geometry
+=== an empty geometry is refused in covers
 geo.covers
 {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}
 {"type":"MultiPoint","coordinates":[]}
 ---
-value: false
+error: The geometries are empty.
 
 === a point on an edge is covered by the square
 geo.coveredBy
@@ -4168,519 +4204,709 @@ geo.kmlToGeoJSON
 error: Failed to parse KML.
 
 === a point in GML 3.2
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[1,2]}
 
 === a point in GML 3.2 read as GML 2
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[1,2]}
 
 === the latitude is first in urn:ogc:def:crs:EPSG::4326
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:EPSG::4326\"><gml:pos>52 13</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the latitude is first in urn:ogc:def:crs:EPSG:6.9:4326
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:EPSG:6.9:4326\"><gml:pos>52 13</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the latitude is first in urn:x-ogc:def:crs:EPSG:4326
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:x-ogc:def:crs:EPSG:4326\"><gml:pos>52 13</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the latitude is first in http://www.opengis.net/def/crs/EPSG/0/4326
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"http://www.opengis.net/def/crs/EPSG/0/4326\"><gml:pos>52 13</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the latitude is first in urn:ogc:def:crs:EPSG::4258
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:EPSG::4258\"><gml:pos>52 13</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the latitude is first in http://www.opengis.net/def/crs/EPSG/0/4258
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"http://www.opengis.net/def/crs/EPSG/0/4258\"><gml:pos>52 13</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the latitude is first in URN:OGC:DEF:CRS:EPSG::4326
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"URN:OGC:DEF:CRS:EPSG::4326\"><gml:pos>52 13</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
-=== the longitude is first in EPSG:4326
-geo.gml3ToGeoJSON
+=== the order of the axes is not stated in EPSG:4326
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:pos>13 52</gml:pos></gml:Point>"
 ---
+error: The order of the axes is not stated.
+
+=== the longitude is first in EPSG:4326 without swapped axes
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:pos>13 52</gml:pos></gml:Point>"
+false
+---
 value: {"type":"Point","coordinates":[13,52]}
 
-=== the longitude is first in epsg:4326
-geo.gml3ToGeoJSON
+=== the order of the axes is not stated in epsg:4326
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"epsg:4326\"><gml:pos>13 52</gml:pos></gml:Point>"
 ---
-value: {"type":"Point","coordinates":[13,52]}
+error: The order of the axes is not stated.
 
-=== the longitude is first in EPSG:4258
-geo.gml3ToGeoJSON
-"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4258\"><gml:pos>13 52</gml:pos></gml:Point>"
+=== the longitude is first in epsg:4326 without swapped axes
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"epsg:4326\"><gml:pos>13 52</gml:pos></gml:Point>"
+false
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
-=== the longitude is first in http://www.opengis.net/gml/srs/epsg.xml#4326
-geo.gml3ToGeoJSON
+=== the order of the axes is not stated in EPSG:4258
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4258\"><gml:pos>13 52</gml:pos></gml:Point>"
+---
+error: The order of the axes is not stated.
+
+=== the longitude is first in EPSG:4258 without swapped axes
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4258\"><gml:pos>13 52</gml:pos></gml:Point>"
+false
+---
+value: {"type":"Point","coordinates":[13,52]}
+
+=== the order of the axes is not stated in http://www.opengis.net/gml/srs/epsg.xml#4326
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"http://www.opengis.net/gml/srs/epsg.xml#4326\"><gml:pos>13 52</gml:pos></gml:Point>"
+---
+error: The order of the axes is not stated.
+
+=== the longitude is first in http://www.opengis.net/gml/srs/epsg.xml#4326 without swapped axes
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"http://www.opengis.net/gml/srs/epsg.xml#4326\"><gml:pos>13 52</gml:pos></gml:Point>"
+false
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the longitude is first in OGC:CRS84
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"OGC:CRS84\"><gml:pos>13 52</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the longitude is first in urn:ogc:def:crs:OGC:1.3:CRS84
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:OGC:1.3:CRS84\"><gml:pos>13 52</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the longitude is first in urn:ogc:def:crs:OGC::CRS84
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:OGC::CRS84\"><gml:pos>13 52</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the longitude is first in http://www.opengis.net/def/crs/OGC/1.3/CRS84
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"http://www.opengis.net/def/crs/OGC/1.3/CRS84\"><gml:pos>13 52</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === swapped axes of a short name
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:pos>52 13</gml:pos></gml:Point>"
 true
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === swapped axes of a URN
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:EPSG::4326\"><gml:pos>13 52</gml:pos></gml:Point>"
 true
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === axes that are not swapped
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:pos>13 52</gml:pos></gml:Point>"
 false
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === swapped axes without a reference system in GML 2
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>52,13 53,14</gml:coordinates></gml:LineString>"
 true
 ---
 value: {"type":"LineString","coordinates":[[13,52],[14,53]]}
 
 === swapped axes of a projected reference system
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25833\"><gml:pos>5819770 389281</gml:pos></gml:Point>"
 true
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[13.3682963422,52.5167828210]}
 
 === a point in urn:ogc:def:crs:EPSG::25832
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:EPSG::25832\"><gml:pos>691875.632 5334981.499</gml:pos></gml:Point>"
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[11.5792511603,48.1391286290]}
 
 === a point in EPSG:25833
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25833\"><gml:pos>389281 5819770</gml:pos></gml:Point>"
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[13.3682963422,52.5167828210]}
 
 === a point in http://www.opengis.net/def/crs/EPSG/0/32632
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"http://www.opengis.net/def/crs/EPSG/0/32632\"><gml:pos>400000 5700000</gml:pos></gml:Point>"
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[7.5611232056,51.4423523164]}
 
 === a point in EPSG:32756
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:32756\"><gml:pos>334873.2 6252266.1</gml:pos></gml:Point>"
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[151.2150000141,-33.8569999265]}
 
 === a point in http://www.opengis.net/gml/srs/epsg.xml#3857
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"http://www.opengis.net/gml/srs/epsg.xml#3857\"><gml:pos>1489199.3 6894007.6</gml:pos></gml:Point>"
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[13.3777049229,52.5162161895]}
 
 === a point in EPSG:25832 far from its meridian
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25832\"><gml:pos>918000 5675000</gml:pos></gml:Point>"
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[14.9687480022,51.0738239070]}
 
 === a point in EPSG:25828
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25828\"><gml:pos>400000 7000000</gml:pos></gml:Point>"
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[-16.9823020049,63.1154898711]}
 
 === a point in EPSG:25838
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25838\"><gml:pos>600000 7000000</gml:pos></gml:Point>"
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[46.9823020049,63.1154898711]}
 
 === a point in EPSG:32601
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:32601\"><gml:pos>500000 0</gml:pos></gml:Point>"
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[-177,0]}
 
 === a point in EPSG:32760
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:32760\"><gml:pos>500000 4000000</gml:pos></gml:Point>"
 ---
 geometry within 0.00000003: {"type":"Point","coordinates":[177,-54.1481041039]}
 
 === the reference system EPSG:31467 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:31467\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system EPSG:3044 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:3044\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system EPSG:4647 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4647\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system EPSG:25827 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25827\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system EPSG:25839 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25839\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system EPSG:32600 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:32600\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system EPSG:32661 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:32661\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system EPSG:32700 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:32700\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system EPSG:32761 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:32761\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
-=== the reference system EPSG:4979 is refused
-geo.gml3ToGeoJSON
-"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4979\"><gml:pos>1 2</gml:pos></gml:Point>"
+=== the height of a position in the reference system urn:ogc:def:crs:EPSG::4979 is dropped
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:EPSG::4979\"><gml:pos>2 1 3</gml:pos></gml:Point>"
 ---
-error: The coordinate reference system of the document is not supported.
+value: {"type":"Point","coordinates":[1,2]}
 
 === the reference system urn:ogc:def:crs:EPSG::7423 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:EPSG::7423\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
-=== the reference system urn:ogc:def:crs,crs:EPSG::25832,crs:EPSG::7837 is refused
-geo.gml3ToGeoJSON
-"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs,crs:EPSG::25832,crs:EPSG::7837\"><gml:pos>1 2</gml:pos></gml:Point>"
+=== a dimension with more than 200 characters in GML is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsDimension=\"                                                                                                                                                                                                        2\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+error: Failed to parse GML.
+
+=== a name of a reference system with more than 200 characters in GML is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs:EPSG:11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111:4326\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
+=== a list of positions in a reference system with heights in GML has three ordinates each
+geo.gmlToGeoJSON
+"<gml:LineString xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs:EPSG::4979\"><gml:posList>2 1 7 4 3 7</gml:posList></gml:LineString>"
+---
+value: {"type":"LineString","coordinates":[[1,2],[3,4]]}
+
+=== the reference system urn:ogc:def:crs:OGC::CRS84h for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs:OGC::CRS84h\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+error: The coordinate reference system of the document is not supported.
+
+=== the reference system EPSG:4326*7837 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"EPSG:4326*7837\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+error: The coordinate reference system of the document is not supported.
+
+=== the reference system EPSG:31467+7837 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"EPSG:31467+7837\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+error: The coordinate reference system of the document is not supported.
+
+=== the reference system urn:ogc:def:crs,crs:EPSG::31467,crs:EPSG::7837 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs,crs:EPSG::31467,crs:EPSG::7837\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+error: The coordinate reference system of the document is not supported.
+
+=== the reference system urn:adv:crs:DE_DHDN_3GK3 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:adv:crs:DE_DHDN_3GK3\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+error: The coordinate reference system of the document is not supported.
+
+=== the reference system urn:adv:crs:ETRS89_UTM30 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:adv:crs:ETRS89_UTM30\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+error: The coordinate reference system of the document is not supported.
+
+=== the reference system urn:adv:crs:ETRS89_UTM31 for 500000 0
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:adv:crs:ETRS89_UTM31\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[3,0]}
+
+=== the reference system urn:adv:crs:ETRS89_UTM33 for 500000 0
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:adv:crs:ETRS89_UTM33\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[15,0]}
+
+=== the reference system urn:ogc:def:crs,crs:EPSG::25832,crs:EPSG::7837 for 500000 0 7
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs,crs:EPSG::25832,crs:EPSG::7837\"><gml:pos>500000 0 7</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[9,0]}
+
+=== the reference system EPSG:25832+7837 for 500000 0 7
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"EPSG:25832+7837\"><gml:pos>500000 0 7</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[9,0]}
+
+=== the reference system urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH for 500000 0 7
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH\"><gml:pos>500000 0 7</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[9,0]}
+
+=== the reference system urn:adv:crs:ETRS89_UTM32 for 500000 0
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:adv:crs:ETRS89_UTM32\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[9,0]}
+
+=== the reference system http://www.opengis.net/def/crs-compound?1=http://www.opengis.net/def/crs/EPSG/0/4258&amp;2=http://www.opengis.net/def/crs/EPSG/0/5783 for 2 1
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"http://www.opengis.net/def/crs-compound?1=http://www.opengis.net/def/crs/EPSG/0/4258&amp;2=http://www.opengis.net/def/crs/EPSG/0/5783\"><gml:pos>2 1</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== the reference system urn:ogc:def:crs,crs:EPSG::4258,crs:EPSG::5783 for 2 1
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs,crs:EPSG::4258,crs:EPSG::5783\"><gml:pos>2 1</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== the reference system http://www.opengis.net/def/crs/EPSG/0/4937 for 2 1
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"http://www.opengis.net/def/crs/EPSG/0/4937\"><gml:pos>2 1</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== the reference system urn:ogc:def:crs:EPSG::4979 for 2 1
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs:EPSG::4979\"><gml:pos>2 1</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== the reference system https://www.opengis.net/def/crs/EPSG/0/4326 for 2 1
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"https://www.opengis.net/def/crs/EPSG/0/4326\"><gml:pos>2 1</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== the reference system https://www.opengis.net/gml/srs/epsg.xml#4326 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"https://www.opengis.net/gml/srs/epsg.xml#4326\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+error: The order of the axes is not stated.
+
+=== the reference system EPSG:4937 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"EPSG:4937\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+error: The order of the axes is not stated.
+
+=== the reference system https://www.opengis.net/def/crs/OGC/1.3/CRS84 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"https://www.opengis.net/def/crs/OGC/1.3/CRS84\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== the reference system http://www.opengis.net/def/crs/OGC/0/CRS84 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"http://www.opengis.net/def/crs/OGC/0/CRS84\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== the reference system urn:ogc:def:crs:OGC:2:84 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs:OGC:2:84\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== the reference system urn:ogc:def:crs:CRS:1.3:84 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs:CRS:1.3:84\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== the reference system urn:ogc:def:crs:CRS::84 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs:CRS::84\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== the reference system CRS:84 for 1 2
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"CRS:84\"><gml:pos>1 2</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
 === the reference system EPSG: is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system EPSG:04326 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:04326\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system WGS84 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"WGS84\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system without a name is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === the reference system urn:ogc:def:crs:EPSG::4326:1 is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:EPSG::4326:1\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === degrees in UTM as northing is out of range
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25832\"><gml:pos>8.5 -0.1</gml:pos></gml:Point>"
 ---
 error: The geometry leaves the range of longitude and latitude.
 
 === swapped eastings and northings is out of range
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25832\"><gml:pos>5334981 691875</gml:pos></gml:Point>"
 ---
 error: The geometry leaves the range of longitude and latitude.
 
 === a northing beyond the pole is out of range
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:32632\"><gml:pos>500000 10000001</gml:pos></gml:Point>"
 ---
 error: The geometry leaves the range of longitude and latitude.
 
 === an easting beyond the zone is out of range
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:32632\"><gml:pos>1000001 5000000</gml:pos></gml:Point>"
 ---
 error: The geometry leaves the range of longitude and latitude.
 
 === web Mercator beyond its extent is out of range
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:3857\"><gml:pos>20037509 0</gml:pos></gml:Point>"
 ---
 error: The geometry leaves the range of longitude and latitude.
 
 === a latitude beyond the pole is out of range
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:EPSG::4326\"><gml:pos>91 2</gml:pos></gml:Point>"
 ---
 error: The geometry leaves the range of longitude and latitude.
 
 === an infinite easting is out of range
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25832\"><gml:pos>1e999 5000000</gml:pos></gml:Point>"
 ---
 error: The geometry leaves the range of longitude and latitude.
 
 === UTM without a reference system is out of range
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>691875 5334981</gml:pos></gml:Point>"
 ---
 error: The geometry leaves the range of longitude and latitude.
 
 === a geometry takes over the reference system of the bounds around it
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:boundedBy><gml:Envelope srsName=\"urn:ogc:def:crs:EPSG::4326\"><gml:lowerCorner>50 10</gml:lowerCorner><gml:upperCorner>55 15</gml:upperCorner></gml:Envelope></gml:boundedBy><gml:featureMember><m:f><m:g><gml:Point><gml:pos>52 13</gml:pos></gml:Point></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === the own reference system of a geometry comes before that of the bounds
-geo.gml3ToGeoJSON
-"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:boundedBy><gml:Envelope srsName=\"EPSG:31467\"><gml:lowerCorner>50 10</gml:lowerCorner><gml:upperCorner>55 15</gml:upperCorner></gml:Envelope></gml:boundedBy><gml:featureMember><m:f><m:g><gml:Point srsName=\"EPSG:4326\"><gml:pos>13 52</gml:pos></gml:Point></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:boundedBy><gml:Envelope srsName=\"EPSG:31467\"><gml:lowerCorner>50 10</gml:lowerCorner><gml:upperCorner>55 15</gml:upperCorner></gml:Envelope></gml:boundedBy><gml:featureMember><m:f><m:g><gml:Point srsName=\"OGC:CRS84\"><gml:pos>13 52</gml:pos></gml:Point></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === an unsupported reference system of the bounds is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:boundedBy><gml:Envelope srsName=\"EPSG:31467\"><gml:lowerCorner>50 10</gml:lowerCorner><gml:upperCorner>55 15</gml:upperCorner></gml:Envelope></gml:boundedBy><gml:featureMember><m:f><m:g><gml:Point><gml:pos>13 52</gml:pos></gml:Point></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: The coordinate reference system of the document is not supported.
 
 === a member takes over the reference system of its geometry
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"urn:ogc:def:crs:EPSG::4326\"><gml:pointMember><gml:Point><gml:pos>52 13</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint>"
 ---
 value: {"type":"MultiPoint","coordinates":[[13,52]]}
 
 === the reference system of a position comes first
-geo.gml3ToGeoJSON
-"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:pos srsName=\"urn:ogc:def:crs:EPSG::4326\">52 13</gml:pos></gml:Point>"
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"OGC:CRS84\"><gml:pos srsName=\"urn:ogc:def:crs:EPSG::4326\">52 13</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === bounds in GML are no geometry
-geo.gml3ToGeoJSON
-"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\"><gml:boundedBy><gml:Envelope srsName=\"EPSG:4326\"><gml:lowerCorner>50 10</gml:lowerCorner><gml:upperCorner>55 15</gml:upperCorner></gml:Envelope></gml:boundedBy></gml:FeatureCollection>"
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\"><gml:boundedBy><gml:Envelope srsName=\"OGC:CRS84\"><gml:lowerCorner>50 10</gml:lowerCorner><gml:upperCorner>55 15</gml:upperCorner></gml:Envelope></gml:boundedBy></gml:FeatureCollection>"
 ---
 error: No geometries in GML.
 
 === bounds of a service are no geometry
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<w:FeatureCollection xmlns:w=\"http://www.opengis.net/wfs/2.0\" xmlns:m=\"http://example.com/m\" xmlns:gml=\"http://www.opengis.net/gml/3.2\"><w:boundedBy><gml:Envelope srsName=\"urn:ogc:def:crs:EPSG::4326\"><gml:lowerCorner>50 10</gml:lowerCorner><gml:upperCorner>55 15</gml:upperCorner></gml:Envelope></w:boundedBy><w:member><m:f><m:g><gml:Point><gml:pos>52 13</gml:pos></gml:Point></m:g></m:f></w:member></w:FeatureCollection>"
 ---
 value: {"type":"Point","coordinates":[13,52]}
 
 === an envelope in the place of a geometry is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><gml:Envelope><gml:lowerCorner>1 2</gml:lowerCorner><gml:upperCorner>3 4</gml:upperCorner></gml:Envelope></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: Failed to parse GML.
 
 === a point without a namespace in GML
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<Point><pos>1 2</pos></Point>"
 ---
 value: {"type":"Point","coordinates":[1,2]}
 
 === a point of another namespace is no point in GML
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><m:Point><m:pos>1 2</m:pos></m:Point></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: No geometries in GML.
 
 === a prefix in GML that is not declared is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: Failed to parse GML.
 
 === metadata of a geometry in GML is ignored
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:description>d</gml:description><gml:descriptionReference xlink:href=\"http://example.com\"/><gml:identifier codeSpace=\"c\">i</gml:identifier><gml:name>n</gml:name><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 value: {"type":"Point","coordinates":[1,2]}
 
 === a surface in GML
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml\"><gml:patches><gml:PolygonPatch interpolation=\"planar\"><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface>"
 ---
 value: {"type":"Polygon","coordinates":[[[0,0],[4,0],[0,4],[0,0]]]}
 
-=== a surface of two patches in GML is a collection
-geo.gml3ToGeoJSON
+=== a surface of two patches in GML is their area
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>4 0 8 0 8 4 4 4 4 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface>"
 ---
-value: {"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]},{"type":"Polygon","coordinates":[[[4,0],[8,0],[8,4],[4,4],[4,0]]]}]}
+geometry: {"type":"Polygon","coordinates":[[[0,0],[8,0],[8,4],[0,4],[0,0]]]}
 
 === a surface of two patches and a hole in GML keeps the hole
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior><gml:interior><gml:LinearRing><gml:posList>1 1 1 2 2 2 2 1 1 1</gml:posList></gml:LinearRing></gml:interior></gml:PolygonPatch><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>4 0 8 0 8 4 4 4 4 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface>"
 ---
-value: {"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]],[[1,1],[1,2],[2,2],[2,1],[1,1]]]},{"type":"Polygon","coordinates":[[[4,0],[8,0],[8,4],[4,4],[4,0]]]}]}
+geometry: {"type":"Polygon","coordinates":[[[0,0],[8,0],[8,4],[0,4],[0,0]],[[1,1],[1,2],[2,2],[2,1],[1,1]]]}
 
 === a surface of two patches in GML takes its reference system
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"urn:ogc:def:crs:EPSG::4326\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 0 4 4 4 4 0 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 4 0 8 4 8 4 4 0 4</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface>"
 ---
-value: {"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]},{"type":"Polygon","coordinates":[[[4,0],[8,0],[8,4],[4,4],[4,0]]]}]}
+geometry: {"type":"Polygon","coordinates":[[[0,0],[8,0],[8,4],[0,4],[0,0]]]}
 
 === a surface of a patch and a Triangle in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:Triangle><gml:exterior><gml:LinearRing><gml:posList>4 0 8 0 8 4 4 4 4 0</gml:posList></gml:LinearRing></gml:exterior></gml:Triangle></gml:patches></gml:Surface>"
 ---
 error: Failed to parse GML.
 
 === a surface of a patch and a patch that is not planar in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:PolygonPatch interpolation=\"spherical\"><gml:exterior><gml:LinearRing><gml:posList>4 0 8 0 8 4 4 4 4 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface>"
 ---
 error: Failed to parse GML.
 
 === a surface of a patch and a patch without an exterior in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:PolygonPatch/></gml:patches></gml:Surface>"
 ---
 error: Failed to parse GML.
 
 === a surface without patches in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches></gml:patches></gml:Surface>"
 ---
 error: Failed to parse GML.
 
-=== a polyhedral surface of two patches in GML is a collection
-geo.gml3ToGeoJSON
+=== a polyhedral surface of two patches in GML is their area
+geo.gmlToGeoJSON
 "<gml:PolyhedralSurface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>4 0 8 0 8 4 4 4 4 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:PolyhedralSurface>"
 ---
-value: {"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]},{"type":"Polygon","coordinates":[[[4,0],[8,0],[8,4],[4,4],[4,0]]]}]}
+geometry: {"type":"Polygon","coordinates":[[[0,0],[8,0],[8,4],[0,4],[0,0]]]}
+
+=== a surface of patches of which one crosses itself in GML is refused
+geo.gmlToGeoJSON
+"<gml:Surface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 1 0 1 1 0 1 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>5 0 6 1 6 0 5 1 5 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface>"
+---
+error: The geometry is not valid.
+
+=== a surface of patches that are apart in GML is a multi polygon
+geo.gmlToGeoJSON
+"<gml:Surface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 1 0 1 1 0 1 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>5 0 6 0 6 1 5 1 5 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface>"
+---
+geometry: {"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[1,1],[0,1],[0,0]]],[[[5,0],[6,0],[6,1],[5,1],[5,0]]]]}
 
 === a polyhedral surface of one patch in GML is a polygon
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:PolyhedralSurface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:PolyhedralSurface>"
 ---
 value: {"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]}
 
 === a triangulated surface in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Tin xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:patches><gml:Triangle><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Triangle></gml:patches></gml:Tin>"
 ---
 error: Failed to parse GML.
 
 === a multi surface of surfaces of one patch in GML is a multi polygon
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiSurface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:surfaceMember><gml:Surface><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></gml:surfaceMember><gml:surfaceMember><gml:Surface><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>4 0 8 0 8 4 4 4 4 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></gml:surfaceMember></gml:MultiSurface>"
 ---
 value: {"type":"MultiPolygon","coordinates":[[[[0,0],[4,0],[4,4],[0,4],[0,0]]],[[[4,0],[8,0],[8,4],[4,4],[4,0]]]]}
 
-=== a multi surface with a surface of two patches in GML is a collection
-geo.gml3ToGeoJSON
+=== a multi surface with a surface of two patches in GML is a multi polygon
+geo.gmlToGeoJSON
 "<gml:MultiSurface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:surfaceMember><gml:Surface><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>4 0 8 0 8 4 4 4 4 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></gml:surfaceMember><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>20 0 24 0 24 4 20 4 20 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface>"
 ---
-value: {"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]},{"type":"Polygon","coordinates":[[[4,0],[8,0],[8,4],[4,4],[4,0]]]}]},{"type":"Polygon","coordinates":[[[20,0],[24,0],[24,4],[20,4],[20,0]]]}]}
+geometry: {"type":"MultiPolygon","coordinates":[[[[0,0],[8,0],[8,4],[0,4],[0,0]]],[[[20,0],[24,0],[24,4],[20,4],[20,0]]]]}
 
 === a multi surface with a multi geometry in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiSurface xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:surfaceMember><gml:MultiGeometry><gml:geometryMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:geometryMember></gml:MultiGeometry></gml:surfaceMember></gml:MultiSurface>"
 ---
 error: Failed to parse GML.
-
-=== a surface of two patches in GML in 127 multi geometries is read
-geo.gml3ToGeoJSON
-"<gml:MultiGeometry xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:Surface><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>4 0 8 0 8 4 4 4 4 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry>"
----
-value: {"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"GeometryCollection","geometries":[{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]},{"type":"Polygon","coordinates":[[[4,0],[8,0],[8,4],[4,4],[4,0]]]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}
-
-=== a surface of two patches in GML in 128 multi geometries is refused
-geo.gml3ToGeoJSON
-"<gml:MultiGeometry xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:MultiGeometry><gml:geometryMember><gml:Surface><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 4 4 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList>4 0 8 0 8 4 4 4 4 0</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry></gml:geometryMember></gml:MultiGeometry>"
----
-error: Geometry nesting exceeds the maximum of 128 levels.
 
 === a nested collection of adjacent squares is valid
 geo.isValid
@@ -4696,361 +4922,427 @@ geo.covers
 value: true
 
 === a patch of the kind Triangle in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml\"><gml:patches><gml:Triangle><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Triangle></gml:patches></gml:Surface>"
 ---
 error: Failed to parse GML.
 
 === a patch of the kind Rectangle in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml\"><gml:patches><gml:Rectangle><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Rectangle></gml:patches></gml:Surface>"
 ---
 error: Failed to parse GML.
 
 === a patch of the kind Cone in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Surface xmlns:gml=\"http://www.opengis.net/gml\"><gml:patches><gml:Cone><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Cone></gml:patches></gml:Surface>"
 ---
 error: Failed to parse GML.
 
 === a curve of two segments in GML
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Curve xmlns:gml=\"http://www.opengis.net/gml\"><gml:segments><gml:LineStringSegment interpolation=\"linear\"><gml:posList>0 0 1 1</gml:posList></gml:LineStringSegment><gml:LineStringSegment><gml:posList>1 1 2 0</gml:posList></gml:LineStringSegment></gml:segments></gml:Curve>"
 ---
 value: {"type":"LineString","coordinates":[[0,0],[1,1],[2,0]]}
 
 === a curve of segments that do not meet in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Curve xmlns:gml=\"http://www.opengis.net/gml\"><gml:segments><gml:LineStringSegment><gml:posList>0 0 1 1</gml:posList></gml:LineStringSegment><gml:LineStringSegment><gml:posList>2 2 2 0</gml:posList></gml:LineStringSegment></gml:segments></gml:Curve>"
 ---
 error: Failed to parse GML.
 
 === a segment of the kind Arc in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Curve xmlns:gml=\"http://www.opengis.net/gml\"><gml:segments><gml:Arc><gml:posList>0 0 1 1 2 0</gml:posList></gml:Arc></gml:segments></gml:Curve>"
 ---
 error: Failed to parse GML.
 
 === a segment of the kind ArcString in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Curve xmlns:gml=\"http://www.opengis.net/gml\"><gml:segments><gml:ArcString><gml:posList>0 0 1 1 2 0</gml:posList></gml:ArcString></gml:segments></gml:Curve>"
 ---
 error: Failed to parse GML.
 
 === a segment of the kind Circle in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Curve xmlns:gml=\"http://www.opengis.net/gml\"><gml:segments><gml:Circle><gml:posList>0 0 1 1 2 0</gml:posList></gml:Circle></gml:segments></gml:Curve>"
 ---
 error: Failed to parse GML.
 
 === a segment of the kind GeodesicString in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Curve xmlns:gml=\"http://www.opengis.net/gml\"><gml:segments><gml:GeodesicString><gml:posList>0 0 1 1 2 0</gml:posList></gml:GeodesicString></gml:segments></gml:Curve>"
 ---
 error: Failed to parse GML.
 
 === a segment of the kind CubicSpline in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Curve xmlns:gml=\"http://www.opengis.net/gml\"><gml:segments><gml:CubicSpline><gml:posList>0 0 1 1 2 0</gml:posList></gml:CubicSpline></gml:segments></gml:Curve>"
 ---
 error: Failed to parse GML.
 
 === a segment in GML that is not linear is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Curve xmlns:gml=\"http://www.opengis.net/gml\"><gml:segments><gml:LineStringSegment interpolation=\"geodesic\"><gml:posList>0 0 1 1</gml:posList></gml:LineStringSegment></gml:segments></gml:Curve>"
 ---
 error: Failed to parse GML.
 
 === a ring of curves in GML
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:exterior><gml:Ring><gml:curveMember><gml:LineString><gml:posList>0 0 4 0 0 4</gml:posList></gml:LineString></gml:curveMember><gml:curveMember><gml:Curve><gml:segments><gml:LineStringSegment><gml:posList>0 4 0 0</gml:posList></gml:LineStringSegment></gml:segments></gml:Curve></gml:curveMember></gml:Ring></gml:exterior></gml:Polygon>"
 ---
 value: {"type":"Polygon","coordinates":[[[0,0],[4,0],[0,4],[0,0]]]}
 
 === a ring of curves in GML that is not closed is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:exterior><gml:Ring><gml:curveMember><gml:LineString><gml:posList>0 0 4 0 0 4</gml:posList></gml:LineString></gml:curveMember></gml:Ring></gml:exterior></gml:Polygon>"
 ---
 error: Failed to parse GML.
 
 === a ring in GML that is not closed is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 1 1</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>"
 ---
 error: Failed to parse GML.
 
 === a polygon without a shell in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"/>"
 ---
 error: Failed to parse GML.
 
 === a shell in GML of two rings is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Polygon xmlns:gml=\"http://www.opengis.net/gml\"><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>"
 ---
 error: Failed to parse GML.
 
 === a solid in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Solid xmlns:gml=\"http://www.opengis.net/gml\"><gml:exterior><gml:CompositeSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:CompositeSurface></gml:exterior></gml:Solid>"
 ---
 error: Failed to parse GML.
 
 === a solid in a feature in GML beside a point is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><gml:Point><gml:pos>1 2</gml:pos></gml:Point><gml:Solid><gml:exterior><gml:CompositeSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:CompositeSurface></gml:exterior></gml:Solid></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: Failed to parse GML.
 
 === a composite surface in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:CompositeSurface xmlns:gml=\"http://www.opengis.net/gml\"><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:CompositeSurface>"
 ---
 error: Failed to parse GML.
 
 === a composite surface in a feature in GML beside a point is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><gml:Point><gml:pos>1 2</gml:pos></gml:Point><gml:CompositeSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:CompositeSurface></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: Failed to parse GML.
 
 === an oriented surface in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:OrientableSurface xmlns:gml=\"http://www.opengis.net/gml\" orientation=\"-\"><gml:baseSurface><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:baseSurface></gml:OrientableSurface>"
 ---
 error: Failed to parse GML.
 
 === an oriented surface in a feature in GML beside a point is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><gml:Point><gml:pos>1 2</gml:pos></gml:Point><gml:OrientableSurface orientation=\"-\"><gml:baseSurface><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:baseSurface></gml:OrientableSurface></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: Failed to parse GML.
 
 === a composite curve in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:CompositeCurve xmlns:gml=\"http://www.opengis.net/gml\"><gml:curveMember><gml:LineString><gml:posList>0 0 4 0 0 4</gml:posList></gml:LineString></gml:curveMember></gml:CompositeCurve>"
 ---
 error: Failed to parse GML.
 
 === a composite curve in a feature in GML beside a point is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><gml:Point><gml:pos>1 2</gml:pos></gml:Point><gml:CompositeCurve><gml:curveMember><gml:LineString><gml:posList>0 0 4 0 0 4</gml:posList></gml:LineString></gml:curveMember></gml:CompositeCurve></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: Failed to parse GML.
 
 === a grid with an origin in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:RectifiedGrid xmlns:gml=\"http://www.opengis.net/gml\"><gml:origin><gml:Point><gml:pos>1 2</gml:pos></gml:Point></gml:origin></gml:RectifiedGrid>"
 ---
 error: Failed to parse GML.
 
 === a grid with an origin in a feature in GML beside a point is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><gml:Point><gml:pos>1 2</gml:pos></gml:Point><gml:RectifiedGrid><gml:origin><gml:Point><gml:pos>1 2</gml:pos></gml:Point></gml:origin></gml:RectifiedGrid></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: Failed to parse GML.
 
 === an arc with a center in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:ArcByCenterPoint xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>1 2</gml:pos></gml:ArcByCenterPoint>"
 ---
 error: Failed to parse GML.
 
 === an arc with a center in a feature in GML beside a point is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><gml:Point><gml:pos>1 2</gml:pos></gml:Point><gml:ArcByCenterPoint><gml:pos>1 2</gml:pos></gml:ArcByCenterPoint></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: Failed to parse GML.
 
 === a composite surface among surfaces in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiSurface xmlns:gml=\"http://www.opengis.net/gml\"><gml:surfaceMember><gml:CompositeSurface><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:CompositeSurface></gml:surfaceMember></gml:MultiSurface>"
 ---
 error: Failed to parse GML.
 
 === a member of a geometry by reference in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:pointMember><gml:Point><gml:pos>1 2</gml:pos></gml:Point></gml:pointMember><gml:pointMember xlink:href=\"#p\"/></gml:MultiPoint>"
 ---
 error: Failed to parse GML.
 
 === a geometry property by reference in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><gml:pointProperty xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"#p\"/></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: Failed to parse GML.
 
 === a feature by reference in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:featureMember xlink:href=\"#f\"/></gml:FeatureCollection>"
 ---
 error: Failed to parse GML.
 
+=== an empty geometry in GML that refers to another place is refused
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:m=\"http://example.com/m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:featureMember><m:f><m:g><gml:Point gml:id=\"p\"><gml:pos>1 2</gml:pos></gml:Point></m:g><m:e><gml:MultiSurface><gml:surfaceMember xlink:href=\"#s\"/></gml:MultiSurface></m:e></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+error: Failed to parse GML.
+
+=== GML with only empty geometries is refused
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:m=\"http://example.com/m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:featureMember><m:f><m:e><gml:MultiSurface/></m:e><m:e><gml:Point/></m:e></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+error: Failed to parse GML.
+
+=== an empty member of a multi geometry in GML is left out
+geo.gmlToGeoJSON
+"<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml/3.2\"><gml:pointMember><gml:Point/></gml:pointMember><gml:pointMember><gml:Point><gml:pos>1 2</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint>"
+---
+value: {"type":"MultiPoint","coordinates":[[1,2]]}
+
+=== an empty geometry in GML next to another one is left out
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:m=\"http://example.com/m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:featureMember><m:f><m:e><gml:MultiSurface srsName=\"OGC:CRS84\"><gml:name>n</gml:name></gml:MultiSurface></m:e><m:e><gml:Polygon><gml:exterior/></gml:Polygon></m:e><m:g><gml:Point gml:id=\"p\"><gml:pos>1 2</gml:pos></gml:Point></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== additional objects of WFS are refused
+geo.gmlToGeoJSON
+"<wfs:FeatureCollection xmlns:wfs=\"http://www.opengis.net/wfs/2.0\" xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:m=\"http://example.com/m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><wfs:member><m:f><m:g><gml:Point gml:id=\"p\"><gml:pos>1 2</gml:pos></gml:Point></m:g></m:f></wfs:member><wfs:additionalObjects><wfs:SimpleFeatureCollection/></wfs:additionalObjects></wfs:FeatureCollection>"
+---
+error: Failed to parse GML.
+
+=== a reference to another document in an element of another namespace in GML is not followed
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:m=\"http://example.com/m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:featureMember><m:f><m:g><gml:Point gml:id=\"p\"><gml:pos>1 2</gml:pos></gml:Point></m:g><m:h xlink:href=\"http://example.com/h\"/></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== a geometry property that refers to another document in GML is refused
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:m=\"http://example.com/m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:featureMember><m:f><m:g><gml:Point gml:id=\"p\"><gml:pos>1 2</gml:pos></gml:Point></m:g><gml:pointProperty xlink:href=\"http://example.com/q\"/></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+error: Failed to parse GML.
+
+=== a geometry property that refers to a missing element in GML is refused
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:m=\"http://example.com/m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:featureMember><m:f><m:g><gml:Point gml:id=\"p\"><gml:pos>1 2</gml:pos></gml:Point></m:g><gml:pointProperty xlink:href=\"#q\"/></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+error: Failed to parse GML.
+
+=== a reference to a feature of the document in GML is not followed
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:m=\"http://example.com/m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:featureMember><m:f><m:o gml:id=\"o\"/><gml:featureMember xlink:href=\"#o\"/><m:g><gml:Point gml:id=\"p\"><gml:pos>1 2</gml:pos></gml:Point></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+value: {"type":"Point","coordinates":[1,2]}
+
+=== a reference to a solid of the document in GML is refused
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:m=\"http://example.com/m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:featureMember><m:f><m:g><gml:Point><gml:pos>1 2</gml:pos></gml:Point></m:g><m:s><gml:Solid gml:id=\"s\"/></m:s><m:h xlink:href=\"#s\"/></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+error: Failed to parse GML.
+
+=== a reference to a geometry of the document in GML is refused
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml/3.2\" xmlns:m=\"http://example.com/m\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><gml:featureMember><m:f><m:g><gml:Point gml:id=\"p\"><gml:pos>1 2</gml:pos></gml:Point></m:g><m:h xlink:href=\"#p\"/></m:f></gml:featureMember></gml:FeatureCollection>"
+---
+error: Failed to parse GML.
+
 === a reference in an element of another namespace is not followed in GML
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><m:owner xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"#p\"/><gml:Point><gml:pos>1 2</gml:pos></gml:Point></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 value: {"type":"Point","coordinates":[1,2]}
 
 === an element of another namespace in a geometry in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:pos>1 2</gml:pos><m:x/></gml:Point>"
 ---
 error: Failed to parse GML.
 
 === positions outside of a geometry in GML are refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:featureMember><m:f><m:g><gml:pos>1 2</gml:pos></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 error: Failed to parse GML.
 
 === several members in one element in GML
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiSurface xmlns:gml=\"http://www.opengis.net/gml\"><gml:surfaceMembers><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>5 5 6 5 5 6 5 5</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMembers></gml:MultiSurface>"
 ---
 value: {"type":"MultiPolygon","coordinates":[[[[0,0],[4,0],[0,4],[0,0]]],[[[5,5],[6,5],[5,6],[5,5]]]]}
 
 === two geometries in an element for one member in GML are refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiSurface xmlns:gml=\"http://www.opengis.net/gml\"><gml:surfaceMember><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon><gml:Polygon><gml:exterior><gml:LinearRing><gml:posList>0 0 4 0 0 4 0 0</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></gml:surfaceMember></gml:MultiSurface>"
 ---
 error: Failed to parse GML.
 
 === a line among points in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml\"><gml:pointMember><gml:LineString><gml:posList>1 2 3 4</gml:posList></gml:LineString></gml:pointMember></gml:MultiPoint>"
 ---
 error: Failed to parse GML.
 
 === a multi geometry without members in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiPoint xmlns:gml=\"http://www.opengis.net/gml\"/>"
 ---
 error: Failed to parse GML.
 
 === a multi geometry among geometries in GML keeps its nesting
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiGeometry xmlns:gml=\"http://www.opengis.net/gml\"><gml:geometryMember><gml:MultiPoint><gml:pointMember><gml:Point><gml:pos>1 2</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint></gml:geometryMember></gml:MultiGeometry>"
 ---
 value: {"type":"GeometryCollection","geometries":[{"type":"MultiPoint","coordinates":[[1,2]]}]}
 
 === the dimension of a geometry in GML holds for its positions
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\" srsDimension=\"3\"><gml:posList>1 2 3 4 5 6</gml:posList></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[4,5]]}
 
 === the dimension of the bounds in GML holds for positions
-geo.gml3ToGeoJSON
-"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:boundedBy><gml:Envelope srsName=\"EPSG:4326\" srsDimension=\"3\"><gml:lowerCorner>50 10</gml:lowerCorner><gml:upperCorner>55 15</gml:upperCorner></gml:Envelope></gml:boundedBy><gml:featureMember><m:f><m:g><gml:LineString><gml:posList>1 2 3 4 5 6</gml:posList></gml:LineString></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
+geo.gmlToGeoJSON
+"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\" xmlns:m=\"http://example.com/m\"><gml:boundedBy><gml:Envelope srsName=\"OGC:CRS84\" srsDimension=\"3\"><gml:lowerCorner>50 10</gml:lowerCorner><gml:upperCorner>55 15</gml:upperCorner></gml:Envelope></gml:boundedBy><gml:featureMember><m:f><m:g><gml:LineString><gml:posList>1 2 3 4 5 6</gml:posList></gml:LineString></m:g></m:f></gml:featureMember></gml:FeatureCollection>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[4,5]]}
 
 === the dimension of GML 3.0
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList dimension=\"3\">1 2 3 4 5 6</gml:posList></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[4,5]]}
 
 === a dimension of 4 in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList srsDimension=\"4\">1 2 3 4 5 6 7 8</gml:posList></gml:LineString>"
 ---
 error: Failed to parse GML.
 
 === a position that has not the dimension of its geometry in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\" srsDimension=\"3\"><gml:pos>1 2</gml:pos><gml:pos>3 4</gml:pos></gml:LineString>"
 ---
 error: Failed to parse GML.
 
 === a list of positions that is not a multiple of the dimension in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList>1 2 3</gml:posList></gml:LineString>"
 ---
 error: Failed to parse GML.
 
 === a list of positions with its count in GML
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList count=\"2\">1 2 4 5</gml:posList></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[4,5]]}
 
-=== a list of positions with another count in GML is refused
-geo.gml3ToGeoJSON
+=== the count of a list of positions in GML is not read
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:posList count=\"2\">1 2 3 4 5 6</gml:posList></gml:LineString>"
 ---
-error: Failed to parse GML.
+value: {"type":"LineString","coordinates":[[1,2],[3,4],[5,6]]}
 
 === a tuple of four ordinates in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates>1,2,3,4 5,6,7,8</gml:coordinates></gml:LineString>"
 ---
 error: Failed to parse GML.
 
 === positions in two forms in GML are refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>1 2</gml:pos><gml:coordinates>3,4</gml:coordinates></gml:LineString>"
 ---
 error: Failed to parse GML.
 
 === coordinates with a decimal comma in GML
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates decimal=\",\" cs=\";\" ts=\" \">1,5;2 4;5</gml:coordinates></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1.5,2],[4,5]]}
 
 === coordinates with separated ordinates and comma between tuples in GML
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates cs=\" \" ts=\",\">1 2, 4 5</gml:coordinates></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[4,5]]}
 
 === coordinates with the same separators in GML are refused
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates cs=\",\" ts=\",\">1,2,4,5</gml:coordinates></gml:LineString>"
 ---
 error: Failed to parse GML.
 
 === coordinates with a separator of two characters in GML are refused
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coordinates cs=\";;\">1;;2 4;;5</gml:coordinates></gml:LineString>"
 ---
 error: Failed to parse GML.
 
 === a coord without a second ordinate in GML is refused
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:coord><gml:X>1</gml:X></gml:coord></gml:Point>"
 ---
 error: Failed to parse GML.
 
 === coord elements with a third ordinate in GML
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:LineString xmlns:gml=\"http://www.opengis.net/gml\"><gml:coord><gml:X>1</gml:X><gml:Y>2</gml:Y><gml:Z>3</gml:Z></gml:coord><gml:coord><gml:X>4</gml:X><gml:Y>5</gml:Y></gml:coord></gml:LineString>"
 ---
 value: {"type":"LineString","coordinates":[[1,2],[4,5]]}
 
 === a number with a suffix in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>1d 2</gml:pos></gml:Point>"
 ---
 error: Failed to parse GML.
 
 === a point with two positions in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>1 2</gml:pos><gml:pos>3 4</gml:pos></gml:Point>"
 ---
 error: Failed to parse GML.
 
 === curves in GML as a multi curve
-geo.gml2ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:MultiCurve xmlns:gml=\"http://www.opengis.net/gml\"><gml:curveMember><gml:LineString><gml:posList>0 0 4 0 0 4</gml:posList></gml:LineString></gml:curveMember><gml:curveMember><gml:Curve><gml:segments><gml:LineStringSegment><gml:posList>0 4 0 0</gml:posList></gml:LineStringSegment></gml:segments></gml:Curve></gml:curveMember></gml:MultiCurve>"
 ---
 value: {"type":"MultiLineString","coordinates":[[[0,0],[4,0],[0,4]],[[0,4],[0,0]]]}
 
 === a document type in GML is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<!DOCTYPE a><gml:Point xmlns:gml=\"http://www.opengis.net/gml\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: Failed to parse GML.
@@ -5459,14 +5751,14 @@ geo.isValid
 value: false
 
 === a name in GML with other characters than letters is refused
-geo.gml3ToGeoJSON
+geo.gmlToGeoJSON
 "<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsDimension&#49;=\"3\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: Failed to parse GML.
 
 === attributes in GML without white space between them are refused
-geo.gml3ToGeoJSON
-"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"srsName=\"EPSG:4326\"><gml:pos>1 2</gml:pos></gml:Point>"
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\"srsName=\"OGC:CRS84\"><gml:pos>1 2</gml:pos></gml:Point>"
 ---
 error: Failed to parse GML.
 
@@ -5481,3 +5773,519 @@ geo.kmlToGeoJSON
 "<U+FEFF><U+FEFF><kml><Placemark><Point><coordinates>1,2</coordinates></Point></Placemark></kml>"
 ---
 error: Failed to parse KML.
+
+=== covers: a line that leaves a fence along an edge and comes back leaves it
+geo.covers
+{"type":"Polygon","coordinates":[[[8.4,49.0],[8.5,49.02],[8.48,49.1],[8.39,49.08],[8.4,49.0]]]}
+{"type":"LineString","coordinates":[[8.39,49.08],[9.663546971083,38.891624231336],[8.39,49.08]]}
+---
+value: false
+
+=== contains: a line that leaves a fence along an edge and comes back leaves it
+geo.contains
+{"type":"Polygon","coordinates":[[[8.4,49.0],[8.5,49.02],[8.48,49.1],[8.39,49.08],[8.4,49.0]]]}
+{"type":"LineString","coordinates":[[8.39,49.08],[9.663546971083,38.891624231336],[8.39,49.08]]}
+---
+value: false
+
+=== within: a line that leaves a fence along an edge and comes back leaves it
+geo.within
+{"type":"LineString","coordinates":[[8.39,49.08],[9.663546971083,38.891624231336],[8.39,49.08]]}
+{"type":"Polygon","coordinates":[[[8.4,49.0],[8.5,49.02],[8.48,49.1],[8.39,49.08],[8.4,49.0]]]}
+---
+value: false
+
+=== coveredBy: a line that leaves a fence along an edge and comes back leaves it
+geo.coveredBy
+{"type":"LineString","coordinates":[[8.39,49.08],[9.663546971083,38.891624231336],[8.39,49.08]]}
+{"type":"Polygon","coordinates":[[[8.4,49.0],[8.5,49.02],[8.48,49.1],[8.39,49.08],[8.4,49.0]]]}
+---
+value: false
+
+=== covers: a line that leaves a thin fence and comes back leaves it
+geo.covers
+{"type":"Polygon","coordinates":[[[12.360476967307974,-23.738337625550155],[12.360263325867207,-23.739209917507278],[12.359308863965962,-23.7431069584411],[12.359299298290521,-23.74310461561922],[12.360467401632533,-23.738335282728276],[12.360476967307974,-23.738337625550155]]]}
+{"type":"LineString","coordinates":[[12.359524567343787,-23.742226247653324],[12.360923035576942,-23.736516341430608],[12.359308863965962,-23.7431069584411]]}
+---
+value: false
+
+=== covers: a line that runs back within a fence is in it
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[[2,2],[8,8],[2,2],[2,8]]}
+---
+value: true
+
+=== contains: a line that runs back within a fence is in it
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[[2,2],[8,8],[2,2],[2,8]]}
+---
+value: true
+
+=== covers: a line along the edge of a fence is on it
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[[0,0],[10,0],[10,5]]}
+---
+value: true
+
+=== contains: a line along the edge of a fence is not inside
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[[0,0],[10,0],[10,5]]}
+---
+value: false
+
+=== contains: a line along the edge that ends inside is inside
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[[0,0],[10,0],[5,5]]}
+---
+value: true
+
+=== covers: a line through a hole leaves the fence
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]],[[4,4],[6,4],[6,6],[4,6],[4,4]]]}
+{"type":"LineString","coordinates":[[1,5],[9,5],[1,5]]}
+---
+value: false
+
+=== covers: lines in both parts of a fence that share a corner
+geo.covers
+{"type":"MultiPolygon","coordinates":[[[[0,0],[2,0],[2,2],[0,2],[0,0]]],[[[2,2],[4,2],[4,4],[2,4],[2,2]]]]}
+{"type":"LineString","coordinates":[[1,1],[3,3]]}
+---
+value: true
+
+=== the buffer of a line that runs back is round at both ends
+geo.buffer
+{"type":"LineString","coordinates":[[6,6],[3,3],[6,6]]}
+3
+---
+geometry within 0.03: {"type":"Polygon","coordinates":[[[4.6667107,0.50559116],[4.1480503,0.2283614],[3.58527097,0.05764416],[3.0,0.0],[2.41472903,0.05764416],[1.8519497,0.2283614],[1.3332893,0.50559116],[0.87867966,0.87867966],[0.50559116,1.3332893],[0.2283614,1.8519497],[0.05764416,2.41472903],[0.0,3.0],[0.05764416,3.58527097],[0.2283614,4.1480503],[0.50559116,4.6667107],[0.87867966,5.12132034],[3.87867966,8.12132034],[4.3332893,8.49440884],[4.8519497,8.7716386],[5.41472903,8.94235584],[6.0,9.0],[6.58527097,8.94235584],[7.1480503,8.7716386],[7.6667107,8.49440884],[8.12132034,8.12132034],[8.49440884,7.6667107],[8.7716386,7.1480503],[8.94235584,6.58527097],[9.0,6.0],[8.94235584,5.41472903],[8.7716386,4.8519497],[8.49440884,4.3332893],[8.12132034,3.87867966],[5.12132034,0.87867966],[4.6667107,0.50559116]]]}
+
+=== the buffer of a line that runs back over bends
+geo.buffer
+{"type":"LineString","coordinates":[[2,1],[2,5],[7,4],[4,0],[7,4],[2,5],[2,1]]}
+3
+---
+geometry within 0.03: {"type":"Polygon","coordinates":[[[5.5284807,-2.5814234],[4.99550065,-2.83001386],[4.42426407,-2.96984848],[3.83672326,-2.99555349],[3.25545708,-2.90614106],[2.70280327,-2.70504725],[2.2,-2.4],[1.76636972,-2.00272209],[1.74602901,-1.97498604],[1.41472903,-1.94235584],[0.8519497,-1.7716386],[0.3332893,-1.49440884],[-0.12132034,-1.12132034],[-0.49440884,-0.6667107],[-0.7716386,-0.1480503],[-0.94235584,0.41472903],[-1.0,1.0],[-1.0,5.0],[-0.99984547,5.00156895],[-0.99999836,5.00313806],[-0.97102487,5.29418944],[-0.94235584,5.58527097],[-0.9418982,5.58677962],[-0.94174203,5.58834841],[-0.85654395,5.86815487],[-0.7716386,6.1480503],[-0.77089542,6.14944068],[-0.7704362,6.15094886],[-0.63228764,6.40875759],[-0.49440884,6.6667107],[-0.49340869,6.66792938],[-0.49340869,6.66792938],[-0.49266406,6.66931899],[-0.306874,6.89522256],[-0.12132034,7.12132034],[-0.12010166,7.12232049],[-0.11910024,7.12353812],[0.10719151,7.30885518],[0.10719151,7.30885518],[0.3332893,7.49440884],[0.33467968,7.49515201],[0.33589941,7.49615088],[0.5939966,7.63375979],[0.5939966,7.63375979],[0.8519497,7.7716386],[0.85345836,7.77209624],[0.85484952,7.77283796],[1.13483361,7.85745049],[1.41472903,7.94235584],[1.41629798,7.94251037],[1.41780711,7.94296644],[1.70891847,7.97133097],[1.70891847,7.97133097],[2.0,8.0],[2.00156895,7.99984547],[2.00313806,7.99999836],[2.29418944,7.97102487],[2.58527097,7.94235584],[2.58677962,7.9418982],[2.58834841,7.94174203],[7.58834841,6.94174203],[7.66517126,6.91835029],[7.74454292,6.90614106],[7.94593358,6.83286116],[8.15094886,6.7704362],[8.22173208,6.73250653],[8.29719673,6.70504725],[8.48042153,6.59388604],[8.66931899,6.49266406],[8.73134242,6.44165408],[8.8,6.4],[8.9580177,6.25522934],[9.12353812,6.11910024],[9.17441824,6.05697023],[9.23363028,6.00272209],[9.36036836,5.82990543],[9.49615088,5.66410059],[9.53393239,5.59323817],[9.5814234,5.5284807],[9.67201138,5.33425929],[9.77283796,5.14515048],[9.79606894,5.06827886],[9.83001386,4.99550065],[9.88097051,4.78733831],[9.94296644,4.58219289],[9.95075412,4.50226619],[9.96984848,4.42426407],[9.97921555,4.21016036],[9.99999836,3.99686194],[9.99204348,3.91695171],[9.99555349,3.83672326],[9.96297101,3.62490607],[9.94174203,3.41165159],[9.91835029,3.33482874],[9.90614106,3.25545708],[9.83286116,3.05406642],[9.7704362,2.84905114],[9.73250653,2.77826792],[9.70504725,2.70280327],[9.59388604,2.51957847],[9.49266406,2.33068101],[9.44165408,2.26865758],[9.4,2.2],[6.4,-1.8],[6.00272209,-2.23363028],[5.5284807,-2.5814234]]]}
+
+=== the buffer of a line with a fold
+geo.buffer
+{"type":"LineString","coordinates":[[2,5],[7,8],[1,2],[4,5]]}
+3
+---
+geometry within 0.03: {"type":"Polygon","coordinates":[[[6.12132034,2.87867966],[3.12132034,-0.12132034],[2.6667107,-0.49440884],[2.1480503,-0.7716386],[1.58527097,-0.94235584],[1.0,-1.0],[0.41472903,-0.94235584],[-0.1480503,-0.7716386],[-0.6667107,-0.49440884],[-1.12132034,-0.12132034],[-1.49440884,0.3332893],[-1.7716386,0.8519497],[-1.94235584,1.41472903],[-2.0,2.0],[-1.94235584,2.58527097],[-1.7716386,3.1480503],[-1.49440884,3.6667107],[-1.12132034,4.12132034],[-0.91052403,4.33211666],[-0.96732749,4.55844871],[-0.99645351,5.14582987],[-0.9104275,5.72760688],[-0.71255539,6.28142235],[-0.4104413,6.78599349],[-0.0156953,7.22192989],[0.45651273,7.57247878],[5.45651273,10.57247878],[5.65665294,10.6672503],[5.8519497,10.7716386],[5.92193639,10.79286883],[5.98803612,10.82416875],[6.20281969,10.87807385],[6.41472903,10.94235584],[6.48751276,10.94952441],[6.55844871,10.96732749],[6.77962164,10.97829463],[7.0,11.0],[7.07278373,10.99283143],[7.14582987,10.99645351],[7.36489261,10.96406121],[7.58527097,10.94235584],[7.65525765,10.92112561],[7.72760688,10.9104275],[7.93614096,10.83592059],[8.1480503,10.7716386],[8.2125504,10.73716257],[8.28142235,10.71255539],[8.47141393,10.59879713],[8.6667107,10.49440884],[8.72324551,10.44801192],[8.78599349,10.4104413],[8.9501413,10.26180336],[9.12132034,10.12132034],[9.16771726,10.06478553],[9.22192989,10.0156953],[9.35392582,9.83788975],[9.49440884,9.6667107],[9.52888486,9.6022106],[9.57247878,9.54348727],[9.6672503,9.34334706],[9.7716386,9.1480503],[9.79286883,9.07806361],[9.82416875,9.01196388],[9.87807385,8.79718031],[9.94235584,8.58527097],[9.94952441,8.51248724],[9.96732749,8.44155129],[9.97829463,8.22037836],[10.0,8.0],[9.99283143,7.92721627],[9.99645351,7.85417013],[9.96406121,7.63510739],[9.94235584,7.41472903],[9.92112561,7.34474235],[9.9104275,7.27239312],[9.83592059,7.06385904],[9.7716386,6.8519497],[9.73716257,6.7874496],[9.71255539,6.71857765],[9.59879713,6.52858607],[9.49440884,6.3332893],[9.44801192,6.27675449],[9.4104413,6.21400651],[9.26180336,6.0498587],[9.12132034,5.87867966],[6.12132034,2.87867966],[6.12132034,2.87867966]]]}
+
+=== a wide buffer of a line that partly runs back
+geo.buffer
+{"type":"LineString","coordinates":[[6,0],[6,1],[2,8],[6,1]]}
+40
+---
+geometry within 0.4: {"type":"Polygon","coordinates":[[[42.9551813,16.30733729],[43.36174351,14.96708131],[43.93407995,13.68879734],[44.49733914,11.2235242],[45.23141122,8.80361288],[45.36869047,7.40979319],[45.6806488,6.04441379],[45.75213419,3.51662376],[46.0,1.0],[46.0,0.0],[45.88469195,-1.17074223],[45.90231257,-1.79382376],[45.71403766,-2.90342432],[45.23141122,-7.80361288],[42.9551813,-15.30733729],[39.25878449,-22.22280932],[34.28427125,-28.28427125],[28.22280932,-33.25878449],[21.30733729,-36.9551813],[13.80361288,-39.23141122],[6.0,-40.0],[-1.80361288,-39.23141122],[-9.30733729,-36.9551813],[-16.22280932,-33.25878449],[-22.28427125,-28.28427125],[-27.25878449,-22.22280932],[-30.9551813,-15.30733729],[-31.18558135,-14.54781012],[-32.72972568,-11.84555753],[-35.93407995,-4.68879734],[-37.6806488,2.95558621],[-37.90231257,10.79382376],[-36.59055285,18.52469623],[-33.79577982,25.85111053],[-29.62539505,32.49151666],[-24.23966408,38.19072753],[-17.84555753,42.72972568],[-10.68879734,45.93407995],[-3.04441379,47.6806488],[4.79382376,47.90231257],[12.52469623,46.59055285],[19.85111053,43.79577982],[26.49151666,39.62539505],[32.19072753,34.23966408],[36.72972568,27.84555753],[40.72972568,20.84555753],[41.76311294,18.53754034],[42.9551813,16.30733729]]]}
+
+=== the buffer of an area with a spike
+geo.buffer
+{"type":"Polygon","coordinates":[[[0,0],[8,0],[8,4],[8,4.0001],[20,4.00005],[8,4.0002],[8,8],[0,8],[0,0]]]}
+1
+---
+geometry within 0.01: {"type":"Polygon","coordinates":[[[8.70710678,-0.70710678],[8.55557023,-0.83146961],[8.38268343,-0.92387953],[8.19509032,-0.98078528],[8.0,-1.0],[0.0,-1.0],[-0.19509032,-0.98078528],[-0.19509032,-0.98078528],[-0.19509032,-0.98078528],[-0.2824854,-0.95427427],[-0.38268343,-0.92387953],[-0.38268343,-0.92387953],[-0.38268343,-0.92387953],[-0.469535,-0.8774564],[-0.55557023,-0.83146961],[-0.60991767,-0.78686783],[-0.70710678,-0.70710678],[-0.7876612,-0.60895094],[-0.83146961,-0.55557023],[-0.92387953,-0.38268343],[-0.92387953,-0.38268343],[-0.92387953,-0.38268343],[-0.94468326,-0.31410275],[-0.98078528,-0.19509032],[-1.0,0.0],[-1.0,8.0],[-0.98078528,8.19509032],[-0.92387953,8.38268343],[-0.83146961,8.55557023],[-0.70710678,8.70710678],[-0.55557023,8.83146961],[-0.38268343,8.92387953],[-0.19509032,8.98078528],[0.0,9.0],[8.0,9.0],[8.19509032,8.98078528],[8.38268343,8.92387953],[8.55557023,8.83146961],[8.70710678,8.70710678],[8.83146961,8.55557023],[8.92387953,8.38268343],[8.98078528,8.19509032],[9.0,8.0],[9.0,5.0001875],[20.0000125,5.00005],[20.09755341,4.99044183],[20.19509441,4.98083447],[20.19509842,4.98083325],[20.19510258,4.98083284],[20.28889481,4.95238],[20.38268728,4.92392794],[20.38269097,4.92392596],[20.38269498,4.92392475],[20.46913415,4.87772066],[20.5555737,4.8315173],[20.55557693,4.83151464],[20.55558063,4.83151267],[20.63134492,4.76933294],[20.70710973,4.70715383],[20.70711238,4.7071506],[20.70711562,4.70714794],[20.76929346,4.6313821],[20.83147193,4.55561677],[20.8314739,4.55561308],[20.83147656,4.55560984],[20.87767848,4.46916952],[20.92388113,4.38272958],[20.92388234,4.38272558],[20.92388432,4.38272188],[20.95233481,4.28892894],[20.98078609,4.19513624],[20.9807865,4.19513207],[20.98078772,4.19512806],[20.99039345,4.09758691],[21.0,4.00004583],[20.99999959,4.00004167],[21.0,4.0000375],[20.99039183,3.90249659],[20.98078447,3.80495559],[20.98078325,3.80495158],[20.98078284,3.80494742],[20.95233,3.71115519],[20.92387794,3.61736272],[20.92387596,3.61735903],[20.92387475,3.61735502],[20.87767066,3.53091585],[20.8314673,3.4444763],[20.83146464,3.44447307],[20.83146267,3.44446937],[20.76928294,3.36870508],[20.70710383,3.29294027],[20.7071006,3.29293762],[20.70709794,3.29293438],[20.6313321,3.23075654],[20.55556677,3.16857807],[20.55556308,3.1685761],[20.55555984,3.16857344],[20.46911952,3.12237152],[20.38267958,3.07616887],[20.38267558,3.07616766],[20.38267188,3.07616568],[20.28887894,3.04771519],[20.19508624,3.01926391],[20.19508207,3.0192635],[20.19507806,3.01926228],[20.09753691,3.00965655],[19.99999583,3.00005],[9.0,3.00009583],[9.0,0.0],[8.98078528,-0.19509032],[8.92387953,-0.38268343],[8.83146961,-0.55557023],[8.70710678,-0.70710678]]]}
+
+=== a buffer narrower than 0.0000001 degrees is refused
+geo.buffer
+{"type":"Point","coordinates":[1,2]}
+0.00000009
+---
+error: too small
+
+=== a buffer narrower than a millionth of the extent of a line is refused
+geo.buffer
+{"type":"LineString","coordinates":[[0,0],[10,0]]}
+0.000009
+---
+error: too small
+
+=== a line that runs back is in an intersection once
+geo.intersection
+{"type":"LineString","coordinates":[[2,5],[14,5],[2,5]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[2,5],[10,5]]}
+
+=== lines that overlap are in an intersection once
+geo.intersection
+{"type":"MultiLineString","coordinates":[[[2,5],[6,5]],[[4,5],[14,5]],[[14,5],[8,5]]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[2,5],[10,5]]}
+
+=== the part that is outside of a line that runs back
+geo.difference
+{"type":"LineString","coordinates":[[2,5],[14,5],[2,5]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[10,5],[14,5]]}
+
+=== a line along the edge of an area is in their intersection once
+geo.intersection
+{"type":"LineString","coordinates":[[-5,0],[15,0],[5,0]]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+geometry: {"type":"LineString","coordinates":[[0,0],[10,0]]}
+
+=== an area with a hole that almost reaches from edge to edge is valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[-170,-80],[170,-80],[170,80],[-170,80],[-170,-80]],[[-170,0],[0,-40],[169.99999999,0],[0,40],[-170,0]]]}
+---
+value: true
+
+=== an area with a hole from edge to edge is not valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[-170,-80],[170,-80],[170,80],[-170,80],[-170,-80]],[[-170,0],[0,-40],[170,0],[0,40],[-170,0]]]}
+---
+value: false
+
+=== an area with three holes that touch in one position is valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]],[[5,5],[4,2],[6,2],[5,5]],[[5,5],[8,4],[8,6],[5,5]],[[5,5],[2,6],[2,4],[5,5]]]}
+---
+value: true
+
+=== an area with holes around a piece of it is not valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]],[[5,2],[8,5],[7,5],[5,2]],[[8,5],[5,8],[5,7],[8,5]],[[5,8],[2,5],[3,5],[5,8]],[[2,5],[5,2],[4,4],[2,5]]]}
+---
+value: false
+
+=== lines whose ordinates are all near zero are not valid
+geo.distance
+{"type":"LineString","coordinates":[[-1e-132,1e-219],[1e-34,-1e-48],[1e-307,1e-162],[-1e-44,0],[-1e-136,-1e-58]]}
+{"type":"LineString","coordinates":[[-1e-308,0],[-1e-278,-1e-224],[-1e-187,1e-278]]}
+---
+error: The geometry is not valid.
+
+=== WKT of a point with two positions is refused
+geo.wktToGeoJSON
+"POINT(1 2, 3 4)"
+---
+error: Invalid WKT.
+
+=== intersects refuses an empty geometry as the first
+geo.intersects
+{"type":"LineString","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== intersects refuses an empty geometry as the second
+geo.intersects
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[]}
+---
+error: The geometries are empty.
+
+=== disjoint refuses an empty geometry as the first
+geo.disjoint
+{"type":"LineString","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== disjoint refuses an empty geometry as the second
+geo.disjoint
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[]}
+---
+error: The geometries are empty.
+
+=== within refuses an empty geometry as the first
+geo.within
+{"type":"LineString","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== within refuses an empty geometry as the second
+geo.within
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[]}
+---
+error: The geometries are empty.
+
+=== contains refuses an empty geometry as the first
+geo.contains
+{"type":"LineString","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== contains refuses an empty geometry as the second
+geo.contains
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[]}
+---
+error: The geometries are empty.
+
+=== covers refuses an empty geometry as the first
+geo.covers
+{"type":"LineString","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== covers refuses an empty geometry as the second
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[]}
+---
+error: The geometries are empty.
+
+=== coveredBy refuses an empty geometry as the first
+geo.coveredBy
+{"type":"LineString","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== coveredBy refuses an empty geometry as the second
+geo.coveredBy
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[]}
+---
+error: The geometries are empty.
+
+=== touches refuses an empty geometry as the first
+geo.touches
+{"type":"LineString","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== touches refuses an empty geometry as the second
+geo.touches
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[]}
+---
+error: The geometries are empty.
+
+=== crosses refuses an empty geometry as the first
+geo.crosses
+{"type":"LineString","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== crosses refuses an empty geometry as the second
+geo.crosses
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[]}
+---
+error: The geometries are empty.
+
+=== overlaps refuses an empty geometry as the first
+geo.overlaps
+{"type":"LineString","coordinates":[]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== overlaps refuses an empty geometry as the second
+geo.overlaps
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"LineString","coordinates":[]}
+---
+error: The geometries are empty.
+
+=== intersects refuses a nested empty member
+geo.intersects
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]},{"type":"GeometryCollection","geometries":[]}]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== disjoint refuses a nested empty member
+geo.disjoint
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]},{"type":"GeometryCollection","geometries":[]}]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== within refuses a nested empty member
+geo.within
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]},{"type":"GeometryCollection","geometries":[]}]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== covers refuses a nested empty member
+geo.covers
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]},{"type":"GeometryCollection","geometries":[]}]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== coveredBy refuses a nested empty member
+geo.coveredBy
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]},{"type":"GeometryCollection","geometries":[]}]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== contains refuses a nested empty member
+geo.contains
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]},{"type":"GeometryCollection","geometries":[]}]}
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+---
+error: The geometries are empty.
+
+=== subset refuses a nested empty member
+geo.subset
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]},{"type":"GeometryCollection","geometries":[]}]}
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]}]}
+---
+error: The geometries are empty.
+
+=== subset refuses an empty collection of fences
+geo.subset
+{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1,1]}]}
+{"type":"GeometryCollection","geometries":[]}
+---
+error: The geometries are empty.
+
+=== positions are rounded to eight decimals when read
+geo.equalsExact
+{"type":"Point","coordinates":[1.000000001,2.000000004]}
+{"type":"Point","coordinates":[1,2]}
+---
+value: true
+
+=== positions that round apart are different
+geo.equalsExact
+{"type":"Point","coordinates":[1.000000006,2]}
+{"type":"Point","coordinates":[1,2]}
+---
+value: false
+
+=== an ordinate near zero is zero when read
+geo.equalsExact
+{"type":"Point","coordinates":[-0.000000004,1e-300]}
+{"type":"Point","coordinates":[0,0]}
+---
+value: true
+
+=== a position less than half a step outside of a fence is on its edge
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"Point","coordinates":[10.000000004,5]}
+---
+value: true
+
+=== a position more than half a step outside of a fence is outside
+geo.covers
+{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}
+{"type":"Point","coordinates":[10.000000006,5]}
+---
+value: false
+
+=== a line whose positions round to one is not valid
+geo.isValid
+{"type":"LineString","coordinates":[[1,1],[1.000000001,1]]}
+---
+value: false
+
+=== an area without extent after rounding is not valid
+geo.isValid
+{"type":"Polygon","coordinates":[[[0,0],[4e-09,0],[4e-09,4e-09],[0,0]]]}
+---
+value: false
+
+=== a bag holds rounded positions
+geo.geometryBag
+{"type":"Point","coordinates":[1.123456789,2]}
+---
+value: {"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[1.12345679,2]}]}
+
+=== an ordinate that rounds into the range is refused out of it
+geo.area
+{"type":"Point","coordinates":[180.000000001,0]}
+---
+error: Invalid GeoJSON geometry.
+
+=== positions in WKT are rounded
+geo.wktToGeoJSON
+"POINT (1.123456789 -0.000000001)"
+---
+value: {"type":"Point","coordinates":[1.12345679,0]}
+
+=== EPSG:4326 with swapped axes has the latitude first
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:pos>52 13</gml:pos></gml:Point>"
+true
+---
+value: {"type":"Point","coordinates":[13,52]}
+
+=== EPSG:4326 without an order of axes is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326\"><gml:pos>13 52</gml:pos></gml:Point>"
+---
+error: The order of the axes is not stated.
+
+=== EPSG:4258 with swapped axes has the latitude first
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4258\"><gml:pos>52 13</gml:pos></gml:Point>"
+true
+---
+value: {"type":"Point","coordinates":[13,52]}
+
+=== EPSG:4258 without an order of axes is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4258\"><gml:pos>13 52</gml:pos></gml:Point>"
+---
+error: The order of the axes is not stated.
+
+=== EPSG:4979 with swapped axes has the latitude first
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4979\"><gml:pos>52 13</gml:pos></gml:Point>"
+true
+---
+value: {"type":"Point","coordinates":[13,52]}
+
+=== EPSG:4979 without an order of axes is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4979\"><gml:pos>13 52</gml:pos></gml:Point>"
+---
+error: The order of the axes is not stated.
+
+=== http://www.opengis.net/gml/srs/epsg.xml#4258 with swapped axes has the latitude first
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"http://www.opengis.net/gml/srs/epsg.xml#4258\"><gml:pos>52 13</gml:pos></gml:Point>"
+true
+---
+value: {"type":"Point","coordinates":[13,52]}
+
+=== http://www.opengis.net/gml/srs/epsg.xml#4258 without an order of axes is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"http://www.opengis.net/gml/srs/epsg.xml#4258\"><gml:pos>13 52</gml:pos></gml:Point>"
+---
+error: The order of the axes is not stated.
+
+=== EPSG:4326+5773 with swapped axes has the latitude first
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326+5773\"><gml:pos>52 13</gml:pos></gml:Point>"
+true
+---
+value: {"type":"Point","coordinates":[13,52]}
+
+=== EPSG:4326+5773 without an order of axes is refused
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:4326+5773\"><gml:pos>13 52</gml:pos></gml:Point>"
+---
+error: The order of the axes is not stated.
+
+=== EPSG:25832 needs no order of axes
+geo.gmlToGeoJSON
+"<gml:Point xmlns:gml=\"http://www.opengis.net/gml\" srsName=\"EPSG:25832\"><gml:pos>500000 0</gml:pos></gml:Point>"
+---
+value: {"type":"Point","coordinates":[9,0]}

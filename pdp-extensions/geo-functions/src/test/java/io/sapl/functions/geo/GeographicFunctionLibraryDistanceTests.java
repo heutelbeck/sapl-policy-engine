@@ -18,7 +18,7 @@
 package io.sapl.functions.geo;
 
 import static io.sapl.functions.geo.GeographicFunctionLibrary.ERROR_DISTANCE_COMPARISON_LIMIT;
-import static io.sapl.functions.geo.GeographicFunctionLibrary.MAX_PAIRWISE_COMPARISONS;
+import static io.sapl.functions.geo.GeometryWork.MAX_PAIRWISE_COMPARISONS;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.geodesicDistance;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.isWithinDistance;
 import static io.sapl.functions.geo.GeographicFunctionLibrary.isWithinGeodesicDistance;
