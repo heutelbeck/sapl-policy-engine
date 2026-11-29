@@ -47,7 +47,8 @@ final class Gml extends MarkupReader {
     private static final Set<String> COLLECTION = Set.of("FeatureCollection");
     private static final Set<String> CURVES     = Set.of("LineString", "Curve");
     private static final Set<String> GEOMETRIES = Set.of("Point", "LineString", "LinearRing", "Polygon", "Curve",
-            "Surface", "MultiPoint", "MultiLineString", "MultiPolygon", "MultiCurve", "MultiSurface", "MultiGeometry");
+            "Surface", "PolyhedralSurface", "MultiPoint", "MultiLineString", "MultiPolygon", "MultiCurve",
+            "MultiSurface", "MultiGeometry");
     private static final Set<String> MEMBER     = Set.of("pointMember", "lineStringMember", "polygonMember",
             "curveMember", "surfaceMember", "geometryMember");
     private static final Set<String> MEMBERS    = Set.of("pointMembers", "curveMembers", "surfaceMembers",
@@ -58,6 +59,7 @@ final class Gml extends MarkupReader {
             "http://www.opengis.net/gml/3.2");
     private static final Set<String> POSITIONS  = Set.of("coord", "coordinates", "lowerCorner", "pos", "posList",
             "upperCorner");
+    private static final Set<String> SURFACES   = Set.of("Polygon", "Surface", "PolyhedralSurface");
 
     private static final Pattern REFERENCE = Pattern.compile(".+(?:Members?|Property)");
 
@@ -157,13 +159,12 @@ final class Gml extends MarkupReader {
         case "LineString", "Curve"           -> line(curve(element, context));
         case "LinearRing"                    -> lineOf(ring(positions(element, context)));
         case "Polygon"                       -> polygon(element, context);
-        case "Surface"                       -> surface(element, context);
+        case "Surface", "PolyhedralSurface"  -> surface(element, context, depth);
         case "MultiPoint"                    ->
             multi(element, context, depth, Geometry.TYPENAME_POINT, MarkupReader::multiPoint);
         case "MultiLineString", "MultiCurve" ->
             multi(element, context, depth, Geometry.TYPENAME_LINESTRING, MarkupReader::multiLine);
-        case "MultiPolygon", "MultiSurface"  ->
-            multi(element, context, depth, Geometry.TYPENAME_POLYGON, MarkupReader::multiPolygon);
+        case "MultiPolygon", "MultiSurface"  -> multiSurface(element, context, depth);
         default                              -> collection(members(element, context, depth));
         };
     }
@@ -171,9 +172,24 @@ final class Gml extends MarkupReader {
     private Geometry multi(XmlElement element, Context context, int depth, String kind,
             Function<List<Geometry>, Geometry> collect) {
         val members = members(element, context, depth);
-        return !members.isEmpty() && members.stream().allMatch(member -> kind.equals(member.getGeometryType()))
-                ? collect.apply(members)
-                : null;
+        return areAll(kind, members) ? collect.apply(members) : null;
+    }
+
+    private static boolean areAll(String kind, List<Geometry> members) {
+        return !members.isEmpty() && members.stream().allMatch(member -> kind.equals(member.getGeometryType()));
+    }
+
+    /**
+     * A surface of several patches is no polygon, its multi surface is a collection.
+     */
+    private Geometry multiSurface(XmlElement element, Context context, int depth) {
+        val members = members(element, context, depth);
+        if (areAll(Geometry.TYPENAME_POLYGON, members)) {
+            return multiPolygon(members);
+        }
+        val areSurfaces = content(element).stream().flatMap(property -> content(property).stream())
+                .allMatch(part -> SURFACES.contains(part.name()));
+        return areSurfaces ? collection(members) : null;
     }
 
     private List<Geometry> members(XmlElement element, Context context, int depth) {
@@ -230,12 +246,28 @@ final class Gml extends MarkupReader {
         return ring(joined(curves));
     }
 
-    private Geometry surface(XmlElement element, Context context) {
+    /**
+     * Patches share edges, which the members of a multi polygon must not.
+     */
+    private Geometry surface(XmlElement element, Context context, int depth) {
         val patches = only(content(element));
-        val patch   = patches != null && isOneOf(Set.of("patches"), patches) ? only(content(patches)) : null;
-        return patch != null && isOneOf(Set.of("PolygonPatch"), patch) && isInterpolated(patch, "planar")
-                ? polygon(patch, context)
-                : null;
+        if (patches == null || !isOneOf(Set.of("patches"), patches)) {
+            return null;
+        }
+        val parts = content(patches);
+        if (parts.size() > 1 && !isWithinDepth(depth)) {
+            return null;
+        }
+        val polygons = all(parts,
+                patch -> isOneOf(Set.of("PolygonPatch"), patch) && isInterpolated(patch, "planar")
+                        ? polygon(patch, context)
+                        : null,
+                Geometry[]::new);
+        return polygons == null || polygons.length == 0 ? null : oneOrCollection(polygons);
+    }
+
+    private static Geometry oneOrCollection(Geometry[] polygons) {
+        return polygons.length == 1 ? polygons[0] : collection(List.of(polygons));
     }
 
     private Coordinate[] curve(XmlElement element, Context context) {

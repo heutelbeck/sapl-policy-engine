@@ -231,6 +231,31 @@ public class TraccarSchemata {
             }
             """;
 
+    public static final String GEOFENCE_GEOMETRY_SCHEMA = """
+            {
+              "$id": "https://traccar.org/geofence-geometry.schema.json",
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["type", "coordinates"],
+                  "properties": {
+                    "type":        { "enum": ["Point", "LineString", "Polygon", "MultiPoint", "MultiLineString", "MultiPolygon"] },
+                    "coordinates": { "type": "array" }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["type", "geometries"],
+                  "properties": {
+                    "type":        { "enum": ["GeometryCollection"] },
+                    "geometries":  { "type": "array", "items": { "type": "object" } }
+                  }
+                }
+              ]
+            }
+            """;
+
     public static final String GEOFENCES_SCHEMA = """
             {
               "$id": "https://traccar.org/geofences.schema.json",

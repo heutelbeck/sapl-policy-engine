@@ -114,7 +114,7 @@ public class TraccarPolicyInformationPoint {
              | `deviceId.<traccar.traccarPosition>` | Most recent position (Traccar schema) |
              | `deviceId.<traccar.position>` | Most recent position (GeoJSON) |
              | `geofenceId.<traccar.traccarGeofence>` | Single geofence metadata (Traccar schema) |
-             | `geofenceId.<traccar.geofenceGeometry>` | Single geofence geometry (GeoJSON) |
+             | `geofenceId.<traccar.geofenceGeometry>` | Single geofence geometry (any GeoJSON geometry) |
 
              Every attribute has two variations:
              * Without parameter: uses the operator's default server from `TRACCAR_CONFIG`.
@@ -653,9 +653,9 @@ public class TraccarPolicyInformationPoint {
         return Streams.distinctUntilChanged(webClient.httpRequest("GET", (ObjectValue) settingsOrError));
     }
 
-    @Attribute(schema = GeoJSONSchemata.POLYGON, docs = """
+    @Attribute(schema = TraccarSchemata.GEOFENCE_GEOMETRY_SCHEMA, docs = """
             ```geofenceEntityId.<traccar.geofenceGeometry>``` is an attribute that converts geofence metadata into GeoJSON format
-            for geometric representation. This method uses the environment variable `TRACCAR_CONFIG` to retrieve the
+            for geometric representation. A circle becomes a polygon, a line stays a line, and any other area keeps its kind of geometry. This method uses the environment variable `TRACCAR_CONFIG` to retrieve the
             server connection configuration.
 
             **Parameters:**
@@ -688,9 +688,9 @@ public class TraccarPolicyInformationPoint {
                 value -> toGeoJsonOrError(value, TraccarFunctionLibrary::traccarGeofenceToGeoJson)));
     }
 
-    @Attribute(schema = GeoJSONSchemata.POLYGON, docs = """
+    @Attribute(schema = TraccarSchemata.GEOFENCE_GEOMETRY_SCHEMA, docs = """
             ```geofenceEntityId.<traccar.geofenceGeometry(serverName)>``` is an attribute that converts geofence metadata into
-            GeoJSON format for geometric representation.
+            GeoJSON format for geometric representation. A circle becomes a polygon, a line stays a line, and any other area keeps its kind of geometry.
             It selects the named operator server from the `TRACCAR_CONFIG` environment variable.
 
             **Parameters:**
