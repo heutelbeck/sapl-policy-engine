@@ -438,10 +438,6 @@ public class ReflectionFunctionLibrary {
      * @return true if the value is integral, false if it has a fractional part
      */
     private static boolean isIntegral(BigDecimal value) {
-        try {
-            return value.stripTrailingZeros().scale() <= 0;
-        } catch (ArithmeticException e) {
-            return true;
-        }
+        return value.stripTrailingZeros().scale() <= 0;
     }
 }

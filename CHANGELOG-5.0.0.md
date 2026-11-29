@@ -125,3 +125,5 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - The playground keeps the digits of variables and the spelling of numbers when it formats JSON.
 - `geo.geodesicDistance`, `geo.isWithinGeodesicDistance` and `geo.geoDistance` overstated the distance to lines and polygons away from the equator, about 10 percent at latitude 50. Proximity checks could be wrongly false.
 - Breaking: the distance functions of the geo library return an error for more than 1,000,000 comparisons.
+- Breaking: `NumberValue` refuses a number outside the value model, `Value.of(BigDecimal)` returns an error value for it.
+- Breaking: a number literal in policies and in the test language is an error exactly if the value model cannot hold it. `1E1500` is accepted.

@@ -158,7 +158,7 @@ class NumberValueTests {
     @Test
     @DisplayName("Very small BigDecimal is handled correctly")
     void when_verySmallBigDecimalUsed_then_handlesCorrectly() {
-        var tiny  = new BigDecimal("0." + "0".repeat(1000) + "1");
+        var tiny  = new BigDecimal("0." + "0".repeat(999) + "1");
         var value = new NumberValue(tiny);
 
         assertThat(value.value()).isEqualByComparingTo(tiny);
@@ -201,37 +201,36 @@ class NumberValueTests {
         return Stream.of(0, 1, 2, 5, 10, 100, -1, -2, -10);
     }
 
-    @ParameterizedTest(name = "Extreme scale: {1}")
-    @MethodSource
-    @DisplayName("Extreme scale values are handled gracefully")
-    void when_extremeScaleUsed_then_handledGracefully(BigDecimal value, String description) {
-        assertThatCode(() -> {
-            var num  = new NumberValue(value);
-            var hash = num.hashCode();
-            assertThat(num.hashCode()).isEqualTo(hash);
-        }).doesNotThrowAnyException();
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithoutRepresentation")
+    @DisplayName("a number without representation in the value model is refused by the constructor")
+    void whenConstructedWithNumberWithoutRepresentationThenIllegalArgument(String description, BigDecimal number) {
+        assertThatThrownBy(() -> new NumberValue(number)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS);
     }
 
-    static Stream<Arguments> when_extremeScaleUsed_then_handledGracefully() {
-        return Stream.of(arguments(new BigDecimal(BigInteger.ONE, Integer.MAX_VALUE), "MIN scale: 1E-2147483647"),
-                arguments(new BigDecimal(BigInteger.valueOf(123), Integer.MAX_VALUE - 1),
-                        "Near MIN scale: 123E-2147483646"),
-                arguments(new BigDecimal(BigInteger.ONE, Integer.MIN_VALUE), "MAX scale: 1E+2147483648"),
-                arguments(new BigDecimal(BigInteger.TEN, Integer.MIN_VALUE + 1), "Near MAX scale: 10E+2147483647"),
-                arguments(new BigDecimal(BigInteger.valueOf(100), Integer.MAX_VALUE / 2),
-                        "Mid-extreme scale: 100E-1073741823"));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithoutRepresentation")
+    @DisplayName("a number without representation in the value model is an error of the factory")
+    void whenFactoryCalledWithNumberWithoutRepresentationThenErrorValue(String description, BigDecimal number) {
+        assertThat(Value.of(number)).isEqualTo(Value.error(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS));
     }
 
-    @Test
-    @DisplayName("stripTrailingZeros overflow case is handled correctly")
-    void when_stripTrailingZerosOverflowCase_then_handledCorrectly() {
-        var extremeScale = Integer.MAX_VALUE;
-        var value        = new BigDecimal(BigInteger.valueOf(100), extremeScale);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersToFit")
+    @DisplayName("a number held beyond the limits is stored as the same value within them")
+    void whenConstructedWithNumberBeyondTheLimitsThenStoredWithinThem(String description, BigDecimal number) {
+        assertThat(new NumberValue(number).value()).isEqualByComparingTo(number).satisfies(stored -> {
+            assertThat(stored.precision()).isLessThanOrEqualTo(NumberValueLimits.MAX_DIGITS);
+            assertThat(Math.abs(stored.scale())).isLessThanOrEqualTo(NumberValueLimits.MAX_SCALE);
+        });
+    }
 
-        assertThatCode(() -> {
-            var num = new NumberValue(value);
-            num.hashCode();
-        }).doesNotThrowAnyException();
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithinLimits")
+    @DisplayName("a number within the limits is stored as it is held")
+    void whenConstructedWithNumberWithinTheLimitsThenStoredAsHeld(String description, BigDecimal number) {
+        assertThat(new NumberValue(number).value()).isSameAs(number);
     }
 
     @Test

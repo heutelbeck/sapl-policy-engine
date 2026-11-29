@@ -160,16 +160,9 @@ public class SemanticHashing {
         if (number.signum() == 0) {
             return ZERO_NUMBER_HASH;
         }
-        BigDecimal normalized;
-        try {
-            // Numerical equality treats 1.0 and 1.00 as equal, so hash the
-            // canonical form. Extreme scales can overflow stripping. The raw
-            // value then keeps the hash defined and equal for equal inputs.
-            normalized = number.stripTrailingZeros();
-        } catch (ArithmeticException ignored) {
-            normalized = number;
-        }
-        long hash = ordered(NUMBER_KIND, normalized.scale());
+        // Numerical equality treats 1.0 and 1.00 as equal, so hash the canonical form.
+        val  normalized = number.stripTrailingZeros();
+        long hash       = ordered(NUMBER_KIND, normalized.scale());
         for (val b : normalized.unscaledValue().toByteArray()) {
             hash = combine(hash, b);
         }

@@ -18,7 +18,7 @@
 package io.sapl.compiler.document;
 
 import io.sapl.api.model.BooleanValue;
-import io.sapl.api.model.NumberValueLimits;
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
@@ -743,11 +743,11 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
                     fromContext(ctx));
         }
         try {
-            val value = new BigDecimal(text);
-            if (Math.abs((long) value.scale()) > NumberValueLimits.MAX_SCALE) {
+            val value = Value.of(new BigDecimal(text));
+            if (value instanceof ErrorValue) {
                 throw new SaplCompilerException(ERROR_NUMBER_NOT_REPRESENTABLE.formatted(text), fromContext(ctx));
             }
-            return new Literal(Value.of(value), fromContext(ctx));
+            return new Literal(value, fromContext(ctx));
         } catch (NumberFormatException e) {
             throw new SaplCompilerException(ERROR_NUMBER_NOT_REPRESENTABLE.formatted(text), e, fromContext(ctx));
         }

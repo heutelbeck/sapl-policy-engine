@@ -28,11 +28,31 @@ import java.math.BigDecimal;
  * Numeric value implementation. Uses numerical equality (not BigDecimal
  * scale-sensitive equality). For example,
  * Value.of(1.0) equals Value.of(1.00).
+ * <p>
+ * Every instance is within {@link NumberValueLimits}. A number held beyond
+ * them is stored as the same value within them.
+ *
+ * @param value the number
  */
 public record NumberValue(@NonNull BigDecimal value) implements Value {
 
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
+
+    /**
+     * Creates a number value. Use {@link Value#of(BigDecimal)} where the number
+     * may have no representation in the value model.
+     *
+     * @param value the number
+     * @throws IllegalArgumentException if the number has no representation in the
+     * value model
+     */
+    public NumberValue {
+        value = NumberValueLimits.fitted(value);
+        if (value == null) {
+            throw new IllegalArgumentException(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS);
+        }
+    }
 
     @Override
     public @NotNull String toString() {
@@ -55,15 +75,7 @@ public record NumberValue(@NonNull BigDecimal value) implements Value {
         if (value.signum() == 0) {
             return BigDecimal.ZERO.hashCode();
         }
-
-        try {
-            // Normalize for consistent hashing: 1.0 and 1.00 return same hash
-            return value.stripTrailingZeros().hashCode();
-        } catch (ArithmeticException e) {
-            // Extreme scale edge case: fallback maintains contract
-            // Two numerically equal extreme values both fail, then both use fallback and
-            // are consistent
-            return value.hashCode();
-        }
+        // Normalize for consistent hashing: 1.0 and 1.00 return same hash
+        return value.stripTrailingZeros().hashCode();
     }
 }

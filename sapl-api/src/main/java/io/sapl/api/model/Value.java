@@ -18,6 +18,7 @@
 package io.sapl.api.model;
 
 import lombok.NonNull;
+import lombok.val;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
@@ -207,16 +208,20 @@ public sealed interface Value extends Serializable, CompiledExpression
      * @param value
      * the BigDecimal (must not be null)
      *
-     * @return a NumberValue
+     * @return a NumberValue, or an ErrorValue if the number has no representation
+     * in the value model
      */
     static Value of(@NonNull BigDecimal value) {
-        if (value.compareTo(BigDecimal.ZERO) == 0)
+        val fitted = NumberValueLimits.fitted(value);
+        if (fitted == null)
+            return error(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS);
+        if (fitted.compareTo(BigDecimal.ZERO) == 0)
             return ZERO;
-        if (value.compareTo(BigDecimal.ONE) == 0)
+        if (fitted.compareTo(BigDecimal.ONE) == 0)
             return ONE;
-        if (value.compareTo(BigDecimal.TEN) == 0)
+        if (fitted.compareTo(BigDecimal.TEN) == 0)
             return TEN;
-        return new NumberValue(value);
+        return new NumberValue(fitted);
     }
 
     /**

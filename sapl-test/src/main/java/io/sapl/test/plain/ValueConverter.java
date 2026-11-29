@@ -17,6 +17,7 @@
  */
 package io.sapl.test.plain;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.test.grammar.antlr.SAPLTestParser.*;
 import lombok.experimental.UtilityClass;
@@ -35,6 +36,7 @@ import static io.sapl.compiler.util.StringsUtil.unquoteString;
 @UtilityClass
 class ValueConverter {
 
+    static final String ERROR_NUMBER_NOT_REPRESENTABLE    = "Number '%s' has no representation in the value model.";
     static final String ERROR_UNKNOWN_VALUE_OR_ERROR_TYPE = "Unknown valueOrError type: %s.";
     static final String ERROR_UNKNOWN_VALUE_TYPE          = "Unknown value type: %s.";
 
@@ -109,8 +111,12 @@ class ValueConverter {
      * Converts a number literal to a SAPL Value.
      */
     static Value convertNumber(NumberLiteralContext ctx) {
-        val text = ctx.getText();
-        return Value.of(new BigDecimal(text));
+        val text   = ctx.getText();
+        val number = Value.of(new BigDecimal(text));
+        if (number instanceof ErrorValue) {
+            throw new IllegalArgumentException(ERROR_NUMBER_NOT_REPRESENTABLE.formatted(text));
+        }
+        return number;
     }
 
     /**

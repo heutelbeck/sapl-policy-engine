@@ -37,12 +37,6 @@ public class ArithmeticOperators {
     static final String ERROR_NUMERIC_OVERFLOW = "Numeric operation exceeded the supported range.";
     static final String ERROR_TYPE_MISMATCH    = "Numeric operation requires number values, but found: %s.";
 
-    /** Maximum operand significant digits. */
-    private static final int MAX_PRECISION = 1000;
-
-    /** Maximum absolute operand scale. */
-    private static final int MAX_SCALE = 1000;
-
     /**
      * Adds two values.
      * <p>
@@ -54,9 +48,6 @@ public class ArithmeticOperators {
             return new TextValue(va + (b instanceof TextValue(var vb) ? vb : b.toString()));
         }
         if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            if (isPathological(va) || isPathological(vb)) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
             try {
                 return admitted(va.add(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
@@ -71,9 +62,6 @@ public class ArithmeticOperators {
      */
     public static Value subtract(Value a, Value b, SourceLocation location) {
         if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            if (isPathological(va) || isPathological(vb)) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
             try {
                 return admitted(va.subtract(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
@@ -88,9 +76,6 @@ public class ArithmeticOperators {
      */
     public static Value multiply(Value a, Value b, SourceLocation location) {
         if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            if (isPathological(va) || isPathological(vb)) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
             try {
                 return admitted(va.multiply(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
@@ -113,9 +98,6 @@ public class ArithmeticOperators {
             if (vb.signum() == 0) {
                 return Value.errorAt(location, ERROR_DIVISION_BY_ZERO);
             }
-            if (isPathological(va) || isPathological(vb)) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
             try {
                 return admitted(va.divide(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
@@ -137,9 +119,6 @@ public class ArithmeticOperators {
             if (vb.signum() == 0) {
                 return Value.errorAt(location, ERROR_DIVISION_BY_ZERO);
             }
-            if (isPathological(va) || isPathological(vb)) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
             try {
                 var result = va.remainder(vb, MathContext.DECIMAL128);
                 if (result.signum() < 0 && vb.signum() > 0) {
@@ -160,11 +139,6 @@ public class ArithmeticOperators {
             return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
         }
         return new NumberValue(fitted);
-    }
-
-    /** True if precision or scale exceeds the supported bounds. */
-    private static boolean isPathological(BigDecimal value) {
-        return value.precision() > MAX_PRECISION || Math.abs((long) value.scale()) > MAX_SCALE;
     }
 
     /**

@@ -60,11 +60,7 @@ public class NumberValueLimits {
      * @return a NumberValue of exactly that value, otherwise an ErrorValue
      */
     public static Value boundedNumber(BigDecimal value) {
-        val fitted = fitted(value);
-        if (fitted == null) {
-            return Value.error(ERROR_NUMBER_OUT_OF_BOUNDS);
-        }
-        return Value.of(fitted);
+        return Value.of(value);
     }
 
     /**
@@ -102,6 +98,10 @@ public class NumberValueLimits {
         }
         if (value.signum() == 0) {
             return BigDecimal.ZERO;
+        }
+        if (value.scale() < -(MAX_DIGITS + MAX_SCALE)) {
+            // Too large for the limits, and stripping zeros can overflow the scale.
+            return null;
         }
         val shortest = value.stripTrailingZeros();
         if (shortest.scale() < -MAX_SCALE) {

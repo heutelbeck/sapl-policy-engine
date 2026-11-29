@@ -148,56 +148,12 @@ class ArithmeticOperatorsTests {
     }
     // @formatter:on
 
-    // BigDecimals whose combined scale overflows int must never throw out of the
-    // evaluation path.
-    private static final Value HUGE_NEGATIVE_SCALE = Value.of(new BigDecimal(BigInteger.ONE, Integer.MAX_VALUE));
-    private static final Value HUGE_POSITIVE_SCALE = Value.of(new BigDecimal(BigInteger.ONE, Integer.MIN_VALUE));
-
-    @MethodSource
-    @ParameterizedTest(name = "{0}")
-    void whenExtremeScaleOperandsThenReturnsErrorNotThrow(String description, BiFunction<Value, Value, Value> op,
-            Value a, Value b) {
-        assertThat(op.apply(a, b)).isInstanceOf(ErrorValue.class);
-    }
-
-    // @formatter:off
-    private static Stream<Arguments> whenExtremeScaleOperandsThenReturnsErrorNotThrow() {
-        return Stream.of(
-            arguments("add overflowing scales", ADD, HUGE_NEGATIVE_SCALE, HUGE_POSITIVE_SCALE),
-            arguments("subtract overflowing scales", SUB, HUGE_NEGATIVE_SCALE, HUGE_POSITIVE_SCALE),
-            arguments("multiply overflowing scales", MUL, HUGE_NEGATIVE_SCALE, HUGE_NEGATIVE_SCALE),
-            arguments("divide overflowing scales", DIV, HUGE_NEGATIVE_SCALE, HUGE_POSITIVE_SCALE),
-            arguments("modulo overflowing scales", MOD, HUGE_POSITIVE_SCALE, HUGE_NEGATIVE_SCALE));
-    }
-    // @formatter:on
-
     @Test
     void whenDivideNonTerminatingThenUsesDecimal128Precision() {
         val result = DIV.apply(Value.of(1), Value.of(3));
         assertThat(result).isInstanceOfSatisfying(NumberValue.class,
                 n -> assertThat(n.value().precision()).isEqualTo(34));
     }
-
-    // Operand with thousands of significant digits.
-    private static final Value EXCESSIVE_PRECISION = Value.of(new BigDecimal(new BigInteger("9".repeat(5000))));
-
-    @MethodSource
-    @ParameterizedTest(name = "{0}")
-    void whenExcessivePrecisionOperandThenReturnsErrorNotResult(String description,
-            BiFunction<Value, Value, Value> op) {
-        assertThat(op.apply(EXCESSIVE_PRECISION, Value.of(2))).isInstanceOf(ErrorValue.class);
-    }
-
-    // @formatter:off
-    private static Stream<Arguments> whenExcessivePrecisionOperandThenReturnsErrorNotResult() {
-        return Stream.of(
-            arguments("add rejects excessive precision", ADD),
-            arguments("subtract rejects excessive precision", SUB),
-            arguments("multiply rejects excessive precision", MUL),
-            arguments("divide rejects excessive precision", DIV),
-            arguments("modulo rejects excessive precision", MOD));
-    }
-    // @formatter:on
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
