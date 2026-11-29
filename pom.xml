@@ -713,6 +713,7 @@
 							<excludes>
 								<exclude>**/*.sapl</exclude>
 								<exclude>**/*.vim</exclude>
+								<exclude>**/*.zsh</exclude>
 								<exclude>**/*.lua</exclude>
 								<exclude>**/types.d.ts</exclude>
 								<exclude>**/vite.config.ts</exclude>
@@ -782,7 +783,7 @@
 
 		<!-- Core modules -->
 		<module>sapl-api</module>
-		<module>sapl-api-proto</module>
+		<module>sapl-api-codecs</module>
 		<module>sapl-api-test</module>
 		<module>sapl-secrets</module>
 		<module>sapl-attribute-utils</module>

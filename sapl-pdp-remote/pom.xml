@@ -77,7 +77,7 @@
 		<!-- Protobuf codec for RSocket -->
 		<dependency>
 			<groupId>${project.groupId}</groupId>
-			<artifactId>sapl-api-proto</artifactId>
+			<artifactId>sapl-api-codecs</artifactId>
 			<version>${project.version}</version>
 		</dependency>
 		<!-- Logging -->

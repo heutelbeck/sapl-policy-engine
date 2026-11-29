@@ -43,7 +43,7 @@ told to speak this format only, and then it does not fall back: the refusal is a
 decision is indeterminate. A client can also be told to speak protobuf only, and then it never
 tries this format.
 
-The Java implementation is `SaplBinaryCodec` in the module `sapl-api-proto`. The examples in the
+The Java implementation is `SaplBinaryCodec` in the module `sapl-api-codecs`. The examples in the
 case files next to its tests are normative: the files ending in `-binary.cases` and the `binary:`
 forms in `decisions.cases`.
 

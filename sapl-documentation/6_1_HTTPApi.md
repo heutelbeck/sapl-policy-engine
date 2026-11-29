@@ -454,7 +454,7 @@ The `loadtest` command takes the same options. With `--rsocket` it asks the serv
 
 ### Protobuf Specification
 
-The wire format is defined by two `.proto` files shipped in the `sapl-api-proto` module. These are the platform-independent specification. Any language with a protobuf compiler and an RSocket client library can build a compatible client from them.
+The wire format is defined by two `.proto` files shipped in the `sapl-api-codecs` module. These are the platform-independent specification. Any language with a protobuf compiler and an RSocket client library can build a compatible client from them.
 
 #### Service Definition (`sapl_service.proto`)
 

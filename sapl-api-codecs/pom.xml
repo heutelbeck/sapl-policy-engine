@@ -27,11 +27,11 @@
 		<artifactId>sapl-policy-engine</artifactId>
 		<version>5.0.0-SNAPSHOT</version>
 	</parent>
-	<artifactId>sapl-api-proto</artifactId>
-	<name>SAPL API Protobuf</name>
-	<description>Binary serialization for SAPL API types using Protocol Buffers.
-		Provides high-performance wire formats for remote PDP communication.
-		Schema files serve as documentation for non-Java clients.</description>
+	<artifactId>sapl-api-codecs</artifactId>
+	<name>SAPL API Codecs</name>
+	<description>Codecs for the SAPL API types on the wire: Protocol Buffers and
+		the SAPL binary format. The schema files document the protobuf format
+		for clients in other languages.</description>
 
 	<properties>
 		<main.basedir>${project.basedir}/../</main.basedir>

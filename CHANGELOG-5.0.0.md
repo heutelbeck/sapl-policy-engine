@@ -114,3 +114,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Variables and compiler options in `pdp.json` keep their numbers exactly, also when the bundle builder rewrites `pdp.json`.
 - Breaking: a `pdp.json` variable that the value model cannot hold refuses the configuration.
 - Breaking: the `sapl` command line keeps numbers in `-s`, `-a`, `-r`, environment and secrets exactly and refuses an empty JSON argument and a number the value model cannot hold.
+- Breaking: the module `sapl-api-proto` is renamed to `sapl-api-codecs`. The packages `io.sapl.api.proto` and `io.sapl.api.binary` are unchanged.
