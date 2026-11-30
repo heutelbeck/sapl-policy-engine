@@ -53,24 +53,28 @@ public class LinearRegex {
     /** The default length limit of a pattern in UTF-8 bytes. */
     public static final int DEFAULT_MAX_PATTERN_BYTES = 1024;
 
-    /** The default size limit of a compiled pattern in KiB. */
-    public static final int DEFAULT_SIZE_LIMIT_KIBIBYTES = 256;
+    /** The default nesting limit of groups, classes and repetitions. */
+    public static final int DEFAULT_NEST_LIMIT = 64;
+
+    /** The default size limit of a compiled pattern in units of 1024 bytes. */
+    public static final int DEFAULT_SIZE_LIMIT_KILOBYTES = 256;
+
+    /** The default size limit of the lazy DFA of a search in units of 1024 bytes. */
+    public static final int DEFAULT_DFA_SIZE_LIMIT_KILOBYTES = 2 * 1024;
 
     /** The default length limit of a searched text in UTF-8 bytes. */
     public static final int DEFAULT_MAX_TEXT_BYTES = 64 * 1024;
 
     /**
      * The default limits for the regular expressions of SAPL: patterns up to 1024
-     * UTF-8 bytes, nested up to 64 levels, compiled to at most 256 KiB with a
-     * lazy DFA of at most 2 MiB, matched against texts up to 64 KiB of UTF-8.
+     * UTF-8 bytes, nested up to 64 levels, compiled to at most 256 kilobytes
+     * with a lazy DFA of at most 2048 kilobytes, matched against texts up to 65536
+     * bytes of UTF-8.
      * The operator {@code =~} and the patterns of enforced schemas follow the
      * limits of the PDP configuration instead, which default to these.
      */
-    public static final RegexLimits LIMITS = limits(DEFAULT_MAX_PATTERN_BYTES, DEFAULT_SIZE_LIMIT_KIBIBYTES,
-            DEFAULT_MAX_TEXT_BYTES);
-
-    private static final int  NEST_LIMIT     = 64;
-    private static final long DFA_SIZE_LIMIT = 2L * 1024 * 1024;
+    public static final RegexLimits LIMITS = limitsOf(DEFAULT_MAX_PATTERN_BYTES, DEFAULT_NEST_LIMIT,
+            DEFAULT_SIZE_LIMIT_KILOBYTES, DEFAULT_DFA_SIZE_LIMIT_KILOBYTES, DEFAULT_MAX_TEXT_BYTES);
 
     // Phrases that complete the messages of the callers, so no sentences.
     static final String REASON_EXPRESSION_NESTS_TOO_DEEPLY = "expression nests too deeply";
@@ -84,18 +88,23 @@ public class LinearRegex {
 
     private static final String SYNTAX_ERROR_LINE_PREFIX = "error: ";
 
+    private static final long BYTES_PER_KILOBYTE = 1024L;
+
     /**
-     * Creates limits with the nesting depth and the size of the lazy DFA that
-     * SAPL fixes for all regular expressions.
+     * Creates limits. The sizes are given in units of 1024 bytes.
      *
      * @param maxPatternBytes the length limit of a pattern in UTF-8 bytes
-     * @param sizeLimitKibibytes the size limit of a compiled pattern in KiB
+     * @param nestLimit the nesting limit of groups, classes and repetitions
+     * @param sizeLimitKilobytes the size limit of a compiled pattern
+     * @param dfaSizeLimitKilobytes the size limit of the lazy DFA of a search
      * @param maxTextBytes the length limit of a searched text in UTF-8 bytes
      * @return the limits
      * @throws IllegalArgumentException if a limit is not positive
      */
-    public static RegexLimits limits(int maxPatternBytes, int sizeLimitKibibytes, int maxTextBytes) {
-        return new RegexLimits(maxPatternBytes, NEST_LIMIT, 1024L * sizeLimitKibibytes, DFA_SIZE_LIMIT, maxTextBytes);
+    public static RegexLimits limitsOf(int maxPatternBytes, int nestLimit, int sizeLimitKilobytes,
+            int dfaSizeLimitKilobytes, int maxTextBytes) {
+        return new RegexLimits(maxPatternBytes, nestLimit, BYTES_PER_KILOBYTE * sizeLimitKilobytes,
+                BYTES_PER_KILOBYTE * dfaSizeLimitKilobytes, maxTextBytes);
     }
 
     /**

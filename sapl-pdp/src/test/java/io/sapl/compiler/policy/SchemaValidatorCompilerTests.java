@@ -391,7 +391,7 @@ class SchemaValidatorCompilerTests {
             val enforced = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema));
             val defaults = compilationContext();
             val raised   = contextWithOptions("""
-                    {"regexSizeLimitKibibytes": 2048}
+                    {"regexSizeLimitKilobytes": 2048}
                     """);
 
             assertThatThrownBy(() -> compileValidator(enforced, defaults)).isInstanceOf(SaplCompilerException.class)

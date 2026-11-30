@@ -57,7 +57,8 @@ class CompilerOptionsTests {
     void whenNoOptionIsSetThenEveryOptionHasItsDefault() {
         assertThat(CompilerOptions.of((ObjectValue) json("{}"))).isEqualTo(new CompilerOptions(IndexingStrategy.AUTO,
                 true, false, 10, 10_000, 500_000, 10_000, 1024, LinearRegex.DEFAULT_MAX_PATTERN_BYTES,
-                LinearRegex.DEFAULT_SIZE_LIMIT_KIBIBYTES, LinearRegex.DEFAULT_MAX_TEXT_BYTES));
+                LinearRegex.DEFAULT_NEST_LIMIT, LinearRegex.DEFAULT_SIZE_LIMIT_KILOBYTES,
+                LinearRegex.DEFAULT_DFA_SIZE_LIMIT_KILOBYTES, LinearRegex.DEFAULT_MAX_TEXT_BYTES));
     }
 
     @Test
@@ -74,18 +75,20 @@ class CompilerOptionsTests {
                   "maxPolicyDocuments": 4,
                   "maxTotalSizeMegabytes": 5,
                   "regexMaxPatternBytes": 6,
-                  "regexSizeLimitKibibytes": 7,
+                  "regexNestLimit": 9,
+                  "regexSizeLimitKilobytes": 7,
+                  "regexDfaSizeLimitKilobytes": 10,
                   "regexMaxTextBytes": 8
                 }
                 """);
 
         assertThat(CompilerOptions.of(configured))
-                .isEqualTo(new CompilerOptions(IndexingStrategy.SMTDD, false, true, 1, 2, 3, 4, 5, 6, 7, 8));
+                .isEqualTo(new CompilerOptions(IndexingStrategy.SMTDD, false, true, 1, 2, 3, 4, 5, 6, 9, 7, 10, 8));
     }
 
     @ParameterizedTest(name = "{0}")
     @DisplayName("a key that names no option is rejected")
-    @ValueSource(strings = { "indexng", "Indexing", "minPoliciesForCanonical", "" })
+    @ValueSource(strings = { "indexng", "Indexing", "minPoliciesForCanonical", "regexSizeLimitKibibytes", "" })
     void whenKeyNamesNoOptionThenConfigurationIsRejected(String key) {
         val configured = options(key, "true");
 
@@ -98,10 +101,10 @@ class CompilerOptionsTests {
     class RegexSizeLimitTests {
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("a whole number of KiB up to the maximum is accepted")
+        @DisplayName("a whole number up to the maximum is accepted")
         @CsvSource({ "1, 1", "256.0, 256", "1048576, 1048576" })
         void whenSizeLimitIsInRangeThenItIsAccepted(String jsonValue, int expected) {
-            assertThat(CompilerOptions.of(options("regexSizeLimitKibibytes", jsonValue)).regexSizeLimitKibibytes())
+            assertThat(CompilerOptions.of(options("regexSizeLimitKilobytes", jsonValue)).regexSizeLimitKilobytes())
                     .isEqualTo(expected);
         }
 
@@ -109,22 +112,79 @@ class CompilerOptionsTests {
         @DisplayName("a size limit outside the range, a fraction and a non-number are rejected")
         @ValueSource(strings = { "0", "-1", "1048577", "1.5", "\"large\"", "null" })
         void whenSizeLimitIsNotInRangeThenConfigurationIsRejected(String jsonValue) {
-            val configured = options("regexSizeLimitKibibytes", jsonValue);
+            val configured = options("regexSizeLimitKilobytes", jsonValue);
 
             assertThatThrownBy(() -> CompilerOptions.of(configured)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessage(CompilerOptions.ERROR_INTEGER_OPTION_INVALID.formatted("regexSizeLimitKibibytes", 1,
-                            CompilerOptions.MAX_REGEX_SIZE_LIMIT_KIBIBYTES, configured.get("regexSizeLimitKibibytes")));
+                    .hasMessage(CompilerOptions.ERROR_INTEGER_OPTION_INVALID.formatted("regexSizeLimitKilobytes", 1,
+                            CompilerOptions.MAX_REGEX_SIZE_LIMIT_KILOBYTES, configured.get("regexSizeLimitKilobytes")));
         }
 
         @Test
         @DisplayName("the options yield the limits of the regular expression engine")
         void whenLimitsAreConfiguredThenRegexLimitsCarryThem() {
             val configured = (ObjectValue) json("""
-                    { "regexMaxPatternBytes": 6, "regexSizeLimitKibibytes": 7, "regexMaxTextBytes": 8 }
+                    { "regexMaxPatternBytes": 6, "regexNestLimit": 9, "regexSizeLimitKilobytes": 7,
+                      "regexDfaSizeLimitKilobytes": 10, "regexMaxTextBytes": 8 }
                     """);
 
-            assertThat(CompilerOptions.of(configured).regexLimits()).returns(6, RegexLimits::maxPatternBytes)
-                    .returns(7L * 1024, RegexLimits::sizeLimit).returns(8, RegexLimits::maxTextBytes);
+            assertThat(CompilerOptions.of(configured).regexLimits())
+                    .isEqualTo(new RegexLimits(6, 9, 7L * 1024, 10L * 1024, 8));
+        }
+
+        @Test
+        @DisplayName("a configuration that sets no limit has the limits of SAPL")
+        void whenNoLimitIsConfiguredThenRegexLimitsAreTheDefaults() {
+            assertThat(CompilerOptions.DEFAULTS.regexLimits()).isEqualTo(LinearRegex.LIMITS);
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a nesting limit up to the maximum is accepted")
+        void whenNestLimitIsInRangeThenRegexLimitsCarryIt(int nestLimit) {
+            assertThat(CompilerOptions.of(options("regexNestLimit", String.valueOf(nestLimit))).regexLimits())
+                    .returns(nestLimit, RegexLimits::nestLimit);
+        }
+
+        static Stream<Arguments> whenNestLimitIsInRangeThenRegexLimitsCarryIt() {
+            return Stream.of(arguments(1), arguments(LinearRegex.DEFAULT_NEST_LIMIT),
+                    arguments(CompilerOptions.MAX_REGEX_NEST_LIMIT));
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a size limit of the lazy DFA up to the maximum is accepted")
+        void whenDfaSizeLimitIsInRangeThenRegexLimitsCarryIt(int kilobytes) {
+            assertThat(
+                    CompilerOptions.of(options("regexDfaSizeLimitKilobytes", String.valueOf(kilobytes))).regexLimits())
+                    .returns(1024L * kilobytes, RegexLimits::dfaSizeLimit);
+        }
+
+        static Stream<Arguments> whenDfaSizeLimitIsInRangeThenRegexLimitsCarryIt() {
+            return Stream.of(arguments(1), arguments(LinearRegex.DEFAULT_DFA_SIZE_LIMIT_KILOBYTES),
+                    arguments(CompilerOptions.MAX_REGEX_SIZE_LIMIT_KILOBYTES));
+        }
+
+        @MethodSource
+        @ParameterizedTest(name = "{0}: {2}")
+        @DisplayName("a nesting limit or a size limit of the lazy DFA outside its range is rejected")
+        void whenNestingOrDfaLimitIsNotInRangeThenConfigurationIsRejected(String option, int maximum,
+                String jsonValue) {
+            val configured = options(option, jsonValue);
+
+            assertThatThrownBy(() -> CompilerOptions.of(configured)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(CompilerOptions.ERROR_INTEGER_OPTION_INVALID.formatted(option, 1, maximum,
+                            configured.get(option)));
+        }
+
+        static Stream<Arguments> whenNestingOrDfaLimitIsNotInRangeThenConfigurationIsRejected() {
+            val nest = CompilerOptions.MAX_REGEX_NEST_LIMIT;
+            val size = CompilerOptions.MAX_REGEX_SIZE_LIMIT_KILOBYTES;
+            return Stream.of(arguments("regexNestLimit", nest, "0"),
+                    arguments("regexNestLimit", nest, String.valueOf(nest + 1)),
+                    arguments("regexNestLimit", nest, "1.5"), arguments("regexNestLimit", nest, "null"),
+                    arguments("regexDfaSizeLimitKilobytes", size, "0"),
+                    arguments("regexDfaSizeLimitKilobytes", size, String.valueOf(size + 1)),
+                    arguments("regexDfaSizeLimitKilobytes", size, "\"large\""));
         }
     }
 

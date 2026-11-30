@@ -51,8 +51,7 @@ import java.util.function.Predicate;
 @UtilityClass
 public class Matchers {
 
-    private static final RegexLimits LIMITS_WITHOUT_TEXT_LIMIT = LinearRegex
-            .limits(LinearRegex.DEFAULT_MAX_PATTERN_BYTES, LinearRegex.DEFAULT_SIZE_LIMIT_KIBIBYTES, Integer.MAX_VALUE);
+    private static final RegexLimits LIMITS_WITHOUT_TEXT_LIMIT = LinearRegex.LIMITS.withMaxTextBytes(Integer.MAX_VALUE);
 
     /**
      * Creates argument matchers for a function mock.

@@ -282,12 +282,12 @@ Every pattern and every text is bounded, so that no pattern and no text can exha
 | Limit | Default | Compiler option |
 |---|---|---|
 | Length of a pattern | 1024 bytes in UTF-8 | [`regexMaxPatternBytes`](../2_2_PDPConfiguration/#regexMaxPatternBytes) |
-| Size of the compiled pattern | 256 KiB | [`regexSizeLimitKibibytes`](../2_2_PDPConfiguration/#regexSizeLimitKibibytes) |
-| Length of a text matched against a pattern | 64 KiB in UTF-8 | [`regexMaxTextBytes`](../2_2_PDPConfiguration/#regexMaxTextBytes) |
-| Nesting of groups, classes and repetitions | 64 levels | fixed |
-| Cache of the lazy DFA per search | 2 MiB | fixed |
+| Size of the compiled pattern | 256 kilobytes | [`regexSizeLimitKilobytes`](../2_2_PDPConfiguration/#regexSizeLimitKilobytes) |
+| Length of a text matched against a pattern | 65536 bytes in UTF-8 | [`regexMaxTextBytes`](../2_2_PDPConfiguration/#regexMaxTextBytes) |
+| Nesting of groups, classes and repetitions | 64 levels | [`regexNestLimit`](../2_2_PDPConfiguration/#regexNestLimit) |
+| Cache of the lazy DFA per search | 2048 kilobytes | [`regexDfaSizeLimitKilobytes`](../2_2_PDPConfiguration/#regexDfaSizeLimitKilobytes) |
 
-The compiler options apply to the `=~` operator and to the patterns of enforced schemas. The function libraries, the content filter of the Spring integration and the test language always use the defaults.
+A kilobyte is 1024 bytes. The compiler options apply to the `=~` operator and to the patterns of enforced schemas. The function libraries, the content filter of the Spring integration and the test language always use the defaults.
 
 Repetitions are expanded when a pattern is compiled, so nested repetitions multiply: `(?:a{1000}){1000}` is too large. A bounded repetition copies the Unicode class for each occurrence. The compiled size depends on the target architecture. For example, `\w{1,5}` fits the default size budget on 32-bit WASI and 64-bit Linux, and `\w{1,32}` exceeds it on both. An unbounded repetition such as `\w+` or `\p{L}*` does not copy the class and is always small. For a bounded repetition, restrict the class to ASCII or name the characters: `(?-u:\w){1,1000}`, `[A-Za-z0-9_]{3,32}` and `[0-9]{1,1000}` are small.
 

@@ -100,7 +100,7 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: character classes of globs treat `&` and `~` as literals.
 - Breaking: `Matchers.textMatching` and `text with regex` in the test language match the whole text in the syntax of the regex crate.
 - Breaking: the engine needs the native library of rustregex4j, for now available for Linux x86_64 with glibc and musl.
-- New: the compiler options `regexMaxPatternBytes`, `regexSizeLimitKibibytes` and `regexMaxTextBytes` set the limits for `=~` and for enforced schemas.
+- New: the compiler options `regexMaxPatternBytes`, `regexNestLimit`, `regexSizeLimitKilobytes`, `regexDfaSizeLimitKilobytes` and `regexMaxTextBytes` set the limits for `=~` and for enforced schemas.
 - The patterns library no longer logs refused patterns.
 - Breaking: `permissions.all()` and `permissions.none()` are renamed to `permissions.allPermissions()` and `permissions.noPermissions()`.
 - New: a function can declare `@Function(acceptsErrors = true)` to receive errors as arguments. Every other function is not called when an argument is an error, and that error is the result of the call.

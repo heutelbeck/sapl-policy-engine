@@ -49,8 +49,12 @@ import lombok.val;
  * documents in one configuration
  * @param regexMaxPatternBytes the length limit in UTF-8 bytes of a regular
  * expression of the operator {@code =~} or of an enforced schema
- * @param regexSizeLimitKibibytes the size limit in KiB of such a regular
- * expression once compiled
+ * @param regexNestLimit the nesting limit of the groups, classes and
+ * repetitions of such a regular expression
+ * @param regexSizeLimitKilobytes the size limit in units of 1024 bytes of
+ * such a regular expression once compiled
+ * @param regexDfaSizeLimitKilobytes the size limit in units of 1024 bytes of
+ * the lazy DFA of a search with such a regular expression
  * @param regexMaxTextBytes the length limit in UTF-8 bytes of a text such a
  * regular expression is matched against
  */
@@ -64,7 +68,9 @@ public record CompilerOptions(
         int maxPolicyDocuments,
         int maxTotalSizeMegabytes,
         int regexMaxPatternBytes,
-        int regexSizeLimitKibibytes,
+        int regexNestLimit,
+        int regexSizeLimitKilobytes,
+        int regexDfaSizeLimitKilobytes,
         int regexMaxTextBytes) {
 
     public static final String OPTION_INDEXING = "indexing";
@@ -74,18 +80,30 @@ public record CompilerOptions(
     public static final String OPTION_MAX_POLICY_DOCUMENTS = "maxPolicyDocuments";
     public static final String OPTION_MAX_TOTAL_SIZE_MEGABYTES = "maxTotalSizeMegabytes";
     public static final String OPTION_MIN_POLICIES_FOR_INDEXING = "minPoliciesForIndexing";
+    public static final String OPTION_REGEX_DFA_SIZE_LIMIT_KILOBYTES = "regexDfaSizeLimitKilobytes";
     public static final String OPTION_REGEX_MAX_PATTERN_BYTES = "regexMaxPatternBytes";
     public static final String OPTION_REGEX_MAX_TEXT_BYTES = "regexMaxTextBytes";
-    public static final String OPTION_REGEX_SIZE_LIMIT_KIBIBYTES = "regexSizeLimitKibibytes";
+    public static final String OPTION_REGEX_NEST_LIMIT = "regexNestLimit";
+    public static final String OPTION_REGEX_SIZE_LIMIT_KILOBYTES = "regexSizeLimitKilobytes";
     public static final String OPTION_UNROLL_IN_OPERATOR = "unrollInOperator";
 
     /** The options of a configuration that sets none. */
     public static final CompilerOptions DEFAULTS = new CompilerOptions(IndexingStrategy.AUTO, true, false, 10, 10_000,
-            500_000, 10_000, 1024, LinearRegex.DEFAULT_MAX_PATTERN_BYTES, LinearRegex.DEFAULT_SIZE_LIMIT_KIBIBYTES,
+            500_000, 10_000, 1024, LinearRegex.DEFAULT_MAX_PATTERN_BYTES, LinearRegex.DEFAULT_NEST_LIMIT,
+            LinearRegex.DEFAULT_SIZE_LIMIT_KILOBYTES, LinearRegex.DEFAULT_DFA_SIZE_LIMIT_KILOBYTES,
             LinearRegex.DEFAULT_MAX_TEXT_BYTES);
 
-    /** The size limit is passed on in bytes as a signed 64-bit number. */
-    public static final int MAX_REGEX_SIZE_LIMIT_KIBIBYTES = 1024 * 1024;
+    /**
+     * The largest size limit of a compiled regular expression and of its lazy
+     * DFA. The limits are passed on in bytes as signed 64-bit numbers.
+     */
+    public static final int MAX_REGEX_SIZE_LIMIT_KILOBYTES = 1024 * 1024;
+
+    /**
+     * The deepest nesting a configuration can admit. Compiling a pattern takes
+     * stack for every level, and this depth fits the stack of a thread.
+     */
+    public static final int MAX_REGEX_NEST_LIMIT = 256;
 
     static final String ERROR_BOOLEAN_OPTION_INVALID = "The compiler option '%s' must be true or false, but was: %s.";
     static final String ERROR_INDEXING_OPTION_INVALID = "The compiler option '%s' must be one of AUTO, NAIVE, CANONICAL or SMTDD, but was: %s.";
@@ -94,8 +112,9 @@ public record CompilerOptions(
 
     private static final Set<String> OPTIONS = Set.of(OPTION_INDEXING, OPTION_LOW_LATENCY_MODE, OPTION_MAX_DNF_CLAUSES,
             OPTION_MAX_INDEX_NODES, OPTION_MAX_POLICY_DOCUMENTS, OPTION_MAX_TOTAL_SIZE_MEGABYTES,
-            OPTION_MIN_POLICIES_FOR_INDEXING, OPTION_REGEX_MAX_PATTERN_BYTES, OPTION_REGEX_MAX_TEXT_BYTES,
-            OPTION_REGEX_SIZE_LIMIT_KIBIBYTES, OPTION_UNROLL_IN_OPERATOR);
+            OPTION_MIN_POLICIES_FOR_INDEXING, OPTION_REGEX_DFA_SIZE_LIMIT_KILOBYTES, OPTION_REGEX_MAX_PATTERN_BYTES,
+            OPTION_REGEX_MAX_TEXT_BYTES, OPTION_REGEX_NEST_LIMIT, OPTION_REGEX_SIZE_LIMIT_KILOBYTES,
+            OPTION_UNROLL_IN_OPERATOR);
 
     /** The strategies for indexing the policies of a configuration. */
     public enum IndexingStrategy {
@@ -128,8 +147,11 @@ public record CompilerOptions(
                 integerOption(options, OPTION_MAX_POLICY_DOCUMENTS, 1, DEFAULTS.maxPolicyDocuments),
                 integerOption(options, OPTION_MAX_TOTAL_SIZE_MEGABYTES, 1, DEFAULTS.maxTotalSizeMegabytes),
                 integerOption(options, OPTION_REGEX_MAX_PATTERN_BYTES, 1, DEFAULTS.regexMaxPatternBytes),
-                integerOption(options, OPTION_REGEX_SIZE_LIMIT_KIBIBYTES, 1, MAX_REGEX_SIZE_LIMIT_KIBIBYTES,
-                        DEFAULTS.regexSizeLimitKibibytes),
+                integerOption(options, OPTION_REGEX_NEST_LIMIT, 1, MAX_REGEX_NEST_LIMIT, DEFAULTS.regexNestLimit),
+                integerOption(options, OPTION_REGEX_SIZE_LIMIT_KILOBYTES, 1, MAX_REGEX_SIZE_LIMIT_KILOBYTES,
+                        DEFAULTS.regexSizeLimitKilobytes),
+                integerOption(options, OPTION_REGEX_DFA_SIZE_LIMIT_KILOBYTES, 1, MAX_REGEX_SIZE_LIMIT_KILOBYTES,
+                        DEFAULTS.regexDfaSizeLimitKilobytes),
                 integerOption(options, OPTION_REGEX_MAX_TEXT_BYTES, 1, DEFAULTS.regexMaxTextBytes));
     }
 
@@ -141,7 +163,8 @@ public record CompilerOptions(
      * @return the limits of these options
      */
     public RegexLimits regexLimits() {
-        return LinearRegex.limits(regexMaxPatternBytes, regexSizeLimitKibibytes, regexMaxTextBytes);
+        return LinearRegex.limitsOf(regexMaxPatternBytes, regexNestLimit, regexSizeLimitKilobytes,
+                regexDfaSizeLimitKilobytes, regexMaxTextBytes);
     }
 
     private static IndexingStrategy indexing(ObjectValue options) {

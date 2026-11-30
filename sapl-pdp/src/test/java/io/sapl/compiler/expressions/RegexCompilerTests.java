@@ -34,9 +34,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.Map;
+import java.util.concurrent.FutureTask;
 import java.util.stream.Stream;
 
 import static io.sapl.util.SaplTesting.*;
@@ -124,6 +126,8 @@ class RegexCompilerTests {
     }
     // @formatter:on
 
+    private static final long SMALL_STACK_BYTES = 256L * 1024;
+
     private static String reason(RegexErrorKind kind) {
         return LinearRegex.describe(new RegexError(kind, ""));
     }
@@ -160,8 +164,39 @@ class RegexCompilerTests {
                 RegexCompiler.ERROR_REGEX_INVALID.formatted("\\w{3,32}", reason(RegexErrorKind.PATTERN_TOO_LARGE)));
         val subscription = AuthorizationSubscription.of(Value.of("Gr\u00fc\u00dfe"), Value.NULL, Value.NULL,
                 Value.NULL);
-        val compiled     = compileExpression(expression, contextWithOptions("{\"regexSizeLimitKibibytes\": 2048}"));
+        val compiled     = compileExpression(expression, contextWithOptions("{\"regexSizeLimitKilobytes\": 2048}"));
         assertThat(((PureOperator) compiled).evaluate(evaluationContext(subscription))).isEqualTo(Value.TRUE);
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("the largest nesting limit admits a pattern nested that deeply on a thread with a small stack")
+    void whenNestLimitIsLargestThenPatternNestedThatDeeplyCompilesOnSmallStack() throws Exception {
+        val depth        = CompilerOptions.MAX_REGEX_NEST_LIMIT;
+        val nested       = "(".repeat(depth) + "a" + ")".repeat(depth);
+        val expression   = "subject =~ \"%s\"".formatted(nested);
+        val subscription = AuthorizationSubscription.of(Value.of("a"), Value.NULL, Value.NULL, Value.NULL);
+        val context      = contextWithOptions("{\"regexNestLimit\": %d}".formatted(depth));
+        val matching     = new FutureTask<Value>(() -> ((PureOperator) compileExpression(expression, context))
+                .evaluate(evaluationContext(subscription)));
+        new Thread(null, matching, "small-stack", SMALL_STACK_BYTES).start();
+
+        assertThatThrownBy(() -> compileExpression(expression)).isInstanceOf(SaplCompilerException.class).hasMessage(
+                RegexCompiler.ERROR_REGEX_INVALID.formatted(nested, reason(RegexErrorKind.NESTING_TOO_DEEP)));
+        assertThat(matching.get()).isEqualTo(Value.TRUE);
+    }
+
+    @ParameterizedTest(name = "{0} on {1}")
+    @CsvSource({ "\\\\w+@\\\\w+, alice@example, true", "(a|b)*c, ababab, false", "'a{2,5}', aaa, true" })
+    @DisplayName("the smallest lazy DFA yields the results of the default")
+    void whenLazyDfaIsSmallestThenResultsAreThoseOfTheDefault(String pattern, String text, boolean expected) {
+        val expression   = "subject =~ \"%s\"".formatted(pattern);
+        val subscription = AuthorizationSubscription.of(Value.of(text), Value.NULL, Value.NULL, Value.NULL);
+        val smallest     = contextWithOptions("{\"regexDfaSizeLimitKilobytes\": 1}");
+
+        assertThat(Stream.of(compileExpression(expression), compileExpression(expression, smallest))
+                .map(compiled -> ((PureOperator) compiled).evaluate(evaluationContext(subscription))))
+                .containsExactly(Value.of(expected), Value.of(expected));
     }
 
     @MethodSource
@@ -189,7 +224,10 @@ class RegexCompilerTests {
                 arguments("a text limit on a computed pattern", "{\"regexMaxTextBytes\": 4}", "subject =~ environment",
                         RegexCompiler.ERROR_REGEX_MATCH_FAILED.formatted("[a-z]{8}",
                                 reason(RegexErrorKind.TEXT_TOO_LONG))),
-                arguments("a size limit on a computed pattern", "{\"regexSizeLimitKibibytes\": 1}",
+                arguments("a nesting limit on a constant pattern", "{\"regexNestLimit\": 2}", "subject =~ \"(((a)))\"",
+                        RegexCompiler.ERROR_REGEX_INVALID.formatted("(((a)))",
+                                reason(RegexErrorKind.NESTING_TOO_DEEP))),
+                arguments("a size limit on a computed pattern", "{\"regexSizeLimitKilobytes\": 1}",
                         "subject =~ (environment + \"\\\\w\")", RegexCompiler.ERROR_REGEX_INVALID
                                 .formatted("[a-z]{8}\\w", reason(RegexErrorKind.PATTERN_TOO_LARGE))));
     }
