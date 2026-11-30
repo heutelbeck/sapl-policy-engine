@@ -71,7 +71,7 @@ public class GeographicFunctionLibrary {
             - Edges are straight in longitude and latitude. Between the same two positions, the shortest path on the ground can be kilometers away for edges of hundreds of kilometers. Use more positions for long edges.
             - All relations, measures and operations are planar in degrees, except `geodesicDistance` and `isWithinGeodesicDistance`, which measure in meters.
             - Geometries that cross the antimeridian must be split there. An area around a pole needs an edge along latitude 90 or -90.
-            - Relations are decided on the rounded positions. They are exact where positions, edges and their crossings are at least 0.00000001 degrees apart. Where the decision depends on less, the answer can be that for a geometry that is that close, and PDP implementations can differ.
+            - Relations are decided on the rounded positions. They are exact where positions, edges and their crossings are at least 0.00000001 degrees apart. Where the decision depends on less, the answer can be that for a geometry that is that close, and PDP implementations can differ. Whether lines run along each other or along an edge, and whether areas share an edge, depends on less. Do not rely on it, for example on `covers`, `overlaps` or `touches` for such geometries. Parts of an area that are narrower than that count or do not count in overlays.
             - Measures and geodesic distances can differ in the last digits between PDP implementations, buffers by 1 percent of their width and by 0.00000001 degrees, overlays by 0.0000005 degrees.
 
             ## Formats

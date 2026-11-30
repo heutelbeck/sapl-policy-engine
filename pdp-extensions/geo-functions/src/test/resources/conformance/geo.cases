@@ -1357,34 +1357,6 @@ geo.intersection
 ---
 error: The operation is not applicable to geometries of these kinds.
 
-=== covers: a part of an edge that the line itself crosses
-geo.covers
-{"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
-{"type":"LineString","coordinates":[[2,3],[1,6]]}
----
-value: true
-
-=== contains: a part of an edge that the line itself crosses
-geo.contains
-{"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
-{"type":"LineString","coordinates":[[2,3],[1,6]]}
----
-value: true
-
-=== coveredBy: a part of an edge that the line itself crosses
-geo.coveredBy
-{"type":"LineString","coordinates":[[2,3],[1,6]]}
-{"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
----
-value: true
-
-=== within: a part of an edge that the line itself crosses
-geo.within
-{"type":"LineString","coordinates":[[2,3],[1,6]]}
-{"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
----
-value: true
-
 === covers: a line that leaves an edge that the line itself crosses
 geo.covers
 {"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
@@ -1433,6 +1405,20 @@ geo.intersection
 {"type":"Polygon","coordinates":[[[11.34058146,0.97641657],[10.87875734,0.28368039],[11.68694955,1.0918726],[11.34058146,0.74550451],[11.34058146,0.97641657]]]}
 ---
 geometry: {"type":"LineString","coordinates":[]}
+
+=== covers: a line that is outside up to a corner at its middle
+geo.covers
+{"type":"MultiPolygon","coordinates":[[[[8.07643369,3.65029732],[7.72095798,2.37472532],[8.99652997,2.01924961],[9.35200569,3.29482161],[8.07643369,3.65029732]]],[[[8.4319094,4.92586932],[8.78738511,6.20144131],[10.06295711,5.8459656],[9.7074814,4.5703936],[8.4319094,4.92586932]]]]}
+{"type":"LineString","coordinates":[[8.4319094,4.92586932],[7.72095798,2.37472532]]}
+---
+value: false
+
+=== coveredBy: a line that is outside up to a corner at its middle
+geo.coveredBy
+{"type":"LineString","coordinates":[[8.4319094,4.92586932],[7.72095798,2.37472532]]}
+{"type":"MultiPolygon","coordinates":[[[[8.07643369,3.65029732],[7.72095798,2.37472532],[8.99652997,2.01924961],[9.35200569,3.29482161],[8.07643369,3.65029732]]],[[[8.4319094,4.92586932],[8.78738511,6.20144131],[10.06295711,5.8459656],[9.7074814,4.5703936],[8.4319094,4.92586932]]]]}
+---
+value: false
 
 === the difference of two overlapping squares
 geo.difference
