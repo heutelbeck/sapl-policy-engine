@@ -165,6 +165,23 @@ class PolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("a build that ends with an error closes what it created")
+    void whenBuildEndsWithErrorThenConfigurationSourceIsClosed() {
+        val failure             = new NoClassDefFoundError("missing");
+        val configurationSource = new TrackingConfigurationSource() {
+                                    @Override
+                                    public void subscribe(Consumer<ConfigurationEvent> listener) {
+                                        throw failure;
+                                    }
+                                };
+        val builder             = PolicyDecisionPointBuilder.withDefaults()
+                .withConfigurationSource(configurationSource);
+
+        assertThatThrownBy(builder::build).isSameAs(failure);
+        assertThat(configurationSource.isClosed()).isTrue();
+    }
+
+    @Test
     @DisplayName("a valid X25519 private secrets decryption key is accepted")
     void whenValidSecretsDecryptionKeyThenAccepted() {
         val key     = SecretSealing.generateRecipientKey();
@@ -223,7 +240,7 @@ class PolicyDecisionPointBuilderTests {
                 new PdpData(Value.EMPTY_OBJECT, secrets));
     }
 
-    private static final class TrackingConfigurationSource implements PDPConfigurationSource {
+    private static class TrackingConfigurationSource implements PDPConfigurationSource {
 
         private boolean closed;
 

@@ -942,7 +942,7 @@ public class PolicyDecisionPointBuilder {
             return new PDPComponents(blockingPdp, voterSource, plugins.functionBroker(), attributeBroker,
                     effectiveSource, resolvedTimestampSource, ownsResolvedSource, plugins.decisionInterceptors(),
                     plugins.lifecycleListeners(), pluginsSource, ownsPluginsSource, resolvedBroker.ownedRepository());
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             // A failed build never transfers ownership to PDPComponents, so close what this
             // builder created.
             closeQuietly(voterSource);
