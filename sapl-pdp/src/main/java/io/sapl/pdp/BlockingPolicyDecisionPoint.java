@@ -298,7 +298,7 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
         val pdp     = pdpConfiguration.get();
         val baseCtx = evaluationContext(pdp, sub, subscriptionId);
         try {
-            val initial = pdp.coverageVoter().evaluate(baseCtx);
+            val initial = BrokerEvalLoops.guardStack(pdp.coverageVoter()::evaluate, baseCtx);
             if (initial.voteResult().dependencies().isEmpty()) {
                 val v = initial.voteResult().vote();
                 return new VoteWithCoverage(v == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : v,
@@ -349,7 +349,7 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
             String subscriptionId) {
         val out     = new QueueStream<VoteWithCoverage>();
         val baseCtx = evaluationContext(pdp, sub, subscriptionId);
-        val initial = pdp.coverageVoter().evaluate(baseCtx);
+        val initial = BrokerEvalLoops.guardStack(pdp.coverageVoter()::evaluate, baseCtx);
         if (initial.voteResult().dependencies().isEmpty()) {
             val v = initial.voteResult().vote();
             out.put(new VoteWithCoverage(v == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : v,
@@ -420,14 +420,14 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
         val baseCtx = evaluationContext(pdp, sub, subscriptionId);
         return switch (pdp.voter()) {
         case Vote v        -> v;
-        case PureVoter p   -> p.vote(baseCtx);
+        case PureVoter p   -> vote(p, baseCtx);
         case StreamVoter s -> evaluateStreamingSync(pdp, baseCtx, subscriptionId, s);
         };
     }
 
     private Vote evaluateStreamingSync(CompiledPdp pdp, EvaluationContext baseCtx, String subscriptionId,
             StreamVoter voter) {
-        val initial = voter.evaluate(baseCtx);
+        val initial = evaluate(voter, baseCtx);
         if (initial.dependencies().isEmpty()) {
             return initial.vote() == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : initial.vote();
         }
@@ -455,14 +455,14 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
         val baseCtx = evaluationContext(pdp, sub, subscriptionId);
         return switch (pdp.voter()) {
         case Vote v        -> TracedVote.of(v, timestampSource.instant());
-        case PureVoter p   -> TracedVote.of(p.vote(baseCtx), timestampSource.instant());
+        case PureVoter p   -> TracedVote.of(vote(p, baseCtx), timestampSource.instant());
         case StreamVoter s -> evaluateStreamingTracedSync(pdp, baseCtx, subscriptionId, s);
         };
     }
 
     private TracedVote evaluateStreamingTracedSync(CompiledPdp pdp, EvaluationContext baseCtx, String subscriptionId,
             StreamVoter voter) {
-        val initial = voter.evaluate(baseCtx);
+        val initial = evaluate(voter, baseCtx);
         if (initial.dependencies().isEmpty()) {
             return TracedVote.of(
                     initial.vote() == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : initial.vote(),
@@ -608,7 +608,7 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
         val baseCtx = evaluationContext(pdp, sub, subscriptionId);
         return switch (pdp.voter()) {
         case Vote v        -> singleton(v);
-        case PureVoter p   -> singleton(p.vote(baseCtx));
+        case PureVoter p   -> singleton(vote(p, baseCtx));
         case StreamVoter s -> streamingVoteStream(pdp, baseCtx, subscriptionId, s);
         };
     }
@@ -616,7 +616,7 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
     private Stream<Vote> streamingVoteStream(CompiledPdp pdp, EvaluationContext baseCtx, String subscriptionId,
             StreamVoter voter) {
         val out     = new LatestSlotStream<Vote>();
-        val initial = voter.evaluate(baseCtx);
+        val initial = evaluate(voter, baseCtx);
         if (initial.dependencies().isEmpty()) {
             out.put(initial.vote() == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : initial.vote());
             out.complete();
@@ -644,7 +644,7 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
         val baseCtx = evaluationContext(pdp, sub, subscriptionId);
         return switch (pdp.voter()) {
         case Vote v        -> singleton(TracedVote.of(v, timestampSource.instant()));
-        case PureVoter p   -> singleton(TracedVote.of(p.vote(baseCtx), timestampSource.instant()));
+        case PureVoter p   -> singleton(TracedVote.of(vote(p, baseCtx), timestampSource.instant()));
         case StreamVoter s -> streamingTracedVoteStream(pdp, baseCtx, subscriptionId, s);
         };
     }
@@ -652,7 +652,7 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
     private Stream<TracedVote> streamingTracedVoteStream(CompiledPdp pdp, EvaluationContext baseCtx,
             String subscriptionId, StreamVoter voter) {
         val out     = new LatestSlotStream<TracedVote>();
-        val initial = voter.evaluate(baseCtx);
+        val initial = evaluate(voter, baseCtx);
         if (initial.dependencies().isEmpty()) {
             val v = initial.vote() == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : initial.vote();
             out.put(TracedVote.of(v, timestampSource.instant()));
@@ -796,9 +796,25 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
     public static VoteResult evaluateVoter(Voter voter, EvaluationContext ctx) {
         return switch (voter) {
         case Vote v        -> new VoteResult(v, Map.of());
-        case PureVoter p   -> new VoteResult(p.vote(ctx), Map.of());
-        case StreamVoter s -> s.evaluate(ctx);
+        case PureVoter p   -> new VoteResult(vote(p, ctx), Map.of());
+        case StreamVoter s -> evaluate(s, ctx);
         };
+    }
+
+    private static Vote vote(PureVoter voter, EvaluationContext ctx) {
+        try {
+            return voter.vote(ctx);
+        } catch (StackOverflowError e) {
+            throw BrokerEvalLoops.stackOverflow(e);
+        }
+    }
+
+    private static VoteResult evaluate(StreamVoter voter, EvaluationContext ctx) {
+        try {
+            return voter.evaluate(ctx);
+        } catch (StackOverflowError e) {
+            throw BrokerEvalLoops.stackOverflow(e);
+        }
     }
 
     private Stream<IdentifiableAuthorizationDecision> identifiableChangeStream(

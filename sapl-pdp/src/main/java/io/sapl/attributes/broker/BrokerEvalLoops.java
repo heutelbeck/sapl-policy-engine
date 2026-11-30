@@ -103,6 +103,7 @@ public class BrokerEvalLoops {
 
     static final String ERROR_EVAL_CALLBACK_THREW = "Eval-loop callback for subscription {} threw (engine invariant: it must never throw); surfacing a fail-closed decision to the subscriber: {}";
     static final String ERROR_NO_DECISION         = "Evaluation produced no decision and no remaining dependencies.";
+    static final String ERROR_STACK_OVERFLOW      = "Evaluation overflowed the stack.";
 
     /**
      * Opens a streaming evaluation. Broker callbacks for this subscription are
@@ -173,7 +174,7 @@ public class BrokerEvalLoops {
             }
             try {
                 val full = headCache.merge(brokerSnap);
-                val r    = evaluator.apply(full);
+                val r    = guardStack(evaluator, full);
                 onResult.accept(r, full);
                 val newDeps = nextDeps.apply(r);
                 headCache.captureFrom(brokerSnap);
@@ -251,7 +252,7 @@ public class BrokerEvalLoops {
         // failure completes the future exceptionally instead of leaving
         // future.get() blocked forever.
         final Function<Map<SubscriptionKey, AttributeSnapshot>, R> guardedEvaluator = snap -> failFuture(future,
-                () -> evaluator.apply(snap));
+                () -> guardStack(evaluator, snap));
         final Function<R, Set<SubscriptionKey>>                    guardedNextDeps  = r -> failFuture(future,
                 () -> nextDeps.apply(r));
         try {
@@ -274,6 +275,33 @@ public class BrokerEvalLoops {
         } catch (RuntimeException re) {
             throw new EvaluationException(re.getMessage(), re);
         }
+    }
+
+    /**
+     * @param <T> the type of the result
+     * @param <R> the type of the input
+     * @param evaluation an evaluation
+     * @param input its input
+     * @return its result
+     * @throws IllegalStateException if it overflows the stack
+     */
+    public static <T, R> R guardStack(Function<T, R> evaluation, T input) {
+        try {
+            return evaluation.apply(input);
+        } catch (StackOverflowError e) {
+            throw stackOverflow(e);
+        }
+    }
+
+    /**
+     * An exception to the rule not to mask a {@link VirtualMachineError}: decisions
+     * fail closed and streams do not hang.
+     *
+     * @param overflow a stack overflow of an evaluation
+     * @return the exception to throw instead
+     */
+    public static IllegalStateException stackOverflow(StackOverflowError overflow) {
+        return new IllegalStateException(ERROR_STACK_OVERFLOW, overflow);
     }
 
     private static <T> T failFuture(CompletableFuture<?> future, Supplier<T> stage) {

@@ -152,6 +152,22 @@ class BrokerEvalLoopsTests {
         }
 
         @Test
+        @DisplayName("when the evaluator overflows the stack on an async broker fire then EvaluationException is thrown")
+        void whenEvaluatorOverflowsTheStackOnAsyncFireThenEvaluationException() {
+            val                                                             key       = liveKey();
+            val                                                             broker    = asyncFiringBroker(key);
+            final Function<Map<SubscriptionKey, AttributeSnapshot>, String> evaluator = snapshot -> {
+                                                                                          throw new StackOverflowError();
+                                                                                      };
+
+            assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> assertThatExceptionOfType(EvaluationException.class)
+                            .isThrownBy(() -> BrokerEvalLoops.awaitFirstResult(broker, "sub", Set.of(key), evaluator,
+                                    (r, snap) -> r, r -> Set.of(key)))
+                            .withRootCauseInstanceOf(StackOverflowError.class));
+        }
+
+        @Test
         @DisplayName("when nextDeps throws on an async broker fire then EvaluationException is thrown instead of blocking forever")
         void whenNextDepsThrowsOnAsyncFireThenEvaluationExceptionInsteadOfHang() {
             val                                                                       key       = liveKey();
@@ -223,6 +239,16 @@ class BrokerEvalLoopsTests {
                 throw new IllegalStateException("evaluator boom");
             };
             assertOnInternalErrorFires(evaluator, (r, snap) -> {}, r -> Set.of(liveKey()), "evaluator boom");
+        }
+
+        @Test
+        @DisplayName("when the evaluator overflows the stack then onInternalError fires")
+        void whenEvaluatorOverflowsTheStackThenOnInternalErrorFires() {
+            final Function<Map<SubscriptionKey, AttributeSnapshot>, String> evaluator = snapshot -> {
+                throw new StackOverflowError();
+            };
+            assertOnInternalErrorFires(evaluator, (r, snap) -> {}, r -> Set.of(liveKey()),
+                    BrokerEvalLoops.ERROR_STACK_OVERFLOW);
         }
 
         @Test
