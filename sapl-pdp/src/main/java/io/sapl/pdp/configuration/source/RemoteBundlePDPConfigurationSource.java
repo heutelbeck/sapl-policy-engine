@@ -22,7 +22,6 @@ import io.sapl.pdp.configuration.bundle.BundleParser;
 import io.sapl.pdp.configuration.bundle.BundleSignatureException;
 import io.sapl.pdp.configuration.realm.InMemoryRealmSequenceStore;
 import io.sapl.pdp.configuration.realm.RealmIndex;
-import io.sapl.pdp.configuration.realm.RealmIndexEntry;
 import io.sapl.pdp.configuration.realm.RealmIndexException;
 import io.sapl.pdp.configuration.realm.RealmIndexVerifier;
 import io.sapl.pdp.configuration.realm.RealmSequenceStore;
@@ -94,21 +93,13 @@ import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMod
 @Slf4j
 public final class RemoteBundlePDPConfigurationSource implements PDPConfigurationSource {
 
-    static final String ERROR_CLOCK_NULL          = "The clock must not be null.";
-    static final String ERROR_CONFIG_NULL         = "The config must not be null.";
-    static final String ERROR_SEQUENCE_STORE_NULL = "The sequenceStore must not be null.";
-
-    // A key for the index ETag that cannot collide with any pdpId (which match
-    // ^[a-zA-Z0-9._-]+$), so bundle and index ETags share one map safely.
-    private static final String INDEX_ETAG_KEY = "\u0000realm-index";
-
-    private static final String BUNDLE_EXTENSION              = ".saplbundle";
-    private static final String CONTENT_TYPE_BUNDLE           = "application/octet-stream";
-    private static final String CONTENT_TYPE_INDEX            = "application/jose";
-    static final String         ERROR_EMPTY_RESPONSE_BODY     = "Server returned 200 with empty body.";
-    static final String         ERROR_HTTP_STATUS             = "Server returned HTTP %d for '%s'.";
-    static final String         ERROR_ILLEGAL_AUTH_HEADER     = "Configured auth header for '%s' contains characters that are illegal in an HTTP header.";
-    static final String         ERROR_UNEXPECTED_NOT_MODIFIED = "Server returned 304 for '%s' without a matching conditional request.";
+    static final String ERROR_CLOCK_NULL              = "The clock must not be null.";
+    static final String ERROR_CONFIG_NULL             = "The config must not be null.";
+    static final String ERROR_EMPTY_RESPONSE_BODY     = "Server returned 200 with empty body.";
+    static final String ERROR_HTTP_STATUS             = "Server returned HTTP %d for '%s'.";
+    static final String ERROR_ILLEGAL_AUTH_HEADER     = "Configured auth header for '%s' contains characters that are illegal in an HTTP header.";
+    static final String ERROR_SEQUENCE_STORE_NULL     = "The sequenceStore must not be null.";
+    static final String ERROR_UNEXPECTED_NOT_MODIFIED = "Server returned 304 for '%s' without a matching conditional request.";
 
     static final String WARN_CREDENTIAL_WITHHELD_CROSS_ORIGIN  = "Withholding the configured auth credential from '{}' because it is not on the bundle source origin '{}'. A credential is only ever sent to the configured origin.";
     static final String WARN_EXPIRED_NO_CONTACT                = "Remote bundle for pdpId '{}' had no successful contact for over {}. Failing closed and dropping the last-good configuration.";
@@ -120,8 +111,15 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     static final String WARN_STALE_NO_CONTACT                  = "Remote bundle for pdpId '{}' had no successful contact for over {}. Keeping the last-good configuration and marking it stale.";
     static final String WARN_SUBSCRIBER_THREW                  = "A subscriber threw while handling a configuration event: {}";
 
-    private static final String EXPIRED_REASON = "No successful contact with the bundle server within the configured fail-closed threshold.";
-    private static final String STALE_REASON   = "No successful contact with the bundle server within the configured staleness threshold.";
+    // A key for the index ETag that cannot collide with any pdpId (which match
+    // ^[a-zA-Z0-9._-]+$), so bundle and index ETags share one map safely.
+    private static final String INDEX_ETAG_KEY = "\u0000realm-index";
+
+    private static final String BUNDLE_EXTENSION    = ".saplbundle";
+    private static final String CONTENT_TYPE_BUNDLE = "application/octet-stream";
+    private static final String CONTENT_TYPE_INDEX  = "application/jose";
+    private static final String EXPIRED_REASON      = "No successful contact with the bundle server within the configured fail-closed threshold.";
+    private static final String STALE_REASON        = "No successful contact with the bundle server within the configured staleness threshold.";
 
     private static final int MAX_BUNDLE_RESPONSE_BYTES = 256 * 1024 * 1024;
 

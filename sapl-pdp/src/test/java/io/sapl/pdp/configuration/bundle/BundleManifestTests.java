@@ -129,6 +129,7 @@ class BundleManifestTests {
 
         @ParameterizedTest(name = "rejects the configurationId {0}")
         @ValueSource(strings = { "42", "1.5", "true", "{}", "[]" })
+        @DisplayName("a configuration id that is no JSON string is refused")
         void whenConfigurationIdIsNoJsonStringThenRejected(String configurationId) {
             val json = validManifestJson().replace("\"test-config\"", configurationId);
 

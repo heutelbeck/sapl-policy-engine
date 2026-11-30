@@ -23,6 +23,7 @@ import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
 import io.sapl.test.grammar.antlr.SAPLTestParser.SaplTestContext;
 import lombok.experimental.UtilityClass;
+import lombok.val;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.antlr.v4.runtime.Token;
@@ -97,7 +98,7 @@ public class SaplTestParser {
             throw new SaplTestException(ERROR_NESTING_TOO_DEEP);
         }
 
-        var parseTree = parsed(parser);
+        val parseTree = parsed(parser);
 
         if (errorListener.hasErrors()) {
             throw new SaplTestException(ERROR_PARSING_ERRORS.formatted(errorListener.getErrors()));
@@ -116,7 +117,7 @@ public class SaplTestParser {
 
     private static boolean isNestedTooDeeply(List<Token> tokens) {
         var depth = 0;
-        for (var token : tokens) {
+        for (val token : tokens) {
             switch (token.getType()) {
             case SAPLTestLexer.LPAREN, SAPLTestLexer.LBRACKET, SAPLTestLexer.LBRACE -> depth++;
             case SAPLTestLexer.RPAREN, SAPLTestLexer.RBRACKET, SAPLTestLexer.RBRACE -> depth = Math.max(0, depth - 1);
