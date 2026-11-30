@@ -178,3 +178,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Native executables are built with GraalVM Community.
 - A policy file or bundle that changes while a directory or bundle source loads for the first time is loaded again. Before, the change could be missed until the next one.
 - Breaking: a whole number within 64 bits has one form only. `1E2` and `100.0` are `100`, also where values are written as JSON, and `2.50 * 2` is `5` instead of `5.00`.
+- Breaking: the Docker image of SAPL Node no longer contains Spring Cloud Bindings. Service bindings of Kubernetes are not translated to Spring properties.

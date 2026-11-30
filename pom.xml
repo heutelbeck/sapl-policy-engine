@@ -120,19 +120,13 @@
 		<springdoc.version>3.2.1</springdoc.version>
 		<jsqlparser.version>5.4</jsqlparser.version>
 		<slf4j-test.version>3.0.3</slf4j-test.version>
-		<springboot.version>4.1.2</springboot.version>
+		<springboot.version>4.2.0</springboot.version>
 		<jackson-bom.version>3.3.0</jackson-bom.version>
 		<commons-io.version>2.22.0</commons-io.version>
 		<classgraph.version>5.0.2</classgraph.version>
 		<graphql-java.version>26.2</graphql-java.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
 		<commons-lang.version>3.22.0</commons-lang.version>
-		<!--
-		  Reactor Netty 1.3.7 still skips every other client I/O loop on Netty 4.2.
-		  RSocketClientResources doubles the client worker count to compensate.
-		  Recheck connection distribution before removing that workaround.
-		-->
-		<reactor-netty.version>1.3.8</reactor-netty.version>
 		<testcontainers.version>2.0.5</testcontainers.version>
 		<nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
@@ -271,17 +265,6 @@
 				<artifactId>classgraph</artifactId>
 				<version>${classgraph.version}</version>
 			</dependency>
-			<!-- Must precede spring-boot-dependencies to override the reactor-netty it manages. See reactor-netty.version for the client workaround. -->
-			<dependency>
-				<groupId>io.projectreactor.netty</groupId>
-				<artifactId>reactor-netty-core</artifactId>
-				<version>${reactor-netty.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>io.projectreactor.netty</groupId>
-				<artifactId>reactor-netty-http</artifactId>
-				<version>${reactor-netty.version}</version>
-			</dependency>
 			<!-- Keeps the Jackson 3 data formats and their core on one release. Must precede spring-boot-dependencies. -->
 			<dependency>
 				<groupId>tools.jackson</groupId>
@@ -325,11 +308,6 @@
 				<groupId>org.jetbrains</groupId>
 				<artifactId>annotations</artifactId>
 				<version>${jetbrains-annotations.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>io.projectreactor.netty</groupId>
-				<artifactId>reactor-netty</artifactId>
-				<version>${reactor-netty.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.networknt</groupId>
