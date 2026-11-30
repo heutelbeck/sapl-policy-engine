@@ -32,7 +32,9 @@ import java.util.function.Supplier;
 /**
  * The spatial relations of two geometries. Two areas are not compared with
  * {@link RelateNG}, which takes areas that share an edge for overlapping if a
- * hole touches that edge between its ends.
+ * hole touches that edge between its ends. Whether lines cover lines is decided
+ * for each edge, since {@link RelateNG} fails where a line crosses itself
+ * between the ends of an edge of the other one.
  */
 @RequiredArgsConstructor
 enum SpatialRelation {
@@ -122,6 +124,9 @@ enum SpatialRelation {
     private boolean holdsOfClose(GeometryPart part, GeometryPart other, ComparisonWork work) {
         if (part.isArea() && other.isLine()) {
             return isPlaceRelated.test(LinePlace.of(other, part, work, isPlaceDecided));
+        }
+        if ((this == CONTAINS || this == COVERS) && part.isLine() && other.isLine()) {
+            return part.edges().covers(other.edges(), work);
         }
         if (!work.compare(part, other)) {
             return false;

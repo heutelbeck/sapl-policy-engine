@@ -1357,6 +1357,83 @@ geo.intersection
 ---
 error: The operation is not applicable to geometries of these kinds.
 
+=== covers: a part of an edge that the line itself crosses
+geo.covers
+{"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
+{"type":"LineString","coordinates":[[2,3],[1,6]]}
+---
+value: true
+
+=== contains: a part of an edge that the line itself crosses
+geo.contains
+{"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
+{"type":"LineString","coordinates":[[2,3],[1,6]]}
+---
+value: true
+
+=== coveredBy: a part of an edge that the line itself crosses
+geo.coveredBy
+{"type":"LineString","coordinates":[[2,3],[1,6]]}
+{"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
+---
+value: true
+
+=== within: a part of an edge that the line itself crosses
+geo.within
+{"type":"LineString","coordinates":[[2,3],[1,6]]}
+{"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
+---
+value: true
+
+=== covers: a line that leaves an edge that the line itself crosses
+geo.covers
+{"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
+{"type":"LineString","coordinates":[[2,3],[1,5.5]]}
+---
+value: false
+
+=== contains: a line that leaves an edge that the line itself crosses
+geo.contains
+{"type":"LineString","coordinates":[[3,0],[1,6],[0,5],[6,6]]}
+{"type":"LineString","coordinates":[[2,3],[1,5.5]]}
+---
+value: false
+
+=== covers: a line over two edges with a common end
+geo.covers
+{"type":"LineString","coordinates":[[0,0],[2,2],[5,5],[5,0],[1,4]]}
+{"type":"LineString","coordinates":[[1,1],[4,4]]}
+---
+value: true
+
+=== covers: a line over a gap between lines
+geo.covers
+{"type":"MultiLineString","coordinates":[[[0,0],[2,2]],[[3,3],[5,5]]]}
+{"type":"LineString","coordinates":[[1,1],[4,4]]}
+---
+value: false
+
+=== covers: a line over overlapping lines
+geo.covers
+{"type":"MultiLineString","coordinates":[[[0,0],[3,3]],[[2,2],[5,5]]]}
+{"type":"LineString","coordinates":[[1,1],[4,4]]}
+---
+value: true
+
+=== the difference of a line and a thin triangle along it is not empty
+geo.difference
+{"type":"LineString","coordinates":[[8.71670347,26.82274735],[8.25487935,26.36092323],[8.8321595,27.16911544],[8.13942332,26.36092323],[8.25487935,26.82274735]]}
+{"type":"Polygon","coordinates":[[[8.48579141,26.59183529],[8.8321595,26.93821338],[9.17852759,27.28457147],[8.48579141,26.59183529]]]}
+---
+geometry: {"type":"LineString","coordinates":[[8.25487935,26.82274735],[8.13942332,26.36092323],[8.8321595,27.16911544],[8.25487935,26.36092323],[8.48579141,26.59183529]]}
+
+=== the intersection of a line and an area with a spike does not take the line outside
+geo.intersection
+{"type":"LineString","coordinates":[[11.1096694,0.28368039],[11.80240558,0.97641657],[11.1096694,0.97641657]]}
+{"type":"Polygon","coordinates":[[[11.34058146,0.97641657],[10.87875734,0.28368039],[11.68694955,1.0918726],[11.34058146,0.74550451],[11.34058146,0.97641657]]]}
+---
+geometry: {"type":"LineString","coordinates":[]}
+
 === the difference of two overlapping squares
 geo.difference
 {"type":"Polygon","coordinates":[[[0,0],[0,10],[10,10],[10,0],[0,0]]]}

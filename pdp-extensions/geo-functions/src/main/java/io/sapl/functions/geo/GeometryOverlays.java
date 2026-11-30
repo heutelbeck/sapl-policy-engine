@@ -27,12 +27,14 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Lineal;
 import org.locationtech.jts.geom.Polygonal;
 import org.locationtech.jts.geom.PrecisionModel;
+import org.locationtech.jts.geom.util.GeometryFixer;
 import org.locationtech.jts.geom.util.LinearComponentExtracter;
 import org.locationtech.jts.operation.linemerge.LineMerger;
 import org.locationtech.jts.operation.overlayng.OverlayNG;
 import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 
 import java.util.List;
+import java.util.function.DoubleUnaryOperator;
 
 /**
  * Overlays areas, and lines and areas. Results have the precision in which they
@@ -114,8 +116,33 @@ class GeometryOverlays {
         if (problem != null) {
             return ParsedGeometry.failed(problem);
         }
-        val result = OverlayNGRobust.overlay(geometry, other, operation);
-        return geometry instanceof Polygonal && other instanceof Polygonal ? areaOf(result) : lineOf(result);
+        if (geometry instanceof Polygonal && other instanceof Polygonal) {
+            return areaOf(OverlayNGRobust.overlay(geometry, other, operation));
+        }
+        return lineOf(scaled(OverlayNGRobust.overlay(inUnits(geometry), inUnits(other), operation),
+                ordinate -> ordinate / GeoJson.PRECISION));
+    }
+
+    /**
+     * Decimals on a common line are not on one as floating point numbers, and an
+     * overlay can take all of a line for inside of a thin area along it.
+     *
+     * @return the geometry in whole units of the precision of results, areas without
+     * the spikes that only these units show
+     */
+    private static Geometry inUnits(Geometry geometry) {
+        val inUnits = scaled(geometry, ordinate -> Math.rint(ordinate * GeoJson.PRECISION));
+        return inUnits.isValid() ? inUnits : polygonsOf(GeometryFixer.fix(inUnits));
+    }
+
+    private static Geometry scaled(Geometry geometry, DoubleUnaryOperator scale) {
+        val scaled = geometry.copy();
+        scaled.apply((CoordinateFilter) position -> {
+            position.x = scale.applyAsDouble(position.x);
+            position.y = scale.applyAsDouble(position.y);
+        });
+        scaled.geometryChanged();
+        return scaled;
     }
 
     /**

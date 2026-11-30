@@ -29,11 +29,14 @@ import org.locationtech.jts.index.hprtree.HPRtree;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * Counts the pairs of edges of geometries that meet.
+ * Counts the pairs of edges of geometries that meet, and tells which edges run
+ * along others.
  */
 final class EdgeIndex {
 
@@ -49,6 +52,25 @@ final class EdgeIndex {
         boolean crosses(Edge other, LineIntersector intersector) {
             intersector.computeIntersection(start, end, other.start, other.end);
             return intersector.isInteriorIntersection();
+        }
+
+        boolean isPoint() {
+            return start.equals2D(end);
+        }
+
+        Edge inOrder() {
+            return start.compareTo(end) <= 0 ? this : new Edge(end, start);
+        }
+
+        /**
+         * @return the part of this edge that runs along the other one, in order, or
+         * {@code null}
+         */
+        Edge along(Edge other, LineIntersector intersector) {
+            intersector.computeIntersection(start, end, other.start, other.end);
+            return intersector.getIntersectionNum() == LineIntersector.COLLINEAR_INTERSECTION
+                    ? new Edge(intersector.getIntersection(0).copy(), intersector.getIntersection(1).copy()).inOrder()
+                    : null;
         }
     }
 
@@ -103,6 +125,37 @@ final class EdgeIndex {
      */
     long pairsWith(EdgeIndex other, long limit) {
         return size() > other.size() ? other.count(this, null, limit) : count(other, null, limit);
+    }
+
+    /**
+     * @param other the edges of lines
+     * @param work counts the steps
+     * @return whether they run along these edges everywhere, which is not known if
+     * the work is exceeded
+     */
+    boolean covers(EdgeIndex other, ComparisonWork work) {
+        val intersector = new RobustLineIntersector();
+        return other.edges.stream().allMatch(edge -> edge.isPoint() || covers(edge.inOrder(), intersector, work));
+    }
+
+    private boolean covers(Edge edge, LineIntersector intersector, ComparisonWork work) {
+        val close = new ArrayList<Edge>();
+        index.query(edge.bounds(), met -> close.add((Edge) met));
+        if (!work.compareEdges(close.size())) {
+            return false;
+        }
+        val along   = close.stream().map(met -> edge.along(met, intersector)).filter(Objects::nonNull)
+                .sorted(Comparator.comparing(Edge::start)).toList();
+        var reached = edge.start();
+        for (val part : along) {
+            if (part.start().compareTo(reached) > 0) {
+                return false;
+            }
+            if (part.end().compareTo(reached) > 0) {
+                reached = part.end();
+            }
+        }
+        return reached.equals2D(edge.end());
     }
 
     /**
