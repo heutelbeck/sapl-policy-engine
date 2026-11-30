@@ -141,8 +141,38 @@
 								<transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
 									<resource>META-INF/CompilerHints</resource>
 								</transformer>
+								<!-- Merge license and notice files -->
+								<transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer" />
+								<transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+									<resource>META-INF/LICENSE</resource>
+								</transformer>
+								<transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+									<resource>META-INF/LICENSE.md</resource>
+								</transformer>
+								<transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+									<resource>META-INF/LICENSE.txt</resource>
+								</transformer>
 							</transformers>
 							<filters>
+								<!-- The same file is in every ClassGraph artifact. -->
+								<filter>
+									<artifact>io.github.classgraph:classgraph-base</artifact>
+									<excludes>
+										<exclude>LICENSE-ClassGraph.txt</exclude>
+									</excludes>
+								</filter>
+								<filter>
+									<artifact>io.github.classgraph:classgraph-classpath</artifact>
+									<excludes>
+										<exclude>LICENSE-ClassGraph.txt</exclude>
+									</excludes>
+								</filter>
+								<filter>
+									<artifact>io.github.classgraph:classgraph-vfs</artifact>
+									<excludes>
+										<exclude>LICENSE-ClassGraph.txt</exclude>
+									</excludes>
+								</filter>
 								<filter>
 									<artifact>*:*</artifact>
 									<excludes>
@@ -150,6 +180,11 @@
 										<exclude>META-INF/*.DSA</exclude>
 										<exclude>META-INF/*.RSA</exclude>
 										<exclude>module-info.class</exclude>
+										<exclude>META-INF/versions/*/module-info.class</exclude>
+										<exclude>META-INF/MANIFEST.MF</exclude>
+										<exclude>META-INF/versions/*/OSGI-INF/MANIFEST.MF</exclude>
+										<exclude>META-INF/maven/**</exclude>
+										<exclude>META-INF/proguard/**</exclude>
 									</excludes>
 								</filter>
 							</filters>
