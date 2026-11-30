@@ -31,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 
 @FunctionLibrary(name = SchemaValidationLibrary.NAME, description = SchemaValidationLibrary.DESCRIPTION, libraryDocumentation = SchemaValidationLibrary.DOCUMENTATION)
 public class SchemaValidationLibrary {
@@ -154,6 +155,11 @@ public class SchemaValidationLibrary {
     // JSON Schema field names
     private static final String SCHEMA_ID_FIELD = "$id";
 
+    // The names of the meta-schemas of JSON Schema, which the validator holds
+    // itself.
+    private static final List<String> META_SCHEMA_PREFIXES = List.of("https://json-schema.org/draft/",
+            "http://json-schema.org/draft-");
+
     // JSON result field names
     private static final String FIELD_VALID  = "valid";
     private static final String FIELD_ERRORS = "errors";
@@ -220,7 +226,10 @@ public class SchemaValidationLibrary {
             .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
     private static final SchemaRegistry SCHEMA_REGISTRY = SchemaRegistry
-            .withDefaultDialect(SpecificationVersion.DRAFT_2020_12, LinearRegularExpressionFactory::applyTo);
+            .withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
+                builder.schemaLoader(loader -> loader.allow(resource -> isLoadable(resource, Set.of())));
+                LinearRegularExpressionFactory.applyTo(builder);
+            });
 
     @Function(docs = """
             ```isCompliant(validationSubject, OBJECT schema)```:
@@ -442,6 +451,17 @@ public class SchemaValidationLibrary {
         }
     }
 
+    /**
+     * A schema comes from a policy or from a subscription. Whatever it references
+     * must be a schema that was handed to the function or a built-in meta-schema.
+     * Nothing else is loaded: no file, no resource of the classpath and nothing
+     * from the network.
+     */
+    private static boolean isLoadable(AbsoluteIri resource, Set<String> providedSchemaIds) {
+        val name = resource.toString();
+        return providedSchemaIds.contains(name) || META_SCHEMA_PREFIXES.stream().anyMatch(name::startsWith);
+    }
+
     private static HashMap<String, String> buildSchemaMap(Value externalSchemas) {
         val schemaMap = new HashMap<String, String>();
         if (externalSchemas instanceof ArrayValue array) {
@@ -465,6 +485,7 @@ public class SchemaValidationLibrary {
         return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
             builder.nodeReader(reader -> reader.jsonMapper(SCHEMA_MAPPER));
             builder.schemas(schemaMap);
+            builder.schemaLoader(loader -> loader.allow(resource -> isLoadable(resource, schemaMap.keySet())));
             LinearRegularExpressionFactory.applyTo(builder);
         });
     }

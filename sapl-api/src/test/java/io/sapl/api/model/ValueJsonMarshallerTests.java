@@ -147,6 +147,15 @@ class ValueJsonMarshallerTests {
                 arguments("emoji", "🐙🦑👁️"), arguments("long", "a".repeat(10000)));
     }
 
+    @ParameterizedTest(name = "float {0}")
+    @ValueSource(strings = { "0.1", "19.99", "2.5", "1.0E10", "-0.3", "3.4028235E38", "1.4E-45" })
+    @DisplayName("a float is the decimal it was written as, not its widening to a double")
+    void whenNodeHoldsFloatThenValueIsItsShortestDecimal(String written) {
+        val node = JsonNodeFactory.instance.numberNode(Float.parseFloat(written));
+
+        assertThat(ValueJsonMarshaller.fromJsonNode(node)).isEqualTo(Value.of(new BigDecimal(written)));
+    }
+
     @ParameterizedTest(name = "round-trip double: {0}")
     @MethodSource("doubleValues")
     @DisplayName("Round-trip double preserves value")

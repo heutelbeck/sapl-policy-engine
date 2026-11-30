@@ -387,6 +387,18 @@ public class ValueJsonMarshaller {
         return node;
     }
 
+    private static Value fromJsonNumber(JsonNode node) {
+        if ((node.isDouble() || node.isFloat()) && !Double.isFinite(node.doubleValue())) {
+            return Value.error(ERROR_NON_FINITE_NUMBER);
+        }
+        if (node.isFloat()) {
+            // Widened to a double, 0.1f is 0.10000000149011612. The shortest decimal
+            // that reads back as the same float is the number that was meant.
+            return NumberValueLimits.boundedNumber(new BigDecimal(Float.toString(node.floatValue())));
+        }
+        return NumberValueLimits.boundedNumber(node.decimalValue());
+    }
+
     private static Value fromJsonNode(JsonNode node, int depth) {
         checkDepthForUnmarshalling(depth);
         if (node == null || node.isNull()) {
@@ -394,9 +406,7 @@ public class ValueJsonMarshaller {
         }
         return switch (node.getNodeType()) {
         case BOOLEAN -> Value.of(node.asBoolean());
-        case NUMBER  -> (node.isDouble() || node.isFloat()) && !Double.isFinite(node.doubleValue())
-                ? Value.error(ERROR_NON_FINITE_NUMBER)
-                : NumberValueLimits.boundedNumber(node.decimalValue());
+        case NUMBER  -> fromJsonNumber(node);
         case STRING  -> Value.of(node.asString());
         case ARRAY   -> fromJsonArray(node, depth + 1);
         case OBJECT  -> fromJsonObject(node, depth + 1);

@@ -30,8 +30,11 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -211,6 +214,99 @@ class SchemaValidationLibraryTests {
         val result = validateWithExternalSchemas(Value.of("x"), selfReferential, Value.EMPTY_ARRAY);
 
         assertThat(result).isInstanceOf(ErrorValue.class);
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}: {1}")
+    @DisplayName("a schema loads nothing but the schemas handed to it and the meta-schemas")
+    void whenSchemaReferencesAnythingElseThenError(String keyword, String reference) {
+        val schema          = ObjectValue.builder().put(keyword, Value.of(reference)).build();
+        val nested          = (ObjectValue) json("""
+                {"properties": {"amount": {"allOf": [{"%s": "%s"}]}}}
+                """.formatted(keyword, reference));
+        val handed          = ArrayValue.builder().add(json("""
+                {"$id": "https://example.com/amount", "%s": "%s"}
+                """.formatted(keyword, reference))).build();
+        val viaHandedSchema = (ObjectValue) json("""
+                {"$ref": "https://example.com/amount"}
+                """);
+
+        assertThat(List.of(validateWithExternalSchemas(Value.of("text"), schema, Value.EMPTY_ARRAY),
+                validateWithExternalSchemas(Value.of(5), schema, Value.EMPTY_ARRAY),
+                validateWithExternalSchemas(json("{\"amount\": 5}"), nested, Value.EMPTY_ARRAY),
+                validateWithExternalSchemas(Value.of(5), viaHandedSchema, handed)))
+                .allSatisfy(result -> assertThat(result).isInstanceOf(ErrorValue.class));
+    }
+
+    static Stream<Arguments> whenSchemaReferencesAnythingElseThenError() throws IOException {
+        val file = Files.createTempFile("only-integers", ".json");
+        Files.writeString(file, "{\"type\": \"integer\"}");
+        file.toFile().deleteOnExit();
+        val references = List.of("classpath:schemas/only-integers.json", "resource:schemas/only-integers.json",
+                "classpath:draft/2020-12/schema", "CLASSPATH:schemas/only-integers.json", file.toUri().toString(),
+                "jar:file:///tmp/a.jar!/schema.json", "http://127.0.0.1:9/schema", "https://example.com/unknown",
+                "mem://other");
+        return Stream.of("$ref", "$schema")
+                .flatMap(keyword -> references.stream().map(reference -> arguments(keyword, reference)));
+    }
+
+    @Test
+    @DisplayName("a base of the classpath cannot make a relative reference read a resource of the PDP")
+    void whenBaseNamesTheClasspathThenRelativeReferenceIsRefused() {
+        val schema = (ObjectValue) json("""
+                {"$id": "classpath:schemas/", "$ref": "only-integers.json"}
+                """);
+
+        assertThat(List.of(validateWithExternalSchemas(Value.of("text"), schema, Value.EMPTY_ARRAY),
+                validateWithExternalSchemas(Value.of(5), schema, Value.EMPTY_ARRAY)))
+                .allSatisfy(result -> assertThat(result).isInstanceOf(ErrorValue.class));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "https://json-schema.org/draft/2020-12/schema",
+            "https://json-schema.org/draft/2019-09/schema", "http://json-schema.org/draft-07/schema#" })
+    @DisplayName("a meta-schema can be named as the dialect of a schema")
+    void whenSchemaNamesMetaSchemaAsDialectThenItIsValidated(String dialect) {
+        val schema = ObjectValue.builder().put("$schema", Value.of(dialect)).put("type", Value.of("integer")).build();
+
+        assertThat(List.of(isCompliant(Value.of(5), schema), isCompliant(Value.of("text"), schema)))
+                .containsExactly(Value.TRUE, Value.FALSE);
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a schema that references itself below a part of the value validates recursive structures")
+    void whenSchemaReferencesItselfBelowPartOfValueThenRecursiveStructureIsValidated(String subject, boolean complies) {
+        val tree = (ObjectValue) json("""
+                {
+                  "type": "object",
+                  "required": ["name"],
+                  "properties": {
+                    "name": {"type": "string"},
+                    "children": {"type": "array", "items": {"$ref": "#"}}
+                  }
+                }
+                """);
+
+        assertThat(isCompliant(json(subject), tree)).isEqualTo(Value.of(complies));
+    }
+
+    static Stream<Arguments> whenSchemaReferencesItselfBelowPartOfValueThenRecursiveStructureIsValidated() {
+        return Stream.of(arguments("""
+                {"name": "root", "children": [{"name": "a", "children": [{"name": "b"}]}]}""", true), arguments("""
+                {"name": "root", "children": [{"name": "a", "children": [{"children": []}]}]}""", false), arguments("""
+                {"name": "root", "children": [5]}""", false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { """
+            {"$ref": "#"}""", """
+            {"not": {"$ref": "#"}}""", """
+            {"allOf": [{"type": "string"}, {"$ref": "#"}]}""", """
+            {"$defs": {"a": {"$ref": "#/$defs/b"}, "b": {"$ref": "#/$defs/a"}}, "$ref": "#/$defs/a"}""" })
+    @DisplayName("a schema that leads back to itself without reading into the value is refused")
+    void whenSchemaLeadsBackToItselfWithoutReadingIntoValueThenError(String schema) {
+        assertThat(isCompliant(Value.of("text"), (ObjectValue) json(schema))).isInstanceOf(ErrorValue.class);
     }
 
     @Test
