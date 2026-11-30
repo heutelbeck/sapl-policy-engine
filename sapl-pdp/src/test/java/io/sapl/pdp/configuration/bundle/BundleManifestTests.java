@@ -127,6 +127,23 @@ class BundleManifestTests {
                     .hasMessageContaining(BundleManifest.MIGRATION_GUIDANCE);
         }
 
+        @ParameterizedTest(name = "rejects the configurationId {0}")
+        @ValueSource(strings = { "42", "1.5", "true", "{}", "[]" })
+        void whenConfigurationIdIsNoJsonStringThenRejected(String configurationId) {
+            val json = validManifestJson().replace("\"test-config\"", configurationId);
+
+            assertThatThrownBy(() -> BundleManifest.fromJson(json)).isInstanceOf(BundleSignatureException.class)
+                    .hasMessage(BundleManifest.ERROR_CONFIGURATION_ID_NOT_STRING);
+        }
+
+        @Test
+        @DisplayName("keeps the text of a configurationId that looks like a number")
+        void whenConfigurationIdLooksNumericThenItsTextIsPreserved() {
+            val json = validManifestJson().replace("\"test-config\"", "\"0042\"");
+
+            assertThat(BundleManifest.fromJson(json).configurationId()).isEqualTo("0042");
+        }
+
         @ParameterizedTest(name = "invalid configurationId \"{0}\" is rejected at build")
         @ValueSource(strings = { " ", "has space", "has/slash" })
         void whenBuildingWithInvalidConfigurationIdThenRejected(String configurationId) {

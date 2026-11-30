@@ -142,3 +142,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - The node and its command line format numbers independently of the JVM locale.
 - Breaking: equal numbers have the same text. `"n=" + 1E2` is `"n=100"` instead of `"n=1E+2"`, and `"n=" + 2.50` is `"n=2.5"`. Magnitudes below `1e-6` or of at least `1e21` use scientific notation.
 - A constant of a policy keeps its key order and number notation when another policy has an equal constant in another form. Such constants could change the decision of a policy.
+- Breaking: the `configurationId` of a bundle manifest must be a JSON string.

@@ -139,6 +139,7 @@ public record BundleManifest(
             + ConfigurationIds.VALIDITY_RULE;
     static final String ERROR_CONFIGURATION_ID_MISSING = "Manifest is missing required field 'configurationId'. "
             + MIGRATION_GUIDANCE;
+    static final String ERROR_CONFIGURATION_ID_NOT_STRING = "Manifest field 'configurationId' must be a JSON string.";
     static final String ERROR_CREATED_MISSING = "Manifest is missing required field 'created'. " + MIGRATION_GUIDANCE;
     static final String ERROR_FAILED_TO_PARSE_MANIFEST = "Failed to parse manifest: %s";
     static final String ERROR_FAILED_TO_SERIALIZE_MANIFEST = "Failed to serialize manifest.";
@@ -290,6 +291,7 @@ public record BundleManifest(
     public static BundleManifest fromJson(String json) {
         BundleManifest manifest;
         try {
+            requireTextConfigurationId(CANONICAL_MAPPER.readTree(json));
             manifest = CANONICAL_MAPPER.readValue(json, BundleManifest.class);
         } catch (JacksonException e) {
             throw new BundleSignatureException(ERROR_FAILED_TO_PARSE_MANIFEST.formatted(e.getMessage()), e);
@@ -304,6 +306,14 @@ public record BundleManifest(
 
     static JsonNode parseAttributionJson(String attributionJson) {
         return CANONICAL_MAPPER.readTree(attributionJson);
+    }
+
+    // Jackson would turn other scalars into text.
+    private static void requireTextConfigurationId(JsonNode root) {
+        val configurationId = root.get("configurationId");
+        if (configurationId != null && !configurationId.isNull() && !configurationId.isString()) {
+            throw new BundleSignatureException(ERROR_CONFIGURATION_ID_NOT_STRING);
+        }
     }
 
     private static void validate(BundleManifest manifest) {
