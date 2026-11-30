@@ -20,7 +20,9 @@ package io.sapl.node.http.openapi;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 
+import org.springframework.aot.hint.annotation.RegisterReflectionForBinding;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.server.MimeMappings;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
@@ -29,7 +31,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.scalar.maven.core.ScalarProperties;
+import com.scalar.maven.core.config.ScalarServer;
+import com.scalar.maven.core.config.ScalarServer.ServerVariable;
 import com.scalar.maven.webmvc.ScalarWebMvcController;
 import com.scalar.maven.webmvc.SpringBootScalarProperties;
 
@@ -52,6 +57,7 @@ import lombok.val;
 @Slf4j
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(SpringBootScalarProperties.class)
+@RegisterReflectionForBinding(ScalarConfiguration.OpenApiServerVariable.class)
 class ScalarConfiguration {
 
     private static final String SAPL_SCALAR_THEME_CSS = "static/css/sapl-scalar-theme.css";
@@ -65,9 +71,47 @@ class ScalarConfiguration {
                 if (themeCss != null) {
                     properties.setCustomCss(themeCss);
                 }
+                if (properties.getServers() != null) {
+                    properties.getServers().forEach(ScalarConfiguration::nameVariablesAsInOpenApi);
+                }
                 return properties;
             }
         };
+    }
+
+    private static void nameVariablesAsInOpenApi(ScalarServer server) {
+        if (server.getVariables() == null) {
+            return;
+        }
+        val variables = new LinkedHashMap<String, ServerVariable>();
+        server.getVariables().forEach((name, variable) -> variables.put(name, new OpenApiServerVariable(variable)));
+        server.setVariables(variables);
+    }
+
+    /**
+     * A server variable with the field names of OpenAPI. Scalar writes the fields
+     * of its own type as {@code defaultValue} and {@code enumValues}, which its
+     * user interface does not read.
+     */
+    static final class OpenApiServerVariable extends ServerVariable {
+
+        OpenApiServerVariable(ServerVariable variable) {
+            setDefaultValue(variable.getDefaultValue());
+            setDescription(variable.getDescription());
+            setEnumValues(variable.getEnumValues());
+        }
+
+        @Override
+        @JsonProperty("default")
+        public String getDefaultValue() {
+            return super.getDefaultValue();
+        }
+
+        @Override
+        @JsonProperty("enum")
+        public String[] getEnumValues() {
+            return super.getEnumValues();
+        }
     }
 
     private static String loadThemeCss() {
