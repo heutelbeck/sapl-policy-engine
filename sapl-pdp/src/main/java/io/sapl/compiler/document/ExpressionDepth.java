@@ -64,11 +64,11 @@ final class ExpressionDepth {
             checked(set.target());
         }
         set.variables().forEach(this::checkVariable);
-        val variablesOfSet = Map.copyOf(variables);
+        val shared = Map.copyOf(variables);
         for (val policy : set.policies()) {
             checkPolicy(policy);
             variables.clear();
-            variables.putAll(variablesOfSet);
+            variables.putAll(shared);
         }
     }
 

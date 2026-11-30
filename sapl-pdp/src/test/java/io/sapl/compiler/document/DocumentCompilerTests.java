@@ -454,10 +454,8 @@ class DocumentCompilerTests {
         @DisplayName("variables of a policy do not count in the next policy of a set")
         void whenPoliciesHaveVariablesOfTheSameNameThenEachCountsOnItsOwn() {
             val half     = " + 1".repeat(200);
-            val document = """
-                    set "s" priority deny or abstain errors propagate
-                    policy "a" permit var y = 1%s;
-                    policy "b" permit var z = y%s;""".formatted(half, half);
+            val document = "set \"s\" priority deny or abstain errors propagate policy \"a\" permit var y = 1" + half
+                    + "; policy \"b\" permit var z = y" + half + ";";
             assertThat(DocumentCompiler.parseDocument(document).isInvalid()).isFalse();
         }
 
