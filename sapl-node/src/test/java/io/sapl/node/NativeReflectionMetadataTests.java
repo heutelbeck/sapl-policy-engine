@@ -33,7 +33,11 @@ import org.springframework.context.annotation.Bean;
 
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.functions.DefaultLibraries;
+import io.sapl.node.cli.SaplNodeCli;
 import lombok.val;
+import picocli.CommandLine;
+import picocli.CommandLine.Model.ArgGroupSpec;
+import picocli.CommandLine.Model.CommandSpec;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -57,6 +61,37 @@ class NativeReflectionMetadataTests {
                 .filter(method -> method.isAnnotationPresent(Bean.class)).map(Method::getReturnType)
                 .filter(type -> type.isAnnotationPresent(PolicyInformationPoint.class));
         return Stream.concat(Stream.concat(defaults, extensions), pips).distinct();
+    }
+
+    @MethodSource("commandLineTypes")
+    @ParameterizedTest(name = "supports picocli for {0}")
+    @DisplayName("registers constructors, methods and fields of commands, mixins and argument groups")
+    void whenNodeParsesCommandLineThenItsTypesAreRegistered(Class<?> commandLineType) throws IOException {
+        val metadata = reflectionMetadata();
+        assertThat(metadata).extractingByKey(commandLineType.getName()).as(commandLineType.getName()).isNotNull()
+                .satisfies(entry -> assertThat(
+                        Stream.of("allDeclaredConstructors", "allDeclaredMethods", "allDeclaredFields"))
+                        .allMatch(access -> entry.path(access).asBoolean()));
+    }
+
+    private static Stream<Class<?>> commandLineTypes() {
+        return typesOf(new CommandLine(new SaplNodeCli()).getCommandSpec())
+                .filter(type -> type.getName().startsWith("io.sapl.")).distinct();
+    }
+
+    private static Stream<Class<?>> typesOf(CommandSpec command) {
+        val own         = Stream.<Class<?>>of(command.userObject().getClass());
+        val mixins      = command.mixins().values().stream().flatMap(NativeReflectionMetadataTests::typesOf);
+        val groups      = command.argGroups().stream().flatMap(NativeReflectionMetadataTests::typesOf);
+        val subcommands = command.subcommands().values().stream().map(CommandLine::getCommandSpec)
+                .flatMap(NativeReflectionMetadataTests::typesOf);
+        return Stream.of(own, mixins, groups, subcommands).flatMap(types -> types);
+    }
+
+    private static Stream<Class<?>> typesOf(ArgGroupSpec group) {
+        val own       = Stream.<Class<?>>of(group.typeInfo().getType());
+        val subgroups = group.subgroups().stream().flatMap(NativeReflectionMetadataTests::typesOf);
+        return Stream.concat(own, subgroups);
     }
 
     private Map<String, JsonNode> reflectionMetadata() throws IOException {

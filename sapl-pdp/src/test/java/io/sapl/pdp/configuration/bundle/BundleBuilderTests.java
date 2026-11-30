@@ -650,6 +650,17 @@ class BundleBuilderTests {
                     .hasMessage(BundleBuilder.ERROR_SECRETS_NOT_SEALED);
         }
 
+        @DisplayName("secrets without a JSON value of the value model refuse the build")
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "{\"apiKey\":", "{\"limit\":1E-1001}" })
+        void whenSecretsHoldNoValueThenBuildIsRefused(String content) {
+            val recipient = SecretSealing.generateRecipientKey();
+            val builder   = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).sealSecretsWith(recipient.toPublicJWK())
+                    .withSecrets(content);
+
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class);
+        }
+
         @Test
         @DisplayName("setting both cleartext and sealed secrets is rejected")
         void whenBothSecretsVariantsThenBuildFails() {
@@ -665,6 +676,8 @@ class BundleBuilderTests {
     @Nested
     @DisplayName("extensions")
     class Extensions {
+
+        private static final String CONTENT_MARKER = "TOP-SECRET-VALUE";
 
         @Test
         @DisplayName("a cleartext extension is written as ext-<name>.json")
@@ -755,15 +768,56 @@ class BundleBuilderTests {
             assertThat(config.extensionSecrets()).containsKey("paratron-gateway");
         }
 
+        @DisplayName("an extension without a JSON value of the value model refuses the build without disclosing the content")
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "{\"route\":", "{\"limit\":1E-1001}" })
-        @DisplayName("a bundle with an extension file without a JSON value is rejected")
-        void whenExtensionHoldsNoValueThenBundleIsRejected(String content) {
-            val bundle = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withExtension("paratron-gateway", content)
-                    .signWith(cultKeyPair.getPrivate(), "elder-key").build();
+        @MethodSource("inadmissibleExtensionContents")
+        void whenExtensionHoldsNoValueThenBuildIsRefused(String description, String content) {
+            val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withExtension("upstreams", content);
 
-            assertThatThrownBy(() -> BundleParser.parse(bundle, "pdp", signedPolicy))
-                    .isInstanceOf(PDPConfigurationException.class);
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
+                    .hasMessageNotContaining(CONTENT_MARKER).hasNoCause();
+        }
+
+        @DisplayName("extension secrets without a JSON value of the value model refuse the build without disclosing the content")
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("inadmissibleExtensionContents")
+        void whenExtensionSecretsHoldNoValueThenBuildIsRefused(String description, String content) {
+            val recipient = SecretSealing.generateRecipientKey();
+            val builder   = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).sealSecretsWith(recipient.toPublicJWK())
+                    .withExtensionSecrets("upstreams", content);
+
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
+                    .hasMessageNotContaining(CONTENT_MARKER).hasNoCause();
+        }
+
+        @DisplayName("sealed extension secrets without a JSON value of the value model are refused")
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("inadmissibleExtensionContents")
+        void whenSealedExtensionSecretsHoldNoValueThenRefused(String description, String content) {
+            val builder = BundleBuilder.create();
+
+            assertThatThrownBy(() -> builder.withSealedExtensionSecrets("upstreams", content))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(BundleBuilder.ERROR_EXTENSION_SECRETS_NOT_SEALED.formatted("upstreams"));
+        }
+
+        @Test
+        @DisplayName("a refused build leaves nothing in the output")
+        void whenExtensionHoldsNoValueThenNothingIsWritten() {
+            val output  = new ByteArrayOutputStream();
+            val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withExtension("upstreams", null);
+
+            assertThatThrownBy(() -> builder.writeTo(output)).isInstanceOf(PDPConfigurationException.class);
+            assertThat(output.size()).isZero();
+        }
+
+        static Stream<Arguments> inadmissibleExtensionContents() {
+            return Stream.of(arguments("null", null), arguments("empty", ""), arguments("blank", "  "),
+                    arguments("truncated JSON", "{\"" + CONTENT_MARKER + "\":"),
+                    arguments("text that is not JSON", CONTENT_MARKER),
+                    arguments("trailing content", "{} " + CONTENT_MARKER),
+                    arguments("number out of bounds", "{\"" + CONTENT_MARKER + "\":1E-1001}"),
+                    arguments("unpaired surrogate", "{\"" + CONTENT_MARKER + "\":\"\\ud800\"}"));
         }
     }
 

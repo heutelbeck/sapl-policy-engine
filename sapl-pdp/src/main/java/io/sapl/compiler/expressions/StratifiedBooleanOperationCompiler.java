@@ -230,8 +230,6 @@ public class StratifiedBooleanOperationCompiler {
             boolean isDependingOnSubscription,
             boolean isRelativeExpression) implements PureOperator {
 
-        private static final long KIND = SemanticHashing.kindHash(LazyAndPurePure.class);
-
         @Override
         public Value evaluate(EvaluationContext ctx) {
             val v1 = p1.evaluate(ctx);
@@ -243,7 +241,12 @@ public class StratifiedBooleanOperationCompiler {
 
         @Override
         public long semanticHash() {
-            return SemanticHashing.commutative(KIND, p1.semanticHash(), p2.semanticHash());
+            return SemanticOperands.connectiveHash(List.of(p1, p2), Value.FALSE);
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return SemanticOperands.areEqualConnectives(List.of(p1, p2), Value.FALSE, other);
         }
 
         @Override
@@ -259,8 +262,6 @@ public class StratifiedBooleanOperationCompiler {
             boolean isDependingOnSubscription,
             boolean isRelativeExpression) implements PureOperator {
 
-        private static final long KIND = SemanticHashing.kindHash(LazyOrPurePure.class);
-
         @Override
         public Value evaluate(EvaluationContext ctx) {
             val v1 = p1.evaluate(ctx);
@@ -272,7 +273,12 @@ public class StratifiedBooleanOperationCompiler {
 
         @Override
         public long semanticHash() {
-            return SemanticHashing.commutative(KIND, p1.semanticHash(), p2.semanticHash());
+            return SemanticOperands.connectiveHash(List.of(p1, p2), Value.TRUE);
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return SemanticOperands.areEqualConnectives(List.of(p1, p2), Value.TRUE, other);
         }
 
         @Override

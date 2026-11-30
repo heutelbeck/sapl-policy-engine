@@ -24,6 +24,7 @@ import io.sapl.compiler.operators.ArithmeticOperators;
 import io.sapl.compiler.operators.BooleanOperators;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,9 +32,11 @@ import java.util.List;
 import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.api.model.ValueIdentity.areIdentical;
+import static io.sapl.ast.BinaryOperatorType.XOR;
 
 /**
- * Compiles N-ary operators: ExclusiveDisjunction (XOR), Sum, Product.
+ * Compiles N-ary operators: ExclusiveDisjunction (XOR), Product.
  * <p>
  * These operators cannot short-circuit (all operands must be evaluated),
  * but we still apply cost-stratified optimization:
@@ -45,8 +48,9 @@ import static io.sapl.api.model.StreamOperator.evalChild;
  * <p>
  * Cost strata (cheapest first): Value, Pure, Stream
  * <p>
- * Since these operations are commutative and associative, operands can be
- * safely reordered by strata and folded in any order.
+ * Operands are folded by strata, not in the order of the source. The result of
+ * XOR does not depend on the order. The result of a product can, because it is
+ * rounded after every step.
  */
 @UtilityClass
 public class NaryOperatorCompiler {
@@ -55,10 +59,6 @@ public class NaryOperatorCompiler {
 
     public CompiledExpression compileXor(ExclusiveDisjunction xd, CompilationContext ctx) {
         return compile(xd.operands(), ctx, xd.location(), BinaryOperatorType.XOR, BooleanOperators::xor);
-    }
-
-    public CompiledExpression compileSum(Sum s, CompilationContext ctx) {
-        return compile(s.operands(), ctx, s.location(), BinaryOperatorType.ADD, ArithmeticOperators::add);
     }
 
     public CompiledExpression compileProduct(Product p, CompilationContext ctx) {
@@ -174,16 +174,42 @@ public class NaryOperatorCompiler {
 
         @Override
         public long semanticHash() {
+            if (opType == XOR) {
+                return SemanticOperands.exclusiveOrHash(this);
+            }
+            // A product of three or more numbers is rounded after every step, so its order
+            // counts.
             val kind        = (long) opType.hashCode();
             val childHashes = pures.stream().mapToLong(PureOperator::semanticHash).toArray();
             if (valueResult == null) {
-                return SemanticHashing.commutative(kind, childHashes);
+                return SemanticHashing.ordered(kind, childHashes);
             }
             val allHashes = new long[childHashes.length + 1];
             allHashes[0] = SemanticHashing.valueHash(valueResult);
             System.arraycopy(childHashes, 0, allHashes, 1, childHashes.length);
-            return SemanticHashing.commutative(kind, allHashes);
+            return SemanticHashing.ordered(kind, allHashes);
         }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            if (opType == XOR) {
+                return SemanticOperands.areEqualExclusiveOrs(this, other);
+            }
+            return other instanceof NaryPure nary && opType == nary.opType
+                    && areIdentical(valueResult, nary.valueResult) && areEqualInOrder(pures, nary.pures);
+        }
+    }
+
+    private static boolean areEqualInOrder(List<PureOperator> mine, List<PureOperator> yours) {
+        if (mine.size() != yours.size()) {
+            return false;
+        }
+        for (var i = 0; i < mine.size(); i++) {
+            if (!mine.get(i).semanticEquals(yours.get(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

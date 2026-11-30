@@ -23,6 +23,9 @@ import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.EnumSource.Mode;
 
 import java.math.BigDecimal;
 
@@ -161,6 +164,26 @@ class SemanticHashingTests {
     }
 
     @Nested
+    @DisplayName("binaryOp - operand order")
+    class BinaryOperatorOrderTests {
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(names = { "EQ", "NE", "MUL", "EAGER_AND", "LAZY_AND", "EAGER_OR", "LAZY_OR", "XOR" })
+        @DisplayName("swapped operands produce the same hash where the order does not affect the result")
+        void whenOrderDoesNotAffectResultThenSameHash(BinaryOperatorType operator) {
+            assertThat(binaryOp(operator, 1L, 2L)).isEqualTo(binaryOp(operator, 2L, 1L));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(mode = Mode.EXCLUDE, names = { "EQ", "NE", "MUL", "EAGER_AND", "LAZY_AND", "EAGER_OR", "LAZY_OR",
+                "XOR" })
+        @DisplayName("swapped operands produce different hashes where the order affects the result")
+        void whenOrderAffectsResultThenDifferentHash(BinaryOperatorType operator) {
+            assertThat(binaryOp(operator, 1L, 2L)).isNotEqualTo(binaryOp(operator, 2L, 1L));
+        }
+    }
+
+    @Nested
     @DisplayName("textHash")
     class TextHashTests {
 
@@ -186,7 +209,7 @@ class SemanticHashingTests {
     }
 
     @Nested
-    @DisplayName("valueHash - consistency with value equality")
+    @DisplayName("valueHash - consistency with value identity")
     class ValueHashConsistencyTests {
 
         @Test
@@ -205,12 +228,12 @@ class SemanticHashingTests {
         }
 
         @Test
-        @DisplayName("equal objects with different key order produce equal hash")
-        void whenObjectsDifferByKeyOrderThenEqualHash() {
+        @DisplayName("equal objects with different key order produce different hash")
+        void whenObjectsDifferByKeyOrderThenDifferentHash() {
             val first  = Value.ofJson("{\"a\":1,\"b\":2}");
             val second = Value.ofJson("{\"b\":2,\"a\":1}");
             assertThat(first).isEqualTo(second);
-            assertThat(valueHash(first)).isEqualTo(valueHash(second));
+            assertThat(valueHash(first)).isNotEqualTo(valueHash(second));
         }
     }
 
@@ -234,6 +257,15 @@ class SemanticHashingTests {
         @DisplayName("a text value and a number with the same lexical form do not collide")
         void whenTextAndNumberShareLexicalFormThenDistinctHash() {
             assertThat(valueHash(Value.of("1"))).isNotEqualTo(valueHash(Value.of(1L)));
+        }
+
+        @Test
+        @DisplayName("equal numbers that are written differently produce different hash")
+        void whenNumbersAreWrittenDifferentlyThenDifferentHash() {
+            val first  = Value.of(new BigDecimal("1E+2"));
+            val second = Value.of(new BigDecimal("100"));
+            assertThat(first).isEqualTo(second);
+            assertThat(valueHash(first)).isNotEqualTo(valueHash(second));
         }
 
         @Test

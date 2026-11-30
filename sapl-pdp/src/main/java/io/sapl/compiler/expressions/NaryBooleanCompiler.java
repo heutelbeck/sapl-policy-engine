@@ -55,8 +55,8 @@ import static io.sapl.api.model.StreamOperator.evalChild;
  * scans the resolved values for the first non-identity result.</li>
  * </ol>
  * <p>
- * Key insight: AND/OR are commutative, so operands can be reordered by cost
- * stratum without changing semantics.
+ * The order of the operands of AND and OR decides only which error is reported
+ * when no operand dominates. So operands can be reordered by cost stratum.
  */
 @UtilityClass
 public class NaryBooleanCompiler {
@@ -185,12 +185,21 @@ public class NaryBooleanCompiler {
         // the streaming stratum.
         @Override
         public long semanticHash() {
-            val childHashes = operands.stream().mapToLong(PureOperator::semanticHash).toArray();
-            val base        = SemanticHashing.commutative(SemanticHashing.valueHash(shortCircuitValue), childHashes);
+            val base = SemanticOperands.connectiveHash(operands, shortCircuitValue);
             if (pendingError == null) {
                 return base;
             }
             return SemanticHashing.commutative(base, SemanticHashing.valueHash(pendingError));
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            if (pendingError == null) {
+                return SemanticOperands.areEqualConnectives(operands, shortCircuitValue, other);
+            }
+            return other instanceof NaryBooleanPure nary && shortCircuitValue.equals(nary.shortCircuitValue)
+                    && pendingError.equals(nary.pendingError)
+                    && SemanticOperands.areEqualConnectives(operands, nary.operands, shortCircuitValue);
         }
 
         @Override

@@ -202,6 +202,25 @@
 							<shadedClassifierName>standalone</shadedClassifierName>
 							<createDependencyReducedPom>false</createDependencyReducedPom>
 							<filters>
+								<!-- The same file is in every ClassGraph artifact. -->
+								<filter>
+									<artifact>io.github.classgraph:classgraph-base</artifact>
+									<excludes>
+										<exclude>LICENSE-ClassGraph.txt</exclude>
+									</excludes>
+								</filter>
+								<filter>
+									<artifact>io.github.classgraph:classgraph-classpath</artifact>
+									<excludes>
+										<exclude>LICENSE-ClassGraph.txt</exclude>
+									</excludes>
+								</filter>
+								<filter>
+									<artifact>io.github.classgraph:classgraph-vfs</artifact>
+									<excludes>
+										<exclude>LICENSE-ClassGraph.txt</exclude>
+									</excludes>
+								</filter>
 								<filter>
 									<artifact>*:*</artifact>
 									<excludes>
@@ -211,6 +230,7 @@
 										<exclude>META-INF/*.RSA</exclude>
 										<!-- Duplicate manifests from dependencies -->
 										<exclude>META-INF/MANIFEST.MF</exclude>
+										<exclude>META-INF/versions/*/OSGI-INF/MANIFEST.MF</exclude>
 										<!-- JPMS module info (breaks shading anyway) -->
 										<exclude>module-info.class</exclude>
 										<exclude>META-INF/versions/*/module-info.class</exclude>

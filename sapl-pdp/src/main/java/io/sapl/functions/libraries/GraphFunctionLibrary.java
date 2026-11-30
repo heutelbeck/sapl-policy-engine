@@ -87,7 +87,7 @@ public class GraphFunctionLibrary {
             { "type": "boolean" }
             """;
 
-    static final String ERROR_CLOSURE_TOO_LARGE    = "Transitive closure exceeds the maximum of %d entries.";
+    static final String ERROR_CLOSURE_TOO_LARGE    = "Transitive closure exceeds the maximum of %s entries.";
     static final String ERROR_PATHS_TOO_LARGE      = "The paths exceed the maximum of %d steps.";
     static final String ERROR_PROJECTION_TOO_LARGE = "Transitive closure projection exceeds the maximum of %d projected values.";
 

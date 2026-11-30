@@ -69,8 +69,7 @@ class SignatureContractTests {
         val broker = new DefaultFunctionBroker();
         broker.load(new SignatureFunctionLibrary());
         val urlSafe = signature.replace('+', '-').replace('/', '_');
-        for (String spelling : List.of(signature, signature.replaceAll("=+$", ""), urlSafe,
-                urlSafe.replaceAll("=+$", ""))) {
+        for (String spelling : List.of(signature, signature.replace("=", ""), urlSafe, urlSafe.replace("=", ""))) {
             val arguments = List.<Value>of(Value.of(message), Value.of(spelling), Value.of(publicKey));
             assertThat(broker.evaluateFunction(new FunctionInvocation(function, arguments))).isEqualTo(Value.TRUE);
         }

@@ -67,9 +67,8 @@ class SchemaErrorsTests {
     void whenSchemaHoldsRefusedPatternThenLoadingFailsWithRefusal() {
         val registry = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12,
                 LinearRegularExpressionFactory::applyTo);
-        val schema   = JsonNodeFactory.instance.objectNode().put("pattern", "(?=a)");
-        val text     = JsonNodeFactory.instance.stringNode("a");
-        assertThatThrownBy(() -> registry.getSchema(schema).validate(text)).isInstanceOf(SchemaException.class)
+        val document = JsonNodeFactory.instance.objectNode().put("pattern", "(?=a)");
+        assertThatThrownBy(() -> registry.getSchema(document)).isInstanceOf(SchemaException.class)
                 .hasCauseInstanceOf(RegexRefusedException.class);
     }
 

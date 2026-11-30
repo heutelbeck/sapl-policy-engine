@@ -102,6 +102,7 @@ import lombok.val;
 import reactor.core.Disposable;
 
 import java.io.Serial;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -373,7 +374,11 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      * each policy tab. Used to coordinate updates between the editor, validation
      * display, and tab title.
      */
-    private static class PolicyTabContext {
+    private static class PolicyTabContext implements Serializable {
+
+        @Serial
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
+
         SaplEditorLsp           editor;
         ValidationStatusDisplay validationDisplay;
         Icon                    statusIcon;

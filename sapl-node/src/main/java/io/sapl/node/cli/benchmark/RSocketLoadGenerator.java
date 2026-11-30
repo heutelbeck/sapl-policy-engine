@@ -38,6 +38,7 @@ import io.rsocket.util.DefaultPayload;
 import io.sapl.api.binary.SaplBinaryCodec;
 import io.sapl.pdp.remote.RSocketClientResources;
 import lombok.experimental.UtilityClass;
+import lombok.RequiredArgsConstructor;
 import lombok.val;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -73,7 +74,12 @@ public class RSocketLoadGenerator {
     private static final String   OPTION_BINARY         = "--binary";
     private static final String   OPTION_PROTOBUF       = "--protobuf";
 
-    private record LoadResources(List<RSocket> sockets, byte[] payload, byte[] routeBytes) {}
+    @RequiredArgsConstructor
+    private static final class LoadResources {
+        private final List<RSocket> sockets;
+        private final byte[]        payload;
+        private final byte[]        routeBytes;
+    }
 
     /**
      * Runs an RSocket load test against a SAPL PDP server.
@@ -207,8 +213,8 @@ public class RSocketLoadGenerator {
     }
 
     private static Mono<Void> sendOnce(LoadResources res, int workerIndex) {
-        val rsocket = res.sockets().get(workerIndex % res.sockets().size());
-        val payload = DefaultPayload.create(res.payload(), res.routeBytes());
+        val rsocket = res.sockets.get(workerIndex % res.sockets.size());
+        val payload = DefaultPayload.create(res.payload, res.routeBytes);
         return rsocket.requestResponse(payload).doOnNext(r -> r.release()).then();
     }
 
@@ -231,7 +237,7 @@ public class RSocketLoadGenerator {
 
     private static void runPacedPhase(LoadResources res, int totalConcurrency, int seconds, int targetRate,
             AtomicLong ops, AtomicLong failures, LatencyCollector latency) {
-        val workerCount = res.sockets().size();
+        val workerCount = res.sockets.size();
         // Round up so the aggregate rate covers the target. Plain integer division
         // silently caps below the requested rate (e.g. target=100 / 8 workers => 12
         // each => 96 total).

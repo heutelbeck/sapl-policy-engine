@@ -128,7 +128,7 @@ public class ScenarioInterpreter {
             fixture.withTestIdentifier(requirementName + " > " + scenarioName);
 
             // Load configuration if specified, otherwise apply document selection
-            applyConfigurationOrDocuments(fixture, mergedGiven, documentSpec, isUnitTest);
+            applyConfigurationOrDocuments(fixture, mergedGiven, documentSpec);
 
             fixture.withLowLatencyMode(mergedGiven.lowLatencyMode);
 
@@ -243,7 +243,7 @@ public class ScenarioInterpreter {
     }
 
     private void applyConfigurationOrDocuments(SaplTestFixture fixture, MergedGiven mergedGiven,
-            @Nullable DocumentSpecificationContext documentSpec, boolean isUnitTest) {
+            @Nullable DocumentSpecificationContext documentSpec) {
         val basePath = config.basePath();
         if (mergedGiven.configurationPath != null) {
             if (basePath != null) {
@@ -253,14 +253,14 @@ public class ScenarioInterpreter {
                 fixture.withConfigurationFromResources(mergedGiven.configurationPath);
             }
         } else if (mergedGiven.pdpConfigurationPath != null) {
-            applyDocumentSelection(fixture, documentSpec, false);
+            applyDocumentSelection(fixture, documentSpec);
             if (basePath != null) {
                 fixture.withConfigFile(resolveContainedPath(basePath, mergedGiven.pdpConfigurationPath).toString());
             } else {
                 fixture.withConfigFileFromResource(mergedGiven.pdpConfigurationPath);
             }
         } else {
-            applyDocumentSelection(fixture, documentSpec, isUnitTest);
+            applyDocumentSelection(fixture, documentSpec);
         }
     }
 
@@ -285,8 +285,7 @@ public class ScenarioInterpreter {
     /**
      * Applies document selection to the fixture.
      */
-    private void applyDocumentSelection(SaplTestFixture fixture, @Nullable DocumentSpecificationContext docSpec,
-            boolean isUnitTest) {
+    private void applyDocumentSelection(SaplTestFixture fixture, @Nullable DocumentSpecificationContext docSpec) {
         switch (docSpec) {
         case null                              -> {
             // Integration test with all documents from security

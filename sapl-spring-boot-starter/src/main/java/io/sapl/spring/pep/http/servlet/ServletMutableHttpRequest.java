@@ -180,8 +180,8 @@ public final class ServletMutableHttpRequest extends HttpServletRequestWrapper i
         } catch (DateTimeParseException ignoredDate) {
             try {
                 return Long.parseLong(value);
-            } catch (NumberFormatException ignoredNumber) {
-                throw new IllegalArgumentException(ERROR_CANNOT_PARSE_DATE_HEADER.formatted(value));
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException(ERROR_CANNOT_PARSE_DATE_HEADER.formatted(value), e);
             }
         }
     }

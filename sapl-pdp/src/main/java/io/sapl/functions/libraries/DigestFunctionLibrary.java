@@ -105,7 +105,7 @@ public class DigestFunctionLibrary {
             """;
 
     static final String ERROR_ALGORITHM_NOT_AVAILABLE = "Digest algorithm not available: %s.";
-    static final String ERROR_INPUT_TOO_LARGE         = "Input exceeds the maximum length of %d characters.";
+    static final String ERROR_INPUT_TOO_LARGE         = "Input exceeds the maximum length of %s characters.";
 
     static final int MAX_INPUT_LENGTH = 10_000_000;
 

@@ -17,10 +17,12 @@
  */
 package io.sapl.api.model;
 
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -144,6 +146,32 @@ class NumberValueTests {
     static Stream<Arguments> when_toStringCalled_then_showsValue() {
         return Stream.of(arguments(new BigDecimal("3.41"), "3.41"), arguments(BigDecimal.ZERO, "0"),
                 arguments(new BigDecimal("-5"), "-5"));
+    }
+
+    @ParameterizedTest(name = "{0} is written as {1}")
+    @CsvSource(textBlock = """
+            5.0,                      5
+            1E+3,                     1000
+            -0.0,                     0
+            0E+5,                     0
+            12.50,                    12.5
+            150E-2,                   1.5
+            0.5,                      0.5
+            0.00000100,               0.000001
+            1E-7,                     1E-7
+            -1.50E-7,                 -1.5E-7
+            9.223372036854775808E+19, 92233720368547758080
+            1E+20,                    100000000000000000000
+            999999999999999999999,    999999999999999999999
+            1E+21,                    1E+21
+            1000000000000000000001,   1.000000000000000000001E+21
+            -1.2300E+21,              -1.23E+21
+            """)
+    @DisplayName("numbers have an exact text independent of scale")
+    void whenWrittenAsTextThenTheExactValueDeterminesTheNotation(String number, String text) {
+        val value = new NumberValue(new BigDecimal(number));
+        assertThat(value).hasToString(text);
+        assertThat(new NumberValue(new BigDecimal(text))).isEqualTo(value);
     }
 
     @Test

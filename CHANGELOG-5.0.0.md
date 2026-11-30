@@ -130,3 +130,16 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Protobuf carries every number of the value model.
 - Breaking: an extension file or extension secrets file that holds no JSON value of the value model rejects the configuration.
 - New: `<jwt.token>.scopeArray` holds the scope names of a token as an array.
+- `graphql.analyzeQuery` and `graphql.validateQuery` return an error when a number of the query has no representation in the value model, instead of a result with a nested error.
+- `graphql.analyzeQuery` and `graphql.validateQuery` keep the exact value of floats. They were read as doubles.
+- Breaking: building a bundle, also with `sapl bundle create`, fails for extensions, extension secrets or `secrets.json` that hold no JSON value of the value model.
+- Numbers in error messages of function libraries and function argument checks use ASCII digits under every JVM locale.
+- Breaking: timestamps in the `time` library and `x509.isValidAt` need seconds and an offset of `Z` or `+HH:MM` up to 18:00. Hour 24, `+01`, `+0100` and years beyond 9999 are refused, also for dates alone.
+- A leap second is accepted at any offset in the last second of a UTC day and reads as second 59 with the same fraction.
+- `time.validRFC3339` accepts lower-case `t` and `z` and refuses years with a sign and timestamps without seconds.
+- Breaking: `x509.isValidAt` refuses negative years.
+- A configuration has the same derived id under every JVM locale.
+- The node and its command line format numbers independently of the JVM locale.
+- Breaking: equal numbers have the same text. `"n=" + 1E2` is `"n=100"` instead of `"n=1E+2"`, and `"n=" + 2.50` is `"n=2.5"`. Magnitudes below `1e-6` or of at least `1e21` use scientific notation.
+- A constant of a policy keeps its key order and number notation when another policy has an equal constant in another form. Such constants could change the decision of a policy.
+- Breaking: the `configurationId` of a bundle manifest must be a JSON string.

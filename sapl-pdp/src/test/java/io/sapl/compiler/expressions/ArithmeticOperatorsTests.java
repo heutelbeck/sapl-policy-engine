@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigDecimal;
@@ -35,6 +36,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static io.sapl.util.SaplTesting.TEST_LOCATION;
+import static io.sapl.util.SaplTesting.compileExpression;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -172,4 +174,19 @@ class ArithmeticOperatorsTests {
             arguments("multiply bounds result precision", MUL, wide, wide));
     }
     // @formatter:on
+
+    @ParameterizedTest(name = "{0} is {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            "n=" + 5.0            | n=5
+            "n=" + 1E+3           | n=1000
+            "n=" + (0.5 + 0.5)    | n=1
+            "n=" + (12.51 * 2.0)  | n=25.02
+            "n=" + 1E+20          | n=100000000000000000000
+            "n=" + 1E-7           | n=1E-7
+            "n=" + [5.0, 1E+3]    | n=[5, 1000]
+            "n=" + {"a": 1E+2}    | n={"a"=100}
+            """)
+    void whenNumberIsAppendedToTextThenItIsWrittenInItsTextForm(String expression, String text) {
+        assertThat(compileExpression(expression)).isEqualTo(Value.of(text));
+    }
 }

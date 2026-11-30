@@ -248,8 +248,8 @@ public class KeysFunctionLibrary {
     static final String ERROR_FAILED_TO_EXTRACT_KEY_SIZE      = "Failed to extract key size: %s";
     static final String ERROR_FAILED_TO_PARSE_PUBLIC_KEY      = "Failed to parse public key: %s";
     static final String ERROR_INVALID_BASE64URL               = "Invalid Base64 URL encoding: %s";
-    static final String ERROR_INVALID_ED25519_KEY_LENGTH      = "Invalid Ed25519 key length: expected %d bytes, got %d.";
-    static final String ERROR_INVALID_ED25519_X509_SIZE       = "Invalid Ed25519 X.509 encoding: expected %d bytes, got %d.";
+    static final String ERROR_INVALID_ED25519_KEY_LENGTH      = "Invalid Ed25519 key length: expected %s bytes, got %s.";
+    static final String ERROR_INVALID_ED25519_X509_SIZE       = "Invalid Ed25519 X.509 encoding: expected %s bytes, got %s.";
     static final String ERROR_JWK_MISSING_KTY                 = "JWK missing required 'kty' field.";
     static final String ERROR_KEY_NOT_EC                      = "Key is not an EC key.";
     static final String ERROR_OKP_JWK_MISSING_CURVE           = "OKP JWK missing required 'crv' (curve) field.";

@@ -502,6 +502,8 @@ jobs:
       - name: Build Minimal Native Image Archives
         run: |
           chmod +x min-context/amd64/sapl min-context/arm64/sapl
+          cp LICENSE min-context/amd64/
+          cp LICENSE min-context/arm64/
           docker buildx create --use --name sapl-min-builder || docker buildx use sapl-min-builder
           docker buildx build --platform linux/amd64 -f sapl-node/packaging/docker/Dockerfile \
             -t ghcr.io/heutelbeck/sapl-node:${{ needs.version-check.outputs.version }}-min-amd64 \
