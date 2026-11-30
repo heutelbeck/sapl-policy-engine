@@ -32,9 +32,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.security.OAuthFlow;
@@ -46,6 +43,9 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Adds {@code components.securitySchemes} entries and a global
@@ -84,8 +84,8 @@ class OpenApiSecuritySchemesCustomizer {
     private static final String SCHEME_API_KEY = "saplApiKey";
     private static final String SCHEME_OAUTH2  = "oauth2";
 
-    private static final String       OIDC_DISCOVERY_PATH = "/.well-known/openid-configuration";
-    private static final ObjectMapper DISCOVERY_MAPPER    = new ObjectMapper();
+    private static final String     OIDC_DISCOVERY_PATH = "/.well-known/openid-configuration";
+    private static final JsonMapper DISCOVERY_MAPPER    = JsonMapper.builder().build();
 
     private final SaplNodeProperties saplNodeProperties;
 
@@ -171,8 +171,8 @@ class OpenApiSecuritySchemesCustomizer {
         if (discovery == null) {
             return null;
         }
-        val authUrl  = discovery.path("authorization_endpoint").asText(null);
-        val tokenUrl = discovery.path("token_endpoint").asText(null);
+        val authUrl  = discovery.path("authorization_endpoint").asString(null);
+        val tokenUrl = discovery.path("token_endpoint").asString(null);
         if (authUrl == null || tokenUrl == null) {
             log.warn("OIDC discovery at {} did not yield authorization_endpoint or token_endpoint", issuerUri);
             return null;
@@ -212,7 +212,7 @@ class OpenApiSecuritySchemesCustomizer {
             Thread.currentThread().interrupt();
             log.warn("OIDC discovery {} interrupted", url);
             return null;
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             log.warn("OIDC discovery {} failed: {}", url, e.getMessage());
             return null;
         }
