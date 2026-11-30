@@ -290,6 +290,7 @@ scalar:
   # disable Ask AI in scalar
   agent:
     disabled: true
+  telemetry: false
 
 # --- OAuth2 Resource Server ---
 #

@@ -105,7 +105,7 @@
 		<antlr.version>4.13.2</antlr.version>
 		<pf4j.version>3.16.1</pf4j.version>
 		<okhttp.version>5.5.1</okhttp.version>
-		<scalar.version>0.7.0</scalar.version>
+		<scalar.version>0.11.0</scalar.version>
 		<vaadin.version>25.3.6</vaadin.version>
 		<picocli.version>4.7.7</picocli.version>
 		<semver4j.version>6.1.0</semver4j.version>
