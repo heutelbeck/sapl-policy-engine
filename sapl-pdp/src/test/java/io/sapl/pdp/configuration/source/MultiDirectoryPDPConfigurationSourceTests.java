@@ -36,6 +36,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -249,8 +250,29 @@ class MultiDirectoryPDPConfigurationSourceTests {
                 .untilAsserted(() -> assertThat(capture.removedPdpIds()).contains("removable"));
     }
 
+    @Test
+    @DisplayName("a subdirectory that appears between the first load and the start of the monitoring is loaded")
+    void whenSubdirectoryAppearsRightAfterFirstLoadThenItIsLoaded() throws IOException {
+        createSubdirectoryWithPolicy("initial", DENY_OVERRIDES, "policy.sapl", "policy \"initial\" permit true;");
+        source = new MultiDirectoryPDPConfigurationSource(tempDir);
+        val capture = new CapturingSubscriber();
+        val first   = new AtomicBoolean(true);
+
+        source.subscribe(event -> {
+            capture.accept(event);
+            if (first.getAndSet(false)) {
+                ThrowingSubscriber.unchecked(() -> createSubdirectoryWithPolicy("added", PERMIT_OVERRIDES,
+                        "policy.sapl", "policy \"added\" deny true;"));
+            }
+        });
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(
+                () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("added"));
+    }
+
     @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
     @ParameterizedTest(name = "{0}")
+    @DisplayName("a subscriber that throws does not stop reloads for the others")
     void whenOneSubscriberThrowsThenOthersStillReceiveReloads(ThrowingSubscriber hostile) throws IOException {
         createSubdirectoryWithPolicy("initial", DENY_OVERRIDES, "policy.sapl", "policy \"initial\" permit true;");
         source = new MultiDirectoryPDPConfigurationSource(tempDir);

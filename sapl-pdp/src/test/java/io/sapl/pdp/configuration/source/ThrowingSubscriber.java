@@ -20,6 +20,7 @@ package io.sapl.pdp.configuration.source;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource.ConfigurationEvent;
 import lombok.SneakyThrows;
 
+import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -39,5 +40,10 @@ record ThrowingSubscriber(Throwable failure) implements Consumer<ConfigurationEv
     @SneakyThrows
     public void accept(ConfigurationEvent event) {
         throw failure;
+    }
+
+    @SneakyThrows
+    static void unchecked(Callable<?> action) {
+        action.call();
     }
 }

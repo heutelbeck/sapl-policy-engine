@@ -41,6 +41,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -247,6 +248,28 @@ class DirectoryPDPConfigurationSourceTests {
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(configs).hasSizeGreaterThanOrEqualTo(2)
                 .last().satisfies(config -> assertThat(config.combiningAlgorithm()).isEqualTo(PERMIT_OVERRIDES)));
+    }
+
+    @Test
+    @DisplayName("a change between the first load and the start of the monitoring is loaded")
+    void whenFileChangesRightAfterFirstLoadThenChangeIsLoaded() throws IOException {
+        writePdpJson(tempDir);
+        val policy = tempDir.resolve("policy.sapl");
+        createFile(policy, "policy \"test\" permit");
+        source = new DirectoryPDPConfigurationSource(tempDir);
+        val capture = new CapturingSubscriber();
+        val first   = new AtomicBoolean(true);
+
+        source.subscribe(event -> {
+            capture.accept(event);
+            if (first.getAndSet(false)) {
+                ThrowingSubscriber.unchecked(() -> Files.writeString(policy, "policy \"test\" deny true;"));
+            }
+        });
+
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(capture.configs().getLast().saplDocuments())
+                        .containsExactly("policy \"test\" deny true;"));
     }
 
     @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")

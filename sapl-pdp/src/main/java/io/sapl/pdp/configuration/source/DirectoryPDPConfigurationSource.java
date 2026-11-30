@@ -192,9 +192,10 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
             }
             directoryPresent.set(false);
             log.error(ERROR_DIRECTORY_MISSING, pdpId, directoryPath);
-            startFileMonitor();
+            startFileMonitor(observer());
             return;
         }
+        val observer = observer();
         try {
             loadAndEmit();
         } catch (Exception | Error e) {
@@ -204,7 +205,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
             log.error(ERROR_FAILED_TO_LOAD_INITIAL_CONFIGURATION, pdpId, e.getMessage(), e);
             emit(new ConfigurationEvent.ConfigurationError(pdpId, reasonOf(e)));
         }
-        startFileMonitor();
+        startFileMonitor(observer);
     }
 
     private void loadAndEmit() {
@@ -233,14 +234,17 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
         }
     }
 
-    private void startFileMonitor() {
+    private FileAlterationObserver observer() {
         try {
-            val observer = FileAlterationObserver.builder().setFile(directoryPath.toFile())
-                    .setFileFilter(this::isRelevantFile).get();
+            return DirectoryObservers.observe(directoryPath, this::isRelevantFile, new DirectoryChangeListener());
+        } catch (Exception e) {
+            throw new PDPConfigurationException(ERROR_FAILED_TO_START_FILE_MONITOR.formatted(directoryPath), e);
+        }
+    }
 
-            observer.addListener(new DirectoryChangeListener());
-            monitor.addObserver(observer);
-            monitor.start();
+    private void startFileMonitor(FileAlterationObserver observer) {
+        try {
+            DirectoryObservers.start(monitor, observer);
             monitorStarted.set(true);
             log.debug("Started file monitoring on directory: {}.", directoryPath);
         } catch (Exception e) {

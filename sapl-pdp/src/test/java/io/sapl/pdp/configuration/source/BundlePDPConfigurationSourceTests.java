@@ -44,6 +44,7 @@ import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -227,8 +228,33 @@ class BundlePDPConfigurationSourceTests {
         });
     }
 
+    @Test
+    @DisplayName("a change between the first load and the start of the monitoring is loaded")
+    void whenBundleChangesRightAfterFirstLoadThenChangeIsLoaded() {
+        val bundle = tempDir.resolve("dunwich.saplbundle");
+        val config = """
+                { "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
+                """;
+        createBundle(bundle, config, "policy.sapl", "policy \"test\" permit true;");
+        source = new BundlePDPConfigurationSource(tempDir, developmentPolicy);
+        val capture = new CapturingSubscriber();
+        val first   = new AtomicBoolean(true);
+
+        source.subscribe(event -> {
+            capture.accept(event);
+            if (first.getAndSet(false)) {
+                createBundle(bundle, config, "policy.sapl", "policy \"test\" deny subject == 1;");
+            }
+        });
+
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(capture.configs().getLast().saplDocuments())
+                        .containsExactly("policy \"test\" deny subject == 1;"));
+    }
+
     @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
     @ParameterizedTest(name = "{0}")
+    @DisplayName("a subscriber that throws does not stop reloads for the others")
     void whenOneSubscriberThrowsThenOthersStillReceiveReloads(ThrowingSubscriber hostile) {
         createBundle(tempDir.resolve("dunwich.saplbundle"),
                 """

@@ -168,8 +168,9 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
     private void activate() {
         log.info("Loading PDP configurations from bundle directory: '{}'.", directoryPath);
         validateDirectory();
+        val observer = observer();
         loadInitialBundles();
-        startFileMonitor();
+        startFileMonitor(observer);
     }
 
     private void emit(ConfigurationEvent event) {
@@ -255,14 +256,17 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
         }
     }
 
-    private void startFileMonitor() {
+    private FileAlterationObserver observer() {
         try {
-            val observer = FileAlterationObserver.builder().setFile(directoryPath.toFile())
-                    .setFileFilter(this::isBundleFile).get();
+            return DirectoryObservers.observe(directoryPath, this::isBundleFile, new BundleChangeListener());
+        } catch (Exception e) {
+            throw new PDPConfigurationException(ERROR_FAILED_TO_START_FILE_MONITOR, e);
+        }
+    }
 
-            observer.addListener(new BundleChangeListener());
-            monitor.addObserver(observer);
-            monitor.start();
+    private void startFileMonitor(FileAlterationObserver observer) {
+        try {
+            DirectoryObservers.start(monitor, observer);
             log.debug("Started file monitoring on bundle directory: {}.", directoryPath);
         } catch (Exception e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_START_FILE_MONITOR, e);

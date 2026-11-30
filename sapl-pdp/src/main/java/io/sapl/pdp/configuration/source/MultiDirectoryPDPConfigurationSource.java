@@ -149,8 +149,9 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     private void activate() {
         log.info("Loading PDP configurations from multi-directory source: '{}'.", directoryPath);
         validateDirectory();
+        val observer = observer();
         loadInitialSources();
-        startDirectoryMonitor();
+        startDirectoryMonitor(observer);
     }
 
     private void emit(ConfigurationEvent event) {
@@ -249,14 +250,17 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
         }
     }
 
-    private void startDirectoryMonitor() {
+    private FileAlterationObserver observer() {
         try {
-            val observer = FileAlterationObserver.builder().setFile(directoryPath.toFile())
-                    .setFileFilter(File::isDirectory).get();
+            return DirectoryObservers.observe(directoryPath, File::isDirectory, new SubdirectoryChangeListener());
+        } catch (Exception e) {
+            throw new PDPConfigurationException(ERROR_FAILED_TO_START_MONITOR, e);
+        }
+    }
 
-            observer.addListener(new SubdirectoryChangeListener());
-            monitor.addObserver(observer);
-            monitor.start();
+    private void startDirectoryMonitor(FileAlterationObserver observer) {
+        try {
+            DirectoryObservers.start(monitor, observer);
             log.debug("Started directory monitoring on: {}.", directoryPath);
         } catch (Exception e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_START_MONITOR, e);

@@ -176,3 +176,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: brackets in policies and test definitions nest at most 32 deep, and expressions are at most 256 deep. A variable counts with the depth of the expression that defines it. Before, the limit depended on the stack.
 - The local commands of the `sapl` CLI load the same function libraries and policy information points as the server, `geo`, `traccar` and `mqtt` included. Before, policies that use them were `INDETERMINATE` there.
 - Native executables are built with GraalVM Community.
+- A policy file or bundle that changes while a directory or bundle source loads for the first time is loaded again. Before, the change could be missed until the next one.
