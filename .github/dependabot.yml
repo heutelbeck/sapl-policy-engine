@@ -13,6 +13,10 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # ClassGraph 6 needs JDK 25.
+      - dependency-name: "io.github.classgraph:*"
+        versions: [">=6"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
