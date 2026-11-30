@@ -222,11 +222,9 @@ class SchemaValidationLibraryTests {
     void whenSchemaReferencesAnythingElseThenError(String keyword, String reference) {
         val schema          = ObjectValue.builder().put(keyword, Value.of(reference)).build();
         val nested          = (ObjectValue) json("""
-                {"properties": {"amount": {"allOf": [{"%s": "%s"}]}}}
-                """.formatted(keyword, reference));
+                {"properties": {"amount": {"allOf": [{"%s": "%s"}]}}}""".formatted(keyword, reference));
         val handed          = ArrayValue.builder().add(json("""
-                {"$id": "https://example.com/amount", "%s": "%s"}
-                """.formatted(keyword, reference))).build();
+                {"$id": "https://example.com/amount", "%s": "%s"}""".formatted(keyword, reference))).build();
         val viaHandedSchema = (ObjectValue) json("""
                 {"$ref": "https://example.com/amount"}
                 """);
