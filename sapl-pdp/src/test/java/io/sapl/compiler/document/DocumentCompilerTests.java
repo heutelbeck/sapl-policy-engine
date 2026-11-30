@@ -31,6 +31,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -294,6 +295,7 @@ class DocumentCompilerTests {
 
         private static final int OVER_SIZE_LIMIT             = 2 * 1024 * 1024 + 1;
         private static final int DEEP_NESTING                = 50_000;
+        private static final int SMALL_STACK_BYTES           = 256 * 1024;
         private static final int FLAT_BINARY_CHAIN_OPERATORS = 10_000;
 
         private static String deeplyNestedPolicy() {
@@ -339,6 +341,35 @@ class DocumentCompilerTests {
                 assertThat(d.isInvalid()).isTrue();
                 assertThat(d.errorMessage()).contains(DocumentCompiler.ERROR_NESTING_TOO_DEEP);
             });
+        }
+
+        static Stream<Arguments> nestings() {
+            return Stream.of(arguments("parentheses", "(", "true", ")"), arguments("arrays", "[", "1", "] != 2"),
+                    arguments("negations", "!", "true", ""), arguments("signs", "-", "1 == 1", ""));
+        }
+
+        @MethodSource("nestings")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("parseDocument accepts or rejects input of every depth on a small stack")
+        void whenNestedToAnyDepthThenDocumentIsValidOrTooDeep(String name, String start, String content, String end)
+                throws InterruptedException {
+            val closing   = end.isEmpty() ? "" : end.substring(0, 1);
+            val remainder = end.isEmpty() ? "" : end.substring(1);
+            val documents = new ArrayList<Document>();
+            val failures  = new ArrayList<Throwable>();
+            val thread    = new Thread(null,
+                    () -> IntStream.rangeClosed(1, 60).map(step -> step * step)
+                            .forEach(depth -> documents.add(DocumentCompiler.parseDocument("policy \"x\" permit "
+                                    + start.repeat(depth) + content + closing.repeat(depth) + remainder + ";"))),
+                    "small stack", SMALL_STACK_BYTES);
+            thread.setUncaughtExceptionHandler((ignored, failure) -> failures.add(failure));
+            thread.start();
+            thread.join();
+
+            assertThat(failures).isEmpty();
+            assertThat(documents).hasSize(60).allSatisfy(document -> assertThat(document.errorMessage()).isIn("OK",
+                    DocumentCompiler.ERROR_NESTING_TOO_DEEP));
+            assertThat(documents.getFirst().isInvalid()).isFalse();
         }
 
         @Test

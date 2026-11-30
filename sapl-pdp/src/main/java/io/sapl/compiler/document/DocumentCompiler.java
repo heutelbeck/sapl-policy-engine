@@ -71,7 +71,16 @@ public class DocumentCompiler {
             return rejectedDocument(saplDefinition, ERROR_DOCUMENT_TOO_LARGE.formatted(MAX_DOCUMENT_SIZE_BYTES));
         }
         assertNoTrojanSourceCharacters(saplDefinition);
-        val result           = parseWithErrors(saplDefinition);
+        val result = parseWithErrors(saplDefinition);
+        try {
+            return validateAndTransform(saplDefinition, result);
+        } catch (StackOverflowError e) {
+            // Validation and transformation overflow at depths the parser still handles.
+            return rejectedDocument(saplDefinition, ERROR_NESTING_TOO_DEEP);
+        }
+    }
+
+    private Document validateAndTransform(String saplDefinition, ParseResult result) {
         val validationErrors = result.syntaxErrors().isEmpty() ? validator.validate(result.parseTree())
                 : List.<ValidationError>of();
 
