@@ -31,5 +31,6 @@ sha256sums_aarch64=('SKIP')
 
 package() {
     install -Dm755 sapl-language-server "${pkgdir}/usr/bin/sapl-language-server"
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/sapl-language-server/LICENSE"
     install -Dm644 "${srcdir}/../sapl-language-server.1" "${pkgdir}/usr/share/man/man1/sapl-language-server.1"
 }
