@@ -42,6 +42,11 @@ class IndexPredicateTests {
         return (PureOperator) SaplTesting.compileExpression(expression);
     }
 
+    private static void assertSamePredicate(String first, String second) {
+        assertThat(new IndexPredicate(compile(first).semanticHash(), compile(first)))
+                .isEqualTo(new IndexPredicate(compile(second).semanticHash(), compile(second)));
+    }
+
     @Nested
     @DisplayName("semanticEquals")
     class SemanticEqualsTests {
@@ -96,8 +101,7 @@ class IndexPredicateTests {
                 """)
         @DisplayName("operators whose operands can be swapped are equal with swapped operands")
         void whenOperandsOfCommutativeOperatorAreSwappedThenEqual(String first, String second) {
-            assertThat(new IndexPredicate(compile(first).semanticHash(), compile(first)))
-                    .isEqualTo(new IndexPredicate(compile(second).semanticHash(), compile(second)));
+            assertSamePredicate(first, second);
         }
 
         @ParameterizedTest(name = "{0} ; {1}")
@@ -115,8 +119,18 @@ class IndexPredicateTests {
                 """)
         @DisplayName("connectives of the same kind are equal with other parentheses")
         void whenParenthesesOfSameConnectiveDifferThenEqual(String first, String second) {
-            assertThat(new IndexPredicate(compile(first).semanticHash(), compile(first)))
-                    .isEqualTo(new IndexPredicate(compile(second).semanticHash(), compile(second)));
+            assertSamePredicate(first, second);
+        }
+
+        @ParameterizedTest(name = "{0} ; {1}")
+        @CsvSource(delimiter = ';', textBlock = """
+                subject + 1E2 ; subject + 100
+                subject + 100.0 ; subject + 100
+                subject == 0.0 ; subject == 0
+                """)
+        @DisplayName("operators on a whole number are equal however the number is written")
+        void whenWholeNumberIsWrittenDifferentlyThenEqual(String first, String second) {
+            assertSamePredicate(first, second);
         }
 
         @ParameterizedTest(name = "{0} ; {1}")
@@ -137,7 +151,7 @@ class IndexPredicateTests {
                 subject == "a" ; "b" == subject
                 subject + {"a":1,"b":2} ; subject + {"b":2,"a":1}
                 subject + [{"a":1,"b":2}] ; subject + [{"b":2,"a":1}]
-                subject + 1E2 ; subject + 100
+                subject + 1.50 ; subject + 1.5
                 subject * action * resource ; resource * action * subject
                 subject ^ action ^ resource ; subject ^ action ^ action
                 subject && action ; subject || action

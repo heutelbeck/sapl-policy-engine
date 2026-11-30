@@ -38,7 +38,7 @@ class PayloadFormatUtilityTests {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "2.50", "12345678901234567890.5", "0.1234567890123456789012345678901234567890",
-            "123456789012345678901234567890", "1E+3" })
+            "123456789012345678901234567890", "1E+30" })
     @DisplayName("a number in a JSON payload is kept exactly as written")
     void whenJsonPayloadHoldsNumberThenValueIsExact(String literal) {
         val message = Mqtt5Publish.builder().topic(TOPIC).payload(literal.getBytes(StandardCharsets.UTF_8)).build();

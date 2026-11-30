@@ -510,7 +510,8 @@ class ValueJsonMarshallerTests {
 
     @ParameterizedTest(name = "exact number: {0}")
     @ValueSource(strings = { "2.50", "12345678901234567890.5", "0.1234567890123456789012345678901234567890",
-            "123456789012345678901234567890", "-9223372036854775809", "1E+3", "1.5e2", "1E-7", "1E1000", "1E-1000" })
+            "123456789012345678901234567890", "-9223372036854775809", "9223372036854775808.0", "1E-7", "1E1000",
+            "1E-1000" })
     @DisplayName("json() and Value.ofJson keep a number exactly as written")
     void whenJsonHoldsNumberThenValueIsExact(String literal) {
         val expected = new BigDecimal(literal);
@@ -520,6 +521,18 @@ class ValueJsonMarshallerTests {
                 : nested;
 
         assertThat(Stream.of(ValueJsonMarshaller.json(literal), Value.ofJson(literal), inArray))
+                .allSatisfy(value -> assertThat(value).isInstanceOfSatisfying(NumberValue.class,
+                        number -> assertThat(number.value()).isEqualTo(expected)));
+    }
+
+    @ParameterizedTest(name = "whole number: {0}")
+    @ValueSource(strings = { "1E+3", "1.5e2", "100.0", "0.0", "-0E5", "9223372036854775807.00",
+            "-9223372036854775808.0", "9223372036854775807E0" })
+    @DisplayName("json() and Value.ofJson hold a whole number within 64 bits in one form")
+    void whenJsonHoldsWholeNumberWithin64BitsThenValueHasNoScale(String literal) {
+        val expected = new BigDecimal(new BigDecimal(literal).toBigIntegerExact());
+
+        assertThat(Stream.of(ValueJsonMarshaller.json(literal), Value.ofJson(literal)))
                 .allSatisfy(value -> assertThat(value).isInstanceOfSatisfying(NumberValue.class,
                         number -> assertThat(number.value()).isEqualTo(expected)));
     }

@@ -44,8 +44,7 @@ import tools.jackson.databind.ser.std.StdSerializer;
  */
 public class ValueSerializer extends StdSerializer<Value> {
 
-    private static final BigDecimal MAX_LONG = BigDecimal.valueOf(Long.MAX_VALUE);
-    private static final BigDecimal MIN_LONG = BigDecimal.valueOf(Long.MIN_VALUE);
+    private static final int BITS_OF_LONG = 64;
 
     static final String ERROR_CANNOT_SERIALIZE           = "Cannot serialize ErrorValue to JSON: %s";
     static final String ERROR_CANNOT_SERIALIZE_UNDEFINED = "Cannot serialize UndefinedValue to JSON.";
@@ -74,10 +73,10 @@ public class ValueSerializer extends StdSerializer<Value> {
         }
     }
 
-    // A whole number within 64 bits is written plainly, whatever notation it came in.
+    // A whole number within 64 bits is written plainly. A NumberValue holds it
+    // without a scale, whatever notation it came in.
     private static void writeNumber(BigDecimal number, JsonGenerator generator) {
-        val isWhole = number.scale() == 0 || number.stripTrailingZeros().scale() <= 0;
-        if (isWhole && number.compareTo(MIN_LONG) >= 0 && number.compareTo(MAX_LONG) <= 0) {
+        if (number.scale() == 0 && number.unscaledValue().bitLength() < BITS_OF_LONG) {
             generator.writeNumber(number.longValue());
         } else {
             generator.writeNumber(number);

@@ -91,17 +91,18 @@ class ArithmeticOperatorsRangeTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource
-    @DisplayName("ordinary results are held as before")
-    void whenResultIsOrdinaryThenItIsHeldAsComputed(String expression, BinaryOperator<Value> operator, String left,
-            String right, String expected) {
+    @DisplayName("ordinary results are exact, and a whole result has no scale")
+    void whenResultIsOrdinaryThenItIsExact(String expression, BinaryOperator<Value> operator, String left, String right,
+            String expected) {
         assertThat(operator.apply(number(left), number(right))).isInstanceOfSatisfying(NumberValue.class,
                 result -> assertThat(result.value()).isEqualTo(new BigDecimal(expected)));
     }
 
-    static Stream<Arguments> whenResultIsOrdinaryThenItIsHeldAsComputed() {
+    static Stream<Arguments> whenResultIsOrdinaryThenItIsExact() {
         return Stream.of(arguments("0.1 + 0.2", ADD, "0.1", "0.2", "0.3"),
                 arguments("2.50 + 1.25", ADD, "2.50", "1.25", "3.75"), arguments("1.0 - 0.9", SUB, "1.0", "0.9", "0.1"),
-                arguments("2.50 * 2", MUL, "2.50", "2", "5.00"),
+                arguments("2.50 * 2", MUL, "2.50", "2", "5"), arguments("2.50 * 3", MUL, "2.50", "3", "7.50"),
+                arguments("1.0 * 1.5", MUL, "1.0", "1.5", "1.5"),
                 arguments("1 / 3", DIV, "1", "3", "0.3333333333333333333333333333333333"),
                 arguments("7.5 % 2", MOD, "7.5", "2", "1.5"));
     }

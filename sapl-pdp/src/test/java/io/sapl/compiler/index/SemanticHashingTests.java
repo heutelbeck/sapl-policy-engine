@@ -262,10 +262,18 @@ class SemanticHashingTests {
         @Test
         @DisplayName("equal numbers that are written differently produce different hash")
         void whenNumbersAreWrittenDifferentlyThenDifferentHash() {
-            val first  = Value.of(new BigDecimal("1E+2"));
-            val second = Value.of(new BigDecimal("100"));
+            val first  = Value.of(new BigDecimal("1.50"));
+            val second = Value.of(new BigDecimal("1.5"));
             assertThat(first).isEqualTo(second);
             assertThat(valueHash(first)).isNotEqualTo(valueHash(second));
+        }
+
+        @Test
+        @DisplayName("a whole number within 64 bits produces the same hash however it is written")
+        void whenWholeNumberIsWrittenDifferentlyThenSameHash() {
+            assertThat(valueHash(Value.of(new BigDecimal("1E+2"))))
+                    .isEqualTo(valueHash(Value.of(new BigDecimal("100"))))
+                    .isEqualTo(valueHash(Value.of(new BigDecimal("100.0"))));
         }
 
         @Test

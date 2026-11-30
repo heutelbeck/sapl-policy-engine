@@ -84,7 +84,7 @@ class BlockingWebClientTests {
     private static final MockResponse     DEFAULT_RESPONSE      = new MockResponse().setBody(DEFAULT_BODY)
             .addHeader("Content-Type", "application/json");
     private static final List<String>     EXACT_NUMBER_LITERALS = List.of("12345678901234567890.5",
-            "0.1234567890123456789012345678901234567890", "123456789012345678901234567890", "2.50", "1E+3");
+            "0.1234567890123456789012345678901234567890", "123456789012345678901234567890", "2.50", "1E+30");
     private static final String           EXACT_NUMBERS_BODY    = "[" + String.join(",", EXACT_NUMBER_LITERALS) + "]";
     private static final List<BigDecimal> EXACT_NUMBERS         = EXACT_NUMBER_LITERALS.stream().map(BigDecimal::new)
             .toList();

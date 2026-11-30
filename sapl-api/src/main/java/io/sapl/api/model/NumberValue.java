@@ -31,7 +31,8 @@ import java.math.BigDecimal;
  * Value.of(1.0) equals Value.of(1.00).
  * <p>
  * Every instance is within {@link NumberValueLimits}. A number held beyond
- * them is stored as the same value within them.
+ * them is stored as the same value within them. A whole number within 64 bits
+ * is stored without a scale, however it was written.
  *
  * @param value the number
  */

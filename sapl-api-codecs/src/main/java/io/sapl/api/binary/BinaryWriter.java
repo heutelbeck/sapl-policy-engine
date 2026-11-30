@@ -49,16 +49,6 @@ final class BinaryWriter {
 
     private static final int MAX_VARINT_LENGTH = 10;
 
-    private static final long[] POWERS_OF_TEN = new long[19];
-
-    static {
-        var power = 1L;
-        for (var i = 0; i < POWERS_OF_TEN.length; i++) {
-            POWERS_OF_TEN[i]  = power;
-            power            *= 10;
-        }
-    }
-
     private final ByteSink structure;
     private final ByteSink region;
 
@@ -216,25 +206,13 @@ final class BinaryWriter {
         structure.put(unscaled, 0, unscaled.length);
     }
 
-    /** Whether the number is whole and within a signed 64-bit integer, whatever notation it is held in. */
+    /**
+     * Whether the number is whole and within a signed 64-bit integer. A
+     * NumberValue holds such a number without a scale, whatever notation it came
+     * in.
+     */
     private static boolean isWholeLong(BigDecimal number) {
-        val scale = number.scale();
-        if (scale == 0) {
-            return fitsLong(number);
-        }
-        if (number.signum() == 0) {
-            return true;
-        }
-        if (scale < 0) {
-            val digits = (long) number.precision() - scale;
-            return digits <= 18 || (digits == 19 && number.toBigInteger().bitLength() < 64);
-        }
-        if (number.precision() <= 18) {
-            // A nonzero unscaled value below 10^18 is not a multiple of a larger power of ten.
-            return scale <= 18 && number.unscaledValue().longValue() % POWERS_OF_TEN[scale] == 0;
-        }
-        val stripped = number.stripTrailingZeros();
-        return stripped.scale() <= 0 && isWholeLong(stripped);
+        return number.scale() == 0 && fitsLong(number);
     }
 
     /** Whether the unscaled value fits a signed 64-bit integer. */

@@ -30,6 +30,10 @@ import org.jspecify.annotations.Nullable;
  * wire payload or a configuration file, is admitted only if it has such a
  * representation with exactly its value.
  * <p>
+ * A whole number within 64 bits has one form only, without a scale: 100, 1E2
+ * and 100.0 are held the same. Any other number keeps the scale it was
+ * written or computed with.
+ * <p>
  * The scale bound closes an amplifying denial-of-service vector: a value such
  * as {@code 1E1000000000} is a few characters and cheap to hold, but forces
  * gigabytes of work when written out in plain notation. The digit bound keeps
@@ -50,6 +54,9 @@ public class NumberValueLimits {
      * longer text is refused before it is parsed.
      */
     public static final int MAX_NUMBER_LENGTH = MAX_DIGITS + 10;
+
+    private static final int MAX_DIGITS_OF_LONG = 19;
+    private static final int BITS_OF_LONG       = 64;
 
     static final String ERROR_NUMBER_OUT_OF_BOUNDS = "The number has no representation in the value model.";
 
@@ -84,15 +91,23 @@ public class NumberValueLimits {
     }
 
     /**
-     * Fits a computed number to the limits without allocating when it is within
-     * them already.
+     * Fits a computed number to the limits. A whole number within 64 bits has one
+     * form only, without a scale, however it was written. Any other number keeps
+     * its scale when it is within the limits already.
      *
      * @param value the number
-     * @return the number itself if it is within the limits, else a number of
-     * exactly its value within the limits, or null if the value has no such
-     * representation
+     * @return a number of exactly that value within the limits, or null if the
+     * value has no such representation
      */
     public static @Nullable BigDecimal fitted(BigDecimal value) {
+        val bounded = bounded(value);
+        if (bounded == null) {
+            return null;
+        }
+        return wholeInOneForm(bounded);
+    }
+
+    private static @Nullable BigDecimal bounded(BigDecimal value) {
         if (isWithinLimits(value)) {
             return value;
         }
@@ -116,6 +131,30 @@ public class NumberValueLimits {
             return shortest;
         }
         return null;
+    }
+
+    private static BigDecimal wholeInOneForm(BigDecimal value) {
+        if (value.scale() == 0) {
+            return value;
+        }
+        if (value.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        // A number with more digits before the decimal point than 64 bits hold keeps
+        // its form. Without this check, a number such as 1E+1000 would be written out
+        // with all its zeros only to find that out.
+        if ((long) value.precision() - value.scale() > MAX_DIGITS_OF_LONG) {
+            return value;
+        }
+        val shortest = value.stripTrailingZeros();
+        if (shortest.scale() > 0) {
+            return value;
+        }
+        val whole = shortest.setScale(0);
+        if (whole.unscaledValue().bitLength() >= BITS_OF_LONG) {
+            return value;
+        }
+        return whole;
     }
 
     private static boolean isWithinLimits(BigDecimal value) {
