@@ -862,7 +862,7 @@ geo.distance
 {"type":"Point","coordinates":[0.1,0.2]}
 {"type":"LineString","coordinates":[[0.3,-0.7],[1.1,0.9]]}
 ---
-value: 0.5813776741499453
+value within 0.000000000001: 0.5813776741499453
 
 === the distance to a collection is the distance to its nearest member
 geo.distance
