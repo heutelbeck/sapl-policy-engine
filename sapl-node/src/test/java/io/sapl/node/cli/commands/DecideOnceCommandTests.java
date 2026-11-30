@@ -20,14 +20,17 @@ package io.sapl.node.cli.commands;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -144,6 +147,28 @@ class DecideOnceCommandTests {
             assertThat(out.toString()).contains("decide-once", "--dir", "--bundle", "-s", "-f");
         }
 
+    }
+
+    @Test
+    @DisplayName("local policies can use the extension libraries of the server")
+    void whenPolicyUsesExtensionLibrariesThenItIsEvaluated(@TempDir Path dir) throws IOException {
+        Files.writeString(dir.resolve("pdp.json"),
+                """
+                        { "algorithm": { "votingMode": "PRIORITY_PERMIT", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
+                        """);
+        Files.writeString(dir.resolve("policy.sapl"), """
+                policy "extensions"
+                permit geo.isValid({ "type": "Point", "coordinates": [1, 2] });
+                    mqtt.isMatchingAtLeastOneTopic("a/+", ["a/b"]);
+                """);
+        val out = new StringWriter();
+        val cmd = new CommandLine(new DecideOnceCommand());
+        cmd.setOut(new PrintWriter(out));
+
+        val exitCode = cmd.execute("--dir", dir.toString(), "-s", "\"a\"", "-a", "\"b\"", "-r", "\"c\"");
+
+        assertThat(exitCode).isZero();
+        assertThat(out.toString()).contains("PERMIT");
     }
 
 }

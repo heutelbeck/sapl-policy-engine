@@ -22,6 +22,7 @@ import io.sapl.test.coverage.CoverageWriter;
 import io.sapl.test.coverage.SonarQubeCoverageReportGenerator;
 import io.sapl.test.coverage.report.html.HtmlLineCoverageReportGenerator;
 import io.sapl.test.coverage.report.html.PolicySourcePopulator;
+import io.sapl.node.SaplExtensions;
 import io.sapl.test.plain.*;
 import lombok.val;
 import picocli.CommandLine.Command;
@@ -189,7 +190,7 @@ public class TestCommand implements Callable<Integer> {
         }
 
         val config = TestConfiguration.builder().withSaplDocuments(policies).withSaplTestDocuments(tests)
-                .withBasePath(dir).build();
+                .withBasePath(dir).withFunctionLibraries(SaplExtensions.functionLibraries()).build();
 
         PlainTestResults results;
         try {

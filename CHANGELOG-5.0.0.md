@@ -174,3 +174,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - An error while a configuration is loaded, for example from too little memory, no longer ends the monitoring of its directory or bundle source. The PDP fails closed until the next configuration loads.
 - A decision whose evaluation overflows the stack is `INDETERMINATE`. Before, `decideOnce` threw a `StackOverflowError` and a stream of decisions hung.
 - Breaking: brackets in policies and test definitions nest at most 32 deep, and expressions are at most 256 deep. A variable counts with the depth of the expression that defines it. Before, the limit depended on the stack.
+- The local commands of the `sapl` CLI load the same function libraries and policy information points as the server, `geo`, `traccar` and `mqtt` included. Before, policies that use them were `INDETERMINATE` there.

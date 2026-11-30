@@ -26,6 +26,7 @@ import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import io.sapl.pdp.interceptors.ReportingDecisionInterceptor;
 import io.sapl.pdp.remote.DelegatingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
+import io.sapl.node.SaplExtensions;
 import io.sapl.node.cli.options.PdpOptions;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PolicySourceResolver.ResolvedPolicy;
@@ -157,7 +158,9 @@ public record PdpSetup(
             return null;
         }
         val mapper  = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
-        val builder = PolicyDecisionPointBuilder.withDefaults(mapper);
+        val builder = PolicyDecisionPointBuilder.withDefaults(mapper)
+                .withFunctionLibraries(SaplExtensions.functionLibraries())
+                .withPolicyInformationPoints(SaplExtensions.policyInformationPoints(mapper));
         switch (resolved.kind()) {
         case DIRECTORY        -> builder.withDirectorySource(resolved.path());
         case SINGLE_BUNDLE    -> builder.withBundle(resolved.path(), StreamingPolicyDecisionPoint.DEFAULT_PDP_ID,
