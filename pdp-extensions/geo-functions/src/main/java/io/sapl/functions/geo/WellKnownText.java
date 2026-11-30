@@ -29,8 +29,10 @@ import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 
+import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Reads geometries in WKT, held to the structure of GeoJSON. Ordinates beyond
@@ -45,10 +47,10 @@ class WellKnownText {
     // What the parser accepts beyond WKT: empty parts, numbers with a suffix,
     // dimension tags that repeat or follow no kind of geometry, and points with and
     // without parentheses in a multi point.
-    private static final Pattern NO_WKT           = Pattern.compile(
-            "\\(\\s*EMPTY|[0-9.](?:[A-DF-Z]|\\s*,\\s*\\()|(?:[ZM]\\s+|[,(]\\s*)(?:ZM|Z|M)\\b",
-            Pattern.CASE_INSENSITIVE);
-    private static final String  OTHER_THAN_ALNUM = " \t\r\n,+-.()";
+    private static final List<Pattern> NO_WKT           = Stream
+            .of("\\(\\s*EMPTY", "[\\d.][A-DF-Z]", "(?:[ZM]\\s+|[,(]\\s*)(?:ZM|Z|M)\\b", "[\\d.]\\s*,\\s*\\(")
+            .map(regex -> Pattern.compile(regex, Pattern.CASE_INSENSITIVE)).toList();
+    private static final String        OTHER_THAN_ALNUM = " \t\r\n,+-.()";
 
     /**
      * @param wkt a geometry in WKT
@@ -63,7 +65,7 @@ class WellKnownText {
         if (depth > GeoJson.MAX_NESTING_DEPTH) {
             return ParsedGeometry.failed(Value.error(GeoJson.ERROR_NESTING_TOO_DEEP, GeoJson.MAX_NESTING_DEPTH));
         }
-        if (depth < 0 || NO_WKT.matcher(wkt).find()) {
+        if (depth < 0 || NO_WKT.stream().anyMatch(pattern -> pattern.matcher(wkt).find())) {
             return invalid();
         }
         val geometry = parse(wkt);
