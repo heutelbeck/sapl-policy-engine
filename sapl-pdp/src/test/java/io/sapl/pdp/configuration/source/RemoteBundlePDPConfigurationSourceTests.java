@@ -40,6 +40,7 @@ import okhttp3.mockwebserver.RecordedRequest;
 import okhttp3.mockwebserver.SocketPolicy;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.security.KeyPair;
@@ -248,14 +249,13 @@ class RemoteBundlePDPConfigurationSourceTests {
                     () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("orders"));
         }
 
-        @Test
+        @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a subscriber that throws does not prevent other subscribers from receiving events")
-        void whenSubscriberThrowsThenOtherSubscribersStillReceiveEvents() {
+        void whenSubscriberThrowsThenOtherSubscribersStillReceiveEvents(ThrowingSubscriber hostile) {
             putEntry("orders", "orders@1");
             source = new RemoteBundlePDPConfigurationSource(multiConfig());
-            source.subscribe(event -> {
-                throw new IllegalStateException("hostile subscriber");
-            });
+            source.subscribe(hostile);
             val capture = new CapturingSubscriber();
             source.subscribe(capture);
             await().atMost(Duration.ofSeconds(3)).untilAsserted(

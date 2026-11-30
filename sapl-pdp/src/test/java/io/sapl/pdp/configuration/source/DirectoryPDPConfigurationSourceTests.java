@@ -249,9 +249,10 @@ class DirectoryPDPConfigurationSourceTests {
                 .last().satisfies(config -> assertThat(config.combiningAlgorithm()).isEqualTo(PERMIT_OVERRIDES)));
     }
 
-    @Test
+    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a subscriber that throws does not stop hot-reload for other subscribers")
-    void whenSubscriberThrowsThenOtherSubscribersKeepReceivingUpdates() throws IOException {
+    void whenSubscriberThrowsThenOtherSubscribersKeepReceivingUpdates(ThrowingSubscriber hostile) throws IOException {
         createFile(tempDir.resolve("pdp.json"),
                 """
                         { "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
@@ -262,9 +263,7 @@ class DirectoryPDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
         source.subscribe(capture);
         val configs = capture.configs();
-        source.subscribe(event -> {
-            throw new RuntimeException("hostile subscriber");
-        });
+        source.subscribe(hostile);
 
         assertThat(configs).hasSize(1);
 

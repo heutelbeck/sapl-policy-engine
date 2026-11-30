@@ -30,6 +30,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayOutputStream;
@@ -225,8 +227,9 @@ class BundlePDPConfigurationSourceTests {
         });
     }
 
-    @Test
-    void whenOneSubscriberThrowsThenOthersStillReceiveReloads() {
+    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
+    @ParameterizedTest(name = "{0}")
+    void whenOneSubscriberThrowsThenOthersStillReceiveReloads(ThrowingSubscriber hostile) {
         createBundle(tempDir.resolve("dunwich.saplbundle"),
                 """
                         { "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
@@ -238,9 +241,7 @@ class BundlePDPConfigurationSourceTests {
         source.subscribe(recorder);
         // A throwing subscriber must not starve the others or kill the hot-reload
         // file-watch thread.
-        source.subscribe(event -> {
-            throw new IllegalStateException("subscriber boom");
-        });
+        source.subscribe(hostile);
 
         createBundle(tempDir.resolve("dunwich.saplbundle"),
                 """
@@ -250,6 +251,15 @@ class BundlePDPConfigurationSourceTests {
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(recorder.configs())
                 .anyMatch(config -> config.combiningAlgorithm().equals(PERMIT_OVERRIDES)));
+
+        createBundle(tempDir.resolve("arkham.saplbundle"),
+                """
+                        { "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
+                        """,
+                "policy.sapl", "policy \"later\" permit true;");
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(
+                () -> assertThat(recorder.configs()).anyMatch(config -> "arkham".equals(config.pdpId())));
     }
 
     @Test

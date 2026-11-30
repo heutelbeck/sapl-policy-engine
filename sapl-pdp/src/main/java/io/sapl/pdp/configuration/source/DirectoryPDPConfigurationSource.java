@@ -197,7 +197,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
         }
         try {
             loadAndEmit();
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             // Intentionally not rethrowing: the file monitor started below will
             // detect corrected files and automatically reload a valid configuration.
             // The current content is definitively broken, so report it in the meantime.
@@ -213,7 +213,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
         log.debug("Loaded PDP configuration '{}' with {} SAPL documents.", pdpId, config.saplDocuments().size());
     }
 
-    private static String reasonOf(Exception e) {
+    private static String reasonOf(Throwable e) {
         return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
     }
 
@@ -224,7 +224,8 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
         for (val subscriber : subscribers) {
             try {
                 subscriber.accept(event);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
+                // Errors as well, an exception to the rule not to mask them: the thread must survive.
                 // Isolate subscribers: a throwing one must not skip the others or
                 // escape onto the file-monitor thread.
                 log.warn(WARN_SUBSCRIBER_THREW, pdpId, e.getMessage());
@@ -336,7 +337,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
             try {
                 loadAndEmit();
                 log.info("Reloaded PDP configuration '{}'.", pdpId);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 log.error("Failed to reload configuration for PDP '{}': {}.", pdpId, e.getMessage(), e);
                 emit(new ConfigurationEvent.ConfigurationError(pdpId, reasonOf(e)));
             }

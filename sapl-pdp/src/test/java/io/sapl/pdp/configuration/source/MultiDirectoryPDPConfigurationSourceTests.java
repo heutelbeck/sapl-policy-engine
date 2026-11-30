@@ -27,6 +27,8 @@ import lombok.val;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -247,24 +249,25 @@ class MultiDirectoryPDPConfigurationSourceTests {
                 .untilAsserted(() -> assertThat(capture.removedPdpIds()).contains("removable"));
     }
 
-    @Test
-    void whenOneSubscriberThrowsThenOthersStillReceiveReloads() throws IOException {
+    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
+    @ParameterizedTest(name = "{0}")
+    void whenOneSubscriberThrowsThenOthersStillReceiveReloads(ThrowingSubscriber hostile) throws IOException {
         createSubdirectoryWithPolicy("initial", DENY_OVERRIDES, "policy.sapl", "policy \"initial\" permit true;");
         source = new MultiDirectoryPDPConfigurationSource(tempDir);
 
         val recorder = new CapturingSubscriber();
         source.subscribe(recorder);
         // A throwing subscriber must not starve the others.
-        source.subscribe(event -> {
-            throw new IllegalStateException("subscriber boom");
-        });
+        source.subscribe(hostile);
 
-        createSubdirectoryWithPolicy("added", PERMIT_OVERRIDES, "policy.sapl", "policy \"added\" deny true;");
+        for (val added : List.of("added", "later")) {
+            createSubdirectoryWithPolicy(added, PERMIT_OVERRIDES, "policy.sapl", "policy \"added\" deny true;");
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-            val pdpIds = recorder.configs().stream().map(PDPConfiguration::pdpId).toList();
-            assertThat(pdpIds).contains("added");
-        });
+            await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+                val pdpIds = recorder.configs().stream().map(PDPConfiguration::pdpId).toList();
+                assertThat(pdpIds).contains(added);
+            });
+        }
     }
 
     @Test

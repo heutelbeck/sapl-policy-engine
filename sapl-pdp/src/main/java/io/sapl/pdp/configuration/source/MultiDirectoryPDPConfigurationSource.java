@@ -160,7 +160,8 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
         for (val subscriber : subscribers) {
             try {
                 subscriber.accept(event);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
+                // Errors as well, an exception to the rule not to mask them: the thread must survive.
                 // Isolate a failing subscriber so delivery to others continues.
                 log.warn(WARN_SUBSCRIBER_THREW, event, e.getMessage());
             }
@@ -221,12 +222,12 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             childSources.put(pdpId, source);
             try {
                 source.subscribe(this::emit);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 childSources.remove(pdpId, source);
                 throw e;
             }
             log.debug("Created child source for PDP '{}'.", pdpId);
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             log.error("Failed to create child source for PDP '{}': {}.", pdpId, e.getMessage(), e);
         }
     }
@@ -243,7 +244,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             source.subscribe(this::emit);
             childSources.put(StreamingPolicyDecisionPoint.DEFAULT_PDP_ID, source);
             log.debug("Created root source for default PDP.");
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             log.error("Failed to create root source for default PDP: {}.", e.getMessage(), e);
         }
     }

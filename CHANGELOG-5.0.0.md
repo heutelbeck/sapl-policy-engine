@@ -171,3 +171,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: the `configurationId` of a bundle manifest must be a JSON string.
 - A policy that is nested too deeply for its transformation is refused as invalid. Before, a `StackOverflowError` escaped.
 - A configuration whose indexing overflows the stack is refused like any other that does not compile, and the last good one is kept.
+- An error while a configuration is loaded, for example from too little memory, no longer ends the monitoring of its directory or bundle source. The PDP fails closed until the next configuration loads.

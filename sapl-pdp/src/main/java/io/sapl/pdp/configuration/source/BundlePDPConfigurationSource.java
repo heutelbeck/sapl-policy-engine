@@ -179,7 +179,8 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
         for (val subscriber : subscribers) {
             try {
                 subscriber.accept(event);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
+                // Errors as well, an exception to the rule not to mask them: the thread must survive.
                 // One misbehaving subscriber must not abort delivery to the
                 // others or kill the file-watch thread driving hot reload.
                 log.warn(WARN_SUBSCRIBER_THREW, event, e.getMessage());
@@ -229,7 +230,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             val config = BundleParser.parse(bundlePath, pdpId, securityPolicy);
             emit(new ConfigurationEvent.NewConfiguration(config));
             log.debug("Loaded bundle '{}' with {} SAPL documents.", pdpId, config.saplDocuments().size());
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             // A present bundle that is definitively broken (bad signature, malformed).
             log.error("Failed to load bundle '{}': {}.", pdpId, e.getMessage(), e);
             emit(new ConfigurationEvent.ConfigurationError(pdpId,
@@ -321,7 +322,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             log.debug("Detected bundle change: {}.", bundlePath.getFileName());
             try {
                 loadBundle(bundlePath);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 log.error("Failed to reload bundle: {}.", bundlePath.getFileName(), e);
             }
         }

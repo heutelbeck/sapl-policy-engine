@@ -265,7 +265,8 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
         for (val subscriber : subscribers) {
             try {
                 subscriber.accept(event);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
+                // Errors as well, an exception to the rule not to mask them: the thread must survive.
                 // Isolate subscribers: a throwing one must not skip the others,
                 // and its failure must not read as a transport error in the
                 // fetch loop.
@@ -307,7 +308,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 retryCount++;
                 log.warn(WARN_FETCH_FAILED, pdpId, retryCount, e.getMessage());
                 maybeEscalateStaleness(pdpId);
@@ -337,7 +338,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 retryCount++;
                 log.warn(WARN_FETCH_FAILED, config.realm(), retryCount, e.getMessage());
                 try {
