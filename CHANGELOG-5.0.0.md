@@ -123,8 +123,34 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - The OpenID Authorization API endpoint keeps the numbers in `properties` and `context` exactly. They were read as doubles.
 - Breaking: the OpenID Authorization API endpoint answers 400 for an attribute the value model does not admit.
 - The playground keeps the digits of variables and the spelling of numbers when it formats JSON.
-- `geo.geodesicDistance`, `geo.isWithinGeodesicDistance` and `geo.geoDistance` overstated the distance to lines and polygons away from the equator, about 10 percent at latitude 50. Proximity checks could be wrongly false.
-- Breaking: the distance functions of the geo library return an error for more than 1,000,000 comparisons.
+- `geo.geodesicDistance` and `geo.isWithinGeodesicDistance` overstated the distance to lines and polygons away from the equator, about 10 percent at latitude 50. Proximity checks could be wrongly false.
+- Breaking: the planar distance functions of the geo library return an error for more than 1,000,000 comparisons, the geodesic ones for more than 500,000 measurements.
+- Breaking: `geo` takes and returns geometries in WGS 84 with the longitude first. A `crs` member is accepted only for `EPSG:4326` and CRS84, and results have no `crs` member.
+- Breaking: `geo` is two-dimensional. Further ordinates are accepted and dropped from results. Altitudes of Traccar positions are kept.
+- Breaking: Longitude must be in -180 to 180 and latitude in -90 to 90 in all inputs and results of `geo` and `traccar`. Positions are rounded to eight decimals when they are read and written.
+- Breaking: A `Point` without a position, an empty member of a multi geometry and a ring of fewer than four positions are errors.
+- Breaking: `geo.geoDistance` and `geo.isSimple` are removed.
+- Breaking: `geo.union` and `geo.symDifference` take areas. `geo.intersection` takes two areas or a line and an area, and `geo.difference` an area or a line and an area. Everything else is an error.
+- Breaking: Overlays return only what has the dimension of the result. Areas that meet in an edge have an empty intersection.
+- Breaking: `geo.geodesicDistance` and `geo.isWithinGeodesicDistance` require a `Point` as one of the geometries.
+- Breaking: Relations, distances, overlays, comparisons of members, `area`, `centroid`, `buffer` and `convexHull` refuse geometries that are not valid. Nothing is repaired, also not by a buffer of width 0.
+- Breaking: Members of a `GeometryCollection` count on their own in `intersects`, `disjoint`, `within`, `contains`, `covers` and `coveredBy`. `touches`, `crosses`, `overlaps` and `boundary` refuse a `GeometryCollection`.
+- Breaking: `geo.milesToMeter` and `geo.yardToMeter` use the exact factors 1609.344 and 0.9144.
+- Breaking: KML and GML documents are errors if they hold a geometry that cannot be read, such as arcs, solids, tracks, models or references. Before, such geometries were skipped. A document type is an error.
+- Breaking: KML and GML rings must be closed and numbers must be decimal numbers.
+- Breaking: The reference system of GML is taken from `srsName`. `urn:ogc:def:crs:EPSG::4326` and `http://www.opengis.net/def/crs/EPSG/0/4326` mean latitude first. `EPSG:4326` states no order and is an error without `swapAxes`. Unknown reference systems are errors.
+- `geo.covers` and `geo.coveredBy` decide whether a geometry is in another one, edges included.
+- Breaking: `geo.gmlToGeoJSON` reads GML 2 and 3 and replaces `geo.gml2ToGeoJSON` and `geo.gml3ToGeoJSON`. It reads ETRS89, web Mercator and UTM on WGS 84 and ETRS89, with features, curves, surfaces and rings of curves. A surface of several patches is their area.
+- All geometries of all placemarks and features are read, several as a `GeometryCollection`. Polygons of a KML `MultiGeometry` that are no valid `MultiPolygon` are a `GeometryCollection`.
+- `geo.wktToGeoJSON` and `geo.gmlToGeoJSON` take `swapAxes`.
+- Geodesic distances run to the true nearest position of lines and areas, also across the antimeridian and the poles.
+- `geo.isValid` returns an error for areas with more than 1,000,000 pairs of close edges or 100,000,000 positions in pairs of close rings.
+- `traccar.traccarGeofenceToGeoJson` reads `CIRCLE` as a polygon with a radius in meters.
+- `traccar.traccarGeofenceDistance` returns the distance of a geofence that is a line.
+- GeoTools, spatial4j and jts-io-common are no longer dependencies, and the OSGeo repository is not needed.
+- Breaking: Empty geometries and empty members are errors in all relations but `geo.equalsExact`, in distances and in `geo.subset`. `geo.isEmpty` tells whether a geometry is empty.
+- Breaking: Relations, overlays and buffers have limits on the work they cause and return an error beyond. A buffer takes at most 21,000 edges and points.
+- Relations that depend on less than 0.00000001 degrees, such as lines along each other, are not reliable. The library documents its accuracy.
 - Breaking: `NumberValue` refuses a number outside the value model, `Value.of(BigDecimal)` returns an error value for it.
 - Breaking: a number literal in policies and in the test language is an error exactly if the value model cannot hold it. `1E1500` is accepted.
 - Protobuf carries every number of the value model.
