@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -85,7 +86,7 @@ class NativeReflectionMetadataTests {
         val groups      = command.argGroups().stream().flatMap(NativeReflectionMetadataTests::typesOf);
         val subcommands = command.subcommands().values().stream().map(CommandLine::getCommandSpec)
                 .flatMap(NativeReflectionMetadataTests::typesOf);
-        return Stream.of(own, mixins, groups, subcommands).flatMap(types -> types);
+        return Stream.of(own, mixins, groups, subcommands).flatMap(Function.identity());
     }
 
     private static Stream<Class<?>> typesOf(ArgGroupSpec group) {
