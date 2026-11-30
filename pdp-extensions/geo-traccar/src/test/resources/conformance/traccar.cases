@@ -1,0 +1,355 @@
+Traccar positions and geofences returned by the SAPL function broker.
+
+=== a van position in three dimensions
+traccar.traccarPositionToGeoJSON
+{"longitude":-122.4194,"latitude":37.7749,"altitude":100}
+---
+value: {"type":"Point","coordinates":[-122.4194,37.7749,100]}
+
+=== a position without altitude
+traccar.traccarPositionToGeoJSON
+{"latitude":51.2,"longitude":6.8}
+---
+value: {"type":"Point","coordinates":[6.8,51.2]}
+
+=== an unavailable altitude leaves two ordinates
+traccar.traccarPositionToGeoJSON
+{"latitude":51.2,"longitude":6.8,"altitude":"unknown"}
+---
+value: {"type":"Point","coordinates":[6.8,51.2]}
+
+=== a device at sea level
+traccar.traccarPositionToGeoJSON
+{"latitude":0,"longitude":0,"altitude":0}
+---
+value: {"type":"Point","coordinates":[0,0,0]}
+
+=== a position beyond the pole
+traccar.traccarPositionToGeoJSON
+{"latitude":90.5,"longitude":6.8}
+---
+error: Expected a Traccar position object, but the longitude or the latitude is out of range.
+
+=== a position with no longitude
+traccar.traccarPositionToGeoJSON
+{"latitude":52}
+---
+error: Expected a Traccar position object, but there is no valid longitude field.
+
+=== a nonnumeric latitude
+traccar.traccarPositionToGeoJSON
+{"longitude":-3,"latitude":null}
+---
+error: Expected a Traccar position object, but there is no valid latitude field.
+
+=== a device ID without a position
+traccar.traccarPositionToGeoJSON
+"truck"
+---
+error: Function 'traccar.traccarPositionToGeoJSON' argument 0: expected ObjectValue but received TextValue
+
+=== coordinates of a recorded stop
+traccar.traccarGeofenceToGeoJson
+{"area":"POINT (51 7)"}
+---
+value: {"type":"Point","coordinates":[7,51]}
+
+=== a delivery route
+traccar.traccarGeofenceToGeoJson
+{"area":"LINESTRING (51 6, 52 7, 52 8)"}
+---
+value: {"type":"LineString","coordinates":[[6,51],[7,52],[8,52]]}
+
+=== a service area
+traccar.traccarGeofenceToGeoJson
+{"area":"POLYGON ((51 6, 51 7, 52 7, 51 6))"}
+---
+value: {"type":"Polygon","coordinates":[[[6,51],[7,51],[7,52],[6,51]]]}
+
+=== an empty service area
+traccar.traccarGeofenceToGeoJson
+{"area":"POLYGON EMPTY"}
+---
+value: {"type":"Polygon","coordinates":[]}
+
+=== an unavailable service area
+traccar.traccarGeofenceToGeoJson
+{}
+---
+error: The geofence object missing the 'area' field.
+
+=== an invalid service area property
+traccar.traccarGeofenceToGeoJson
+{"area":15}
+---
+error: The geofence object missing the 'area' field.
+
+=== an invalid route geometry
+traccar.traccarGeofenceToGeoJson
+{"area":"LINESTRING (morning)"}
+---
+error: Error processing geometry: Invalid WKT.
+
+=== a nonobject geofence
+traccar.traccarGeofenceToGeoJson
+[]
+---
+error: Function 'traccar.traccarGeofenceToGeoJson' argument 0: expected ObjectValue but received ArrayValue
+
+=== a circle without a radius
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7)"}
+---
+error: Error processing geometry: Invalid circle.
+
+=== a circle that is not closed
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7, 100"}
+---
+error: Error processing geometry: Invalid circle.
+
+=== a circle without parentheses
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE 51 7, 100"}
+---
+error: Error processing geometry: Invalid circle.
+
+=== a circle with three parts
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51, 7, 100)"}
+---
+error: Error processing geometry: Invalid circle.
+
+=== a circle with text after it
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7, 100) x"}
+---
+error: Error processing geometry: Invalid circle.
+
+=== a circle with three ordinates
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7 1, 100)"}
+---
+error: Error processing geometry: Invalid circle.
+
+=== a circle with a center that is no number
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (a 7, 100)"}
+---
+error: Error processing geometry: Invalid circle.
+
+=== a circle with a suffix
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7, 100d)"}
+---
+error: Error processing geometry: Invalid circle.
+
+=== a circle with a radius that is no number
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7, NaN)"}
+---
+error: Error processing geometry: Invalid circle.
+
+=== a circle with an exponent without digits
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7, 1e)"}
+---
+error: Error processing geometry: Invalid circle.
+
+=== a circle in lower case
+traccar.traccarGeofenceToGeoJson
+{"area": "circle (51 7, 100)"}
+---
+error: Error processing geometry: Invalid WKT.
+
+=== a circle without an extent
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7, 0)"}
+---
+error: Error processing geometry: The radius of a circle must be greater than 0 and at most 1000000 meters.
+
+=== a circle with a negative radius
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7, -5)"}
+---
+error: Error processing geometry: The radius of a circle must be greater than 0 and at most 1000000 meters.
+
+=== a circle that is too large
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7, 1000001)"}
+---
+error: Error processing geometry: The radius of a circle must be greater than 0 and at most 1000000 meters.
+
+=== a circle with an infinite radius
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (51 7, 1e999)"}
+---
+error: Error processing geometry: The radius of a circle must be greater than 0 and at most 1000000 meters.
+
+=== a circle beyond the pole
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (91 7, 100)"}
+---
+error: Error processing geometry: The center of a circle must be a longitude and a latitude.
+
+=== a circle across the antimeridian
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (0 179.999, 1000)"}
+---
+error: Error processing geometry: A circle must not cross the antimeridian or hold a pole.
+
+=== a circle on the antimeridian
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (0 -180, 10)"}
+---
+error: Error processing geometry: A circle must not cross the antimeridian or hold a pole.
+
+=== a circle around a pole
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (89.999 7, 1000)"}
+---
+error: Error processing geometry: A circle must not cross the antimeridian or hold a pole.
+
+=== a circle on a pole
+traccar.traccarGeofenceToGeoJson
+{"area": "CIRCLE (-90 0, 10)"}
+---
+error: Error processing geometry: A circle must not cross the antimeridian or hold a pole.
+
+=== the distance of a route
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)", "attributes": {"polylineDistance": 50.5}}
+---
+value: 50.5
+
+=== the distance of a route without an attribute
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)", "attributes": {}}
+---
+value: 25
+
+=== the distance of a route without attributes
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)"}
+---
+value: 25
+
+=== a route of no distance
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)", "attributes": {"polylineDistance": 0}}
+---
+value: 0
+
+=== the distance -1 of a route
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)", "attributes": {"polylineDistance": -1}}
+---
+error: The 'polylineDistance' of a geofence must be a number that is not negative.
+
+=== the distance "50" of a route
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)", "attributes": {"polylineDistance": "50"}}
+---
+error: The 'polylineDistance' of a geofence must be a number that is not negative.
+
+=== the distance null of a route
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)", "attributes": {"polylineDistance": null}}
+---
+error: The 'polylineDistance' of a geofence must be a number that is not negative.
+
+=== the distance of POLYGON ((51 6, 51 7, 52 7, 51 6))
+traccar.traccarGeofenceDistance
+{"area": "POLYGON ((51 6, 51 7, 52 7, 51 6))"}
+---
+error: The area of the geofence is not a line.
+
+=== the distance of CIRCLE (51 7, 100)
+traccar.traccarGeofenceDistance
+{"area": "CIRCLE (51 7, 100)"}
+---
+error: The area of the geofence is not a line.
+
+=== the distance of POINT (51 7)
+traccar.traccarGeofenceDistance
+{"area": "POINT (51 7)"}
+---
+error: The area of the geofence is not a line.
+
+=== the distance of a geofence without an area
+traccar.traccarGeofenceDistance
+{"attributes": {"polylineDistance": 50}}
+---
+error: The geofence object missing the 'area' field.
+
+=== a service area that is not closed
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((51 6, 51 7, 52 7))"}
+---
+value: {"type":"Polygon","coordinates":[[[6,51],[7,51],[7,52],[6,51]]]}
+
+=== a service area that is not closed in other spacing
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON((51 6,51 7,52 7) )"}
+---
+error: Error processing geometry: Invalid WKT.
+
+=== a service area that is not closed without spacing
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON((51 6,51 7,52 7))"}
+---
+value: {"type":"Polygon","coordinates":[[[6,51],[7,51],[7,52],[6,51]]]}
+
+=== a service area of two positions
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((51 6, 51 7))"}
+---
+error: Error processing geometry: Invalid WKT.
+
+=== a service area with a hole that is not closed
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((51 6, 51 9, 54 9, 51 6), (51.5 7, 51.5 8, 52 8))"}
+---
+error: Error processing geometry: Invalid WKT.
+
+=== a service area across the antimeridian
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((-10 179, -10 -179, -20 -179, -20 179, -10 179))"}
+---
+error: The geofence crosses the antimeridian.
+
+=== a service area from -91 to 91 degrees of longitude
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((0 -91, 0 91, 10 91, 0 -91))"}
+---
+error: The geofence crosses the antimeridian.
+
+=== a service area from -90 to 91 degrees of longitude
+traccar.traccarGeofenceToGeoJson
+{"area": "POLYGON ((0 -90, 0 91, 10 91, 0 -90))"}
+---
+value: {"type":"Polygon","coordinates":[[[-90,0],[91,0],[91,10],[-90,0]]]}
+
+=== a route across the antimeridian
+traccar.traccarGeofenceToGeoJson
+{"area": "LINESTRING (-10 179, -10 -179)"}
+---
+error: The geofence crosses the antimeridian.
+
+=== the distance -1e-400 of a route
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)", "attributes": {"polylineDistance": -1e-400}}
+---
+error: The 'polylineDistance' of a geofence must be a number that is not negative.
+
+=== the distance -0.0 of a route
+traccar.traccarGeofenceDistance
+{"area": "LINESTRING (51 6, 52 7)", "attributes": {"polylineDistance": -0.0}}
+---
+value: 0
+
+=== a position is rounded to eight decimals
+traccar.traccarPositionToGeoJSON
+{"longitude":7.123456789,"latitude":-0.000000001,"altitude":1.123456789}
+---
+value: {"type":"Point","coordinates":[7.12345679,0,1.123456789]}

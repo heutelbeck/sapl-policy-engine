@@ -19,255 +19,121 @@ package io.sapl.functions.geo;
 
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
-import io.sapl.api.model.*;
-import lombok.SneakyThrows;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.BooleanValue;
+import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.TextValue;
+import io.sapl.api.model.Value;
+import io.sapl.functions.geo.GeoJson.ParsedGeometry;
 import lombok.val;
-import org.geotools.api.feature.Feature;
-import org.geotools.api.feature.Property;
-import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
-import org.geotools.api.referencing.crs.GeographicCRS;
-import org.geotools.api.referencing.operation.TransformException;
-import org.geotools.feature.FeatureCollection;
-import org.geotools.geometry.jts.JTS;
-import org.geotools.kml.v22.KMLConfiguration;
-import org.geotools.referencing.CRS;
-import org.geotools.referencing.CRS.AxisOrder;
-import org.geotools.referencing.GeodeticCalculator;
-import org.geotools.xsd.Configuration;
-import org.geotools.xsd.Parser;
-import org.xml.sax.InputSource;
-import org.xml.sax.SAXException;
-import org.xml.sax.ext.EntityResolver2;
-import org.locationtech.jts.geom.*;
-import org.locationtech.jts.geom.util.AffineTransformation;
-import org.locationtech.jts.io.ParseException;
-import org.locationtech.jts.io.WKTReader;
-import org.locationtech.jts.io.geojson.GeoJsonReader;
-import org.locationtech.jts.io.geojson.GeoJsonWriter;
-import org.locationtech.jts.operation.distance.DistanceOp;
-import org.locationtech.spatial4j.distance.DistanceUtils;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.GeometryCollection;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.MultiLineString;
+import org.locationtech.jts.geom.Puntal;
 
-import java.io.StringReader;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.BitSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.BiFunction;
-import java.util.function.BiPredicate;
-import java.util.function.BinaryOperator;
-import java.util.function.UnaryOperator;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.util.stream.Stream;
+
+import static io.sapl.functions.geo.SpatialRelation.CONTAINS;
+import static io.sapl.functions.geo.SpatialRelation.COVERS;
+import static io.sapl.functions.geo.SpatialRelation.CROSSES;
+import static io.sapl.functions.geo.SpatialRelation.EQUALS;
+import static io.sapl.functions.geo.SpatialRelation.INTERSECTS;
+import static io.sapl.functions.geo.SpatialRelation.OVERLAPS;
+import static io.sapl.functions.geo.SpatialRelation.TOUCHES;
 
 @FunctionLibrary(name = "geo", description = GeographicFunctionLibrary.DESCRIPTION, libraryDocumentation = GeographicFunctionLibrary.DOCUMENTATION)
 public class GeographicFunctionLibrary {
 
-    // GeoTools logs every intentionally blocked external reference at WARNING with
-    // a full stack trace. The JDK holds loggers weakly, so the level only lasts
-    // while this reference does.
-    private static final Logger GEOTOOLS_XSD_LOGGER = Logger.getLogger("org.geotools.xsd");
-
-    static {
-        GEOTOOLS_XSD_LOGGER.setLevel(Level.SEVERE);
-    }
-
-    static final String DESCRIPTION   = "A function library to manipulate, inspect, and convert geograpihc data.";
+    static final String DESCRIPTION   = "A function library to relate, measure, combine and convert geometries.";
     static final String DOCUMENTATION = """
             # Geographic Function Library
 
-            The Geographic Function Library provides a rich set of geospatial functions for manipulating, analyzing, and converting geographic data. It is designed to work with GeoJSON as the primary format for representing geographic features.
+            This library relates, measures, combines and converts geometries. Geometries are GeoJSON objects (RFC 7946).
 
-            ## Overview
-            This library allows users to perform:
+            ## Geometries
 
-            1. **Geometric Comparisons:** Evaluate spatial relationships between geometries, such as equality, disjointedness, adjacency, and intersection.
-            2. **Geometric Operations:** Transform geometries through buffering, convex hull computation, unions, intersections, and differences.
-            3. **Measurement Calculations:** Measure distances, lengths, areas, and geodesic distances between geometries.
-            4. **Geometry Validation:** Check validity, simplicity, and closure of geometries.
-            5. **Collection Operations:** Combine, subset, and test membership of geometries within collections.
-            6. **Unit Conversions:** Convert measurements between units such as miles, yards, and degrees into meters.
-            7. **Format Conversions:** Parse and convert geographic data between KML, GML, WKT, and GeoJSON formats.
+            - `Point`, `LineString`, `Polygon`, `MultiPoint`, `MultiLineString`, `MultiPolygon` and `GeometryCollection` are geometries. `Feature` and `FeatureCollection` are not.
+            - Positions are longitude, then latitude, in degrees on WGS 84. Longitude must be in -180 to 180 and latitude in -90 to 90. Further ordinates must be numbers and are ignored.
+            - A member `crs` is accepted if it names `EPSG:4326` or CRS84, both with the longitude first. Any other reference system is an error. Results have no member `crs`.
+            - Rings of polygons must be closed and have at least four positions.
+            - An empty array of coordinates is an empty line, polygon or multi geometry. A `Point` without a position is an error, and so is an empty member of a multi geometry.
+            - Other members must be JSON values, without errors or undefined.
+            - Positions are rounded to eight decimals, about one millimeter, when they are read and when they are written. A geometry is valid if it is valid after that, which some areas of less than 1 meter are not. Lengths, widths and distances are not rounded.
 
-            ## GeoJSON Format
-            GeoJSON is a widely used format for encoding geographic data structures. It supports:
-            - **Point:** Represents a single location (e.g., [longitude, latitude]).
-            - **LineString:** Represents a sequence of points forming a line.
-            - **Polygon:** Represents an area bounded by linear rings.
-            - **MultiPoint, MultiLineString, MultiPolygon:** Collections of points, lines, or polygons.
-            - **GeometryCollection:** Groups multiple geometries into a single structure.
+            ## Model
 
-            GeoJSON also includes properties for defining coordinate reference systems, though it defaults to WGS84 (EPSG:4326).
+            - Edges are straight in longitude and latitude. Between the same two positions, the shortest path on the ground can be kilometers away for edges of hundreds of kilometers. Use more positions for long edges.
+            - All relations, measures and operations are planar in degrees, except `geodesicDistance` and `isWithinGeodesicDistance`, which measure in meters.
+            - Geometries that cross the antimeridian must be split there. An area around a pole needs an edge along latitude 90 or -90.
+            - Relations are decided on the rounded positions. They are exact where positions, edges and their crossings are at least 0.00000001 degrees apart. Where the decision depends on less, the answer can be that for a geometry that is that close, and PDP implementations can differ. Whether lines run along each other or along an edge, and whether areas share an edge, depends on less. Do not rely on it, for example on `covers`, `overlaps` or `touches` for such geometries. Parts of an area that are narrower than that count or do not count in overlays.
+            - Measures and geodesic distances can differ in the last digits between PDP implementations, buffers by 1 percent of their width and by 0.00000001 degrees, overlays by 0.0000005 degrees.
 
-            ## Use Cases
-            The library is suitable for:
-            - Spatial analysis and validation.
-            - Geographic data transformations and conversions.
-            - Calculating distances and areas for geospatial features.
-            - Validating and simplifying complex geometries.
-            - Building complex policies for geospatial access control.
+            ## Formats
 
-            ## Notes
-            - The library assumes all geometries are in GeoJSON format.
-            - Methods operate seamlessly with input data using JSON processing.
+            - `wktToGeoJSON`, `kmlToGeoJSON`, `gmlToGeoJSON` read text. Several geometries of a document are a `GeometryCollection` in their order. Anything that cannot be read inside a geometry is an error for the whole document, so no geometry is lost.
+            - KML is always longitude, then latitude. KML 2.0 to 2.3 is read: `Point`, `LineString`, `LinearRing`, `Polygon` and `MultiGeometry` of the placemarks. A `MultiGeometry` of polygons is a `MultiPolygon` if that is valid, else, for example if they share an edge, a `GeometryCollection`. `Model`, `Track`, `MultiTrack`, `NetworkLink` and geometries outside of placemarks are errors.
+            - GML 2 and 3 are read: `Point`, `LineString`, `LinearRing`, `Polygon`, `Curve` with `LineStringSegment`, `Surface` and `PolyhedralSurface` with `patches` of `PolygonPatch`, and the `Multi` kinds of these. A surface of several patches is the area of them, a `Polygon` or a `MultiPolygon`, so that the edges between patches are not edges of it. Other patches, the `polygonPatches` of GML 3.1 and patches that are not valid are errors. Arcs and other curved edges, oriented and composite geometries, solids and grids are errors, with or without content. Convert them to lines and polygons where the document enters, before it gets to the PDP. Errors are also `additionalObjects` of WFS, which are no part of the answer.
+            - A reference by `xlink:href` is never followed. It is an error if it is to a geometry of the document, or on any element of GML, other than its metadata, to what is not in the document.
+            - Positions outside of a geometry that is read are an error, whatever their namespace. In KML, so are elements with the name of a geometry.
+            - A geometry of KML or GML without any content is left out if the document has another one.
+            - The reference system of a GML geometry is its `srsName`, else that of the geometry around it or of the bounds of its feature. Without any, it is longitude and latitude on WGS 84. A feature with several bounds is an error if a geometry would take over theirs.
+            - Reference systems are 4326, 4258, 3857, 25828 to 25838, 32601 to 32660 and 32701 to 32760 of EPSG, 4979 and 4937 as the first two with heights, CRS84, and `urn:adv:crs:ETRS89_UTM31` to `ETRS89_UTM33`. One of them may be the horizontal part of a compound such as `EPSG:25832+7837`, `urn:ogc:def:crs,crs:EPSG::25832,crs:EPSG::7837` or `urn:adv:crs:ETRS89_UTM32*DE_DHHN2016_NH`. Heights are ignored. ETRS89 is taken as WGS 84, which is off by less than a meter. Any other is an error, and so is a name of more than 200 characters.
+            - A list of positions has as many ordinates for each position as `srsDimension` or else the reference system says. A `srsDimension` around another `srsName` must be the dimension of that reference system, else positions are errors.
+            - `urn:ogc:def:crs:EPSG::4326` and `http://www.opengis.net/def/crs/EPSG/0/4326` mean latitude first, and the same holds for 4258, 4979 and 4937. `EPSG:4326` and `http://www.opengis.net/gml/srs/epsg.xml#4326` do not state an order, so that they and the same forms of the other three are an error without `swapAxes`. With `swapAxes`, they have the longitude first if it is `false` and the latitude first if it is `true`. All others have east first, and `swapAxes` puts the first two ordinates in the other order.
+            - Ordinates out of the range of their reference system are errors: eastings from 0 to 1,000,000 and northings from 0 to 10,000,000 in UTM.
 
-            ## Resource Limits
-            Geographic inputs may come from untrusted sources such as attribute finders or the
-            authorization subscription, so every parse boundary (GeoJSON, WKT, GML, KML) is bounded
-            and fails closed to an error value when a limit is exceeded:
-            - Input size is capped at 4 MB.
-            - A single geometry may contain at most 100,000 vertices.
-            - A geometry collection may contain at most 50,000 members.
-            - The collection comparisons `subset` and `atLeastOneMemberOf` are quadratic, so they are
-              additionally capped at 1,000,000 pairwise checks.
+            ## Geofences
 
-            These limits comfortably accommodate detailed real-world boundaries. They apply because
-            this input may originate from the authorization subscription or from policy information
-            points, which are not vetted to the same degree as the policies and variables shipped
-            with the PDP configuration.
+            - `covers` and `coveredBy` include the edge of the fence. `contains` and `within` exclude it: a position on the edge is not in the fence, and a line that only runs along the edge is not either. `intersects` is `true` and `disjoint` is `false` on the edge, where distances are 0.
+            - A position of another kind than `Point` can satisfy a condition with a part of it. `intersects`, `isWithinDistance` and `isWithinGeodesicDistance` are `true` if the nearest part of a line, an area or a collection is near enough. A policy that gets positions from a subscription checks that `type` is `"Point"`.
+            - Hostile or broken geometries are errors. An error in a policy that denies in a fence makes that policy indeterminate. Combine it with an algorithm in which errors propagate, or write a policy that permits outside of the fence instead, so that an error does not permit.
+            - In a policy that denies in a fence, use `intersects`, so that its edge and every part of a geometry count.
+            - In `intersects`, `disjoint`, `within`, `contains`, `covers` and `coveredBy` the members of a `GeometryCollection` count on their own. A collection of areas is a list of fences.
+            - An empty geometry, or one with an empty member, is an error in all relations but `equalsExact`, in distances and in `subset`. Empty geometries are equal to no member in `geometryIsIn` and `atLeastOneMemberOf`. Use `isEmpty` to find out whether a geometry is empty.
+            - To check that a geometry lies in a fence, use `covers`. The area of what is left of it outside of the fence says nothing about lines and points, whose area is 0, and neither does `isEmpty` of a geometry that is refused.
+            - A geometry that is not valid, such as an area whose edges cross or a line without two distinct positions, is an error in all relations, distances, overlays and comparisons of members, and in `area`, `centroid`, `buffer` and `convexHull`. Nothing is repaired. Check fences with `isValid`.
 
-            KML and GML inputs are parsed with external entity and remote schema resolution disabled,
-            so a document cannot make the PDP fetch an external entity or schema (no server-side
-            request forgery); only the schemas bundled locally with the engine are used.
+            ## Limits
 
-            For more details, refer to individual function documentation.
+            Geometries can come from authorization subscriptions and attributes. Every limit is an error when exceeded:
+
+            - Text in WKT, KML or GML has at most 4 MB.
+            - A geometry has at most 100,000 positions and 50,000 members, and collections nest at most 128 levels deep.
+            - At most 1,000,000 pairs of members are compared, and planar distances take geometries whose numbers of positions multiply to at most 1,000,000.
+            - Comparisons take at most 200,000,000 steps. Locating a point takes a step for each position of the other geometry. Pairs of edges whose bounding rectangles meet, and the positions of two areas whose edges may meet, take 200 steps each. The edges of one geometry count among themselves in comparisons of two lines, where a pair takes twice as many steps, and of two areas, where each pair of edges that overlap from west to east takes a step more. Lines are compared with areas in pieces of 50 edges, of which each that touches an edge of the area takes two steps for each position of the area. Geometries whose bounding rectangles do not meet take none.
+            - An overlay takes at most 1,000,000 pairs of edges whose bounding rectangles meet, and 50,000 pairs that cross. A buffer takes at most 21,000 edges and points, 50,000 pairs that meet and 2,500 that cross. In both, at most 50,000,000 pairs of a ring or line and an edge overlap from south to north.
+            - A result has at most 100,000 positions and 50,000 members. The buffer of an area of many positions reaches that if its width is small against its details.
+            - A geodesic distance takes at most 500,000 measurements.
+            - KML and GML documents have at most 200,000 elements, nested at most 200 levels deep, with at most 100 attributes each. At most 128 declarations of namespaces are in scope.
+            - Areas are validated with at most 1,000,000 pairs of edges whose bounding rectangles meet, and rings whose bounding rectangles meet are compared with at most 100,000,000 positions. An area beyond these limits is an error wherever a geometry must be valid.
             """;
 
-    static final String ERROR_DISTANCE_COMPARISON_LIMIT      = "Geometry distance calculation exceeds the maximum of %d comparisons.";
-    static final String ERROR_EMPTY_DISTANCE                 = "Distances require nonempty geometries.";
-    static final String ERROR_FAILED_TO_PARSE_GML            = "Failed to parse GML.";
-    static final String ERROR_FAILED_TO_PARSE_KML            = "Failed to parse KML.";
-    static final String ERROR_GEOMETRY_INPUT_TOO_LARGE       = "Geographic input exceeds the maximum size of %d bytes.";
-    static final String ERROR_GEOMETRY_TOO_COMPLEX           = "Geometry exceeds the maximum of %d vertices or %d members.";
-    static final String ERROR_GEOMETRY_TO_GEO_JSON_S         = "Error converting Geometry to GeoJSON: %s";
-    static final String ERROR_GEOMETRY_WKT_NESTING_TOO_DEEP  = "WKT nesting exceeds the maximum of %d levels.";
+    static final String ERROR_DISTANCE_COMPARISON_LIMIT      = "Geometry distance calculation exceeds the maximum of %s comparisons.";
+    static final String ERROR_EMPTY_CENTROID                 = "An empty geometry has no centroid.";
     static final String ERROR_INCORRECT_NUMBER_OF_GEOMETRIES = "Input must be a GeometryCollection containing only one Geometry.";
-    static final String ERROR_INVALID_GEOJSON                = "Invalid GeoJSON geometry.";
-    static final String ERROR_INVALID_WKT                    = "Invalid WKT.";
-    static final String ERROR_IS_CLOSED_NOT_APPLICABLE_FOR_S = "Operation isClosed is not applicable for the type %s.";
+    static final String ERROR_IS_CLOSED_NOT_APPLICABLE       = "Operation isClosed is only applicable to points and lines.";
+    static final String ERROR_NOT_APPLICABLE_TO_COLLECTION   = "The operation is not applicable to a GeometryCollection.";
     static final String ERROR_NOT_A_GEOMETRY_COLLECTION      = "The second parameter of the geometryIsIn was not a geometry collection.";
-    static final String ERROR_NO_GEOMETRIES_IN_GML           = "No geometries in GML.";
-    static final String ERROR_NO_GEOMETRIES_IN_KML           = "No geometries in KML.";
-    static final String ERROR_TOO_MANY_COMPARISONS           = "Geometry collection comparison exceeds the maximum of %d pairwise checks.";
+    static final String ERROR_OPERATION_FAILED               = "The geometries cannot be processed.";
+    static final String ERROR_TOO_MANY_COMPARISONS           = "Geometry collection comparison exceeds the maximum of %s pairwise checks.";
 
-    private static final String WGS84 = "EPSG:4326";
-
-    private static final GeoJsonReader   GEOJSON_READER   = new GeoJsonReader();
-    private static final GeoJsonWriter   GEOJSON_WRITER   = new GeoJsonWriter();
-    private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory();
-    // GeoTools Parser is stateful and not thread-safe. A fresh one is built per
-    // call
-    // (see hardenedParser). gml2/gml3 GMLConfiguration share a class name, hence
-    // the FQNs.
-    private static final Configuration   GML2_CONFIG   = new org.geotools.gml2.GMLConfiguration();
-    private static final Configuration   GML3_CONFIG   = new org.geotools.gml3.GMLConfiguration();
-    private static final Configuration   KML_CONFIG    = new KMLConfiguration();
-    private static final GeometryFactory WGS84_FACTORY = new GeometryFactory(new PrecisionModel(), 4326);
-
-    // Inputs may come from attribute finders or the subscription, not only trusted
-    // policy literals, so every parse boundary caps input size and geometry
-    // complexity.
-    static final int  MAX_GEO_INPUT_BYTES      = 4 * 1024 * 1024;
-    static final int  MAX_GEOMETRY_VERTICES    = 100_000;
-    static final int  MAX_GEOMETRY_COUNT       = 50_000;
     static final long MAX_PAIRWISE_COMPARISONS = 1_000_000L;
-    static final int  MAX_WKT_NESTING_DEPTH    = 128;
 
-    private static final double MIN_LONGITUDE_SCALE           = 1e-6;
-    private static final int    SCALED_NEAREST_POINT_SEARCHES = 3;
+    private static final GeometryFactory FACTORY = new GeometryFactory();
 
-    /**
-     * Resolves external entities and schema references against a fixed allowlist
-     * of the XML Schema documents geotools bundles on the classpath for KML/GML
-     * parsing, and resolves nothing else. This closes the XXE and external-entity
-     * SSRF vector on caller-supplied documents: any entity or schema the document
-     * declares is mapped to a bundled local resource if and only if it matches the
-     * allowlist, otherwise resolution is rejected by throwing so nothing is ever
-     * fetched. The resolver never returns
-     * {@code null} for a non-null system identifier, because per the SAX
-     * EntityResolver contract {@code null} tells the parser to fetch the URI
-     * itself. An attacker-controlled URI such as
-     * {@code http://169.254.169.254/x.xsd} or {@code file:///etc/passwd} is never
-     * fetched regardless of its suffix, and resolution fails closed.
-     * <p>
-     * Geotools loads its own bundled schemas through its internal schema index
-     * rather than through this resolver, so in normal operation the allowlist
-     * branch is not exercised by legitimate documents. It exists to keep local
-     * schema resolution available without ever permitting a remote or arbitrary
-     * local fetch.
-     * <p>
-     * Implements {@link EntityResolver2} because geotools' parser consults the
-     * four-argument resolution path; a plain {@code EntityResolver} is bypassed
-     * for general external entities.
-     */
-    private static final class SchemaOnlyEntityResolver implements EntityResolver2 {
-
-        private static final SchemaOnlyEntityResolver INSTANCE = new SchemaOnlyEntityResolver();
-
-        private static final InputSource EMPTY_SOURCE = new InputSource(new StringReader(""));
-
-        static final String ERROR_EXTERNAL_REFERENCE_BLOCKED = "External XML reference blocked (geo functions perform no I/O): %s.";
-
-        // Bundled, classpath-local schema resources geotools ships for KML/GML.
-        // Resolution is restricted to exactly these. Nothing else is fetched.
-        private static final List<String> ALLOWED_LOCAL_SCHEMA_RESOURCES = List.of("org/geotools/kml/v22/ogckml22.xsd",
-                "org/geotools/kml/kml21.xsd", "org/geotools/gml3/gml.xsd", "org/geotools/gml2/feature.xsd");
-
-        @Override
-        public InputSource getExternalSubset(String name, String baseUri) {
-            return EMPTY_SOURCE;
-        }
-
-        @Override
-        public InputSource resolveEntity(String publicId, String systemId) throws SAXException {
-            return resolveEntity(null, publicId, null, systemId);
-        }
-
-        @Override
-        public InputSource resolveEntity(String name, String publicId, String baseUri, String systemId)
-                throws SAXException {
-            if (systemId == null) {
-                return EMPTY_SOURCE;
-            }
-            val resolved = resolveSystemId(baseUri, systemId);
-            // Fail closed: a non-bundled reference is rejected (throws), so geotools never
-            // fetches it.
-            return bundledLocalSchema(resolved)
-                    .orElseThrow(() -> new SAXException(ERROR_EXTERNAL_REFERENCE_BLOCKED.formatted(systemId)));
-        }
-
-        private static Optional<InputSource> bundledLocalSchema(String resolved) {
-            val path = resolved.split("[?#]", 2)[0];
-            return ALLOWED_LOCAL_SCHEMA_RESOURCES.stream().filter(path::endsWith)
-                    .map(resource -> GeographicFunctionLibrary.class.getClassLoader().getResource(resource))
-                    .filter(url -> url != null && path.equals(url.toString())).findFirst()
-                    .map(url -> new InputSource(url.toString()));
-        }
-
-        private static String resolveSystemId(String baseUri, String systemId) {
-            try {
-                return baseUri == null ? URI.create(systemId).toString()
-                        : URI.create(baseUri).resolve(systemId).toString();
-            } catch (RuntimeException e) {
-                return systemId;
-            }
-        }
-    }
-
-    private static Parser hardenedParser(Configuration configuration) {
-        val parser = new Parser(configuration);
-        parser.setEntityResolver(SchemaOnlyEntityResolver.INSTANCE);
-        return parser;
-    }
-
-    /*
-     * Geometry Comparisons
-     */
+    private static final double METERS_PER_DEGREE = 111_195.079_734_368_74; // Sphere with the mean radius of the earth.
+    private static final double METERS_PER_MILE   = 1609.344;
+    private static final double METERS_PER_YARD   = 0.9144;
 
     @Function(docs = """
             ```equalsExact(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
-            Tests whether two geometries are exactly equal in terms of their structure and vertex values.
+            Tests whether two geometries are of the same kind and have the same positions in the same order.
 
             **Inputs:**
 
@@ -276,7 +142,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns `true` if the geometries have identical structures and coordinate values in the same order.
+            - Returns `true` if kind, structure and positions are the same.
             - Returns `false` otherwise.
 
             **Example:**
@@ -285,22 +151,22 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var point1 = { "type": "Point", "coordinates": [10.0, 20.0] };
-                var point2 = { "type": "Point", "coordinates": [10.0, 20.0] };
+                var point2 = { "type": "Point", "coordinates": [10, 20] };
                 geo.equalsExact(point1, point2) == true;
             ```
 
             **Notes:**
 
-            - Only exact matches are considered equal; differences in precision or coordinate order will result in `false`.
-            - Suitable for testing identical geometries in scenarios requiring strict equality.
+            - The same ring started at another vertex is not exactly equal.
+            - Altitudes are not compared.
             """)
     public static Value equalsExact(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return testGeometryBiPredicate(thisGeometry, thatGeometry, Geometry::equalsExact);
+        return withGeometry(thisGeometry, thiz -> withGeometry(thatGeometry, that -> Value.of(thiz.equalsExact(that))));
     }
 
     @Function(docs = """
             ```disjoint(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
-            Tests whether two geometries are disjoint, meaning they do not intersect.
+            Tests whether two geometries share no point.
 
             **Inputs:**
 
@@ -309,31 +175,32 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns `true` if the geometries do not share any points.
-            - Returns `false` if they intersect at any point.
+            - Returns `true` if the geometries share no point.
+            - Returns `false` if they share a point.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                var point = { "type": "Point", "coordinates": [20.0, 20.0] };
+                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                var point = { "type": "Point", "coordinates": [20, 20] };
                 geo.disjoint(polygon, point) == true;
             ```
 
             **Notes:**
 
-            - Disjoint geometries have no spatial overlap.
-            - Use this function to confirm spatial separation between geometries.
+            - The boundary is part of a geometry: a point on the edge of a polygon is not disjoint from it.
+            - An empty geometry is an error.
             """)
     public static Value disjoint(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return testGeometryBiPredicate(thisGeometry, thatGeometry, Geometry::disjoint);
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> !GeometryRelations.any(thiz, that, INTERSECTS, work));
     }
 
     @Function(docs = """
             ```touches(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
-            Tests whether two geometries touch at their boundaries but do not overlap.
+            Tests whether two geometries meet only at their boundaries.
 
             **Inputs:**
 
@@ -342,7 +209,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns `true` if the geometries share at least one boundary point but no interior points.
+            - Returns `true` if the geometries share a point but no interior points.
             - Returns `false` otherwise.
 
             **Example:**
@@ -350,22 +217,23 @@ public class GeographicFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                var polygon2 = { "type": "Polygon", "coordinates": [[[10,0], [10,10], [20,10], [20,0], [10,0]]] };
+                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                var polygon2 = { "type": "Polygon", "coordinates": [[[10,0], [20,0], [20,10], [10,10], [10,0]]] };
                 geo.touches(polygon1, polygon2) == true;
             ```
 
             **Notes:**
 
-            - Use this function to determine adjacency without overlap.
+            - A point on the edge of a polygon touches it. Two points never touch.
+            - A `GeometryCollection` is an error.
             """)
     public static Value touches(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return testGeometryBiPredicate(thisGeometry, thatGeometry, Geometry::touches);
+        return relatedWithoutCollections(thisGeometry, thatGeometry, TOUCHES);
     }
 
     @Function(docs = """
             ```crosses(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
-            Tests whether two geometries cross each other, meaning they intersect and share interior points without fully containing one another.
+            Tests whether two geometries cross each other.
 
             **Inputs:**
 
@@ -374,7 +242,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns `true` if the geometries intersect and cross each other at one or more points but do not contain one another.
+            - Returns `true` if the geometries share some but not all interior points and what they share has a lower dimension than the geometry of the higher dimension.
             - Returns `false` otherwise.
 
             **Example:**
@@ -388,16 +256,17 @@ public class GeographicFunctionLibrary {
             ```
 
             **Notes:**
-            - Suitable for checking intersections between lines or other geometries that share some interior points.
-            - Does not apply if one geometry fully contains the other.
+
+            - Two polygons never cross. Lines that only meet at their ends do not cross.
+            - A `GeometryCollection` is an error.
             """)
     public static Value crosses(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return testGeometryBiPredicate(thisGeometry, thatGeometry, Geometry::crosses);
+        return relatedWithoutCollections(thisGeometry, thatGeometry, CROSSES);
     }
 
     @Function(docs = """
             ```within(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
-            Tests whether one geometry is completely within another geometry.
+            Tests whether a geometry is inside another geometry.
 
             **Inputs:**
 
@@ -406,73 +275,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns `true` if every point of `thisGeometry` is inside `thatGeometry`.
-            - Returns `false` otherwise.
-
-            **Example:**
-
-            ```
-            policy "example"
-            permit
-                var point = { "type": "Point", "coordinates": [5, 5] };
-                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                geo.within(point, polygon) == true;
-            ```
-
-            **Notes:**
-
-            - Useful for containment checks where the geometry must be fully enclosed.
-            """)
-    public static Value within(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return testGeometryBiPredicate(thisGeometry, thatGeometry,
-                (thiz, that) -> thiz.within(that instanceof GeometryCollection ? that.union() : that));
-    }
-
-    @Function(docs = """
-            ```contains(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
-            Tests whether one geometry completely contains another geometry.
-
-            **Inputs:**
-
-            - `thisGeometry`: A geometry object in GeoJSON format.
-            - `thatGeometry`: Another geometry object in GeoJSON format.
-
-            **Output:**
-
-            - Returns `true` if `thisGeometry` fully contains `thatGeometry`.
-            - Returns `false` otherwise.
-
-            **Example:**
-
-            ```
-            policy "example"
-            permit
-                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                var point = { "type": "Point", "coordinates": [5, 5] };
-                geo.contains(polygon, point) == true;
-            ```
-
-            **Notes:**
-
-            - Suitable for verifying if a geometry encompasses another geometry entirely.
-            """)
-    public static Value contains(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return testGeometryBiPredicate(thisGeometry, thatGeometry, (thiz,
-                that) -> (thiz instanceof GeometryCollection) ? thiz.union().contains(that) : thiz.contains(that));
-    }
-
-    @Function(docs = """
-            ```overlaps(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
-            Tests whether two geometries overlap, meaning they share some but not all interior points.
-
-            **Inputs:**
-
-            - `thisGeometry`: A geometry object in GeoJSON format.
-            - `thatGeometry`: Another geometry object in GeoJSON format.
-
-            **Output:**
-
-            - Returns `true` if the geometries overlap and share some but not all points.
+            - Returns `true` if no point of `thisGeometry` is outside `thatGeometry` and their interiors share a point.
             - Returns `false` otherwise.
 
             **Example:**
@@ -480,22 +283,24 @@ public class GeographicFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [5,15], [15,15], [15,5], [5,5]]] };
-                geo.overlaps(polygon1, polygon2) == true;
+                var point = { "type": "Point", "coordinates": [5, 5] };
+                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                geo.within(point, polygon) == true;
             ```
 
             **Notes:**
 
-            - Use this function to check partial overlap without full containment.
+            - A point on the edge of a polygon is not within it. Use `coveredBy` for geofences that include their edge.
+            - In a `GeometryCollection` each member counts on its own: each member of the inner geometry must be in a single member of the outer one.
             """)
-    public static Value overlaps(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return testGeometryBiPredicate(thisGeometry, thatGeometry, Geometry::overlaps);
+    public static Value within(ObjectValue thisGeometry, ObjectValue thatGeometry) {
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> GeometryRelations.each(that, thiz, CONTAINS, work));
     }
 
     @Function(docs = """
-            ```intersects(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
-            Tests whether two geometries intersect, meaning they share at least one point.
+            ```contains(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
+            Tests whether a geometry contains another geometry.
 
             **Inputs:**
 
@@ -504,7 +309,142 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns `true` if the geometries intersect at any point.
+            - Returns `true` if no point of `thatGeometry` is outside `thisGeometry` and their interiors share a point.
+            - Returns `false` otherwise.
+
+            **Example:**
+
+            ```sapl
+            policy "example"
+            permit
+                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                var point = { "type": "Point", "coordinates": [5, 5] };
+                geo.contains(polygon, point) == true;
+            ```
+
+            **Notes:**
+
+            - A polygon does not contain a point on its edge. Use `covers` for geofences that include their edge.
+            - In a `GeometryCollection` each member counts on its own: each member of the inner geometry must be in a single member of the outer one.
+            """)
+    public static Value contains(ObjectValue thisGeometry, ObjectValue thatGeometry) {
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> GeometryRelations.each(thiz, that, CONTAINS, work));
+    }
+
+    @Function(docs = """
+            ```covers(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
+            Tests whether a geometry covers another geometry.
+
+            **Inputs:**
+
+            - `thisGeometry`: A geometry object in GeoJSON format.
+            - `thatGeometry`: Another geometry object in GeoJSON format.
+
+            **Output:**
+
+            - Returns `true` if no point of `thatGeometry` is outside `thisGeometry`.
+            - Returns `false` otherwise.
+
+            **Example:**
+
+            ```sapl
+            policy "example"
+            permit
+                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                var point = { "type": "Point", "coordinates": [10, 5] };
+                geo.covers(polygon, point) == true;
+            ```
+
+            **Notes:**
+
+            - A polygon covers the points on its edge. An empty geometry is an error.
+            - In a `GeometryCollection` each member counts on its own: each member of the inner geometry must be in a single member of the outer one.
+            """)
+    public static Value covers(ObjectValue thisGeometry, ObjectValue thatGeometry) {
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> GeometryRelations.each(thiz, that, COVERS, work));
+    }
+
+    @Function(docs = """
+            ```coveredBy(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
+            Tests whether a geometry is covered by another geometry.
+
+            **Inputs:**
+
+            - `thisGeometry`: A geometry object in GeoJSON format.
+            - `thatGeometry`: Another geometry object in GeoJSON format.
+
+            **Output:**
+
+            - Returns `true` if no point of `thisGeometry` is outside `thatGeometry`.
+            - Returns `false` otherwise.
+
+            **Example:**
+
+            ```sapl
+            policy "example"
+            permit
+                var point = { "type": "Point", "coordinates": [10, 5] };
+                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                geo.coveredBy(point, polygon) == true;
+            ```
+
+            **Notes:**
+
+            - A point on the edge of a polygon is covered by it. An empty geometry is an error.
+            - In a `GeometryCollection` each member counts on its own: each member of the inner geometry must be in a single member of the outer one.
+            """)
+    public static Value coveredBy(ObjectValue thisGeometry, ObjectValue thatGeometry) {
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> GeometryRelations.each(that, thiz, COVERS, work));
+    }
+
+    @Function(docs = """
+            ```overlaps(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
+            Tests whether two geometries of the same dimension overlap.
+
+            **Inputs:**
+
+            - `thisGeometry`: A geometry object in GeoJSON format.
+            - `thatGeometry`: Another geometry object in GeoJSON format.
+
+            **Output:**
+
+            - Returns `true` if the geometries share some but not all points and what they share has their dimension.
+            - Returns `false` otherwise.
+
+            **Example:**
+
+            ```sapl
+            policy "example"
+            permit
+                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [15,5], [15,15], [5,15], [5,5]]] };
+                geo.overlaps(polygon1, polygon2) == true;
+            ```
+
+            **Notes:**
+
+            - Polygons that share only an edge do not overlap.
+            - A `GeometryCollection` is an error.
+            """)
+    public static Value overlaps(ObjectValue thisGeometry, ObjectValue thatGeometry) {
+        return relatedWithoutCollections(thisGeometry, thatGeometry, OVERLAPS);
+    }
+
+    @Function(docs = """
+            ```intersects(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
+            Tests whether two geometries share a point.
+
+            **Inputs:**
+
+            - `thisGeometry`: A geometry object in GeoJSON format.
+            - `thatGeometry`: Another geometry object in GeoJSON format.
+
+            **Output:**
+
+            - Returns `true` if the geometries share a point.
             - Returns `false` otherwise.
 
             **Example:**
@@ -519,27 +459,29 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - Use this function to verify if geometries have any spatial overlap.
+            - The boundary is part of a geometry: a point on the edge of a polygon intersects it.
+            - An empty geometry is an error.
             """)
     public static Value intersects(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return testGeometryBiPredicate(thisGeometry, thatGeometry, Geometry::intersects);
+        return comparedParts(thisGeometry, thatGeometry,
+                (thiz, that, work) -> GeometryRelations.any(thiz, that, INTERSECTS, work));
     }
 
     @Function(docs = """
-            ```isWithinDistance(GEOMETRY thisGeometry, GEOMETRY thatGeometry, DOUBLE distance)```:
-            Tests whether the distance between two geometries is within a specified value.
+            ```isWithinDistance(GEOMETRY thisGeometry, GEOMETRY thatGeometry, NUMBER distance)```:
+            Tests whether the planar distance of two geometries is at most a threshold.
 
             **Inputs:**
 
             - `thisGeometry`: A geometry object in GeoJSON format.
             - `thatGeometry`: Another geometry object in GeoJSON format.
-            - `distance`: A numeric value specifying the distance threshold.
+            - `distance`: The threshold in degrees.
 
             **Output:**
 
-            - Returns `true` if the distance between the geometries is less than or equal to `distance`.
+            - Returns `true` if the distance is less than or equal to `distance`.
             - Returns `false` otherwise.
-            - Returns an error if either geometry is empty.
+            - Returns an error if a geometry is empty or has an empty member.
 
             **Example:**
 
@@ -553,32 +495,30 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - Use this function for proximity checks between geometries.
-            - Comparing more than 1,000,000 pairs of edges or points is an error.
+            - A degree of longitude is shorter than a degree of latitude away from the equator. Use `isWithinGeodesicDistance` for meters.
+            - Geometries whose numbers of positions multiply to more than 1,000,000 are an error.
             """)
     public static Value isWithinDistance(ObjectValue thisGeometry, ObjectValue thatGeometry, NumberValue distance) {
-        return withBoundedGeometries(thisGeometry, thatGeometry, (thiz, that) -> {
-            if (thiz.isEmpty() || that.isEmpty()) {
-                return Value.error(ERROR_EMPTY_DISTANCE);
-            }
-            return Value.of(thiz.isWithinDistance(that, distance.value().doubleValue()));
-        });
+        val limit = distance.value().doubleValue();
+        return withinDistanceWork(thisGeometry, thatGeometry,
+                (thiz, that) -> Value.of(thiz.isWithinDistance(that, limit)));
     }
 
     @Function(docs = """
-            ```isWithinGeodesicDistance(GEOMETRY thisGeometry, GEOMETRY thatGeometry, DOUBLE distance)```:
-            Tests whether two geometries are within a specified geodesic (earth surface) distance.
+            ```isWithinGeodesicDistance(GEOMETRY thisGeometry, GEOMETRY thatGeometry, NUMBER distance)```:
+            Tests whether a point is within a distance in meters of a geometry.
 
             **Inputs:**
 
             - `thisGeometry`: A geometry object in GeoJSON format.
             - `thatGeometry`: Another geometry object in GeoJSON format.
-            - `distance`: A numeric value specifying the geodesic distance threshold (meters).
+            - `distance`: The threshold in meters.
 
             **Output:**
 
-            - Returns `true` if the geometries are within the specified geodesic distance.
+            - Returns `true` if the geodesic distance is less than or equal to `distance`.
             - Returns `false` otherwise.
+            - Returns an error if a geometry is empty or has an empty member, or if no argument is a `Point`.
 
             **Example:**
 
@@ -592,111 +532,28 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - Suitable for geodesic distance checks, especially for large-scale geographic data.
-            - Edges are straight lines in longitude and latitude, as in GeoJSON (RFC 7946).
-            - The nearest points are searched with longitudes scaled by the cosine of the latitude. For short distances
-              the result is exact to a few thousandths of a percent. For distances of hundreds of kilometers to edges of
-              that length it can be too long by some percent.
-            - Geometries that cross the antimeridian must be split there.
-            - Comparing more than 1,000,000 pairs of edges or points is an error.
+            - One argument must be a `Point`. The other can be any geometry.
+            - Edges are straight in longitude and latitude, as in GeoJSON (RFC 7946). The distance is measured on the WGS 84 ellipsoid to the nearest position of any edge, also across the antimeridian and the poles.
+            - The distance is 0 if the point is in the area of the geometry or is one of its positions. The distance to an edge is up to 1 millimeter larger than the shortest one, also for a point on the edge.
+            - A search that takes more than 500,000 distance measurements is an error. A geometry with many long edges can reach this limit.
             """)
     public static Value isWithinGeodesicDistance(ObjectValue thisGeometry, ObjectValue thatGeometry,
             NumberValue distance) {
-        return withBoundedGeometries(thisGeometry, thatGeometry,
-                (thiz, that) -> Value.of(geodesicDistance(thiz, that) <= distance.value().doubleValue()));
-    }
-
-    private static Value testGeometryBiPredicate(ObjectValue thisGeometry, ObjectValue thatGeometry,
-            BiPredicate<Geometry, Geometry> predicate) {
-        return withGeometries(thisGeometry, thatGeometry, (thiz, that) -> Value.of(predicate.test(thiz, that)));
-    }
-
-    private static Value withGeometry(ObjectValue geoJson, GeometryOperation<Geometry> operation) {
-        val parsed = geoJsonToGeometry(geoJson);
-        if (parsed.error() != null) {
-            return parsed.error();
-        }
-        try {
-            return operation.apply(parsed.geometry());
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_GEOJSON);
-        }
-    }
-
-    private static Value withGeometries(ObjectValue thisGeometry, ObjectValue thatGeometry,
-            BiFunction<Geometry, Geometry, Value> operation) {
-        return withGeometry(thisGeometry, thiz -> withGeometry(thatGeometry, that -> operation.apply(thiz, that)));
-    }
-
-    private static Value withBoundedGeometries(ObjectValue thisGeometry, ObjectValue thatGeometry,
-            BiFunction<Geometry, Geometry, Value> operation) {
-        return withGeometries(thisGeometry, thatGeometry, (thiz, that) -> {
-            if (DistanceWork.of(thiz).comparisonsWith(DistanceWork.of(that)) > MAX_PAIRWISE_COMPARISONS) {
-                return Value.error(ERROR_DISTANCE_COMPARISON_LIMIT.formatted(MAX_PAIRWISE_COMPARISONS));
-            }
-            return operation.apply(thiz, that);
-        });
-    }
-
-    private static Value withAllGeometries(ObjectValue[] geoJsons, GeometryOperation<Geometry[]> operation) {
-        val geometries = new Geometry[geoJsons.length];
-        for (int i = 0; i < geoJsons.length; i++) {
-            val parsed = geoJsonToGeometry(geoJsons[i]);
-            if (parsed.error() != null) {
-                return parsed.error();
-            }
-            geometries[i] = parsed.geometry();
-        }
-        try {
-            return operation.apply(geometries);
-        } catch (Exception e) {
-            return Value.error(ERROR_INVALID_GEOJSON);
-        }
-    }
-
-    /*
-     * Geometry Predicates
-     */
-
-    @Function(docs = """
-            ```isSimple(GEOMETRY geometry)```:
-            Tests whether a geometry is simple, meaning it has no self-intersections or anomalies.
-
-            **Inputs:**
-
-            - `geometry`: A geometry object in GeoJSON format.
-
-            **Output:**
-
-            - Returns `true` if the geometry is simple.
-            - Returns `false` otherwise.
-
-            **Example:**
-
-            ```sapl
-            policy "example"
-            permit
-                var line = { "type": "LineString", "coordinates": [[0,0], [1,1], [1,0], [0,1]] };
-                geo.isSimple(line) == false;
-            ```
-
-            **Notes:**
-
-            - Use this function to validate geometry simplicity, especially for topological checks.
-            """)
-    public static Value isSimple(ObjectValue geometry) {
-        return withGeometry(geometry, parsed -> Value.of(parsed.isSimple()));
+        val limit = distance.value().doubleValue();
+        return withGeometries(thisGeometry, thatGeometry,
+                (thiz, that) -> isAtMost(GeodesicDistance.between(thiz, that), limit));
     }
 
     @Function(docs = """
             ```isValid(GEOMETRY geometry)```:
-            Tests whether a geometry is valid based on topological rules.
+            Tests whether a geometry is valid by the rules of the OGC simple features.
 
             **Inputs:**
 
             - `geometry`: A geometry object in GeoJSON format.
 
             **Output:**
+
             - Returns `true` if the geometry is valid.
             - Returns `false` otherwise.
 
@@ -705,21 +562,22 @@ public class GeographicFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                geo.isValid(polygon) == true;
+                var bowTie = { "type": "Polygon", "coordinates": [[[0,0], [10,10], [10,0], [0,10], [0,0]]] };
+                geo.isValid(bowTie) == false;
             ```
 
             **Notes:**
 
-            - A valid geometry adheres to topological constraints such as no self-intersections.
+            - The rings of a polygon must not cross, touch themselves or run back along themselves. Holes must lie in the shell and leave its interior in one piece. Polygons of a `MultiPolygon` must not share an area or an edge.
+            - The work of the validation is limited, see the limits of the library.
             """)
-    public static Value isValid(ObjectValue jsonGeometry) {
-        return withGeometry(jsonGeometry, parsed -> Value.of(parsed.isValid()));
+    public static Value isValid(ObjectValue geometry) {
+        return withGeometry(geometry, GeometryValidity::isValid);
     }
 
     @Function(docs = """
-            ```isClosed(GEOMETRY geometry)```:
-            Tests whether a geometry like a LineString is closed, meaning it starts and ends at the same point.
+            ```isEmpty(GEOMETRY geometry)```:
+            Tests whether a geometry has no position.
 
             **Inputs:**
 
@@ -727,8 +585,41 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns `true` if the geometry is closed.
+            - Returns `true` if the geometry has no position, such as the empty result of an overlay.
             - Returns `false` otherwise.
+
+            **Example:**
+
+            ```sapl
+            policy "example"
+            permit
+                var first = { "type": "Polygon", "coordinates": [[[0,0], [1,0], [1,1], [0,0]]] };
+                var second = { "type": "Polygon", "coordinates": [[[5,5], [6,5], [6,6], [5,5]]] };
+                geo.isEmpty(geo.intersection(first, second));
+            ```
+
+            **Notes:**
+
+            - A collection is empty if all of its members are. A collection with an empty member and another one is not empty, but an error in relations and distances.
+            - The geometry need not be valid.
+            """)
+    public static Value isEmpty(ObjectValue geometry) {
+        return withGeometry(geometry, parsed -> Value.of(parsed.isEmpty()));
+    }
+
+    @Function(docs = """
+            ```isClosed(GEOMETRY geometry)```:
+            Tests whether a line ends where it starts.
+
+            **Inputs:**
+
+            - `geometry`: A geometry object in GeoJSON format.
+
+            **Output:**
+
+            - Returns `true` if the line, or every line of a `MultiLineString`, ends where it starts. Points are closed.
+            - Returns `false` otherwise.
+            - Returns an error for polygons and geometry collections.
 
             **Example:**
 
@@ -741,42 +632,30 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - Only applicable to LineStrings and other linear geometries.
-            - Use to ensure rings or loops are adequately closed.
+            - An empty line is not closed.
             """)
     public static Value isClosed(ObjectValue geometry) {
-        return withGeometry(geometry, GeographicFunctionLibrary::isClosed);
+        return withGeometry(geometry, parsed -> switch (parsed) {
+        case Puntal ignored        -> Value.TRUE;
+        case LineString line       -> Value.of(line.isClosed());
+        case MultiLineString lines -> Value.of(lines.isClosed());
+        default                    -> Value.error(ERROR_IS_CLOSED_NOT_APPLICABLE);
+        });
     }
-
-    private static Value isClosed(Geometry jtsGeometry) {
-        if (Geometry.TYPENAME_POINT.equals(jtsGeometry.getGeometryType())
-                || Geometry.TYPENAME_MULTIPOINT.equals(jtsGeometry.getGeometryType())) {
-            return Value.TRUE;
-        }
-        return switch (jtsGeometry.getGeometryType()) {
-        case Geometry.TYPENAME_LINESTRING      -> Value.of(((LineString) jtsGeometry).isClosed());
-        case Geometry.TYPENAME_MULTILINESTRING -> Value.of(((MultiLineString) jtsGeometry).isClosed());
-        default                                ->
-            Value.error(ERROR_IS_CLOSED_NOT_APPLICABLE_FOR_S.formatted(jtsGeometry.getGeometryType()));
-        };
-    }
-
-    /*
-     * Geometry Operations
-     */
 
     @Function(docs = """
-            ```buffer(GEOMETRY geometry, NUMBER bufferWidth)```: Adds a buffer area of BUFFER_WIDTH around GEOMETRY and returns
-            the new geometry.
+            ```buffer(GEOMETRY geometry, NUMBER bufferWidth)```:
+            Returns the area within a planar distance of a geometry.
 
             **Inputs:**
 
             - `geometry`: A geometry object in GeoJSON format.
-            - `bufferWidth`: A numeric value specifying the width of the buffer (same units as coordinates).
+            - `bufferWidth`: The width in degrees.
 
             **Output:**
 
-            - Returns a new geometry representing the buffered area.
+            - Returns a `Polygon` or a `MultiPolygon`.
+            - Returns an error if the area leaves the range of longitude and latitude, or the width is not in -360 to 360 or too small.
 
             **Example:**
 
@@ -784,19 +663,24 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var point = { "type": "Point", "coordinates": [0, 0] };
-                geo.buffer(point, 10.0).type == "Polygon";
+                geo.area(geo.buffer(point, 10.0)) > 300;
             ```
 
             **Notes:**
 
-            - Useful for creating buffer zones around points, lines, or polygons.
+            - The buffer is planar: it has the same width in degrees in all directions. It is not a distance in meters. On the ground it becomes narrower from west to east with growing latitude. Use `isWithinGeodesicDistance` for proximity in meters.
+            - Arcs are approximated by line segments, with a deviation of up to 1 percent of the width.
+            - A negative width shrinks polygons and is an error for a `GeometryCollection`. A width of zero or less leaves nothing of points and lines.
+            - A width other than 0 must be at least 0.0000001 degrees and the millionth part of the extent of the geometry. Results are rounded to 0.00000001 degrees, which shows in buffers narrower than 0.000001 degrees.
             """)
     public static Value buffer(ObjectValue geometry, NumberValue bufferWidth) {
-        return applyUnaryTransformation(geometry, g -> g.buffer(bufferWidth.value().doubleValue()));
+        val width = bufferWidth.value().doubleValue();
+        return withValidGeometry(geometry, parsed -> written(GeometryBuffer.of(parsed, width)));
     }
 
     @Function(docs = """
-            ```boundary(GEOMETRY geometry)```: Returns the boundary of a geometry.
+            ```boundary(GEOMETRY geometry)```:
+            Returns the boundary of a geometry.
 
             **Inputs:**
 
@@ -804,28 +688,31 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns a geometry representing the boundary.
+            - Returns the rings of polygons as a `LineString` or a `MultiLineString`, the ends of lines as a `Point` or a `MultiPoint`, and an empty `GeometryCollection` for points.
+            - Returns an error for a `GeometryCollection`.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                geo.boundary(polygon).coordinates == [[0,0], [0,10], [10,10], [10,0], [0,0]];
+                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                geo.length(geo.boundary(polygon)) == 40;
             ```
 
             **Notes:**
 
-            - Returns the outer boundary for polygonal geometries.
-            - Returns line segments or points depending on input geometry type.
+            - A position where an even number of lines of a `MultiLineString` end is not in the boundary. A closed line has an empty boundary.
             """)
     public static Value boundary(ObjectValue geometry) {
-        return applyUnaryTransformation(geometry, Geometry::getBoundary);
+        return withGeometry(geometry,
+                parsed -> GeoJson.isMixedCollection(parsed) ? Value.error(ERROR_NOT_APPLICABLE_TO_COLLECTION)
+                        : GeoJson.write(parsed.getBoundary()));
     }
 
     @Function(docs = """
-            ```centroid(GEOMETRY geometry)```: Returns the geometric center (centroid) of the geometry.
+            ```centroid(GEOMETRY geometry)```:
+            Returns the planar center of mass of a geometry.
 
             **Inputs:**
 
@@ -833,28 +720,30 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns a Point geometry representing the centroid.
+            - Returns a `Point`.
+            - Returns an error if the geometry is empty.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                geo.centroid(polygon).coordinates == [5, 5];
+                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                geo.centroid(polygon) == { "type": "Point", "coordinates": [5, 5] };
             ```
 
             **Notes:**
 
-            - The centroid is the center of mass for the geometry.
-            - For multi-part geometries, the result considers all components.
+            - Only the members of the highest dimension count.
             """)
     public static Value centroid(ObjectValue geometry) {
-        return applyUnaryTransformation(geometry, Geometry::getCentroid);
+        return withValidGeometry(geometry,
+                parsed -> parsed.isEmpty() ? Value.error(ERROR_EMPTY_CENTROID) : GeoJson.write(parsed.getCentroid()));
     }
 
     @Function(docs = """
-            ```convexHull(GEOMETRY geometry)```: Returns the convex hull of the geometry.
+            ```convexHull(GEOMETRY geometry)```:
+            Returns the smallest convex area that covers a geometry.
 
             **Inputs:**
 
@@ -862,7 +751,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns a Polygon geometry representing the convex hull.
+            - Returns a `Polygon`, a `LineString` if all positions are on one line, a `Point` if there is one position, and an empty `GeometryCollection` if there is none.
 
             **Example:**
 
@@ -870,167 +759,154 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var points = { "type": "MultiPoint", "coordinates": [[0,0], [0,10], [10,10], [10,0]] };
-                geo.convexHull(points).coordinates == [[[0,0], [0,10], [10,10], [10,0], [0,0]]];
+                geo.area(geo.convexHull(points)) == 100;
             ```
-
-            **Notes:**
-
-            - Computes the smallest convex polygon containing all points.
-            - Useful for simplifying geometries or bounding datasets.
             """)
     public static Value convexHull(ObjectValue geometry) {
-        return applyUnaryTransformation(geometry, Geometry::convexHull);
-    }
-
-    private static Value applyUnaryTransformation(ObjectValue thisGeometry, UnaryOperator<Geometry> transformation) {
-        return withGeometry(thisGeometry, thiz -> boundedGeometryToGeoJSON(transformation.apply(thiz)));
+        return withValidGeometry(geometry, parsed -> GeoJson.write(parsed.convexHull()));
     }
 
     @Function(docs = """
-            ```union(GEOMETRY... geometries)```: Returns the union of an arbritrary number of geometries.
+            ```union(GEOMETRY... geometries)```:
+            Returns the union of areas.
 
             **Inputs:**
 
-            - `geometries`: A variable number of arguments of geometry objects in GeoJSON format.
+            - `geometries`: Any number of `Polygon` or `MultiPolygon` objects in GeoJSON format.
 
             **Output:**
 
-            - Returns a geometry representing the union of inputs.
+            - Returns a `Polygon` or a `MultiPolygon`, and an empty `GeometryCollection` without arguments.
+            - Returns an error for geometries of other kinds.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [5,15], [15,15], [15,5], [5,5]]] };
-                geo.union(polygon1, polygon2).coordinates == [[[0,0], [0,10], [5,10], [5,15], [15,15], [15,5], [10,5], [10,0], [0,0]]];
+                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [15,5], [15,15], [5,15], [5,5]]] };
+                geo.area(geo.union(polygon1, polygon2)) == 175;
             ```
 
             **Notes:**
 
-            - Merges overlapping areas of geometries.
-            - Accepts geometry collections as input.
+            - Results consist of areas. Where areas only meet in an edge or a corner, they share no area.
+            - Positions where edges cross are computed and rounded. Compare the result of an overlay with its inputs only with a margin of 0.000001 degrees.
             """)
     public static Value union(ObjectValue... geometries) {
         if (geometries.length == 0) {
-            return geometryToGeoJSON(WGS84_FACTORY.createEmpty(-1));
+            return GeoJson.write(FACTORY.createGeometryCollection());
         }
-        return withAllGeometries(geometries, members -> {
-            var geomUnion = members[0];
-            for (int i = 1; i < members.length; i++) {
-                geomUnion = geomUnion.union(members[i]);
-            }
-            return boundedGeometryToGeoJSON(geomUnion);
-        });
+        return withAllGeometries(geometries, members -> written(GeometryOverlays.union(members)));
     }
 
     @Function(docs = """
-            ```intersection(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```: Returns the intersection of the geometries.
+            ```intersection(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
+            Returns what two areas, or a line and an area, have in common.
 
             **Inputs:**
 
-            - `geometryThis`: A geometry object in GeoJSON format.
-            - `geometryThat`: Another geometry object in GeoJSON format.
+            - `thisGeometry`: A polygon, multi polygon, line or multi line in GeoJSON format.
+            - `thatGeometry`: Another one. At least one of the two is a polygon or a multi polygon.
 
             **Output:**
 
-            - Returns a geometry representing the common area of the inputs.
+            - Returns a `Polygon` or a `MultiPolygon` for two areas, a `LineString` or a `MultiLineString` for a line and an area.
+            - Returns an error for two lines, points and geometry collections.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [5,15], [15,15], [15,5], [5,5]]] };
-                geo.intersection(polygon1, polygon2).coordinates == [[[5,10], [10,10], [10,5], [5,5], [5,10]]];
+                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [15,5], [15,15], [5,15], [5,5]]] };
+                geo.area(geo.intersection(polygon1, polygon2)) == 25;
             ```
 
             **Notes:**
 
-            - Computes the overlap between geometries.
-            - Useful for finding shared areas.
+            - Results have the dimension of the input of the lower dimension: areas for two areas, lines for a line and an area. Where the inputs only meet in a lower dimension, the result is empty.
+            - Positions where edges cross are computed and rounded. Compare the result of an overlay with its inputs only with a margin of 0.000001 degrees.
+            - The parts of a line along the edge of an area belong to the intersection. What a line runs over more than once along the same straight edge is in the result once. Parts that run beside each other within 0.00000001 degrees can both be in it. Lines of the result end where they cross or branch.
             """)
     public static Value intersection(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return applyBinaryTransformation(thisGeometry, thatGeometry, Geometry::intersection);
+        return withGeometries(thisGeometry, thatGeometry,
+                (thiz, that) -> written(GeometryOverlays.intersection(thiz, that)));
     }
 
     @Function(docs = """
-            ```difference(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```: Computes the difference between two geometries.
+            ```difference(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
+            Returns the part of an area or a line that is not in another area.
 
             **Inputs:**
 
-            - `thisGeometry`: A geometry object in GeoJSON format.
-            - `thatGeometry`: Another geometry object in GeoJSON format.
+            - `thisGeometry`: A polygon, multi polygon, line or multi line in GeoJSON format.
+            - `thatGeometry`: A polygon or a multi polygon in GeoJSON format.
 
             **Output:**
 
-            - Returns a geometry representing the part of `thisGeometry` that does not intersect with `thatGeometry`.
+            - Returns a `Polygon` or a `MultiPolygon` for an area, a `LineString` or a `MultiLineString` for a line.
+            - Returns an error if `thatGeometry` is no area, and for points and geometry collections.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [5,15], [15,15], [15,5], [5,5]]] };
-                geo.difference(polygon1, polygon2).coordinates == [[[0,0], [0,10], [5,10], [5,5], [10,5], [10,0], [0,0]]];
+                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [15,5], [15,15], [5,15], [5,5]]] };
+                geo.area(geo.difference(polygon1, polygon2)) == 75;
             ```
 
             **Notes:**
 
-            - Computes the geometric difference by subtracting overlapping areas.
-            - Useful for isolating non-intersecting regions.
+            - Positions where edges cross are computed and rounded. Compare the result of an overlay with its inputs only with a margin of 0.000001 degrees.
+            - The parts of a line along the edge of an area do not belong to the difference.
             """)
     public static Value difference(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return applyBinaryTransformation(thisGeometry, thatGeometry, Geometry::difference);
+        return withGeometries(thisGeometry, thatGeometry,
+                (thiz, that) -> written(GeometryOverlays.difference(thiz, that)));
     }
 
     @Function(docs = """
-            ```symDifference(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```: Computes the symmetric difference between two geometries.
+            ```symDifference(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
+            Returns the parts of two areas that are in only one of them.
 
             **Inputs:**
 
-            - `thisGeometry`: A geometry object in GeoJSON format.
-            - `thatGeometry`: Another geometry object in GeoJSON format.
+            - `thisGeometry`: A `Polygon` or a `MultiPolygon` in GeoJSON format.
+            - `thatGeometry`: Another `Polygon` or `MultiPolygon` in GeoJSON format.
 
             **Output:**
 
-            - Returns a geometry representing the parts of both geometries that do not intersect.
+            - Returns a `Polygon` or a `MultiPolygon`.
+            - Returns an error for geometries of other kinds.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
-                var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [5,15], [15,15], [15,5], [5,5]]] };
-                geo.symDifference(polygon1, polygon2).coordinates == [[[[0,0], [0,10], [5,10], [5,5], [10,5], [10,0], [0,0]]], [[[10,5], [10,10], [5,10], [5,15], [15,15], [15,5], [10,5]]]];
+                var polygon1 = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
+                var polygon2 = { "type": "Polygon", "coordinates": [[[5,5], [15,5], [15,15], [5,15], [5,5]]] };
+                geo.area(geo.symDifference(polygon1, polygon2)) == 150;
             ```
 
             **Notes:**
 
-            - Computes areas that are exclusive to each input geometry.
-            - Useful for highlighting non-overlapping regions.
+            - Results consist of areas. Where areas only meet in an edge or a corner, they share no area.
+            - Positions where edges cross are computed and rounded. Compare the result of an overlay with its inputs only with a margin of 0.000001 degrees.
             """)
     public static Value symDifference(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return applyBinaryTransformation(thisGeometry, thatGeometry, Geometry::symDifference);
-    }
-
-    private static Value applyBinaryTransformation(ObjectValue thisGeometry, ObjectValue thatGeometry,
-            BinaryOperator<Geometry> transformation) {
         return withGeometries(thisGeometry, thatGeometry,
-                (thiz, that) -> boundedGeometryToGeoJSON(transformation.apply(thiz, that)));
+                (thiz, that) -> written(GeometryOverlays.symmetricDifference(thiz, that)));
     }
-
-    /*
-     * Measuring
-     */
 
     @Function(docs = """
-            ```distance(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```: Returns the shortest planar distance between
-            two geometries.
+            ```distance(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
+            Returns the shortest planar distance of two geometries in degrees.
 
             **Inputs:**
 
@@ -1039,8 +915,8 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns a numeric value representing the distance.
-            - Returns an error if either geometry is empty.
+            - Returns the distance.
+            - Returns an error if a geometry is empty or has an empty member.
 
             **Example:**
 
@@ -1054,22 +930,16 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - The distance is calculated based on the coordinate units.
-            - Suitable for planar (non-geodesic) distance calculations.
-            - Comparing more than 1,000,000 pairs of edges or points is an error.
+            - A degree of longitude is shorter than a degree of latitude away from the equator. Use `geodesicDistance` for meters.
+            - Geometries whose numbers of positions multiply to more than 1,000,000 are an error.
             """)
     public static Value distance(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return withBoundedGeometries(thisGeometry, thatGeometry, (first, second) -> {
-            if (first.isEmpty() || second.isEmpty()) {
-                return Value.error(ERROR_EMPTY_DISTANCE);
-            }
-            return Value.of(first.distance(second));
-        });
+        return withinDistanceWork(thisGeometry, thatGeometry, (thiz, that) -> Value.of(thiz.distance(that)));
     }
 
     @Function(docs = """
-            ```geodesicDistance(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```: Returns the shortest geodesic distance between two
-            geometries in meters. This method uses WGS84 as its reference coordinate system.
+            ```geodesicDistance(GEOMETRY thisGeometry, GEOMETRY thatGeometry)```:
+            Returns the shortest geodesic distance between a point and a geometry in meters.
 
             **Inputs:**
 
@@ -1077,7 +947,9 @@ public class GeographicFunctionLibrary {
             - `thatGeometry`: Another geometry object in GeoJSON format.
 
             **Output:**
-            - Returns a numeric value representing the geodesic distance in meters.
+
+            - Returns the distance in meters.
+            - Returns an error if a geometry is empty or has an empty member, or if no argument is a `Point`.
 
             **Example:**
 
@@ -1091,125 +963,18 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - Uses geodesic calculations suitable for geographic coordinates.
-            - Ideal for large-scale or global distance computations.
-            - Edges are straight lines in longitude and latitude, as in GeoJSON (RFC 7946).
-            - The nearest points are searched with longitudes scaled by the cosine of the latitude. For short distances
-              the result is exact to a few thousandths of a percent. For distances of hundreds of kilometers to edges of
-              that length it can be too long by some percent.
-            - Geometries that cross the antimeridian must be split there.
-            - Comparing more than 1,000,000 pairs of edges or points is an error.
+            - One argument must be a `Point`. The other can be any geometry.
+            - Edges are straight in longitude and latitude, as in GeoJSON (RFC 7946). The distance is measured on the WGS 84 ellipsoid to the nearest position of any edge, also across the antimeridian and the poles.
+            - The distance is 0 if the point is in the area of the geometry or is one of its positions. The distance to an edge is up to 1 millimeter larger than the shortest one, also for a point on the edge.
+            - A search that takes more than 500,000 distance measurements is an error. A geometry with many long edges can reach this limit.
             """)
     public static Value geodesicDistance(ObjectValue thisGeometry, ObjectValue thatGeometry) {
-        return withBoundedGeometries(thisGeometry, thatGeometry,
-                (thiz, that) -> Value.of(geodesicDistance(thiz, that)));
+        return withGeometries(thisGeometry, thatGeometry, GeodesicDistance::between);
     }
 
     @Function(docs = """
-            ```geodesicDistance(GEOMETRY thisGeometry, GEOMETRY thatGeometry, TEXT coordinateReferenceSystem)```:
-            Returns the shortest geodesic distance between two geometries in meters.
-
-            **Inputs:**
-
-            - `thisGeometry`: A geometry object in GeoJSON format.
-            - `thatGeometry`: Another geometry object in GeoJSON format.
-            - `coordinateReferenceSystem`: A coordinate system, such as WGS84, i.e. `"EPSG:4326"`.
-              Also see: (https://epsg.io).
-
-            **Output:**
-
-            - Returns a numeric value representing the geodesic distance in meters.
-
-            **Example:**
-
-            ```sapl
-            policy "example"
-            permit
-                var point1 = { "type": "Point", "coordinates": [0, 0] };
-                var point2 = { "type": "Point", "coordinates": [0.001, 0.001] };
-                geo.geoDistance(point1, point2, "EPSG:4326") <= 157.25;
-            ```
-
-            **Notes:**
-
-            - Uses geodesic calculations suitable for geographic coordinates.
-            - Ideal for large-scale or global distance computations.
-            - Edges are straight lines in longitude and latitude, as in GeoJSON (RFC 7946).
-            - The nearest points are searched with longitudes scaled by the cosine of the latitude. For short distances
-              the result is exact to a few thousandths of a percent. For distances of hundreds of kilometers to edges of
-              that length it can be too long by some percent.
-            - Geometries that cross the antimeridian must be split there.
-            - Comparing more than 1,000,000 pairs of edges or points is an error.
-            """)
-    public static Value geoDistance(ObjectValue jsonGeometryThis, ObjectValue jsonGeometryThat,
-            TextValue coordinateReferenceSystem) {
-        return withBoundedGeometries(jsonGeometryThis, jsonGeometryThat,
-                (thiz, that) -> Value.of(geodesicDistance(thiz, that, coordinateReferenceSystem.value())));
-    }
-
-    private static double geodesicDistance(Geometry thisGeometry, Geometry thatGeometry) {
-        return geodesicDistance(thisGeometry, thatGeometry, WGS84);
-    }
-
-    @SneakyThrows
-    private static double geodesicDistance(Geometry thisGeometry, Geometry thatGeometry,
-            String coordinateReferenceSystem) {
-        val crs           = CRS.decode(coordinateReferenceSystem);
-        val calculator    = new GeodeticCalculator(crs);
-        var nearestPoints = new DistanceOp(thisGeometry, thatGeometry).nearestPoints();
-        var distance      = geodesicDistance(nearestPoints, crs, calculator);
-        if (!(crs instanceof GeographicCRS) || CRS.getAxisOrder(crs) != AxisOrder.EAST_NORTH) {
-            return distance;
-        }
-        var latitude = latitudeNear(thisGeometry, thatGeometry, nearestPoints);
-        for (int search = 0; search < SCALED_NEAREST_POINT_SEARCHES; search++) {
-            nearestPoints = nearestPointsScaledAt(latitude, thisGeometry, thatGeometry);
-            distance      = Math.min(distance, geodesicDistance(nearestPoints, crs, calculator));
-            latitude      = meanLatitude(nearestPoints);
-        }
-        return distance;
-    }
-
-    private static double geodesicDistance(Coordinate[] points, CoordinateReferenceSystem crs,
-            GeodeticCalculator calculator) throws TransformException {
-        calculator.setStartingPosition(JTS.toDirectPosition(points[0], crs));
-        calculator.setDestinationPosition(JTS.toDirectPosition(points[1], crs));
-        return calculator.getOrthodromicDistance();
-    }
-
-    private static double latitudeNear(Geometry thisGeometry, Geometry thatGeometry, Coordinate[] nearestPoints) {
-        if (thisGeometry instanceof Point point) {
-            return point.getY();
-        }
-        if (thatGeometry instanceof Point point) {
-            return point.getY();
-        }
-        return meanLatitude(nearestPoints);
-    }
-
-    private static double meanLatitude(Coordinate[] points) {
-        return (points[0].y + points[1].y) / 2;
-    }
-
-    // A degree of longitude spans the cosine of the latitude times a degree of
-    // latitude, so degrees compare as lengths on the ground only after scaling.
-    private static Coordinate[] nearestPointsScaledAt(double latitude, Geometry thisGeometry, Geometry thatGeometry) {
-        val scale         = Math.max(MIN_LONGITUDE_SCALE, Math.cos(Math.toRadians(latitude)));
-        val scaling       = AffineTransformation.scaleInstance(scale, 1);
-        val nearestPoints = new DistanceOp(scaling.transform(thisGeometry), scaling.transform(thatGeometry))
-                .nearestPoints();
-        unscaleLongitude(nearestPoints[0], scale, thisGeometry.getEnvelopeInternal());
-        unscaleLongitude(nearestPoints[1], scale, thatGeometry.getEnvelopeInternal());
-        return nearestPoints;
-    }
-
-    // The envelope keeps a rounding error from leaving the valid longitudes.
-    private static void unscaleLongitude(Coordinate point, double scale, Envelope bounds) {
-        point.x = Math.clamp(point.x / scale, bounds.getMinX(), bounds.getMaxX());
-    }
-
-    @Function(docs = """
-            ```length(GEOMETRY geometry)```: Returns the length of a geometry, including perimeter for polygons.
+            ```length(GEOMETRY geometry)```:
+            Returns the planar length of lines or the perimeter of polygons in degrees.
 
             **Inputs:**
 
@@ -1217,7 +982,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns a numeric value representing the length.
+            - Returns the length. It is 0 for points.
 
             **Example:**
 
@@ -1227,17 +992,14 @@ public class GeographicFunctionLibrary {
                 var line = { "type": "LineString", "coordinates": [[0,0], [0,10], [10,10], [10,0], [0,0]] };
                 geo.length(line) == 40.0;
             ```
-
-            **Notes:**
-
-            - Measures the total length or perimeter based on input geometry.
             """)
     public static Value length(ObjectValue geometry) {
         return withGeometry(geometry, parsed -> Value.of(parsed.getLength()));
     }
 
     @Function(docs = """
-            ```area(GEOMETRY geometry)```: Returns the area of a geometry.
+            ```area(GEOMETRY geometry)```:
+            Returns the planar area of polygons in square degrees.
 
             **Inputs:**
 
@@ -1245,33 +1007,24 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns a numeric value representing the area.
+            - Returns the area. It is 0 for points and lines.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [0,10], [10,10], [10,0], [0,0]]] };
+                var polygon = { "type": "Polygon", "coordinates": [[[0,0], [10,0], [10,10], [0,10], [0,0]]] };
                 geo.area(polygon) == 100.0;
             ```
-
-            **Notes:**
-
-            - Computes the area for polygonal geometries.
-            - Units depend on coordinate system or projection used.
             """)
     public static Value area(ObjectValue geometry) {
-        return withGeometry(geometry, parsed -> Value.of(parsed.getArea()));
+        return withValidGeometry(geometry, parsed -> Value.of(parsed.getArea()));
     }
-
-    /*
-     * Geometry Collection Set Operations
-     */
 
     @Function(docs = """
             ```subset(GEOMETRYCOLLECTION thisGeometryCollection, GEOMETRYCOLLECTION thatGeometryCollection)```:
-            Checks if one geometry collection is a subset of another.
+            Tests whether every member of a collection is a member of another collection.
 
             **Inputs:**
 
@@ -1280,7 +1033,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns `true` if `GEOMETRYCOLLECTION1` is entirely contained within `GEOMETRYCOLLECTION2`.
+            - Returns `true` if each member of `thisGeometryCollection` equals a member of `thatGeometryCollection`.
             - Returns `false` otherwise.
 
             **Example:**
@@ -1292,44 +1045,27 @@ public class GeographicFunctionLibrary {
                     { "type": "Point", "coordinates": [0, 0] }
                 ] };
                 var collection2 = { "type": "GeometryCollection", "geometries": [
-                    { "type": "Point", "coordinates": [0, 0] },
-                    { "type": "Point", "coordinates": [1, 1] }
+                    { "type": "Point", "coordinates": [1, 1] },
+                    { "type": "Point", "coordinates": [0, 0] }
                 ] };
                 geo.subset(collection1, collection2) == true;
             ```
 
             **Notes:**
 
-            - Suitable for verifying hierarchical relationships between geometry collections.
+            - Geometries are equal if they cover the same points, whatever the order of their vertices. An empty collection or member is an error.
+            - A `GeometryCollection` as a member is an error.
+            - More than 1,000,000 pairs of members are an error.
             """)
     public static Value subset(ObjectValue thisGeometryCollection, ObjectValue thatGeometryCollection) {
-        return testPairwise(thisGeometryCollection, thatGeometryCollection, GeographicFunctionLibrary::subset);
-    }
-
-    private static Value testPairwise(ObjectValue thisGeometryCollection, ObjectValue thatGeometryCollection,
-            BiPredicate<Geometry, Geometry> predicate) {
-        return withGeometries(thisGeometryCollection, thatGeometryCollection, (thiz, that) -> {
-            if ((long) thiz.getNumGeometries() * that.getNumGeometries() > MAX_PAIRWISE_COMPARISONS) {
-                return Value.error(ERROR_TOO_MANY_COMPARISONS.formatted(MAX_PAIRWISE_COMPARISONS));
-            }
-            return Value.of(predicate.test(thiz, that));
-        });
-    }
-
-    private static boolean subset(Geometry geometryCollectionThis, Geometry geometryCollectionThat) {
-        var resultSet = new BitSet(geometryCollectionThis.getNumGeometries());
-        for (int i = 0; i < geometryCollectionThis.getNumGeometries(); i++) {
-            for (int j = 0; j < geometryCollectionThat.getNumGeometries(); j++) {
-                if (geometryCollectionThis.getGeometryN(i).equals(geometryCollectionThat.getGeometryN(j))) {
-                    resultSet.set(i);
-                }
-            }
-        }
-        return (resultSet.cardinality() == geometryCollectionThis.getNumGeometries());
+        return withNonemptyGeometries(thisGeometryCollection, thatGeometryCollection,
+                (thiz, that) -> compared(membersOf(thiz), membersOf(that),
+                        (members, others, work) -> GeometryRelations.each(others, members, EQUALS, work)));
     }
 
     @Function(docs = """
-            ```atLeastOneMemberOf(GEOMETRYCOLLECTION thisGeometryCollection, GEOMETRYCOLLECTION thatGeometryCollection)```: Checks if at least one geometry in the first collection is present in the second collection.
+            ```atLeastOneMemberOf(GEOMETRYCOLLECTION thisGeometryCollection, GEOMETRYCOLLECTION thatGeometryCollection)```:
+            Tests whether two collections have a member in common.
 
             **Inputs:**
 
@@ -1338,7 +1074,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns `true` if at least one geometry from `thisGeometryCollection` exists in `thatGeometryCollection`.
+            - Returns `true` if a member of `thisGeometryCollection` equals a member of `thatGeometryCollection`.
             - Returns `false` otherwise.
 
             **Example:**
@@ -1358,26 +1094,18 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - Checks for partial membership between geometry collections.
+            - Geometries are equal if they cover the same points, whatever the order of their vertices. Empty geometries equal none.
+            - A `GeometryCollection` as a member is an error.
+            - More than 1,000,000 pairs of members are an error.
             """)
     public static Value atLeastOneMemberOf(ObjectValue thisGeometryCollection, ObjectValue thatGeometryCollection) {
-        return testPairwise(thisGeometryCollection, thatGeometryCollection,
-                GeographicFunctionLibrary::atLeastOneMemberOf);
-    }
-
-    private static boolean atLeastOneMemberOf(Geometry geometryCollectionThis, Geometry geometryCollectionThat) {
-        for (int i = 0; i < geometryCollectionThis.getNumGeometries(); i++) {
-            for (int j = 0; j < geometryCollectionThat.getNumGeometries(); j++) {
-                if (geometryCollectionThis.getGeometryN(i).equals(geometryCollectionThat.getGeometryN(j))) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return comparedMembers(thisGeometryCollection, thatGeometryCollection,
+                (thiz, that, work) -> GeometryRelations.any(thiz, that, EQUALS, work));
     }
 
     @Function(docs = """
-            ```bagSize(GEOMETRYCOLLECTION geometryCollection)```: Returns the number of geometries in a collection.
+            ```bagSize(GEOMETRYCOLLECTION geometryCollection)```:
+            Returns the number of members of a collection.
 
             **Inputs:**
 
@@ -1385,7 +1113,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns an integer representing the number of geometries in the collection.
+            - Returns the number of members. It is 1 for a `Point`, a `LineString` or a `Polygon`.
 
             **Example:**
 
@@ -1401,14 +1129,15 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - Useful for evaluating collection size.
+            - A collection in a collection is one member.
             """)
-    public static Value bagSize(ObjectValue jsonGeometry) {
-        return withGeometry(jsonGeometry, parsed -> Value.of(parsed.getNumGeometries()));
+    public static Value bagSize(ObjectValue geometryCollection) {
+        return withGeometry(geometryCollection, parsed -> Value.of(parsed.getNumGeometries()));
     }
 
     @Function(docs = """
-            ```oneAndOnly(GEOMETRYCOLLECTION geometryCollection)```: Returns the only geometry in a collection if it contains exactly one geometry.
+            ```oneAndOnly(GEOMETRYCOLLECTION geometryCollection)```:
+            Returns the only member of a collection.
 
             **Inputs:**
 
@@ -1416,7 +1145,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns the single geometry if the collection contains exactly one geometry.
+            - Returns the member if the collection has exactly one.
             - Returns an error otherwise.
 
             **Example:**
@@ -1427,25 +1156,19 @@ public class GeographicFunctionLibrary {
                 var collection = { "type": "GeometryCollection", "geometries": [
                     { "type": "Point", "coordinates": [0, 0] }
                 ] };
-                geo.oneAndOnly(collection).coordinates == [0, 0];
+                geo.oneAndOnly(collection) == { "type": "Point", "coordinates": [0, 0] };
             ```
-
-            **Notes:**
-
-            - Ensures uniqueness of geometry within a collection.
-            - Returns an error if more than one geometry is present.
             """)
-    public static Value oneAndOnly(ObjectValue jsonGeometryCollection) {
-        return withGeometry(jsonGeometryCollection, parsed -> {
-            if (parsed instanceof GeometryCollection geometryCollection && geometryCollection.getNumGeometries() == 1) {
-                return geometryToGeoJSON(geometryCollection.getGeometryN(0));
-            }
-            return Value.error(ERROR_INCORRECT_NUMBER_OF_GEOMETRIES);
-        });
+    public static Value oneAndOnly(ObjectValue geometryCollection) {
+        return withGeometry(geometryCollection,
+                parsed -> parsed instanceof GeometryCollection && parsed.getNumGeometries() == 1
+                        ? GeoJson.write(parsed.getGeometryN(0))
+                        : Value.error(ERROR_INCORRECT_NUMBER_OF_GEOMETRIES));
     }
 
     @Function(docs = """
-            ```geometryIsIn(GEOMETRY geometry, GEOMETRYCOLLECTION geometryCollection)```: Checks if a geometry is contained within a collection.
+            ```geometryIsIn(GEOMETRY geometry, GEOMETRYCOLLECTION geometryCollection)```:
+            Tests whether a geometry is a member of a collection.
 
             **Inputs:**
 
@@ -1454,7 +1177,7 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns `true` if the geometry is in the collection.
+            - Returns `true` if the geometry equals a member of the collection.
             - Returns `false` otherwise.
 
             **Example:**
@@ -1471,34 +1194,30 @@ public class GeographicFunctionLibrary {
 
             **Notes:**
 
-            - Checks for the existence of a specific geometry within a collection.
+            - Geometries are equal if they cover the same points, whatever the order of their vertices. Empty geometries equal none.
+            - A `GeometryCollection` as a member is an error.
             """)
-    public static Value geometryIsIn(ObjectValue jsonGeometry, ObjectValue jsonGeometryCollection) {
-        return withGeometry(jsonGeometryCollection, parsed -> {
-            if (!(parsed instanceof GeometryCollection geometryCollection)) {
+    public static Value geometryIsIn(ObjectValue geometry, ObjectValue geometryCollection) {
+        return withGeometries(geometry, geometryCollection, (parsed, collection) -> {
+            if (!(collection instanceof GeometryCollection)) {
                 return Value.error(ERROR_NOT_A_GEOMETRY_COLLECTION);
             }
-            return withGeometry(jsonGeometry, geometry -> {
-                for (int i = 0; i < geometryCollection.getNumGeometries(); i++) {
-                    if (geometry.equals(geometryCollection.getGeometryN(i))) {
-                        return Value.TRUE;
-                    }
-                }
-                return Value.FALSE;
-            });
+            return compared(List.of(parsed), membersOf(collection),
+                    (thiz, that, work) -> GeometryRelations.any(thiz, that, EQUALS, work));
         });
     }
 
     @Function(docs = """
-            ```geometryBag(GEOMETRY... geometries)```: Combines multiple geometries into a single geometry collection.
+            ```geometryBag(GEOMETRY... geometries)```:
+            Combines geometries into a geometry collection.
 
             **Inputs:**
 
-            - `geometries`: A variable number of geometry objects in GeoJSON format.
+            - `geometries`: Any number of geometry objects in GeoJSON format.
 
             **Output:**
 
-            - Returns a geometry collection containing all input geometries.
+            - Returns a geometry collection of the geometries.
 
             **Example:**
 
@@ -1507,26 +1226,20 @@ public class GeographicFunctionLibrary {
             permit
                 var point1 = { "type": "Point", "coordinates": [0, 0] };
                 var point2 = { "type": "Point", "coordinates": [1, 1] };
-                geo.geometryBag(point1, point2).geometries == [
+                geo.geometryBag(point1, point2) == { "type": "GeometryCollection", "geometries": [
                     { "type": "Point", "coordinates": [0, 0] },
                     { "type": "Point", "coordinates": [1, 1] }
-                ];
+                ] };
             ```
-
-            **Notes:**
-
-            - Useful for grouping geometries into collections.
             """)
-    public static Value geometryBag(ObjectValue... geometryValues) {
-        if (geometryValues.length > MAX_GEOMETRY_COUNT) {
-            return Value.error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT));
-        }
-        return withAllGeometries(geometryValues,
-                geometries -> boundedGeometryToGeoJSON(GEOMETRY_FACTORY.createGeometryCollection(geometries)));
+    public static Value geometryBag(ObjectValue... geometries) {
+        return withAllGeometries(geometries,
+                members -> GeoJson.write(FACTORY.createGeometryCollection(members.toArray(Geometry[]::new))));
     }
 
     @Function(docs = """
-            ```flattenGeometryBag(ARRAY geometriesArray)```: Flattens an array of geometries into a single geometry collection.
+            ```flattenGeometryBag(ARRAY geometriesArray)```:
+            Combines an array of geometries into a geometry collection.
 
             **Inputs:**
 
@@ -1534,8 +1247,8 @@ public class GeographicFunctionLibrary {
 
             **Output:**
 
-            - Returns a geometry collection containing all geometries from the input array.
-            - Returns an error if the array exceeds the geometry collection member limit.
+            - Returns a geometry collection of the geometries.
+            - Returns an error if the array has too many elements.
 
             **Example:**
 
@@ -1546,137 +1259,118 @@ public class GeographicFunctionLibrary {
                     { "type": "Point", "coordinates": [0, 0] },
                     { "type": "Point", "coordinates": [1, 1] }
                 ];
-                geo.flattenGeometryBag(geometries).geometries == [
+                geo.flattenGeometryBag(geometries) == { "type": "GeometryCollection", "geometries": [
                     { "type": "Point", "coordinates": [0, 0] },
                     { "type": "Point", "coordinates": [1, 1] }
-                ];
+                ] };
             ```
-
-            **Notes:**
-
-            - Useful for combining geometries from arrays into collections.
             """)
-    public static Value flattenGeometryBag(ArrayValue arrayOfGeometries) {
-        if (arrayOfGeometries.size() > MAX_GEOMETRY_COUNT) {
-            return Value.error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT));
-        }
-        var objectValues = new ObjectValue[arrayOfGeometries.size()];
-        for (int i = 0; i < arrayOfGeometries.size(); i++) {
-            if (!(arrayOfGeometries.get(i) instanceof ObjectValue geometry)) {
-                return Value.error(ERROR_INVALID_GEOJSON);
+    public static Value flattenGeometryBag(ArrayValue geometriesArray) {
+        val geometries = new ObjectValue[geometriesArray.size()];
+        for (int i = 0; i < geometries.length; i++) {
+            if (!(geometriesArray.get(i) instanceof ObjectValue geometry)) {
+                return Value.error(GeoJson.ERROR_INVALID_GEOJSON);
             }
-            objectValues[i] = geometry;
+            geometries[i] = geometry;
         }
-        return geometryBag(objectValues);
+        return geometryBag(geometries);
     }
 
-    /*
-     * Unit Conversions
-     */
-
     @Function(docs = """
-            ```milesToMeter(NUMBER value)```: Converts a distance in miles to meters.
+            ```milesToMeter(NUMBER value)```:
+            Converts international miles to meters.
 
             **Inputs:**
 
-            - `value`: A numeric value representing distance in miles.
+            - `value`: A distance in miles.
 
             **Output:**
 
-            - Returns a numeric value representing the converted distance in meters.
+            - Returns the distance in meters.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                math.round(geo.milesToMeter(1.0)) == 1609;
+                geo.milesToMeter(1) == 1609.344;
             ```
 
             **Notes:**
 
-            - Useful for converting mile-based measurements to meters for calculations.
+            - A mile is exactly 1609.344 meters.
             """)
     public static Value milesToMeter(NumberValue value) {
-        return Value.of(milesToMeterDouble(value.value().doubleValue()));
-    }
-
-    private static double milesToMeterDouble(double value) {
-        return value * DistanceUtils.MILES_TO_KM * 1000.0D;
+        return Value.of(value.value().doubleValue() * METERS_PER_MILE);
     }
 
     @Function(docs = """
-            ```yardToMeter(NUMBER value)```: Converts a distance in yards to meters.
+            ```yardToMeter(NUMBER value)```:
+            Converts international yards to meters.
 
             **Inputs:**
 
-            - `value`: A numeric value representing distance in yards.
+            - `value`: A distance in yards.
 
             **Output:**
 
-            - Returns a numeric value representing the converted distance in meters.
+            - Returns the distance in meters.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                math.round(geo.yardToMeter(1000.0)) == 914;
+                geo.yardToMeter(1) == 0.9144;
             ```
 
             **Notes:**
 
-            - Converts yard-based measurements to meters for compatibility in geospatial calculations.
+            - A yard is exactly 0.9144 meters.
             """)
     public static Value yardToMeter(NumberValue value) {
-        return Value.of(yardToMeterDouble(value.value().doubleValue()));
-    }
-
-    private static double yardToMeterDouble(double yards) {
-        return milesToMeterDouble(yards / 1760.0D);
+        return Value.of(value.value().doubleValue() * METERS_PER_YARD);
     }
 
     @Function(docs = """
-            ```degreeToMeter(NUMBER value)```: Converts a distance in degrees to meters.
+            ```degreeToMeter(NUMBER value)```:
+            Converts degrees of a great circle to meters.
 
             **Inputs:**
 
-            - `value`: A numeric value representing distance in degrees.
+            - `value`: A distance in degrees.
 
             **Output:**
 
-            - Returns a numeric value representing the converted distance in meters.
+            - Returns the distance in meters.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                math.round(geo.degreeToMeter(1.0) / 1000) == 111;
+                geo.degreeToMeter(1) > 111000;
             ```
 
             **Notes:**
 
-            - Converts degree-based distances to meters, useful for geographic coordinate transformations.
+            - Takes the earth as a sphere with a radius of 6371.0087714 kilometers. A degree of longitude is shorter away from the equator.
             """)
     public static Value degreeToMeter(NumberValue value) {
-        return Value.of(value.value().doubleValue() * DistanceUtils.DEG_TO_KM * 1000);
+        return Value.of(value.value().doubleValue() * METERS_PER_DEGREE);
     }
 
-    /*
-     * Geographic Data Converters
-     */
-
     @Function(docs = """
-            ```kmlToGeoJSON(TEXT kml)```: Converts KML data to GeoJSON format.
+            ```kmlToGeoJSON(TEXT kml)```:
+            Converts the geometries of a KML document to GeoJSON.
 
             **Inputs:**
 
-            - `kml`: A string containing KML data.
+            - `kml`: A KML document.
 
             **Output:**
 
-            - Returns a GeoJSON object representing the converted KML data.
+            - Returns the geometry, or a `GeometryCollection` of several geometries.
 
             **Example:**
 
@@ -1684,88 +1378,29 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var kmlData = "<kml><Placemark><Point><coordinates>10,20</coordinates></Point></Placemark></kml>";
-                geo.kmlToGeoJSON(kmlData).coordinates == [10, 20];
+                geo.kmlToGeoJSON(kmlData) == { "type": "Point", "coordinates": [10, 20] };
             ```
 
             **Notes:**
 
-            - Use this function to transform KML data into a GeoJSON format for compatibility.
+            - No entity is expanded and no schema is fetched. A document type is an error. A third ordinate is ignored.
+            - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions.
             """)
     public static Value kmlToGeoJSON(TextValue kml) {
-        return parseKmlToGeoJSON(kml);
-    }
-
-    private static Value parseKmlToGeoJSON(TextValue kml) {
-        if (exceedsInputBound(kml.value())) {
-            return Value.error(ERROR_GEOMETRY_INPUT_TOO_LARGE.formatted(MAX_GEO_INPUT_BYTES));
-        }
-        Object parsed;
-        try {
-            parsed = hardenedParser(KML_CONFIG).parse(new StringReader(kml.value()));
-        } catch (Exception e) {
-            return Value.error(ERROR_FAILED_TO_PARSE_KML);
-        }
-        var geometries = collect(parsed);
-        if (geometries.isEmpty()) {
-            return Value.error(ERROR_NO_GEOMETRIES_IN_KML);
-        } else if (geometries.size() == 1) {
-            return boundedGeometryToGeoJSON(geometries.getFirst());
-        }
-        var geometryCollection = WGS84_FACTORY.createGeometryCollection(geometries.toArray(new Geometry[0]));
-        return boundedGeometryToGeoJSON(geometryCollection);
-    }
-
-    @SneakyThrows
-    private static List<Geometry> collect(Object o) {
-        if (o instanceof Feature feature) {
-            return collectGeometries(feature);
-        } else if (o instanceof FeatureCollection<?, ?> featureCollection) {
-            return collectGeometries(featureCollection);
-        } else if (o instanceof List<?> featureList) {
-            return collectGeometries(featureList);
-        } else if (o instanceof Geometry geometry) {
-            geometry.setUserData(CRS.decode(WGS84));
-            return List.of(geometry);
-        }
-        return List.of();
-    }
-
-    private static List<Geometry> collectGeometries(List<?> featureList) {
-        var geometries = new ArrayList<Geometry>();
-        for (var feature : featureList) {
-            geometries.addAll(collect(feature));
-        }
-        return geometries;
-    }
-
-    private static List<Geometry> collectGeometries(FeatureCollection<?, ?> featureCollection) {
-        var geometries = new ArrayList<Geometry>();
-        try (var features = featureCollection.features()) {
-            while (features.hasNext()) {
-                geometries.addAll(collect(features.next()));
-            }
-        }
-        return geometries;
-    }
-
-    private static List<Geometry> collectGeometries(Feature feature) {
-        var geometries = new ArrayList<Geometry>();
-        for (Property property : feature.getProperties()) {
-            geometries.addAll(collect(property.getValue()));
-        }
-        return geometries;
+        return written(Kml.read(kml.value()));
     }
 
     @Function(docs = """
-            ```wktToGeoJSON(TEXT wkt)```: Converts WKT data to GeoJSON format.
+            ```wktToGeoJSON(TEXT wkt)```:
+            Converts WKT to GeoJSON. The first ordinate is the longitude.
 
             **Inputs:**
 
-            - `wkt`: A string containing Well-Known Text (WKT) geometry.
+            - `wkt`: A geometry in Well-Known Text (WKT).
 
             **Output:**
 
-            - Returns a GeoJSON object representing the converted WKT data.
+            - Returns the geometry.
 
             **Example:**
 
@@ -1773,196 +1408,110 @@ public class GeographicFunctionLibrary {
             policy "example"
             permit
                 var wktData = "POINT(10 20)";
-                geo.wktToGeoJSON(wktData).coordinates == [10, 20];
+                geo.wktToGeoJSON(wktData) == { "type": "Point", "coordinates": [10, 20] };
             ```
 
             **Notes:**
 
-            - Useful for converting WKT geometries into GeoJSON for processing.
-            - The WKT input is bounded by size and nesting depth before parsing.
+            - `POINT`, `LINESTRING`, `POLYGON`, `MULTIPOINT`, `MULTILINESTRING`, `MULTIPOLYGON` and `GEOMETRYCOLLECTION` are read. `LINEARRING` and a reference system prefix are errors.
+            - A third and fourth ordinate need a tag such as in `POINT Z (1 2 3)`. They are ignored.
+            - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions. Empty points are errors, and so are empty members of a multi geometry.
             """)
     public static Value wktToGeoJSON(TextValue wkt) {
-        val wktString = wkt.value();
-        try {
-            return boundedGeometryToGeoJSON(wktToGeometryWithinBounds(wktString));
-        } catch (ParseException e) {
-            return Value.error(ERROR_INVALID_WKT);
-        } catch (IllegalArgumentException e) {
-            return Value.error(e.getMessage());
-        }
+        return written(WellKnownText.read(wkt.value(), false));
     }
 
     @Function(docs = """
-            ```gml3ToGeoJSON(TEXT gml)```: Converts GML 3 data to GeoJSON format.
+            ```wktToGeoJSON(TEXT wkt, BOOLEAN swapAxes)```:
+            Converts WKT to GeoJSON, with the latitude first if `swapAxes` is `true`.
 
             **Inputs:**
 
-            - `gml`: A string containing GML 3 data.
-
-            **Output:**
-            - Returns a GeoJSON object representing the converted GML 3 data.
-
-            **Example:**
-            ```sapl
-            policy "example"
-            permit
-                var gmlData = "<gml:Point xmlns:gml='http://www.opengis.net/gml'><gml:coordinates>10,20</gml:coordinates></gml:Point>";
-                geo.gml3ToGeoJSON(gmlData).coordinates == [10, 20];
-            ```
-
-            **Notes:**
-
-            - Designed for compatibility with GML 3 formatted data.
-            """)
-    public static Value gml3ToGeoJSON(TextValue gml) {
-        return gmlToGeoJSON(gml, GML3_CONFIG);
-    }
-
-    @Function(docs = """
-            ```gml2ToGeoJSON(TEXT gml)```: Converts GML 2 data to GeoJSON format.
-
-            **Inputs:**
-
-            - `gml`: A string containing GML 2 data.
+            - `wkt`: A geometry in Well-Known Text (WKT).
+            - `swapAxes`: `true` if the first ordinate is the latitude, `false` if it is the longitude.
 
             **Output:**
 
-            - Returns a GeoJSON object representing the converted GML 2 data.
+            - Returns the geometry. Its first ordinate is always the longitude.
 
             **Example:**
 
             ```sapl
             policy "example"
             permit
-                var gmlData = "<gml:Point xmlns:gml='http://www.opengis.net/gml'><gml:coordinates>10,20</gml:coordinates></gml:Point>";
-                geo.gml2ToGeoJSON(gmlData).coordinates == [10, 20];
+                var wktData = "POINT(20 10)";
+                geo.wktToGeoJSON(wktData, true) == { "type": "Point", "coordinates": [10, 20] };
             ```
 
             **Notes:**
 
-            - Designed for compatibility with GML 2 formatted data.
+            - `POINT`, `LINESTRING`, `POLYGON`, `MULTIPOINT`, `MULTILINESTRING`, `MULTIPOLYGON` and `GEOMETRYCOLLECTION` are read. `LINEARRING` and a reference system prefix are errors.
+            - A third and fourth ordinate need a tag such as in `POINT Z (1 2 3)`. They are ignored.
+            - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions. Empty points are errors, and so are empty members of a multi geometry.
             """)
-    public static Value gml2ToGeoJSON(TextValue gml) {
-        return gmlToGeoJSON(gml, GML2_CONFIG);
+    public static Value wktToGeoJSON(TextValue wkt, BooleanValue swapAxes) {
+        return written(WellKnownText.read(wkt.value(), swapAxes.value()));
     }
 
-    private static Value gmlToGeoJSON(TextValue gml, Configuration configuration) {
-        if (exceedsInputBound(gml.value())) {
-            return Value.error(ERROR_GEOMETRY_INPUT_TOO_LARGE.formatted(MAX_GEO_INPUT_BYTES));
-        }
-        Object parsed;
-        try {
-            parsed = hardenedParser(configuration).parse(new StringReader(gml.value()));
-        } catch (Exception e) {
-            return Value.error(ERROR_FAILED_TO_PARSE_GML);
-        }
-        var geometries = collect(parsed);
-        if (geometries.isEmpty()) {
-            return Value.error(ERROR_NO_GEOMETRIES_IN_GML);
-        } else if (geometries.size() == 1) {
-            return boundedGeometryToGeoJSON(geometries.getFirst());
-        }
-        var geometryCollection = WGS84_FACTORY.createGeometryCollection(geometries.toArray(new Geometry[0]));
-        return boundedGeometryToGeoJSON(geometryCollection);
+    @Function(docs = """
+            ```gmlToGeoJSON(TEXT gml)```:
+            Converts the geometries of a GML 2 or 3 document to GeoJSON.
+
+            **Inputs:**
+
+            - `gml`: A GML 2 or 3 document.
+
+            **Output:**
+
+            - Returns the geometry, or a `GeometryCollection` of several geometries.
+
+            **Example:**
+
+            ```sapl
+            policy "example"
+            permit
+                var gmlData = "<gml:Point xmlns:gml='http://www.opengis.net/gml'><gml:coordinates>10,20</gml:coordinates></gml:Point>";
+                geo.gmlToGeoJSON(gmlData) == { "type": "Point", "coordinates": [10, 20] };
+            ```
+
+            **Notes:**
+
+            - No entity is expanded and no schema is fetched. A document type is an error. A third ordinate is ignored.
+            - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions.
+            """)
+    public static Value gmlToGeoJSON(TextValue gml) {
+        return written(Gml.read(gml.value()));
     }
 
-    /*
-     * Convert Value to Geometry and back
-     */
+    @Function(docs = """
+            ```gmlToGeoJSON(TEXT gml, BOOLEAN swapAxes)```:
+            Converts the geometries of a GML 2 or 3 document to GeoJSON, with the axes in the other order if `swapAxes` is `true`.
 
-    static ParsedGeometry geoJsonToGeometry(ObjectValue geoJson) {
-        try {
-            val json = ValueJsonMarshaller.toJsonString(geoJson);
-            if (exceedsInputBound(json)) {
-                return ParsedGeometry.failed(ERROR_GEOMETRY_INPUT_TOO_LARGE.formatted(MAX_GEO_INPUT_BYTES));
-            }
-            val geometry = GEOJSON_READER.read(json);
-            if (exceedsComplexityBound(geometry)) {
-                return ParsedGeometry
-                        .failed(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT));
-            }
-            return new ParsedGeometry(geometry, null);
-        } catch (Exception e) {
-            return ParsedGeometry.failed(ERROR_INVALID_GEOJSON);
-        }
-    }
+            **Inputs:**
 
-    private static boolean exceedsInputBound(String input) {
-        return input.getBytes(StandardCharsets.UTF_8).length > MAX_GEO_INPUT_BYTES;
-    }
+            - `gml`: A GML 2 or 3 document.
+            - `swapAxes`: `true` if the first two ordinates are in the other order than the reference system says, else `false`. For `EPSG:4326` and other names that do not state an order, `true` if the latitude is first.
 
-    /**
-     * Verifies that a geographic text input is within the shared parse boundary.
-     *
-     * @param input the input text to validate
-     * @throws IllegalArgumentException if the input exceeds the configured maximum
-     * size
-     */
-    public static void requireInputWithinBounds(String input) {
-        if (exceedsInputBound(input)) {
-            throw new IllegalArgumentException(ERROR_GEOMETRY_INPUT_TOO_LARGE.formatted(MAX_GEO_INPUT_BYTES));
-        }
-    }
+            **Output:**
 
-    /**
-     * Parses WKT after applying the shared text and nesting bounds.
-     *
-     * @param wkt the WKT input to parse
-     * @return the parsed geometry
-     * @throws ParseException if the WKT syntax is invalid
-     * @throws IllegalArgumentException if the input exceeds a configured bound
-     */
-    public static Geometry wktToGeometryWithinBounds(String wkt) throws ParseException {
-        requireInputWithinBounds(wkt);
-        requireWktNestingWithinBounds(wkt);
-        try {
-            return new WKTReader().read(wkt);
-        } catch (StackOverflowError e) {
-            throw new IllegalArgumentException(ERROR_GEOMETRY_WKT_NESTING_TOO_DEEP.formatted(MAX_WKT_NESTING_DEPTH), e);
-        }
-    }
+            - Returns the geometry, or a `GeometryCollection` of several geometries.
 
-    private static boolean exceedsComplexityBound(Geometry geometry) {
-        return geometry.getNumPoints() > MAX_GEOMETRY_VERTICES || geometry.getNumGeometries() > MAX_GEOMETRY_COUNT;
-    }
+            **Example:**
 
-    private static void requireWktNestingWithinBounds(String input) {
-        int depth = 0;
-        for (int i = 0; i < input.length(); i++) {
-            val character = input.charAt(i);
-            if (character == '(') {
-                depth++;
-                if (depth > MAX_WKT_NESTING_DEPTH) {
-                    throw new IllegalArgumentException(
-                            ERROR_GEOMETRY_WKT_NESTING_TOO_DEEP.formatted(MAX_WKT_NESTING_DEPTH));
-                }
-            } else if (character == ')' && depth > 0) {
-                depth--;
-            }
-        }
-    }
+            ```sapl
+            policy "example"
+            permit
+                var gmlData = "<gml:Point xmlns:gml='http://www.opengis.net/gml' srsName='EPSG:4326'><gml:coordinates>20,10</gml:coordinates></gml:Point>";
+                geo.gmlToGeoJSON(gmlData, true) == { "type": "Point", "coordinates": [10, 20] };
+            ```
 
-    /**
-     * Converts a geometry to GeoJSON after applying the shared geometry complexity
-     * limit.
-     *
-     * @param geometry the geometry to serialize
-     * @return GeoJSON value, or an error value if the geometry is too complex or
-     * serialization fails
-     */
-    public static Value boundedGeometryToGeoJSON(Geometry geometry) {
-        if (exceedsComplexityBound(geometry)) {
-            return Value.error(ERROR_GEOMETRY_TOO_COMPLEX.formatted(MAX_GEOMETRY_VERTICES, MAX_GEOMETRY_COUNT));
-        }
-        return geometryToGeoJSON(geometry);
-    }
+            **Notes:**
 
-    static Value geometryToGeoJSON(Geometry geo) {
-        try {
-            return ValueJsonMarshaller.json(GEOJSON_WRITER.write(geo));
-        } catch (Exception e) {
-            return Value.error(ERROR_GEOMETRY_TO_GEO_JSON_S.formatted(e.getMessage()));
-        }
+            - No entity is expanded and no schema is fetched. A document type is an error. A third ordinate is ignored.
+            - Longitude must be in -180 to 180 and latitude in -90 to 90. Rings must be closed and have at least four positions.
+            """)
+    public static Value gmlToGeoJSON(TextValue gml, BooleanValue swapAxes) {
+        return written(Gml.read(gml.value(), swapAxes.value()));
     }
 
     @FunctionalInterface
@@ -1970,44 +1519,125 @@ public class GeographicFunctionLibrary {
         Value apply(T geometry);
     }
 
-    /**
-     * The parts of a geometry that a distance search compares: the points and
-     * edges, the edges that bound an area, and the members that can lie in one.
-     */
-    private record DistanceWork(long facets, long areaEdges, long members) {
-        static DistanceWork of(Geometry geometry) {
-            if (geometry instanceof GeometryCollection) {
-                var work = new DistanceWork(0, 0, 0);
-                for (int i = 0; i < geometry.getNumGeometries(); i++) {
-                    work = work.plus(of(geometry.getGeometryN(i)));
-                }
-                return work;
-            }
-            if (geometry instanceof Polygon) {
-                return new DistanceWork(geometry.getNumPoints(), geometry.getNumPoints(), 1);
-            }
-            if (geometry instanceof LineString) {
-                return new DistanceWork(Math.max(0, geometry.getNumPoints() - 1L), 0, 1);
-            }
-            return new DistanceWork(geometry.getNumPoints(), 0, 1);
+    private static Value withGeometry(ObjectValue geoJson, GeometryOperation<Geometry> operation) {
+        val parsed = GeoJson.read(geoJson);
+        if (parsed.error() != null) {
+            return parsed.error();
         }
-
-        DistanceWork plus(DistanceWork other) {
-            return new DistanceWork(facets + other.facets, areaEdges + other.areaEdges, members + other.members);
-        }
-
-        long comparisonsWith(DistanceWork other) {
-            return facets * other.facets + areaEdges * other.members + other.areaEdges * members;
+        try {
+            return operation.apply(parsed.geometry());
+        } catch (Exception e) {
+            return Value.error(ERROR_OPERATION_FAILED);
         }
     }
 
-    /**
-     * The geometry read from GeoJSON, or the error that prevented reading it.
-     * Exactly one of the two components is set.
-     */
-    record ParsedGeometry(Geometry geometry, Value error) {
-        static ParsedGeometry failed(String message) {
-            return new ParsedGeometry(null, Value.error(message));
+    private static Value withValidGeometry(ObjectValue geoJson, GeometryOperation<Geometry> operation) {
+        return withGeometry(geoJson, geometry -> {
+            val problem = GeometryValidity.problemOf(geometry);
+            return problem == null ? operation.apply(geometry) : problem;
+        });
+    }
+
+    private static Value withGeometries(ObjectValue thisGeometry, ObjectValue thatGeometry,
+            BiFunction<Geometry, Geometry, Value> operation) {
+        return withValidGeometry(thisGeometry,
+                thiz -> withValidGeometry(thatGeometry, that -> operation.apply(thiz, that)));
+    }
+
+    private static Value withAllGeometries(ObjectValue[] geoJsons, GeometryOperation<List<Geometry>> operation) {
+        if (geoJsons.length > GeoJson.MAX_GEOMETRY_COUNT) {
+            return GeoJson.tooComplex();
         }
+        val geometries = new ArrayList<Geometry>(geoJsons.length);
+        var vertices   = 0L;
+        for (val geoJson : geoJsons) {
+            val parsed = GeoJson.read(geoJson);
+            if (parsed.error() != null) {
+                return parsed.error();
+            }
+            vertices += parsed.geometry().getNumPoints();
+            if (vertices > GeoJson.MAX_GEOMETRY_VERTICES) {
+                return GeoJson.tooComplex();
+            }
+            geometries.add(parsed.geometry());
+        }
+        try {
+            return operation.apply(geometries);
+        } catch (Exception e) {
+            return Value.error(ERROR_OPERATION_FAILED);
+        }
+    }
+
+    private static Value relatedWithoutCollections(ObjectValue thisGeometry, ObjectValue thatGeometry,
+            SpatialRelation relation) {
+        return withNonemptyGeometries(thisGeometry, thatGeometry, (thiz, that) -> compared(List.of(thiz), List.of(that),
+                (parts, others, work) -> GeometryRelations.any(parts, others, relation, work)));
+    }
+
+    private static Value withNonemptyGeometries(ObjectValue thisGeometry, ObjectValue thatGeometry,
+            BiFunction<Geometry, Geometry, Value> operation) {
+        return withGeometries(thisGeometry, thatGeometry,
+                (thiz, that) -> GeodesicDistance.hasEmptyMember(thiz) || GeodesicDistance.hasEmptyMember(that)
+                        ? Value.error(GeodesicDistance.ERROR_EMPTY_DISTANCE)
+                        : operation.apply(thiz, that));
+    }
+
+    @FunctionalInterface
+    private interface Comparison {
+        boolean holds(List<GeometryPart> parts, List<GeometryPart> others, ComparisonWork work);
+    }
+
+    private static Value comparedParts(ObjectValue thisGeometry, ObjectValue thatGeometry, Comparison comparison) {
+        return withNonemptyGeometries(thisGeometry, thatGeometry,
+                (thiz, that) -> comparedWithinBounds(GeometryRelations.partsOf(thiz), GeometryRelations.partsOf(that),
+                        comparison));
+    }
+
+    private static Value comparedMembers(ObjectValue thisGeometryCollection, ObjectValue thatGeometryCollection,
+            Comparison comparison) {
+        return withGeometries(thisGeometryCollection, thatGeometryCollection,
+                (thiz, that) -> compared(membersOf(thiz), membersOf(that), comparison));
+    }
+
+    private static Value compared(List<Geometry> members, List<Geometry> others, Comparison comparison) {
+        if (Stream.concat(members.stream(), others.stream()).anyMatch(GeoJson::isMixedCollection)) {
+            return Value.error(ERROR_NOT_APPLICABLE_TO_COLLECTION);
+        }
+        return comparedWithinBounds(members, others, comparison);
+    }
+
+    private static Value comparedWithinBounds(List<Geometry> members, List<Geometry> others, Comparison comparison) {
+        if ((long) members.size() * others.size() > MAX_PAIRWISE_COMPARISONS) {
+            return Value.error(ERROR_TOO_MANY_COMPARISONS, MAX_PAIRWISE_COMPARISONS);
+        }
+        val work  = new ComparisonWork();
+        val holds = comparison.holds(members.stream().map(GeometryPart::new).toList(),
+                others.stream().map(GeometryPart::new).toList(), work);
+        return work.resultOf(holds);
+    }
+
+    private static Value withinDistanceWork(ObjectValue thisGeometry, ObjectValue thatGeometry,
+            BiFunction<Geometry, Geometry, Value> measurement) {
+        return withGeometries(thisGeometry, thatGeometry, (thiz, that) -> {
+            if (GeodesicDistance.hasEmptyMember(thiz) || GeodesicDistance.hasEmptyMember(that)) {
+                return Value.error(GeodesicDistance.ERROR_EMPTY_DISTANCE);
+            }
+            if ((long) thiz.getNumPoints() * that.getNumPoints() > MAX_PAIRWISE_COMPARISONS) {
+                return Value.error(ERROR_DISTANCE_COMPARISON_LIMIT.formatted(MAX_PAIRWISE_COMPARISONS));
+            }
+            return measurement.apply(thiz, that);
+        });
+    }
+
+    private static Value isAtMost(Value distance, double limit) {
+        return distance instanceof NumberValue(var meters) ? Value.of(meters.doubleValue() <= limit) : distance;
+    }
+
+    private static List<Geometry> membersOf(Geometry geometry) {
+        return GeometryRelations.membersOf(geometry).toList();
+    }
+
+    private static Value written(ParsedGeometry parsed) {
+        return parsed.error() == null ? GeoJson.write(parsed.geometry()) : parsed.error();
     }
 }

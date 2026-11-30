@@ -35,7 +35,6 @@ import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributes.http.BlockingWebClient;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
-import io.sapl.functions.geo.GeoJSONSchemata;
 import io.sapl.functions.geo.traccar.TraccarFunctionLibrary;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -62,7 +61,7 @@ public class TraccarPolicyInformationPoint {
     public static final String NAME           = "traccar";
     public static final String DESCRIPTION    = "This policy information point can fetch device positions and geofences from a traccar server.";
 
-    static final String ERROR_BAD_RESPONSE_EXPECTED_ARRAY = "Bad response. Expected a non-empty array, but got: %s.";
+    static final String ERROR_BAD_RESPONSE_EXPECTED_ARRAY = "Bad response. Expected a non-empty array.";
     static final String ERROR_CREDENTIAL_NOT_TEXT         = "Traccar credentials must be text values.";
     static final String ERROR_INSECURE_SCHEME             = "Traccar server '%s' baseUrl does not use https. Set 'allowInsecureHttp': true on that server entry to permit insecure transport.";
     static final String ERROR_REQUIRED_FIELD_MISSING      = "Required field '%s' missing from traccar configuration.";
@@ -114,7 +113,7 @@ public class TraccarPolicyInformationPoint {
              | `deviceId.<traccar.traccarPosition>` | Most recent position (Traccar schema) |
              | `deviceId.<traccar.position>` | Most recent position (GeoJSON) |
              | `geofenceId.<traccar.traccarGeofence>` | Single geofence metadata (Traccar schema) |
-             | `geofenceId.<traccar.geofenceGeometry>` | Single geofence geometry (GeoJSON) |
+             | `geofenceId.<traccar.geofenceGeometry>` | Single geofence geometry (any GeoJSON geometry) |
 
              Every attribute has two variations:
              * Without parameter: uses the operator's default server from `TRACCAR_CONFIG`.
@@ -245,8 +244,32 @@ public class TraccarPolicyInformationPoint {
              permit
                var position = subject.device.<traccar.position>;
                var fence    = subject.geofence.<traccar.geofenceGeometry>;
-               geo.contains(fence, position);
+               geo.covers(fence, position);
              ```
+
+             `geo.covers` counts a position on the edge of the fence as inside.
+
+             ## Valid and Outdated Positions
+
+             Traccar reports the last known position of a device, whatever its age. In a position in
+             the form of Traccar, `valid` is `false` if the device had no valid fix, and `outdated` is
+             `true` if the device sent no new position and the coordinates are those of an earlier one.
+             `fixTime` is the time of the fix, for a limit of the age. The GeoJSON of `<traccar.position>` does not have these
+             fields. A policy that depends on where a device is now checks them:
+
+             ```sapl
+             policy "geofence_check_of_a_current_position"
+             permit
+               var position = subject.device.<traccar.traccarPosition>;
+               position.valid;
+               !position.outdated;
+               var fence = subject.geofence.<traccar.geofenceGeometry>;
+               geo.covers(fence, traccar.traccarPositionToGeoJSON(position));
+             ```
+
+             A geofence that is a circle in Traccar is a polygon whose corners are on the
+             circle. A geofence that is a line stays a line. Positions near it are tested with
+             `geo.isWithinGeodesicDistance` and `traccar.traccarGeofenceDistance`.
             """;
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
@@ -649,9 +672,9 @@ public class TraccarPolicyInformationPoint {
         return Streams.distinctUntilChanged(webClient.httpRequest("GET", (ObjectValue) settingsOrError));
     }
 
-    @Attribute(schema = GeoJSONSchemata.POLYGON, docs = """
+    @Attribute(schema = TraccarSchemata.GEOFENCE_GEOMETRY_SCHEMA, docs = """
             ```geofenceEntityId.<traccar.geofenceGeometry>``` is an attribute that converts geofence metadata into GeoJSON format
-            for geometric representation. This method uses the environment variable `TRACCAR_CONFIG` to retrieve the
+            for geometric representation. A circle becomes a polygon, a line stays a line, and any other area keeps its kind of geometry. This method uses the environment variable `TRACCAR_CONFIG` to retrieve the
             server connection configuration.
 
             **Parameters:**
@@ -684,9 +707,9 @@ public class TraccarPolicyInformationPoint {
                 value -> toGeoJsonOrError(value, TraccarFunctionLibrary::traccarGeofenceToGeoJson)));
     }
 
-    @Attribute(schema = GeoJSONSchemata.POLYGON, docs = """
+    @Attribute(schema = TraccarSchemata.GEOFENCE_GEOMETRY_SCHEMA, docs = """
             ```geofenceEntityId.<traccar.geofenceGeometry(serverName)>``` is an attribute that converts geofence metadata into
-            GeoJSON format for geometric representation.
+            GeoJSON format for geometric representation. A circle becomes a polygon, a line stays a line, and any other area keeps its kind of geometry.
             It selects the named operator server from the `TRACCAR_CONFIG` environment variable.
 
             **Parameters:**
@@ -820,12 +843,12 @@ public class TraccarPolicyInformationPoint {
             return maybeArray;
         }
         if (!(maybeArray instanceof ArrayValue array) || array.isEmpty()) {
-            return Value.error(ERROR_BAD_RESPONSE_EXPECTED_ARRAY.formatted(maybeArray));
+            return Value.error(ERROR_BAD_RESPONSE_EXPECTED_ARRAY);
         }
         return array.getFirst();
     }
 
-    @Attribute(schema = GeoJSONSchemata.POINT, docs = """
+    @Attribute(schema = TraccarSchemata.POINT_SCHEMA, docs = """
             ```deviceEntityId.<traccar.position>``` is an attribute that converts the most recent position of a specific device
             from the Traccar server into GeoJSON format. This method uses the environment variable `TRACCAR_CONFIG`
             to retrieve the server connection configuration.
@@ -852,7 +875,7 @@ public class TraccarPolicyInformationPoint {
                 value -> toGeoJsonOrError(value, TraccarFunctionLibrary::traccarPositionToGeoJSON)));
     }
 
-    @Attribute(schema = GeoJSONSchemata.POINT, docs = """
+    @Attribute(schema = TraccarSchemata.POINT_SCHEMA, docs = """
             ```deviceEntityId.<traccar.position(serverName)>``` is an attribute that converts the most recent position of a
             specific device from the Traccar server into GeoJSON format.
             It selects the named operator server from the `TRACCAR_CONFIG` environment variable.

@@ -31,31 +31,16 @@
 	</parent>
 	
 	<artifactId>geo-functions</artifactId>
-	<name>SAPL geospatioal function library</name>
+	<name>SAPL geospatial function library</name>
 
 	<url>http://maven.apache.org</url>
 
 	<properties>
 		<jts.version>1.20.0</jts.version>
-		<geotools.version>35.2</geotools.version>
-		<spatial4j.version>0.8</spatial4j.version>
+		<geographiclib.version>2.1</geographiclib.version>
+		<proj4j.version>1.5.0</proj4j.version>
 		<main.basedir>${project.basedir}/../../</main.basedir>
 	</properties>
-
-	<!-- OSGeo repository for GeoTools libraries - only needed in this module -->
-	<repositories>
-		<repository>
-			<id>geo</id>
-			<name>OSGeo Release Repository</name>
-			<url>https://repo.osgeo.org/repository/release/</url>
-			<releases>
-				<enabled>true</enabled>
-			</releases>
-			<snapshots>
-				<enabled>false</enabled>
-			</snapshots>
-		</repository>
-	</repositories>
 
 	<dependencies>
 		<dependency>
@@ -69,40 +54,14 @@
 			<version>${jts.version}</version>
     	</dependency>
 		<dependency>
-			<groupId>org.locationtech.spatial4j</groupId>
-			<artifactId>spatial4j</artifactId>
-			<version>${spatial4j.version}</version>
+			<groupId>net.sf.geographiclib</groupId>
+			<artifactId>GeographicLib-Java</artifactId>
+			<version>${geographiclib.version}</version>
 		</dependency>
 		<dependency>
-			<groupId>org.locationtech.jts.io</groupId>
-			<artifactId>jts-io-common</artifactId>
-			<version>${jts.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>org.geotools.xsd</groupId>
-			<artifactId>gt-xsd-kml</artifactId>
-			<version>${geotools.version}</version>
-			<exclusions>
-    				<exclusion>
-      				<groupId>org.apache.xml</groupId>
-      				<artifactId>xml-commons-resolver</artifactId>
-    				</exclusion>
-			</exclusions>
-		</dependency>
-		<dependency>
-			<groupId>org.geotools.xsd</groupId>
-			<artifactId>gt-xsd-gml2</artifactId>
-			<version>${geotools.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>org.geotools.xsd</groupId>
-			<artifactId>gt-xsd-gml3</artifactId>
-			<version>${geotools.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>org.geotools</groupId>
-			<artifactId>gt-epsg-wkt</artifactId>
-			<version>${geotools.version}</version>
+			<groupId>org.locationtech.proj4j</groupId>
+			<artifactId>proj4j</artifactId>
+			<version>${proj4j.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.projectlombok</groupId>
