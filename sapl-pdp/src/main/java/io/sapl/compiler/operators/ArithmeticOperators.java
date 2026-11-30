@@ -156,7 +156,7 @@ public class ArithmeticOperators {
     public static Value unaryMinus(Value v, SourceLocation location) {
         if (!(v instanceof NumberValue(BigDecimal val)))
             return Value.errorAt(location, ERROR_TYPE_MISMATCH, v);
-        return new NumberValue(val.negate());
+        return admitted(val.negate(), location);
     }
 
     /**

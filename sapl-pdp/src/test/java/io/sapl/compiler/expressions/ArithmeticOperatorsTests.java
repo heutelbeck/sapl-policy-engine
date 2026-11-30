@@ -130,7 +130,15 @@ class ArithmeticOperatorsTests {
             arguments("unary plus preserves negative", UPLUS, Value.of(-5), Value.of(-5)),
             arguments("unary minus negates positive", UMINUS, Value.of(5), Value.of(-5)),
             arguments("unary minus negates negative", UMINUS, Value.of(-5), Value.of(5)),
-            arguments("unary minus zero unchanged", UMINUS, Value.of(0), Value.of(0)));
+            arguments("unary minus zero unchanged", UMINUS, Value.of(0), Value.of(0)),
+            arguments("unary minus keeps the scale of a fraction", UMINUS, Value.of(new BigDecimal("2.50")),
+                    Value.of(new BigDecimal("-2.50"))),
+            arguments("unary minus of the smallest 64-bit integer", UMINUS, Value.of(Long.MIN_VALUE),
+                    Value.of(new BigDecimal("9223372036854775808"))),
+            arguments("unary minus back into 64 bits", UMINUS, Value.of(new BigDecimal("9223372036854775808")),
+                    Value.of(Long.MIN_VALUE)),
+            arguments("unary minus of a large number", UMINUS, Value.of(new BigDecimal("1E+30")),
+                    Value.of(new BigDecimal("-1E+30"))));
     }
     // @formatter:on
 
