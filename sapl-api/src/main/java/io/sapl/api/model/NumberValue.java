@@ -57,6 +57,16 @@ public record NumberValue(@NonNull BigDecimal value) implements Value {
     }
 
     /**
+     * The number with the opposite sign. Negating changes neither the digits nor
+     * the scale of a number, so the result is always a number of the value model.
+     *
+     * @return the negated number
+     */
+    public NumberValue negated() {
+        return new NumberValue(value.negate());
+    }
+
+    /**
      * The exact text of this number. Magnitudes from 10<sup>-6</sup> inclusive to
      * 10<sup>21</sup> exclusive use plain decimal notation. Other nonzero values
      * use scientific notation. Equal numbers have the same text regardless of their

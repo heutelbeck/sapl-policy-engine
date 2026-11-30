@@ -154,9 +154,9 @@ public class ArithmeticOperators {
      * Unary minus - negates a numeric value.
      */
     public static Value unaryMinus(Value v, SourceLocation location) {
-        if (!(v instanceof NumberValue(BigDecimal val)))
+        if (!(v instanceof NumberValue number))
             return Value.errorAt(location, ERROR_TYPE_MISMATCH, v);
-        return admitted(val.negate(), location);
+        return number.negated();
     }
 
     /**

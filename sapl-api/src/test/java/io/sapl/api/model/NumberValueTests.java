@@ -50,6 +50,15 @@ class NumberValueTests {
                 arguments(new BigDecimal("-100")));
     }
 
+    @ParameterizedTest(name = "{0} negated is {1}")
+    @CsvSource({ "0, 0", "5, -5", "-5, 5", "2.50, -2.50", "-9223372036854775808, 9223372036854775808",
+            "9223372036854775808, -9223372036854775808", "9223372036854775808.0, -9223372036854775808", "1E+30, -1E+30",
+            "-1.5E-7, 1.5E-7" })
+    @DisplayName("a negated number has the opposite sign, its scale, and one form within 64 bits")
+    void whenNumberIsNegatedThenOnlyItsSignChanges(String number, String negated) {
+        assertThat(new NumberValue(new BigDecimal(number)).negated().value()).isEqualTo(new BigDecimal(negated));
+    }
+
     @Test
     @DisplayName("Constructor with null throws NullPointerException")
     void when_constructedWithNullValue_then_throws() {
