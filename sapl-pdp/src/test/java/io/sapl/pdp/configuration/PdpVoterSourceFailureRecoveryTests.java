@@ -38,6 +38,10 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
+import java.util.stream.Collectors;
+
+import java.util.stream.IntStream;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -144,6 +148,36 @@ class PdpVoterSourceFailureRecoveryTests {
                 softly.assertThat(commits).last().isEqualTo(replacement);
             });
             assertOriginalCause(failure, "replacement", PDP_ID, "IllegalStateException");
+        }
+    }
+
+    @Test
+    @DisplayName("A stack overflow while policies are indexed is a compile failure and the next configuration loads")
+    void whenIndexingOverflowsTheStackThenNextConfigurationLoads() throws InterruptedException {
+        when(clock.instant()).thenReturn(NOW);
+        val events = new MutablePluginsSource(plugins());
+        try (val source = source(events)) {
+            source.loadConfiguration(configuration("active", false));
+            val chain    = IntStream.range(1, 1_000)
+                    .mapToObj(i -> "var v%d = v%d && subject.a%d;".formatted(i, i - 1, i))
+                    .collect(Collectors.joining("\n"));
+            val policies = IntStream.range(0, 30)
+                    .mapToObj(i -> "policy \"p%d\" permit var v0 = subject.b%d; %s v999;".formatted(i, i, chain))
+                    .toList();
+            val deep     = new PDPConfiguration(PDP_ID, "deep", CombiningAlgorithm.DEFAULT, policies,
+                    new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
+            val failures = new ArrayList<Throwable>();
+            val loader   = new Thread(null, () -> source.loadConfiguration(deep), "small stack", 256 * 1024);
+            loader.setUncaughtExceptionHandler((ignored, failure) -> failures.add(failure));
+            loader.start();
+            loader.join();
+
+            assertThat(failures).isEmpty();
+            // Compiled code needs less stack, so the configuration may load.
+            assertThat(source.getPdpStatus(PDP_ID)).get().extracting(PdpStatus::state).isIn(PdpState.STALE,
+                    PdpState.LOADED);
+            source.loadConfiguration(configuration("recovered", true));
+            assertThat(decision(source)).isEqualTo(Decision.DENY);
         }
     }
 

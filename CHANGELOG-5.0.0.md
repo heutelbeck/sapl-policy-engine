@@ -170,3 +170,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - A constant of a policy keeps its key order and number notation when another policy has an equal constant in another form. Such constants could change the decision of a policy.
 - Breaking: the `configurationId` of a bundle manifest must be a JSON string.
 - A policy that is nested too deeply for its transformation is refused as invalid. Before, a `StackOverflowError` escaped.
+- A configuration whose indexing overflows the stack is refused like any other that does not compile, and the last good one is kept.

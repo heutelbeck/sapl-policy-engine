@@ -328,8 +328,9 @@ public class PdpVoterSource implements AutoCloseable {
         } catch (SaplCompilerException compilerException) {
             handleCompileFailure(pdpConfiguration, onCompileError, plugins, compilerException);
             return;
-        } catch (RuntimeException unexpected) {
-            // A compile-time hook (e.g. a plugin function broker invoked during constant
+        } catch (RuntimeException | StackOverflowError unexpected) {
+            // Indexing overflowed the stack, or a compile-time hook (e.g. a plugin function broker invoked during
+            // constant
             // folding) violated the never-throw contract. Treat any compile fault as a
             // compile failure so the swap path fails closed rather than stranding a voter
             // bound to the retired bundle.
