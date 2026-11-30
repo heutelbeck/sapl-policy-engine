@@ -158,6 +158,7 @@
 		<maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
 		<maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
 		<cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
+		<cyclonedx-core-java.version>13.1.0</cyclonedx-core-java.version>
 		<spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
 		<formatter-maven-plugin.version>2.29.0</formatter-maven-plugin.version>
 		<maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
@@ -564,6 +565,14 @@
 					<groupId>org.cyclonedx</groupId>
 					<artifactId>cyclonedx-maven-plugin</artifactId>
 					<version>${cyclonedx-maven-plugin.version}</version>
+					<dependencies>
+						<!-- Knows all keywords of the CycloneDX schema. Newer versions do not work with the plugin. -->
+						<dependency>
+							<groupId>org.cyclonedx</groupId>
+							<artifactId>cyclonedx-core-java</artifactId>
+							<version>${cyclonedx-core-java.version}</version>
+						</dependency>
+					</dependencies>
 				</plugin>
 				<plugin>
 					<groupId>org.codehaus.mojo</groupId>
