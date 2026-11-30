@@ -18,6 +18,7 @@
 package io.sapl.functions.geo.conformance;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NumberValue;
@@ -74,7 +75,7 @@ class GeoOutcome {
         }
         if (stated instanceof ObjectValue expected && result instanceof ObjectValue actual
                 && GeoJsonComparison.isGeometry(stated)) {
-            return expected.keySet().equals(actual.keySet()) && expected.get(TYPE).equals(actual.get(TYPE))
+            return expected.keySet().equals(actual.keySet()) && Objects.equals(expected.get(TYPE), actual.get(TYPE))
                     && GeoJsonComparison.haveEqualParts(stated, result);
         }
         return stated.equals(result);

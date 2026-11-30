@@ -30,6 +30,7 @@ import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.api.parallel.Resources;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
@@ -66,12 +67,12 @@ class GeographicFunctionLibraryLocaleTests {
                 Stream.generate(() -> Value.EMPTY_ARRAY).limit(GeoJson.MAX_GEOMETRY_COUNT + 1).toArray(Value[]::new));
         val many     = GeographicFunctionLibrary
                 .length(ObjectValue.builder().put("type", Value.of("MultiPoint")).put("coordinates", members).build());
-        val expected = new Value[] { Value.error("The width of a buffer must be between -360 and 360 degrees."), Value
-                .error("The width of a buffer must be 0, or at least 0.0000001 degrees and the 1000000th part of the extent of the geometry."),
+        val expected = List.of(Value.error("The width of a buffer must be between -360 and 360 degrees."), Value.error(
+                "The width of a buffer must be 0, or at least 0.0000001 degrees and the 1000000th part of the extent of the geometry."),
                 Value.error("Geographic input exceeds the maximum size of 4194304 bytes."),
                 Value.error("Geometry nesting exceeds the maximum of 128 levels."),
-                Value.error("Geometry exceeds the maximum of 100000 vertices or 50000 members.") };
-        assertThat(new Value[] { wide, narrow, large, deep, many }).hasOnlyElementsOfType(ErrorValue.class)
-                .containsExactly(expected);
+                Value.error("Geometry exceeds the maximum of 100000 vertices or 50000 members."));
+        assertThat(List.of(wide, narrow, large, deep, many)).hasOnlyElementsOfType(ErrorValue.class)
+                .isEqualTo(expected);
     }
 }

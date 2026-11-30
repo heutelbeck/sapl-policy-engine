@@ -43,12 +43,19 @@ final class Gml extends MarkupReader {
     static final String ERROR_FAILED_TO_PARSE_GML  = "Failed to parse GML.";
     static final String ERROR_NO_GEOMETRIES_IN_GML = "No geometries in GML.";
 
+    private static final String CURVE              = "Curve";
+    private static final String LINEAR_RING        = "LinearRing";
+    private static final String LINE_STRING        = "LineString";
+    private static final String POLYGON            = "Polygon";
+    private static final String POLYHEDRAL_SURFACE = "PolyhedralSurface";
+    private static final String SURFACE            = "Surface";
+
     private static final Set<String> BOUNDS     = Set.of("Box", "Envelope", "EnvelopeWithTimePeriod", "Null", "null");
     private static final Set<String> COLLECTION = Set.of("FeatureCollection");
-    private static final Set<String> CURVES     = Set.of("LineString", "Curve");
-    private static final Set<String> GEOMETRIES = Set.of("Point", "LineString", "LinearRing", "Polygon", "Curve",
-            "Surface", "PolyhedralSurface", "MultiPoint", "MultiLineString", "MultiPolygon", "MultiCurve",
-            "MultiSurface", "MultiGeometry");
+    private static final Set<String> CURVES     = Set.of(LINE_STRING, CURVE);
+    private static final Set<String> GEOMETRIES = Set.of("Point", LINE_STRING, LINEAR_RING, POLYGON, CURVE, SURFACE,
+            POLYHEDRAL_SURFACE, "MultiPoint", "MultiLineString", "MultiPolygon", "MultiCurve", "MultiSurface",
+            "MultiGeometry");
     private static final Set<String> MEMBER     = Set.of("pointMember", "lineStringMember", "polygonMember",
             "curveMember", "surfaceMember", "geometryMember");
     private static final Set<String> MEMBERS    = Set.of("pointMembers", "curveMembers", "surfaceMembers",
@@ -65,14 +72,14 @@ final class Gml extends MarkupReader {
             "Tin", "Triangle", "TriangulatedSurface");
     private static final Set<String> POSITIONS  = Set.of("coord", "coordinates", "lowerCorner", "pos", "posList",
             "upperCorner");
-    private static final Set<String> SURFACES   = Set.of("Polygon", "Surface", "PolyhedralSurface");
+    private static final Set<String> SURFACES   = Set.of(POLYGON, SURFACE, POLYHEDRAL_SURFACE);
 
     private static final String ADDITIONAL_OBJECTS  = "additionalObjects";
     private static final int    DIMENSION_INVALID   = -1;
     private static final int    DIMENSION_NOT_KNOWN = 0;
     private static final String WFS                 = "http://www.opengis.net/wfs/2.0";
 
-    private final List<Geometry> geometries  = new ArrayList<>();
+    private final List<Geometry> found       = new ArrayList<>();
     private final Set<String>    geometryIds = new HashSet<>();
     private final Set<String>    ids         = new HashSet<>();
     private final Boolean        swapAxes;
@@ -116,7 +123,7 @@ final class Gml extends MarkupReader {
         isWithoutNamespace = root.namespace().isEmpty() && GEOMETRIES.contains(root.name());
         addIds(root);
         val context = new Context(ReferenceSystem.GEOGRAPHIC, null, DIMENSION_NOT_KNOWN);
-        return isRead(root, context, false) && (!geometries.isEmpty() || !hasVacant) ? geometries : null;
+        return isRead(root, context, false) && (!found.isEmpty() || !hasVacant) ? found : null;
     }
 
     private void addIds(XmlElement element) {
@@ -139,7 +146,7 @@ final class Gml extends MarkupReader {
                 return true;
             }
             val geometry = isInObject ? null : geometry(element, context, 0);
-            return geometry != null && geometries.add(geometry);
+            return geometry != null && found.add(geometry);
         }
         if (POSITIONS.contains(element.name()) || isOneOf(OTHERS, element) || isReferenceToGeometry(element)
                 || WFS.equals(element.namespace()) && ADDITIONAL_OBJECTS.equals(element.name())) {
@@ -255,10 +262,10 @@ final class Gml extends MarkupReader {
         val context = in(outer, element);
         return switch (element.name()) {
         case "Point"                         -> point(positions(element, context));
-        case "LineString", "Curve"           -> line(curve(element, context));
-        case "LinearRing"                    -> lineOf(ring(positions(element, context)));
-        case "Polygon"                       -> polygon(element, context);
-        case "Surface", "PolyhedralSurface"  -> surface(element, context);
+        case LINE_STRING, CURVE              -> line(curve(element, context));
+        case LINEAR_RING                     -> lineOf(ring(positions(element, context)));
+        case POLYGON                         -> polygon(element, context);
+        case SURFACE, POLYHEDRAL_SURFACE     -> surface(element, context);
         case "MultiPoint"                    ->
             multi(element, context, depth, Geometry.TYPENAME_POINT, MarkupReader::multiPoint);
         case "MultiLineString", "MultiCurve" ->
@@ -293,22 +300,28 @@ final class Gml extends MarkupReader {
         val members = new ArrayList<Geometry>();
         for (val property : content(element)) {
             val parts = content(property);
-            if (parts.isEmpty() || !isOneOf(MEMBERS, property) && (!isOneOf(MEMBER, property) || parts.size() > 1)) {
+            if (!holdsMembers(property, parts.size())) {
                 return List.of();
             }
             for (val part : parts) {
-                if (isOneOf(GEOMETRIES, part) && isVacant(part)) {
-                    continue;
-                }
-                val member = isOneOf(GEOMETRIES, part) && isWithinDepth(depth) ? geometry(part, context, depth + 1)
-                        : null;
-                if (member == null) {
+                val isVacant = isOneOf(GEOMETRIES, part) && isVacant(part);
+                val member   = isVacant ? null : member(part, context, depth);
+                if (member != null) {
+                    members.add(member);
+                } else if (!isVacant) {
                     return List.of();
                 }
-                members.add(member);
             }
         }
         return members;
+    }
+
+    private boolean holdsMembers(XmlElement property, int parts) {
+        return parts > 0 && isOneOf(MEMBERS, property) || parts == 1 && isOneOf(MEMBER, property);
+    }
+
+    private Geometry member(XmlElement element, Context context, int depth) {
+        return isOneOf(GEOMETRIES, element) && isWithinDepth(depth) ? geometry(element, context, depth + 1) : null;
     }
 
     private Geometry polygon(XmlElement element, Context context) {
@@ -333,7 +346,7 @@ final class Gml extends MarkupReader {
 
     private LinearRing ringOf(XmlElement element, Context outer) {
         val context = in(outer, element);
-        if (isOneOf(Set.of("LinearRing"), element)) {
+        if (isOneOf(Set.of(LINEAR_RING), element)) {
             return ring(positions(element, context));
         }
         if (!isOneOf(Set.of("Ring"), element)) {
@@ -366,7 +379,7 @@ final class Gml extends MarkupReader {
     }
 
     private Coordinate[] curve(XmlElement element, Context context) {
-        if ("LineString".equals(element.name())) {
+        if (LINE_STRING.equals(element.name())) {
             return positions(element, context);
         }
         val segments = only(content(element));

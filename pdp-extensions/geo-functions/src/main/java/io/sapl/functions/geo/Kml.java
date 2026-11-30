@@ -37,12 +37,12 @@ final class Kml extends MarkupReader {
     static final String ERROR_FAILED_TO_PARSE_KML  = "Failed to parse KML.";
     static final String ERROR_NO_GEOMETRIES_IN_KML = "No geometries in KML.";
 
+    private static final String LINEAR_RING    = "LinearRing";
     private static final String MULTI_GEOMETRY = "MultiGeometry";
     private static final String PLACEMARK      = "Placemark";
 
     private static final Set<String> CONTAINERS = Set.of("kml", "Document", "Folder");
-    private static final Set<String> GEOMETRIES = Set.of("Point", "LineString", "LinearRing", "Polygon",
-            MULTI_GEOMETRY);
+    private static final Set<String> GEOMETRIES = Set.of("Point", "LineString", LINEAR_RING, "Polygon", MULTI_GEOMETRY);
     private static final Set<String> NAMESPACES = Set.of("", "http://www.opengis.net/kml/2.1",
             "http://www.opengis.net/kml/2.2", "http://www.opengis.net/kml/2.3", "https://www.opengis.net/kml/2.1",
             "https://www.opengis.net/kml/2.2", "https://www.opengis.net/kml/2.3", "http://earth.google.com/kml/2.0",
@@ -52,7 +52,7 @@ final class Kml extends MarkupReader {
     private static final Set<String> UNREADABLE = Set.of("Model", "Track", "MultiTrack", "NetworkLink", "coord",
             "coordinates", PLACEMARK);
 
-    private final List<Geometry> geometries = new ArrayList<>();
+    private final List<Geometry> found = new ArrayList<>();
 
     private boolean hasVacant;
 
@@ -74,7 +74,7 @@ final class Kml extends MarkupReader {
             val geometry = geometry(root, 0);
             return geometry == null ? null : List.of(geometry);
         }
-        return isRead(root) && (!geometries.isEmpty() || !hasVacant) ? geometries : null;
+        return isRead(root) && (!found.isEmpty() || !hasVacant) ? found : null;
     }
 
     private boolean isRead(XmlElement element) {
@@ -109,7 +109,7 @@ final class Kml extends MarkupReader {
             }
         }
         if (!parts.isEmpty()) {
-            geometries.add(oneOrCollection(parts));
+            found.add(oneOrCollection(parts));
         }
         return true;
     }
@@ -154,7 +154,7 @@ final class Kml extends MarkupReader {
         return switch (element.name()) {
         case "Point"      -> point(positions(element));
         case "LineString" -> line(positions(element));
-        case "LinearRing" -> lineOf(ring(positions(element)));
+        case LINEAR_RING  -> lineOf(ring(positions(element)));
         case "Polygon"    -> polygon(element);
         default           -> multiGeometry(element, depth);
         };
@@ -178,7 +178,7 @@ final class Kml extends MarkupReader {
 
     private boolean addRings(XmlElement boundary, List<LinearRing> rings) {
         for (val child : boundary.children()) {
-            val ring = isOneOf(Set.of("LinearRing"), child) ? ring(positions(child)) : null;
+            val ring = isOneOf(Set.of(LINEAR_RING), child) ? ring(positions(child)) : null;
             if (ring == null) {
                 return false;
             }

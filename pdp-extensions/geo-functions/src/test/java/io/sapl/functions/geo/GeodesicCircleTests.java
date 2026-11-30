@@ -80,8 +80,8 @@ class GeodesicCircleTests {
     }
 
     private static Stream<ObjectValue> cornersAndMiddles(ObjectValue circle) {
-        val corners = ((ArrayValue) ((ArrayValue) circle.get("coordinates")).getFirst()).stream()
-                .map(ArrayValue.class::cast).toList();
+        val corners = ((ArrayValue) ((ArrayValue) circle.getOrDefault("coordinates", Value.EMPTY_ARRAY)).getFirst())
+                .stream().map(ArrayValue.class::cast).toList();
         val middles = IntStream.range(1, corners.size())
                 .mapToObj(i -> point((ordinate(corners.get(i - 1), 0) + ordinate(corners.get(i), 0)) / 2,
                         (ordinate(corners.get(i - 1), 1) + ordinate(corners.get(i), 1)) / 2));

@@ -255,7 +255,8 @@ class GeographicFunctionLibraryDiagnosticsTests {
 
     private static ArrayValue positions(int count) {
         return Value.ofArray(IntStream.range(0, count)
-                .mapToObj(i -> Value.ofArray(Value.of(i % 100 * 0.5), Value.of(i / 100 * 0.05))).toArray(Value[]::new));
+                .mapToObj(i -> Value.ofArray(Value.of(i % 100 * 0.5), Value.of(Math.floorDiv(i, 100) * 0.05)))
+                .toArray(Value[]::new));
     }
 
     private static ObjectValue line(int count) {
@@ -360,12 +361,13 @@ class GeographicFunctionLibraryDiagnosticsTests {
      */
     private static ObjectValue parcels(int count, double west, double south) {
         return collection(IntStream.range(0, count)
-                .mapToObj(i -> parcel(west + i % 100 * 0.001, south + i / 100 * 0.001, 0.0005)).toArray(Value[]::new));
+                .mapToObj(i -> parcel(west + i % 100 * 0.001, south + Math.floorDiv(i, 100) * 0.001, 0.0005))
+                .toArray(Value[]::new));
     }
 
     private static ObjectValue adjacentParcels(int rows) {
-        return collection(IntStream.range(0, rows * rows).mapToObj(i -> parcel(i % rows * 0.5, i / rows * 0.5, 0.5))
-                .toArray(Value[]::new));
+        return collection(IntStream.range(0, rows * rows)
+                .mapToObj(i -> parcel(i % rows * 0.5, Math.floorDiv(i, rows) * 0.5, 0.5)).toArray(Value[]::new));
     }
 
     /**

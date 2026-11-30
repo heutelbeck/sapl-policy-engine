@@ -63,16 +63,16 @@ record ReferenceSystem(
             "urn:adv:crs:etrs89_utm32", 25832, "urn:adv:crs:etrs89_utm33", 25833);
 
     private static final Pattern COMPOUND_ADV = Pattern.compile("(urn:adv:crs:[^*]*+)\\*[^*]++");
-    private static final Pattern COMPOUND_EPSG = Pattern.compile("(epsg:[^+]*+)\\+[1-9][0-9]{3,4}+");
+    private static final Pattern COMPOUND_EPSG = Pattern.compile("(epsg:[^+]*+)\\+[1-9]\\d{3,4}+");
     private static final Pattern COMPOUND_URI = Pattern
             .compile("http://www\\.opengis\\.net/def/crs-compound\\?1=([^&]*+)&2=[^&]++");
     private static final Pattern COMPOUND_URN = Pattern.compile("urn:ogc:def:crs,crs:([^,]*+),crs:[^,]++");
 
     // These names do not state an order.
     private static final Pattern EAST_FIRST = Pattern
-            .compile("(?:epsg:|http://www\\.opengis\\.net/gml/srs/epsg\\.xml#)([1-9][0-9]{3,4})");
+            .compile("(?:epsg:|http://www\\.opengis\\.net/gml/srs/epsg\\.xml#)([1-9]\\d{3,4})");
     private static final Pattern NORTH_FIRST = Pattern.compile(
-            "(?:urn:(?:x-)?ogc:def:crs:epsg:(?:[0-9.]*:)?|http://www\\.opengis\\.net/def/crs/epsg/[0-9.]+/)([1-9][0-9]{3,4})");
+            "(?:urn:(?:x-)?ogc:def:crs:epsg:(?:[\\d.]*:)?|http://www\\.opengis\\.net/def/crs/epsg/[\\d.]+/)([1-9]\\d{3,4})");
 
     private static final int ETRS89 = 4258;
     private static final int ETRS89_3D = 4937;
@@ -142,8 +142,9 @@ record ReferenceSystem(
         if (CRS84.contains(name)) {
             return GEOGRAPHIC;
         }
-        if (ADV.containsKey(name)) {
-            return ofCode(ADV.get(name), false);
+        val code = ADV.get(name);
+        if (code != null) {
+            return ofCode(code, false);
         }
         val eastFirst = EAST_FIRST.matcher(name);
         if (eastFirst.matches()) {

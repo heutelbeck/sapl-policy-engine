@@ -75,10 +75,11 @@ final class GeoJson {
     static final double MAX_LATITUDE  = 90.0;
     static final double MAX_LONGITUDE = 180.0;
 
-    private static final String COORDINATES = "coordinates";
-    private static final String CRS         = "crs";
-    private static final String GEOMETRIES  = "geometries";
-    private static final String TYPE        = "type";
+    private static final String COORDINATES         = "coordinates";
+    private static final String CRS                 = "crs";
+    private static final String GEOMETRIES          = "geometries";
+    private static final String GEOMETRY_COLLECTION = "GeometryCollection";
+    private static final String TYPE                = "type";
 
     private static final Set<String> GEOMETRY_MEMBERS  = Set.of(TYPE, COORDINATES, GEOMETRIES);
     private static final Set<String> REFERENCE_SYSTEMS = Set.of("EPSG:4326", "OGC:CRS84",
@@ -200,21 +201,21 @@ final class GeoJson {
                 || !(geometry.get(TYPE) instanceof TextValue(var type))) {
             return null;
         }
-        val content = "GeometryCollection".equals(type) ? GEOMETRIES : COORDINATES;
+        val content = GEOMETRY_COLLECTION.equals(type) ? GEOMETRIES : COORDINATES;
         if (!(geometry.get(content) instanceof ArrayValue parts)) {
             return null;
         }
         return switch (type) {
-        case "Point"              -> point(parts);
-        case "LineString"         -> line(parts);
-        case "Polygon"            -> parts.isEmpty() ? FACTORY.createPolygon() : polygon(parts);
-        case "MultiPoint"         -> collection(parts, this::point, Point[]::new, FACTORY::createMultiPoint);
-        case "MultiLineString"    ->
+        case "Point"             -> point(parts);
+        case "LineString"        -> line(parts);
+        case "Polygon"           -> parts.isEmpty() ? FACTORY.createPolygon() : polygon(parts);
+        case "MultiPoint"        -> collection(parts, this::point, Point[]::new, FACTORY::createMultiPoint);
+        case "MultiLineString"   ->
             collection(parts, this::nonemptyLine, LineString[]::new, FACTORY::createMultiLineString);
-        case "MultiPolygon"       -> collection(parts, this::polygon, Polygon[]::new, FACTORY::createMultiPolygon);
-        case "GeometryCollection" -> collection(parts, member -> geometry(member, depth + 1), Geometry[]::new,
+        case "MultiPolygon"      -> collection(parts, this::polygon, Polygon[]::new, FACTORY::createMultiPolygon);
+        case GEOMETRY_COLLECTION -> collection(parts, member -> geometry(member, depth + 1), Geometry[]::new,
                 FACTORY::createGeometryCollection);
-        default                   -> null;
+        default                  -> null;
         };
     }
 
@@ -315,7 +316,7 @@ final class GeoJson {
 
     private static Value written(Geometry geometry) {
         if (isMixedCollection(geometry)) {
-            return geoJson("GeometryCollection", GEOMETRIES, array(membersOf(geometry).map(GeoJson::written)));
+            return geoJson(GEOMETRY_COLLECTION, GEOMETRIES, array(membersOf(geometry).map(GeoJson::written)));
         }
         return geoJson(kindOf(geometry), COORDINATES, coordinates(geometry));
     }

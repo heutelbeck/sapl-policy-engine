@@ -156,7 +156,7 @@ abstract class MarkupReader {
     }
 
     static Geometry polygon(List<LinearRing> shells, List<LinearRing> holes) {
-        return shells.size() != 1 ? null : FACTORY.createPolygon(shells.getFirst(), holes.toArray(LinearRing[]::new));
+        return shells.size() == 1 ? FACTORY.createPolygon(shells.getFirst(), holes.toArray(LinearRing[]::new)) : null;
     }
 
     static <S, T> T[] all(List<S> sources, Function<S, T> read, IntFunction<T[]> array) {
@@ -189,9 +189,9 @@ abstract class MarkupReader {
             problem = Value.error(ERROR_ORDER_OF_AXES);
             return null;
         }
-        val position  = system.isNorthFirst() != Boolean.TRUE.equals(swapAxes)
-                ? new Coordinate(ordinates[1], ordinates[0])
-                : new Coordinate(ordinates[0], ordinates[1]);
+        val position  = system.isNorthFirst() == Boolean.TRUE.equals(swapAxes)
+                ? new Coordinate(ordinates[0], ordinates[1])
+                : new Coordinate(ordinates[1], ordinates[0]);
         val inWgs84   = system.toWgs84(position);
         val converted = inWgs84 == null ? null : GeoJson.positionInRange(inWgs84);
         if (converted == null) {
