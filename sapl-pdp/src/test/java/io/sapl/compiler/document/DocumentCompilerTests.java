@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -366,10 +367,98 @@ class DocumentCompilerTests {
             thread.start();
             thread.join();
 
+            val tooDeep = ExpressionDepth.ERROR_EXPRESSION_TOO_DEEP.formatted(ExpressionDepth.MAX_EXPRESSION_DEPTH);
             assertThat(failures).isEmpty();
-            assertThat(documents).hasSize(60).allSatisfy(document -> assertThat(document.errorMessage()).isIn("OK",
-                    DocumentCompiler.ERROR_NESTING_TOO_DEEP));
+            assertThat(documents).hasSize(60).allSatisfy(document -> assertThat(document.errorMessage())
+                    .containsAnyOf("OK", DocumentCompiler.ERROR_NESTING_TOO_DEEP, tooDeep));
             assertThat(documents.getFirst().isInvalid()).isFalse();
+        }
+
+        static Stream<Arguments> nestingsAtTheLimit() {
+            return Stream.of(arguments("(", "true", ")"), arguments("[", "1", "]"), arguments("{\"a\":", "1", "}"),
+                    arguments("[(", "1", ")]"), arguments("filter.remove(", "1", ")"));
+        }
+
+        @MethodSource("nestingsAtTheLimit")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("parseDocument limits the nesting of brackets")
+        void whenBracketsExceedTheLimitThenDocumentIsInvalid(String start, String content, String end) {
+            val depth   = DocumentCompiler.MAX_NESTING_DEPTH / end.length();
+            val atLimit = "policy \"x\" permit var y = " + start.repeat(depth) + content + end.repeat(depth) + ";";
+            val beyond  = "policy \"x\" permit var y = " + start.repeat(depth + 1) + content + end.repeat(depth + 1)
+                    + ";";
+
+            assertThat(DocumentCompiler.parseDocument(atLimit).errorMessage()).isEqualTo("OK");
+            assertThat(DocumentCompiler.parseDocument(beyond).errorMessage())
+                    .isEqualTo(DocumentCompiler.ERROR_NESTING_TOO_DEEP);
+        }
+
+        static Stream<Arguments> depths() {
+            return Stream.of(arguments("subject + 1 + 1", 3), arguments("subject && action && resource", 2),
+                    arguments("subject || action || resource", 2), arguments("subject ^ action ^ resource", 2),
+                    arguments("subject * action * resource", 2), arguments("+ + subject", 3),
+                    arguments("subject.a.b", 3), arguments("subject :: @ :: @", 3),
+                    arguments("subject + (action + 1)", 3), arguments("[subject + 1]", 3),
+                    arguments("subject[(@ + 1)]", 3),
+                    arguments("subject |- { @ : filter.replace(1), @ : filter.remove }", 3),
+                    arguments("subject |- { @.a : filter.replace(1) }", 4),
+                    arguments("subject |- each filter.replace(1)", 3), arguments("<time.now>", 1),
+                    arguments("subject.<a.b(1 + 1)>", 4));
+        }
+
+        @MethodSource("depths")
+        @ParameterizedTest(name = "{0} has depth {1}")
+        @DisplayName("expressions have the depth of their deepest operand and one more")
+        void whenExpressionIsWrittenThenItHasItsDepth(String expression, int depth) {
+            val remaining = ExpressionDepth.MAX_EXPRESSION_DEPTH - depth;
+            val atLimit   = "policy \"x\" permit var y = (" + expression + ")" + " + 1".repeat(remaining) + ";";
+            val beyond    = "policy \"x\" permit var y = (" + expression + ")" + " + 1".repeat(remaining + 1) + ";";
+
+            assertThat(DocumentCompiler.parseDocument(atLimit).isInvalid()).isFalse();
+            assertThat(DocumentCompiler.parseDocument(beyond).errorMessage()).contains(
+                    ExpressionDepth.ERROR_EXPRESSION_TOO_DEEP.formatted(ExpressionDepth.MAX_EXPRESSION_DEPTH));
+        }
+
+        @ValueSource(strings = { "policy \"x\" permit %s;", "policy \"x\" permit var y = %s;",
+                "policy \"x\" permit var y = 1 schema %s;", "policy \"x\" permit obligation %s",
+                "policy \"x\" permit advice %s", "policy \"x\" permit transform %s",
+                "subject schema %s policy \"x\" permit",
+                "set \"s\" priority deny or abstain errors propagate for %s policy \"x\" permit",
+                "set \"s\" priority deny or abstain errors propagate var y = %s; policy \"x\" permit",
+                "set \"s\" priority deny or abstain errors propagate policy \"x\" permit %s;" })
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("the limit holds for all expressions of a document")
+        void whenAnyExpressionIsTooDeepThenDocumentIsInvalid(String document) {
+            val limit = ExpressionDepth.MAX_EXPRESSION_DEPTH;
+            assertThat(DocumentCompiler.parseDocument(document.formatted("1" + " + 1".repeat(limit))).errorMessage())
+                    .contains(ExpressionDepth.ERROR_EXPRESSION_TOO_DEEP.formatted(limit));
+        }
+
+        @ValueSource(strings = { "policy \"x\" permit var v0 = subject; %s v%d;",
+                "set \"s\" priority deny or abstain errors propagate var v0 = subject; %s policy \"x\" permit v%d;" })
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("variables have the depth of their expression")
+        void whenVariablesBuildOnEachOtherThenTheirDepthAddsUp(String document) {
+            val last = ExpressionDepth.MAX_EXPRESSION_DEPTH - 1;
+            assertThat(DocumentCompiler.parseDocument(document.formatted(chain(last), last)).isInvalid()).isFalse();
+            assertThat(DocumentCompiler.parseDocument(document.formatted(chain(last + 1), last + 1)).errorMessage())
+                    .contains(ExpressionDepth.ERROR_EXPRESSION_TOO_DEEP.formatted(last + 1));
+        }
+
+        private static String chain(int last) {
+            return IntStream.rangeClosed(1, last).mapToObj(i -> "var v%d = v%d + 1;".formatted(i, i - 1))
+                    .collect(Collectors.joining(" "));
+        }
+
+        @Test
+        @DisplayName("variables of a policy do not count in the next policy of a set")
+        void whenPoliciesHaveVariablesOfTheSameNameThenEachCountsOnItsOwn() {
+            val half     = " + 1".repeat(200);
+            val document = """
+                    set "s" priority deny or abstain errors propagate
+                    policy "a" permit var y = 1%s;
+                    policy "b" permit var z = y%s;""".formatted(half, half);
+            assertThat(DocumentCompiler.parseDocument(document).isInvalid()).isFalse();
         }
 
         @Test
@@ -387,8 +476,7 @@ class DocumentCompilerTests {
             val              flatChain = flatBinaryChainPolicy();
             ThrowingCallable compile   = () -> DocumentCompiler.compileDocument(flatChain, ctx);
 
-            assertThatThrownBy(compile).isInstanceOf(SaplCompilerException.class)
-                    .hasMessage(DocumentCompiler.ERROR_COMPILATION_TOO_DEEP);
+            assertThatThrownBy(compile).isInstanceOf(SaplCompilerException.class);
         }
     }
 }

@@ -53,6 +53,9 @@ public class DocumentCompiler {
      */
     public static final int MAX_DOCUMENT_SIZE_BYTES = 2 * 1024 * 1024;
 
+    /** The deepest nesting of parentheses, brackets and braces in a SAPL document. */
+    static final int MAX_NESTING_DEPTH = 32;
+
     private final SAPLValidator validator = new SAPLValidator();
 
     public static CompiledDocument compileDocument(String saplDocument, CompilationContext ctx) {
@@ -92,7 +95,9 @@ public class DocumentCompiler {
                 // mutable state (import map, schemas), so sharing one instance would
                 // let concurrent compilations of different documents race and resolve
                 // names against another document's imports.
-                ast = new AstTransformer().visitSapl(result.parseTree());
+                val transformed = new AstTransformer().visitSapl(result.parseTree());
+                ExpressionDepth.check(transformed);
+                ast = transformed;
             } catch (SaplCompilerException e) {
                 val location = e.getLocation();
                 if (location != null) {
@@ -150,6 +155,11 @@ public class DocumentCompiler {
         parser.addErrorListener(errorListener);
 
         SAPLParser.SaplContext tree = null;
+        tokenStream.fill();
+        if (isNestedTooDeeply(tokenStream.getTokens())) {
+            syntaxErrors.add(ERROR_NESTING_TOO_DEEP);
+            return new ParseResult(null, syntaxErrors);
+        }
         try {
             tree = parser.sapl();
         } catch (StackOverflowError e) {
@@ -158,6 +168,21 @@ public class DocumentCompiler {
             syntaxErrors.add(ERROR_NESTING_TOO_DEEP);
         }
         return new ParseResult(tree, syntaxErrors);
+    }
+
+    private static boolean isNestedTooDeeply(List<Token> tokens) {
+        var depth = 0;
+        for (val token : tokens) {
+            switch (token.getType()) {
+            case SAPLLexer.LPAREN, SAPLLexer.LBRACKET, SAPLLexer.LBRACE -> depth++;
+            case SAPLLexer.RPAREN, SAPLLexer.RBRACKET, SAPLLexer.RBRACE -> depth = Math.max(0, depth - 1);
+            default                                                     -> { /* not a bracket */ }
+            }
+            if (depth > MAX_NESTING_DEPTH) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private record ParseResult(SAPLParser.SaplContext parseTree, List<String> syntaxErrors) {}

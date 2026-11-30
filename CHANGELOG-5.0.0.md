@@ -173,3 +173,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - A configuration whose indexing overflows the stack is refused like any other that does not compile, and the last good one is kept.
 - An error while a configuration is loaded, for example from too little memory, no longer ends the monitoring of its directory or bundle source. The PDP fails closed until the next configuration loads.
 - A decision whose evaluation overflows the stack is `INDETERMINATE`. Before, `decideOnce` threw a `StackOverflowError` and a stream of decisions hung.
+- Breaking: brackets in policies and test definitions nest at most 32 deep, and expressions are at most 256 deep. A variable counts with the depth of the expression that defines it. Before, the limit depended on the stack.

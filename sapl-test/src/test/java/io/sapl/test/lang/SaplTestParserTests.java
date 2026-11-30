@@ -24,6 +24,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import lombok.val;
+
 @DisplayName("SaplTestParser tests")
 class SaplTestParserTests {
 
@@ -125,6 +127,16 @@ class SaplTestParserTests {
         assertThat(subscription.action).isNotNull();
         assertThat(subscription.resource).isNotNull();
         assertThat(subscription.env).isNotNull();
+    }
+
+    @Test
+    @DisplayName("brackets nested beyond the limit are refused")
+    void whenBracketsAreNestedTooDeeplyThenTestDefinitionIsRefused() {
+        val depth  = SaplTestParser.MAX_NESTING_DEPTH + 1;
+        val nested = "[".repeat(depth) + "]".repeat(depth);
+
+        assertThatThrownBy(() -> SaplTestParser.parse(nested)).isInstanceOf(SaplTestException.class)
+                .hasMessage(SaplTestParser.ERROR_NESTING_TOO_DEEP);
     }
 
 }

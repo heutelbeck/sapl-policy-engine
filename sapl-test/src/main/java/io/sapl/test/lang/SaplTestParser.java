@@ -25,17 +25,22 @@ import io.sapl.test.grammar.antlr.SAPLTestParser.SaplTestContext;
 import lombok.experimental.UtilityClass;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.Token;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 @UtilityClass
 public class SaplTestParser {
 
     static final String ERROR_FAILED_TO_READ_TEST_DEFINITION = "Failed to read test definition.";
+    static final String ERROR_NESTING_TOO_DEEP               = "The nesting of the test definition is too deep.";
     static final String ERROR_PARSING_ERRORS                 = "Parsing errors: %s";
+
+    static final int MAX_NESTING_DEPTH = 32;
 
     /**
      * Parses a SAPL test definition from a string.
@@ -87,13 +92,41 @@ public class SaplTestParser {
         parser.removeErrorListeners();
         parser.addErrorListener(errorListener);
 
-        var parseTree = parser.saplTest();
+        tokenStream.fill();
+        if (isNestedTooDeeply(tokenStream.getTokens())) {
+            throw new SaplTestException(ERROR_NESTING_TOO_DEEP);
+        }
+
+        var parseTree = parsed(parser);
 
         if (errorListener.hasErrors()) {
             throw new SaplTestException(ERROR_PARSING_ERRORS.formatted(errorListener.getErrors()));
         }
 
         return parseTree;
+    }
+
+    private static SaplTestContext parsed(SAPLTestParser parser) {
+        try {
+            return parser.saplTest();
+        } catch (StackOverflowError e) {
+            throw new SaplTestException(ERROR_NESTING_TOO_DEEP, e);
+        }
+    }
+
+    private static boolean isNestedTooDeeply(List<Token> tokens) {
+        var depth = 0;
+        for (var token : tokens) {
+            switch (token.getType()) {
+            case SAPLTestLexer.LPAREN, SAPLTestLexer.LBRACKET, SAPLTestLexer.LBRACE -> depth++;
+            case SAPLTestLexer.RPAREN, SAPLTestLexer.RBRACKET, SAPLTestLexer.RBRACE -> depth = Math.max(0, depth - 1);
+            default                                                                 -> { /* not a bracket */ }
+            }
+            if (depth > MAX_NESTING_DEPTH) {
+                return true;
+            }
+        }
+        return false;
     }
 
 }
