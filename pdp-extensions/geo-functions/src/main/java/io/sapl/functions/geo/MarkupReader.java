@@ -17,6 +17,7 @@
  */
 package io.sapl.functions.geo;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.functions.geo.GeoJson.ParsedGeometry;
 import lombok.val;
@@ -96,6 +97,21 @@ abstract class MarkupReader {
 
     static Geometry multiPolygon(List<Geometry> members) {
         return FACTORY.createMultiPolygon(members.toArray(Polygon[]::new));
+    }
+
+    /**
+     * @param polygons polygons
+     * @return their multi polygon, their collection if that is not valid, or
+     * {@code null} if it is too much work
+     */
+    final Geometry areaOrCollection(List<Geometry> polygons) {
+        val area    = multiPolygon(polygons);
+        val isValid = GeometryValidity.isValid(area);
+        if (isValid instanceof ErrorValue) {
+            problem = isValid;
+            return null;
+        }
+        return Value.TRUE.equals(isValid) ? area : collection(polygons);
     }
 
     /**

@@ -188,7 +188,8 @@ final class Kml extends MarkupReader {
     }
 
     /**
-     * A multi geometry of one kind is the multi geometry of that kind.
+     * A multi geometry of one kind is the multi geometry of that kind, or a
+     * collection of polygons that are no valid multi polygon.
      */
     private Geometry multiGeometry(XmlElement element, int depth) {
         val members = new ArrayList<Geometry>();
@@ -209,7 +210,7 @@ final class Kml extends MarkupReader {
         return switch (kinds.getFirst()) {
         case Geometry.TYPENAME_POINT      -> multiPoint(members);
         case Geometry.TYPENAME_LINESTRING -> multiLine(members);
-        case Geometry.TYPENAME_POLYGON    -> multiPolygon(members);
+        case Geometry.TYPENAME_POLYGON    -> areaOrCollection(members);
         default                           -> collection(members);
         };
     }
