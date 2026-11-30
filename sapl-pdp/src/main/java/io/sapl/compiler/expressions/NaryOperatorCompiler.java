@@ -198,18 +198,18 @@ public class NaryOperatorCompiler {
             return other instanceof NaryPure nary && opType == nary.opType
                     && areIdentical(valueResult, nary.valueResult) && areEqualInOrder(pures, nary.pures);
         }
-    }
 
-    private static boolean areEqualInOrder(List<PureOperator> mine, List<PureOperator> yours) {
-        if (mine.size() != yours.size()) {
-            return false;
-        }
-        for (var i = 0; i < mine.size(); i++) {
-            if (!mine.get(i).semanticEquals(yours.get(i))) {
+        private static boolean areEqualInOrder(List<PureOperator> mine, List<PureOperator> yours) {
+            if (mine.size() != yours.size()) {
                 return false;
             }
+            for (var i = 0; i < mine.size(); i++) {
+                if (!mine.get(i).semanticEquals(yours.get(i))) {
+                    return false;
+                }
+            }
+            return true;
         }
-        return true;
     }
 
     /**
