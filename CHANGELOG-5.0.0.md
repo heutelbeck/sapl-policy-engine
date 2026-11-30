@@ -140,3 +140,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - Breaking: `x509.isValidAt` refuses negative years.
 - A configuration has the same derived id under every JVM locale.
 - The node and its command line format numbers independently of the JVM locale.
+- Breaking: equal numbers have the same text. `"n=" + 1E2` is `"n=100"` instead of `"n=1E+2"`, and `"n=" + 2.50` is `"n=2.5"`. Magnitudes below `1e-6` or of at least `1e21` use scientific notation.
