@@ -23,10 +23,16 @@ import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import static io.sapl.util.SaplTesting.FUNCTION_BROKER;
+import static io.sapl.util.SaplTesting.compilationContext;
+import static io.sapl.util.SaplTesting.compileExpression;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -83,6 +89,24 @@ class CompilationContextTests {
         public long semanticHash() {
             return 13L;
         }
+    }
+
+    @ParameterizedTest(name = "{0} after {1}")
+    @CsvSource(delimiter = ';', textBlock = """
+            {"b":2,"a":1} ; {"a":1,"b":2}
+            [{"b":2,"a":1}] ; [{"a":1,"b":2}]
+            {"x":{"b":2,"a":1}} ; {"x":{"a":1,"b":2}}
+            1E2 ; 100
+            [1E2] ; [100]
+            """)
+    @DisplayName("a constant keeps its key order and number notation when an equal constant was compiled before")
+    void whenEqualConstantWasCompiledBeforeThenConstantKeepsItsForm(String constant, String compiledBefore) {
+        val ctx   = compilationContext(FUNCTION_BROKER);
+        val alone = compileExpression(constant, compilationContext(FUNCTION_BROKER));
+        compileExpression(compiledBefore, ctx);
+        assertThat((Value) compileExpression(constant, ctx)).isEqualTo(alone)
+                .extracting(ValueJsonMarshaller::toJsonString)
+                .isEqualTo(ValueJsonMarshaller.toJsonString((Value) alone));
     }
 
     @Test

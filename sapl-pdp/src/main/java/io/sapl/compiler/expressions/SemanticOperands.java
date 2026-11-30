@@ -37,6 +37,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 
+import static io.sapl.api.model.ValueIdentity.areIdentical;
 import static io.sapl.ast.BinaryOperatorType.XOR;
 
 /**
@@ -157,7 +158,7 @@ class SemanticOperands {
         if (mine instanceof PureOperator pure) {
             return yours instanceof PureOperator other && pure.semanticEquals(other);
         }
-        return mine.equals(yours);
+        return yours instanceof Value other && areIdentical((Value) mine, other);
     }
 
 }

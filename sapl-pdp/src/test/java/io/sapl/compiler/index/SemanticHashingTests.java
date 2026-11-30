@@ -209,7 +209,7 @@ class SemanticHashingTests {
     }
 
     @Nested
-    @DisplayName("valueHash - consistency with value equality")
+    @DisplayName("valueHash - consistency with value identity")
     class ValueHashConsistencyTests {
 
         @Test
@@ -228,12 +228,12 @@ class SemanticHashingTests {
         }
 
         @Test
-        @DisplayName("equal objects with different key order produce equal hash")
-        void whenObjectsDifferByKeyOrderThenEqualHash() {
+        @DisplayName("equal objects with different key order produce different hash")
+        void whenObjectsDifferByKeyOrderThenDifferentHash() {
             val first  = Value.ofJson("{\"a\":1,\"b\":2}");
             val second = Value.ofJson("{\"b\":2,\"a\":1}");
             assertThat(first).isEqualTo(second);
-            assertThat(valueHash(first)).isEqualTo(valueHash(second));
+            assertThat(valueHash(first)).isNotEqualTo(valueHash(second));
         }
     }
 
@@ -257,6 +257,15 @@ class SemanticHashingTests {
         @DisplayName("a text value and a number with the same lexical form do not collide")
         void whenTextAndNumberShareLexicalFormThenDistinctHash() {
             assertThat(valueHash(Value.of("1"))).isNotEqualTo(valueHash(Value.of(1L)));
+        }
+
+        @Test
+        @DisplayName("equal numbers that are written differently produce different hash")
+        void whenNumbersAreWrittenDifferentlyThenDifferentHash() {
+            val first  = Value.of(new BigDecimal("1E+2"));
+            val second = Value.of(new BigDecimal("100"));
+            assertThat(first).isEqualTo(second);
+            assertThat(valueHash(first)).isNotEqualTo(valueHash(second));
         }
 
         @Test

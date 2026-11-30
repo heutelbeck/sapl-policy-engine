@@ -63,7 +63,7 @@ public non-sealed interface PureOperator extends CompiledExpression {
      * into one predicate in the policy index and change which documents apply.
      * <p>
      * Record implementations are compared component by component: child
-     * operators recursively, constant {@link Value}s by value equality,
+     * operators recursively, constant {@link Value}s by {@link ValueIdentity},
      * identifiers and operator kinds by equality. Source locations and
      * compiled lambdas (which are derived from the semantic fields) are
      * ignored. Implementations that are not records fall back to hash
@@ -114,7 +114,7 @@ public non-sealed interface PureOperator extends CompiledExpression {
         return switch (mine) {
         case PureOperator minePure -> yours instanceof PureOperator yoursPure && minePure.semanticEquals(yoursPure);
         case List<?> mineList      -> yours instanceof List<?> yoursList && semanticListEquals(mineList, yoursList);
-        case Value ignored         -> mine.equals(yours);
+        case Value value           -> yours instanceof Value other && ValueIdentity.areIdentical(value, other);
         // A known leaf compares by value. Any other type is kept distinct (safe).
         default -> isSemanticLeaf(mine) && mine.equals(yours);
         };

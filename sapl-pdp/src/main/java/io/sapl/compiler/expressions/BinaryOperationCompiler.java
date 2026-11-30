@@ -32,6 +32,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 
+import static io.sapl.api.model.ValueIdentity.areIdentical;
 import static io.sapl.ast.BinaryOperatorType.*;
 
 @UtilityClass
@@ -212,9 +213,9 @@ public class BinaryOperationCompiler {
             }
             return switch (other) {
             case BinaryValuePure(var otherType, var ignoredOp, var otherValue, var otherOperand, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
-                opType == otherType && lv.equals(otherValue) && rp.semanticEquals(otherOperand);
+                opType == otherType && areIdentical(lv, otherValue) && rp.semanticEquals(otherOperand);
             case BinaryPureValue(var otherType, var ignoredOp, var otherOperand, var otherValue, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
-                opType.swapped() == otherType && lv.equals(otherValue) && rp.semanticEquals(otherOperand);
+                opType.swapped() == otherType && areIdentical(lv, otherValue) && rp.semanticEquals(otherOperand);
             case null,
                     default                                                                                                                                       ->
                 false;
@@ -254,9 +255,9 @@ public class BinaryOperationCompiler {
             }
             return switch (other) {
             case BinaryPureValue(var otherType, var ignoredOp, var otherOperand, var otherValue, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
-                opType == otherType && rv.equals(otherValue) && lp.semanticEquals(otherOperand);
+                opType == otherType && areIdentical(rv, otherValue) && lp.semanticEquals(otherOperand);
             case BinaryValuePure(var otherType, var ignoredOp, var otherValue, var otherOperand, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
-                opType.swapped() == otherType && rv.equals(otherValue) && lp.semanticEquals(otherOperand);
+                opType.swapped() == otherType && areIdentical(rv, otherValue) && lp.semanticEquals(otherOperand);
             case null,
                     default                                                                                                                                       ->
                 false;

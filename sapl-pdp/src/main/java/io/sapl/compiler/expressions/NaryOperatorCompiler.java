@@ -30,9 +30,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.api.model.ValueIdentity.areIdentical;
 import static io.sapl.ast.BinaryOperatorType.XOR;
 
 /**
@@ -196,7 +196,7 @@ public class NaryOperatorCompiler {
                 return SemanticOperands.areEqualExclusiveOrs(this, other);
             }
             return other instanceof NaryPure nary && opType == nary.opType
-                    && Objects.equals(valueResult, nary.valueResult) && areEqualInOrder(pures, nary.pures);
+                    && areIdentical(valueResult, nary.valueResult) && areEqualInOrder(pures, nary.pures);
         }
     }
 

@@ -26,6 +26,7 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueIdentity;
 import io.sapl.ast.BinaryOperatorType;
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -83,18 +84,17 @@ public class SemanticHashing {
     private static final long ARRAY_KIND        = kindHash(ArrayValue.class);
     private static final long OBJECT_KIND       = kindHash(ObjectValue.class);
     private static final long OBJECT_ENTRY_KIND = fmix64(OBJECT_KIND);
-    private static final long ZERO_NUMBER_HASH  = ordered(NUMBER_KIND, 0L);
 
     // Memoization of the pure content hashers. Policy text and constant values repeat heavily across
     // predicates, so caching avoids re-folding the same strings and re-walking the same containers.
     // Bounded to cap memory under pathological input.
-    private static final int                             HASH_CACHE_LIMIT = 1 << 20;
-    private static final ConcurrentHashMap<String, Long> TEXT_HASH_CACHE  = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Value, Long>  VALUE_HASH_CACHE = new ConcurrentHashMap<>();
+    private static final int                                        HASH_CACHE_LIMIT = 1 << 20;
+    private static final ConcurrentHashMap<String, Long>            TEXT_HASH_CACHE  = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<ValueIdentity.Key, Long> VALUE_HASH_CACHE = new ConcurrentHashMap<>();
 
     /**
      * Computes a full 64-bit content hash of a constant value, consistent with
-     * {@link Value} equality. Equal values produce equal hashes. Unlike
+     * {@link ValueIdentity}. Identical values produce equal hashes. Unlike
      * the 32-bit {@link Object#hashCode()} of the value records, this folds the
      * entire content through {@link #fmix64} so that distinct constants do not
      * share identity in the policy index through dense 32-bit collisions (for
@@ -102,7 +102,7 @@ public class SemanticHashing {
      * {@link String#hashCode()}).
      *
      * @param value the constant value to hash
-     * @return a 64-bit content hash consistent with value equality
+     * @return a 64-bit content hash consistent with value identity
      */
     public static long valueHash(Value value) {
         return switch (value) {
@@ -119,13 +119,14 @@ public class SemanticHashing {
     }
 
     private static long cachedContainerHash(Value container) {
-        val cached = VALUE_HASH_CACHE.get(container);
+        val key    = new ValueIdentity.Key(container);
+        val cached = VALUE_HASH_CACHE.get(key);
         if (cached != null) {
             return cached;
         }
         val hash = container instanceof ArrayValue array ? arrayHash(array) : objectHash((ObjectValue) container);
         if (VALUE_HASH_CACHE.size() < HASH_CACHE_LIMIT) {
-            VALUE_HASH_CACHE.putIfAbsent(container, hash);
+            VALUE_HASH_CACHE.putIfAbsent(key, hash);
         }
         return hash;
     }
@@ -157,13 +158,8 @@ public class SemanticHashing {
     }
 
     private static long numberHash(BigDecimal number) {
-        if (number.signum() == 0) {
-            return ZERO_NUMBER_HASH;
-        }
-        // Numerical equality treats 1.0 and 1.00 as equal, so hash the canonical form.
-        val  normalized = number.stripTrailingZeros();
-        long hash       = ordered(NUMBER_KIND, normalized.scale());
-        for (val b : normalized.unscaledValue().toByteArray()) {
+        long hash = ordered(NUMBER_KIND, number.scale());
+        for (val b : number.unscaledValue().toByteArray()) {
             hash = combine(hash, b);
         }
         return hash;
@@ -178,13 +174,12 @@ public class SemanticHashing {
     }
 
     private static long objectHash(Map<String, Value> object) {
-        // Object equality is order-independent, so accumulate entry hashes
-        // through a commutative sum before mixing.
-        long entries = 0L;
+        // The order of the keys can be observed, for example as text.
+        long hash = fmix64(OBJECT_KIND);
         for (val entry : object.entrySet()) {
-            entries += ordered(OBJECT_ENTRY_KIND, textHash(entry.getKey()), valueHash(entry.getValue()));
+            hash = combine(hash, ordered(OBJECT_ENTRY_KIND, textHash(entry.getKey()), valueHash(entry.getValue())));
         }
-        return ordered(OBJECT_KIND, entries);
+        return hash;
     }
 
     /**

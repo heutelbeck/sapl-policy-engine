@@ -50,15 +50,15 @@ import lombok.val;
 @Setter
 @ToString
 public class CompilationContext {
-    private String                          pdpId                    = "defaultPdp";
-    private String                          configurationId          = "defaultConfiguration";
-    final FunctionBroker                    functionBroker;
-    final PdpData                           data;
-    private Map<String, CompiledExpression> documentVariablesInScope = new HashMap<>();
-    private Set<String>                     localVariableNames       = new HashSet<>();
-    private final Map<Value, Value>         valueDedup               = new HashMap<>();
-    private CompilerOptions                 compilerOptions          = CompilerOptions.DEFAULTS;
-    private Map<IndexPredicate, Value>      foldingCache             = new HashMap<>();
+    private String                              pdpId                    = "defaultPdp";
+    private String                              configurationId          = "defaultConfiguration";
+    final FunctionBroker                        functionBroker;
+    final PdpData                               data;
+    private Map<String, CompiledExpression>     documentVariablesInScope = new HashMap<>();
+    private Set<String>                         localVariableNames       = new HashSet<>();
+    private final Map<ValueIdentity.Key, Value> valueDedup               = new HashMap<>();
+    private CompilerOptions                     compilerOptions          = CompilerOptions.DEFAULTS;
+    private Map<IndexPredicate, Value>          foldingCache             = new HashMap<>();
 
     public CompilationContext(String pdpId, String configurationId, PdpData data, FunctionBroker functionBroker) {
         this.pdpId           = pdpId;
@@ -136,7 +136,7 @@ public class CompilationContext {
     /**
      * Central compile-time optimization: folds, caches, and deduplicates.
      * <ul>
-     * <li>Value: deduplicates via identity map. An error is returned as-is,
+     * <li>Value: deduplicates by {@link ValueIdentity}. An error is returned as-is,
      * because equal errors differ in their source location.</li>
      * <li>StreamOperator: returns as-is</li>
      * <li>PureOperator depending on subscription or relative context:
@@ -166,7 +166,7 @@ public class CompilationContext {
             // Equal errors differ in their source location.
             return value;
         }
-        val existing = valueDedup.putIfAbsent(value, value);
+        val existing = valueDedup.putIfAbsent(new ValueIdentity.Key(value), value);
         return existing != null ? existing : value;
     }
 

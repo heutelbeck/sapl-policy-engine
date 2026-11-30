@@ -135,6 +135,9 @@ class IndexPredicateTests {
                 subject > 1 ; subject < 1
                 subject > 1 ; 1 <= subject
                 subject == "a" ; "b" == subject
+                subject + {"a":1,"b":2} ; subject + {"b":2,"a":1}
+                subject + [{"a":1,"b":2}] ; subject + [{"b":2,"a":1}]
+                subject + 1E2 ; subject + 100
                 subject * action * resource ; resource * action * subject
                 subject ^ action ^ resource ; subject ^ action ^ action
                 subject && action ; subject || action
