@@ -200,7 +200,7 @@ public class PostgresAttributeStore implements AttributeStore {
 
     @Override
     public void applyAll(List<Change> changes, String pdpId) {
-        // concatMap --> führe writes nach und nach auf der gleichen Verbindung als Transaktion aus
+        // concatMap executes the writes on the same connection within the transaction
         var toWrite = Flux.fromIterable(changes)
                 .concatMap(change -> change.isDelete() ? deleteSpec(change.key(), pdpId).then()
                         : upsertSpec(change.key(), change.value(), expiresAt(change.ttl()), pdpId).then());

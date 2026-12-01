@@ -262,7 +262,7 @@ class PostgresAttributeRepositoryTests {
 
         @Test
         @DisplayName("then repository reconnects and catches up on changes missed during the downtime")
-        void thenObserverEventuallyReceivesChangesMissedDuringdowntime() {
+        void thenObserverReceivedMissedChangesDuringDowntime() {
             try (val repo2 = newRepository("test-tenant", "attributes")) {
                 repository.observe(invocation("sapl.test.reconnect"), received::add);
                 repo2.publish(key("sapl.test.reconnect"), Value.of("before-downtime"));
@@ -320,7 +320,7 @@ class PostgresAttributeRepositoryTests {
 
     @Nested
     @DisplayName("When the pg_cron cleanup is activated")
-    class whenPgCronCleanUpIsActivated {
+    class WhenPgCronCleanUpIsActivated {
 
         private static final String EXPIRE_CRON_TEST_ENTRY_SQL = "UPDATE attributes SET expires_at = now() - interval '1 minute' WHERE name = 'sapl.test.cron'";
 
@@ -578,7 +578,7 @@ class PostgresAttributeRepositoryTests {
 
         @Test
         @DisplayName("then a notification that is not a JSON is ignored")
-        void thenInvalidNotificationIsIgnorded() {
+        void thenInvalidNotificationIsIgnored() {
             // Execute notiication manually with just a text message
             client.sql("SELECT pg_notify('attribute_changes', 'no-json')").then().block();
 

@@ -190,6 +190,7 @@ public class SaplNodeApplication {
      * field it reads via reflection.
      */
     static class NativeResourceHints implements RuntimeHintsRegistrar {
+
         @Override
         public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
             hints.resources().registerPattern("banner-color.txt");

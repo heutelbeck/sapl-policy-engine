@@ -42,7 +42,7 @@ import lombok.val;
  * {@link java.util.ServiceLoader}.
  * <p>
  * Required fields are {@code host}, {@code port} and {@code database}. The optional fields
- * {@code username}, {@code password}, {@code authDatabase} defaults to {@code attributes}
+ * {@code username}, {@code password}, {@code authDatabase} defaults to {@code database}
  * and {@code collectionName} defaults to {@code attributes}.
  *
  * @since 4.2.0

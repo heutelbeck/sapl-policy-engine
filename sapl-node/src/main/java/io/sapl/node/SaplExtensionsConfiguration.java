@@ -21,8 +21,10 @@ import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
 import io.sapl.api.functions.FunctionLibraryProvider;
 import io.sapl.attributes.http.BlockingWebClient;
 import io.sapl.api.stream.RealTimeScheduler;
@@ -76,4 +78,5 @@ class SaplExtensionsConfiguration {
     FunctionLibraryProvider extensionFunctionLibraries() {
         return () -> List.of(new GeographicFunctionLibrary(), new TraccarFunctionLibrary(), new MqttFunctionLibrary());
     }
+
 }

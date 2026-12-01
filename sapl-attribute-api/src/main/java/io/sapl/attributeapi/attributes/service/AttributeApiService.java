@@ -200,7 +200,7 @@ public class AttributeApiService {
         if (change.op() == AttributeBatchChange.Operation.DELETE) {
             return new AttributeStore.Change(key, null, null);
         }
-        var ttl = change.ttl() == null ? null : Duration.ofSeconds(change.ttl());
+        var ttl = change.ttl() == null || change.ttl() <= 0 ? null : Duration.ofSeconds(change.ttl());
 
         return new AttributeStore.Change(key, ValueJsonMarshaller.fromJsonNode(change.value()), ttl);
     }

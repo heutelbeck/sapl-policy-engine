@@ -21,7 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -31,6 +33,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import io.sapl.api.model.Value;
 import io.sapl.attributeapi.attributes.backend.AttributeStore;
+import io.sapl.attributeapi.attributes.dto.AttributeBatchChange;
+import io.sapl.attributeapi.attributes.dto.AttributeBatchChange.Operation;
 import io.sapl.attributeapi.attributes.dto.AttributePublishRequest;
 import io.sapl.attributeapi.auth.AttributeApiSecurityProperties;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -127,6 +131,20 @@ class AttributeApiServiceTests {
     void whenOffsetIsNegativeThenThrows() {
         var service = new AttributeApiService(store, properties);
         assertThatThrownBy(() -> service.getAll("aTenant", 5, -1)).isInstanceOf(IllegalArgumentException.class);
+
+    }
+
+    @Test
+    @DisplayName("When the TTL is exactly zero then the change object of the patch contains null as ttl")
+    void whenTTLIsZeroThenChangeTTLInPatchIsNull() {
+        var                  service = new AttributeApiService(store, properties);
+        AttributeBatchChange change  = new AttributeBatchChange(Operation.PUT, null, "company.department", null,
+                JsonNodeFactory.instance.stringNode("IT"), 0L);
+
+        service.patchBatchChange(null, List.of(change));
+
+        // one change sent including zero ttl, expect one change including a non set ttl
+        verify(store).applyAll(argThat(changes -> changes.size() == 1 && changes.getFirst().ttl() == null), any());
 
     }
 

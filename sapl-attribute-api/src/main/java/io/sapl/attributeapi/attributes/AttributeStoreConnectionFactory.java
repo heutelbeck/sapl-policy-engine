@@ -54,10 +54,11 @@ class AttributeStoreConnectionFactory {
                 .option(DATABASE, properties.getDatabase()).build();
 
     }
-    // @formatter: on
+    // @formatter:on
 
     /**
      * Builds the connections URI for Mongo to use it for an attribute store.
+     *
      * @param properties The properties of the Mongo database defined by config.
      * @return The Mongo connection URI for the Mongo attribute store.
      */
@@ -72,8 +73,10 @@ class AttributeStoreConnectionFactory {
 
     /**
      * The Mongo credentials that are used together with a Mongo URI.
+     *
      * @param properties The properties of the Mongo database defined by config.
-     * @return The Mongo credential object to authenticate against the Mongo database.
+     * @return The Mongo credential object to authenticate against the Mongo
+     * database.
      */
     @Nullable
     MongoCredential buildMongoCredential(Mongo properties) {
@@ -90,6 +93,7 @@ class AttributeStoreConnectionFactory {
 
     /**
      * Builds the connections URI for Redis to use it for an attribute store.
+     *
      * @param properties The properties of the Redis database defined by config.
      * @return The Redis connection URI for the Mongo attribute store.
      */

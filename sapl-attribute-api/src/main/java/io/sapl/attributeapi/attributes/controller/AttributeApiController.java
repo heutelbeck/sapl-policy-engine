@@ -48,9 +48,9 @@ import java.util.NoSuchElementException;
  * requests via HTTP. Forwards the requests to the API service layer.
  */
 @Tag(name = "Attribute API", description = "REST API for managing attribute in the attribute store. Attributes can"
-        + "be published, updated, deleted or queried. The attribute can be set with an optional time to live (TTL)"
-        + "after which they expire automatically. The attributes are routed per tenant (pdpId) and the tenant is resolved"
-        + "from the authenticated principal.")
+        + " be published, updated, deleted or queried. The attribute can be set with an optional time to live (TTL)"
+        + " after which they expire automatically. The attributes are routed per tenant (pdpId) and the tenant is resolved"
+        + " from the authenticated principal.")
 @Slf4j
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")
@@ -74,8 +74,7 @@ public class AttributeApiController {
 
     /**
      * Endpoint to publish an attribute into the store that contains an entity and
-     * attribute name. The arguments are part of the request body because arguments
-     * can vary.
+     * attribute name. The arguments are passed as query parameters {@code arg}.
      *
      * @param entity The name of the entity.
      * @param name The name of the attribute.
@@ -104,8 +103,7 @@ public class AttributeApiController {
 
     /**
      * End point to publish an attribute into the store that contains no entity but
-     * the mandatory attribute name. The arguments are part of the request body
-     * because arguments can vary.
+     * the mandatory attribute name. The arguments are passed as query parameters {@code arg}.
      *
      * @param name The name of the attribute.
      * @param request The request body that was sent. The body contains the value
@@ -229,7 +227,7 @@ public class AttributeApiController {
      * of attributes found.
      * @return {@code HTTP 200}. Without the count parameter a list of all
      * attributes is returned that contains for each entry the
-     * {@code AttributeKey} and the {@Value} of an attribute. With the count
+     * {@code AttributeKey} and the {@code Value} of an attribute. With the count
      * parameter the amount of attributes will be returned.
      */
     @GetMapping

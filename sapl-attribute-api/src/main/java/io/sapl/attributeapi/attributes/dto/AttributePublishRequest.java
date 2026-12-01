@@ -20,7 +20,7 @@ package io.sapl.attributeapi.attributes.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import tools.jackson.databind.JsonNode;
 
-/*
+/**
  * The attribute publish request that is used in the HTTP body.
  */
 public record AttributePublishRequest(

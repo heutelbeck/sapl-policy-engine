@@ -37,8 +37,7 @@ public interface AttributeStore {
      * @param value The value of an attribute.
      * @param pdpId The pdp id the attribute is stored for. The default is
      * "default".
-     * @return {@code true}, the attribute could be published and {@code false} if
-     * not.
+     * @return {@code true} if the attribute was created, {@code false} if it was updated.
      */
     boolean publish(AttributeKey key, Value value, String pdpId);
 
@@ -53,8 +52,7 @@ public interface AttributeStore {
      * @param ttl The time to live of an attribute
      * @param pdpId The pdp id the attribute is stored for. The default is
      * "default".
-     * @return {@code true}, the attribute could be published and {@code false} if
-     * not.
+     * @return {@code true} if the attribute was created, {@code false} if it was updated.
      */
     boolean publish(AttributeKey key, Value value, Duration ttl, String pdpId);
 
@@ -65,7 +63,7 @@ public interface AttributeStore {
      * arguments.
      * @param pdpId The pdp id to the delete the attribute for.
      * @return {@code true}, the attribute could be removed and {@code false} if
-     * not.
+     * no attribute exists for the key.
      */
     boolean remove(AttributeKey key, String pdpId);
 

@@ -290,7 +290,7 @@ class RoutingAttributeRepositoryTests {
 
         @Test
         @DisplayName("then closing the router also closes the cached repositories")
-        void thenClosingRouterClosedCachedRepositories() {
+        void thenClosingRouterClosesCachedRepositories() {
             router.close();
             assertThat(firstValueFor(CONFIG_ID1)).isInstanceOf(ErrorValue.class);
         }
@@ -305,7 +305,7 @@ class RoutingAttributeRepositoryTests {
 
         @Test
         @DisplayName("then publish with ttl throws an exception on that layer")
-        void thenPublishWitTtlThrowsExceptionOnRoutingLayer() {
+        void thenPublishWithTtlThrowsExceptionOnRoutingLayer() {
             assertThatThrownBy(() -> router.publish(KEY, VALUE, TTL)).isInstanceOf(UnsupportedOperationException.class);
             assertThatThrownBy(() -> router.publish(null, VALUE, TTL)).isInstanceOf(NullPointerException.class);
             assertThatThrownBy(() -> router.publish(KEY, VALUE, null)).isInstanceOf(NullPointerException.class);

@@ -36,13 +36,15 @@ import java.util.function.Function;
 import io.sapl.pdp.configuration.ExtensionsProcessor;
 
 /**
- * Spring Boot auto configuration for the attribute repository layer within the PDP. Overrides
- * the attribute repository and the attribute broker that {@code PDPAutoConfiguration}
- * ({@code sapl-spring-pdp}) would provide by default, so every PDP ID uses the backend
- * configured in its {@code ext-attributerepository.json} instead of a single in-memory repository.
+ * Spring Boot auto configuration for the attribute repository layer within the
+ * PDP. Overrides the attribute repository and the attribute broker that
+ * {@code PDPAutoConfiguration} ({@code sapl-spring-pdp}) would provide by
+ * default, so every PDP ID uses the backend configured in its
+ * {@code ext-attributerepository.json} instead of a single in-memory
+ * repository.
  * <p>
- * It is active as soon as this module is on the classpath. The module is pulled in by a backend
- * module such as {@code attribute-repository-redis}.
+ * It is active as soon as this module is on the classpath. The module is pulled
+ * in by a backend module such as {@code attribute-repository-redis}.
  *
  * @since 4.2.0
  */
@@ -51,8 +53,9 @@ public class AttributeRepositoryAutoConfiguration {
     /**
      * {@code @Primary} because {@code PDPAutoConfiguration} also defines an
      * {@code InMemoryAttributeRepository} bean. Without it, injecting an
-     * {@code AttributeRepository} would be ambiguous. Declared with the concrete return type so
-     * {@link #attributeRepositoryExtensionsProcessor} can inject it by that type.
+     * {@code AttributeRepository} would be ambiguous. Declared with the concrete
+     * return type so {@link #attributeRepositoryExtensionsProcessor} can inject it
+     * by that type.
      *
      * @return The routing attribute repository.
      */
@@ -62,10 +65,8 @@ public class AttributeRepositoryAutoConfiguration {
         return new RoutingAttributeRepository();
     }
 
-    // Replaces the former raw subscription to the shared pdpConfigurationSource bean.
-    // PdpVoterSource picks this bean up automatically (see PDPAutoConfiguration,
-    // ObjectProvider<ExtensionsProcessor>) and calls prepare()/commit()/remove() on it
-    // as part of its own, already race-free configuration handling.
+    // The PdpVoterSource collects every ExtensionsProcessor bean and calls
+    // prepare(), commit() and remove() when a PDP configuration changes.
     @Bean
     ExtensionsProcessor attributeRepositoryExtensionsProcessor(RoutingAttributeRepository repository) {
         return new AttributeRepositoryExtensionsProcessor(repository);
@@ -73,12 +74,14 @@ public class AttributeRepositoryAutoConfiguration {
 
     /**
      * Builds the attribute broker with all Spring beans annotated with
-     * {@code @PolicyInformationPoint} and the routing attribute repository as fallback.
+     * {@code @PolicyInformationPoint} and the routing attribute repository as
+     * fallback.
      *
      * @param repository The fallback repository.
-     * @param ctx The application context to look up the policy information point beans.
-     * @return The attribute broker. It replaces the broker of {@code PDPAutoConfiguration} to
-     * avoid two brokers.
+     * @param ctx The application context to look up the policy information
+     * point beans.
+     * @return The attribute broker. It replaces the broker of
+     * {@code PDPAutoConfiguration} to avoid two brokers.
      */
     @Bean
     PolicyInformationPointAttributeBroker attributeBroker(AttributeRepository repository, ApplicationContext ctx) {
@@ -90,11 +93,13 @@ public class AttributeRepositoryAutoConfiguration {
     }
 
     /**
-     * If the Attribute API server is started embedded via {@code io.sapl.attribute-api.enabled=true}.
-     * Used by the Attribute API server to get the current configuration of pdp id.
+     * If the Attribute API server is started embedded via
+     * {@code io.sapl.attribute-api.enabled=true}. Used by the Attribute API server
+     * to get the current configuration of pdp id.
      *
      * @param repository The current {@code RoutingAttributeRepository}.
-     * @return The raw config in the pdp for the pdp id's attribute repository database config.
+     * @return The raw config in the pdp for the pdp id's attribute repository
+     * database config.
      */
     @Bean
     @ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")

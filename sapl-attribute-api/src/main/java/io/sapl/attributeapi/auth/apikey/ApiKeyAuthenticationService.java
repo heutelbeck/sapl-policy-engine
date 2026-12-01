@@ -65,12 +65,13 @@ public class ApiKeyAuthenticationService {
     /**
      * Finds the user of an API key. The API key is like {@code sapl_<id>_<secret>}.
      * Valid keys are cached for five minutes to reduce load. One Argon2 checks runs
-     * for every key with a valid format. This prevents that the response times does
-     * not differ too much whether an id is configured or not.
+     * for every key with a valid format, so that response times do not reveal
+     * whether an id is configured.
      *
      * @param rawKey the complete API key from the request.
      * @return the user of key. Empty if the key is invalid.
-     * @throws NoSuchAlgorithmException if SHA-256 is missing. The JVM usually provides it.
+     * @throws NoSuchAlgorithmException if SHA-256 is missing. The JVM usually
+     * provides it.
      */
     public Optional<AttributeApiUserDetails> findByApiKey(String rawKey) throws NoSuchAlgorithmException {
         val cacheKey   = sha256(rawKey);

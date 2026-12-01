@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import tools.jackson.databind.JsonNode;
 
 /**
- * A batch change object that includes the API key, the value, TTL and the
+ * A batch change object that includes the attribute key, the value, TTL and the
  * operation to execute.
  */
 public record AttributeBatchChange(

@@ -52,7 +52,8 @@ class AttributeApiMongoTests extends AbstractAttributeApiTests {
     private static MongoDBContainer mongoContainer() {
         var container = new MongoDBContainer("mongo:8.0");
         container.withReplicaSet();
-        // Workaround for Kernel 6.19
+
+        // Workaround Kernel 6.19 because in glibc rseq was changed. Mongo didnt like it
         container.withEnv("GLIBC_TUNABLES", "glibc.pthread.rseq=1");
         return container;
     }

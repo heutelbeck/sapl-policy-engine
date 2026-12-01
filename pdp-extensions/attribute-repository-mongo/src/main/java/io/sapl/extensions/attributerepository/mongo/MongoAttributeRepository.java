@@ -154,9 +154,11 @@ public final class MongoAttributeRepository implements AttributeRepository {
         internalRepository.close();
     }
 
-    // The subscription to the change streams needs a MongoDB replica set activated.
-    // Replica sets are also working with a single node and are used together with
-    // change streams.
+    /**
+     * The subscription to the change streams needs a MongoDB replica set activated.
+     * Replica sets are also working with a single node and are used together with
+     * change streams.
+     */
     private void subscribeToChangeStream() {
         changeStreamSubscription.set(openChangeStream(collection).filter(this::isForPdpId).onBackpressureLatest()
                 .publishOn(Schedulers.boundedElastic(), 1)
@@ -204,8 +206,7 @@ public final class MongoAttributeRepository implements AttributeRepository {
                 .watchCollection(watchedCollection).listen());
     }
 
-    // Filters events, so that events are only handled when the pdp id matches with
-    // the config of this object
+    // Events are only handled when the pdp matches the config of this object
     private boolean isForPdpId(ChangeStreamEvent<Document> event) {
         var body = isDeleteEvent(event) ? event.getBodyBeforeChange() : event.getBody();
         return body != null && pdpId.equals(body.getString(FIELD_PDP_ID));
