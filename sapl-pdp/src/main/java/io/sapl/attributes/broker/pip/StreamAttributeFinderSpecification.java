@@ -91,7 +91,7 @@ public record StreamAttributeFinderSpecification(
      * {@link Match#NO_MATCH} otherwise
      */
     public Match matches(AttributeFinderInvocation invocation) {
-        if (!invocation.attributeName().equals(fullyQualifiedName())
+        if (!invocation.attributeName().full().equals(fullyQualifiedName())
                 || (isEnvironmentAttribute != invocation.isEnvironmentAttributeInvocation())) {
             return Match.NO_MATCH;
         }

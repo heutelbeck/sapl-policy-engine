@@ -118,7 +118,7 @@ public class ReportTextRenderUtil {
 
     private static String formatAttributeKey(SubscriptionKey key) {
         val invocation    = key.invocation();
-        val attributeName = "<" + invocation.attributeName() + ">";
+        val attributeName = "<" + invocation.attributeName().full() + ">";
         if (invocation.isEnvironmentAttributeInvocation()) {
             return attributeName;
         }

@@ -85,7 +85,7 @@ public record RepositoryKey(
      * @return the corresponding repository key
      */
     public static RepositoryKey fromInvocation(@NonNull AttributeFinderInvocation invocation) {
-        return new RepositoryKey(invocation.entity(), invocation.attributeName(), invocation.arguments(),
+        return new RepositoryKey(invocation.entity(), invocation.attributeName().full(), invocation.arguments(),
                 invocation.pdpId());
     }
 }

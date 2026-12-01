@@ -563,7 +563,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                     val match = spec.matches(invocation);
                     if (match == Match.EXACT_MATCH) {
                         if (exact != null) {
-                            log.error(ERROR_CATALOG_INVARIANT, invocation.attributeName());
+                            log.error(ERROR_CATALOG_INVARIANT, invocation.attributeName().full());
                             return Optional.empty();
                         }
                         exact = spec;

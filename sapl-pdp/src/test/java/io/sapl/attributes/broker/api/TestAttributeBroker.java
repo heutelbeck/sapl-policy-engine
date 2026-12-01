@@ -148,7 +148,7 @@ public final class TestAttributeBroker implements AttributeBroker {
             if (mailbox.containsKey(key)) {
                 continue;
             }
-            val name = key.invocation().attributeName();
+            val name = key.invocation().attributeName().full();
             if (registeredPips.containsKey(name)) {
                 val initial = registeredPips.get(name);
                 if (initial != null) {
@@ -203,7 +203,7 @@ public final class TestAttributeBroker implements AttributeBroker {
 
     /**
      * Test hook: publish a value to every currently subscribed key whose
-     * {@code invocation.attributeName()} equals
+     * {@code invocation.attributeName().full()} equals
      * {@code attributeName}.
      */
     public void publishByName(String attributeName, Value value) {
@@ -212,7 +212,7 @@ public final class TestAttributeBroker implements AttributeBroker {
             targets = new HashSet<>();
             for (val sub : subs.values()) {
                 for (val key : sub.attributeDependencies) {
-                    if (key.invocation().attributeName().equals(attributeName)) {
+                    if (key.invocation().attributeName().full().equals(attributeName)) {
                         targets.add(key);
                     }
                 }

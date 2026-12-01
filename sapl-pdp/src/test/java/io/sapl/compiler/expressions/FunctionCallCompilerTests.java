@@ -251,7 +251,7 @@ class FunctionCallCompilerTests {
                 .with("a.attr", Value.of("A")).with("b.attr", Value.of("B"));
 
         assertThat(eval.value()).isEqualTo(Value.of("result"));
-        assertThat(eval.invocations()).extracting(AttributeFinderInvocation::attributeName)
+        assertThat(eval.invocations()).extracting(invocation -> invocation.attributeName().full())
                 .containsExactlyInAnyOrder("a.attr", "b.attr");
     }
 
@@ -285,7 +285,7 @@ class FunctionCallCompilerTests {
                 Value.of("value"));
 
         assertThat(eval.value()).isEqualTo(Value.of("result"));
-        assertThat(eval.onlyInvocation().attributeName()).isEqualTo("test.attr");
+        assertThat(eval.onlyInvocation().attributeName().full()).isEqualTo("test.attr");
     }
 
     @ParameterizedTest(name = "{0}")

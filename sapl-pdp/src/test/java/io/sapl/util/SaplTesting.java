@@ -794,7 +794,7 @@ public class SaplTesting {
             val now      = REFERENCE;
             val snapshot = new HashMap<SubscriptionKey, AttributeSnapshot>();
             for (val key : knownKeys) {
-                val bound = bindings.get(key.invocation().attributeName());
+                val bound = bindings.get(key.invocation().attributeName().full());
                 if (bound != null) {
                     snapshot.put(key, new AttributeSnapshot(bound, now));
                 }

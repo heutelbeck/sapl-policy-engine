@@ -19,6 +19,7 @@ package io.sapl.compiler.expressions;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeName;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.*;
 import io.sapl.api.pdp.configuration.PdpData;
@@ -37,7 +38,6 @@ import java.util.HashMap;
 import java.util.List;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
-import static io.sapl.api.shared.NameValidator.requireValidName;
 
 @UtilityClass
 public class AttributeCompiler {
@@ -94,8 +94,10 @@ public class AttributeCompiler {
             CompilationContext ctx) {
 
         // Parsed documents only carry valid names. This guards hand-built ASTs.
+        // The name is checked here once. No read of the attribute checks it again.
+        final AttributeName name;
         try {
-            requireValidName(attributeName);
+            name = new AttributeName(attributeName);
         } catch (IllegalArgumentException e) {
             throw new SaplCompilerException(ERROR_INVALID_ATTRIBUTE_NAME.formatted(attributeName), e, location);
         }
@@ -119,7 +121,7 @@ public class AttributeCompiler {
             compiledArgs.add(compiled);
         }
 
-        return new Attribute(attributeName, compiledEntity, ctx.getData(), compiledArgs, options, head, location);
+        return new Attribute(name, compiledEntity, ctx.getData(), compiledArgs, options, head, location);
     }
 
     /**
@@ -249,7 +251,7 @@ public class AttributeCompiler {
      * error &gt; pending &gt; lookup result.
      */
     public record Attribute(
-            String attributeName,
+            AttributeName attributeName,
             @Nullable CompiledExpression entity,
             PdpData pdpData,
             List<CompiledExpression> arguments,

@@ -17,33 +17,88 @@
  */
 package io.sapl.api.attributes;
 
-import static io.sapl.api.shared.NameValidator.requireValidName;
-
 import java.util.List;
 
 import io.sapl.api.model.Value;
 import lombok.NonNull;
 
+/**
+ * The read of an attribute from a policy information point: which attribute,
+ * of which entity, with which arguments, fetched how, on behalf of which PDP
+ * configuration.
+ * <p>
+ * The name is an {@link AttributeName}, which is valid by construction.
+ * Creating an invocation from one checks nothing, so an attribute compiled
+ * once is read without checking its name again.
+ *
+ * @param pdpId the id of the PDP the attribute is read for
+ * @param configurationId the id of the PDP configuration the attribute is read
+ * for
+ * @param attributeName the fully qualified name of the attribute
+ * @param entity the entity whose attribute is read, or null for an environment
+ * attribute
+ * @param arguments the values of the arguments
+ * @param options how the attribute is fetched
+ * @param ctx what the policy information point may use besides the arguments
+ */
 public record AttributeFinderInvocation(
         @NonNull String pdpId,
         @NonNull String configurationId,
-        @NonNull String attributeName,
+        @NonNull AttributeName attributeName,
         Value entity,
         @NonNull List<Value> arguments,
         @NonNull AttributeOptions options,
         @NonNull AttributeAccessContext ctx) {
 
+    /**
+     * Creates the read of an attribute whose name is given as text. The text is
+     * checked here.
+     *
+     * @param pdpId the id of the PDP the attribute is read for
+     * @param configurationId the id of the PDP configuration the attribute is
+     * read for
+     * @param attributeName the fully qualified name of the attribute
+     * @param entity the entity whose attribute is read, or null for an
+     * environment attribute
+     * @param arguments the values of the arguments
+     * @param options how the attribute is fetched
+     * @param ctx what the policy information point may use besides the
+     * arguments
+     * @throws IllegalArgumentException if the name is no fully qualified name
+     * of two segments
+     */
+    public AttributeFinderInvocation(@NonNull String pdpId,
+            @NonNull String configurationId,
+            @NonNull String attributeName,
+            Value entity,
+            @NonNull List<Value> arguments,
+            @NonNull AttributeOptions options,
+            @NonNull AttributeAccessContext ctx) {
+        this(pdpId, configurationId, new AttributeName(attributeName), entity, arguments, options, ctx);
+    }
+
+    /**
+     * Creates the read of an environment attribute whose name is given as text.
+     * The text is checked here.
+     *
+     * @param pdpId the id of the PDP the attribute is read for
+     * @param configurationId the id of the PDP configuration the attribute is
+     * read for
+     * @param attributeName the fully qualified name of the attribute
+     * @param arguments the values of the arguments
+     * @param options how the attribute is fetched
+     * @param ctx what the policy information point may use besides the
+     * arguments
+     * @throws IllegalArgumentException if the name is no fully qualified name
+     * of two segments
+     */
     public AttributeFinderInvocation(@NonNull String pdpId,
             @NonNull String configurationId,
             @NonNull String attributeName,
             @NonNull List<Value> arguments,
             @NonNull AttributeOptions options,
             @NonNull AttributeAccessContext ctx) {
-        this(pdpId, configurationId, attributeName, null, arguments, options, ctx);
-    }
-
-    public AttributeFinderInvocation {
-        requireValidName(attributeName);
+        this(pdpId, configurationId, new AttributeName(attributeName), null, arguments, options, ctx);
     }
 
     /**

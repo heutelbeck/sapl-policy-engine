@@ -529,7 +529,7 @@ class HttpPolicyInformationPointTests {
         val invocation = evaluate("<http.get({\"baseUrl\": \"https://example.com\"})[{pollIntervalMs: 250}]>")
                 .with("http.get", Value.of("ok")).onlyInvocation();
 
-        assertThat(invocation.attributeName()).isEqualTo("http.get");
+        assertThat(invocation.attributeName().full()).isEqualTo("http.get");
         assertThat(invocation.options().pollInterval()).isEqualTo(Duration.ofMillis(250));
     }
 

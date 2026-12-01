@@ -327,8 +327,8 @@ class LazyNaryBooleanCompilerTests {
             var evaluation = evaluate("<a.attr> && <b.attr>").with("a.attr", Value.FALSE).result();
 
             assertThat(evaluation.result()).isEqualTo(Value.FALSE);
-            assertThat(evaluation.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
-                    .containsExactly("a.attr");
+            assertThat(evaluation.attributeDependencies().keySet())
+                    .extracting(k -> k.invocation().attributeName().full()).containsExactly("a.attr");
         }
 
         @Test
@@ -340,7 +340,8 @@ class LazyNaryBooleanCompilerTests {
             var evaluation = evaluate("<a.attr> && <b.attr>").with("a.attr", Value.TRUE).result();
 
             assertThat(evaluation.result()).isEqualTo(Pending.INSTANCE);
-            assertThat(evaluation.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(evaluation.attributeDependencies().keySet())
+                    .extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
         }
 
@@ -372,8 +373,8 @@ class LazyNaryBooleanCompilerTests {
             var evaluation = evaluate("<a.attr> || <b.attr>").with("a.attr", Value.TRUE).result();
 
             assertThat(evaluation.result()).isEqualTo(Value.TRUE);
-            assertThat(evaluation.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
-                    .containsExactly("a.attr");
+            assertThat(evaluation.attributeDependencies().keySet())
+                    .extracting(k -> k.invocation().attributeName().full()).containsExactly("a.attr");
         }
 
         @Test
@@ -385,7 +386,8 @@ class LazyNaryBooleanCompilerTests {
             var evaluation = evaluate("<a.attr> || <b.attr>").with("a.attr", Value.FALSE).result();
 
             assertThat(evaluation.result()).isEqualTo(Pending.INSTANCE);
-            assertThat(evaluation.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(evaluation.attributeDependencies().keySet())
+                    .extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
         }
 
@@ -509,35 +511,35 @@ class LazyNaryBooleanCompilerTests {
             // Round 1: empty snapshot. Lazy AND only requests left.
             var r1 = driver.step();
             assertThat(r1.result()).isEqualTo(Pending.INSTANCE);
-            assertThat(r1.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r1.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactly("a.attr");
 
             // Round 2: bind a=TRUE. Lazy AND now needs the right side. B is discovered.
             driver.with("a.attr", Value.TRUE);
             var r2 = driver.step();
             assertThat(r2.result()).isEqualTo(Pending.INSTANCE);
-            assertThat(r2.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r2.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
 
             // Round 3: bind b=TRUE. Both resolved. Lazy AND walks both sides.
             driver.with("b.attr", Value.TRUE);
             var r3 = driver.step();
             assertThat(r3.result()).isEqualTo(Value.TRUE);
-            assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
 
             // Round 4: flip a to FALSE. Lazy short-circuits at left. B drops from attribute dependencies.
             driver.with("a.attr", Value.FALSE);
             var r4 = driver.step();
             assertThat(r4.result()).isEqualTo(Value.FALSE);
-            assertThat(r4.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r4.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactly("a.attr");
 
             // Round 5: a returns to TRUE. b re-subscribes. Its prior binding still applies.
             driver.with("a.attr", Value.TRUE);
             var r5 = driver.step();
             assertThat(r5.result()).isEqualTo(Value.TRUE);
-            assertThat(r5.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r5.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
         }
 
@@ -554,7 +556,7 @@ class LazyNaryBooleanCompilerTests {
             driver.with("a.attr", Value.FALSE);
             var r2 = driver.step();
             assertThat(r2.result()).isEqualTo(Pending.INSTANCE);
-            assertThat(r2.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r2.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
 
             driver.with("b.attr", Value.FALSE);
@@ -563,13 +565,13 @@ class LazyNaryBooleanCompilerTests {
             driver.with("a.attr", Value.TRUE);
             var r4 = driver.step();
             assertThat(r4.result()).isEqualTo(Value.TRUE);
-            assertThat(r4.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r4.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactly("a.attr");
 
             driver.with("a.attr", Value.FALSE);
             var r5 = driver.step();
             assertThat(r5.result()).isEqualTo(Value.FALSE);
-            assertThat(r5.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r5.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
         }
 
@@ -582,17 +584,19 @@ class LazyNaryBooleanCompilerTests {
             driver.step(); // discovery: a only
 
             driver.with("a.attr", Value.TRUE);
-            assertThat(driver.step().attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(driver.step().attributeDependencies().keySet())
+                    .extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
 
             driver.with("b.attr", Value.TRUE);
-            assertThat(driver.step().attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(driver.step().attributeDependencies().keySet())
+                    .extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr", "c.attr");
 
             driver.with("c.attr", Value.TRUE);
             var r4 = driver.step();
             assertThat(r4.result()).isEqualTo(Value.TRUE);
-            assertThat(r4.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r4.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr", "c.attr");
         }
 
@@ -610,7 +614,7 @@ class LazyNaryBooleanCompilerTests {
             driver.with("b.attr", Value.FALSE);
             var r3 = driver.step();
             assertThat(r3.result()).isEqualTo(Value.FALSE);
-            assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
         }
 
@@ -628,7 +632,7 @@ class LazyNaryBooleanCompilerTests {
             driver.with("b.attr", Value.TRUE);
             var r3 = driver.step();
             assertThat(r3.result()).isEqualTo(Value.TRUE);
-            assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
         }
 
@@ -741,7 +745,7 @@ class LazyNaryBooleanCompilerTests {
             driver.with("a.attr", Value.FALSE);
             var r5 = driver.step();
             assertThat(r5.result()).isEqualTo(Value.FALSE);
-            assertThat(r5.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r5.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactly("a.attr");
         }
 
@@ -758,13 +762,13 @@ class LazyNaryBooleanCompilerTests {
             driver.with("b.attr", Value.FALSE);
             var r3 = driver.step();
             assertThat(r3.result()).isEqualTo(Value.FALSE);
-            assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
 
             driver.with("a.attr", Value.TRUE);
             var r4 = driver.step();
             assertThat(r4.result()).isEqualTo(Value.TRUE);
-            assertThat(r4.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r4.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactly("a.attr");
         }
     }

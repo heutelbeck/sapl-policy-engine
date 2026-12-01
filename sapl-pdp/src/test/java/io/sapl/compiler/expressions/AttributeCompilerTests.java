@@ -62,7 +62,7 @@ class AttributeCompilerTests {
 
         assertThat(eval.value()).isEqualTo(Value.of("result"));
         assertThat(eval.onlyInvocation()).satisfies(invocation -> {
-            assertThat(invocation.attributeName()).isEqualTo(attributeName);
+            assertThat(invocation.attributeName().full()).isEqualTo(attributeName);
             assertThat(invocation.entity()).isEqualTo(entity);
         });
     }
@@ -108,7 +108,7 @@ class AttributeCompilerTests {
         var eval = evaluate("<test.attr>").with("test.attr", Value.of("result"));
 
         assertThat(eval.value()).isEqualTo(Value.of("result"));
-        assertThat(eval.onlyInvocation().attributeName()).isEqualTo("test.attr");
+        assertThat(eval.onlyInvocation().attributeName().full()).isEqualTo("test.attr");
     }
 
     @Test
@@ -118,7 +118,7 @@ class AttributeCompilerTests {
         var eval = evaluate("<test.attr>");
 
         assertThat(eval.value()).isEqualTo(Pending.INSTANCE);
-        assertThat(eval.onlyInvocation().attributeName()).isEqualTo("test.attr");
+        assertThat(eval.onlyInvocation().attributeName().full()).isEqualTo("test.attr");
     }
 
     @Test
@@ -158,16 +158,16 @@ class AttributeCompilerTests {
 
         // Round 1: empty snapshot. Inner discovered. Outer cannot be invoked yet.
         var r1 = driver.step();
-        assertThat(r1.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+        assertThat(r1.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                 .containsExactly("inner.attr");
 
         // Round 2: bind inner=arg1. Outer now discoverable with arg1 in its arguments.
         driver.with("inner.attr", Value.of("arg1"));
         var r2 = driver.step();
-        assertThat(r2.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+        assertThat(r2.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                 .containsExactlyInAnyOrder("inner.attr", "outer.attr");
         var r2Outer = r2.attributeDependencies().keySet().stream()
-                .filter(k -> "outer.attr".equals(k.invocation().attributeName())).findFirst().orElseThrow();
+                .filter(k -> "outer.attr".equals(k.invocation().attributeName().full())).findFirst().orElseThrow();
         assertThat(r2Outer.invocation().arguments()).containsExactly(Value.of("arg1"));
 
         // Round 3: bind outer's per-arg1 instance to a result, plus update inner=arg2.
@@ -176,7 +176,7 @@ class AttributeCompilerTests {
         // Outer's invocation key now carries arg2. The previous arg1-keyed binding
         // does not match, so result is null until the new outer key is bound.
         var r3Outer = r3.attributeDependencies().keySet().stream()
-                .filter(k -> "outer.attr".equals(k.invocation().attributeName())).findFirst().orElseThrow();
+                .filter(k -> "outer.attr".equals(k.invocation().attributeName().full())).findFirst().orElseThrow();
         assertThat(r3Outer.invocation().arguments()).containsExactly(Value.of("arg2"));
     }
 
@@ -189,7 +189,7 @@ class AttributeCompilerTests {
 
         // Round 1: stream.attr discovered. Test.attr cannot resolve yet.
         var r1 = driver.step();
-        assertThat(r1.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+        assertThat(r1.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                 .containsExactly("stream.attr");
 
         // Round 2: bind stream=10. Outer test.attr discoverable with arguments [fixed,
@@ -197,14 +197,14 @@ class AttributeCompilerTests {
         driver.with("stream.attr", Value.of(10));
         var r2          = driver.step();
         var outerWith10 = r2.attributeDependencies().keySet().stream()
-                .filter(k -> "test.attr".equals(k.invocation().attributeName())).findFirst().orElseThrow();
+                .filter(k -> "test.attr".equals(k.invocation().attributeName().full())).findFirst().orElseThrow();
         assertThat(outerWith10.invocation().arguments()).containsExactly(Value.of("fixed"), Value.of(10));
 
         // Round 3: change stream value to 20. Outer's invocation key now carries 20.
         driver.with("stream.attr", Value.of(20));
         var r3          = driver.step();
         var outerWith20 = r3.attributeDependencies().keySet().stream()
-                .filter(k -> "test.attr".equals(k.invocation().attributeName())).findFirst().orElseThrow();
+                .filter(k -> "test.attr".equals(k.invocation().attributeName().full())).findFirst().orElseThrow();
         assertThat(outerWith20.invocation().arguments()).containsExactly(Value.of("fixed"), Value.of(20));
     }
 
@@ -214,7 +214,7 @@ class AttributeCompilerTests {
                 .with("user.role", Value.of("role")).onlyInvocation();
 
         assertThat(invocation.entity()).isEqualTo(Value.of("alice"));
-        assertThat(invocation.attributeName()).isEqualTo("user.role");
+        assertThat(invocation.attributeName().full()).isEqualTo("user.role");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -226,7 +226,8 @@ class AttributeCompilerTests {
                 .with("user.role", Value.of("admin")).with("failing.attribute", Value.error("The attribute failed."));
 
         assertThat(eval.value()).isInstanceOf(ErrorValue.class);
-        assertThat(eval.invocations()).extracting(AttributeFinderInvocation::attributeName).doesNotContain("user.role");
+        assertThat(eval.invocations()).extracting(invocation -> invocation.attributeName().full())
+                .doesNotContain("user.role");
     }
 
     @Test

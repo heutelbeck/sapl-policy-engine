@@ -233,7 +233,8 @@ public class StreamAttributeMethodSignatureProcessor {
         return invocation -> {
             val arguments = invocation.arguments().toArray(new Value[0]);
 
-            val validationError = validateArgumentCount(invocationConfig, invocation.attributeName(), arguments.length);
+            val validationError = validateArgumentCount(invocationConfig, invocation.attributeName().full(),
+                    arguments.length);
             if (validationError != null) {
                 return Streams.just(validationError);
             }
@@ -258,11 +259,12 @@ public class StreamAttributeMethodSignatureProcessor {
                 // retry candidate. The typical source is a misdeclared throws clause
                 // on the PIP method, which is deterministic and would just exhaust
                 // retries.
-                return Streams.just(Value.error(
-                        ERROR_ATTRIBUTE_EXECUTION_TEMPLATE.formatted(invocation.attributeName(), t.getMessage())));
+                return Streams.just(Value.error(ERROR_ATTRIBUTE_EXECUTION_TEMPLATE
+                        .formatted(invocation.attributeName().full(), t.getMessage())));
             }
             if (result == null) {
-                return Streams.just(Value.error(ERROR_ATTRIBUTE_RETURNED_NULL.formatted(invocation.attributeName())));
+                return Streams
+                        .just(Value.error(ERROR_ATTRIBUTE_RETURNED_NULL.formatted(invocation.attributeName().full())));
             }
             return convertResultToStream(result, returnsStream);
         };
@@ -305,16 +307,16 @@ public class StreamAttributeMethodSignatureProcessor {
 
         paramIndex = addContextParameters(methodParameters, paramIndex, config, invocation);
 
-        val fixedParamsResult = addFixedParameters(methodParameters, paramIndex, config, invocation.attributeName(),
-                arguments);
+        val fixedParamsResult = addFixedParameters(methodParameters, paramIndex, config,
+                invocation.attributeName().full(), arguments);
         if (fixedParamsResult instanceof Value errorValue) {
             return errorValue;
         }
         paramIndex = (Integer) fixedParamsResult;
 
         if (config.hasVarArgs) {
-            val varArgsResult = addVarArgsParameters(methodParameters, paramIndex, config, invocation.attributeName(),
-                    arguments);
+            val varArgsResult = addVarArgsParameters(methodParameters, paramIndex, config,
+                    invocation.attributeName().full(), arguments);
             if (varArgsResult instanceof Value errorValue) {
                 return errorValue;
             }

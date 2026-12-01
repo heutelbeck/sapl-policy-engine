@@ -143,11 +143,11 @@ class LazyRepositoryEvaluationTests {
         val initial = voter.evaluate(context);
         assertThat(initial.attributeDependencies()).hasSize(1);
         val a = initial.attributeDependencies().keySet().iterator().next();
-        assertThat(a.invocation().attributeName()).isEqualTo("access.a");
+        assertThat(a.invocation().attributeName().full()).isEqualTo("access.a");
         val next = voter.evaluate(context.withSnapshot(Map.of(a, new AttributeSnapshot(Value.TRUE, Instant.EPOCH))));
         assertThat(next.attributeDependencies()).hasSize(2).containsKey(a);
         val b = next.attributeDependencies().keySet().stream().filter(key -> !key.equals(a)).findFirst().orElseThrow();
-        assertThat(b.invocation().attributeName()).isEqualTo("access.b");
+        assertThat(b.invocation().attributeName().full()).isEqualTo("access.b");
         return new LazyPolicy(voter, context, a, b);
     }
 

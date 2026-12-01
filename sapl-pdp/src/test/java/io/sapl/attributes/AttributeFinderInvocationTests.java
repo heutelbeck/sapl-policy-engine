@@ -19,6 +19,7 @@ package io.sapl.attributes;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeName;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -54,8 +55,8 @@ class AttributeFinderInvocationTests {
                 OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
 
         // Null attributeName
-        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, null, Value.TRUE, EMPTY_ARGS,
-                OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, (AttributeName) null, Value.TRUE,
+                EMPTY_ARGS, OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
 
         // Null arguments
         assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, "abc.def", Value.TRUE, null,
@@ -125,7 +126,7 @@ class AttributeFinderInvocationTests {
 
         assertThat(invocation.pdpId()).isEqualTo("test-pdp");
         assertThat(invocation.configurationId()).isEqualTo(CONFIG_ID);
-        assertThat(invocation.attributeName()).isEqualTo("test.attribute");
+        assertThat(invocation.attributeName().full()).isEqualTo("test.attribute");
         assertThat(invocation.entity()).isEqualTo(entity);
         assertThat(invocation.arguments()).isEqualTo(arguments);
         assertThat(invocation.ctx()).isEqualTo(ctx);

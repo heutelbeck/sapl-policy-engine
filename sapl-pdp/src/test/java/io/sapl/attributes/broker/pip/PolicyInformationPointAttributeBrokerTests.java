@@ -865,7 +865,8 @@ class PolicyInformationPointAttributeBrokerTests {
                 val ok        = envKey("fallback.ok");
                 val requested = envInvocation("fallback.boom");
                 val boom      = new SubscriptionKey(new AttributeFinderInvocation(requested.pdpId(), "unavailable",
-                        requested.attributeName(), requested.arguments(), requested.options(), requested.ctx()), false);
+                        requested.attributeName().full(), requested.arguments(), requested.options(), requested.ctx()),
+                        false);
                 // Ordered so the good attribute dependency attaches before the failing one throws.
                 val orderedAttributeDependencies = new LinkedHashSet<>(List.of(ok, boom));
 

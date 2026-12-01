@@ -149,7 +149,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
         this.sourceSpec      = sourceSpec;
         this.timestampSource = timestampSource;
         this.onValue         = onValue;
-        log.debug(DEBUG_OPENED, id, invocation.attributeName());
+        log.debug(DEBUG_OPENED, id, invocation.attributeName().full());
     }
 
     @Override

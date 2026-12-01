@@ -231,7 +231,7 @@ class SharedPipObservationTests {
     }
 
     private static boolean isValue(SubscriptionKey key) {
-        return "sample.value".equals(key.invocation().attributeName());
+        return "sample.value".equals(key.invocation().attributeName().full());
     }
 
     private static void collectRemaining(Stream<AuthorizationDecision> stream, List<AuthorizationDecision> decisions)
@@ -279,11 +279,11 @@ class SharedPipObservationTests {
     }
 
     private static boolean isTick(SubscriptionKey key) {
-        return "sample.tick".equals(key.invocation().attributeName());
+        return "sample.tick".equals(key.invocation().attributeName().full());
     }
 
     private static String shortName(SubscriptionKey key) {
-        return key.invocation().attributeName() + (key.head() ? " head" : "")
+        return key.invocation().attributeName().full() + (key.head() ? " head" : "")
                 + (key.invocation().options().fresh() ? " fresh" : "");
     }
 

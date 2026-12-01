@@ -107,8 +107,8 @@ final class AttributeStream implements Stream<Value> {
         this.invocation               = invocation;
         this.innerSupplier            = innerSupplier;
         this.awaitingReplacementValue = awaitingReplacementValue;
-        this.pumpThread               = Thread.ofVirtual().name("AttributeStream-pump-" + invocation.attributeName())
-                .start(this::runLoop);
+        this.pumpThread               = Thread.ofVirtual()
+                .name("AttributeStream-pump-" + invocation.attributeName().full()).start(this::runLoop);
     }
 
     @Override
@@ -174,7 +174,7 @@ final class AttributeStream implements Stream<Value> {
     private void recoverFromPumpFailure(Throwable failure) {
         logPumpFailure(failure);
         try {
-            publish(Value.error(ERROR_PUMP_FAILURE.formatted(invocation.attributeName(), failure.toString())));
+            publish(Value.error(ERROR_PUMP_FAILURE.formatted(invocation.attributeName().full(), failure.toString())));
         } catch (Throwable ignored) {
             // Recovery must never throw out of the loop. Drop and keep the pump alive.
         }
@@ -184,7 +184,7 @@ final class AttributeStream implements Stream<Value> {
     private void logPumpFailure(Throwable failure) {
         val now = System.nanoTime();
         if (!failureLogged || now - lastFailureLogNanos >= PUMP_FAILURE_LOG_INTERVAL) {
-            log.error(ERROR_PUMP_FAILURE_LOG, invocation.attributeName(), failure);
+            log.error(ERROR_PUMP_FAILURE_LOG, invocation.attributeName().full(), failure);
             lastFailureLogNanos = now;
             failureLogged       = true;
         }
@@ -202,7 +202,7 @@ final class AttributeStream implements Stream<Value> {
                 publishInitialAbsence();
                 lastCause = new RuntimeException(CAUSE_TIMEOUT.formatted(invocation.options().initialTimeOut()));
             } catch (RuntimeException e) {
-                log.debug(DEBUG_ATTEMPT_FAILED, invocation.attributeName(), e.getMessage());
+                log.debug(DEBUG_ATTEMPT_FAILED, invocation.attributeName().full(), e.getMessage());
                 lastCause = e;
             } catch (InterruptedException e) {
                 if (closed) {
@@ -217,8 +217,8 @@ final class AttributeStream implements Stream<Value> {
                 lastCause = new RuntimeException(e);
             }
             if (retriesLeft <= 0) {
-                publish(Value
-                        .error(ERROR_RETRIES_EXHAUSTED.formatted(invocation.attributeName(), lastCause.getMessage())));
+                publish(Value.error(
+                        ERROR_RETRIES_EXHAUSTED.formatted(invocation.attributeName().full(), lastCause.getMessage())));
                 return;
             }
             retriesLeft--;

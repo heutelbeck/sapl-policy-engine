@@ -154,14 +154,14 @@ class StratifiedBooleanOperationCompilerTests {
             driver.with("test.left", Value.FALSE);
             var r2 = driver.step();
             assertThat(r2.result()).isEqualTo(Value.FALSE);
-            assertThat(r2.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r2.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactly("test.left");
 
             // Round 3: left=TRUE. Right discovered. Not yet bound.
             driver.with("test.left", Value.TRUE);
             var r3 = driver.step();
             assertThat(r3.result()).isEqualTo(Pending.INSTANCE);
-            assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("test.left", "test.right");
 
             // Round 4: bind right=TRUE. Both resolve.
@@ -172,7 +172,7 @@ class StratifiedBooleanOperationCompilerTests {
             driver.with("test.left", Value.FALSE);
             var r5 = driver.step();
             assertThat(r5.result()).isEqualTo(Value.FALSE);
-            assertThat(r5.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r5.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactly("test.left");
         }
     }

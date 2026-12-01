@@ -169,7 +169,7 @@ class PendingAttributeReevaluationTests {
         val initial = voter.evaluate(context);
         assertThat(initial.attributeDependencies()).hasSize(1);
         val a = initial.attributeDependencies().keySet().iterator().next();
-        assertThat(a.invocation().attributeName()).isEqualTo("access.a");
+        assertThat(a.invocation().attributeName().full()).isEqualTo("access.a");
         val aKey         = RepositoryKey.fromInvocation(a.invocation());
         val cKey         = new RepositoryKey(null, "access.c", List.of(), context.pdpId());
         val rounds       = new CopyOnWriteArrayList<EvaluationRound>();
@@ -214,8 +214,9 @@ class PendingAttributeReevaluationTests {
                 assertThat(rounds).last().satisfies(round -> {
                     assertThat(round.result().vote()).isNull();
                     assertThat(round.result().attributeDependencies().keySet())
-                            .extracting(key -> key.invocation().attributeName()).contains("access.a", "access.b");
-                    assertThat(round.inputs().keySet()).extracting(key -> key.invocation().attributeName())
+                            .extracting(key -> key.invocation().attributeName().full())
+                            .contains("access.a", "access.b");
+                    assertThat(round.inputs().keySet()).extracting(key -> key.invocation().attributeName().full())
                             .doesNotContain("access.b");
                 });
 
@@ -236,7 +237,8 @@ class PendingAttributeReevaluationTests {
                                 decisionsBeforeB, finalRound.result().vote().authorizationDecision().decision())
                         .isNotNull().satisfies(round -> {
                             assertThat(round.inputs().get(a).value()).isEqualTo(changedA);
-                            assertThat(round.inputs().keySet()).extracting(key -> key.invocation().attributeName())
+                            assertThat(round.inputs().keySet())
+                                    .extracting(key -> key.invocation().attributeName().full())
                                     .doesNotContain("access.b");
                         });
             }

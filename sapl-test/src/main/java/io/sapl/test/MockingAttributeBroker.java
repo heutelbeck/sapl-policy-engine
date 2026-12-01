@@ -314,7 +314,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         if (match.isPresent()) {
             return seedFromMockMatch(key, match.get().mockId(), now);
         }
-        if (registeredPips.containsKey(key.invocation().attributeName())) {
+        if (registeredPips.containsKey(key.invocation().attributeName().full())) {
             return seedFromRegisteredPip(key, now);
         }
         if (delegate != null) {
@@ -335,7 +335,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     private boolean seedFromRegisteredPip(SubscriptionKey key, Instant now) {
-        val initial = registeredPips.get(key.invocation().attributeName());
+        val initial = registeredPips.get(key.invocation().attributeName().full());
         if (initial == null || mailbox.containsKey(key)) {
             return false;
         }
@@ -407,7 +407,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     private Optional<AttributeMock> findMostSpecificMatch(AttributeFinderInvocation invocation) {
-        val attributeMocks = mocksByName.get(invocation.attributeName());
+        val attributeMocks = mocksByName.get(invocation.attributeName().full());
         if (attributeMocks == null || attributeMocks.isEmpty()) {
             return Optional.empty();
         }
@@ -418,7 +418,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     private void recordInvocation(AttributeFinderInvocation invocation) {
-        invocations.add(new AttributeInvocationRecord(invocation.attributeName(), invocation.entity(),
+        invocations.add(new AttributeInvocationRecord(invocation.attributeName().full(), invocation.entity(),
                 invocation.arguments(), sequenceCounter.getAndIncrement()));
     }
 

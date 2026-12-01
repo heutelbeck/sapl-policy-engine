@@ -156,8 +156,8 @@ class RepositoryInstallationAtomicityTests {
         // Publishers use ordinary numeric arguments equal to the reader arguments.
         val invocation = key.invocation();
         return new BoundValue(
-                new RepositoryKey(null, invocation.attributeName(), List.of(Value.of(1)), invocation.pdpId()), value,
-                null);
+                new RepositoryKey(null, invocation.attributeName().full(), List.of(Value.of(1)), invocation.pdpId()),
+                value, null);
     }
 
     private static SubscriptionKey key(String name, List<Value> arguments) {
