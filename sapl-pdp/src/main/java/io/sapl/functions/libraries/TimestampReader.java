@@ -23,17 +23,25 @@ import lombok.val;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * Reads the timestamps of policies. A timestamp has seconds and an offset. A
- * leap second, accepted at the end of a UTC day, reads as the preceding second
- * with the same fraction.
+ * Reads and writes the timestamps of policies. The time functions and the time
+ * attributes share it, so that a text one of them writes is a text all of
+ * them read.
+ * <p>
+ * A timestamp has seconds and an offset of at most 18 hours, such as
+ * {@code 2026-12-01T12:00:00Z} or {@code 2026-12-01T13:00:00.5+01:00}. A leap
+ * second, accepted at the end of a UTC day, reads as the preceding second with
+ * the same fraction. A timestamp is written at UTC, with its fraction in
+ * groups of three digits.
  */
 @UtilityClass
-class TimestampReader {
+public class TimestampReader {
 
+    private static final int    LAST_YEAR          = 9999;
     private static final String LEAP_SECOND        = "60";
     private static final long   LAST_SECOND_OF_DAY = 86_399L;
     private static final long   SECONDS_PER_DAY    = 86_400L;
@@ -48,7 +56,7 @@ class TimestampReader {
      * @param text the text of a timestamp whose year has four digits and no sign
      * @return the instant, or empty if the text is no such timestamp
      */
-    static Optional<Instant> read(String text) {
+    public static Optional<Instant> read(String text) {
         return text.startsWith("-") ? Optional.empty() : readWithSignedYear(text);
     }
 
@@ -59,6 +67,16 @@ class TimestampReader {
      */
     static Optional<Instant> readTimestampOrDate(String text) {
         return readWithSignedYear(text).or(() -> readWithSignedYear(text + "T00:00:00Z"));
+    }
+
+    /**
+     * @param instant an instant
+     * @return its timestamp at UTC, or empty if its year is outside of 0000
+     * through 9999, which a timestamp cannot tell
+     */
+    public static Optional<String> write(Instant instant) {
+        val year = instant.atOffset(ZoneOffset.UTC).getYear();
+        return year < 0 || year > LAST_YEAR ? Optional.empty() : Optional.of(instant.toString());
     }
 
     private static Optional<Instant> readWithSignedYear(String text) {

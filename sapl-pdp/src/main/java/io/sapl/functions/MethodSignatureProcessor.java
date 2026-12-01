@@ -20,6 +20,7 @@ package io.sapl.functions;
 import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
 
 import io.sapl.api.functions.Function;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.api.functions.FunctionInvocation;
 import io.sapl.api.functions.FunctionSpecification;
 import io.sapl.api.model.Value;
@@ -47,13 +48,13 @@ public class MethodSignatureProcessor {
     public static final String ERROR_BAD_PARAMETER_TYPE             = "Functions must only have Value or its Sub-Types as parameters, but found: %s.";
     public static final String ERROR_BAD_RETURN_TYPE                = "Function method must return Value or a subtype, but returns: %s.";
     public static final String ERROR_BAD_VARARGS_PARAMETER_TYPE     = "Varargs array must have Value or its Sub-Types as component type, but found: %s.";
-    public static final String ERROR_EXACT_ARG_COUNT_TEMPLATE       = "Function '%%s' requires exactly %s arguments, but received %%s.";
+    public static final String ERROR_EXACT_ARG_COUNT_TEMPLATE       = "The function '%%s' takes exactly %s arguments, but received %%s.";
     public static final String ERROR_FAILED_TO_CREATE_METHOD_HANDLE = "Failed to create MethodHandle for function: %s.";
     public static final String ERROR_FUNCTION_EXECUTION_TEMPLATE    = "Function '%s' execution failed: %s";
     public static final String ERROR_FUNCTION_NOT_STATIC            = "Function method '%s' must be static when no library instance is provided.";
-    public static final String ERROR_MIN_ARG_COUNT_TEMPLATE         = "Function '%%s' requires at least %s arguments, but received %%s.";
-    public static final String ERROR_TYPE_TEMPLATE                  = "Function '%%s' argument %s: expected %s but received %%s.";
-    public static final String ERROR_VARARG_TYPE_TEMPLATE           = "Function '%%s' varargs argument %%s: expected %s but received %%s.";
+    public static final String ERROR_MIN_ARG_COUNT_TEMPLATE         = "The function '%%s' takes at least %s arguments, but received %%s.";
+    public static final String ERROR_TYPE_TEMPLATE                  = "The argument %s of the function '%%s' must be %s, but was %%s.";
+    public static final String ERROR_VARARG_TYPE_TEMPLATE           = "The variable argument %%2$s of the function '%%1$s' must be %s, but was %%3$s.";
 
     /**
      * Creates a function specification from an annotated method.
@@ -233,8 +234,8 @@ public class MethodSignatureProcessor {
             val expectedType = config.parameterTypes.get(i);
 
             if (!expectedType.isInstance(argument)) {
-                return Value.error(config.fixedParamErrorTemplates[i].formatted(functionName,
-                        argument.getClass().getSimpleName()));
+                return Value
+                        .error(config.fixedParamErrorTemplates[i].formatted(functionName, ValueKindNames.of(argument)));
             }
 
             methodParameters[startIndex + i] = argument;
@@ -251,8 +252,7 @@ public class MethodSignatureProcessor {
             val argument = arguments[config.minArgCount + i];
 
             if (!config.varArgsParameterType.isInstance(argument)) {
-                return Value.error(
-                        config.varArgErrorTemplate.formatted(functionName, i, argument.getClass().getSimpleName()));
+                return Value.error(config.varArgErrorTemplate.formatted(functionName, i, ValueKindNames.of(argument)));
             }
 
             Array.set(varArgsArray, i, argument);
@@ -293,7 +293,8 @@ public class MethodSignatureProcessor {
                     ERROR_EXACT_ARG_COUNT_TEMPLATE.formatted(parameterInfo.parameterTypes.size()),
                     ERROR_MIN_ARG_COUNT_TEMPLATE.formatted(parameterInfo.parameterTypes.size()),
                     parameterInfo.varArgsParameterType != null
-                            ? ERROR_VARARG_TYPE_TEMPLATE.formatted(parameterInfo.varArgsParameterType.getSimpleName())
+                            ? ERROR_VARARG_TYPE_TEMPLATE
+                                    .formatted(ValueKindNames.of(parameterInfo.varArgsParameterType))
                             : null);
         }
 
@@ -320,7 +321,7 @@ public class MethodSignatureProcessor {
         private static String[] buildTypeErrorTemplates(Class<?>[] expectedTypes) {
             val templates = new String[expectedTypes.length];
             for (int i = 0; i < expectedTypes.length; i++) {
-                templates[i] = ERROR_TYPE_TEMPLATE.formatted(i, expectedTypes[i].getSimpleName());
+                templates[i] = ERROR_TYPE_TEMPLATE.formatted(i, ValueKindNames.of(expectedTypes[i]));
             }
             return templates;
         }

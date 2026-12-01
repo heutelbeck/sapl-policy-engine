@@ -18,6 +18,7 @@
 package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.Attribute;
+import io.sapl.api.shared.ValueKindNames;
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.EnvironmentAttribute;
@@ -77,11 +78,11 @@ public class StreamAttributeMethodSignatureProcessor {
     public static final String ERROR_BAD_PARAMETER_TYPE             = "Attributes must only have Value or its Sub-Types as parameters, but found: %s.";
     public static final String ERROR_BAD_RETURN_TYPE                = "Attribute method must return Stream<Value> or a Value subtype, but returns: %s.";
     public static final String ERROR_BAD_VARARGS_PARAMETER_TYPE     = "Varargs array must have Value or its Sub-Types as component type, but found: %s.";
-    public static final String ERROR_EXACT_ARG_COUNT_TEMPLATE       = "Attribute '%%s' requires exactly %d arguments, but received %%d.";
+    public static final String ERROR_EXACT_ARG_COUNT_TEMPLATE       = "The attribute '%%s' takes exactly %s arguments, but received %%s.";
     public static final String ERROR_FAILED_TO_CREATE_METHOD_HANDLE = "Failed to create MethodHandle for attribute: %s.";
-    public static final String ERROR_MIN_ARG_COUNT_TEMPLATE         = "Attribute '%%s' requires at least %d arguments, but received %%d.";
-    public static final String ERROR_TYPE_TEMPLATE                  = "Attribute '%%s' argument %d: expected %s but received %%s.";
-    public static final String ERROR_VARARG_TYPE_TEMPLATE           = "Attribute '%%s' varargs argument %%d: expected %s but received %%s.";
+    public static final String ERROR_MIN_ARG_COUNT_TEMPLATE         = "The attribute '%%s' takes at least %s arguments, but received %%s.";
+    public static final String ERROR_TYPE_TEMPLATE                  = "The argument %s of the attribute '%%s' must be %s, but was %%s.";
+    public static final String ERROR_VARARG_TYPE_TEMPLATE           = "The variable argument %%2$s of the attribute '%%1$s' must be %s, but was %%3$s.";
 
     /**
      * Processes a method to create a {@link StreamAttributeFinderSpecification}.
@@ -344,8 +345,8 @@ public class StreamAttributeMethodSignatureProcessor {
             val expectedType = config.parameterTypes.get(i);
 
             if (!expectedType.isInstance(argument)) {
-                return Value.error(config.fixedParamErrorTemplates[i].formatted(attributeName,
-                        argument.getClass().getSimpleName()));
+                return Value.error(
+                        config.fixedParamErrorTemplates[i].formatted(attributeName, ValueKindNames.of(argument)));
             }
 
             methodParameters[paramIndex++] = argument;
@@ -362,8 +363,7 @@ public class StreamAttributeMethodSignatureProcessor {
             val argument = arguments[config.minArgCount + i];
 
             if (!config.varArgsParameterType.isInstance(argument)) {
-                return Value.error(
-                        config.varArgErrorTemplate.formatted(attributeName, i, argument.getClass().getSimpleName()));
+                return Value.error(config.varArgErrorTemplate.formatted(attributeName, i, ValueKindNames.of(argument)));
             }
 
             Array.set(varArgsArray, i, argument);
@@ -425,7 +425,8 @@ public class StreamAttributeMethodSignatureProcessor {
                     ERROR_EXACT_ARG_COUNT_TEMPLATE.formatted(signatureInfo.parameterTypes.size()),
                     ERROR_MIN_ARG_COUNT_TEMPLATE.formatted(signatureInfo.parameterTypes.size()),
                     signatureInfo.varArgsParameterType != null
-                            ? ERROR_VARARG_TYPE_TEMPLATE.formatted(signatureInfo.varArgsParameterType.getSimpleName())
+                            ? ERROR_VARARG_TYPE_TEMPLATE
+                                    .formatted(ValueKindNames.of(signatureInfo.varArgsParameterType))
                             : null);
         }
 
@@ -489,7 +490,7 @@ public class StreamAttributeMethodSignatureProcessor {
         private static String[] buildTypeErrorTemplates(Class<?>[] expectedTypes) {
             val templates = new String[expectedTypes.length];
             for (int i = 0; i < expectedTypes.length; i++) {
-                templates[i] = ERROR_TYPE_TEMPLATE.formatted(i, expectedTypes[i].getSimpleName());
+                templates[i] = ERROR_TYPE_TEMPLATE.formatted(i, ValueKindNames.of(expectedTypes[i]));
             }
             return templates;
         }

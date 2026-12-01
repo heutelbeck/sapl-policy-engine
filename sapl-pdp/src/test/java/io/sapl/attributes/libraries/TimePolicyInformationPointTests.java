@@ -109,6 +109,31 @@ class TimePolicyInformationPointTests {
             }
         }
 
+        @ParameterizedTest(name = "{0} is told as {1}")
+        @CsvSource({ "2021-11-08T13:00:00.5Z, 2021-11-08T13:00:00.500Z",
+                "2021-11-08T13:00:00.12Z, 2021-11-08T13:00:00.120Z",
+                "2021-11-08T13:00:00.123456Z, 2021-11-08T13:00:00.123456Z",
+                "2021-11-08T13:00:00.000000001Z, 2021-11-08T13:00:00.000000001Z",
+                "0000-01-01T00:00:00Z, 0000-01-01T00:00:00Z", "9999-12-31T23:59:59Z, 9999-12-31T23:59:59Z" })
+        @DisplayName("tells the time as the time functions write it, with the fraction in groups of three digits")
+        void whenNowHasAFractionThenItIsWrittenInGroupsOfThreeDigits(String time, String expected) {
+            val f = fixtureAt(time);
+            try (val stream = f.sut.now()) {
+                StreamAssertions.assertThat(stream).awaitsNext(Value.of(expected));
+            }
+        }
+
+        @ParameterizedTest(name = "a clock at {0}")
+        @ValueSource(strings = { "+10000-01-01T00:00:00Z", "-0001-12-31T23:59:59Z" })
+        @DisplayName("tells an error when the clock shows a year a timestamp cannot tell")
+        void whenClockShowsYearOutsideOfTimestampsThenEmitsError(String time) {
+            val f = fixtureAt(time);
+            try (val stream = f.sut.now()) {
+                StreamAssertions.assertThat(stream)
+                        .awaitsNext(Value.error(TimePolicyInformationPoint.ERROR_TIME_OUT_OF_RANGE));
+            }
+        }
+
         @Test
         @DisplayName("returns error for zero delay")
         void whenNowWithZeroDelayThenFails() {
@@ -183,6 +208,32 @@ class TimePolicyInformationPointTests {
             val f = fixtureAt("2021-11-08T13:00:00Z");
             try (val stream = f.sut.nowIsAfter(Value.of("not-an-instant"))) {
                 awaitsErrorAndCompletes(stream);
+            }
+        }
+
+        @ParameterizedTest(name = "\"{0}\" is no timestamp")
+        @ValueSource(strings = { "2021-11-08", "2021-11-08T13:00Z", "2021-11-08 13:00:00Z", "2021-11-08T13:00:00+0100",
+                "2021-11-08T13:00:00+01", "2021-11-08T13:00:00+01:00:30", "2021-11-08T13:00:00+18:01",
+                "2021-11-08T24:00:00Z", "2021-11-08T13:00:00.Z", "2021-11-08T13:00:00.1234567890Z",
+                "-0001-06-15T12:00:00Z", "+10000-01-01T00:00:00Z" })
+        @DisplayName("refuses what is close to a timestamp but not one, as the time functions do")
+        void whenCheckpointIsNoTimestampOfTheProfileThenEmitsErrorNamingIt(String text) {
+            val f = fixtureAt("2021-11-08T13:00:00Z");
+            try (val stream = f.sut.nowIsAfter(Value.of(text))) {
+                StreamAssertions.assertThat(stream)
+                        .awaitsNext(Value.error(TimePolicyInformationPoint.ERROR_TIMESTAMP_INVALID.formatted(text)))
+                        .awaitsCompletion();
+            }
+        }
+
+        @ParameterizedTest(name = "\"{0}\" is read")
+        @ValueSource(strings = { "2021-11-01T14:30:00.5Z", "2021-11-01t14:30:00z", "2021-11-01T15:30:00+01:00",
+                "2021-11-01T23:59:60Z", "2021-11-02T00:59:60.25+01:00" })
+        @DisplayName("reads every form of the profile, also the leap second at the end of a UTC day")
+        void whenCheckpointIsATimestampOfTheProfileThenItIsRead(String text) {
+            val f = fixtureAt("2021-11-08T13:00:00Z");
+            try (val stream = f.sut.nowIsAfter(Value.of(text))) {
+                StreamAssertions.assertThat(stream).awaitsNext(Value.TRUE).awaitsCompletion();
             }
         }
     }

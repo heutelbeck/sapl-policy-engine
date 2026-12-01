@@ -68,6 +68,9 @@ import java.util.function.UnaryOperator;
 @UtilityClass
 public class Streams {
 
+    // A grid is counted in nanoseconds, which a long holds for about 292 years.
+    private static final Duration LONGEST_GRID_INTERVAL = Duration.ofNanos(Long.MAX_VALUE);
+
     /**
      * Stream that emits {@code v} once and completes.
      */
@@ -516,6 +519,12 @@ public class Streams {
      * {@link #poll(Duration, Supplier)} uses real-time {@code sleep}
      * and is not deterministically testable.
      * <p>
+     * The emissions keep a fixed grid: each is scheduled at the first
+     * instant after now that lies a whole number of intervals after the
+     * first emission. A tick that runs late therefore does not push the
+     * later ones back, and ticks missed during a pause are skipped, not
+     * emitted in a burst.
+     * <p>
      * Hot: spawns nothing on its own but each tick reschedules itself
      * on {@code scheduler}. Caller must {@code close()} to cancel
      * pending ticks.
@@ -525,6 +534,7 @@ public class Streams {
         val s            = new LatestSlotStream<Value>();
         val stopped      = new AtomicBoolean(false);
         val cancelHolder = new AtomicReference<>(Cancellable.NOOP);
+        val start        = new AtomicReference<Instant>();
         val tick         = new AtomicReference<Runnable>();
         tick.set(() -> {
             if (stopped.get()) {
@@ -541,7 +551,9 @@ public class Streams {
                 return;
             }
             try {
-                val nextInstant = clock.instant().plus(interval);
+                val now = clock.instant();
+                start.compareAndSet(null, now);
+                val nextInstant = nextOnGrid(start.get(), interval, now);
                 cancelHolder.set(scheduler.scheduleAt(nextInstant, tick.get()));
                 // A close racing this reschedule cancels the prior handle. Cancel the
                 // freshly stored one too so the scheduled tick cannot leak.
@@ -566,6 +578,27 @@ public class Streams {
             s.complete();
         });
         return s;
+    }
+
+    /**
+     * The first instant after {@code now} that lies a whole number of
+     * intervals after {@code start}. A clock that was set back to before the
+     * start still gets an instant at most one interval ahead. An interval that
+     * is not positive, or too long to count in nanoseconds, has no grid: the
+     * next instant is then one interval after now.
+     */
+    private static Instant nextOnGrid(Instant start, Duration interval, Instant now) {
+        if (interval.isZero() || interval.isNegative() || interval.compareTo(LONGEST_GRID_INTERVAL) > 0) {
+            return now.plus(interval);
+        }
+        val  intervalNanos = interval.toNanos();
+        long sinceStart;
+        try {
+            sinceStart = Duration.between(start, now).toNanos();
+        } catch (ArithmeticException tooFarFromStart) {
+            return now.plus(interval);
+        }
+        return now.plusNanos(intervalNanos - Math.floorMod(sinceStart, intervalNanos));
     }
 
     /**

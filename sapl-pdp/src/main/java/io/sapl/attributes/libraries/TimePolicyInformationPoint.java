@@ -27,6 +27,7 @@ import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.Streams;
 import io.sapl.api.stream.TimeScheduler;
+import io.sapl.functions.libraries.TimestampReader;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 
@@ -39,9 +40,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.Month;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
 import java.util.function.Supplier;
 
@@ -64,11 +63,11 @@ public class TimePolicyInformationPoint {
     static final String        ERROR_MONTH_NAME_INVALID  = "Invalid month: '%s'. Expected a month name (e.g., JANUARY) or number (1-12).";
     static final String        ERROR_START_DAY_INVALID   = "Invalid start day of week: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
     static final String        ERROR_START_MONTH_INVALID = "Invalid start month number: %d. Expected a value between 1 and 12.";
+    static final String        ERROR_TIMESTAMP_INVALID   = "Invalid timestamp: %s.";
     static final String        ERROR_TIMEZONE_INVALID    = "Invalid timezone: '%s'.";
+    static final String        ERROR_TIME_OUT_OF_RANGE   = "The time is outside the supported range.";
 
-    private static final NumberValue       DEFAULT_UPDATE_INTERVAL_IN_MS = Value.of(1000L);
-    private static final DateTimeFormatter ISO_FORMATTER                 = DateTimeFormatter.ISO_DATE_TIME
-            .withZone(ZoneId.from(ZoneOffset.UTC));
+    private static final NumberValue DEFAULT_UPDATE_INTERVAL_IN_MS = Value.of(1000L);
 
     private final Clock         clock;
     private final TimeScheduler scheduler;
@@ -923,7 +922,8 @@ public class TimePolicyInformationPoint {
             if (instant == null) {
                 throw new IllegalStateException(ERROR_CLOCK_RETURNED_NULL);
             }
-            return Value.of(ISO_FORMATTER.format(instant));
+            return TimestampReader.write(instant).<Value>map(Value::of)
+                    .orElseGet(() -> Value.error(ERROR_TIME_OUT_OF_RANGE));
         };
     }
 
@@ -946,7 +946,8 @@ public class TimePolicyInformationPoint {
     }
 
     private static Instant textValueToInstant(TextValue value) {
-        return Instant.parse(value.value());
+        return TimestampReader.read(value.value())
+                .orElseThrow(() -> new IllegalArgumentException(ERROR_TIMESTAMP_INVALID.formatted(value.value())));
     }
 
     private ZoneId defaultZone() {
