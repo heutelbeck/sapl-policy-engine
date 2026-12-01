@@ -147,12 +147,12 @@ public class StepCompiler {
 
     record KeyStepStream(StreamOperator base, String key, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyKeyStep(value, key), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      -> new StreamEvaluation(applyKeyStep(value, key), attributeDependencies);
             };
         }
     }
@@ -211,12 +211,13 @@ public class StepCompiler {
 
     record IndexStepStream(StreamOperator base, int index, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyIndexStep(value, index, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyIndexStep(value, index, location), attributeDependencies);
             };
         }
     }
@@ -269,12 +270,12 @@ public class StepCompiler {
 
     record WildcardStepStream(StreamOperator base, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyWildcardStep(value, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      -> new StreamEvaluation(applyWildcardStep(value, location), attributeDependencies);
             };
         }
     }
@@ -351,12 +352,13 @@ public class StepCompiler {
     record IndexUnionStepStream(StreamOperator base, List<Integer> indices, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyIndexUnionStep(value, indices, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyIndexUnionStep(value, indices, location), attributeDependencies);
             };
         }
     }
@@ -420,12 +422,13 @@ public class StepCompiler {
     record AttributeUnionStepStream(StreamOperator base, List<String> attributes, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyAttributeUnionStep(value, attributes, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyAttributeUnionStep(value, attributes, location), attributeDependencies);
             };
         }
     }
@@ -520,12 +523,13 @@ public class StepCompiler {
     record SliceStepStream(StreamOperator base, Integer from, Integer to, Integer step, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applySliceStep(value, from, to, step, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applySliceStep(value, from, to, step, location), attributeDependencies);
             };
         }
     }
@@ -655,12 +659,13 @@ public class StepCompiler {
 
     record ExpressionStepStream(StreamOperator base, Value expr, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyExpressionStep(value, expr, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyExpressionStep(value, expr, location), attributeDependencies);
             };
         }
     }
@@ -668,14 +673,14 @@ public class StepCompiler {
     record ExpressionStepStreamPure(StreamOperator base, PureOperator expr, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      -> {
                 val exprVal = expr.evaluate(ctx);
-                yield new ExpressionResult(applyExpressionStep(value, exprVal, location), deps);
+                yield new StreamEvaluation(applyExpressionStep(value, exprVal, location), attributeDependencies);
             }
             };
         }
@@ -861,13 +866,13 @@ public class StepCompiler {
     record ConditionStepStreamConstCond(StreamOperator base, Value condition, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
-                new ExpressionResult(applyConditionStep(value, condition, null, ctx, location), deps);
+                new StreamEvaluation(applyConditionStep(value, condition, null, ctx, location), attributeDependencies);
             };
         }
     }
@@ -875,13 +880,13 @@ public class StepCompiler {
     record ConditionStepStreamPure(StreamOperator base, PureOperator condition, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
-                new ExpressionResult(applyConditionStep(value, null, condition, ctx, location), deps);
+                new StreamEvaluation(applyConditionStep(value, null, condition, ctx, location), attributeDependencies);
             };
         }
     }
@@ -964,12 +969,13 @@ public class StepCompiler {
 
     record RecursiveKeyStepStream(StreamOperator base, String key, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyRecursiveKeyStep(value, key, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyRecursiveKeyStep(value, key, location), attributeDependencies);
             };
         }
     }
@@ -1053,12 +1059,13 @@ public class StepCompiler {
 
     record RecursiveIndexStepStream(StreamOperator base, int index, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyRecursiveIndexStep(value, index, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyRecursiveIndexStep(value, index, location), attributeDependencies);
             };
         }
     }
@@ -1139,12 +1146,13 @@ public class StepCompiler {
 
     record RecursiveWildcardStepStream(StreamOperator base, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyRecursiveWildcardStep(value, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyRecursiveWildcardStep(value, location), attributeDependencies);
             };
         }
     }

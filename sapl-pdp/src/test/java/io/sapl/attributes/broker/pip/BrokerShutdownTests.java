@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 @Timeout(20)
-@DisplayName("Broker shutdown during dependency discovery")
+@DisplayName("Broker shutdown during attribute dependency discovery")
 class BrokerShutdownTests {
 
     @ValueSource(longs = { 0L, 1000L })

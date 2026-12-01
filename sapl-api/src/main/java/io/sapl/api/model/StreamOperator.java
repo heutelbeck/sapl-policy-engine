@@ -30,9 +30,9 @@ public non-sealed interface StreamOperator extends CompiledExpression {
      * <p>
      * Every implementation keeps to these rules:
      * <ul>
-     * <li><b>Every read the pass reached is a dependency.</b> The result
+     * <li><b>Every read the pass reached is an attribute dependency.</b> The result
      * names every attribute read the pass met, whatever the result is: a
-     * failed and a pending pass carry their dependencies like any other. An
+     * failed and a pending pass carry their attribute dependencies like any other. An
      * operator that evaluates all its operands goes on after one failed or
      * was pending, so that the caller learns everything to subscribe to at
      * once. An operator that evaluates its operands one after the other, such
@@ -49,35 +49,35 @@ public non-sealed interface StreamOperator extends CompiledExpression {
      * A child of any kind is evaluated with {@link #evalChild}.
      *
      * @param ctx the evaluation context with the snapshot of this pass
-     * @return the value or {@link Pending}, and the dependencies of the pass
+     * @return the value or {@link Pending}, and the attribute dependencies of the pass
      *
      * @since 4.1.0
      */
-    ExpressionResult evaluate(EvaluationContext ctx);
+    StreamEvaluation evaluate(EvaluationContext ctx);
 
     /**
      * Evaluates a child of any kind in the pass of its parent. A value is the
      * value itself and a pure operator is evaluated, neither adds a
-     * dependency. A stream operator is evaluated, and all its dependencies are
-     * merged into {@code deps}, whatever its outcome is.
+     * attribute dependency. A stream operator is evaluated, and all its attribute dependencies are
+     * merged into {@code attributeDependencies}, whatever its result is.
      *
      * @param child the child expression
      * @param ctx the evaluation context of the pass
-     * @param deps the dependencies of the parent collected so far
+     * @param attributeDependencies the attribute dependencies of the parent collected so far
      * @return the value of the child, or {@link Pending} if a stream child
      * could not finish
      *
      * @since 4.1.0
      */
-    static EvaluationOutcome evalChild(CompiledExpression child, EvaluationContext ctx,
-            Map<SubscriptionKey, List<Occurrence>> deps) {
+    static StreamResult evalChild(CompiledExpression child, EvaluationContext ctx,
+            Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
         return switch (child) {
         case Value v          -> v;
         case PureOperator p   -> p.evaluate(ctx);
         case StreamOperator s -> {
-            var r = s.evaluate(ctx);
-            mergeDependencies(deps, r.dependencies());
-            yield r.result();
+            var evaluation = s.evaluate(ctx);
+            mergeAttributeDependencies(attributeDependencies, evaluation.attributeDependencies());
+            yield evaluation.result();
         }
         };
     }
@@ -86,12 +86,12 @@ public non-sealed interface StreamOperator extends CompiledExpression {
      * Merges {@code source} into {@code target}: the places that read an
      * attribute are appended to those already known for it.
      *
-     * @param target the dependencies to merge into
-     * @param source the dependencies to merge from
+     * @param target the attribute dependencies to merge into
+     * @param source the attribute dependencies to merge from
      *
      * @since 4.1.0
      */
-    static void mergeDependencies(Map<SubscriptionKey, List<Occurrence>> target,
+    static void mergeAttributeDependencies(Map<SubscriptionKey, List<Occurrence>> target,
             Map<SubscriptionKey, List<Occurrence>> source) {
         for (var entry : source.entrySet()) {
             target.computeIfAbsent(entry.getKey(), k -> new ArrayList<>()).addAll(entry.getValue());

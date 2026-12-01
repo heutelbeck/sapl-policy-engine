@@ -33,7 +33,7 @@ import java.util.Map;
  * Required surface: the {@link AuthorizationDecision} itself, the
  * structured {@link #trace()} (computed lazily by implementations), and
  * the errors observed during evaluation. Round-level inputs
- * ({@link #dependencies()}, {@link #readSnapshot()}) default to empty
+ * ({@link #attributeDependencies()}, {@link #readSnapshot()}) default to empty
  * for implementations that do not capture them.
  *
  * @since 4.1.0
@@ -62,9 +62,9 @@ public interface TracedDecision {
     /**
      * @return the attribute subscriptions touched during evaluation,
      * keyed by subscription key. Empty when the producing evaluation
-     * was not streaming or did not capture deps.
+     * was not streaming or did not capture attribute dependencies.
      */
-    default Map<SubscriptionKey, List<Occurrence>> dependencies() {
+    default Map<SubscriptionKey, List<Occurrence>> attributeDependencies() {
         return Map.of();
     }
 

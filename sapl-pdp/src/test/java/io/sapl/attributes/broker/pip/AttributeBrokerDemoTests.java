@@ -96,7 +96,7 @@ class AttributeBrokerDemoTests {
             val consumerSub = broker.open("demo-subscription", Set.of(helloKey), snapshot -> {
                 snapshots.add(snapshot);
                 // The callback returns the next dep set. A consumer that wants
-                // to keep observing the same deps returns its current set.
+                // to keep observing the same attribute dependencies returns its current set.
                 return Set.of(helloKey);
             });
 

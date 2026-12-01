@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
-import static io.sapl.api.model.StreamOperator.mergeDependencies;
+import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;
 
 /**
  * Compiles SAPL policies into executable vote makers.
@@ -260,11 +260,11 @@ public class PolicyCompiler {
 
         @Override
         public VoteResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(3);
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(3);
 
-            val obligationsOutcome = evalChild(obligations, ctx, deps);
-            val adviceOutcome      = evalChild(advice, ctx, deps);
-            val resourceOutcome    = evalChild(resource, ctx, deps);
+            val obligationsOutcome = evalChild(obligations, ctx, attributeDependencies);
+            val adviceOutcome      = evalChild(advice, ctx, attributeDependencies);
+            val resourceOutcome    = evalChild(resource, ctx, attributeDependencies);
 
             ErrorValue firstError = null;
             if (obligationsOutcome instanceof ErrorValue error) {
@@ -275,15 +275,15 @@ public class PolicyCompiler {
                 firstError = error;
             }
             if (firstError != null) {
-                return new VoteResult(Vote.error(firstError, voterMetadata), deps);
+                return new VoteResult(Vote.error(firstError, voterMetadata), attributeDependencies);
             }
 
             if (obligationsOutcome instanceof Value obligationsValue && adviceOutcome instanceof Value adviceValue
                     && resourceOutcome instanceof Value resourceValue) {
                 return new VoteResult(Vote.of(decision, (ArrayValue) obligationsValue, (ArrayValue) adviceValue,
-                        resourceValue, voterMetadata), deps);
+                        resourceValue, voterMetadata), attributeDependencies);
             }
-            return new VoteResult(null, deps);
+            return new VoteResult(null, attributeDependencies);
         }
     }
 
@@ -353,26 +353,26 @@ public class PolicyCompiler {
             // Here applicability is either true, or error. All expressions guaranteed to
             // only return that.
             // Eval streaming section
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            if (!(evalChild(streamingSection, ctx, deps) instanceof Value streamValue)) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            if (!(evalChild(streamingSection, ctx, attributeDependencies) instanceof Value streamValue)) {
                 // Needs more attributes
-                return new VoteResult(null, deps);
+                return new VoteResult(null, attributeDependencies);
             }
             if (streamValue instanceof BooleanValue(var streamApplicable) && !streamApplicable) {
                 // If now known to be false -> short circuit to abstain
-                return new VoteResult(Vote.abstain(voterMetadata), deps);
+                return new VoteResult(Vote.abstain(voterMetadata), attributeDependencies);
             }
             // Here we either have all true or some error in the history. Errors beat true.
             if (applicabilityValue instanceof ErrorValue applicabilityError) {
-                return new VoteResult(Vote.error(applicabilityError, voterMetadata), deps);
+                return new VoteResult(Vote.error(applicabilityError, voterMetadata), attributeDependencies);
             }
             if (streamValue instanceof ErrorValue streamError) {
-                return new VoteResult(Vote.error(streamError, voterMetadata), deps);
+                return new VoteResult(Vote.error(streamError, voterMetadata), attributeDependencies);
             }
             // Body was true. Now the policy is allowed to cast a vote!
             val constraintsResult = constraints.evaluate(ctx);
-            mergeDependencies(deps, constraintsResult.dependencies());
-            return new VoteResult(constraintsResult.vote(), deps);
+            mergeAttributeDependencies(attributeDependencies, constraintsResult.attributeDependencies());
+            return new VoteResult(constraintsResult.vote(), attributeDependencies);
         }
     }
 

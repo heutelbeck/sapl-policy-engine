@@ -212,7 +212,7 @@ public class CompilationContext {
      * they short-circuit on the first pending or
      * {@link io.sapl.api.model.ErrorValue} child without subscribing later
      * children. Smaller subscription set per round. Convergence may take
-     * multiple rounds for independent missing dependencies but never
+     * multiple rounds for independent missing attribute dependencies but never
      * subscribes to children whose values turn out to be unneeded.
      * <p>
      * Observable result is identical across both modes. The difference is

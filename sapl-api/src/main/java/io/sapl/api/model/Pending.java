@@ -18,14 +18,14 @@
 package io.sapl.api.model;
 
 /**
- * The outcome of an evaluation pass that could not finish: at least one
+ * The result of an evaluation pass that could not finish: at least one
  * attribute the expression reads has no value in the snapshot yet. The
  * dependencies of the pass name what to subscribe to before the expression is
  * evaluated again.
  *
  * @since 5.0.0
  */
-public enum Pending implements EvaluationOutcome {
+public enum Pending implements StreamResult {
     /** The only instance. */
     INSTANCE
 }

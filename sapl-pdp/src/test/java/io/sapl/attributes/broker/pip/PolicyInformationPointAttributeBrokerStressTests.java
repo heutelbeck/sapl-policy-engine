@@ -63,7 +63,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <ul>
  * <li>10 PIPs, each contributing 10 attributes (100 attributes total)</li>
  * <li>thousands of concurrent broker subscriptions</li>
- * <li>each subscription holds many dependencies spread across PIPs</li>
+ * <li>each subscription holds many attribute dependencies spread across PIPs</li>
  * <li>real PIP emissions driven by background virtual threads</li>
  * <li>hot swaps mid-flight</li>
  * <li>dep-set churn (consumer callbacks rotate their dep set)</li>
@@ -112,7 +112,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
     }
 
     @Test
-    @DisplayName("baseline: thousands of subscriptions with many deps each receive emissions from every PIP")
+    @DisplayName("baseline: thousands of subscriptions with many attribute dependencies each receive emissions from every PIP")
     void baselineThroughput() {
         val recorders = openConsumers(CONSUMERS_BASELINE);
 
@@ -143,7 +143,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
 
         // The concurrent emitters chose attributes at random and may have missed some.
         // A deterministic coverage round after the storm guarantees every attribute
-        // has at least one value so every consumer (which gates on all deps fulfilled)
+        // has at least one value so every consumer (which gates on all attribute dependencies fulfilled)
         // fires at least once.
         emitOneRoundFromEveryPipAttribute();
 
@@ -420,7 +420,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
             for (val rec : recorders) {
-                for (val key : rec.deps) {
+                for (val key : rec.attributeDependencies) {
                     assertThat(rec.latestValues.get(key))
                             .as("after unload every consumer dep must observe the repository sentinel")
                             .isEqualTo(sentinelRepo);
@@ -443,7 +443,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
             for (val rec : recorders) {
-                for (val key : rec.deps) {
+                for (val key : rec.attributeDependencies) {
                     assertThat(rec.latestValues.get(key))
                             .as("after load every consumer dep must observe the PIP sentinel").isEqualTo(sentinelPip);
                 }
@@ -466,14 +466,14 @@ class PolicyInformationPointAttributeBrokerStressTests {
     }
 
     @Test
-    @DisplayName("dep-set churn: consumers that rotate their deps never stall, refcounts settle to zero on close")
+    @DisplayName("dep-set churn: consumers that rotate their attribute dependencies never stall, refcounts settle to zero on close")
     void dependencySetChurn() {
         val recorders = new ArrayList<ChurningRecorder>(CONSUMERS_BASELINE);
         val handles   = new ArrayList<AttributeBroker.Subscription>(CONSUMERS_BASELINE);
         val rng       = new Random(42);
 
         for (int i = 0; i < CONSUMERS_BASELINE; i++) {
-            val initial = randomDeps(rng, DEPS_PER_CONSUMER);
+            val initial = randomAttributeDependencies(rng, DEPS_PER_CONSUMER);
             val rec     = new ChurningRecorder(initial, rng);
             recorders.add(rec);
             handles.add(broker.open("churn-" + i, initial, rec));
@@ -495,7 +495,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
             h.close();
         }
 
-        // After every consumer has released its deps, no PIP should have lingering
+        // After every consumer has released its attribute dependencies, no PIP should have lingering
         // active invocations.
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
             for (val pip : pips) {
@@ -511,9 +511,9 @@ class PolicyInformationPointAttributeBrokerStressTests {
         val rng       = new Random(7);
         val recorders = new ArrayList<Recorder>(count);
         for (int i = 0; i < count; i++) {
-            val deps = randomDeps(rng, DEPS_PER_CONSUMER);
-            val rec  = new Recorder(deps);
-            rec.subscription = broker.open("c-" + i, deps, rec);
+            val attributeDependencies = randomAttributeDependencies(rng, DEPS_PER_CONSUMER);
+            val rec                   = new Recorder(attributeDependencies);
+            rec.subscription = broker.open("c-" + i, attributeDependencies, rec);
             recorders.add(rec);
         }
         return recorders;
@@ -523,9 +523,9 @@ class PolicyInformationPointAttributeBrokerStressTests {
         val rng       = new Random(11);
         val recorders = new ArrayList<ChurningRecorder>(count);
         for (int i = 0; i < count; i++) {
-            val deps = randomDeps(rng, DEPS_PER_CONSUMER);
-            val rec  = new ChurningRecorder(deps, rng);
-            rec.subscription = broker.open("cc-" + i, deps, rec);
+            val attributeDependencies = randomAttributeDependencies(rng, DEPS_PER_CONSUMER);
+            val rec                   = new ChurningRecorder(attributeDependencies, rng);
+            rec.subscription = broker.open("cc-" + i, attributeDependencies, rec);
             recorders.add(rec);
         }
         return recorders;
@@ -535,9 +535,9 @@ class PolicyInformationPointAttributeBrokerStressTests {
         val rng       = new Random(23);
         val recorders = new ArrayList<RoutingRecorder>(count);
         for (int i = 0; i < count; i++) {
-            val deps = randomDeps(rng, DEPS_PER_CONSUMER);
-            val rec  = new RoutingRecorder(deps);
-            rec.subscription = broker.open("rc-" + i, deps, rec);
+            val attributeDependencies = randomAttributeDependencies(rng, DEPS_PER_CONSUMER);
+            val rec                   = new RoutingRecorder(attributeDependencies);
+            rec.subscription = broker.open("rc-" + i, attributeDependencies, rec);
             recorders.add(rec);
         }
         return recorders;
@@ -595,7 +595,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         PIP_FACTORIES = Map.copyOf(factories);
     }
 
-    private Set<SubscriptionKey> randomDeps(Random rng, int count) {
+    private Set<SubscriptionKey> randomAttributeDependencies(Random rng, int count) {
         val keys = new HashSet<SubscriptionKey>(count);
         while (keys.size() < count) {
             val pipIndex = rng.nextInt(NUMBER_OF_PIPS);
@@ -669,12 +669,12 @@ class PolicyInformationPointAttributeBrokerStressTests {
     // recorder types --------------------------------------------------------
 
     private class Recorder implements Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> {
-        final Set<SubscriptionKey>            deps;
+        final Set<SubscriptionKey>            attributeDependencies;
         final AtomicInteger                   fires = new AtomicInteger();
         volatile AttributeBroker.Subscription subscription;
 
-        Recorder(Set<SubscriptionKey> deps) {
-            this.deps = deps;
+        Recorder(Set<SubscriptionKey> attributeDependencies) {
+            this.attributeDependencies = attributeDependencies;
         }
 
         long callbacks() {
@@ -684,27 +684,27 @@ class PolicyInformationPointAttributeBrokerStressTests {
         @Override
         public Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
             fires.incrementAndGet();
-            return deps;
+            return attributeDependencies;
         }
     }
 
     private class ChurningRecorder extends Recorder {
         private final Random         rng;
-        private Set<SubscriptionKey> nextDeps;
+        private Set<SubscriptionKey> nextAttributeDependencies;
 
         ChurningRecorder(Set<SubscriptionKey> initial, Random rng) {
             super(initial);
-            this.rng      = rng;
-            this.nextDeps = initial;
+            this.rng                       = rng;
+            this.nextAttributeDependencies = initial;
         }
 
         @Override
         public synchronized Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
             fires.incrementAndGet();
-            val deps = nextDeps;
-            // Prepare the next round's deps so the broker has to apply a non-trivial diff.
-            nextDeps = randomDeps(rng, DEPS_PER_CONSUMER);
-            return deps;
+            val attributeDependencies = nextAttributeDependencies;
+            // Prepare the next round's attribute dependencies so the broker has to apply a non-trivial diff.
+            nextAttributeDependencies = randomAttributeDependencies(rng, DEPS_PER_CONSUMER);
+            return attributeDependencies;
         }
     }
 
@@ -716,8 +716,8 @@ class PolicyInformationPointAttributeBrokerStressTests {
     private class RoutingRecorder extends Recorder {
         final Map<SubscriptionKey, Value> latestValues = new ConcurrentHashMap<>();
 
-        RoutingRecorder(Set<SubscriptionKey> deps) {
-            super(deps);
+        RoutingRecorder(Set<SubscriptionKey> attributeDependencies) {
+            super(attributeDependencies);
         }
 
         @Override

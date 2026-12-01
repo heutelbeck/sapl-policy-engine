@@ -28,5 +28,5 @@ package io.sapl.api.model;
  *
  * @since 5.0.0
  */
-public sealed interface EvaluationOutcome permits Value, Pending {
+public sealed interface StreamResult permits Value, Pending {
 }

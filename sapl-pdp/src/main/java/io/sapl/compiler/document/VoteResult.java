@@ -28,20 +28,20 @@ import java.util.Map;
  * Outcome of one snapshot-driven voter evaluation pass.
  * <p>
  * Direct algebraic mirror of
- * {@link io.sapl.api.model.ExpressionResult} at the voter layer.
+ * {@link io.sapl.api.model.StreamEvaluation} at the voter layer.
  * <ul>
  * <li>{@code vote}: the computed {@link Vote} if all needed
  * attribute reads were resolvable from the snapshot at evaluation
  * time; {@code null} if at least one read could not complete and
  * the trigger loop must subscribe and retry.</li>
- * <li>{@code dependencies}: the complete map of attribute
+ * <li>{@code attributeDependencies}: the complete map of attribute
  * subscriptions this evaluation pass needed or touched, keyed by
  * {@link SubscriptionKey}. Same semantics as
- * {@link io.sapl.api.model.ExpressionResult#dependencies()}: not a
+ * {@link io.sapl.api.model.StreamEvaluation#attributeDependencies()}: not a
  * delta, the full current picture. The trigger loop diffs against
  * the previous round to drive subscribe/release decisions.</li>
  * </ul>
  *
  * @since 4.1.0
  */
-public record VoteResult(@Nullable Vote vote, Map<SubscriptionKey, List<Occurrence>> dependencies) {}
+public record VoteResult(@Nullable Vote vote, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {}

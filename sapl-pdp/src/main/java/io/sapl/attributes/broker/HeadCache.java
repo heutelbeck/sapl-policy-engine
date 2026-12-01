@@ -36,14 +36,14 @@ import java.util.Set;
  * <p>
  * The broker supplies current live inputs. A policy using {@code |head}
  * deliberately keeps the first delivered {@link AttributeSnapshot}, including
- * its value and timestamp, while the caller retains that dependency. The
- * standard loop retains the current logical dependency set after each round.
+ * its value and timestamp, while the caller retains that attribute dependency. The
+ * standard loop retains the current logical attribute dependency set after each round.
  * UNDEFINED and error values can also be first observations. This freezing is
  * evaluation semantics and does not change the repository binding or another
  * consumer's live observation. Ordinary live attributes are not cached here.
  * A missing input is still pending and cannot become a cached observation.
  * Partial broker rounds may update live inputs while a requested head is
- * absent. Retain head lifetimes by logical dependencies, not by presence in
+ * absent. Retain head lifetimes by logical attribute dependencies, not by presence in
  * that particular broker input map.
  * <p>
  * How: five-step pipeline per fire, one method per step.
@@ -56,8 +56,8 @@ import java.util.Set;
  * <li>{@link #retainOnly}: drop cache entries outside the caller's retained
  * set. If a removed head dep reenters later, its next delivered observation
  * becomes the new first value, possibly from an existing warm invocation.</li>
- * <li>{@link #brokerDepsFor}: omit cached head keys when other broker
- * dependencies remain. If every remaining dependency is a cached head, keep
+ * <li>{@link #brokerAttributeDependenciesFor}: omit cached head keys when other broker
+ * attribute dependencies remain. If every remaining attribute dependency is a cached head, keep
  * the original non-empty set to satisfy the broker contract. Redundant wakes
  * then reevaluate against the same frozen values.</li>
  * </ol>
@@ -67,8 +67,8 @@ import java.util.Set;
  * additional locking. Successive callbacks may run on different threads;
  * serialization does not imply thread confinement.
  * <p>
- * Cost when no head deps are used: one empty {@link HashMap} per
- * subscription. Merge, retention and dependency filtering have empty-cache fast
+ * Cost when no head attribute dependencies are used: one empty {@link HashMap} per
+ * subscription. Merge, retention and attribute dependency filtering have empty-cache fast
  * paths; capture still examines the delivered keys for newly reached heads.
  *
  * @since 4.1.0
@@ -121,12 +121,12 @@ public final class HeadCache {
      * A head dep that later reenters re-subscribes through the broker and recaptures
      * on its next fire.
      *
-     * @param newEvalDeps dependencies whose cached heads the caller retains
+     * @param newEvalAttributeDependencies attribute dependencies whose cached heads the caller retains
      * after the round just completed
      */
-    public void retainOnly(@NonNull Set<SubscriptionKey> newEvalDeps) {
+    public void retainOnly(@NonNull Set<SubscriptionKey> newEvalAttributeDependencies) {
         if (!cache.isEmpty()) {
-            cache.keySet().retainAll(newEvalDeps);
+            cache.keySet().retainAll(newEvalAttributeDependencies);
         }
     }
 
@@ -142,18 +142,19 @@ public final class HeadCache {
      * and the evaluator still runs on redundant fires, using the cached head
      * values instead of their newer broker values.
      *
-     * @param evalDeps the evaluator's logical dep set
-     * @return the broker dep set; {@code evalDeps} unchanged when
+     * @param evalAttributeDependencies the evaluator's logical dep set
+     * @return the broker dep set; {@code evalAttributeDependencies} unchanged when
      * the cache is empty
      */
-    public @NonNull Set<SubscriptionKey> brokerDepsFor(@NonNull Set<SubscriptionKey> evalDeps) {
+    public @NonNull Set<SubscriptionKey> brokerAttributeDependenciesFor(
+            @NonNull Set<SubscriptionKey> evalAttributeDependencies) {
         if (cache.isEmpty()) {
-            return evalDeps;
+            return evalAttributeDependencies;
         }
-        val result = new HashSet<>(evalDeps);
+        val result = new HashSet<>(evalAttributeDependencies);
         result.removeIf(k -> k.head() && cache.containsKey(k));
         if (result.isEmpty()) {
-            return evalDeps;
+            return evalAttributeDependencies;
         }
         return result;
     }

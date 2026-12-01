@@ -43,7 +43,7 @@ import java.time.Instant;
  * <li>Text report - human-readable formatted output for console/logs</li>
  * </ul>
  * <p>
- * The rich JSON / text reports require dependency and snapshot data only
+ * The rich JSON / text reports require attribute dependency and snapshot data only
  * present on engine-internal {@link TracedVote}; for non-engine
  * {@link TracedDecision} implementations the rich render is skipped and only
  * the trace is logged when enabled.

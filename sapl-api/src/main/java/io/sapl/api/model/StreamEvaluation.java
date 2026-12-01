@@ -28,7 +28,7 @@ import java.util.Map;
  * needed had a value in the snapshot, and {@link Pending} otherwise. An
  * expression that fails has an {@link ErrorValue} as its value.
  * <p>
- * {@code dependencies} are all attribute reads the pass needed or touched,
+ * {@code attributeDependencies} are all attribute reads the pass needed or touched,
  * each with the places in the document that read it. They are the complete
  * picture of this pass, never a difference to an earlier one, and they are
  * complete whatever the result is: a failed and a pending pass carry them as
@@ -38,9 +38,9 @@ import java.util.Map;
  *
  * @param result the value of the expression, or {@link Pending} if an
  * attribute it needs has no value in the snapshot yet
- * @param dependencies every attribute read of this pass, with the places that
+ * @param attributeDependencies every attribute read of this pass, with the places that
  * read it
  *
  * @since 4.1.0
  */
-public record ExpressionResult(EvaluationOutcome result, Map<SubscriptionKey, List<Occurrence>> dependencies) {}
+public record StreamEvaluation(StreamResult result, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {}

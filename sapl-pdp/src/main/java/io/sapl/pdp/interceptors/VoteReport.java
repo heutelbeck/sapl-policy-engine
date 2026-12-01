@@ -107,38 +107,43 @@ public record VoteReport(
             algorithm = psm.combiningAlgorithm();
         }
 
-        val documents = collectContributingDocuments(vote, tracedVote.dependencies(), tracedVote.readSnapshot());
+        val documents = collectContributingDocuments(vote, tracedVote.attributeDependencies(),
+                tracedVote.readSnapshot());
         return new VoteReport(tracedVote.timestamp(), subscriptionId, authorizationSubscription, authz.decision(),
                 authz.obligations(), authz.advice(), authz.resource(), voter.name(), voter.pdpId(),
                 voter.configurationId(), algorithm, documents, vote.errors());
     }
 
     private static List<ContributingDocument> collectContributingDocuments(Vote vote,
-            Map<SubscriptionKey, List<Occurrence>> dependencies, Map<SubscriptionKey, AttributeSnapshot> readSnapshot) {
+            Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
+            Map<SubscriptionKey, AttributeSnapshot> readSnapshot) {
         val documents   = new ArrayList<ContributingDocument>();
         val rootSetName = vote.voter() instanceof PolicySetVoterMetadata ? vote.voter().name() : null;
-        collectDocumentsRecursively(vote.contributingVotes(), rootSetName, dependencies, readSnapshot, documents);
+        collectDocumentsRecursively(vote.contributingVotes(), rootSetName, attributeDependencies, readSnapshot,
+                documents);
         return documents;
     }
 
     private static void collectDocumentsRecursively(List<Vote> votes, String enclosingSetName,
-            Map<SubscriptionKey, List<Occurrence>> dependencies, Map<SubscriptionKey, AttributeSnapshot> readSnapshot,
-            List<ContributingDocument> accumulator) {
+            Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
+            Map<SubscriptionKey, AttributeSnapshot> readSnapshot, List<ContributingDocument> accumulator) {
         for (val v : votes) {
             val isPolicySet = v.voter() instanceof PolicySetVoterMetadata;
             val name        = enclosingSetName == null || isPolicySet ? v.voter().name()
                     : enclosingSetName + "->" + v.voter().name();
             accumulator.add(new ContributingDocument(name, v.authorizationDecision().decision(), v.errors(),
-                    attributesFor(name, dependencies, readSnapshot)));
+                    attributesFor(name, attributeDependencies, readSnapshot)));
             val childSetName = isPolicySet ? v.voter().name() : enclosingSetName;
-            collectDocumentsRecursively(v.contributingVotes(), childSetName, dependencies, readSnapshot, accumulator);
+            collectDocumentsRecursively(v.contributingVotes(), childSetName, attributeDependencies, readSnapshot,
+                    accumulator);
         }
     }
 
     private static List<AttributeContribution> attributesFor(String documentName,
-            Map<SubscriptionKey, List<Occurrence>> dependencies, Map<SubscriptionKey, AttributeSnapshot> readSnapshot) {
+            Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
+            Map<SubscriptionKey, AttributeSnapshot> readSnapshot) {
         val result = new ArrayList<AttributeContribution>();
-        for (val entry : dependencies.entrySet()) {
+        for (val entry : attributeDependencies.entrySet()) {
             val occurrencesInDocument = entry.getValue().stream()
                     .filter(occ -> documentName.equals(occ.location().documentName())).toList();
             val snapshot              = readSnapshot.get(entry.getKey());

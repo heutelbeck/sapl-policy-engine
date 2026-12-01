@@ -95,18 +95,19 @@ class LazyRepositoryEvaluationTests {
                         if (vote != null) {
                             decisions.add(vote.authorizationDecision().decision());
                         }
-                        if (vote == null && result.dependencies().containsKey(b) && pauseOnce.getAndSet(false)) {
+                        if (vote == null && result.attributeDependencies().containsKey(b)
+                                && pauseOnce.getAndSet(false)) {
                             bDiscovered.complete(null);
                             resume.orTimeout(5, TimeUnit.SECONDS).join();
                         }
-                    }, result -> result.dependencies().keySet(), terminations::add));
+                    }, result -> result.attributeDependencies().keySet(), terminations::add));
             try {
                 bDiscovered.get(5, TimeUnit.SECONDS);
                 assertThat(rounds).singleElement().satisfies(round -> {
                     assertThat(round.attributes()).containsOnlyKeys(a);
                     assertThat(round.attributes().get(a).value()).isEqualTo(Value.TRUE);
                     assertThat(round.result().vote()).isNull();
-                    assertThat(round.result().dependencies()).containsOnlyKeys(a, b);
+                    assertThat(round.result().attributeDependencies()).containsOnlyKeys(a, b);
                 });
                 repository.publish(
                         List.of(new BoundValue(aKey, Value.FALSE, null), new BoundValue(bKey, Value.TRUE, null)));
@@ -120,7 +121,7 @@ class LazyRepositoryEvaluationTests {
                     assertThat(round.attributes()).containsOnlyKeys(a, b);
                     assertThat(round.attributes().get(a).value()).isEqualTo(Value.FALSE);
                     assertThat(round.attributes().get(b).value()).isEqualTo(Value.TRUE);
-                    assertThat(round.result().dependencies()).containsOnlyKeys(a);
+                    assertThat(round.result().attributeDependencies()).containsOnlyKeys(a);
                 });
                 repository.publish(
                         List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.TRUE, null)));
@@ -140,12 +141,12 @@ class LazyRepositoryEvaluationTests {
         val voter   = compilePolicy(source, compilationContext()).applicabilityAndVote();
         val context = evaluationContext();
         val initial = voter.evaluate(context);
-        assertThat(initial.dependencies()).hasSize(1);
-        val a = initial.dependencies().keySet().iterator().next();
+        assertThat(initial.attributeDependencies()).hasSize(1);
+        val a = initial.attributeDependencies().keySet().iterator().next();
         assertThat(a.invocation().attributeName()).isEqualTo("access.a");
         val next = voter.evaluate(context.withSnapshot(Map.of(a, new AttributeSnapshot(Value.TRUE, Instant.EPOCH))));
-        assertThat(next.dependencies()).hasSize(2).containsKey(a);
-        val b = next.dependencies().keySet().stream().filter(key -> !key.equals(a)).findFirst().orElseThrow();
+        assertThat(next.attributeDependencies()).hasSize(2).containsKey(a);
+        val b = next.attributeDependencies().keySet().stream().filter(key -> !key.equals(a)).findFirst().orElseThrow();
         assertThat(b.invocation().attributeName()).isEqualTo("access.b");
         return new LazyPolicy(voter, context, a, b);
     }

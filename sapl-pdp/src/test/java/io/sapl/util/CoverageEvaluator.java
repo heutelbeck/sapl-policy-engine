@@ -35,7 +35,7 @@ import java.util.UUID;
  * full-fidelity {@link Stream} of {@link VoteResultWithCoverage}. Every round
  * whose vote resolves is delivered to the
  * consumer. Intermediate rounds are not dropped. If the initial evaluation
- * returns no dependencies (pure policy body),
+ * returns no attribute dependencies (pure policy body),
  * the stream delivers one result and completes. Otherwise it opens a
  * subscription on the broker and re-evaluates the
  * voter on every callback.
@@ -52,14 +52,15 @@ public class CoverageEvaluator {
         val stream = new QueueStream<VoteResultWithCoverage>();
 
         val initial = voter.evaluate(baseCtx);
-        if (initial.voteResult().dependencies().isEmpty()) {
+        if (initial.voteResult().attributeDependencies().isEmpty()) {
             stream.put(initial);
             stream.complete();
             return stream;
         }
 
         val sub = BrokerEvalLoops.openWithHead(broker, "vt-cov-" + UUID.randomUUID(),
-                initial.voteResult().dependencies().keySet(), snap -> voter.evaluate(baseCtx.withSnapshot(snap)),
+                initial.voteResult().attributeDependencies().keySet(),
+                snap -> voter.evaluate(baseCtx.withSnapshot(snap)),
                 // Skip on incomplete: a null vote means the body did not
                 // resolve (some dep still missing). Do not surface a partial
                 // coverage result to the consumer.
@@ -67,7 +68,7 @@ public class CoverageEvaluator {
                     if (r.voteResult().vote() != null) {
                         stream.put(r);
                     }
-                }, r -> r.voteResult().dependencies().keySet(), e -> stream.complete());
+                }, r -> r.voteResult().attributeDependencies().keySet(), e -> stream.complete());
         stream.onClose(sub::close);
         return stream;
     }

@@ -235,13 +235,14 @@ public class ArrayCompiler {
      */
     record StreamArray(List<CompiledExpression> compiledElements) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val     deps        = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(compiledElements.size());
-            boolean seenPending = false;
-            Value   firstError  = null;
-            val     builder     = ArrayValue.builder();
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val     attributeDependencies = HashMap
+                    .<SubscriptionKey, List<Occurrence>>newHashMap(compiledElements.size());
+            boolean seenPending           = false;
+            Value   firstError            = null;
+            val     builder               = ArrayValue.builder();
             for (val element : compiledElements) {
-                switch (evalChild(element, ctx, deps)) {
+                switch (evalChild(element, ctx, attributeDependencies)) {
                 case Pending ignored        -> seenPending = true;
                 case ErrorValue error       -> firstError = firstError == null ? error : firstError;
                 case UndefinedValue ignored -> { /* An undefined element is left out. */ }
@@ -249,12 +250,12 @@ public class ArrayCompiler {
                 }
             }
             if (firstError != null) {
-                return new ExpressionResult(firstError, deps);
+                return new StreamEvaluation(firstError, attributeDependencies);
             }
             if (seenPending) {
-                return new ExpressionResult(Pending.INSTANCE, deps);
+                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
             }
-            return new ExpressionResult(builder.build(), deps);
+            return new StreamEvaluation(builder.build(), attributeDependencies);
         }
     }
 }

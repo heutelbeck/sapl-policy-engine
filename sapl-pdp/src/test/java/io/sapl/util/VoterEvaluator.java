@@ -66,7 +66,7 @@ public class VoterEvaluator {
         }
 
         val initial = streamVoter.evaluate(baseCtx);
-        if (initial.dependencies().isEmpty()) {
+        if (initial.attributeDependencies().isEmpty()) {
             if (initial.vote() != null) {
                 stream.put(initial.vote());
             }
@@ -74,12 +74,13 @@ public class VoterEvaluator {
             return stream;
         }
 
-        val sub = BrokerEvalLoops.openWithHead(broker, "vt-voter-" + UUID.randomUUID(), initial.dependencies().keySet(),
-                snap -> streamVoter.evaluate(baseCtx.withSnapshot(snap)), (r, snap) -> {
+        val sub = BrokerEvalLoops.openWithHead(broker, "vt-voter-" + UUID.randomUUID(),
+                initial.attributeDependencies().keySet(), snap -> streamVoter.evaluate(baseCtx.withSnapshot(snap)),
+                (r, snap) -> {
                     if (r.vote() != null) {
                         stream.put(r.vote());
                     }
-                }, r -> r.dependencies().keySet(), e -> stream.complete());
+                }, r -> r.attributeDependencies().keySet(), e -> stream.complete());
         stream.onClose(sub::close);
         return stream;
     }

@@ -337,7 +337,7 @@ public class PolicyDecisionPointBuilder {
      * Sets a pre-built function broker. When set, the builder will use this broker
      * instead of creating a new one. This
      * is useful for Spring integration where the broker is managed as a bean with
-     * its own dependencies.
+     * its own attribute dependencies.
      * <p>
      * When an external broker is provided, the {@code withFunctionLibrary} and
      * {@code withFunctionLibraries} methods have no effect - configure libraries

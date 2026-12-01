@@ -161,16 +161,16 @@ public class ExtendedFilterCompiler {
             List<PathElement> path,
             PathAnalysis pathAnalysis) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(baseStream, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(baseStream, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      -> {
                 val initialCtx = ctx.withRelativeValue(value);
                 val result     = navigateAndApply(value, terminalFor(filter, initialCtx), path, pathAnalysis,
                         initialCtx);
-                yield new ExpressionResult(result, deps);
+                yield new StreamEvaluation(result, attributeDependencies);
             }
             };
         }

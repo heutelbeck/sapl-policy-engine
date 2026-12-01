@@ -124,7 +124,7 @@ public record EvaluationContext(
      * @return the value the snapshot holds for the read, or {@link Pending} if
      * it holds none yet
      */
-    public EvaluationOutcome lookup(SubscriptionKey key) {
+    public StreamResult lookup(SubscriptionKey key) {
         var entry = snapshot.get(key);
         return entry == null ? Pending.INSTANCE : entry.value();
     }

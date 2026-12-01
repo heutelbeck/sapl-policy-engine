@@ -219,7 +219,7 @@ public class NaryOperatorCompiler {
      * 1. Evaluates all pures first (before walking any streams)
      * 2. If pure evaluation fails, returns error without walking streams
      * 3. Walks every stream operand against the snapshot, accumulating
-     * dependencies even past an error
+     * attribute dependencies even past an error
      * 4. Folds stream values with the pre-combined result from values+pures
      */
     record NaryStream(
@@ -230,35 +230,35 @@ public class NaryOperatorCompiler {
             SourceLocation location) implements StreamOperator {
 
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(streams.size());
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(streams.size());
 
             val preCombined = evaluateAndFoldPures(valueResult, pures, op, location, ctx);
             if (preCombined instanceof ErrorValue) {
-                return new ExpressionResult(preCombined, deps);
+                return new StreamEvaluation(preCombined, attributeDependencies);
             }
 
-            val state = foldStreams(ctx, preCombined, deps);
+            val state = foldStreams(ctx, preCombined, attributeDependencies);
 
             if (state.firstError != null) {
-                return new ExpressionResult(state.firstError, deps);
+                return new StreamEvaluation(state.firstError, attributeDependencies);
             }
             if (state.seenPending) {
-                return new ExpressionResult(Pending.INSTANCE, deps);
+                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
             }
             if (state.result == null) {
-                return new ExpressionResult(Value.error(ERROR_EMPTY_NARY_EXPRESSION), deps);
+                return new StreamEvaluation(Value.error(ERROR_EMPTY_NARY_EXPRESSION), attributeDependencies);
             }
-            return new ExpressionResult(state.result, deps);
+            return new StreamEvaluation(state.result, attributeDependencies);
         }
 
         private FoldState foldStreams(EvaluationContext ctx, Value preCombined,
-                Map<SubscriptionKey, List<Occurrence>> deps) {
+                Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
             Value   result      = preCombined;
             boolean seenPending = false;
             Value   firstError  = null;
             for (val s : streams) {
-                switch (evalChild(s, ctx, deps)) {
+                switch (evalChild(s, ctx, attributeDependencies)) {
                 case Pending ignored  -> seenPending = true;
                 case ErrorValue error -> firstError = firstError == null ? error : firstError;
                 case Value value      -> {

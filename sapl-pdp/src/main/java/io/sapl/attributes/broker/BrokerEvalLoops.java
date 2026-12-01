@@ -39,7 +39,7 @@ import java.util.function.Supplier;
  * Evaluation-side lifecycle for callbacks registered with an
  * {@link AttributeBroker}. The broker captures attribute inputs and manages
  * source subscriptions. These helpers invoke the supplied evaluator for each
- * round, report its result, reconcile logical dependencies and implement
+ * round, report its result, reconcile logical attribute dependencies and implement
  * {@code |head} through a per-subscription {@link HeadCache}.
  * <p>
  * Every round invokes the evaluator again against one stable input map. It
@@ -54,7 +54,7 @@ import java.util.function.Supplier;
  * requested attribute still has no value. The broker omits that pending key.
  * Reevaluation can drop it after a short circuit or remain incomplete, without
  * emitting a decision for the incomplete result. First deliveries of a new
- * dependency set are collected together unless a known input changes.
+ * attribute dependency set are collected together unless a known input changes.
  * <p>
  * Each callback follows this order:
  * <ol>
@@ -63,12 +63,12 @@ import java.util.function.Supplier;
  * <li>Invoke the evaluator and pass the round result to the result callback.
  * A round can discover missing attributes and remain incomplete; reporting
  * that result is not permission to emit a completed decision.</li>
- * <li>Extract the complete logical dependency set discovered by this round,
+ * <li>Extract the complete logical attribute dependency set discovered by this round,
  * including already read live attributes and missing attributes. This set is
- * not a delta, and discovering B does not make A cease to be a dependency.</li>
+ * not a delta, and discovering B does not make A cease to be an attribute dependency.</li>
  * <li>Capture newly delivered head values and evict cached heads that are no
  * longer referenced. A head that later reenters can capture a new first value.</li>
- * <li>Return the effective broker dependencies. Adding a fulfilled key can
+ * <li>Return the effective broker attribute dependencies. Adding a fulfilled key can
  * request another round; dropping a key alone does not. If the logical set is
  * empty, handle termination instead of violating the broker's non-empty-set
  * requirement.</li>
@@ -113,12 +113,12 @@ public class BrokerEvalLoops {
      * <p>
      * {@code onResult} receives every evaluated round, including incomplete
      * results. It owns the rule for emitting completed results and any decision
-     * deduplication. {@code nextDeps} must return the full logical set actually
+     * deduplication. {@code nextAttributeDependencies} must return the full logical set actually
      * needed or touched in the same round, not just newly missing keys.
      * <p>
      * An unexpected runtime exception in {@code evaluator}, {@code onResult} or
-     * {@code nextDeps} ends evaluation and reaches {@code onTerminate}. A normal
-     * round with no logical dependencies calls {@code onTerminate} with null
+     * {@code nextAttributeDependencies} ends evaluation and reaches {@code onTerminate}. A normal
+     * round with no logical attribute dependencies calls {@code onTerminate} with null
      * after {@code onResult} has handled its final result. The termination
      * handler must return normally. Later broker callbacks do not reevaluate
      * the policy after termination.
@@ -127,7 +127,7 @@ public class BrokerEvalLoops {
      * callback guard and propagates to the caller without calling the handler.
      * <p>
      * Termination does not close the handle. The helper retains the initial
-     * effective broker dependencies as an idle, non-empty return value until
+     * effective broker attribute dependencies as an idle, non-empty return value until
      * the caller closes it. This avoids closing a handle that may not yet have
      * returned from a synchronous open. Closing the handle alone does not call
      * {@code onTerminate}; nor does it join a callback already selected for
@@ -140,15 +140,15 @@ public class BrokerEvalLoops {
      * broker to subscribe through
      * @param subscriptionId
      * broker-unique subscription id
-     * @param initialDeps
+     * @param initialAttributeDependencies
      * eval's initial dep set
      * @param evaluator
      * reevaluates the compiled expression or voter against the current merged inputs
      * @param onResult
      * handles the round result and read-only inputs; emits a decision only when
      * the result supports one, rather than treating every callback as terminal
-     * @param nextDeps
-     * returns the complete non-null logical dependency set for that round;
+     * @param nextAttributeDependencies
+     * returns the complete non-null logical attribute dependency set for that round;
      * an empty set requests normal evaluation termination
      * @param onTerminate
      * non-throwing handler called once on evaluation termination: a runtime
@@ -160,52 +160,56 @@ public class BrokerEvalLoops {
      * @throws RuntimeException if the broker cannot open the subscription
      */
     public static <R> AttributeBroker.Subscription openWithHead(AttributeBroker broker, String subscriptionId,
-            Set<SubscriptionKey> initialDeps, Function<Map<SubscriptionKey, AttributeSnapshot>, R> evaluator,
-            BiConsumer<R, Map<SubscriptionKey, AttributeSnapshot>> onResult, Function<R, Set<SubscriptionKey>> nextDeps,
+            Set<SubscriptionKey> initialAttributeDependencies,
+            Function<Map<SubscriptionKey, AttributeSnapshot>, R> evaluator,
+            BiConsumer<R, Map<SubscriptionKey, AttributeSnapshot>> onResult,
+            Function<R, Set<SubscriptionKey>> nextAttributeDependencies,
             Consumer<@Nullable RuntimeException> onTerminate) {
-        val headCache         = new HeadCache();
-        val initialBrokerDeps = headCache.brokerDepsFor(initialDeps);
-        val terminated        = new AtomicBoolean(false);
-        return broker.open(subscriptionId, initialBrokerDeps, new AttributeSubscriptionObserver(brokerSnap -> {
-            if (terminated.get()) {
-                // A prior round already terminated the loop. Idle on the last dep set
-                // (broker requires non-empty) until the consumer closes the stream.
-                return initialBrokerDeps;
-            }
-            try {
-                val full = headCache.merge(brokerSnap);
-                val r    = guardStack(evaluator, full);
-                onResult.accept(r, full);
-                val newDeps = nextDeps.apply(r);
-                headCache.captureFrom(brokerSnap);
-                headCache.retainOnly(newDeps);
-                val brokerDeps = headCache.brokerDepsFor(newDeps);
-                if (brokerDeps.isEmpty()) {
-                    // The policy collapsed to a constant: no attribute deps remain. The
-                    // final decision was already emitted via onResult. Complete the stream
-                    // (clean teardown) rather than hand the broker an illegal empty set.
-                    terminated.set(true);
-                    onTerminate.accept(null);
-                    return initialBrokerDeps;
-                }
-                return brokerDeps;
-            } catch (RuntimeException e) {
-                terminated.set(true);
-                log.error(ERROR_EVAL_CALLBACK_THREW, subscriptionId, e.getMessage(), e);
-                onTerminate.accept(e);
-                return initialBrokerDeps;
-            }
-        }, failure -> {
-            if (terminated.compareAndSet(false, true)) {
-                onTerminate.accept(failure);
-            }
-        }));
+        val headCache                          = new HeadCache();
+        val initialBrokerAttributeDependencies = headCache.brokerAttributeDependenciesFor(initialAttributeDependencies);
+        val terminated                         = new AtomicBoolean(false);
+        return broker.open(subscriptionId, initialBrokerAttributeDependencies,
+                new AttributeSubscriptionObserver(brokerSnap -> {
+                    if (terminated.get()) {
+                        // A prior round already terminated the loop. Idle on the last dep set
+                        // (broker requires non-empty) until the consumer closes the stream.
+                        return initialBrokerAttributeDependencies;
+                    }
+                    try {
+                        val full = headCache.merge(brokerSnap);
+                        val r = guardStack(evaluator, full);
+                        onResult.accept(r, full);
+                        val newAttributeDependencies = nextAttributeDependencies.apply(r);
+                        headCache.captureFrom(brokerSnap);
+                        headCache.retainOnly(newAttributeDependencies);
+                        val brokerAttributeDependencies = headCache
+                                .brokerAttributeDependenciesFor(newAttributeDependencies);
+                        if (brokerAttributeDependencies.isEmpty()) {
+                            // The policy collapsed to a constant: no attribute deps remain. The
+                            // final decision was already emitted via onResult. Complete the stream
+                            // (clean teardown) rather than hand the broker an illegal empty set.
+                            terminated.set(true);
+                            onTerminate.accept(null);
+                            return initialBrokerAttributeDependencies;
+                        }
+                        return brokerAttributeDependencies;
+                    } catch (RuntimeException e) {
+                        terminated.set(true);
+                        log.error(ERROR_EVAL_CALLBACK_THREW, subscriptionId, e.getMessage(), e);
+                        onTerminate.accept(e);
+                        return initialBrokerAttributeDependencies;
+                    }
+                }, failure -> {
+                    if (terminated.compareAndSet(false, true)) {
+                        onTerminate.accept(failure);
+                    }
+                }));
     }
 
     /**
      * Drives rounds until {@code builder} accepts one as a non-null completion
      * value, returns it and releases the subscription. This is not necessarily
-     * the first broker callback: earlier rounds can discover more dependencies
+     * the first broker callback: earlier rounds can discover more attribute dependencies
      * and remain incomplete.
      * <p>
      * The builder returns null to keep waiting. For round callbacks the first
@@ -224,15 +228,15 @@ public class BrokerEvalLoops {
      * broker to subscribe through
      * @param subscriptionId
      * broker-unique subscription id
-     * @param initialDeps
+     * @param initialAttributeDependencies
      * eval's initial dep set
      * @param evaluator
      * reevaluates against the current merged inputs on each round
      * @param builder
      * maps a result + merged snapshot to a completion value, or {@code null} if the
      * round is not terminal
-     * @param nextDeps
-     * extracts the complete logical dependency set discovered in that round
+     * @param nextAttributeDependencies
+     * extracts the complete logical attribute dependency set discovered in that round
      *
      * @return the first non-null value the builder produced
      *
@@ -243,30 +247,33 @@ public class BrokerEvalLoops {
      * before a completion value is accepted, or evaluation terminates without one
      */
     public static <R, V> V awaitFirstResult(AttributeBroker broker, String subscriptionId,
-            Set<SubscriptionKey> initialDeps, Function<Map<SubscriptionKey, AttributeSnapshot>, R> evaluator,
+            Set<SubscriptionKey> initialAttributeDependencies,
+            Function<Map<SubscriptionKey, AttributeSnapshot>, R> evaluator,
             BiFunction<R, Map<SubscriptionKey, AttributeSnapshot>, V> builder,
-            Function<R, Set<SubscriptionKey>> nextDeps) throws InterruptedException, EvaluationException {
+            Function<R, Set<SubscriptionKey>> nextAttributeDependencies)
+            throws InterruptedException, EvaluationException {
         val future = new CompletableFuture<V>();
         // The broker may dispatch inline or on a producer thread and catches
         // callback failures. Each stage is wrapped so a
         // failure completes the future exceptionally instead of leaving
         // future.get() blocked forever.
-        final Function<Map<SubscriptionKey, AttributeSnapshot>, R> guardedEvaluator = snap -> failFuture(future,
-                () -> guardStack(evaluator, snap));
-        final Function<R, Set<SubscriptionKey>>                    guardedNextDeps  = r -> failFuture(future,
-                () -> nextDeps.apply(r));
+        final Function<Map<SubscriptionKey, AttributeSnapshot>, R> guardedEvaluator                 = snap -> failFuture(
+                future, () -> guardStack(evaluator, snap));
+        final Function<R, Set<SubscriptionKey>>                    guardedNextAttributeDependencies = r -> failFuture(
+                future, () -> nextAttributeDependencies.apply(r));
         try {
-            try (val ignored = openWithHead(broker, subscriptionId, initialDeps, guardedEvaluator, (r, snap) -> {
-                try {
-                    val v = builder.apply(r, snap);
-                    if (v != null) {
-                        future.complete(v);
-                    }
-                } catch (RuntimeException e) {
-                    future.completeExceptionally(e);
-                }
-            }, guardedNextDeps, cause -> future
-                    .completeExceptionally(cause != null ? cause : new IllegalStateException(ERROR_NO_DECISION)))) {
+            try (val ignored = openWithHead(broker, subscriptionId, initialAttributeDependencies, guardedEvaluator,
+                    (r, snap) -> {
+                        try {
+                            val v = builder.apply(r, snap);
+                            if (v != null) {
+                                future.complete(v);
+                            }
+                        } catch (RuntimeException e) {
+                            future.completeExceptionally(e);
+                        }
+                    }, guardedNextAttributeDependencies, cause -> future.completeExceptionally(
+                            cause != null ? cause : new IllegalStateException(ERROR_NO_DECISION)))) {
                 return future.get();
             }
         } catch (ExecutionException ee) {

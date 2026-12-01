@@ -57,20 +57,20 @@ public interface BinaryOperation {
      * @param ctx the evaluation context
      * @return the evaluation result with accumulated subscriptions
      */
-    default ExpressionResult evalEager(CompiledExpression left, CompiledExpression right, SourceLocation location,
+    default StreamEvaluation evalEager(CompiledExpression left, CompiledExpression right, SourceLocation location,
             EvaluationContext ctx) {
-        val deps        = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-        val leftResult  = evalChild(left, ctx, deps);
-        val rightResult = evalChild(right, ctx, deps);
+        val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+        val leftResult            = evalChild(left, ctx, attributeDependencies);
+        val rightResult           = evalChild(right, ctx, attributeDependencies);
         if (leftResult instanceof ErrorValue) {
-            return new ExpressionResult(leftResult, deps);
+            return new StreamEvaluation(leftResult, attributeDependencies);
         }
         if (rightResult instanceof ErrorValue) {
-            return new ExpressionResult(rightResult, deps);
+            return new StreamEvaluation(rightResult, attributeDependencies);
         }
         if (leftResult instanceof Value leftValue && rightResult instanceof Value rightValue) {
-            return new ExpressionResult(apply(leftValue, rightValue, location), deps);
+            return new StreamEvaluation(apply(leftValue, rightValue, location), attributeDependencies);
         }
-        return new ExpressionResult(Pending.INSTANCE, deps);
+        return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
     }
 }

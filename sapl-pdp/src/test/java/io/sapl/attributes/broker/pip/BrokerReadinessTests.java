@@ -67,13 +67,14 @@ class BrokerReadinessTests {
     @Test
     @DisplayName("concurrent first deliveries with delayed notifications produce one complete round")
     void whenFirstDeliveriesRaceThenDelayedNotificationsDoNotRepeatTheCapturedRound() throws Exception {
-        val keys         = pendingKeys(20);
-        val dependencies = Set.copyOf(keys);
-        val rounds       = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
-        try (val broker = broker(null); val subscription = broker.open("concurrent-initial", dependencies, inputs -> {
-            rounds.add(inputs);
-            return dependencies;
-        })) {
+        val keys                  = pendingKeys(20);
+        val attributeDependencies = Set.copyOf(keys);
+        val rounds                = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+        try (val broker = broker(null);
+                val subscription = broker.open("concurrent-initial", attributeDependencies, inputs -> {
+                    rounds.add(inputs);
+                    return attributeDependencies;
+                })) {
             val tasks     = new ArrayList<FutureTask<Void>>();
             val producers = new ArrayList<Thread>();
             for (val key : keys) {
@@ -115,12 +116,12 @@ class BrokerReadinessTests {
     @ParameterizedTest(name = "collect {0} initial attributes")
     @DisplayName("initial deliveries form one complete input before evaluation")
     void whenInitialAttributesArriveThenEvaluationWaitsForTheWholeSet(int count) {
-        val keys         = pendingKeys(count);
-        val dependencies = Set.copyOf(keys);
-        val rounds       = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
-        try (val broker = broker(null); val subscription = broker.open("initial", dependencies, inputs -> {
+        val keys                  = pendingKeys(count);
+        val attributeDependencies = Set.copyOf(keys);
+        val rounds                = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+        try (val broker = broker(null); val subscription = broker.open("initial", attributeDependencies, inputs -> {
             rounds.add(inputs);
-            return dependencies;
+            return attributeDependencies;
         })) {
             for (val key : keys) {
                 assertThat(rounds).isEmpty();
@@ -286,7 +287,7 @@ class BrokerReadinessTests {
     }
 
     @Test
-    @DisplayName("a changed dependency removed by the running evaluation does not schedule another round")
+    @DisplayName("a changed attribute dependency removed by the running evaluation does not schedule another round")
     void whenAChangedKeyIsDroppedThenOnlyRetainedInputsCanRequestAnotherRound() throws Exception {
         val a        = key("work.a", List.of());
         val c        = key("work.c", List.of());

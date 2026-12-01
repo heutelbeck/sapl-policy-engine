@@ -116,16 +116,16 @@ class PolicyInformationPointAttributeBrokerTests {
 
     private static class Recorder {
         final List<Map<SubscriptionKey, AttributeSnapshot>> snapshots = new CopyOnWriteArrayList<>();
-        private final Set<SubscriptionKey>                  deps;
+        private final Set<SubscriptionKey>                  attributeDependencies;
 
-        Recorder(Set<SubscriptionKey> deps) {
-            this.deps = deps;
+        Recorder(Set<SubscriptionKey> attributeDependencies) {
+            this.attributeDependencies = attributeDependencies;
         }
 
         Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> asCallback() {
             return snapshot -> {
                 snapshots.add(snapshot);
-                return deps;
+                return attributeDependencies;
             };
         }
     }
@@ -148,21 +148,21 @@ class PolicyInformationPointAttributeBrokerTests {
     @Test
     @DisplayName("a transfer becomes visible to an active evaluation and a new subscriber in one step")
     void whenEmployeeTransfersThenEveryEvaluationSeesACommittedPair() {
-        val department     = envKey("work.department");
-        val clearance      = envKey("work.clearance");
-        val departmentKey  = RepositoryKey.fromInvocation(department.invocation());
-        val clearanceKey   = RepositoryKey.fromInvocation(clearance.invocation());
-        val freshClearance = envKey("work.clearance", true, false);
-        val deps           = Set.of(department, clearance, freshClearance);
-        val rounds         = new Recorder(deps);
+        val department            = envKey("work.department");
+        val clearance             = envKey("work.clearance");
+        val departmentKey         = RepositoryKey.fromInvocation(department.invocation());
+        val clearanceKey          = RepositoryKey.fromInvocation(clearance.invocation());
+        val freshClearance        = envKey("work.clearance", true, false);
+        val attributeDependencies = Set.of(department, clearance, freshClearance);
+        val rounds                = new Recorder(attributeDependencies);
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
             repository.publish(List.of(new BoundValue(departmentKey, Value.of("HR"), null),
                     new BoundValue(clearanceKey, Value.of(5), null)));
-            try (val active = scoped.open("existing", deps, rounds.asCallback())) {
+            try (val active = scoped.open("existing", attributeDependencies, rounds.asCallback())) {
                 repository.publish(List.of(new BoundValue(departmentKey, Value.of("IT"), null),
                         new BoundValue(clearanceKey, Value.of(1), null)));
-                try (val joined = scoped.open("new", deps, rounds.asCallback())) {
+                try (val joined = scoped.open("new", attributeDependencies, rounds.asCallback())) {
                     assertThat(rounds.snapshots).allSatisfy(round -> assertThat(round.get(freshClearance).value())
                             .isEqualTo(round.get(clearance).value()));
                     assertThat(rounds.snapshots)
@@ -177,46 +177,46 @@ class PolicyInformationPointAttributeBrokerTests {
     @Test
     @DisplayName("an independent PIP wake and a new subscriber during a transfer see the same committed employee")
     void whenTransferIsBeingPreparedThenIndependentReadersSeeACompleteState() throws Exception {
-        val department    = envKey("work.department");
-        val clearance     = envKey("work.clearance");
-        val trigger       = envKey("ctrl.latest");
-        val departmentKey = RepositoryKey.fromInvocation(department.invocation());
-        val clearanceKey  = RepositoryKey.fromInvocation(clearance.invocation());
-        val deps          = Set.of(department, clearance, trigger);
-        val existing      = new Recorder(deps);
-        val joining       = new Recorder(deps);
-        val preparing     = new CountDownLatch(1);
-        val proceed       = new CountDownLatch(1);
-        val newValues     = List.<AttributeAssignment>of(new BoundValue(departmentKey, Value.of("IT"), null),
+        val department            = envKey("work.department");
+        val clearance             = envKey("work.clearance");
+        val trigger               = envKey("ctrl.latest");
+        val departmentKey         = RepositoryKey.fromInvocation(department.invocation());
+        val clearanceKey          = RepositoryKey.fromInvocation(clearance.invocation());
+        val attributeDependencies = Set.of(department, clearance, trigger);
+        val existing              = new Recorder(attributeDependencies);
+        val joining               = new Recorder(attributeDependencies);
+        val preparing             = new CountDownLatch(1);
+        val proceed               = new CountDownLatch(1);
+        val newValues             = List.<AttributeAssignment>of(new BoundValue(departmentKey, Value.of("IT"), null),
                 new BoundValue(clearanceKey, Value.of(1), null));
-        val transfer      = new AbstractList<AttributeAssignment>() {
-                              @Override
-                              public int size() {
-                                  return newValues.size();
-                              }
-
-                              @Override
-                              public AttributeAssignment get(int index) {
-                                  if (index == 1) {
-                                      preparing.countDown();
-                                      try {
-                                          if (!proceed.await(5, TimeUnit.SECONDS)) {
-                                              throw new IllegalStateException("Transfer timed out");
-                                          }
-                                      } catch (InterruptedException e) {
-                                          Thread.currentThread().interrupt();
-                                          throw new IllegalStateException(e);
+        val transfer              = new AbstractList<AttributeAssignment>() {
+                                      @Override
+                                      public int size() {
+                                          return newValues.size();
                                       }
-                                  }
-                                  return newValues.get(index);
-                              }
-                          };
+
+                                      @Override
+                                      public AttributeAssignment get(int index) {
+                                          if (index == 1) {
+                                              preparing.countDown();
+                                              try {
+                                                  if (!proceed.await(5, TimeUnit.SECONDS)) {
+                                                      throw new IllegalStateException("Transfer timed out");
+                                                  }
+                                              } catch (InterruptedException e) {
+                                                  Thread.currentThread().interrupt();
+                                                  throw new IllegalStateException(e);
+                                              }
+                                          }
+                                          return newValues.get(index);
+                                      }
+                                  };
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
             scoped.load(new ControllablePip());
             repository.publish(List.of(new BoundValue(departmentKey, Value.of("HR"), null),
                     new BoundValue(clearanceKey, Value.of(5), null)));
-            try (val active = scoped.open("active", deps, existing.asCallback())) {
+            try (val active = scoped.open("active", attributeDependencies, existing.asCallback())) {
                 ControllablePip.emitToAll(Value.of("before"));
                 Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !existing.snapshots.isEmpty());
                 val writing = CompletableFuture.runAsync(() -> repository.publish(transfer));
@@ -225,7 +225,7 @@ class PolicyInformationPointAttributeBrokerTests {
                     ControllablePip.emitToAll(Value.of("during"));
                     Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> existing.snapshots.stream()
                             .anyMatch(round -> Value.of("during").equals(round.get(trigger).value())));
-                    try (val joined = scoped.open("joining", deps, joining.asCallback())) {
+                    try (val joined = scoped.open("joining", attributeDependencies, joining.asCallback())) {
                         proceed.countDown();
                         writing.get(2, TimeUnit.SECONDS);
                         val before = List.<Value>of(Value.of("HR"), Value.of(5));
@@ -408,7 +408,7 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Test
-        @DisplayName("a queued known-input update survives discovery of a pending dependency")
+        @DisplayName("a queued known-input update survives discovery of a pending attribute dependency")
         void whenAKnownInputChangesDuringDiscoveryThenTheQueuedRoundUsesAvailableInputs() throws Exception {
             val source    = new ManualSource(baseline());
             val extra     = envKey("ctrl.latest");
@@ -465,14 +465,14 @@ class PolicyInformationPointAttributeBrokerTests {
         @Test
         @DisplayName("late updates from a retired registration cannot affect a replacement for the same route")
         void whenRegistrationIsReplacedThenLateOldViewsAreIgnored() {
-            val source = new ManualSource(baseline());
-            val deps   = Set.of(department);
+            val source                = new ManualSource(baseline());
+            val attributeDependencies = Set.of(department);
             try (val scoped = new PolicyInformationPointAttributeBroker(Duration.ZERO, source)) {
-                val first   = scoped.open("first", deps, round -> deps);
+                val first   = scoped.open("first", attributeDependencies, round -> attributeDependencies);
                 val retired = source.receiver;
                 first.close();
-                val recorder = new Recorder(deps);
-                try (val ignored = scoped.open("replacement", deps, recorder.asCallback())) {
+                val recorder = new Recorder(attributeDependencies);
+                try (val ignored = scoped.open("replacement", attributeDependencies, recorder.asCallback())) {
                     retired.accept(new RepositoryState(99,
                             Map.of(departmentKey, new RepositoryState.Binding(99, Value.of("IT"))), null));
                     assertThat(recorder.snapshots).extracting(round -> round.get(department).value())
@@ -797,17 +797,18 @@ class PolicyInformationPointAttributeBrokerTests {
         @Test
         @DisplayName("blank subscriptionId throws")
         void whenBlankIdThenIllegalArgument() {
-            val deps = Set.of(envKey("static.greeting"));
+            val attributeDependencies = Set.of(envKey("static.greeting"));
 
-            assertThatThrownBy(() -> broker.open("", deps, s -> deps)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> broker.open("", attributeDependencies, s -> attributeDependencies))
+                    .isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
-        @DisplayName("empty deps throws")
+        @DisplayName("empty attribute dependencies throws")
         void whenEmptyDepsThenIllegalArgument() {
-            val emptyDeps = Set.<SubscriptionKey>of();
+            val emptyAttributeDependencies = Set.<SubscriptionKey>of();
 
-            assertThatThrownBy(() -> broker.open("s1", emptyDeps, s -> emptyDeps))
+            assertThatThrownBy(() -> broker.open("s1", emptyAttributeDependencies, s -> emptyAttributeDependencies))
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
@@ -815,24 +816,26 @@ class PolicyInformationPointAttributeBrokerTests {
         @DisplayName("subscriptionId collision while still open throws")
         void whenIdCollisionThenIllegalArgument() {
             broker.load(new ConstantPip());
-            val deps = Set.of(envKey("constant.value"));
-            broker.open("s1", deps, s -> deps);
+            val attributeDependencies = Set.of(envKey("constant.value"));
+            broker.open("s1", attributeDependencies, s -> attributeDependencies);
 
-            assertThatThrownBy(() -> broker.open("s1", deps, s -> deps)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> broker.open("s1", attributeDependencies, s -> attributeDependencies))
+                    .isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
         @DisplayName("opening after the broker is closed fails closed instead of leaking a half-built subscription")
         void whenOpenAfterBrokerClosedThenIllegalState() {
             broker.load(new ConstantPip());
-            val deps = Set.of(envKey("constant.value"));
+            val attributeDependencies = Set.of(envKey("constant.value"));
             broker.close();
 
-            assertThatThrownBy(() -> broker.open("s1", deps, s -> deps)).isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> broker.open("s1", attributeDependencies, s -> attributeDependencies))
+                    .isInstanceOf(IllegalStateException.class);
         }
 
         @Test
-        @DisplayName("a throwing dependency activation rolls back the dependencies already attached in the same open")
+        @DisplayName("a throwing attribute dependency activation rolls back the attribute dependencies already attached in the same open")
         void whenDependencyActivationThrowsThenAttachedDependenciesRolledBack() {
             val okObserveCount = new AtomicInteger();
             val delegate       = new InMemoryAttributeRepository();
@@ -863,14 +866,15 @@ class PolicyInformationPointAttributeBrokerTests {
                 val requested = envInvocation("fallback.boom");
                 val boom      = new SubscriptionKey(new AttributeFinderInvocation(requested.pdpId(), "unavailable",
                         requested.attributeName(), requested.arguments(), requested.options(), requested.ctx()), false);
-                // Ordered so the good dependency attaches before the failing one throws.
-                val orderedDeps = new LinkedHashSet<>(List.of(ok, boom));
+                // Ordered so the good attribute dependency attaches before the failing one throws.
+                val orderedAttributeDependencies = new LinkedHashSet<>(List.of(ok, boom));
 
-                assertThatThrownBy(() -> scopedBroker.open("s1", orderedDeps, s -> orderedDeps))
+                assertThatThrownBy(
+                        () -> scopedBroker.open("s1", orderedAttributeDependencies, s -> orderedAttributeDependencies))
                         .isInstanceOf(IllegalStateException.class);
                 assertThat(okObserveCount).hasValue(1);
 
-                // Rollback must have torn down the attached "ok" dependency, so reopening
+                // Rollback must have torn down the attached "ok" attribute dependency, so reopening
                 // activates a fresh invocation, not a leak.
                 val okOnly = Set.of(ok);
                 val sub    = scopedBroker.open("s2", okOnly, s -> okOnly);
@@ -886,11 +890,11 @@ class PolicyInformationPointAttributeBrokerTests {
         @DisplayName("subscription id reusable after close")
         void whenReuseIdAfterCloseThenOk() {
             broker.load(new ConstantPip());
-            val deps = Set.of(envKey("constant.value"));
-            val sub  = broker.open("s1", deps, s -> deps);
+            val attributeDependencies = Set.of(envKey("constant.value"));
+            val sub                   = broker.open("s1", attributeDependencies, s -> attributeDependencies);
             sub.close();
 
-            val sub2 = broker.open("s1", deps, s -> deps);
+            val sub2 = broker.open("s1", attributeDependencies, s -> attributeDependencies);
             sub2.close();
         }
     }
@@ -972,7 +976,7 @@ class PolicyInformationPointAttributeBrokerTests {
     class CallbackContractViolation {
 
         @Test
-        @DisplayName("a callback that returns empty deps on a fire is ignored without crashing the broker dispatch")
+        @DisplayName("a callback that returns empty attribute dependencies on a fire is ignored without crashing the broker dispatch")
         void whenCallbackReturnsEmptyDepsOnFireThenBrokerSurvivesAndOtherConsumersStillFire() {
             broker.load(new ControllablePip());
             val key   = envKey("ctrl.latest", false, false);

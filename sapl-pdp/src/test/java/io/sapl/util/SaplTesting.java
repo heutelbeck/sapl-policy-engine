@@ -392,7 +392,7 @@ public class SaplTesting {
      * Evaluates a policy set's production-side voter against {@code ctx}
      * via {@link Voter#evaluate(EvaluationContext)} and returns the
      * resulting {@link Vote}. The returned vote may be {@code null} when
-     * the voter has unbound dependencies in this snapshot. Callers that
+     * the voter has unbound attribute dependencies in this snapshot. Callers that
      * need multi-round streaming evaluation should drive the voter via a
      * {@code TestAttributeBroker}-backed {@code VTVoterEvaluator} instead.
      */
@@ -681,8 +681,8 @@ public class SaplTesting {
 
     public record TestStreamOperator(Value value) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            return new ExpressionResult(value, Map.of());
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            return new StreamEvaluation(value, Map.of());
         }
     }
 
@@ -748,7 +748,7 @@ public class SaplTesting {
         }
 
         /** The computed value, or {@link Pending} if a needed attribute was not bound. */
-        public EvaluationOutcome value() {
+        public StreamResult value() {
             return result().result();
         }
 
@@ -756,10 +756,10 @@ public class SaplTesting {
          * Two-step convenience: a discovery round followed by a bind-and-evaluate
          * round. Equivalent to calling {@link #step()} twice. Returns the second
          * round's result. For expressions whose lazy operators discover
-         * dependencies incrementally across more than one round, the result is
+         * attribute dependencies incrementally across more than one round, the result is
          * {@link Pending} and the test should drive {@link #step()} explicitly.
          */
-        public ExpressionResult result() {
+        public StreamEvaluation result() {
             step();
             return step();
         }
@@ -768,15 +768,15 @@ public class SaplTesting {
          * Performs one evaluation round. Builds a snapshot from every key
          * discovered in any prior round, matched by attribute name against the
          * current bindings, evaluates once, then folds this round's
-         * dependencies into the accumulator for the next call.
+         * attribute dependencies into the accumulator for the next call.
          * <p>
          * The accumulator across calls lets tests drive multi-round scenarios
          * by interleaving {@link #with(String, Value)} and {@code step()}. The
-         * returned result's dependency map reflects exactly what the
+         * returned result's attribute dependency map reflects exactly what the
          * expression touched in this round, including lazy short-circuit
          * shrinkage and lazy re-subscribe growth.
          */
-        public ExpressionResult step() {
+        public StreamEvaluation step() {
             if (compiled == null) {
                 val ctx = compilationContext(variables, functionBroker);
                 compiled = compileExpression(source, ctx);
@@ -784,13 +784,13 @@ public class SaplTesting {
             val baseCtx = EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, subscription,
                     functionBroker);
             return switch (compiled) {
-            case Value v          -> new ExpressionResult(v, Map.of());
-            case PureOperator p   -> new ExpressionResult(p.evaluate(baseCtx), Map.of());
+            case Value v          -> new StreamEvaluation(v, Map.of());
+            case PureOperator p   -> new StreamEvaluation(p.evaluate(baseCtx), Map.of());
             case StreamOperator s -> stepStream(s, baseCtx);
             };
         }
 
-        private ExpressionResult stepStream(StreamOperator stream, EvaluationContext baseCtx) {
+        private StreamEvaluation stepStream(StreamOperator stream, EvaluationContext baseCtx) {
             val now      = REFERENCE;
             val snapshot = new HashMap<SubscriptionKey, AttributeSnapshot>();
             for (val key : knownKeys) {
@@ -800,27 +800,27 @@ public class SaplTesting {
                 }
             }
             val result = stream.evaluate(baseCtx.withSnapshot(snapshot));
-            knownKeys.addAll(result.dependencies().keySet());
+            knownKeys.addAll(result.attributeDependencies().keySet());
             return result;
         }
 
-        /** Asserts there is exactly one dependency and returns its key. */
+        /** Asserts there is exactly one attribute dependency and returns its key. */
         public SubscriptionKey onlySubscriptionKey() {
-            val keys = result().dependencies().keySet();
+            val keys = result().attributeDependencies().keySet();
             if (keys.size() != 1) {
                 throw new AssertionError("Expected exactly one subscription key, got " + keys.size() + ": " + keys);
             }
             return keys.iterator().next();
         }
 
-        /** Asserts there is exactly one dependency and returns its invocation. */
+        /** Asserts there is exactly one attribute dependency and returns its invocation. */
         public AttributeFinderInvocation onlyInvocation() {
             return onlySubscriptionKey().invocation();
         }
 
         /** All attribute invocations the evaluation observed (insertion order). */
         public List<AttributeFinderInvocation> invocations() {
-            return result().dependencies().keySet().stream().map(SubscriptionKey::invocation).toList();
+            return result().attributeDependencies().keySet().stream().map(SubscriptionKey::invocation).toList();
         }
     }
 }

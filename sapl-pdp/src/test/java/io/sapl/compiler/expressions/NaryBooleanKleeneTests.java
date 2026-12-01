@@ -25,7 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import io.sapl.api.model.EvaluationOutcome;
+import io.sapl.api.model.StreamResult;
 import io.sapl.api.model.Pending;
 import io.sapl.api.model.Value;
 import io.sapl.util.SaplTesting.Evaluation;
@@ -123,12 +123,12 @@ class NaryBooleanKleeneTests {
         }
     }
 
-    private static EvaluationOutcome driveToStableValue(Evaluation eval) {
-        EvaluationOutcome outcome = Pending.INSTANCE;
-        for (var round = 0; round < 5 && outcome instanceof Pending; round++) {
-            outcome = eval.step().result();
+    private static StreamResult driveToStableValue(Evaluation eval) {
+        StreamResult result = Pending.INSTANCE;
+        for (var round = 0; round < 5 && result instanceof Pending; round++) {
+            result = eval.step().result();
         }
-        return outcome;
+        return result;
     }
 
     @Nested

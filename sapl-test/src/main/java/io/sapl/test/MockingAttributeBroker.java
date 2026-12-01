@@ -59,7 +59,7 @@ import java.util.function.Function;
  * explicit registration auto-materialise as {@link Value#UNDEFINED} so
  * the gate opens deterministically rather than hanging silently.
  * <p>
- * Re-fire on dep growth: when a callback returns expanded dependencies,
+ * Re-fire on dep growth: when a callback returns expanded attribute dependencies,
  * any newly added auto-fills (UNDEFINED for unregistered, primed value
  * for registered-with-initial, mock current value for matched mocks)
  * cause the callback to fire once more so the consumer observes the
@@ -71,14 +71,14 @@ import java.util.function.Function;
  */
 public final class MockingAttributeBroker implements AttributeBroker {
 
-    static final String ERROR_ARGUMENTS_MUST_USE_ARGS     = "Arguments must be created via args().";
-    static final String ERROR_MOCK_ID_ALREADY_REGISTERED  = "Mock ID '%s' is already registered.";
-    static final String ERROR_MOCK_ID_BLANK               = "Mock ID must not be blank.";
-    static final String ERROR_NO_MOCK_FOR_ID              = "No mock registered with ID '%s'.";
-    static final String ERROR_RETURNED_DEPS_EMPTY         = "Subscription %s returned empty/null dependencies; close externally instead.";
-    static final String ERROR_VERIFICATION_FAILED         = "Attribute verification failed for '%s'.%n";
-    static final String ERROR_VERIFICATION_NO_INVOCATIONS = "%nNo invocations of '%s' were recorded.";
-    static final String ERROR_VERIFICATION_RECORDED       = "%nRecorded invocations of '%s':";
+    static final String ERROR_ARGUMENTS_MUST_USE_ARGS               = "Arguments must be created via args().";
+    static final String ERROR_MOCK_ID_ALREADY_REGISTERED            = "Mock ID '%s' is already registered.";
+    static final String ERROR_MOCK_ID_BLANK                         = "Mock ID must not be blank.";
+    static final String ERROR_NO_MOCK_FOR_ID                        = "No mock registered with ID '%s'.";
+    static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY = "Subscription %s returned empty/null dependencies; close externally instead.";
+    static final String ERROR_VERIFICATION_FAILED                   = "Attribute verification failed for '%s'.%n";
+    static final String ERROR_VERIFICATION_NO_INVOCATIONS           = "%nNo invocations of '%s' were recorded.";
+    static final String ERROR_VERIFICATION_RECORDED                 = "%nRecorded invocations of '%s':";
 
     private final Map<String, AttributeMock>              mocksById            = new HashMap<>();
     private final Map<String, List<AttributeMock>>        mocksByName          = new HashMap<>();
@@ -164,13 +164,13 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     @Override
-    public AttributeBroker.Subscription open(String subscriptionId, Set<SubscriptionKey> initialDependencies,
+    public AttributeBroker.Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
             Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
         if (subscriptionId == null || subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
-        if (initialDependencies == null || initialDependencies.isEmpty()) {
-            throw new IllegalArgumentException(ERROR_INITIAL_DEPENDENCIES_EMPTY);
+        if (initialAttributeDependencies == null || initialAttributeDependencies.isEmpty()) {
+            throw new IllegalArgumentException(ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
         }
         SubscriptionImpl sub;
         boolean          fireImmediately;
@@ -178,14 +178,14 @@ public final class MockingAttributeBroker implements AttributeBroker {
             if (subs.containsKey(subscriptionId)) {
                 throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_IN_USE.formatted(subscriptionId));
             }
-            sub = new SubscriptionImpl(subscriptionId, new HashSet<>(initialDependencies), onUpdate);
+            sub = new SubscriptionImpl(subscriptionId, new HashSet<>(initialAttributeDependencies), onUpdate);
             // bindKeys may synchronously fire delegate callbacks that walk subs to find
             // fireable subscriptions. Defer adding this sub to the map so a sync-fire
             // during bindKeys cannot double-fire (once via delegate, once via the
             // explicit fire below).
-            bindKeys(initialDependencies);
+            bindKeys(initialAttributeDependencies);
             subs.put(subscriptionId, sub);
-            fireImmediately = sub.allDepsFulfilled();
+            fireImmediately = sub.allAttributeDependenciesFulfilled();
             if (fireImmediately) {
                 sub.gateOpen = true;
             }
@@ -367,12 +367,12 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     private void openDelegateForward(SubscriptionKey key) {
-        val singleKeyDeps = Set.of(key);
-        val forwardId     = "mock-broker-forward-" + UUID.randomUUID();
-        val delegateSub   = delegate.open(forwardId, singleKeyDeps, snap -> {
-                              onDelegateForwardUpdate(key, snap);
-                              return singleKeyDeps;
-                          });
+        val singleKeyAttributeDependencies = Set.of(key);
+        val forwardId                      = "mock-broker-forward-" + UUID.randomUUID();
+        val delegateSub                    = delegate.open(forwardId, singleKeyAttributeDependencies, snap -> {
+                                               onDelegateForwardUpdate(key, snap);
+                                               return singleKeyAttributeDependencies;
+                                           });
         forwards.put(key, new ForwardEntry(delegateSub, 1));
     }
 
@@ -393,10 +393,10 @@ public final class MockingAttributeBroker implements AttributeBroker {
     private List<SubscriptionImpl> collectFireableForKey(SubscriptionKey key) {
         val toFire = new ArrayList<SubscriptionImpl>();
         for (val sub : subs.values()) {
-            if (sub.closed || !sub.deps.contains(key)) {
+            if (sub.closed || !sub.attributeDependencies.contains(key)) {
                 continue;
             }
-            if (!sub.gateOpen && sub.allDepsFulfilled()) {
+            if (!sub.gateOpen && sub.allAttributeDependenciesFulfilled()) {
                 sub.gateOpen = true;
                 toFire.add(sub);
             } else if (sub.gateOpen) {
@@ -428,7 +428,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
             if (sub.closed) {
                 continue;
             }
-            if (!sub.gateOpen && sub.allDepsFulfilled()) {
+            if (!sub.gateOpen && sub.allAttributeDependenciesFulfilled()) {
                 sub.gateOpen = true;
                 toFire.add(sub);
             } else if (sub.gateOpen) {
@@ -519,16 +519,16 @@ public final class MockingAttributeBroker implements AttributeBroker {
     private final class SubscriptionImpl implements AttributeBroker.Subscription {
         final String                                                                  id;
         final Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate;
-        Set<SubscriptionKey>                                                          deps;
+        Set<SubscriptionKey>                                                          attributeDependencies;
         boolean                                                                       gateOpen;
         boolean                                                                       closed;
 
         SubscriptionImpl(String id,
-                Set<SubscriptionKey> deps,
+                Set<SubscriptionKey> attributeDependencies,
                 Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
-            this.id       = id;
-            this.deps     = deps;
-            this.onUpdate = onUpdate;
+            this.id                    = id;
+            this.attributeDependencies = attributeDependencies;
+            this.onUpdate              = onUpdate;
         }
 
         @Override
@@ -536,14 +536,14 @@ public final class MockingAttributeBroker implements AttributeBroker {
             synchronized (MockingAttributeBroker.this) {
                 closed = true;
                 subs.remove(id);
-                releaseKeys(deps);
+                releaseKeys(attributeDependencies);
                 // Note: keyToMockId entries kept in case other subs share the key.
                 // Mocks live for the broker lifetime. Only delegate forwards are refcounted.
             }
         }
 
-        boolean allDepsFulfilled() {
-            for (val key : deps) {
+        boolean allAttributeDependenciesFulfilled() {
+            for (val key : attributeDependencies) {
                 if (!mailbox.containsKey(key)) {
                     return false;
                 }
@@ -552,8 +552,8 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
 
         Map<SubscriptionKey, AttributeSnapshot> currentSnapshot() {
-            val result = HashMap.<SubscriptionKey, AttributeSnapshot>newHashMap(deps.size());
-            for (val key : deps) {
+            val result = HashMap.<SubscriptionKey, AttributeSnapshot>newHashMap(attributeDependencies.size());
+            for (val key : attributeDependencies) {
                 val v = mailbox.get(key);
                 if (v != null) {
                     result.put(key, v);
@@ -572,26 +572,26 @@ public final class MockingAttributeBroker implements AttributeBroker {
                 snapshot = currentSnapshot();
                 cb       = onUpdate;
             }
-            val newDeps = cb.apply(snapshot);
-            if (newDeps == null || newDeps.isEmpty()) {
-                throw new IllegalStateException(ERROR_RETURNED_DEPS_EMPTY.formatted(id));
+            val newAttributeDependencies = cb.apply(snapshot);
+            if (newAttributeDependencies == null || newAttributeDependencies.isEmpty()) {
+                throw new IllegalStateException(ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY.formatted(id));
             }
             boolean refire;
             synchronized (MockingAttributeBroker.this) {
                 if (closed) {
                     return;
                 }
-                if (newDeps.equals(deps)) {
+                if (newAttributeDependencies.equals(attributeDependencies)) {
                     refire = false;
                 } else {
-                    val added = new HashSet<>(newDeps);
-                    added.removeAll(deps);
-                    val removed = new HashSet<>(deps);
-                    removed.removeAll(newDeps);
+                    val added = new HashSet<>(newAttributeDependencies);
+                    added.removeAll(attributeDependencies);
+                    val removed = new HashSet<>(attributeDependencies);
+                    removed.removeAll(newAttributeDependencies);
                     bindKeys(added);
                     releaseKeys(removed);
-                    deps = new HashSet<>(newDeps);
-                    val nowFulfilled    = allDepsFulfilled();
+                    attributeDependencies = new HashSet<>(newAttributeDependencies);
+                    val nowFulfilled    = allAttributeDependenciesFulfilled();
                     val addedHasMailbox = added.stream().anyMatch(mailbox::containsKey);
                     refire   = addedHasMailbox && nowFulfilled;
                     gateOpen = nowFulfilled;

@@ -36,7 +36,7 @@ import java.util.function.Function;
  * <li><b>One stable input per round.</b> Each callback receives an immutable map
  * containing the currently available registered values. A pending key can be
  * absent when an update of a previously delivered input starts a round before
- * new dependencies are fulfilled. Later source changes cannot modify that map
+ * new attribute dependencies are fulfilled. Later source changes cannot modify that map
  * while the policy uses it. Keys sharing one active invocation receive the same
  * observation, or are all absent when that invocation is unfulfilled. An
  * evaluation-side head cache can then supply an earlier frozen observation.
@@ -51,8 +51,8 @@ import java.util.function.Function;
  * {@link AttributeRepository#observeState} for the source-side guarantees.</li>
  * <li><b>Observation sets are replaced in full.</b> The callback returns every
  * key it wants observed after that round, not a delta. For ordinary live keys,
- * this follows the dependencies the evaluation needed or touched, including
- * missing attributes. A loop can serve logical head dependencies from its own
+ * this follows the attribute dependencies the evaluation needed or touched, including
+ * missing attributes. A loop can serve logical head attribute dependencies from its own
  * cache instead of observing them here; see {@link BrokerEvalLoops}.
  * Adding a key attaches its source; removing a key releases only this consumer's
  * interest. Removal does not change repository data or by itself request
@@ -65,7 +65,7 @@ import java.util.function.Function;
  * still-observed known key can request a round while new keys remain pending.
  * This lets a changed A make a missing B unnecessary without evaluating once
  * for every first arrival in a newly requested group. Updates arriving during
- * a callback survive its discovery of further missing dependencies.</li>
+ * a callback survive its discovery of further missing attribute dependencies.</li>
  * <li><b>Absence stays distinct from data.</b> An absent mailbox has not
  * delivered a value yet. Omit it from the input map rather than inventing a
  * placeholder. A materialized {@code UNDEFINED}, SAPL null or an error value
@@ -93,12 +93,12 @@ import java.util.function.Function;
  */
 public interface AttributeBroker extends AutoCloseable {
 
-    String ERROR_INITIAL_DEPENDENCIES_EMPTY = "The initialDependencies must not be empty.";
-    String ERROR_SUBSCRIPTION_ID_BLANK      = "The subscriptionId must not be blank.";
-    String ERROR_SUBSCRIPTION_ID_IN_USE     = "The subscriptionId is already open: %s.";
+    String ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY = "The initialAttributeDependencies must not be empty.";
+    String ERROR_SUBSCRIPTION_ID_BLANK                = "The subscriptionId must not be blank.";
+    String ERROR_SUBSCRIPTION_ID_IN_USE               = "The subscriptionId is already open: %s.";
 
     /**
-     * Opens one consumer's observation. Initial dependencies and the callback
+     * Opens one consumer's observation. Initial attribute dependencies and the callback
      * are installed together so a source change cannot reach a half-registered
      * consumer. If the initial keys are already fulfilled, opening requests a
      * callback immediately and may execute it inline before returning the
@@ -109,11 +109,11 @@ public interface AttributeBroker extends AutoCloseable {
      * <p>
      * {@code onUpdate} receives an immutable map of available registered values
      * and returns its full, non-empty effective observation set. Already evaluated
-     * live attributes remain dependencies if their changes can affect the
+     * live attributes remain attribute dependencies if their changes can affect the
      * result. For example, discovering B after A=true keeps both A and B until
      * the next round reevaluates them. If that round reads A=false and skips B,
      * it returns only A.
-     * Cached head values can remain logical dependencies while the loop omits
+     * Cached head values can remain logical attribute dependencies while the loop omits
      * them from the broker's effective observation set.
      * <p>
      * The broker applies additions and removals after the callback returns.
@@ -128,10 +128,10 @@ public interface AttributeBroker extends AutoCloseable {
      * <p>
      * Callbacks must return normally with a non-null, non-empty set. A thrown
      * runtime exception or a null or empty return is a programming error. The
-     * PIP broker logs it and retains the previous dependencies as a last-resort
+     * PIP broker logs it and retains the previous attribute dependencies as a last-resort
      * backstop, rather than throwing on the producer thread. This does not
      * produce a decision; the evaluation-side guard must report its own failure.
-     * A completed evaluation with no remaining logical dependencies must handle
+     * A completed evaluation with no remaining logical attribute dependencies must handle
      * termination without passing an empty set to the broker; see
      * {@link BrokerEvalLoops#openWithHead}.
      *
@@ -142,17 +142,17 @@ public interface AttributeBroker extends AutoCloseable {
      *
      * @param subscriptionId non-blank identifier, unique among open subscriptions;
      * reusable after the previous subscription is closed
-     * @param initialDependencies non-empty keys discovered by an initial evaluation;
+     * @param initialAttributeDependencies non-empty keys discovered by an initial evaluation;
      * an evaluation without attribute dependencies does not open a broker subscription
      * @param onUpdate serialized callback receiving the immutable current inputs
      * and returning the complete effective set of keys to observe afterwards
      * @return handle owned and eventually closed by the consumer
      * @throws IllegalArgumentException if {@code subscriptionId} is
-     * blank or already in use, or if {@code initialDependencies} is
+     * blank or already in use, or if {@code initialAttributeDependencies} is
      * empty
      * @throws IllegalStateException if the broker has been closed
      */
-    Subscription open(String subscriptionId, Set<SubscriptionKey> initialDependencies,
+    Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
             Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate);
 
     /**
@@ -167,7 +167,7 @@ public interface AttributeBroker extends AutoCloseable {
 
     /**
      * Per-consumer lifecycle handle. The subscription's behaviour
-     * (snapshot reads, dependency updates) lives entirely in the
+     * (snapshot reads, attribute dependency updates) lives entirely in the
      * callback wired at {@link AttributeBroker#open(String, Set, Function)}
      * time. This handle is solely for releasing the subscription when
      * the consumer is done.
@@ -177,10 +177,10 @@ public interface AttributeBroker extends AutoCloseable {
     interface Subscription extends AutoCloseable {
 
         /**
-         * Detaches this consumer and releases its dependency references.
+         * Detaches this consumer and releases its attribute dependency references.
          * Idempotent and safe from any thread. Already selected or running
          * callbacks are not joined and may still begin or finish; subsequent
-         * dependency changes returned by them are ignored after detachment.
+         * attribute dependency changes returned by them are ignored after detachment.
          * A source with no remaining consumers can be released immediately or
          * after an implementation's grace period. This does not unbind its
          * repository value or cancel another consumer's observation.

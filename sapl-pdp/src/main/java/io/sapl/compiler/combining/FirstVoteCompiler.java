@@ -69,7 +69,7 @@ import static io.sapl.compiler.policyset.PolicySetUtil.getFallbackVote;
  * produces a snapshot-driven voter that walks the policies sequentially
  * per round, stopping at the first non-NOT_APPLICABLE result. Tail
  * policies are not subscribed when an earlier policy resolves
- * applicability. Their deps only enter the dependency set if the
+ * applicability. Their attribute dependencies only enter the attribute dependency set if the
  * snapshot round actually reaches them.</li>
  * </ul>
  */
@@ -212,8 +212,8 @@ public class FirstVoteCompiler {
      * Stream vote maker for first evaluation with at least one streaming
      * policy. Walks the policies sequentially per snapshot round, stopping
      * at the first non-NOT_APPLICABLE child vote. Tail policies are not
-     * subscribed when an earlier policy resolves applicability. Their deps
-     * only enter the dependency set if the snapshot round actually reaches
+     * subscribed when an earlier policy resolves applicability. Their attribute dependencies
+     * only enter the attribute dependency set if the snapshot round actually reaches
      * them. The broker re-fires this voter when its current dep set changes.
      *
      * @param contributingVotes leading static NOT_APPLICABLE decisions
@@ -231,24 +231,24 @@ public class FirstVoteCompiler {
 
         @Override
         public VoteResult evaluate(EvaluationContext ctx) {
-            val deps     = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(policies.size());
-            val allVotes = new ArrayList<>(contributingVotes);
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(policies.size());
+            val allVotes              = new ArrayList<>(contributingVotes);
             for (var i = 0; i < policies.size(); i++) {
                 val sub  = policies.get(i).applicabilityAndVote().evaluate(ctx);
                 val vote = sub.vote();
-                StreamOperator.mergeDependencies(deps, sub.dependencies());
+                StreamOperator.mergeAttributeDependencies(attributeDependencies, sub.attributeDependencies());
                 if (vote == null) {
-                    return new VoteResult(null, deps);
+                    return new VoteResult(null, attributeDependencies);
                 }
                 allVotes.add(vote);
                 if (vote.authorizationDecision().decision() != NOT_APPLICABLE) {
                     val outcome  = firstApplicableOutcome(vote, policies.subList(i + 1, policies.size()),
                             defaultDecision);
                     val combined = Vote.combinedVote(vote.authorizationDecision(), voterMetadata, allVotes, outcome);
-                    return new VoteResult(finalizeVote(combined, errorHandling, voterMetadata), deps);
+                    return new VoteResult(finalizeVote(combined, errorHandling, voterMetadata), attributeDependencies);
                 }
             }
-            return new VoteResult(getFallbackVote(allVotes, voterMetadata, defaultDecision), deps);
+            return new VoteResult(getFallbackVote(allVotes, voterMetadata, defaultDecision), attributeDependencies);
         }
     }
 
@@ -260,7 +260,7 @@ public class FirstVoteCompiler {
      * stops at the first non-NOT_APPLICABLE result, and assembles a
      * {@link Coverage.PolicySetCoverage} from the per-policy
      * {@link Coverage.DocumentCoverage} results. Tail policies that are
-     * skipped contribute no deps and no coverage.
+     * skipped contribute no attribute dependencies and no coverage.
      * <p>
      * The target / {@code isApplicable} gate is evaluated inline. For
      * non-TRUE targets the result is the appropriate non-applicable or
@@ -298,17 +298,17 @@ public class FirstVoteCompiler {
                 return new VoteResultWithCoverage(new VoteResult(Vote.abstain(voterMetadata), Map.of()), coverage);
             }
 
-            val deps              = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(policies.size());
-            val allVotes          = new ArrayList<Vote>();
-            val perPolicyCoverage = new ArrayList<Coverage.DocumentCoverage>();
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(policies.size());
+            val allVotes              = new ArrayList<Vote>();
+            val perPolicyCoverage     = new ArrayList<Coverage.DocumentCoverage>();
             for (var i = 0; i < policies.size(); i++) {
                 val sub        = policies.get(i).coverageVoter().evaluate(ctx);
                 val voteResult = sub.voteResult();
-                StreamOperator.mergeDependencies(deps, voteResult.dependencies());
+                StreamOperator.mergeAttributeDependencies(attributeDependencies, voteResult.attributeDependencies());
                 val policyVote = voteResult.vote();
                 if (policyVote == null) {
                     val partial = new Coverage.PolicySetCoverage(voterMetadata, targetHit, perPolicyCoverage);
-                    return new VoteResultWithCoverage(new VoteResult(null, deps), partial);
+                    return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
                 allVotes.add(policyVote);
                 perPolicyCoverage.add(sub.coverage());
@@ -319,12 +319,12 @@ public class FirstVoteCompiler {
                             outcome);
                     val finalVote = finalizeVote(combined, errorHandling, voterMetadata);
                     val coverage  = new Coverage.PolicySetCoverage(voterMetadata, targetHit, perPolicyCoverage);
-                    return new VoteResultWithCoverage(new VoteResult(finalVote, deps), coverage);
+                    return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
                 }
             }
             val fallback = getFallbackVote(allVotes, voterMetadata, defaultDecision);
             val coverage = new Coverage.PolicySetCoverage(voterMetadata, targetHit, perPolicyCoverage);
-            return new VoteResultWithCoverage(new VoteResult(fallback, deps), coverage);
+            return new VoteResultWithCoverage(new VoteResult(fallback, attributeDependencies), coverage);
         }
     }
 

@@ -84,7 +84,7 @@ import java.util.Map;
  * @see UndefinedValue
  * @see NullValue
  */
-public sealed interface Value extends Serializable, CompiledExpression, EvaluationOutcome
+public sealed interface Value extends Serializable, CompiledExpression, StreamResult
         permits UndefinedValue, ErrorValue, NullValue, BooleanValue, NumberValue, TextValue, ArrayValue, ObjectValue {
 
     String ERROR_CANNOT_CREATE_VALUE_FROM_INFINITE_DOUBLE = "Cannot create a number value from an infinite double: %s.";

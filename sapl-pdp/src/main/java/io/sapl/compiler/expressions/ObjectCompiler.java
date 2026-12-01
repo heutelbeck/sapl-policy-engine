@@ -188,14 +188,14 @@ public class ObjectCompiler {
     record StreamObject(String[] keys, List<CompiledExpression> entries) implements StreamOperator {
 
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val     deps        = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(entries.size());
-            boolean seenPending = false;
-            Value   firstError  = null;
-            val     builder     = ObjectValue.builder();
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val     attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(entries.size());
+            boolean seenPending           = false;
+            Value   firstError            = null;
+            val     builder               = ObjectValue.builder();
             for (int i = 0; i < entries.size(); i++) {
                 val key = keys[i];
-                switch (evalChild(entries.get(i), ctx, deps)) {
+                switch (evalChild(entries.get(i), ctx, attributeDependencies)) {
                 case Pending ignored        -> seenPending = true;
                 case ErrorValue error       -> firstError = firstError == null ? error : firstError;
                 case UndefinedValue ignored -> { /* An undefined member is left out. */ }
@@ -203,12 +203,12 @@ public class ObjectCompiler {
                 }
             }
             if (firstError != null) {
-                return new ExpressionResult(firstError, deps);
+                return new StreamEvaluation(firstError, attributeDependencies);
             }
             if (seenPending) {
-                return new ExpressionResult(Pending.INSTANCE, deps);
+                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
             }
-            return new ExpressionResult(builder.build(), deps);
+            return new StreamEvaluation(builder.build(), attributeDependencies);
         }
 
         @Override

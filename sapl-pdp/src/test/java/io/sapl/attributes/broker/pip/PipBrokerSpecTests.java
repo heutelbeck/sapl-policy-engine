@@ -107,16 +107,16 @@ class PipBrokerSpecTests {
 
     private static final class Recorder {
         final List<Map<SubscriptionKey, AttributeSnapshot>> snapshots = new CopyOnWriteArrayList<>();
-        private final Set<SubscriptionKey>                  deps;
+        private final Set<SubscriptionKey>                  attributeDependencies;
 
-        Recorder(Set<SubscriptionKey> deps) {
-            this.deps = deps;
+        Recorder(Set<SubscriptionKey> attributeDependencies) {
+            this.attributeDependencies = attributeDependencies;
         }
 
         Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> asCallback() {
             return snapshot -> {
                 snapshots.add(snapshot);
-                return deps;
+                return attributeDependencies;
             };
         }
     }

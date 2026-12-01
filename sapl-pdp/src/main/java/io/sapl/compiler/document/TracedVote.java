@@ -32,16 +32,16 @@ import java.util.Map;
 
 /**
  * A {@link Vote} together with its emit timestamp and the raw
- * inputs of the round that produced it: the dependency map (keys
+ * inputs of the round that produced it: the attribute dependency map (keys
  * read, with their source occurrences) and the snapshot entries
  * those keys held at evaluation time. Empty trace inputs mean the
  * round was non-streaming or the trace was not captured.
  *
  * @param vote the underlying vote
  * @param timestamp the emit timestamp of this vote
- * @param dependencies the dependency map of the producing round
+ * @param attributeDependencies the attribute dependency map of the producing round
  * @param readSnapshot the snapshot entries for the keys in
- * {@code dependencies}, value and publish timestamp at evaluation
+ * {@code attributeDependencies}, value and publish timestamp at evaluation
  * time
  *
  * @since 4.1.0
@@ -49,7 +49,7 @@ import java.util.Map;
 public record TracedVote(
         Vote vote,
         Instant timestamp,
-        Map<SubscriptionKey, List<Occurrence>> dependencies,
+        Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
         Map<SubscriptionKey, AttributeSnapshot> readSnapshot) implements TracedDecision {
 
     /**

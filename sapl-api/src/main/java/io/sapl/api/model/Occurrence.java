@@ -21,8 +21,8 @@ import lombok.NonNull;
 
 /**
  * Per-call-site annotation of an attribute read. Lives in the value
- * position of the {@code dependencies} map carried by
- * {@link ExpressionResult}; the map's key is the
+ * position of the {@code attributeDependencies} map carried by
+ * {@link StreamEvaluation}; the map's key is the
  * {@link SubscriptionKey} that identifies the actual subscription.
  * One subscription key may have many occurrences when the same
  * attribute is read at multiple call sites in a policy. The

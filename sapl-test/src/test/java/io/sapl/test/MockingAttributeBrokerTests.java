@@ -82,22 +82,22 @@ class MockingAttributeBrokerTests {
 
     /**
      * Records callback invocations and the snapshots passed. Returns the same
-     * dependency set across all calls so the gate stays open for subsequent
+     * attribute dependency set across all calls so the gate stays open for subsequent
      * publishes.
      */
     private static final class RecordingCallback {
         final AtomicInteger                                            count = new AtomicInteger(0);
         final AtomicReference<Map<SubscriptionKey, AttributeSnapshot>> last  = new AtomicReference<>();
-        final Set<SubscriptionKey>                                     deps;
+        final Set<SubscriptionKey>                                     attributeDependencies;
 
-        RecordingCallback(Set<SubscriptionKey> deps) {
-            this.deps = deps;
+        RecordingCallback(Set<SubscriptionKey> attributeDependencies) {
+            this.attributeDependencies = attributeDependencies;
         }
 
         Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
             count.incrementAndGet();
             last.set(snapshot);
-            return deps;
+            return attributeDependencies;
         }
     }
 
@@ -162,9 +162,10 @@ class MockingAttributeBrokerTests {
         @DisplayName("blank subscriptionId rejected")
         void blankSubscriptionIdRejected() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("x"));
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            assertThatThrownBy(() -> broker.open("", deps, cb::apply)).isInstanceOf(IllegalArgumentException.class)
+            val attributeDependencies = Set.of(envKey("time.now"));
+            val cb                    = new RecordingCallback(attributeDependencies);
+            assertThatThrownBy(() -> broker.open("", attributeDependencies, cb::apply))
+                    .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(MockingAttributeBroker.ERROR_SUBSCRIPTION_ID_BLANK);
         }
 
@@ -172,21 +173,22 @@ class MockingAttributeBrokerTests {
         @DisplayName("duplicate subscriptionId rejected")
         void duplicateSubscriptionIdRejected() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("x"));
-            val deps = Set.of(envKey("time.now"));
-            broker.open("sub-1", deps, snap -> deps);
-            val cb = new RecordingCallback(deps);
-            assertThatThrownBy(() -> broker.open("sub-1", deps, cb::apply)).isInstanceOf(IllegalArgumentException.class)
+            val attributeDependencies = Set.of(envKey("time.now"));
+            broker.open("sub-1", attributeDependencies, snap -> attributeDependencies);
+            val cb = new RecordingCallback(attributeDependencies);
+            assertThatThrownBy(() -> broker.open("sub-1", attributeDependencies, cb::apply))
+                    .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(MockingAttributeBroker.ERROR_SUBSCRIPTION_ID_IN_USE.formatted("sub-1"));
         }
 
         @Test
-        @DisplayName("empty initialDependencies rejected")
-        void emptyInitialDepsRejected() {
+        @DisplayName("empty initialAttributeDependencies rejected")
+        void emptyInitialAttributeDependenciesRejected() {
             val empty = Set.<SubscriptionKey>of();
             val cb    = new RecordingCallback(empty);
             assertThatThrownBy(() -> broker.open("sub-1", empty, cb::apply))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage(MockingAttributeBroker.ERROR_INITIAL_DEPENDENCIES_EMPTY);
+                    .hasMessage(MockingAttributeBroker.ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
         }
     }
 
@@ -198,9 +200,9 @@ class MockingAttributeBrokerTests {
         @DisplayName("matched mock with initial value fires callback synchronously on subscribe")
         void initialValueFiresImmediately() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("initial"));
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
+            val attributeDependencies = Set.of(envKey("time.now"));
+            val cb                    = new RecordingCallback(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, cb::apply);
             assertThat(cb.count).hasValue(1);
             assertThat(cb.last.get()).hasSize(1)
                     .allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("initial")));
@@ -210,9 +212,9 @@ class MockingAttributeBrokerTests {
         @DisplayName("matched mock without initial value waits for emit")
         void noInitialValueWaitsForEmit() {
             broker.mockEnvironmentAttribute("m1", "time.now", args());
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
+            val attributeDependencies = Set.of(envKey("time.now"));
+            val cb                    = new RecordingCallback(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, cb::apply);
             assertThat(cb.count).hasValue(0);
 
             broker.emit("m1", Value.of("emitted"));
@@ -223,20 +225,20 @@ class MockingAttributeBrokerTests {
         @Test
         @DisplayName("unregistered key materialises UNDEFINED and fires callback immediately")
         void unmatchedKeyAutoUndefined() {
-            val deps = Set.of(envKey("never.mocked"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
+            val attributeDependencies = Set.of(envKey("never.mocked"));
+            val cb                    = new RecordingCallback(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, cb::apply);
             assertThat(cb.count).hasValue(1);
             assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.UNDEFINED));
         }
 
         @Test
-        @DisplayName("mixed deps: matched + unmatched both populate snapshot, gate opens immediately")
+        @DisplayName("mixed attribute dependencies: matched + unmatched both populate snapshot, gate opens immediately")
         void mixedMatchedAndUnmatched() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v1"));
-            val deps = Set.of(envKey("time.now"), envKey("never.mocked"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
+            val attributeDependencies = Set.of(envKey("time.now"), envKey("never.mocked"));
+            val cb                    = new RecordingCallback(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, cb::apply);
             assertThat(cb.count).hasValue(1);
             assertThat(cb.last.get()).hasSize(2);
         }
@@ -248,9 +250,9 @@ class MockingAttributeBrokerTests {
             broker.emit("m1", Value.of("pre1"));
             broker.emit("m1", Value.of("pre2"));
 
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
+            val attributeDependencies = Set.of(envKey("time.now"));
+            val cb                    = new RecordingCallback(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, cb::apply);
             assertThat(cb.count).hasValue(1);
             assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("pre2")));
         }
@@ -273,12 +275,12 @@ class MockingAttributeBrokerTests {
         @DisplayName("emit fires callback for all subscribed keys bound to mockId")
         void emitFiresForAllBound() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("init"));
-            val deps1 = Set.of(envKey("time.now"));
-            val deps2 = Set.of(envKey("time.now"));
-            val cb1   = new RecordingCallback(deps1);
-            val cb2   = new RecordingCallback(deps2);
-            broker.open("sub-1", deps1, cb1::apply);
-            broker.open("sub-2", deps2, cb2::apply);
+            val attributeDependencies1 = Set.of(envKey("time.now"));
+            val attributeDependencies2 = Set.of(envKey("time.now"));
+            val cb1                    = new RecordingCallback(attributeDependencies1);
+            val cb2                    = new RecordingCallback(attributeDependencies2);
+            broker.open("sub-1", attributeDependencies1, cb1::apply);
+            broker.open("sub-2", attributeDependencies2, cb2::apply);
             assertThat(cb1.count).hasValue(1);
             assertThat(cb2.count).hasValue(1);
 
@@ -296,9 +298,9 @@ class MockingAttributeBrokerTests {
             broker.emit("m1", Value.of("v1"));
             broker.emit("m1", Value.of("v2"));
             broker.emit("m1", Value.of("v3"));
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
+            val attributeDependencies = Set.of(envKey("time.now"));
+            val cb                    = new RecordingCallback(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, cb::apply);
             assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("v3")));
         }
     }
@@ -313,9 +315,9 @@ class MockingAttributeBrokerTests {
             broker.mockEnvironmentAttribute("anyMock", "time.day", args(any()), Value.of("any-result"));
             broker.mockEnvironmentAttribute("exactMock", "time.day", args(eq(Value.of("monday"))),
                     Value.of("exact-result"));
-            val deps = Set.of(envKey("time.day", Value.of("monday")));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
+            val attributeDependencies = Set.of(envKey("time.day", Value.of("monday")));
+            val cb                    = new RecordingCallback(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, cb::apply);
             assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("exact-result")));
         }
 
@@ -324,14 +326,14 @@ class MockingAttributeBrokerTests {
         void environmentVsEntityDispatch() {
             broker.mockEnvironmentAttribute("envMock", "shared.attr", args(), Value.of("env"));
             broker.mockAttribute("entMock", "shared.attr", any(), args(), Value.of("ent"));
-            val envDeps = Set.of(envKey("shared.attr"));
-            val cbEnv   = new RecordingCallback(envDeps);
-            broker.open("env-sub", envDeps, cbEnv::apply);
+            val envAttributeDependencies = Set.of(envKey("shared.attr"));
+            val cbEnv                    = new RecordingCallback(envAttributeDependencies);
+            broker.open("env-sub", envAttributeDependencies, cbEnv::apply);
             assertThat(cbEnv.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("env")));
 
-            val entDeps = Set.of(entityKey("shared.attr", Value.of("alice")));
-            val cbEnt   = new RecordingCallback(entDeps);
-            broker.open("ent-sub", entDeps, cbEnt::apply);
+            val entAttributeDependencies = Set.of(entityKey("shared.attr", Value.of("alice")));
+            val cbEnt                    = new RecordingCallback(entAttributeDependencies);
+            broker.open("ent-sub", entAttributeDependencies, cbEnt::apply);
             assertThat(cbEnt.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("ent")));
         }
     }
@@ -344,8 +346,8 @@ class MockingAttributeBrokerTests {
         @DisplayName("subscribe records one invocation per key")
         void subscribeRecordsInvocations() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            val deps = Set.of(envKey("time.now"));
-            broker.open("sub-1", deps, snap -> deps);
+            val attributeDependencies = Set.of(envKey("time.now"));
+            broker.open("sub-1", attributeDependencies, snap -> attributeDependencies);
             assertThat(broker.getInvocations()).hasSize(1);
             assertThat(broker.getInvocations("time.now")).hasSize(1);
             assertThat(broker.getInvocations("other")).isEmpty();
@@ -443,20 +445,21 @@ class MockingAttributeBrokerTests {
 
         @Test
         @DisplayName("callback returning empty set throws IllegalStateException")
-        void emptyReturnedDepsThrows() {
+        void emptyReturnedAttributeDependenciesThrows() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            val initialDeps = Set.of(envKey("time.now"));
-            assertThatThrownBy(() -> broker.open("sub-1", initialDeps, snap -> Set.<SubscriptionKey>of()))
+            val initialAttributeDependencies = Set.of(envKey("time.now"));
+            assertThatThrownBy(
+                    () -> broker.open("sub-1", initialAttributeDependencies, snap -> Set.<SubscriptionKey>of()))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessage(MockingAttributeBroker.ERROR_RETURNED_DEPS_EMPTY.formatted("sub-1"));
+                    .hasMessage(MockingAttributeBroker.ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY.formatted("sub-1"));
         }
 
         @Test
         @DisplayName("callback returning null throws IllegalStateException")
-        void nullReturnedDepsThrows() {
+        void nullReturnedAttributeDependenciesThrows() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            val initialDeps = Set.of(envKey("time.now"));
-            assertThatThrownBy(() -> broker.open("sub-1", initialDeps, snap -> null))
+            val initialAttributeDependencies = Set.of(envKey("time.now"));
+            assertThatThrownBy(() -> broker.open("sub-1", initialAttributeDependencies, snap -> null))
                     .isInstanceOf(IllegalStateException.class);
         }
 
@@ -465,14 +468,14 @@ class MockingAttributeBrokerTests {
         void newKeyAddedViaCallback() {
             broker.mockEnvironmentAttribute("m1", "first.attr", args(), Value.of("v1"));
             broker.mockEnvironmentAttribute("m2", "second.attr", args(), Value.of("v2"));
-            val initialDeps   = Set.of(envKey("first.attr"));
-            val expandedDeps  = Set.of(envKey("first.attr"), envKey("second.attr"));
-            val firstCallSeen = new AtomicReference<Set<SubscriptionKey>>();
-            broker.open("sub-1", initialDeps, snap -> {
+            val initialAttributeDependencies  = Set.of(envKey("first.attr"));
+            val expandedAttributeDependencies = Set.of(envKey("first.attr"), envKey("second.attr"));
+            val firstCallSeen                 = new AtomicReference<Set<SubscriptionKey>>();
+            broker.open("sub-1", initialAttributeDependencies, snap -> {
                 if (firstCallSeen.compareAndSet(null, snap.keySet())) {
-                    return expandedDeps;
+                    return expandedAttributeDependencies;
                 }
-                return expandedDeps;
+                return expandedAttributeDependencies;
             });
             assertThat(firstCallSeen.get()).hasSize(1);
         }
@@ -486,9 +489,9 @@ class MockingAttributeBrokerTests {
         @DisplayName("Subscription.close stops further callbacks for that subscription")
         void subscriptionCloseStopsCallbacks() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            val sub  = broker.open("sub-1", deps, cb::apply);
+            val attributeDependencies = Set.of(envKey("time.now"));
+            val cb                    = new RecordingCallback(attributeDependencies);
+            val sub                   = broker.open("sub-1", attributeDependencies, cb::apply);
             assertThat(cb.count).hasValue(1);
 
             sub.close();
@@ -520,7 +523,7 @@ class MockingAttributeBrokerTests {
      * Minimal in-memory {@link AttributeBroker} test fake for delegate
      * forwarding tests. Tracks subscriptions, exposes a publish hook,
      * fires the appropriate callback when the published key is in the
-     * subscription's deps.
+     * subscription's attribute dependencies.
      */
     private static final class FakeDelegateBroker implements AttributeBroker {
 
@@ -530,12 +533,12 @@ class MockingAttributeBrokerTests {
         final AtomicInteger                                   closeCount = new AtomicInteger(0);
 
         @Override
-        public synchronized Subscription open(String subscriptionId, Set<SubscriptionKey> initialDependencies,
+        public synchronized Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
                 java.util.function.Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
             openCount.incrementAndGet();
-            val sub = new FakeSubscription(subscriptionId, new HashSet<>(initialDependencies), onUpdate);
+            val sub = new FakeSubscription(subscriptionId, new HashSet<>(initialAttributeDependencies), onUpdate);
             subs.put(subscriptionId, sub);
-            if (initialDependencies.stream().allMatch(mailbox::containsKey)) {
+            if (initialAttributeDependencies.stream().allMatch(mailbox::containsKey)) {
                 fireSync(sub);
             }
             return sub;
@@ -550,7 +553,8 @@ class MockingAttributeBrokerTests {
         synchronized void publish(SubscriptionKey key, Value value) {
             mailbox.put(key, new AttributeSnapshot(value, REFERENCE));
             for (val sub : subs.values()) {
-                if (sub.deps.contains(key) && sub.deps.stream().allMatch(mailbox::containsKey)) {
+                if (sub.attributeDependencies.contains(key)
+                        && sub.attributeDependencies.stream().allMatch(mailbox::containsKey)) {
                     fireSync(sub);
                 }
             }
@@ -558,7 +562,7 @@ class MockingAttributeBrokerTests {
 
         private void fireSync(FakeSubscription sub) {
             val snap = new java.util.HashMap<SubscriptionKey, AttributeSnapshot>();
-            for (val k : sub.deps) {
+            for (val k : sub.attributeDependencies) {
                 val v = mailbox.get(k);
                 if (v != null) {
                     snap.put(k, v);
@@ -569,15 +573,15 @@ class MockingAttributeBrokerTests {
 
         private final class FakeSubscription implements Subscription {
             final String                                                                                     id;
-            final Set<SubscriptionKey>                                                                       deps;
+            final Set<SubscriptionKey>                                                                       attributeDependencies;
             final java.util.function.Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate;
 
             FakeSubscription(String id,
-                    Set<SubscriptionKey> deps,
+                    Set<SubscriptionKey> attributeDependencies,
                     java.util.function.Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
-                this.id       = id;
-                this.deps     = deps;
-                this.onUpdate = onUpdate;
+                this.id                    = id;
+                this.attributeDependencies = attributeDependencies;
+                this.onUpdate              = onUpdate;
             }
 
             @Override

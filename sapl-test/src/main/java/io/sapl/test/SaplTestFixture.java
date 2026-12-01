@@ -599,7 +599,7 @@ public class SaplTestFixture {
      * <p>
      * Default is {@code true}, matching the production PDP default. The
      * coverage voter compiles to {@code Eager} (full body walk per round,
-     * gathers complete dependency set in one pass) when {@code true} and
+     * gathers complete attribute dependency set in one pass) when {@code true} and
      * to {@code Lazy} (source-order short-circuit on first FALSE/error)
      * when {@code false}. Tests that assert source-order short-circuit
      * semantics on attribute subscriptions must opt out by passing

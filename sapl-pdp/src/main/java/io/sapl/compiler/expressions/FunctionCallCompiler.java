@@ -194,11 +194,11 @@ public class FunctionCallCompiler {
     record StreamFunction(String functionName, List<CompiledExpression> arguments, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
             val lookup = functionLookup(functionName, arguments, ctx);
             return switch (lookup.result()) {
             case Pending ignored -> lookup;
-            case Value value     -> new ExpressionResult(locatedAt(location, value), lookup.dependencies());
+            case Value value     -> new StreamEvaluation(locatedAt(location, value), lookup.attributeDependencies());
             };
         }
 
@@ -211,14 +211,14 @@ public class FunctionCallCompiler {
          * subscriptions. Precedence at the end: error &gt; pending &gt;
          * function result.
          */
-        private static ExpressionResult functionLookup(String functionName,
+        private static StreamEvaluation functionLookup(String functionName,
                 List<? extends CompiledExpression> arguments, EvaluationContext ctx) {
-            val     deps        = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(arguments.size());
-            boolean seenPending = false;
-            Value   firstError  = null;
-            val     argValues   = new ArrayList<Value>(arguments.size());
+            val     attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(arguments.size());
+            boolean seenPending           = false;
+            Value   firstError            = null;
+            val     argValues             = new ArrayList<Value>(arguments.size());
             for (val arg : arguments) {
-                switch (evalChild(arg, ctx, deps)) {
+                switch (evalChild(arg, ctx, attributeDependencies)) {
                 case Pending ignored -> seenPending = true;
                 case Value value     -> {
                     if (value instanceof ErrorValue && firstError == null) {
@@ -229,13 +229,13 @@ public class FunctionCallCompiler {
                 }
             }
             if (firstError != null && !ctx.functionBroker().acceptsErrors(functionName, arguments.size())) {
-                return new ExpressionResult(firstError, deps);
+                return new StreamEvaluation(firstError, attributeDependencies);
             }
             if (seenPending) {
-                return new ExpressionResult(Pending.INSTANCE, deps);
+                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
             }
             val result = ctx.functionBroker().evaluateFunction(new FunctionInvocation(functionName, argValues));
-            return new ExpressionResult(result, deps);
+            return new StreamEvaluation(result, attributeDependencies);
         }
     }
 

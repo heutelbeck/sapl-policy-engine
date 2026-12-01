@@ -351,7 +351,7 @@ class FunctionCallCompilerTests {
             return broker;
         }
 
-        private static EvaluationOutcome evaluateWithLibraries(String expression) {
+        private static StreamResult evaluateWithLibraries(String expression) {
             return evaluate(expression).withFunctionBroker(libraries()).withSubject(SUBJECT)
                     .with(ATTRIBUTE, ATTRIBUTE_ERROR).value();
         }

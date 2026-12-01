@@ -155,12 +155,12 @@ public class RegexCompiler {
     record RegexPrecompiledStream(StreamOperator input, Regex pattern, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(input, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value text       -> new ExpressionResult(matchRegex(text, pattern, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(input, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value text       -> new StreamEvaluation(matchRegex(text, pattern, location), attributeDependencies);
             };
         }
     }
@@ -229,7 +229,7 @@ public class RegexCompiler {
             RegexLimits limits,
             SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
             final BinaryOperation matcher = (text, regex, loc) -> matchRegex(text, regex, limits, loc);
             return matcher.evalEager(input, pattern, location, ctx);
         }

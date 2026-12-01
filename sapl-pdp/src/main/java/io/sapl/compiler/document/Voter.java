@@ -33,7 +33,7 @@ public sealed interface Voter permits Vote, PureVoter, StreamVoter {
 
     /**
      * Snapshot-driven evaluation entry point. Dispatches by voter variant:
-     * a {@link Vote} terminal returns itself with no dependencies; a
+     * a {@link Vote} terminal returns itself with no attribute dependencies; a
      * {@link PureVoter} runs its synchronous {@code vote(ctx)}; a
      * {@link StreamVoter} delegates to its own {@code evaluate(ctx)}
      * default which concrete records override.
@@ -44,7 +44,7 @@ public sealed interface Voter permits Vote, PureVoter, StreamVoter {
      * @param ctx evaluation context bound to a snapshot version
      * @return the per-round {@link VoteResult}: a {@link Vote} (or
      * {@code null} if the underlying evaluation could not complete)
-     * plus the full dependency map this pass needed or touched
+     * plus the full attribute dependency map this pass needed or touched
      *
      * @since 4.1.0
      */

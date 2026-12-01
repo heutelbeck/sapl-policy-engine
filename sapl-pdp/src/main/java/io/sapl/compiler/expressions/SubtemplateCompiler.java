@@ -283,12 +283,13 @@ public class SubtemplateCompiler {
     record SubtemplateStreamValue(StreamOperator parent, Value template, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(parent, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyConstantTemplate(value, template), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(parent, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyConstantTemplate(value, template), attributeDependencies);
             };
         }
     }
@@ -296,12 +297,13 @@ public class SubtemplateCompiler {
     record SubtemplateStreamPure(StreamOperator parent, PureOperator template, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            return switch (evalChild(parent, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
-            case Value value      -> new ExpressionResult(applyPureTemplate(value, template, ctx), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            return switch (evalChild(parent, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyPureTemplate(value, template, ctx), attributeDependencies);
             };
         }
     }

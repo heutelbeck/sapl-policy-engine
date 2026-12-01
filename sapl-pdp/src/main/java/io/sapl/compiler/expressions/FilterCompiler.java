@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
-import static io.sapl.api.model.StreamOperator.mergeDependencies;
+import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;
 
 @UtilityClass
 public class FilterCompiler {
@@ -139,17 +139,18 @@ public class FilterCompiler {
     record EachStream(CompiledExpression base, CompiledExpression filter, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            return switch (evalChild(base, ctx, deps)) {
-            case Pending pending  -> new ExpressionResult(pending, deps);
-            case ErrorValue error -> new ExpressionResult(error, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value baseValue  -> switch (filter) {
                               case Value vf              ->
-                                  new ExpressionResult(evaluateEachValueValue(baseValue, vf), deps);
-                              case PureOperator pf       ->
-                                  new ExpressionResult(evaluateEachValuePure(baseValue, pf, ctx), deps);
-                              case StreamOperator sf     -> evaluateEachStreamFilter(baseValue, sf, ctx, deps);
+                                  new StreamEvaluation(evaluateEachValueValue(baseValue, vf), attributeDependencies);
+                              case PureOperator pf       -> new StreamEvaluation(
+                                      evaluateEachValuePure(baseValue, pf, ctx), attributeDependencies);
+                              case StreamOperator sf     ->
+                                  evaluateEachStreamFilter(baseValue, sf, ctx, attributeDependencies);
                               };
             };
         }
@@ -164,32 +165,32 @@ public class FilterCompiler {
          * filter semantics. Precedence at the end:
          * error &gt; pending &gt; assembled result.
          */
-        private static ExpressionResult evaluateEachStreamFilter(Value base, StreamOperator filterOperator,
-                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> deps) {
+        private static StreamEvaluation evaluateEachStreamFilter(Value base, StreamOperator filterOperator,
+                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
             if (base instanceof ErrorValue) {
-                return new ExpressionResult(base, deps);
+                return new StreamEvaluation(base, attributeDependencies);
             }
             if (base instanceof ArrayValue av) {
-                return evaluateEachStreamFilterArray(av, filterOperator, ctx, deps);
+                return evaluateEachStreamFilterArray(av, filterOperator, ctx, attributeDependencies);
             }
             if (base instanceof ObjectValue ov) {
-                return evaluateEachStreamFilterObject(ov, filterOperator, ctx, deps);
+                return evaluateEachStreamFilterObject(ov, filterOperator, ctx, attributeDependencies);
             }
-            val r = filterOperator.evaluate(ctx.withRelativeValue(base));
-            mergeDependencies(deps, r.dependencies());
-            return new ExpressionResult(r.result(), deps);
+            val evaluation = filterOperator.evaluate(ctx.withRelativeValue(base));
+            mergeAttributeDependencies(attributeDependencies, evaluation.attributeDependencies());
+            return new StreamEvaluation(evaluation.result(), attributeDependencies);
         }
 
-        private static ExpressionResult evaluateEachStreamFilterArray(ArrayValue av, StreamOperator filterOperator,
-                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> deps) {
+        private static StreamEvaluation evaluateEachStreamFilterArray(ArrayValue av, StreamOperator filterOperator,
+                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
             val     builder     = new ArrayValue.Builder();
             boolean seenPending = false;
             Value   firstError  = null;
             for (int i = 0; i < av.size(); i++) {
                 val perElementCtx = ctx.withRelativeValue(av.get(i), Value.of(i));
-                val r             = filterOperator.evaluate(perElementCtx);
-                mergeDependencies(deps, r.dependencies());
-                switch (r.result()) {
+                val evaluation    = filterOperator.evaluate(perElementCtx);
+                mergeAttributeDependencies(attributeDependencies, evaluation.attributeDependencies());
+                switch (evaluation.result()) {
                 case Pending ignored        -> seenPending = true;
                 case ErrorValue error       -> firstError = firstError == null ? error : firstError;
                 case UndefinedValue ignored -> { /* An element filtered to undefined is left out. */ }
@@ -197,24 +198,24 @@ public class FilterCompiler {
                 }
             }
             if (firstError != null) {
-                return new ExpressionResult(firstError, deps);
+                return new StreamEvaluation(firstError, attributeDependencies);
             }
             if (seenPending) {
-                return new ExpressionResult(Pending.INSTANCE, deps);
+                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
             }
-            return new ExpressionResult(builder.build(), deps);
+            return new StreamEvaluation(builder.build(), attributeDependencies);
         }
 
-        private static ExpressionResult evaluateEachStreamFilterObject(ObjectValue ov, StreamOperator filterOperator,
-                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> deps) {
+        private static StreamEvaluation evaluateEachStreamFilterObject(ObjectValue ov, StreamOperator filterOperator,
+                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
             val     builder     = new ObjectValue.Builder();
             boolean seenPending = false;
             Value   firstError  = null;
             for (val entry : ov.entrySet()) {
                 val perElementCtx = ctx.withRelativeValue(entry.getValue(), Value.of(entry.getKey()));
-                val r             = filterOperator.evaluate(perElementCtx);
-                mergeDependencies(deps, r.dependencies());
-                switch (r.result()) {
+                val evaluation    = filterOperator.evaluate(perElementCtx);
+                mergeAttributeDependencies(attributeDependencies, evaluation.attributeDependencies());
+                switch (evaluation.result()) {
                 case Pending ignored        -> seenPending = true;
                 case ErrorValue error       -> firstError = firstError == null ? error : firstError;
                 case UndefinedValue ignored -> { /* A member filtered to undefined is left out. */ }
@@ -222,12 +223,12 @@ public class FilterCompiler {
                 }
             }
             if (firstError != null) {
-                return new ExpressionResult(firstError, deps);
+                return new StreamEvaluation(firstError, attributeDependencies);
             }
             if (seenPending) {
-                return new ExpressionResult(Pending.INSTANCE, deps);
+                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
             }
-            return new ExpressionResult(builder.build(), deps);
+            return new StreamEvaluation(builder.build(), attributeDependencies);
         }
     }
 

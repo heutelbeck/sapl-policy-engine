@@ -278,7 +278,7 @@ public class BinaryOperationCompiler {
             CompiledExpression right,
             SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
             return op.evalEager(left, right, location, ctx);
         }
     }

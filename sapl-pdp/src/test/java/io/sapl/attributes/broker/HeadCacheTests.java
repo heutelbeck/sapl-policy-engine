@@ -208,16 +208,16 @@ class HeadCacheTests {
     }
 
     @Nested
-    @DisplayName("brokerDepsFor")
-    class BrokerDepsFor {
+    @DisplayName("brokerAttributeDependenciesFor")
+    class BrokerAttributeDependenciesFor {
 
         @Test
         @DisplayName("returns input unchanged when cache is empty (no allocation)")
         void whenEmptyCacheThenReturnsInputUnchanged() {
-            val cache = new HeadCache();
-            val deps  = Set.of(headKey("ns.a"), liveKey("ns.y"));
+            val cache                 = new HeadCache();
+            val attributeDependencies = Set.of(headKey("ns.a"), liveKey("ns.y"));
 
-            assertThat(cache.brokerDepsFor(deps)).isSameAs(deps);
+            assertThat(cache.brokerAttributeDependenciesFor(attributeDependencies)).isSameAs(attributeDependencies);
         }
 
         @Test
@@ -228,7 +228,7 @@ class HeadCacheTests {
             val keyY  = liveKey("ns.y");
             cache.captureFrom(Map.of(keyA, snap(Value.of("va"))));
 
-            assertThat(cache.brokerDepsFor(Set.of(keyA, keyY))).containsExactly(keyY);
+            assertThat(cache.brokerAttributeDependenciesFor(Set.of(keyA, keyY))).containsExactly(keyY);
         }
 
         @Test
@@ -237,8 +237,9 @@ class HeadCacheTests {
             val cache = new HeadCache();
             cache.captureFrom(Map.of(headKey("ns.a"), snap(Value.of("va"))));
 
-            val deps = Set.of(liveKey("ns.y"));
-            assertThat(cache.brokerDepsFor(deps)).containsExactlyElementsOf(deps);
+            val attributeDependencies = Set.of(liveKey("ns.y"));
+            assertThat(cache.brokerAttributeDependenciesFor(attributeDependencies))
+                    .containsExactlyElementsOf(attributeDependencies);
         }
 
         @Test
@@ -248,7 +249,7 @@ class HeadCacheTests {
             cache.captureFrom(Map.of(headKey("ns.a"), snap(Value.of("va"))));
 
             val unseen = headKey("ns.b");
-            assertThat(cache.brokerDepsFor(Set.of(unseen))).containsExactly(unseen);
+            assertThat(cache.brokerAttributeDependenciesFor(Set.of(unseen))).containsExactly(unseen);
         }
 
         @Test
@@ -259,7 +260,7 @@ class HeadCacheTests {
             cache.captureFrom(Map.of(keyA, snap(Value.of("va"))));
 
             val onlyCachedHead = Set.of(keyA);
-            assertThat(cache.brokerDepsFor(onlyCachedHead)).containsExactlyElementsOf(onlyCachedHead);
+            assertThat(cache.brokerAttributeDependenciesFor(onlyCachedHead)).containsExactlyElementsOf(onlyCachedHead);
         }
     }
 
@@ -268,7 +269,7 @@ class HeadCacheTests {
     class Pipeline {
 
         @Test
-        @DisplayName("typical fire: merge sees cached value, capture is putIfAbsent (no-op), retain keeps it, broker deps drop the head key")
+        @DisplayName("typical fire: merge sees cached value, capture is putIfAbsent (no-op), retain keeps it, broker attribute dependencies drop the head key")
         void whenSteadyStateFireThenCacheServesValue() {
             val cache = new HeadCache();
             val keyH  = headKey("ns.h");
@@ -284,7 +285,7 @@ class HeadCacheTests {
             cache.captureFrom(brokerSnap);
             cache.retainOnly(Set.of(keyH, keyL));
 
-            assertThat(cache.brokerDepsFor(Set.of(keyH, keyL))).containsExactly(keyL);
+            assertThat(cache.brokerAttributeDependenciesFor(Set.of(keyH, keyL))).containsExactly(keyL);
         }
 
         @Test

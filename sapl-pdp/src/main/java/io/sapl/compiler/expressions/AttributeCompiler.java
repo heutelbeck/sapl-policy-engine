@@ -181,7 +181,7 @@ public class AttributeCompiler {
         val initialTimeOut = requirePositive(settings, OPTION_INITIAL_TIMEOUT, location);
         val pollInterval   = requirePositive(settings, OPTION_POLL_INTERVAL, location);
         // A sub-50ms retry backoff cannot help an I/O failure and only hammers a
-        // struggling dependency,
+        // struggling attribute dependency,
         // so reject it at compile time.
         val backoff = requireAtLeast(settings, OPTION_BACKOFF, MIN_BACKOFF_MS, location);
         val retries = requireNonNegative(settings, OPTION_RETRIES, location);
@@ -242,7 +242,7 @@ public class AttributeCompiler {
      * Snapshot-driven attribute access.
      * <p>
      * {@link #evaluate(EvaluationContext)} walks entity and every argument via
-     * {@link StreamOperator#evalChild}, accumulating dependencies even past
+     * {@link StreamOperator#evalChild}, accumulating attribute dependencies even past
      * any encountered {@link ErrorValue}. Holds the first error and returns
      * it after the full walk completes. A pending child makes the result
      * pending. On a clean walk with no error the attribute invocation is
@@ -259,32 +259,33 @@ public class AttributeCompiler {
             SourceLocation location) implements StreamOperator {
 
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps         = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(arguments.size() + 2);
-            val entityResult = evaluateEntity(ctx, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(arguments.size() + 2);
+            val entityResult          = evaluateEntity(ctx, attributeDependencies);
 
             val argValues  = new ArrayList<Value>(arguments.size());
-            val argsResult = evaluateArguments(ctx, deps, argValues);
+            val argsResult = evaluateArguments(ctx, attributeDependencies, argValues);
 
             val firstError = entityResult.firstError != null ? entityResult.firstError : argsResult.firstError;
             if (firstError != null) {
-                return new ExpressionResult(firstError, deps);
+                return new StreamEvaluation(firstError, attributeDependencies);
             }
             if (entityResult.seenPending || argsResult.seenPending) {
-                return new ExpressionResult(Pending.INSTANCE, deps);
+                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
             }
 
             val invocation = createInvocation(entityResult.value, argValues, ctx);
             val key        = new SubscriptionKey(invocation, head);
-            deps.computeIfAbsent(key, k -> new ArrayList<>()).add(new Occurrence(location));
-            return new ExpressionResult(ctx.lookup(key), deps);
+            attributeDependencies.computeIfAbsent(key, k -> new ArrayList<>()).add(new Occurrence(location));
+            return new StreamEvaluation(ctx.lookup(key), attributeDependencies);
         }
 
-        private EntityEval evaluateEntity(EvaluationContext ctx, HashMap<SubscriptionKey, List<Occurrence>> deps) {
+        private EntityEval evaluateEntity(EvaluationContext ctx,
+                HashMap<SubscriptionKey, List<Occurrence>> attributeDependencies) {
             if (entity == null) {
                 return EntityEval.NONE;
             }
-            return switch (evalChild(entity, ctx, deps)) {
+            return switch (evalChild(entity, ctx, attributeDependencies)) {
             case Pending ignored        -> EntityEval.PENDING;
             case ErrorValue error       -> new EntityEval(null, error, false);
             case UndefinedValue ignored ->
@@ -293,12 +294,12 @@ public class AttributeCompiler {
             };
         }
 
-        private ArgsEval evaluateArguments(EvaluationContext ctx, HashMap<SubscriptionKey, List<Occurrence>> deps,
-                ArrayList<Value> argValues) {
+        private ArgsEval evaluateArguments(EvaluationContext ctx,
+                HashMap<SubscriptionKey, List<Occurrence>> attributeDependencies, ArrayList<Value> argValues) {
             boolean seenPending = false;
             Value   firstError  = null;
             for (val arg : arguments) {
-                switch (evalChild(arg, ctx, deps)) {
+                switch (evalChild(arg, ctx, attributeDependencies)) {
                 case Pending ignored  -> seenPending = true;
                 case ErrorValue error -> firstError = firstError == null ? error : firstError;
                 case Value value      -> argValues.add(value);

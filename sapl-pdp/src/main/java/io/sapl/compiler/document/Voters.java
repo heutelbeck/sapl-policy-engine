@@ -42,43 +42,44 @@ public class Voters {
 
     /**
      * Bridges the callback-driven {@link AttributeBroker} to a synchronous
-     * single-vote pickup. Subscribes to {@code initialDependencies},
+     * single-vote pickup. Subscribes to {@code initialAttributeDependencies},
      * runs {@code evaluator} on each fulfilled snapshot, and returns the
      * first non-null vote produced. The broker handle is released before
      * this method returns, regardless of outcome.
      *
      * @param broker the attribute broker to subscribe through
      * @param subscriptionId per-evaluation id for the broker
-     * @param initialDependencies the keys to subscribe to initially
+     * @param initialAttributeDependencies the keys to subscribe to initially
      * @param evaluator a callback that evaluates against a snapshot and
-     * returns a fresh {@link VoteResult}; the next dependency set fed
-     * back to the broker is taken from {@link VoteResult#dependencies()}
+     * returns a fresh {@link VoteResult}; the next attribute dependency set fed
+     * back to the broker is taken from {@link VoteResult#attributeDependencies()}
      * @return the first non-null vote produced by the evaluator
      * @throws InterruptedException if the calling thread is interrupted
      * while waiting for the first complete snapshot
      */
     public static Vote awaitFirstVote(AttributeBroker broker, String subscriptionId,
-            Set<SubscriptionKey> initialDependencies,
+            Set<SubscriptionKey> initialAttributeDependencies,
             Function<Map<SubscriptionKey, AttributeSnapshot>, VoteResult> evaluator)
             throws InterruptedException, EvaluationException {
-        return BrokerEvalLoops.awaitFirstResult(broker, subscriptionId, initialDependencies, evaluator,
-                (r, snap) -> r.vote(), r -> r.dependencies().keySet());
+        return BrokerEvalLoops.awaitFirstResult(broker, subscriptionId, initialAttributeDependencies, evaluator,
+                (r, snap) -> r.vote(), r -> r.attributeDependencies().keySet());
     }
 
     /**
      * Traced variant of {@link #awaitFirstVote}. Returns the first
      * snapshot round whose {@link VoteResult#vote()} is non-null,
      * wrapped as a {@link TracedVote} carrying the emit timestamp
-     * (read from {@code timestampSource}) and the dependency-filtered snapshot.
+     * (read from {@code timestampSource}) and the attribute dependency-filtered snapshot.
      */
     public static TracedVote awaitFirstTracedVote(AttributeBroker broker, String subscriptionId,
-            Set<SubscriptionKey> initialDependencies,
+            Set<SubscriptionKey> initialAttributeDependencies,
             Function<Map<SubscriptionKey, AttributeSnapshot>, VoteResult> evaluator, InstantSource timestampSource)
             throws InterruptedException, EvaluationException {
-        return BrokerEvalLoops.awaitFirstResult(broker, subscriptionId, initialDependencies, evaluator,
+        return BrokerEvalLoops.awaitFirstResult(broker, subscriptionId, initialAttributeDependencies, evaluator,
                 (r, snap) -> r.vote() == null ? null
-                        : new TracedVote(r.vote(), timestampSource.instant(), r.dependencies(), readSnapshot(r, snap)),
-                r -> r.dependencies().keySet());
+                        : new TracedVote(r.vote(), timestampSource.instant(), r.attributeDependencies(),
+                                readSnapshot(r, snap)),
+                r -> r.attributeDependencies().keySet());
     }
 
     /**
@@ -89,23 +90,23 @@ public class Voters {
      * {@link VoteWithCoverage}.
      */
     public static VoteWithCoverage awaitFirstVoteWithCoverage(AttributeBroker broker, String subscriptionId,
-            Set<SubscriptionKey> initialDependencies,
+            Set<SubscriptionKey> initialAttributeDependencies,
             Function<Map<SubscriptionKey, AttributeSnapshot>, VoteResultWithCoverage> evaluator)
             throws InterruptedException, EvaluationException {
-        return BrokerEvalLoops.awaitFirstResult(broker, subscriptionId, initialDependencies, evaluator,
+        return BrokerEvalLoops.awaitFirstResult(broker, subscriptionId, initialAttributeDependencies, evaluator,
                 (r, snap) -> r.voteResult().vote() == null ? null
                         : new VoteWithCoverage(r.voteResult().vote(), r.coverage()),
-                r -> r.voteResult().dependencies().keySet());
+                r -> r.voteResult().attributeDependencies().keySet());
     }
 
     /**
      * Returns the snapshot entries for the keys in
-     * {@code result.dependencies()}. Bounded by the dependency set.
+     * {@code result.attributeDependencies()}. Bounded by the attribute dependency set.
      */
     public static Map<SubscriptionKey, AttributeSnapshot> readSnapshot(VoteResult result,
             Map<SubscriptionKey, AttributeSnapshot> snapshot) {
-        val filtered = new HashMap<SubscriptionKey, AttributeSnapshot>(result.dependencies().size());
-        for (val key : result.dependencies().keySet()) {
+        val filtered = new HashMap<SubscriptionKey, AttributeSnapshot>(result.attributeDependencies().size());
+        for (val key : result.attributeDependencies().keySet()) {
             val entry = snapshot.get(key);
             if (entry != null) {
                 filtered.put(key, entry);
