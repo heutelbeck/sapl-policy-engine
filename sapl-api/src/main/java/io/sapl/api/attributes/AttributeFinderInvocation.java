@@ -20,6 +20,7 @@ package io.sapl.api.attributes;
 import java.util.List;
 
 import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
 import lombok.NonNull;
 
 /**
@@ -27,7 +28,7 @@ import lombok.NonNull;
  * of which entity, with which arguments, fetched how, on behalf of which PDP
  * configuration.
  * <p>
- * The name is an {@link AttributeName}, which is valid by construction.
+ * The name is an {@link FullyQualifiedName}, which is valid by construction.
  * Creating an invocation from one checks nothing, so an attribute compiled
  * once is read without checking its name again.
  *
@@ -44,7 +45,7 @@ import lombok.NonNull;
 public record AttributeFinderInvocation(
         @NonNull String pdpId,
         @NonNull String configurationId,
-        @NonNull AttributeName attributeName,
+        @NonNull FullyQualifiedName attributeName,
         Value entity,
         @NonNull List<Value> arguments,
         @NonNull AttributeOptions options,
@@ -74,7 +75,7 @@ public record AttributeFinderInvocation(
             @NonNull List<Value> arguments,
             @NonNull AttributeOptions options,
             @NonNull AttributeAccessContext ctx) {
-        this(pdpId, configurationId, new AttributeName(attributeName), entity, arguments, options, ctx);
+        this(pdpId, configurationId, new FullyQualifiedName(attributeName), entity, arguments, options, ctx);
     }
 
     /**
@@ -98,7 +99,7 @@ public record AttributeFinderInvocation(
             @NonNull List<Value> arguments,
             @NonNull AttributeOptions options,
             @NonNull AttributeAccessContext ctx) {
-        this(pdpId, configurationId, new AttributeName(attributeName), null, arguments, options, ctx);
+        this(pdpId, configurationId, new FullyQualifiedName(attributeName), null, arguments, options, ctx);
     }
 
     /**

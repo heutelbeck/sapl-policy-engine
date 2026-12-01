@@ -20,18 +20,38 @@ package io.sapl.api.functions;
 import io.sapl.api.model.Value;
 import io.sapl.api.shared.Match;
 
+import io.sapl.api.shared.FullyQualifiedName;
+
 import java.util.List;
 
-import static io.sapl.api.shared.NameValidator.requireValidName;
-
 /**
- * A function invocation with PDP security ID, function name, and arguments.
+ * The call of a function: its fully qualified name and the values of its
+ * arguments.
+ * <p>
+ * The name is a {@link FullyQualifiedName}, which is valid by construction.
+ * Creating an invocation from one checks nothing, so a function call compiled
+ * once is evaluated without checking its name again.
+ *
+ * @param functionName the fully qualified name of the function
+ * @param arguments the values of the arguments
  */
-public record FunctionInvocation(String functionName, List<Value> arguments) {
+public record FunctionInvocation(FullyQualifiedName functionName, List<Value> arguments) {
 
     public FunctionInvocation {
-        requireValidName(functionName);
         arguments = List.copyOf(arguments);
+    }
+
+    /**
+     * Creates the call of a function whose name is given as text. The text is
+     * checked here.
+     *
+     * @param functionName the fully qualified name of the function
+     * @param arguments the values of the arguments
+     * @throws IllegalArgumentException if the name is no fully qualified name
+     * of two segments
+     */
+    public FunctionInvocation(String functionName, List<Value> arguments) {
+        this(new FullyQualifiedName(functionName), arguments);
     }
 
     public int argumentCount() {
@@ -39,6 +59,6 @@ public record FunctionInvocation(String functionName, List<Value> arguments) {
     }
 
     public Match matches(FunctionSpecification spec) {
-        return spec.matches(functionName, arguments.size());
+        return spec.matches(functionName.full(), arguments.size());
     }
 }

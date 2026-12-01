@@ -225,9 +225,9 @@ public class SaplTesting {
 
             @Override
             public Value evaluateFunction(FunctionInvocation invocation) {
-                if (invocation.functionName().equals(expectedName))
+                if (invocation.functionName().full().equals(expectedName))
                     return fn.apply(invocation.arguments());
-                return Value.error("Unknown function: " + invocation.functionName());
+                return Value.error("Unknown function: " + invocation.functionName().full());
             }
 
             @Override
@@ -246,9 +246,9 @@ public class SaplTesting {
 
             @Override
             public Value evaluateFunction(FunctionInvocation invocation) {
-                val fn = functions.get(invocation.functionName());
+                val fn = functions.get(invocation.functionName().full());
                 if (fn == null)
-                    return Value.error("Unknown function: " + invocation.functionName());
+                    return Value.error("Unknown function: " + invocation.functionName().full());
                 return fn.apply(invocation.arguments());
             }
 

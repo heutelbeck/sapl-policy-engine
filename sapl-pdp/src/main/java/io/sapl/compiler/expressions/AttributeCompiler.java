@@ -19,7 +19,7 @@ package io.sapl.compiler.expressions;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
-import io.sapl.api.attributes.AttributeName;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.*;
 import io.sapl.api.pdp.configuration.PdpData;
@@ -95,9 +95,9 @@ public class AttributeCompiler {
 
         // Parsed documents only carry valid names. This guards hand-built ASTs.
         // The name is checked here once. No read of the attribute checks it again.
-        final AttributeName name;
+        final FullyQualifiedName name;
         try {
-            name = new AttributeName(attributeName);
+            name = new FullyQualifiedName(attributeName);
         } catch (IllegalArgumentException e) {
             throw new SaplCompilerException(ERROR_INVALID_ATTRIBUTE_NAME.formatted(attributeName), e, location);
         }
@@ -251,7 +251,7 @@ public class AttributeCompiler {
      * error &gt; pending &gt; lookup result.
      */
     public record Attribute(
-            AttributeName attributeName,
+            FullyQualifiedName attributeName,
             @Nullable CompiledExpression entity,
             PdpData pdpData,
             List<CompiledExpression> arguments,

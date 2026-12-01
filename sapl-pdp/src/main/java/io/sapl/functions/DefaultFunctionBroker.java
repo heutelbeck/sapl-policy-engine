@@ -230,7 +230,7 @@ public class DefaultFunctionBroker implements FunctionBroker {
     }
 
     private Value invokeFunction(FunctionInvocation invocation) {
-        val resolution = resolve(invocation.functionName(), invocation.argumentCount());
+        val resolution = resolve(invocation.functionName().full(), invocation.argumentCount());
         if (resolution.ambiguous()) {
             return Value.error(ERROR_AMBIGUOUS_FUNCTION_MATCH, invocation);
         }

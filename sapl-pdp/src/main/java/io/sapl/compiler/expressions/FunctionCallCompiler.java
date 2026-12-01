@@ -18,7 +18,6 @@
 package io.sapl.compiler.expressions;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
-import static io.sapl.api.shared.NameValidator.requireValidName;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,6 +26,7 @@ import java.util.Objects;
 
 import io.sapl.api.functions.FunctionInvocation;
 import io.sapl.api.model.*;
+import io.sapl.api.shared.FullyQualifiedName;
 import io.sapl.ast.Expression;
 import io.sapl.ast.FunctionCall;
 import io.sapl.compiler.index.SemanticHashing;
@@ -61,13 +61,15 @@ public class FunctionCallCompiler {
 
     public static CompiledExpression compile(String functionName, List<Expression> arguments, SourceLocation location,
             CompilationContext ctx) {
+        // The name is checked here once. No call of the function checks it again.
+        final FullyQualifiedName name;
         try {
-            requireValidName(functionName);
+            name = new FullyQualifiedName(functionName);
         } catch (IllegalArgumentException e) {
             throw new SaplCompilerException(ERROR_INVALID_FUNCTION_NAME.formatted(functionName), e, location);
         }
         if (arguments.isEmpty()) {
-            return new NoArgsFunction(functionName, location);
+            return new NoArgsFunction(name, location);
         }
 
         val     compiled  = new ArrayList<CompiledExpression>(arguments.size());
@@ -85,9 +87,9 @@ public class FunctionCallCompiler {
         }
 
         if (hasStream) {
-            return new StreamFunction(functionName, compiled, location);
+            return new StreamFunction(name, compiled, location);
         }
-        return new PureFunction(functionName, compiled, location);
+        return new PureFunction(name, compiled, location);
     }
 
     // Functions do not know where they are called, so their errors have no location.
@@ -101,7 +103,7 @@ public class FunctionCallCompiler {
     /**
      * Function with no arguments - simplest case.
      */
-    record NoArgsFunction(String functionName, SourceLocation location) implements PureOperator {
+    record NoArgsFunction(FullyQualifiedName functionName, SourceLocation location) implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(NoArgsFunction.class);
 
         @Override
@@ -117,7 +119,7 @@ public class FunctionCallCompiler {
 
         @Override
         public long semanticHash() {
-            return SemanticHashing.ordered(KIND, SemanticHashing.textHash(functionName));
+            return SemanticHashing.ordered(KIND, SemanticHashing.textHash(functionName.full()));
         }
     }
 
@@ -127,7 +129,7 @@ public class FunctionCallCompiler {
      * dispatch is unreachable by construction and folds to an
      * {@link ErrorValue} defensively.
      */
-    record PureFunction(String functionName, List<CompiledExpression> arguments, SourceLocation location)
+    record PureFunction(FullyQualifiedName functionName, List<CompiledExpression> arguments, SourceLocation location)
             implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(PureFunction.class);
 
@@ -141,7 +143,7 @@ public class FunctionCallCompiler {
                 case StreamOperator ignored -> Value.error(ERROR_PURE_FUNCTION_RECEIVED_STREAM_OPERATOR);
                 };
                 if (value instanceof ErrorValue
-                        && !ctx.functionBroker().acceptsErrors(functionName, arguments.size())) {
+                        && !ctx.functionBroker().acceptsErrors(functionName.full(), arguments.size())) {
                     return value;
                 }
                 argValues.add(value);
@@ -172,7 +174,7 @@ public class FunctionCallCompiler {
 
         @Override
         public long semanticHash() {
-            long hash = SemanticHashing.ordered(KIND, functionName.hashCode());
+            long hash = SemanticHashing.ordered(KIND, functionName.full().hashCode());
             for (val arg : arguments) {
                 val argHash = switch (arg) {
                 case Value v                -> SemanticHashing.valueHash(v);
@@ -191,7 +193,7 @@ public class FunctionCallCompiler {
      * subscriptions, and invokes the function broker once all arguments
      * resolve.
      */
-    record StreamFunction(String functionName, List<CompiledExpression> arguments, SourceLocation location)
+    record StreamFunction(FullyQualifiedName functionName, List<CompiledExpression> arguments, SourceLocation location)
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
@@ -211,7 +213,7 @@ public class FunctionCallCompiler {
          * subscriptions. Precedence at the end: error &gt; pending &gt;
          * function result.
          */
-        private static StreamEvaluation functionLookup(String functionName,
+        private static StreamEvaluation functionLookup(FullyQualifiedName functionName,
                 List<? extends CompiledExpression> arguments, EvaluationContext ctx) {
             val     attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(arguments.size());
             boolean seenPending           = false;
@@ -228,7 +230,7 @@ public class FunctionCallCompiler {
                 }
                 }
             }
-            if (firstError != null && !ctx.functionBroker().acceptsErrors(functionName, arguments.size())) {
+            if (firstError != null && !ctx.functionBroker().acceptsErrors(functionName.full(), arguments.size())) {
                 return new StreamEvaluation(firstError, attributeDependencies);
             }
             if (seenPending) {

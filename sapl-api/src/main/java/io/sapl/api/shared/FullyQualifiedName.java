@@ -15,29 +15,29 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.api.attributes;
+package io.sapl.api.shared;
 
 import static io.sapl.api.shared.NameValidator.requireValidName;
 
 import lombok.NonNull;
 
 /**
- * The fully qualified name of an attribute, such as {@code user.roles}: the
- * name of its policy information point and its own name. A name is checked
- * once, when it is created, so whoever holds one holds a valid name.
+ * The fully qualified name of an attribute or function, such as
+ * {@code user.roles}: the name of its library and its own name. A name is
+ * checked once, when it is created, so whoever holds one holds a valid name.
  *
  * @param full the name as text
  */
-public record AttributeName(@NonNull String full) {
+public record FullyQualifiedName(@NonNull String full) {
 
     /**
-     * Creates the attribute name with this text.
+     * Creates the fully qualified name with this text.
      *
      * @param full the name as text
      * @throws IllegalArgumentException if the text is no fully qualified name
      * of two segments
      */
-    public AttributeName {
+    public FullyQualifiedName {
         requireValidName(full);
     }
 

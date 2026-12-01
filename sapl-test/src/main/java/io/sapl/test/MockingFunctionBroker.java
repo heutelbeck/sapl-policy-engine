@@ -98,7 +98,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
         recordInvocation(invocation);
         return findMostSpecificMatch(invocation).map(FunctionMock::getReturnValue).orElseGet(() -> {
             if (delegate == null) {
-                return Value.error(ERROR_NO_MOCK_MATCHED_NO_DELEGATE, invocation.functionName());
+                return Value.error(ERROR_NO_MOCK_MATCHED_NO_DELEGATE, invocation.functionName().full());
             }
             return delegate.evaluateFunction(invocation);
         });
@@ -119,7 +119,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
     }
 
     private void recordInvocation(FunctionInvocation invocation) {
-        var invocationRecord = new FunctionInvocationRecord(invocation.functionName(), invocation.arguments(),
+        var invocationRecord = new FunctionInvocationRecord(invocation.functionName().full(), invocation.arguments(),
                 sequenceCounter.getAndIncrement());
         invocations.add(invocationRecord);
     }
@@ -357,7 +357,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
     }
 
     private Optional<FunctionMock> findMostSpecificMatch(FunctionInvocation invocation) {
-        var functionMocks = mocks.get(invocation.functionName());
+        var functionMocks = mocks.get(invocation.functionName().full());
         if (functionMocks == null || functionMocks.isEmpty()) {
             return Optional.empty();
         }

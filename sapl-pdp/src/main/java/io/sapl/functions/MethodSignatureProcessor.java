@@ -156,13 +156,14 @@ public class MethodSignatureProcessor {
             try {
                 val arguments = invocation.arguments().toArray(new Value[0]);
 
-                val validationError = validateArgumentCount(invocationConfig, invocation.functionName(),
+                val validationError = validateArgumentCount(invocationConfig, invocation.functionName().full(),
                         arguments.length);
                 if (validationError != null) {
                     return validationError;
                 }
 
-                val methodParameters = buildMethodParameters(invocationConfig, invocation.functionName(), arguments);
+                val methodParameters = buildMethodParameters(invocationConfig, invocation.functionName().full(),
+                        arguments);
                 if (methodParameters instanceof Value errorValue) {
                     return errorValue;
                 }
@@ -170,7 +171,7 @@ public class MethodSignatureProcessor {
                 return (Value) methodHandle.invokeWithArguments((Object[]) methodParameters);
 
             } catch (Throwable throwable) {
-                return Value.error(ERROR_FUNCTION_EXECUTION_TEMPLATE, invocation.functionName(),
+                return Value.error(ERROR_FUNCTION_EXECUTION_TEMPLATE, invocation.functionName().full(),
                         throwable.getMessage());
             }
         };

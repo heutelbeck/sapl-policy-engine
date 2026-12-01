@@ -79,7 +79,7 @@ class FunctionCallCompilerTests {
         compileExpression("test.fn(\"hello\", 42, true)", ctx);
 
         assertThat(captured[0]).isNotNull().satisfies(invocation -> {
-            assertThat(invocation.functionName()).isEqualTo("test.fn");
+            assertThat(invocation.functionName().full()).isEqualTo("test.fn");
             assertThat(invocation.arguments()).containsExactly(Value.of("hello"), Value.of(42), Value.TRUE);
         });
     }

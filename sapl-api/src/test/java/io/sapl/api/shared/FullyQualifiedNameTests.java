@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.attributes;
+package io.sapl.api.shared;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,36 +30,35 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
-import io.sapl.api.attributes.AttributeName;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.Value;
 import lombok.val;
 
-@DisplayName("AttributeName")
-class AttributeNameTests {
+@DisplayName("FullyQualifiedName")
+class FullyQualifiedNameTests {
 
-    @ParameterizedTest(name = "\"{0}\" is no attribute name")
+    @ParameterizedTest(name = "\"{0}\" is no fully qualified name")
     @ValueSource(strings = { "", "now", "time.", "time.now.utc", "time.n ow" })
-    void whenTextIsNoLibraryAndNameThenItIsNoAttributeName(String text) {
-        assertThatThrownBy(() -> new AttributeName(text)).isInstanceOf(IllegalArgumentException.class);
+    void whenTextIsNoLibraryAndNameThenItIsNoFullyQualifiedName(String text) {
+        assertThatThrownBy(() -> new FullyQualifiedName(text)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void whenTextIsNullThenItIsNoAttributeName() {
-        assertThatThrownBy(() -> new AttributeName(null)).isInstanceOf(NullPointerException.class);
+    void whenTextIsNullThenItIsNoFullyQualifiedName() {
+        assertThatThrownBy(() -> new FullyQualifiedName(null)).isInstanceOf(NullPointerException.class);
     }
 
     @Test
     void whenTextIsLibraryAndNameThenTheNameHoldsAndPrintsIt() {
-        assertThat(new AttributeName("time.now")).satisfies(name -> {
+        assertThat(new FullyQualifiedName("time.now")).satisfies(name -> {
             assertThat(name.full()).isEqualTo("time.now");
-            assertThat(name).hasToString("time.now").isEqualTo(new AttributeName("time.now"));
+            assertThat(name).hasToString("time.now").isEqualTo(new FullyQualifiedName("time.now"));
         });
     }
 
     @Test
     void whenAnInvocationIsCreatedFromANameThenItHoldsThatName() {
-        val name       = new AttributeName("time.now");
+        val name       = new FullyQualifiedName("time.now");
         val options    = new AttributeOptions(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofMillis(50), 3L,
                 false);
         val context    = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
