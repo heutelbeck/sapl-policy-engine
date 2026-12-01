@@ -181,8 +181,7 @@ public class AttributeCompiler {
         val initialTimeOut = requirePositive(settings, OPTION_INITIAL_TIMEOUT, location);
         val pollInterval   = requirePositive(settings, OPTION_POLL_INTERVAL, location);
         // A sub-50ms retry backoff cannot help an I/O failure and only hammers a
-        // struggling attribute dependency,
-        // so reject it at compile time.
+        // struggling dependency, so reject it at compile time.
         val backoff = requireAtLeast(settings, OPTION_BACKOFF, MIN_BACKOFF_MS, location);
         val retries = requireNonNegative(settings, OPTION_RETRIES, location);
         val fresh   = requireBoolean(settings, OPTION_FRESH, location);

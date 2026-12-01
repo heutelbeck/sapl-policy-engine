@@ -20,6 +20,8 @@ package io.sapl.api.model;
 import java.util.List;
 import java.util.Map;
 
+import lombok.NonNull;
+
 /**
  * The result of one evaluation pass of an expression that reads attributes,
  * against the snapshot of attribute values of an {@link EvaluationContext}.
@@ -43,4 +45,6 @@ import java.util.Map;
  *
  * @since 4.1.0
  */
-public record StreamEvaluation(StreamResult result, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {}
+public record StreamEvaluation(
+        @NonNull StreamResult result,
+        @NonNull Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {}
