@@ -20,46 +20,27 @@ package io.sapl.api.model;
 import java.util.List;
 import java.util.Map;
 
-import org.jspecify.annotations.Nullable;
-
 /**
- * Outcome of one snapshot-driven evaluation pass.
+ * The result of one evaluation pass of an expression that reads attributes,
+ * against the snapshot of attribute values of an {@link EvaluationContext}.
  * <p>
- * Field meanings:
- * <ul>
- * <li>{@code result}. Holds the computed {@link Value} when all
- * needed attribute reads resolved from the snapshot at evaluation
- * time. When at least one read could not complete, {@code result}
- * is {@code null} and the trigger loop must subscribe and retry.</li>
- * <li>{@code dependencies}. The <strong>complete</strong> map of
- * attribute subscriptions this evaluation pass needed or touched,
- * keyed by {@link SubscriptionKey} (the natural deduplication key
- * on the attribute broker side, combining the
- * {@link io.sapl.api.attributes.AttributeFinderInvocation} with the
- * head flag). The list of {@link Occurrence}s per key captures every
- * call site that depends on this subscription, with its source
- * location, for trace and coverage purposes. Not a delta. The full
- * current picture. The trigger loop diffs this against the
- * previously-held dependency map to decide what to subscribe
- * (additions) and what to release (removals). The "or less"
- * reconciliation case (a parameter value change making prior
- * subscriptions unreachable) is naturally expressed by the new pass
- * returning a smaller map.</li>
- * </ul>
+ * {@code result} is the {@link Value} of the expression if every attribute it
+ * needed had a value in the snapshot, and {@link Pending} otherwise. An
+ * expression that fails has an {@link ErrorValue} as its value.
  * <p>
- * Why this shape rather than {@code Value | NeedsMore}: a sum-type
- * result can only signal "I need MORE attributes." It cannot signal
- * "I need FEWER". A monotonically growing dependency set prevents
- * correct cleanup when parameterised attribute references resolve to
- * different branches. The
- * full-map-per-pass shape supports both directions symmetrically.
+ * {@code dependencies} are all attribute reads the pass needed or touched,
+ * each with the places in the document that read it. They are the complete
+ * picture of this pass, never a difference to an earlier one, and they are
+ * complete whatever the result is: a failed and a pending pass carry them as
+ * well. The caller compares them with those of the pass before, subscribes
+ * to what is new and releases what is gone. An expression whose parameters
+ * changed can so need fewer attributes than before.
  *
- * @param result the computed value, or {@code null} if evaluation
- * could not complete with the current snapshot
- * @param dependencies the complete map of attribute subscriptions
- * needed or touched in this evaluation pass, with per-call-site
- * occurrences in the value position
+ * @param result the value of the expression, or {@link Pending} if an
+ * attribute it needs has no value in the snapshot yet
+ * @param dependencies every attribute read of this pass, with the places that
+ * read it
  *
  * @since 4.1.0
  */
-public record ExpressionResult(@Nullable Value result, Map<SubscriptionKey, List<Occurrence>> dependencies) {}
+public record ExpressionResult(EvaluationOutcome result, Map<SubscriptionKey, List<Occurrence>> dependencies) {}

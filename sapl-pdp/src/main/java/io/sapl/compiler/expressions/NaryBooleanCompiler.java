@@ -240,16 +240,19 @@ public class NaryBooleanCompiler {
             }
             Value firstError = pureResult.firstError();
             for (val s : streams) {
-                val v = evalChild(s, ctx, deps);
-                if (v == null) {
-                    return new ExpressionResult(null, deps);
+                switch (evalChild(s, ctx, deps)) {
+                case Pending pending -> {
+                    return new ExpressionResult(pending, deps);
                 }
-                if (shortCircuitValue.equals(v)) {
-                    return new ExpressionResult(shortCircuitValue, deps);
+                case Value value     -> {
+                    if (shortCircuitValue.equals(value)) {
+                        return new ExpressionResult(shortCircuitValue, deps);
+                    }
+                    val error = errorOf(value, location);
+                    if (error != null && firstError == null) {
+                        firstError = error;
+                    }
                 }
-                val error = errorOf(v, location);
-                if (error != null && firstError == null) {
-                    firstError = error;
                 }
             }
             return new ExpressionResult(firstError != null ? firstError : identityValue, deps);
@@ -279,29 +282,26 @@ public class NaryBooleanCompiler {
             if (pureResult.shortCircuit() != null) {
                 return pureResult.shortCircuit();
             }
-            Value   firstError = pureResult.firstError();
-            val     resolved   = new Value[streams.size()];
-            boolean seenNull   = false;
+            Value   firstError  = pureResult.firstError();
+            val     resolved    = new EvaluationOutcome[streams.size()];
+            boolean seenPending = false;
             for (int i = 0; i < streams.size(); i++) {
-                resolved[i] = evalChild(streams.get(i), ctx, deps);
-                if (resolved[i] == null) {
-                    seenNull = true;
+                resolved[i]  = evalChild(streams.get(i), ctx, deps);
+                seenPending |= resolved[i] instanceof Pending;
+            }
+            for (val outcome : resolved) {
+                if (outcome instanceof Value value) {
+                    if (shortCircuitValue.equals(value)) {
+                        return new ExpressionResult(shortCircuitValue, deps);
+                    }
+                    val error = errorOf(value, location);
+                    if (error != null && firstError == null) {
+                        firstError = error;
+                    }
                 }
             }
-            for (val v : resolved) {
-                if (v == null) {
-                    continue;
-                }
-                if (shortCircuitValue.equals(v)) {
-                    return new ExpressionResult(shortCircuitValue, deps);
-                }
-                val error = errorOf(v, location);
-                if (error != null && firstError == null) {
-                    firstError = error;
-                }
-            }
-            if (seenNull) {
-                return new ExpressionResult(null, deps);
+            if (seenPending) {
+                return new ExpressionResult(Pending.INSTANCE, deps);
             }
             return new ExpressionResult(firstError != null ? firstError : identityValue, deps);
         }

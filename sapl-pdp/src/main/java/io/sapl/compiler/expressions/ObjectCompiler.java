@@ -181,39 +181,32 @@ public class ObjectCompiler {
      * any encountered {@link ErrorValue}. Holds the first error and returns
      * it after the full walk completes. Drops entries whose value is
      * {@link UndefinedValue} per object literal semantics. {@code null} from
-     * a child sets the incomplete flag. On a clean walk with no error,
+     * a child makes the object pending. On a clean walk with no error,
      * returns the assembled object. Precedence at the end:
-     * error &gt; null &gt; built object.
+     * error &gt; pending &gt; built object.
      */
     record StreamObject(String[] keys, List<CompiledExpression> entries) implements StreamOperator {
 
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
-            val     deps       = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(entries.size());
-            boolean seenNull   = false;
-            Value   firstError = null;
-            val     builder    = ObjectValue.builder();
+            val     deps        = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(entries.size());
+            boolean seenPending = false;
+            Value   firstError  = null;
+            val     builder     = ObjectValue.builder();
             for (int i = 0; i < entries.size(); i++) {
-                val v = evalChild(entries.get(i), ctx, deps);
-                if (v == null) {
-                    seenNull = true;
-                    continue;
-                }
-                if (v instanceof ErrorValue) {
-                    if (firstError == null) {
-                        firstError = v;
-                    }
-                    continue;
-                }
-                if (!(v instanceof UndefinedValue)) {
-                    builder.put(keys[i], v);
+                val key = keys[i];
+                switch (evalChild(entries.get(i), ctx, deps)) {
+                case Pending ignored        -> seenPending = true;
+                case ErrorValue error       -> firstError = firstError == null ? error : firstError;
+                case UndefinedValue ignored -> { /* An undefined member is left out. */ }
+                case Value value            -> builder.put(key, value);
                 }
             }
             if (firstError != null) {
                 return new ExpressionResult(firstError, deps);
             }
-            if (seenNull) {
-                return new ExpressionResult(null, deps);
+            if (seenPending) {
+                return new ExpressionResult(Pending.INSTANCE, deps);
             }
             return new ExpressionResult(builder.build(), deps);
         }

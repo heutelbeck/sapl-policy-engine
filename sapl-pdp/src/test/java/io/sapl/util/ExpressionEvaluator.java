@@ -76,9 +76,8 @@ public class ExpressionEvaluator {
         val initialDeps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
         StreamOperator.evalChild(streamOp, baseCtx, initialDeps);
         if (initialDeps.isEmpty()) {
-            val r = streamOp.evaluate(baseCtx);
-            if (r.result() != null) {
-                stream.put(r.result());
+            if (streamOp.evaluate(baseCtx).result() instanceof Value value) {
+                stream.put(value);
             }
             stream.complete();
             return stream;
@@ -86,8 +85,8 @@ public class ExpressionEvaluator {
 
         val sub = BrokerEvalLoops.openWithHead(broker, "vt-eval-" + UUID.randomUUID(), initialDeps.keySet(),
                 snap -> streamOp.evaluate(baseCtx.withSnapshot(snap)), (r, snap) -> {
-                    if (r.result() != null) {
-                        stream.put(r.result());
+                    if (r.result() instanceof Value value) {
+                        stream.put(value);
                     }
                 }, r -> r.dependencies().keySet(), e -> stream.complete());
         stream.onClose(sub::close);

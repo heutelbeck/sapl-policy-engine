@@ -243,8 +243,8 @@ public class NaryOperatorCompiler {
             if (state.firstError != null) {
                 return new ExpressionResult(state.firstError, deps);
             }
-            if (state.seenNull) {
-                return new ExpressionResult(null, deps);
+            if (state.seenPending) {
+                return new ExpressionResult(Pending.INSTANCE, deps);
             }
             if (state.result == null) {
                 return new ExpressionResult(Value.error(ERROR_EMPTY_NARY_EXPRESSION), deps);
@@ -254,27 +254,26 @@ public class NaryOperatorCompiler {
 
         private FoldState foldStreams(EvaluationContext ctx, Value preCombined,
                 Map<SubscriptionKey, List<Occurrence>> deps) {
-            Value   result     = preCombined;
-            boolean seenNull   = false;
-            Value   firstError = null;
+            Value   result      = preCombined;
+            boolean seenPending = false;
+            Value   firstError  = null;
             for (val s : streams) {
-                val sv = evalChild(s, ctx, deps);
-                if (sv == null) {
-                    seenNull = true;
-                } else if (sv instanceof ErrorValue err) {
-                    if (firstError == null) {
-                        firstError = err;
-                    }
-                } else if (firstError == null && !seenNull) {
-                    result = result == null ? sv : op.apply(result, sv, location);
-                    if (result instanceof ErrorValue) {
-                        firstError = result;
+                switch (evalChild(s, ctx, deps)) {
+                case Pending ignored  -> seenPending = true;
+                case ErrorValue error -> firstError = firstError == null ? error : firstError;
+                case Value value      -> {
+                    if (firstError == null && !seenPending) {
+                        result = result == null ? value : op.apply(result, value, location);
+                        if (result instanceof ErrorValue) {
+                            firstError = result;
+                        }
                     }
                 }
+                }
             }
-            return new FoldState(result, firstError, seenNull);
+            return new FoldState(result, firstError, seenPending);
         }
 
-        private record FoldState(Value result, Value firstError, boolean seenNull) {}
+        private record FoldState(Value result, Value firstError, boolean seenPending) {}
     }
 }

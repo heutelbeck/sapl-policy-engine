@@ -19,6 +19,7 @@ package io.sapl.compiler.expressions;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
+import io.sapl.api.model.Pending;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.ast.AttributeStep;
@@ -116,7 +117,7 @@ class AttributeCompilerTests {
         // (incomplete) and the dependency is recorded in the result.
         var eval = evaluate("<test.attr>");
 
-        assertThat(eval.value()).isNull();
+        assertThat(eval.value()).isEqualTo(Pending.INSTANCE);
         assertThat(eval.onlyInvocation().attributeName()).isEqualTo("test.attr");
     }
 

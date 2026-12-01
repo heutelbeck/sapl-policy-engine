@@ -149,11 +149,11 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyKeyStep(v, key), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyKeyStep(value, key), deps);
+            };
         }
     }
 
@@ -213,11 +213,11 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyIndexStep(v, index, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyIndexStep(value, index, location), deps);
+            };
         }
     }
 
@@ -271,11 +271,11 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyWildcardStep(v, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyWildcardStep(value, location), deps);
+            };
         }
     }
 
@@ -353,11 +353,11 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyIndexUnionStep(v, indices, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyIndexUnionStep(value, indices, location), deps);
+            };
         }
     }
 
@@ -422,11 +422,11 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyAttributeUnionStep(v, attributes, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyAttributeUnionStep(value, attributes, location), deps);
+            };
         }
     }
 
@@ -522,11 +522,11 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applySliceStep(v, from, to, step, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applySliceStep(value, from, to, step, location), deps);
+            };
         }
     }
 
@@ -657,11 +657,11 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyExpressionStep(v, expr, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyExpressionStep(value, expr, location), deps);
+            };
         }
     }
 
@@ -670,12 +670,14 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> {
+                val exprVal = expr.evaluate(ctx);
+                yield new ExpressionResult(applyExpressionStep(value, exprVal, location), deps);
             }
-            val exprVal = expr.evaluate(ctx);
-            return new ExpressionResult(applyExpressionStep(v, exprVal, location), deps);
+            };
         }
     }
 
@@ -861,11 +863,12 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyConditionStep(v, condition, null, ctx, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      ->
+                new ExpressionResult(applyConditionStep(value, condition, null, ctx, location), deps);
+            };
         }
     }
 
@@ -874,11 +877,12 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyConditionStep(v, null, condition, ctx, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      ->
+                new ExpressionResult(applyConditionStep(value, null, condition, ctx, location), deps);
+            };
         }
     }
 
@@ -962,11 +966,11 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyRecursiveKeyStep(v, key, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyRecursiveKeyStep(value, key, location), deps);
+            };
         }
     }
 
@@ -1051,11 +1055,11 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyRecursiveIndexStep(v, index, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyRecursiveIndexStep(value, index, location), deps);
+            };
         }
     }
 
@@ -1137,11 +1141,11 @@ public class StepCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyRecursiveWildcardStep(v, location), deps);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyRecursiveWildcardStep(value, location), deps);
+            };
         }
     }
 

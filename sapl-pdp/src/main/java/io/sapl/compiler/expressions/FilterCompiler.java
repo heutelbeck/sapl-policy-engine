@@ -140,15 +140,17 @@ public class FilterCompiler {
             implements StreamOperator {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps      = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            val baseValue = evalChild(base, ctx, deps);
-            if (baseValue == null || baseValue instanceof ErrorValue) {
-                return new ExpressionResult(baseValue, deps);
-            }
-            return switch (filter) {
-            case Value vf          -> new ExpressionResult(evaluateEachValueValue(baseValue, vf), deps);
-            case PureOperator pf   -> new ExpressionResult(evaluateEachValuePure(baseValue, pf, ctx), deps);
-            case StreamOperator sf -> evaluateEachStreamFilter(baseValue, sf, ctx, deps);
+            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            return switch (evalChild(base, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value baseValue  -> switch (filter) {
+                              case Value vf              ->
+                                  new ExpressionResult(evaluateEachValueValue(baseValue, vf), deps);
+                              case PureOperator pf       ->
+                                  new ExpressionResult(evaluateEachValuePure(baseValue, pf, ctx), deps);
+                              case StreamOperator sf     -> evaluateEachStreamFilter(baseValue, sf, ctx, deps);
+                              };
             };
         }
 
@@ -157,10 +159,10 @@ public class FilterCompiler {
          * Dispatches on base shape (Array, Object, scalar, ErrorValue), walks
          * every element to accumulate the maximum subscription set, holds the
          * first {@link ErrorValue} from any per-element evaluation, returns it
-         * after the full walk. {@code null} from a per-element evaluation sets
-         * the incomplete flag. {@link UndefinedValue} elements are dropped per
+         * after the full walk. A pending per-element evaluation makes the
+         * result pending. {@link UndefinedValue} elements are dropped per
          * filter semantics. Precedence at the end:
-         * error &gt; null &gt; assembled result.
+         * error &gt; pending &gt; assembled result.
          */
         private static ExpressionResult evaluateEachStreamFilter(Value base, StreamOperator filterOperator,
                 EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> deps) {
@@ -180,66 +182,50 @@ public class FilterCompiler {
 
         private static ExpressionResult evaluateEachStreamFilterArray(ArrayValue av, StreamOperator filterOperator,
                 EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> deps) {
-            val     builder    = new ArrayValue.Builder();
-            boolean seenNull   = false;
-            Value   firstError = null;
+            val     builder     = new ArrayValue.Builder();
+            boolean seenPending = false;
+            Value   firstError  = null;
             for (int i = 0; i < av.size(); i++) {
                 val perElementCtx = ctx.withRelativeValue(av.get(i), Value.of(i));
                 val r             = filterOperator.evaluate(perElementCtx);
                 mergeDependencies(deps, r.dependencies());
-                val v = r.result();
-                if (v == null) {
-                    seenNull = true;
-                    continue;
-                }
-                if (v instanceof ErrorValue) {
-                    if (firstError == null) {
-                        firstError = v;
-                    }
-                    continue;
-                }
-                if (!(v instanceof UndefinedValue)) {
-                    builder.add(v);
+                switch (r.result()) {
+                case Pending ignored        -> seenPending = true;
+                case ErrorValue error       -> firstError = firstError == null ? error : firstError;
+                case UndefinedValue ignored -> { /* An element filtered to undefined is left out. */ }
+                case Value value            -> builder.add(value);
                 }
             }
             if (firstError != null) {
                 return new ExpressionResult(firstError, deps);
             }
-            if (seenNull) {
-                return new ExpressionResult(null, deps);
+            if (seenPending) {
+                return new ExpressionResult(Pending.INSTANCE, deps);
             }
             return new ExpressionResult(builder.build(), deps);
         }
 
         private static ExpressionResult evaluateEachStreamFilterObject(ObjectValue ov, StreamOperator filterOperator,
                 EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> deps) {
-            val     builder    = new ObjectValue.Builder();
-            boolean seenNull   = false;
-            Value   firstError = null;
+            val     builder     = new ObjectValue.Builder();
+            boolean seenPending = false;
+            Value   firstError  = null;
             for (val entry : ov.entrySet()) {
                 val perElementCtx = ctx.withRelativeValue(entry.getValue(), Value.of(entry.getKey()));
                 val r             = filterOperator.evaluate(perElementCtx);
                 mergeDependencies(deps, r.dependencies());
-                val v = r.result();
-                if (v == null) {
-                    seenNull = true;
-                    continue;
-                }
-                if (v instanceof ErrorValue) {
-                    if (firstError == null) {
-                        firstError = v;
-                    }
-                    continue;
-                }
-                if (!(v instanceof UndefinedValue)) {
-                    builder.put(entry.getKey(), v);
+                switch (r.result()) {
+                case Pending ignored        -> seenPending = true;
+                case ErrorValue error       -> firstError = firstError == null ? error : firstError;
+                case UndefinedValue ignored -> { /* A member filtered to undefined is left out. */ }
+                case Value value            -> builder.put(entry.getKey(), value);
                 }
             }
             if (firstError != null) {
                 return new ExpressionResult(firstError, deps);
             }
-            if (seenNull) {
-                return new ExpressionResult(null, deps);
+            if (seenPending) {
+                return new ExpressionResult(Pending.INSTANCE, deps);
             }
             return new ExpressionResult(builder.build(), deps);
         }

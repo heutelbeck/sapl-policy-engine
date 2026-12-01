@@ -262,28 +262,28 @@ public class PolicyCompiler {
         public VoteResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(3);
 
-            val obligationsValue = evalChild(obligations, ctx, deps);
-            val adviceValue      = evalChild(advice, ctx, deps);
-            val resourceValue    = evalChild(resource, ctx, deps);
+            val obligationsOutcome = evalChild(obligations, ctx, deps);
+            val adviceOutcome      = evalChild(advice, ctx, deps);
+            val resourceOutcome    = evalChild(resource, ctx, deps);
 
-            Value firstError = null;
-            if (obligationsValue instanceof ErrorValue) {
-                firstError = obligationsValue;
-            } else if (adviceValue instanceof ErrorValue) {
-                firstError = adviceValue;
-            } else if (resourceValue instanceof ErrorValue) {
-                firstError = resourceValue;
+            ErrorValue firstError = null;
+            if (obligationsOutcome instanceof ErrorValue error) {
+                firstError = error;
+            } else if (adviceOutcome instanceof ErrorValue error) {
+                firstError = error;
+            } else if (resourceOutcome instanceof ErrorValue error) {
+                firstError = error;
             }
             if (firstError != null) {
-                return new VoteResult(Vote.error((ErrorValue) firstError, voterMetadata), deps);
+                return new VoteResult(Vote.error(firstError, voterMetadata), deps);
             }
 
-            if (obligationsValue == null || adviceValue == null || resourceValue == null) {
-                return new VoteResult(null, deps);
+            if (obligationsOutcome instanceof Value obligationsValue && adviceOutcome instanceof Value adviceValue
+                    && resourceOutcome instanceof Value resourceValue) {
+                return new VoteResult(Vote.of(decision, (ArrayValue) obligationsValue, (ArrayValue) adviceValue,
+                        resourceValue, voterMetadata), deps);
             }
-
-            return new VoteResult(Vote.of(decision, (ArrayValue) obligationsValue, (ArrayValue) adviceValue,
-                    resourceValue, voterMetadata), deps);
+            return new VoteResult(null, deps);
         }
     }
 
@@ -353,9 +353,8 @@ public class PolicyCompiler {
             // Here applicability is either true, or error. All expressions guaranteed to
             // only return that.
             // Eval streaming section
-            val deps        = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            var streamValue = evalChild(streamingSection, ctx, deps);
-            if (streamValue == null) {
+            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            if (!(evalChild(streamingSection, ctx, deps) instanceof Value streamValue)) {
                 // Needs more attributes
                 return new VoteResult(null, deps);
             }

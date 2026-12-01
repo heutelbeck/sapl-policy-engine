@@ -209,7 +209,7 @@ public class CompilationContext {
      * parallel and converge in a single round.
      * <p>
      * When {@code false}: operators emit lazy variants. Per evaluation pass
-     * they short-circuit on the first {@code null} (incomplete) or
+     * they short-circuit on the first pending or
      * {@link io.sapl.api.model.ErrorValue} child without subscribing later
      * children. Smaller subscription set per round. Convergence may take
      * multiple rounds for independent missing dependencies but never

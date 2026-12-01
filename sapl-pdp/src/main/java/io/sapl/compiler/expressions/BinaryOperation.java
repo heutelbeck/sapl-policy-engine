@@ -37,8 +37,8 @@ import static io.sapl.api.model.StreamOperator.evalChild;
  * children: walks left and right via
  * {@link io.sapl.api.model.StreamOperator#evalChild} accumulating
  * subscriptions from any stream children, holds the first
- * {@link ErrorValue}, propagates {@code null} (incomplete child) at the
- * end, then calls {@link #apply}.
+ * {@link ErrorValue}, is pending at the end if a child was pending, and
+ * otherwise calls {@link #apply}.
  */
 @FunctionalInterface
 public interface BinaryOperation {
@@ -47,9 +47,9 @@ public interface BinaryOperation {
     /**
      * Eager binary evaluation: walks both children to accumulate the
      * maximum subscription set, holds the first {@link ErrorValue},
-     * returns it after the full walk. {@code null} from a child sets the
-     * incomplete flag. On a clean walk with no error, applies the op.
-     * Precedence at the end: error &gt; null &gt; applied result.
+     * returns it after the full walk. A pending child makes the result
+     * pending. On a clean walk with no error, applies the op.
+     * Precedence at the end: error &gt; pending &gt; applied result.
      *
      * @param left the left operand expression
      * @param right the right operand expression
@@ -59,27 +59,18 @@ public interface BinaryOperation {
      */
     default ExpressionResult evalEager(CompiledExpression left, CompiledExpression right, SourceLocation location,
             EvaluationContext ctx) {
-        val     deps       = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-        Value   firstError = null;
-        boolean seenNull   = false;
-        val     lv         = evalChild(left, ctx, deps);
-        if (lv == null) {
-            seenNull = true;
-        } else if (lv instanceof ErrorValue) {
-            firstError = lv;
+        val deps        = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+        val leftResult  = evalChild(left, ctx, deps);
+        val rightResult = evalChild(right, ctx, deps);
+        if (leftResult instanceof ErrorValue) {
+            return new ExpressionResult(leftResult, deps);
         }
-        val rv = evalChild(right, ctx, deps);
-        if (rv == null) {
-            seenNull = true;
-        } else if (rv instanceof ErrorValue && firstError == null) {
-            firstError = rv;
+        if (rightResult instanceof ErrorValue) {
+            return new ExpressionResult(rightResult, deps);
         }
-        if (firstError != null) {
-            return new ExpressionResult(firstError, deps);
+        if (leftResult instanceof Value leftValue && rightResult instanceof Value rightValue) {
+            return new ExpressionResult(apply(leftValue, rightValue, location), deps);
         }
-        if (seenNull) {
-            return new ExpressionResult(null, deps);
-        }
-        return new ExpressionResult(apply(lv, rv, location), deps);
+        return new ExpressionResult(Pending.INSTANCE, deps);
     }
 }

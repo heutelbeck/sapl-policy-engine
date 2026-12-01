@@ -23,8 +23,6 @@ import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import lombok.NonNull;
 
-import org.jspecify.annotations.Nullable;
-
 import static io.sapl.api.model.ReservedIdentifiers.*;
 
 public record EvaluationContext(
@@ -121,8 +119,13 @@ public record EvaluationContext(
                 relativeValue, relativeLocation, snapshot);
     }
 
-    public @Nullable Value lookup(SubscriptionKey key) {
+    /**
+     * @param key an attribute read
+     * @return the value the snapshot holds for the read, or {@link Pending} if
+     * it holds none yet
+     */
+    public EvaluationOutcome lookup(SubscriptionKey key) {
         var entry = snapshot.get(key);
-        return entry == null ? null : entry.value();
+        return entry == null ? Pending.INSTANCE : entry.value();
     }
 }

@@ -92,12 +92,12 @@ public class UnaryOperatorCompiler {
             implements StreamOperator {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
-            val r = operand.evaluate(ctx);
-            val v = r.result();
-            if (v == null || v instanceof ErrorValue) {
-                return r;
-            }
-            return new ExpressionResult(op.apply(v, location), r.dependencies());
+            val result = operand.evaluate(ctx);
+            return switch (result.result()) {
+            case Pending ignored    -> result;
+            case ErrorValue ignored -> result;
+            case Value value        -> new ExpressionResult(op.apply(value, location), result.dependencies());
+            };
         }
     }
 

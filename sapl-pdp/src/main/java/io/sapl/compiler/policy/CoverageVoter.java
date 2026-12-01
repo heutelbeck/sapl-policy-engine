@@ -131,8 +131,7 @@ public interface CoverageVoter {
             Value firstError      = null;
 
             for (val condition : bodyConditions) {
-                val raw = evalChild(condition.expression(), ctx, deps);
-                if (raw == null) {
+                if (!(evalChild(condition.expression(), ctx, deps) instanceof Value raw)) {
                     val partial = new Coverage.PolicyCoverage(metadata,
                             new Coverage.BodyCoverage(hits, totalConditions));
                     return new VoteResultWithCoverage(new VoteResult(null, deps), partial);
@@ -174,8 +173,11 @@ public interface CoverageVoter {
                     firstStream = i;
                     break;
                 }
-                val v = StratifiedBooleanOperationCompiler.asBoolean(evalChild(condition.expression(), ctx, deps),
-                        condition.location());
+                if (!(evalChild(condition.expression(), ctx, deps) instanceof Value raw)) {
+                    // Only a condition that reads attributes can be pending, and those follow below.
+                    continue;
+                }
+                val v = StratifiedBooleanOperationCompiler.asBoolean(raw, condition.location());
                 hits.add(new Coverage.ConditionHit(v, condition.location(), condition.statementId()));
                 if (Value.FALSE.equals(v)) {
                     return finishWithVote(Value.FALSE, deps, hits, totalConditions, constraintsVoter, metadata, ctx);
@@ -187,13 +189,12 @@ public interface CoverageVoter {
 
             // Gather every stream dependency up front, then resolve in order. Only FALSE
             // short circuits. A carried error still loses to a later FALSE.
-            val streamValues = new ArrayList<Value>(bodyConditions.size() - firstStream);
+            val streamValues = new ArrayList<EvaluationOutcome>(bodyConditions.size() - firstStream);
             for (int i = firstStream; i < bodyConditions.size(); i++) {
                 streamValues.add(evalChild(bodyConditions.get(i).expression(), ctx, deps));
             }
             for (int i = 0; i < streamValues.size(); i++) {
-                val v = streamValues.get(i);
-                if (v == null) {
+                if (!(streamValues.get(i) instanceof Value v)) {
                     val partial = new Coverage.PolicyCoverage(metadata,
                             new Coverage.BodyCoverage(hits, totalConditions));
                     return new VoteResultWithCoverage(new VoteResult(null, deps), partial);

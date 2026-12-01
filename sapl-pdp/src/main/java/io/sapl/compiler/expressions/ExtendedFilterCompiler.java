@@ -163,13 +163,16 @@ public class ExtendedFilterCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(baseStream, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
+            return switch (evalChild(baseStream, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> {
+                val initialCtx = ctx.withRelativeValue(value);
+                val result     = navigateAndApply(value, terminalFor(filter, initialCtx), path, pathAnalysis,
+                        initialCtx);
+                yield new ExpressionResult(result, deps);
             }
-            val initialCtx = ctx.withRelativeValue(v);
-            val result     = navigateAndApply(v, terminalFor(filter, initialCtx), path, pathAnalysis, initialCtx);
-            return new ExpressionResult(result, deps);
+            };
         }
     }
 

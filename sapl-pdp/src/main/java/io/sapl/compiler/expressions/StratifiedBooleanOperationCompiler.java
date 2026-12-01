@@ -27,6 +27,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
 
@@ -287,15 +288,28 @@ public class StratifiedBooleanOperationCompiler {
         }
     }
 
+    /**
+     * Combines the value of the first operand with the outcome of the second.
+     * The first operand did not decide the value alone, so the result is
+     * pending as long as the second is.
+     */
+    private static ExpressionResult combined(Value left, EvaluationOutcome right, boolean isAnd,
+            SourceLocation location, Map<SubscriptionKey, List<Occurrence>> deps) {
+        return switch (right) {
+        case Pending pending  -> new ExpressionResult(pending, deps);
+        case Value rightValue -> new ExpressionResult(combine(left, rightValue, isAnd, location), deps);
+        };
+    }
+
     record LazyValueStream(StreamOperator s, SourceLocation location) implements StreamOperator {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(s, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(asBoolean(v, location), deps);
+            return switch (evalChild(s, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(asBoolean(value, location), deps);
+            };
         }
     }
 
@@ -307,11 +321,7 @@ public class StratifiedBooleanOperationCompiler {
             if (Value.FALSE.equals(pv)) {
                 return new ExpressionResult(Value.FALSE, deps);
             }
-            val sv = evalChild(s, ctx, deps);
-            if (sv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            return new ExpressionResult(combine(pv, sv, true, location), deps);
+            return combined(pv, evalChild(s, ctx, deps), true, location, deps);
         }
     }
 
@@ -323,11 +333,7 @@ public class StratifiedBooleanOperationCompiler {
             if (Value.TRUE.equals(pv)) {
                 return new ExpressionResult(Value.TRUE, deps);
             }
-            val sv = evalChild(s, ctx, deps);
-            if (sv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            return new ExpressionResult(combine(pv, sv, false, location), deps);
+            return combined(pv, evalChild(s, ctx, deps), false, location, deps);
         }
     }
 
@@ -336,18 +342,12 @@ public class StratifiedBooleanOperationCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            val lv   = evalChild(s1, ctx, deps);
-            if (lv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            if (Value.FALSE.equals(lv)) {
-                return new ExpressionResult(Value.FALSE, deps);
-            }
-            val rv = evalChild(s2, ctx, deps);
-            if (rv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            return new ExpressionResult(combine(lv, rv, true, location), deps);
+            return switch (evalChild(s1, ctx, deps)) {
+            case Pending pending                          -> new ExpressionResult(pending, deps);
+            case Value left when Value.FALSE.equals(left) -> new ExpressionResult(Value.FALSE, deps);
+            case Value left                               ->
+                combined(left, evalChild(s2, ctx, deps), true, location, deps);
+            };
         }
     }
 
@@ -355,18 +355,12 @@ public class StratifiedBooleanOperationCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            val lv   = evalChild(s1, ctx, deps);
-            if (lv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            if (Value.TRUE.equals(lv)) {
-                return new ExpressionResult(Value.TRUE, deps);
-            }
-            val rv = evalChild(s2, ctx, deps);
-            if (rv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            return new ExpressionResult(combine(lv, rv, false, location), deps);
+            return switch (evalChild(s1, ctx, deps)) {
+            case Pending pending                         -> new ExpressionResult(pending, deps);
+            case Value left when Value.TRUE.equals(left) -> new ExpressionResult(Value.TRUE, deps);
+            case Value left                              ->
+                combined(left, evalChild(s2, ctx, deps), false, location, deps);
+            };
         }
     }
 
@@ -374,16 +368,16 @@ public class StratifiedBooleanOperationCompiler {
             implements StreamOperator {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            val lv   = evalChild(s1, ctx, deps);
-            val rv   = evalChild(s2, ctx, deps);
-            if (Value.FALSE.equals(lv) || Value.FALSE.equals(rv)) {
+            val deps  = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            val left  = evalChild(s1, ctx, deps);
+            val right = evalChild(s2, ctx, deps);
+            if (Value.FALSE.equals(left) || Value.FALSE.equals(right)) {
                 return new ExpressionResult(Value.FALSE, deps);
             }
-            if (lv == null || rv == null) {
-                return new ExpressionResult(null, deps);
+            if (left instanceof Value leftValue && right instanceof Value rightValue) {
+                return new ExpressionResult(combine(leftValue, rightValue, true, location), deps);
             }
-            return new ExpressionResult(combine(lv, rv, true, location), deps);
+            return new ExpressionResult(Pending.INSTANCE, deps);
         }
     }
 
@@ -391,16 +385,16 @@ public class StratifiedBooleanOperationCompiler {
             implements StreamOperator {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            val lv   = evalChild(s1, ctx, deps);
-            val rv   = evalChild(s2, ctx, deps);
-            if (Value.TRUE.equals(lv) || Value.TRUE.equals(rv)) {
+            val deps  = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            val left  = evalChild(s1, ctx, deps);
+            val right = evalChild(s2, ctx, deps);
+            if (Value.TRUE.equals(left) || Value.TRUE.equals(right)) {
                 return new ExpressionResult(Value.TRUE, deps);
             }
-            if (lv == null || rv == null) {
-                return new ExpressionResult(null, deps);
+            if (left instanceof Value leftValue && right instanceof Value rightValue) {
+                return new ExpressionResult(combine(leftValue, rightValue, false, location), deps);
             }
-            return new ExpressionResult(combine(lv, rv, false, location), deps);
+            return new ExpressionResult(Pending.INSTANCE, deps);
         }
     }
 

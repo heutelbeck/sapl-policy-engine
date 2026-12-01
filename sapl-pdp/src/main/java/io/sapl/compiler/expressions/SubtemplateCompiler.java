@@ -285,11 +285,11 @@ public class SubtemplateCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(parent, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyConstantTemplate(v, template), deps);
+            return switch (evalChild(parent, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyConstantTemplate(value, template), deps);
+            };
         }
     }
 
@@ -298,11 +298,11 @@ public class SubtemplateCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(parent, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyPureTemplate(v, template, ctx), deps);
+            return switch (evalChild(parent, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value value      -> new ExpressionResult(applyPureTemplate(value, template, ctx), deps);
+            };
         }
     }
 

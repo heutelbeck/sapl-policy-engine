@@ -747,8 +747,8 @@ public class SaplTesting {
             return this;
         }
 
-        /** The computed value. {@code null} if a needed attribute was not bound. */
-        public Value value() {
+        /** The computed value, or {@link Pending} if a needed attribute was not bound. */
+        public EvaluationOutcome value() {
             return result().result();
         }
 
@@ -756,8 +756,8 @@ public class SaplTesting {
          * Two-step convenience: a discovery round followed by a bind-and-evaluate
          * round. Equivalent to calling {@link #step()} twice. Returns the second
          * round's result. For expressions whose lazy operators discover
-         * dependencies incrementally across more than one round, returns
-         * {@code null} and the test should drive {@link #step()} explicitly.
+         * dependencies incrementally across more than one round, the result is
+         * {@link Pending} and the test should drive {@link #step()} explicitly.
          */
         public ExpressionResult result() {
             step();

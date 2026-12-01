@@ -244,10 +244,10 @@ public class AttributeCompiler {
      * {@link #evaluate(EvaluationContext)} walks entity and every argument via
      * {@link StreamOperator#evalChild}, accumulating dependencies even past
      * any encountered {@link ErrorValue}. Holds the first error and returns
-     * it after the full walk completes. {@code null} from a child sets the
-     * incomplete flag. On a clean walk with no error the attribute
-     * invocation is built and looked up against the snapshot. Precedence at
-     * the end: error &gt; null &gt; lookup result.
+     * it after the full walk completes. A pending child makes the result
+     * pending. On a clean walk with no error the attribute invocation is
+     * built and looked up against the snapshot. Precedence at the end:
+     * error &gt; pending &gt; lookup result.
      */
     public record Attribute(
             String attributeName,
@@ -270,8 +270,8 @@ public class AttributeCompiler {
             if (firstError != null) {
                 return new ExpressionResult(firstError, deps);
             }
-            if (entityResult.seenNull || argsResult.seenNull) {
-                return new ExpressionResult(null, deps);
+            if (entityResult.seenPending || argsResult.seenPending) {
+                return new ExpressionResult(Pending.INSTANCE, deps);
             }
 
             val invocation = createInvocation(entityResult.value, argValues, ctx);
@@ -284,44 +284,35 @@ public class AttributeCompiler {
             if (entity == null) {
                 return EntityEval.NONE;
             }
-            val v = evalChild(entity, ctx, deps);
-            if (v == null) {
-                return EntityEval.NULL_SEEN;
-            }
-            if (v instanceof ErrorValue) {
-                return new EntityEval(null, v, false);
-            }
-            if (v instanceof UndefinedValue) {
-                return new EntityEval(null, Value.errorAt(location, ERROR_UNDEFINED_ENTITY_IN_ATTRIBUTE_ACCESS), false);
-            }
-            return new EntityEval(v, null, false);
+            return switch (evalChild(entity, ctx, deps)) {
+            case Pending ignored        -> EntityEval.PENDING;
+            case ErrorValue error       -> new EntityEval(null, error, false);
+            case UndefinedValue ignored ->
+                new EntityEval(null, Value.errorAt(location, ERROR_UNDEFINED_ENTITY_IN_ATTRIBUTE_ACCESS), false);
+            case Value value            -> new EntityEval(value, null, false);
+            };
         }
 
         private ArgsEval evaluateArguments(EvaluationContext ctx, HashMap<SubscriptionKey, List<Occurrence>> deps,
                 ArrayList<Value> argValues) {
-            boolean seenNull   = false;
-            Value   firstError = null;
+            boolean seenPending = false;
+            Value   firstError  = null;
             for (val arg : arguments) {
-                val argValue = evalChild(arg, ctx, deps);
-                if (argValue == null) {
-                    seenNull = true;
-                } else if (argValue instanceof ErrorValue) {
-                    if (firstError == null) {
-                        firstError = argValue;
-                    }
-                } else {
-                    argValues.add(argValue);
+                switch (evalChild(arg, ctx, deps)) {
+                case Pending ignored  -> seenPending = true;
+                case ErrorValue error -> firstError = firstError == null ? error : firstError;
+                case Value value      -> argValues.add(value);
                 }
             }
-            return new ArgsEval(firstError, seenNull);
+            return new ArgsEval(firstError, seenPending);
         }
 
-        private record EntityEval(Value value, Value firstError, boolean seenNull) {
+        private record EntityEval(Value value, Value firstError, boolean seenPending) {
             static final EntityEval NONE = new EntityEval(null, null, false);
-            static final EntityEval NULL_SEEN = new EntityEval(null, null, true);
+            static final EntityEval PENDING = new EntityEval(null, null, true);
         }
 
-        private record ArgsEval(Value firstError, boolean seenNull) {}
+        private record ArgsEval(Value firstError, boolean seenPending) {}
 
         private AttributeFinderInvocation createInvocation(Value entityValue, List<Value> argValues,
                 EvaluationContext ctx) {

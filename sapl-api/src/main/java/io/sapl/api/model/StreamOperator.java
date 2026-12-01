@@ -24,56 +24,52 @@ import java.util.Map;
 public non-sealed interface StreamOperator extends CompiledExpression {
 
     /**
-     * Snapshot-driven evaluation entry point. Returns an
-     * {@link ExpressionResult} carrying both the computed
-     * {@link Value} (or {@code null} if attribute reads could not
-     * complete) and the complete dependency map this evaluation pass
-     * needed or touched.
+     * Evaluates the expression once against the snapshot of attribute values
+     * of the context. An expression that reads attributes follows them over
+     * time: its caller evaluates it again whenever the snapshot changes.
      * <p>
-     * Each implementation should override this method. The default
-     * throws {@link UnsupportedOperationException} naming the
-     * concrete class so the migration work list is clear at runtime
-     * for any code path exercised before its operator is migrated.
-     * <p>
-     * Implementation pattern: walk children, accumulate their
-     * dependency maps, either compute a result (if all needed reads
-     * resolved against the snapshot) or return {@code null} in
-     * {@code result} (if at least one read could not complete; the
-     * trigger loop subscribes the missing invocations and retries).
-     * For dispatching on child type (Value, PureOperator, or another
-     * StreamOperator) use {@link #evalChild}.
+     * Every implementation keeps to these rules:
+     * <ul>
+     * <li><b>Every read the pass reached is a dependency.</b> The result
+     * names every attribute read the pass met, whatever the result is: a
+     * failed and a pending pass carry their dependencies like any other. An
+     * operator that evaluates all its operands goes on after one failed or
+     * was pending, so that the caller learns everything to subscribe to at
+     * once. An operator that evaluates its operands one after the other, such
+     * as a lazy {@code &&}, stops where its value is decided or where it has
+     * to wait, and so reads no more attributes than it needs.</li>
+     * <li><b>A value is final.</b> The result is a value only if no pending
+     * child could still change it. Where every operand is needed, an error is
+     * final: waiting for an attribute cannot repair an expression that has
+     * failed. Where one operand can decide the value alone, as {@code false}
+     * decides {@code &&}, an error is not final while another operand is
+     * pending, and the result is {@link Pending}.</li>
+     * <li><b>No exceptions.</b> A failure is an {@link ErrorValue}.</li>
+     * </ul>
+     * A child of any kind is evaluated with {@link #evalChild}.
      *
-     * @param ctx evaluation context bound to a snapshot version
-     * @return value plus dependency map for this evaluation pass
+     * @param ctx the evaluation context with the snapshot of this pass
+     * @return the value or {@link Pending}, and the dependencies of the pass
      *
      * @since 4.1.0
      */
     ExpressionResult evaluate(EvaluationContext ctx);
 
     /**
-     * Helper for evaluating a child expression that may be any
-     * {@link CompiledExpression} variant, accumulating any attribute
-     * dependencies contributed by stream children into the supplied
-     * map. Pure children evaluate inline and add nothing. Stream
-     * children evaluate via {@link #evaluate}; their full dependency
-     * map is merged into {@code deps} and their value (possibly
-     * {@code null} if their evaluation could not complete) is returned.
-     * <p>
-     * Returns the child's {@link Value} directly without boxing
-     * through {@link ExpressionResult}, keeping the per-child cost
-     * to the actual work for non-stream children.
+     * Evaluates a child of any kind in the pass of its parent. A value is the
+     * value itself and a pure operator is evaluated, neither adds a
+     * dependency. A stream operator is evaluated, and all its dependencies are
+     * merged into {@code deps}, whatever its outcome is.
      *
-     * @param child the child expression to evaluate
-     * @param ctx evaluation context bound to the same snapshot as the
-     * parent's evaluation pass
-     * @param deps accumulator for dependencies contributed by stream
-     * children. Pure and value children leave it untouched
-     * @return the child's value, or {@code null} if a stream child
-     * could not complete
+     * @param child the child expression
+     * @param ctx the evaluation context of the pass
+     * @param deps the dependencies of the parent collected so far
+     * @return the value of the child, or {@link Pending} if a stream child
+     * could not finish
      *
      * @since 4.1.0
      */
-    static Value evalChild(CompiledExpression child, EvaluationContext ctx,
+    static EvaluationOutcome evalChild(CompiledExpression child, EvaluationContext ctx,
             Map<SubscriptionKey, List<Occurrence>> deps) {
         return switch (child) {
         case Value v          -> v;
@@ -87,13 +83,10 @@ public non-sealed interface StreamOperator extends CompiledExpression {
     }
 
     /**
-     * Merges {@code source} into {@code target}, appending each
-     * source key's occurrence list to the target's. Used by callers
-     * that resolve a child's {@link ExpressionResult} directly (rather
-     * than through {@link #evalChild}) and need to fold its
-     * dependencies into their own accumulator.
+     * Merges {@code source} into {@code target}: the places that read an
+     * attribute are appended to those already known for it.
      *
-     * @param target the accumulator to merge into
+     * @param target the dependencies to merge into
      * @param source the dependencies to merge from
      *
      * @since 4.1.0

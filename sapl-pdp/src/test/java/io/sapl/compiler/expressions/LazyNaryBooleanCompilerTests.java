@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.expressions;
 
+import io.sapl.api.model.Pending;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.StreamOperator;
@@ -338,7 +339,7 @@ class LazyNaryBooleanCompilerTests {
             // was bound. The dependency set proves the right subscription request.
             var result = evaluate("<a.attr> && <b.attr>").with("a.attr", Value.TRUE).result();
 
-            assertThat(result.result()).isNull();
+            assertThat(result.result()).isEqualTo(Pending.INSTANCE);
             assertThat(result.dependencies().keySet()).extracting(k -> k.invocation().attributeName())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
         }
@@ -383,7 +384,7 @@ class LazyNaryBooleanCompilerTests {
             // was bound. The dependency set proves the right subscription request.
             var result = evaluate("<a.attr> || <b.attr>").with("a.attr", Value.FALSE).result();
 
-            assertThat(result.result()).isNull();
+            assertThat(result.result()).isEqualTo(Pending.INSTANCE);
             assertThat(result.dependencies().keySet()).extracting(k -> k.invocation().attributeName())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
         }
@@ -507,14 +508,14 @@ class LazyNaryBooleanCompilerTests {
 
             // Round 1: empty snapshot. Lazy AND only requests left.
             var r1 = driver.step();
-            assertThat(r1.result()).isNull();
+            assertThat(r1.result()).isEqualTo(Pending.INSTANCE);
             assertThat(r1.dependencies().keySet()).extracting(k -> k.invocation().attributeName())
                     .containsExactly("a.attr");
 
             // Round 2: bind a=TRUE. Lazy AND now needs the right side. B is discovered.
             driver.with("a.attr", Value.TRUE);
             var r2 = driver.step();
-            assertThat(r2.result()).isNull();
+            assertThat(r2.result()).isEqualTo(Pending.INSTANCE);
             assertThat(r2.dependencies().keySet()).extracting(k -> k.invocation().attributeName())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
 
@@ -552,7 +553,7 @@ class LazyNaryBooleanCompilerTests {
 
             driver.with("a.attr", Value.FALSE);
             var r2 = driver.step();
-            assertThat(r2.result()).isNull();
+            assertThat(r2.result()).isEqualTo(Pending.INSTANCE);
             assertThat(r2.dependencies().keySet()).extracting(k -> k.invocation().attributeName())
                     .containsExactlyInAnyOrder("a.attr", "b.attr");
 

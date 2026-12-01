@@ -196,40 +196,43 @@ public class FunctionCallCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val lookup = functionLookup(functionName, arguments, ctx);
-            return new ExpressionResult(locatedAt(location, lookup.result()), lookup.dependencies());
+            return switch (lookup.result()) {
+            case Pending ignored -> lookup;
+            case Value value     -> new ExpressionResult(locatedAt(location, value), lookup.dependencies());
+            };
         }
 
         /**
          * Walks all arguments via {@link StreamOperator#evalChild} accumulating
          * subscriptions from any stream children, holds the first
          * {@link ErrorValue} and returns it after the full walk unless the
-         * function accepts errors, defers {@code null} (incomplete child) to the
-         * end. Function invocation itself is synchronous and adds no
-         * subscriptions. Precedence at the end: error &gt; null &gt; function
-         * result.
+         * function accepts errors, and is pending at the end if a child was
+         * pending. Function invocation itself is synchronous and adds no
+         * subscriptions. Precedence at the end: error &gt; pending &gt;
+         * function result.
          */
         private static ExpressionResult functionLookup(String functionName,
                 List<? extends CompiledExpression> arguments, EvaluationContext ctx) {
-            val     deps       = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(arguments.size());
-            boolean seenNull   = false;
-            Value   firstError = null;
-            val     argValues  = new ArrayList<Value>(arguments.size());
+            val     deps        = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(arguments.size());
+            boolean seenPending = false;
+            Value   firstError  = null;
+            val     argValues   = new ArrayList<Value>(arguments.size());
             for (val arg : arguments) {
-                val v = evalChild(arg, ctx, deps);
-                if (v == null) {
-                    seenNull = true;
-                    continue;
+                switch (evalChild(arg, ctx, deps)) {
+                case Pending ignored -> seenPending = true;
+                case Value value     -> {
+                    if (value instanceof ErrorValue && firstError == null) {
+                        firstError = value;
+                    }
+                    argValues.add(value);
                 }
-                if (v instanceof ErrorValue err && firstError == null) {
-                    firstError = err;
                 }
-                argValues.add(v);
             }
             if (firstError != null && !ctx.functionBroker().acceptsErrors(functionName, arguments.size())) {
                 return new ExpressionResult(firstError, deps);
             }
-            if (seenNull) {
-                return new ExpressionResult(null, deps);
+            if (seenPending) {
+                return new ExpressionResult(Pending.INSTANCE, deps);
             }
             val result = ctx.functionBroker().evaluateFunction(new FunctionInvocation(functionName, argValues));
             return new ExpressionResult(result, deps);

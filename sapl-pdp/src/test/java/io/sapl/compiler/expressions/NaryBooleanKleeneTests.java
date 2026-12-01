@@ -25,6 +25,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import io.sapl.api.model.EvaluationOutcome;
+import io.sapl.api.model.Pending;
 import io.sapl.api.model.Value;
 import io.sapl.util.SaplTesting.Evaluation;
 import lombok.val;
@@ -121,12 +123,12 @@ class NaryBooleanKleeneTests {
         }
     }
 
-    private static Value driveToStableValue(Evaluation eval) {
-        Value value = null;
-        for (var round = 0; round < 5 && value == null; round++) {
-            value = eval.step().result();
+    private static EvaluationOutcome driveToStableValue(Evaluation eval) {
+        EvaluationOutcome outcome = Pending.INSTANCE;
+        for (var round = 0; round < 5 && outcome instanceof Pending; round++) {
+            outcome = eval.step().result();
         }
-        return value;
+        return outcome;
     }
 
     @Nested

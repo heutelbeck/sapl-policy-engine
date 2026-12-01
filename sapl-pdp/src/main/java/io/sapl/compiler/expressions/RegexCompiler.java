@@ -157,11 +157,11 @@ public class RegexCompiler {
         @Override
         public ExpressionResult evaluate(EvaluationContext ctx) {
             val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(input, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(matchRegex(v, pattern, location), deps);
+            return switch (evalChild(input, ctx, deps)) {
+            case Pending pending  -> new ExpressionResult(pending, deps);
+            case ErrorValue error -> new ExpressionResult(error, deps);
+            case Value text       -> new ExpressionResult(matchRegex(text, pattern, location), deps);
+            };
         }
     }
 
