@@ -30,14 +30,15 @@ public non-sealed interface StreamOperator extends CompiledExpression {
      * <p>
      * Every implementation keeps to these rules:
      * <ul>
-     * <li><b>Every read the pass reached is an attribute dependency.</b> The result
-     * names every attribute read the pass met, whatever the result is: a
-     * failed and a pending pass carry their attribute dependencies like any other. An
-     * operator that evaluates all its operands goes on after one failed or
-     * was pending, so that the caller learns everything to subscribe to at
-     * once. An operator that evaluates its operands one after the other, such
-     * as a lazy {@code &&}, stops where its value is decided or where it has
-     * to wait, and so reads no more attributes than it needs.</li>
+     * <li><b>Every read the pass reached is an attribute dependency.</b> The
+     * evaluation names every attribute read the pass met, whatever the result
+     * is: a failed and a pending pass carry their attribute dependencies like
+     * any other. An operator that evaluates all its operands goes on after
+     * one failed or was pending, so that the caller learns everything to
+     * subscribe to at once. An operator that evaluates its operands one after
+     * the other, such as a lazy {@code &&}, stops where its value is decided
+     * or where it has to wait, and so reads no more attributes than it
+     * needs.</li>
      * <li><b>A value is final.</b> The result is a value only if no pending
      * child could still change it. Where every operand is needed, an error is
      * final: waiting for an attribute cannot repair an expression that has
@@ -49,7 +50,8 @@ public non-sealed interface StreamOperator extends CompiledExpression {
      * A child of any kind is evaluated with {@link #evalChild}.
      *
      * @param ctx the evaluation context with the snapshot of this pass
-     * @return the value or {@link Pending}, and the attribute dependencies of the pass
+     * @return the value or {@link Pending}, and the attribute dependencies of
+     * the pass
      *
      * @since 4.1.0
      */
@@ -57,9 +59,10 @@ public non-sealed interface StreamOperator extends CompiledExpression {
 
     /**
      * Evaluates a child of any kind in the pass of its parent. A value is the
-     * value itself and a pure operator is evaluated, neither adds a
-     * attribute dependency. A stream operator is evaluated, and all its attribute dependencies are
-     * merged into {@code attributeDependencies}, whatever its result is.
+     * value itself and a pure operator is evaluated, neither adds an
+     * attribute dependency. A stream operator is evaluated, and all its
+     * attribute dependencies are merged into {@code attributeDependencies},
+     * whatever its result is.
      *
      * @param child the child expression
      * @param ctx the evaluation context of the pass
