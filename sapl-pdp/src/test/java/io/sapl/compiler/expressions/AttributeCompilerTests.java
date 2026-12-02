@@ -17,7 +17,12 @@
  */
 package io.sapl.compiler.expressions;
 
+import java.time.Instant;
 import io.sapl.api.attributes.AttributeOptions;
+import io.sapl.api.model.AttributeBinding;
+import io.sapl.api.model.CapturedHeadValues;
+import io.sapl.api.model.StreamOperator;
+import io.sapl.api.model.StreamResult;
 import io.sapl.api.model.Unbound;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
@@ -44,7 +49,9 @@ import static io.sapl.compiler.expressions.AttributeCompiler.compileAttributeSte
 import static io.sapl.compiler.expressions.AttributeCompiler.compileEnvironmentAttribute;
 import static io.sapl.util.SaplTesting.TEST_LOCATION;
 import static io.sapl.util.SaplTesting.compilationContext;
+import static io.sapl.util.SaplTesting.compileExpression;
 import static io.sapl.util.SaplTesting.evaluate;
+import static io.sapl.util.SaplTesting.evaluationContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -125,6 +132,30 @@ class AttributeCompilerTests {
         var invocation = evaluate("<test.attr(1, \"arg\")>").with("test.attr", Value.of("ok")).onlyInvocation();
 
         assertThat(invocation.arguments()).containsExactly(Value.of(1), Value.of("arg"));
+    }
+
+    @Test
+    void whenAHeadAttributeFinderIsEvaluatedForDifferentRelativeValuesThenEachEvaluationHoldsItsOwnFirstValue() {
+        // An each filter evaluates one head attribute finder once per element.
+        val head     = (StreamOperator) compileExpression("|<test.attr(@)>");
+        val captured = new CapturedHeadValues();
+        val forX     = evaluationContext().withRelativeValue(Value.of("x"), Value.of(0))
+                .withCapturedHeadValues(captured);
+        val forY     = evaluationContext().withRelativeValue(Value.of("y"), Value.of(1))
+                .withCapturedHeadValues(captured);
+        val waitingX = head.evaluate(forX).attributeDependencies();
+        val waitingY = head.evaluate(forY).attributeDependencies();
+        val x        = waitingX.invocations().iterator().next();
+        val y        = waitingY.invocations().iterator().next();
+
+        captured.capture(waitingX, Map.of(x, new AttributeBinding(Value.of(1), Instant.EPOCH)));
+        captured.capture(waitingY, Map.of(y, new AttributeBinding(Value.of(2), Instant.EPOCH)));
+        val heldX = head.evaluate(forX);
+        val heldY = head.evaluate(forY);
+
+        assertThat(List.<Object>of(x.arguments(), y.arguments(), heldX.result(), heldY.result(),
+                heldX.attributeDependencies().isEmpty(), heldY.attributeDependencies().isEmpty()))
+                .containsExactly(List.of(Value.of("x")), List.of(Value.of("y")), Value.of(1), Value.of(2), true, true);
     }
 
     @Test

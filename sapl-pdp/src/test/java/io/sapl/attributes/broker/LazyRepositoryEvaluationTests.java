@@ -45,7 +45,7 @@ import io.sapl.compiler.document.VoteResult;
 import io.sapl.compiler.document.Voter;
 import lombok.val;
 
-import static io.sapl.attributes.broker.BrokerEvalLoops.openWithHead;
+import static io.sapl.util.SaplTesting.followVotes;
 import static io.sapl.compiler.policy.PolicyCompiler.compilePolicy;
 import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.evaluationContext;
@@ -87,10 +87,8 @@ class LazyRepositoryEvaluationTests {
                 val worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory())) {
             repository
                     .publish(List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.FALSE, null)));
-            val opening = worker.submit(() -> openWithHead(broker, "lazy-attribute-swap", Set.of(a),
-                    (attributes, captured) -> policy.voter().evaluate(
-                            policy.context().withAttributeBindings(attributes).withCapturedHeadValues(captured)),
-                    (result, attributes) -> {
+            val opening = worker.submit(() -> followVotes(broker, "lazy-attribute-swap", policy.voter()::evaluate,
+                    policy.context(), (result, attributes) -> {
                         rounds.add(new EvaluationRound(attributes, result));
                         val vote = result.vote();
                         if (vote != null) {
@@ -100,7 +98,7 @@ class LazyRepositoryEvaluationTests {
                             bDiscovered.complete(null);
                             resume.orTimeout(5, TimeUnit.SECONDS).join();
                         }
-                    }, result -> result.attributeDependencies(), terminations::add));
+                    }, terminations::add));
             try {
                 bDiscovered.get(5, TimeUnit.SECONDS);
                 assertThat(rounds).singleElement().satisfies(round -> {

@@ -25,7 +25,7 @@ import java.util.Set;
  * Consumer contract between attribute sources and policy evaluation. Each
  * evaluation that needs attributes opens a {@link AttributeDependenciesSubscription} with an initial
  * set of attribute keys and one evaluation callback. The broker manages source
- * invocations and routes changes; the callback evaluates the policy and reports
+ * invocations and routes changes. The callback evaluates the policy and reports
  * which keys it wants the broker to observe after that round.
  * <p>
  * The guarantees have separate purposes:
@@ -37,7 +37,7 @@ import java.util.Set;
  * while the policy uses it. Keys sharing one active invocation receive the same
  * observation, or are all absent when that invocation is unfulfilled.
  * A new callback starts a new
- * evaluation against a newly captured map; it does not resume an expression
+ * evaluation against a newly captured map. It does not resume an expression
  * using attribute results from the previous round.</li>
  * <li><b>Preserve source consistency.</b> For changes a source identifies as one
  * atomic update within a route, the broker installs all affected bindings before
@@ -49,8 +49,8 @@ import java.util.Set;
  * key it wants observed after that round, not a delta. For ordinary live keys,
  * this follows the attribute dependencies the evaluation needed or touched, including
  * missing attributes. A head attribute finder whose first value is captured is no
- * attribute dependency any more; see {@link BrokerEvalLoops}.
- * Adding a key attaches its source; removing a key releases only this consumer's
+ * attribute dependency any more. See {@link EvaluationLoop}.
+ * Adding a key attaches its source. Removing a key releases only this consumer's
  * interest. Removal does not change repository data or by itself request
  * another evaluation.</li>
  * <li><b>Collect first values, react to known inputs.</b> The initial keys wait
@@ -71,7 +71,7 @@ import java.util.Set;
  * subscription never overlap. They run outside the broker lock but may use the
  * opening thread or a source notification thread. Separate subscriptions may
  * run concurrently. Slow callbacks can delay synchronous notification of other
- * consumers; there is no fairness or latency guarantee.</li>
+ * consumers. There is no fairness or latency guarantee.</li>
  * <li><b>Changes can coalesce.</b> A callback already in progress retains its
  * captured inputs. Concurrent wake requests can collapse into a later callback
  * against newer inputs. There is no one-callback-per-change or
@@ -82,7 +82,7 @@ import java.util.Set;
  * source thread. Only the result owner publishes completed policy results.
  * An incomplete evaluation is not itself a reason to reevaluate unchanged
  * inputs. The broker has no decision sink and cannot manufacture a
- * fail-closed policy decision for it. {@link BrokerEvalLoops} supplies the usual
+ * fail-closed policy decision for it. {@link EvaluationLoop} supplies the usual
  * evaluation-side guard and lifecycle handling.
  *
  * @since 4.1.0
@@ -98,7 +98,7 @@ public interface AttributeBroker extends AutoCloseable {
      * are installed together so a source change cannot reach a half-registered
      * consumer. If the initial keys are already fulfilled, opening requests a
      * callback immediately and may execute it inline before returning the
-     * handle. A racing producer may own delivery instead; callers cannot rely
+     * handle. A racing producer may own delivery instead. Callers cannot rely
      * on a particular callback thread or completion before return. They must
      * be ready to receive results before obtaining the handle. Otherwise
      * the initial delivery waits for the last missing value.
@@ -117,17 +117,17 @@ public interface AttributeBroker extends AutoCloseable {
      * A first arrival for only part of a new set does not request a round on
      * its own. Already captured notifications can coalesce without repeating
      * the same input. Removing keys alone does not request a round. Shared
-     * source invocations are reference-counted;
-     * releasing this handle need not stop a source still used by others.
+     * source invocations are reference-counted.
+     * Releasing this handle need not stop a source still used by others.
      * <p>
      * Callbacks must return normally with a non-null, non-empty set. A thrown
      * runtime exception or a null or empty return is a programming error. The
      * PIP broker logs it and retains the previous attribute dependencies as a last-resort
      * backstop, rather than throwing on the producer thread. This does not
-     * produce a decision; the evaluation-side guard must report its own failure.
+     * produce a decision. The evaluation-side guard must report its own failure.
      * A completed evaluation with no remaining logical attribute dependencies must handle
-     * termination without passing an empty set to the broker; see
-     * {@link BrokerEvalLoops#openWithHead}.
+     * termination without passing an empty set to the broker. See
+     * {@link EvaluationLoop}.
      *
      * The broker never ends a subscription. A source that fails or falls silent is
      * an error value of its key, and the source is retried as its options say. A
@@ -137,10 +137,10 @@ public interface AttributeBroker extends AutoCloseable {
      * have released it. A subscription ends when its owner closes it or the broker
      * is closed.
      *
-     * @param subscriptionId non-blank identifier, unique among open subscriptions;
-     * reusable after the previous subscription is closed
-     * @param initialAttributeDependencies non-empty keys discovered by an initial evaluation;
-     * an evaluation without attribute dependencies does not open a broker subscription
+     * @param subscriptionId non-blank identifier, unique among open subscriptions.
+     * Reusable after the previous subscription is closed
+     * @param initialAttributeDependencies non-empty keys discovered by an initial evaluation.
+     * An evaluation without attribute dependencies does not open a broker subscription
      * @param onUpdate serialized callback receiving the immutable current inputs
      * and returning the complete effective set of keys to observe afterwards
      * @return handle owned and eventually closed by the consumer
@@ -176,7 +176,7 @@ public interface AttributeBroker extends AutoCloseable {
         /**
          * Detaches this consumer and releases its attribute dependency references.
          * Idempotent and safe from any thread. Already selected or running
-         * callbacks are not joined and may still begin or finish; subsequent
+         * callbacks are not joined and may still begin or finish. Subsequent
          * attribute dependency changes returned by them are ignored after detachment.
          * A source with no remaining consumers can be released immediately or
          * after an implementation's grace period. This does not unbind its

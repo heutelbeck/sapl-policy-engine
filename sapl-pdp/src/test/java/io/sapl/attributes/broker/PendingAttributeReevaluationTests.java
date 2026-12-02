@@ -55,7 +55,7 @@ import lombok.val;
 
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
-import static io.sapl.attributes.broker.BrokerEvalLoops.openWithHead;
+import static io.sapl.util.SaplTesting.followVotes;
 import static io.sapl.compiler.policy.PolicyCompiler.compilePolicy;
 import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.evaluationContext;
@@ -91,16 +91,14 @@ class PendingAttributeReevaluationTests {
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(pip);
             repository.publish(List.of(new BoundValue(aKey, Value.TRUE, null)));
-            try (val subscription = openWithHead(broker, "head-with-pending-b", Set.of(a),
-                    (inputs, captured) -> voter
-                            .evaluate(context.withAttributeBindings(inputs).withCapturedHeadValues(captured)),
+            try (val subscription = followVotes(broker, "head-with-pending-b", voter::evaluate, context,
                     (vote, inputs) -> {
                         val round = new EvaluationRound(inputs, vote);
                         rounds.add(round);
                         if (vote.vote() != null) {
                             result.complete(round);
                         }
-                    }, vote -> vote.attributeDependencies(), terminations::add)) {
+                    }, terminations::add)) {
                 // Discovery can return while the finder enrolls. Change A once B is enrolled and still has no value.
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
                 repository.publish(List.of(new BoundValue(aKey, Value.FALSE, null)));
@@ -192,23 +190,20 @@ class PendingAttributeReevaluationTests {
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(pip);
             repository.publish(List.of(new BoundValue(aKey, initialA, null), new BoundValue(cKey, Value.TRUE, null)));
-            try (val subscription = openWithHead(broker, "pending-b", Set.of(a),
-                    (inputs, captured) -> voter
-                            .evaluate(context.withAttributeBindings(inputs).withCapturedHeadValues(captured)),
-                    (result, inputs) -> {
-                        val round = new EvaluationRound(inputs, result);
-                        rounds.add(round);
-                        if (result.vote() != null) {
-                            decisions.add(result.vote().authorizationDecision().decision());
-                            if (result.attributeDependencies().invocations().equals(Set.of(a))
-                                    && changedA.equals(inputs.get(a).value())) {
-                                completed.complete(round);
-                                if (pip.delivered.get() == 0) {
-                                    beforeB.complete(round);
-                                }
-                            }
+            try (val subscription = followVotes(broker, "pending-b", voter::evaluate, context, (result, inputs) -> {
+                val round = new EvaluationRound(inputs, result);
+                rounds.add(round);
+                if (result.vote() != null) {
+                    decisions.add(result.vote().authorizationDecision().decision());
+                    if (result.attributeDependencies().invocations().equals(Set.of(a))
+                            && changedA.equals(inputs.get(a).value())) {
+                        completed.complete(round);
+                        if (pip.delivered.get() == 0) {
+                            beforeB.complete(round);
                         }
-                    }, result -> result.attributeDependencies(), terminations::add)) {
+                    }
+                }
+            }, terminations::add)) {
                 if (establishPermit) {
                     assertThat(decisions).containsExactly(Decision.PERMIT);
                     repository.publish(List.of(new BoundValue(cKey, Value.FALSE, null)));

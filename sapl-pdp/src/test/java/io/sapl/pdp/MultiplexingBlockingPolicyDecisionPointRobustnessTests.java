@@ -73,6 +73,19 @@ import io.sapl.pdp.configuration.PdpUpdateEvent;
 import io.sapl.pdp.configuration.PdpVoterSource;
 import io.sapl.pdp.plugins.PluginsBundle;
 
+import io.sapl.api.attributes.AttributeAccessContext;
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.model.AttributeDependencies;
+import io.sapl.api.model.Occurrence;
+import io.sapl.api.model.SourceLocation;
+import io.sapl.api.model.Value;
+import io.sapl.api.pdp.AuthorizationDecision;
+import io.sapl.compiler.document.Vote;
+import io.sapl.compiler.document.VoteResult;
+import io.sapl.compiler.expressions.AttributeCompiler;
+import io.sapl.util.ManualAttributeBroker;
+import java.time.Duration;
+import static org.awaitility.Awaitility.await;
 import lombok.SneakyThrows;
 import lombok.val;
 
@@ -258,6 +271,85 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
                 assertThat(single.awaitNext().decision()).isEqualTo(Decision.INDETERMINATE);
                 assertThat(all.awaitNext().getDecision("id").decision()).isEqualTo(Decision.INDETERMINATE);
                 assertThat(traced.awaitNext()).isNotNull();
+            }
+        }
+    }
+
+    @Nested
+    @Timeout(10)
+    @DisplayName("recovery after an evaluation that throws")
+    class RecoveryAfterAFailingEvaluation {
+
+        private static final String                    PDP_ID     = "test-pdp";
+        private static final Value                     POISON     = Value.of("poison");
+        private static final AttributeFinderInvocation DEPENDENCY = new AttributeFinderInvocation(PDP_ID, "test.value",
+                List.of(), AttributeCompiler.DEFAULT_OPTIONS,
+                new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
+
+        private final ManualAttributeBroker broker = new ManualAttributeBroker();
+
+        /** Permits for every value of its attribute but one, for which it throws. */
+        private MultiplexingBlockingPolicyDecisionPoint pdpThatThrowsOnPoison() {
+            val         metadata = new PdpVoterMetadata("t", PDP_ID, "cfg", null, Outcome.PERMIT_OR_DENY, false);
+            StreamVoter voter    = ctx -> {
+                                     val attributeDependencies = new AttributeDependencies();
+                                     attributeDependencies.add(DEPENDENCY,
+                                             new Occurrence(new SourceLocation("test.sapl", null, 0, 0, 1, 1)));
+                                     val binding = ctx.attributeBindings().get(DEPENDENCY);
+                                     if (binding == null) {
+                                         return new VoteResult(null, attributeDependencies);
+                                     }
+                                     if (POISON.equals(binding.value())) {
+                                         throw new IllegalStateException("poison");
+                                     }
+                                     return new VoteResult(Vote.combinedVote(AuthorizationDecision.PERMIT, metadata,
+                                             List.of(), Outcome.PERMIT), attributeDependencies);
+                                 };
+            val         compiled = new CompiledPdp(metadata, voter, null,
+                    new PluginsBundle(mock(FunctionBroker.class)));
+            val         source   = mock(PdpVoterSource.class);
+            when(source.getPlugins()).thenReturn(new PluginsBundle(functionBroker));
+            doAnswer(invocation -> {
+                Consumer<PdpUpdateEvent> listener = invocation.getArgument(1);
+                listener.accept(new PdpUpdateEvent.Voter(PDP_ID, compiled));
+                return null;
+            }).when(source).subscribeToUpdates(eq(PDP_ID), any());
+            return new MultiplexingBlockingPolicyDecisionPoint(source, broker, new ThreadLocalRandomIdFactory());
+        }
+
+        @Test
+        @DisplayName("a decision is INDETERMINATE for the value that makes the evaluation throw and follows the next value again")
+        void whenAnEvaluationThrowsThenTheDecisionFollowsTheNextValueAgain() throws Exception {
+            try (val decisions = pdpThatThrowsOnPoison().decide(SUB, PDP_ID)) {
+                await().atMost(Duration.ofSeconds(5)).until(() -> broker.opened.get() == 1);
+                broker.deliver(DEPENDENCY, Value.TRUE);
+                val first = decisions.awaitNext().decision();
+                broker.deliver(DEPENDENCY, POISON);
+                val failed = decisions.awaitNext().decision();
+                broker.deliver(DEPENDENCY, Value.FALSE);
+                val recovered = decisions.awaitNext().decision();
+
+                assertThat(List.of(first, failed, recovered)).containsExactly(Decision.PERMIT, Decision.INDETERMINATE,
+                        Decision.PERMIT);
+            }
+        }
+
+        @Test
+        @DisplayName("a multi-subscription is INDETERMINATE for the value that makes an evaluation throw and follows the next value again")
+        void whenAnEvaluationOfAMultiSubscriptionThrowsThenItsDecisionsFollowTheNextValueAgain() throws Exception {
+            val multi = new MultiAuthorizationSubscription();
+            multi.addSubscription("id", SUB);
+            try (val decisions = pdpThatThrowsOnPoison().decideAll(multi, PDP_ID)) {
+                await().atMost(Duration.ofSeconds(5)).until(() -> broker.opened.get() == 1);
+                broker.deliver(DEPENDENCY, Value.TRUE);
+                val first = decisions.awaitNext().getDecision("id").decision();
+                broker.deliver(DEPENDENCY, POISON);
+                val failed = decisions.awaitNext().getDecision("id").decision();
+                broker.deliver(DEPENDENCY, Value.FALSE);
+                val recovered = decisions.awaitNext().getDecision("id").decision();
+
+                assertThat(List.of(first, failed, recovered)).containsExactly(Decision.PERMIT, Decision.INDETERMINATE,
+                        Decision.PERMIT);
             }
         }
     }

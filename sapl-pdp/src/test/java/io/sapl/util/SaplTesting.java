@@ -51,6 +51,11 @@ import io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext;
 import io.sapl.grammar.antlr.SAPLParser.StatementContext;
 import lombok.SneakyThrows;
 import lombok.experimental.UtilityClass;
+import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.EvaluationLoop;
+import io.sapl.compiler.document.VoteResult;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import lombok.val;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
@@ -677,6 +682,38 @@ public class SaplTesting {
         public long semanticHash() {
             return SemanticHashing.ordered(KIND, System.identityHashCode(evaluator));
         }
+    }
+
+    /**
+     * Follows a voter over time with an evaluation loop, as the PDP does for an
+     * authorization subscription.
+     *
+     * @param onIteration receives the result of every evaluation iteration, with
+     * the attribute bindings of the attribute broker and the captured head
+     * values it read. The initial evaluation, which runs
+     * before the attribute broker is involved, is not reported
+     * @param onFailure receives the exception of an evaluation that threw
+     * @return the running loop
+     */
+    public static EvaluationLoop<VoteResult> followVotes(AttributeBroker broker, String subscriptionId,
+            Function<EvaluationContext, VoteResult> voter, EvaluationContext context,
+            BiConsumer<VoteResult, Map<AttributeFinderInvocation, AttributeBinding>> onIteration,
+            Consumer<RuntimeException> onFailure) {
+        val capturedHeadValues = new CapturedHeadValues();
+        return EvaluationLoop.start(broker, subscriptionId,
+                bindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, bindings,
+                        () -> voter.apply(
+                                context.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues)),
+                        VoteResult::attributeDependencies),
+                VoteResult::attributeDependencies, (result, bindings) -> {
+                    if (!bindings.isEmpty()) {
+                        val inputs = new HashMap<>(bindings);
+                        for (val invocation : result.attributeDependencies().capturedReads()) {
+                            inputs.putIfAbsent(invocation, capturedHeadValues.get(invocation));
+                        }
+                        onIteration.accept(result, inputs);
+                    }
+                }, onFailure, () -> {});
     }
 
     public record TestStreamOperator(Value value) implements StreamOperator {

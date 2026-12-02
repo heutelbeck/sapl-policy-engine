@@ -21,10 +21,13 @@ import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.stream.QueueStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.BrokerEvalLoops;
 import io.sapl.compiler.document.VoteResultWithCoverage;
 import io.sapl.compiler.policy.CoverageVoter;
 import lombok.experimental.UtilityClass;
+import io.sapl.api.model.AttributeDependencies;
+import io.sapl.api.model.CapturedHeadValues;
+import io.sapl.attributes.broker.EvaluationLoop;
+import java.util.function.Function;
 import lombok.val;
 
 import java.util.UUID;
@@ -49,28 +52,39 @@ public class CoverageEvaluator {
 
     public static Stream<VoteResultWithCoverage> evaluate(CoverageVoter voter, EvaluationContext baseCtx,
             AttributeBroker broker) {
-        val stream = new QueueStream<VoteResultWithCoverage>();
-
-        val initial = voter.evaluate(baseCtx);
-        if (initial.voteResult().attributeDependencies().isEmpty()) {
-            stream.put(initial);
-            stream.complete();
-            return stream;
-        }
-
-        val sub = BrokerEvalLoops.openWithHead(broker, "vt-cov-" + UUID.randomUUID(),
-                initial.voteResult().attributeDependencies().invocations(),
-                (bindings, captured) -> voter
-                        .evaluate(baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(captured)),
-                // Skip on incomplete: a null vote means the body did not
-                // resolve (some dep still missing). Do not surface a partial
-                // coverage result to the consumer.
-                (r, bindings) -> {
-                    if (r.voteResult().vote() != null) {
-                        stream.put(r);
-                    }
-                }, r -> r.voteResult().attributeDependencies(), e -> stream.complete());
-        stream.onClose(sub::close);
+        val                                                     stream                  = new QueueStream<VoteResultWithCoverage>();
+        val                                                     capturedHeadValues      = new CapturedHeadValues();
+        Function<VoteResultWithCoverage, AttributeDependencies> attributeDependenciesOf = result -> result.voteResult()
+                .attributeDependencies();
+        val                                                     loop                    = EvaluationLoop.start(broker,
+                "vt-cov-" + UUID.randomUUID(),
+                bindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, bindings,
+                        () -> voter.evaluate(
+                                baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues)),
+                        attributeDependenciesOf),
+                attributeDependenciesOf, (result, bindings) -> {
+                                                                                                    // A result without
+                                                                                                    // a vote still
+                                                                                                    // waits for an
+                                                                                                    // attribute. It is
+                                                                                                    // no coverage
+                                                                                                    // result for the
+                                                                                                    // consumer, unless
+                                                                                                    // nothing is left
+                                                                                                    // to wait for.
+                                                                                                    val voteResult = result
+                                                                                                            .voteResult();
+                                                                                                    if (voteResult
+                                                                                                            .vote() != null
+                                                                                                            || voteResult
+                                                                                                                    .attributeDependencies()
+                                                                                                                    .isEmpty()) {
+                                                                                                        stream.put(
+                                                                                                                result);
+                                                                                                    }
+                                                                                                },
+                failure -> stream.complete(), stream::complete);
+        stream.onClose(loop::close);
         return stream;
     }
 }

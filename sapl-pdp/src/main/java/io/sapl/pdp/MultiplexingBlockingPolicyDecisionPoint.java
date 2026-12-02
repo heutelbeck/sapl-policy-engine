@@ -24,14 +24,14 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
+
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
@@ -61,8 +61,8 @@ import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
 import io.sapl.ast.Outcome;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.BrokerEvalLoops;
-import io.sapl.attributes.broker.EvaluationException;
+import io.sapl.attributes.broker.EvaluationLoop;
+
 import io.sapl.compiler.document.PureVoter;
 import io.sapl.compiler.document.StreamVoter;
 import io.sapl.compiler.document.TracedVote;
@@ -77,6 +77,10 @@ import io.sapl.pdp.configuration.PdpUpdateEvent;
 import io.sapl.pdp.configuration.PdpVoterSource;
 
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
+import java.util.function.Supplier;
+import java.util.function.BiFunction;
+import io.sapl.compiler.document.VoteResultWithCoverage;
 import lombok.val;
 
 /**
@@ -98,7 +102,6 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
 
     static final String ERROR_EVALUATOR_THREW            = "Voter evaluation failed.";
     static final String ERROR_INTERRUPTED                = "Voter evaluation interrupted.";
-    static final String ERROR_MULTI_EVALUATION_THREW     = "Multi-decision streaming evaluation for subscription {} threw (engine invariant: it must never throw); surfacing INDETERMINATE to the subscriber: {}";
     static final String ERROR_NO_PDP_CONFIGURATION       = "No PDP configuration found for pdpId '%s'.";
     static final String ERROR_UNEXPECTED_EVALUATION      = "Unexpected error during decision evaluation, returning INDETERMINATE.";
     static final String ERROR_VOTER_PRODUCED_NO_DECISION = "Voter produced no decision.";
@@ -146,17 +149,88 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         notifyOnSubscribe(lifecycleListeners(), subscriptionId, sub, pdpId);
         try {
             if (hasDecisionInterceptors()) {
-                val tv = computeTracedVoteSync(sub, subscriptionId, pdpId);
+                val tv = firstResult(pdpId,
+                        pdp -> tracedOrNull(voteWithoutAttributeDependencies(pdp, sub, subscriptionId)),
+                        maybePdp -> evaluateTracedVotes(maybePdp, sub, subscriptionId, pdpId),
+                        () -> tracedNoConfiguration(pdpId, timestampSource),
+                        pdp -> TracedVote.of(errorVote(pdp, ERROR_INTERRUPTED), timestampSource.instant()));
                 dispatchDecisionObservers(decisionInterceptors(), tv, tv.timestamp(), subscriptionId, sub);
                 return tv.authorizationDecision();
             }
-            return computeVoteSync(sub, subscriptionId, pdpId).authorizationDecision();
+            return firstResult(pdpId, pdp -> voteWithoutAttributeDependencies(pdp, sub, subscriptionId),
+                    maybePdp -> evaluateVotes(maybePdp, sub, subscriptionId, pdpId), () -> noConfigurationVote(pdpId),
+                    pdp -> errorVote(pdp, ERROR_INTERRUPTED)).authorizationDecision();
         } catch (RuntimeException e) {
             log.warn(ERROR_UNEXPECTED_EVALUATION, e);
             return AuthorizationDecision.INDETERMINATE;
         } finally {
             notifyOnUnsubscribe(lifecycleListeners(), subscriptionId);
         }
+    }
+
+    /**
+     * Answers a request for one result. If the PDP decides without attribute
+     * dependencies, the result is returned at once on the calling thread.
+     * Otherwise the request is the first result of the stream a streaming
+     * request gets, so it waits for attributes and follows a change of the PDP
+     * configuration in the same way.
+     *
+     * @param <T> the result
+     * @param pdpId the id of the PDP to ask
+     * @param withoutAttributeDependencies the result of the PDP if it needs
+     * no attribute, otherwise null
+     * @param results the stream of results of a streaming request
+     * @param noConfiguration the result when the PDP id has no PDP
+     * @param interrupted the result when the calling thread is interrupted
+     * while it waits
+     * @return the result
+     */
+    private <T> T firstResult(String pdpId, Function<CompiledPdp, @Nullable T> withoutAttributeDependencies,
+            Function<Optional<CompiledPdp>, Stream<T>> results, Supplier<T> noConfiguration,
+            Function<CompiledPdp, T> interrupted) {
+        val maybePdp = pdpConfigurationSource.getCurrentConfiguration(pdpId);
+        if (maybePdp.isEmpty()) {
+            return noConfiguration.get();
+        }
+        val pdp       = maybePdp.get();
+        val immediate = withoutAttributeDependencies.apply(pdp);
+        if (immediate != null) {
+            return immediate;
+        }
+        try (val following = rewireOnConfigChange(pdpId, results)) {
+            val first = following.awaitNext();
+            return first == null ? interrupted.apply(pdp) : first;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return interrupted.apply(pdp);
+        }
+    }
+
+    /**
+     * The vote of the initial evaluation if it settles the request: it is a
+     * decision, or it has no attribute dependencies that could still lead to
+     * one.
+     *
+     * @return the vote, or null if the PDP has to wait for attributes
+     */
+    private @Nullable Vote voteWithoutAttributeDependencies(CompiledPdp pdp, AuthorizationSubscription sub,
+            String subscriptionId) {
+        val initial = EvaluationLoop
+                .guardingTheStack(() -> evaluateVoter(pdp.voter(), evaluationContext(pdp, sub, subscriptionId)));
+        if (initial.vote() != null) {
+            return initial.vote();
+        }
+        return initial.attributeDependencies().isEmpty() ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : null;
+    }
+
+    private @Nullable TracedVote tracedOrNull(@Nullable Vote vote) {
+        return vote == null ? null : TracedVote.of(vote, timestampSource.instant());
+    }
+
+    private Stream<Vote> evaluateVotes(Optional<CompiledPdp> maybePdp, AuthorizationSubscription sub,
+            String subscriptionId, String pdpId) {
+        return maybePdp.map(pdp -> voteStream(pdp, sub, subscriptionId))
+                .orElseGet(() -> singleton(noConfigurationVote(pdpId)));
     }
 
     @Override
@@ -173,9 +247,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     private Stream<AuthorizationDecision> evaluateDecisions(Optional<CompiledPdp> maybePdp,
             AuthorizationSubscription sub, String subscriptionId, String pdpId) {
         try {
-            val voteSource = maybePdp.map(pdp -> voteStream(pdp, sub, subscriptionId))
-                    .orElseGet(() -> singleton(noConfigurationVote(pdpId)));
-            return mapStream(voteSource, Vote::authorizationDecision);
+            return mapStream(evaluateVotes(maybePdp, sub, subscriptionId, pdpId), Vote::authorizationDecision);
         } catch (RuntimeException e) {
             log.warn(ERROR_UNEXPECTED_EVALUATION, e);
             return singleton(AuthorizationDecision.INDETERMINATE);
@@ -292,36 +364,29 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * tooling.
      */
     public VoteWithCoverage decideOnceWithCoverage(AuthorizationSubscription sub, String pdpId) {
-        val subscriptionId   = idFactory.newRandom();
-        val pdpConfiguration = pdpConfigurationSource.getCurrentConfiguration(pdpId);
-        if (pdpConfiguration.isEmpty()) {
+        val subscriptionId = idFactory.newRandom();
+        try {
+            return firstResult(pdpId, pdp -> coverageWithoutAttributeDependencies(pdp, sub, subscriptionId),
+                    maybePdp -> evaluateCoverage(maybePdp, sub, subscriptionId, pdpId),
+                    () -> new VoteWithCoverage(noConfigurationVote(pdpId), null),
+                    pdp -> new VoteWithCoverage(errorVote(pdp, ERROR_INTERRUPTED), null));
+        } catch (RuntimeException e) {
+            log.warn(ERROR_UNEXPECTED_EVALUATION, e);
             return new VoteWithCoverage(noConfigurationVote(pdpId), null);
         }
-        val pdp     = pdpConfiguration.get();
-        val baseCtx = evaluationContext(pdp, sub, subscriptionId);
-        try {
-            val initial = BrokerEvalLoops.guardStack(pdp.coverageVoter()::evaluate, baseCtx);
-            if (initial.voteResult().attributeDependencies().isEmpty()) {
-                val v = initial.voteResult().vote();
-                return new VoteWithCoverage(v == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : v,
-                        initial.coverage());
-            }
-            if (initial.voteResult().vote() != null) {
-                return new VoteWithCoverage(initial.voteResult().vote(), initial.coverage());
-            }
-            return Voters.awaitFirstVoteWithCoverage(attributeBroker, subscriptionId,
-                    initial.voteResult().attributeDependencies().invocations(),
-                    (attributeBindings, captured) -> pdp.coverageVoter().evaluate(
-                            baseCtx.withAttributeBindings(attributeBindings).withCapturedHeadValues(captured)));
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            return new VoteWithCoverage(errorVote(pdp, ERROR_INTERRUPTED), null);
-        } catch (EvaluationException ee) {
-            return new VoteWithCoverage(errorVote(pdp, ERROR_EVALUATOR_THREW), null);
-        } catch (RuntimeException re) {
-            log.warn(ERROR_UNEXPECTED_EVALUATION, re);
-            return new VoteWithCoverage(errorVote(pdp, ERROR_EVALUATOR_THREW), null);
+    }
+
+    private @Nullable VoteWithCoverage coverageWithoutAttributeDependencies(CompiledPdp pdp,
+            AuthorizationSubscription sub, String subscriptionId) {
+        val initial = EvaluationLoop
+                .guardingTheStack(() -> pdp.coverageVoter().evaluate(evaluationContext(pdp, sub, subscriptionId)));
+        val vote    = initial.voteResult().vote();
+        if (vote != null) {
+            return new VoteWithCoverage(vote, initial.coverage());
         }
+        return initial.voteResult().attributeDependencies().isEmpty()
+                ? new VoteWithCoverage(errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION), initial.coverage())
+                : null;
     }
 
     /**
@@ -350,34 +415,10 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
 
     private Stream<VoteWithCoverage> coverageStream(CompiledPdp pdp, AuthorizationSubscription sub,
             String subscriptionId) {
-        val out     = new QueueStream<VoteWithCoverage>();
-        val baseCtx = evaluationContext(pdp, sub, subscriptionId);
-        val initial = BrokerEvalLoops.guardStack(pdp.coverageVoter()::evaluate, baseCtx);
-        if (initial.voteResult().attributeDependencies().isEmpty()) {
-            val v = initial.voteResult().vote();
-            out.put(new VoteWithCoverage(v == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : v,
-                    initial.coverage()));
-            out.complete();
-            return out;
-        }
-        if (initial.voteResult().vote() != null) {
-            out.put(new VoteWithCoverage(initial.voteResult().vote(), initial.coverage()));
-        }
-        val handle = BrokerEvalLoops.openWithHead(attributeBroker, subscriptionId,
-                initial.voteResult().attributeDependencies().invocations(),
-                (bindings, captured) -> pdp.coverageVoter()
-                        .evaluate(baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(captured)),
-                (r, bindings) -> {
-                    if (r.voteResult().vote() != null) {
-                        out.put(new VoteWithCoverage(r.voteResult().vote(), r.coverage()));
-                    }
-                }, r -> r.voteResult().attributeDependencies(), cause -> {
-                    if (cause != null) {
-                        out.put(new VoteWithCoverage(errorVote(pdp, ERROR_EVALUATOR_THREW), null));
-                    }
-                    out.complete();
-                });
-        out.onClose(handle::close);
+        val out = new QueueStream<VoteWithCoverage>();
+        startEvaluationLoop(pdp, sub, subscriptionId, pdp.coverageVoter()::evaluate, VoteResultWithCoverage::voteResult,
+                (result, read) -> new VoteWithCoverage(result.voteResult().vote(), result.coverage()),
+                vote -> new VoteWithCoverage(vote, null), out::put, out::complete, out::onClose);
         return out;
     }
 
@@ -411,84 +452,6 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
 
     public Stream<TracedVote> gatherVotes(AuthorizationSubscription sub) {
         return gatherVotes(sub, DEFAULT_PDP_ID);
-    }
-
-    private Vote computeVoteSync(AuthorizationSubscription sub, String subscriptionId, String pdpId) {
-        val pdpConfiguration = pdpConfigurationSource.getCurrentConfiguration(pdpId);
-        if (pdpConfiguration.isEmpty()) {
-            return noConfigurationVote(pdpId);
-        }
-        return evaluateOnceSync(pdpConfiguration.get(), sub, subscriptionId);
-    }
-
-    private Vote evaluateOnceSync(CompiledPdp pdp, AuthorizationSubscription sub, String subscriptionId) {
-        val baseCtx = evaluationContext(pdp, sub, subscriptionId);
-        return switch (pdp.voter()) {
-        case Vote v        -> v;
-        case PureVoter p   -> vote(p, baseCtx);
-        case StreamVoter s -> evaluateStreamingSync(pdp, baseCtx, subscriptionId, s);
-        };
-    }
-
-    private Vote evaluateStreamingSync(CompiledPdp pdp, EvaluationContext baseCtx, String subscriptionId,
-            StreamVoter voter) {
-        val initial = evaluate(voter, baseCtx);
-        if (initial.attributeDependencies().isEmpty()) {
-            return initial.vote() == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : initial.vote();
-        }
-        if (initial.vote() != null) {
-            return initial.vote();
-        }
-        try {
-            return Voters.awaitFirstVote(attributeBroker, subscriptionId, initial.attributeDependencies().invocations(),
-                    (attributeBindings, captured) -> voter.evaluate(
-                            baseCtx.withAttributeBindings(attributeBindings).withCapturedHeadValues(captured)));
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            return errorVote(pdp, ERROR_INTERRUPTED);
-        } catch (EvaluationException ee) {
-            return errorVote(pdp, ERROR_EVALUATOR_THREW);
-        }
-    }
-
-    private TracedVote computeTracedVoteSync(AuthorizationSubscription sub, String subscriptionId, String pdpId) {
-        val pdpConfiguration = pdpConfigurationSource.getCurrentConfiguration(pdpId);
-        return pdpConfiguration.map(pdp -> evaluateOnceTracedSync(pdp, sub, subscriptionId))
-                .orElseGet(() -> tracedNoConfiguration(pdpId, timestampSource));
-    }
-
-    private TracedVote evaluateOnceTracedSync(CompiledPdp pdp, AuthorizationSubscription sub, String subscriptionId) {
-        val baseCtx = evaluationContext(pdp, sub, subscriptionId);
-        return switch (pdp.voter()) {
-        case Vote v        -> TracedVote.of(v, timestampSource.instant());
-        case PureVoter p   -> TracedVote.of(vote(p, baseCtx), timestampSource.instant());
-        case StreamVoter s -> evaluateStreamingTracedSync(pdp, baseCtx, subscriptionId, s);
-        };
-    }
-
-    private TracedVote evaluateStreamingTracedSync(CompiledPdp pdp, EvaluationContext baseCtx, String subscriptionId,
-            StreamVoter voter) {
-        val initial = evaluate(voter, baseCtx);
-        if (initial.attributeDependencies().isEmpty()) {
-            return TracedVote.of(
-                    initial.vote() == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : initial.vote(),
-                    timestampSource.instant());
-        }
-        if (initial.vote() != null) {
-            return TracedVote.of(initial.vote(), timestampSource.instant());
-        }
-        try {
-            return Voters.awaitFirstTracedVote(attributeBroker, subscriptionId,
-                    initial.attributeDependencies().invocations(),
-                    (attributeBindings, captured) -> voter.evaluate(
-                            baseCtx.withAttributeBindings(attributeBindings).withCapturedHeadValues(captured)),
-                    timestampSource);
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            return TracedVote.of(errorVote(pdp, ERROR_INTERRUPTED), timestampSource.instant());
-        } catch (EvaluationException ee) {
-            return TracedVote.of(errorVote(pdp, ERROR_EVALUATOR_THREW), timestampSource.instant());
-        }
     }
 
     /**
@@ -614,95 +577,87 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     }
 
     private Stream<Vote> voteStream(CompiledPdp pdp, AuthorizationSubscription sub, String subscriptionId) {
-        val baseCtx = evaluationContext(pdp, sub, subscriptionId);
-        return switch (pdp.voter()) {
-        case Vote v        -> singleton(v);
-        case PureVoter p   -> singleton(vote(p, baseCtx));
-        case StreamVoter s -> streamingVoteStream(pdp, baseCtx, subscriptionId, s);
-        };
-    }
-
-    private Stream<Vote> streamingVoteStream(CompiledPdp pdp, EvaluationContext baseCtx, String subscriptionId,
-            StreamVoter voter) {
-        val out     = new LatestSlotStream<Vote>();
-        val initial = evaluate(voter, baseCtx);
-        if (initial.attributeDependencies().isEmpty()) {
-            out.put(initial.vote() == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : initial.vote());
-            out.complete();
-            return out;
-        }
-        if (initial.vote() != null) {
-            out.put(initial.vote());
-        }
-        val handle = BrokerEvalLoops.openWithHead(attributeBroker, subscriptionId,
-                initial.attributeDependencies().invocations(),
-                (bindings, captured) -> voter
-                        .evaluate(baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(captured)),
-                (r, bindings) -> {
-                    if (r.vote() != null) {
-                        out.put(r.vote());
-                    }
-                }, r -> r.attributeDependencies(), cause -> {
-                    if (cause != null) {
-                        out.put(errorVote(pdp, ERROR_EVALUATOR_THREW));
-                    }
-                    out.complete();
-                });
-        out.onClose(handle::close);
+        val out = new LatestSlotStream<Vote>();
+        startEvaluationLoop(pdp, sub, subscriptionId, ctx -> evaluateVoter(pdp.voter(), ctx), Function.identity(),
+                (result, read) -> result.vote(), Function.identity(), out::put, out::complete, out::onClose);
         return out;
     }
 
     private Stream<TracedVote> tracedVoteStream(CompiledPdp pdp, AuthorizationSubscription sub, String subscriptionId) {
-        val baseCtx = evaluationContext(pdp, sub, subscriptionId);
-        return switch (pdp.voter()) {
-        case Vote v        -> singleton(TracedVote.of(v, timestampSource.instant()));
-        case PureVoter p   -> singleton(TracedVote.of(vote(p, baseCtx), timestampSource.instant()));
-        case StreamVoter s -> streamingTracedVoteStream(pdp, baseCtx, subscriptionId, s);
-        };
-    }
-
-    private Stream<TracedVote> streamingTracedVoteStream(CompiledPdp pdp, EvaluationContext baseCtx,
-            String subscriptionId, StreamVoter voter) {
-        val out     = new LatestSlotStream<TracedVote>();
-        val initial = evaluate(voter, baseCtx);
-        if (initial.attributeDependencies().isEmpty()) {
-            val v = initial.vote() == null ? errorVote(pdp, ERROR_VOTER_PRODUCED_NO_DECISION) : initial.vote();
-            out.put(TracedVote.of(v, timestampSource.instant()));
-            out.complete();
-            return out;
-        }
-        if (initial.vote() != null) {
-            out.put(TracedVote.of(initial.vote(), timestampSource.instant()));
-        }
-        val handle = BrokerEvalLoops.openWithHead(attributeBroker, subscriptionId,
-                initial.attributeDependencies().invocations(),
-                (bindings, captured) -> voter
-                        .evaluate(baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(captured)),
-                (r, bindings) -> {
-                    if (r.vote() != null) {
-                        out.put(buildTracedVote(r, bindings, timestampSource));
-                    }
-                }, r -> r.attributeDependencies(), cause -> {
-                    if (cause != null) {
-                        out.put(TracedVote.of(errorVote(pdp, ERROR_EVALUATOR_THREW), timestampSource.instant()));
-                    }
-                    out.complete();
-                });
-        out.onClose(handle::close);
+        val out = new LatestSlotStream<TracedVote>();
+        startEvaluationLoop(pdp, sub, subscriptionId, ctx -> evaluateVoter(pdp.voter(), ctx), Function.identity(),
+                (result, read) -> new TracedVote(result.vote(), timestampSource.instant(),
+                        result.attributeDependencies().reads(), read),
+                vote -> TracedVote.of(vote, timestampSource.instant()), out::put, out::complete, out::onClose);
         return out;
     }
 
     /**
+     * Starts the evaluation loop of one authorization subscription and
+     * connects it to an output stream. This is the one place where the PDP
+     * evaluates over time, for plain votes, traced votes and votes with
+     * coverage alike.
+     * <p>
+     * Every evaluation runs through the head value capture loop with the
+     * captured head values of this authorization subscription.
+     *
+     * @param <R> the result of an evaluation
+     * @param <T> what the output stream carries
+     * @param evaluate evaluates the PDP against an evaluation context
+     * @param voteResultOf the vote and the dependencies of a result
+     * @param output the output for a result that is a decision, given the
+     * attribute bindings the evaluation read
+     * @param outputOfError the output for an error vote
+     * @param put puts an output into the stream
+     * @param complete completes the stream when no attribute dependency is
+     * left. The stream towards the PEP stays open, because a new PDP
+     * configuration can still change the decision
+     * @param onClose registers what closing the stream has to end
+     */
+    private <R, T> void startEvaluationLoop(CompiledPdp pdp, AuthorizationSubscription sub, String subscriptionId,
+            Function<EvaluationContext, R> evaluate, Function<R, VoteResult> voteResultOf,
+            BiFunction<R, Map<AttributeFinderInvocation, AttributeBinding>, T> output, Function<Vote, T> outputOfError,
+            Consumer<T> put, Runnable complete, Consumer<Runnable> onClose) {
+        val                                baseCtx                 = evaluationContext(pdp, sub, subscriptionId);
+        val                                capturedHeadValues      = new CapturedHeadValues();
+        Function<R, AttributeDependencies> attributeDependenciesOf = result -> voteResultOf.apply(result)
+                .attributeDependencies();
+        val                                loop                    = EvaluationLoop.start(attributeBroker,
+                subscriptionId,
+                attributeBindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, attributeBindings,
+                        () -> evaluate.apply(baseCtx.withAttributeBindings(attributeBindings)
+                                .withCapturedHeadValues(capturedHeadValues)),
+                        attributeDependenciesOf),
+                attributeDependenciesOf, (result, attributeBindings) -> {
+                                                                               val voteResult = voteResultOf
+                                                                                       .apply(result);
+                                                                               if (voteResult.vote() != null) {
+                                                                                   put.accept(output.apply(result,
+                                                                                           Voters.readAttributeBindings(
+                                                                                                   voteResult,
+                                                                                                   attributeBindings,
+                                                                                                   capturedHeadValues)));
+                                                                               } else if (voteResult
+                                                                                       .attributeDependencies()
+                                                                                       .isEmpty()) {
+                                                                                   put.accept(outputOfError
+                                                                                           .apply(errorVote(pdp,
+                                                                                                   ERROR_VOTER_PRODUCED_NO_DECISION)));
+                                                                               }
+                                                                           },
+                failure -> put.accept(outputOfError.apply(errorVote(pdp, ERROR_EVALUATOR_THREW))), complete);
+        onClose.accept(loop::close);
+    }
+
+    /**
      * Builds a {@link TracedVote} from a freshly-computed {@link VoteResult} plus
-     * the attribute bindings the round read. Shared
-     * with the reactive PDP so a single algorithm produces traced votes regardless
-     * of which transport the consumer
-     * uses.
+     * the attribute bindings the evaluation read.
      */
     public static TracedVote buildTracedVote(VoteResult result,
-            Map<AttributeFinderInvocation, AttributeBinding> attributeBindings, InstantSource timestampSource) {
+            Map<AttributeFinderInvocation, AttributeBinding> attributeBindings, CapturedHeadValues capturedHeadValues,
+            InstantSource timestampSource) {
         return new TracedVote(result.vote(), timestampSource.instant(), result.attributeDependencies().reads(),
-                Voters.readAttributeBindings(result, attributeBindings));
+                Voters.readAttributeBindings(result, attributeBindings, capturedHeadValues));
     }
 
     private Stream<MultiAuthorizationDecision> multiVoteStream(MultiAuthorizationSubscription multiSubscription,
@@ -711,144 +666,85 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
         for (val item : multiSubscription) {
             items.add(item);
         }
-        val out                          = new LatestSlotStream<MultiAuthorizationDecision>();
-        val capturedHeadValues           = new HashMap<String, CapturedHeadValues>();
-        val initialAttributeDependencies = new HashSet<AttributeFinderInvocation>();
-        val initial                      = evaluateRound(items, pdp, subscriptionId, Map.of(),
-                initialAttributeDependencies, capturedHeadValues);
-        if (initial != null) {
-            out.put(initial);
-        }
-        if (initialAttributeDependencies.isEmpty()) {
-            out.complete();
-            return out;
-        }
-        val terminated                 = new AtomicBoolean(false);
-        val firstAttributeDependencies = Set.copyOf(initialAttributeDependencies);
-        val handle                     = attributeBroker.open(subscriptionId, firstAttributeDependencies,
-                brokerBindings -> {
-                                                   if (terminated.get()) {
-                                                       // A prior round failed and surfaced INDETERMINATE. Idle on the
-                                                       // last dep set until the consumer closes the stream.
-                                                       return firstAttributeDependencies;
-                                                   }
-                                                   try {
-                                                       val newAttributeDependencies = new HashSet<AttributeFinderInvocation>();
-                                                       val multi            = evaluateRound(items, pdp, subscriptionId,
-                                                               brokerBindings, newAttributeDependencies,
-                                                               capturedHeadValues);
-                                                       if (multi != null) {
-                                                           out.put(multi);
-                                                       }
-                                                       if (newAttributeDependencies.isEmpty()) {
-                                                           // No attribute dependency is left for any contained
-                                                           // authorization subscription. The decisions are final for
-                                                           // this PDP configuration. Complete the stream so that the
-                                                           // attribute dependencies subscription is closed.
-                                                           terminated.set(true);
-                                                           out.complete();
-                                                           return firstAttributeDependencies;
-                                                       }
-                                                       return newAttributeDependencies;
-                                                   } catch (RuntimeException e) {
-                                                       // Engine invariant: the eval callback must never throw. The
-                                                       // broker
-                                                       // would swallow it and strand the subscriber on a stale
-                                                       // decision,
-                                                       // so surface a fail-closed INDETERMINATE and complete the
-                                                       // stream.
-                                                       terminated.set(true);
-                                                       log.error(ERROR_MULTI_EVALUATION_THREW, subscriptionId,
-                                                               e.getMessage(), e);
-                                                       out.put(indeterminateFor(items));
-                                                       out.complete();
-                                                       return firstAttributeDependencies;
-                                                   }
-                                               });
-        out.onClose(handle::close);
+        val out = new LatestSlotStream<MultiAuthorizationDecision>();
+        // Every contained authorization subscription has captured head values of its own. The ids
+        // of the head attribute finders are the same for all of them, because they evaluate the
+        // same compiled policies.
+        val capturedHeadValues = new HashMap<String, CapturedHeadValues>();
+        val loop               = EvaluationLoop.start(attributeBroker, subscriptionId,
+                attributeBindings -> evaluateAll(items, pdp, subscriptionId, attributeBindings, capturedHeadValues,
+                        pdp.plugins().functionBroker(), timestampSource,
+                        hasDecisionInterceptors() ? this::observePerSubTrace : null),
+                MultiEvaluation::attributeDependencies, (evaluation, attributeBindings) -> {
+                                           if (evaluation.decision() != null) {
+                                               out.put(evaluation.decision());
+                                           }
+                                       },
+                failure -> out.put(indeterminateFor(items)), out::complete);
+        out.onClose(loop::close);
         return out;
     }
 
     /**
-     * Evaluates one round across every sub in a multi- subscription
-     * bundle. Returns {@code null} when any sub
-     * fails to produce a vote (the round is suppressed). Otherwise returns the
-     * combined
-     * {@link MultiAuthorizationDecision}, accumulates every attribute dependency the round
-     * read into {@code attributeDependenciesAccumulator}, and
-     * (if supplied) hands each per-sub traced vote to {@code
-     * perSubTraceObserver}. Shared between both PDPs so the multi-vote loop is one
-     * implementation.
+     * The result of evaluating every contained authorization subscription of a
+     * multi-subscription against the same attribute bindings.
+     *
+     * @param decision the decisions, or null if a contained authorization
+     * subscription has no decision yet
+     * @param attributeDependencies the dependencies of all contained
+     * authorization subscriptions together
      */
-    public static MultiAuthorizationDecision evaluateRound(List<IdentifiableAuthorizationSubscription> items,
-            CompiledPdp pdp, String subscriptionId, Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
-            Set<AttributeFinderInvocation> attributeDependenciesAccumulator,
+    public record MultiEvaluation(
+            @Nullable MultiAuthorizationDecision decision,
+            AttributeDependencies attributeDependencies) {}
+
+    /**
+     * Evaluates every contained authorization subscription of a
+     * multi-subscription against the same attribute bindings. Each one runs
+     * through the head value capture loop with captured head values of its
+     * own. If one of them has no decision yet, there is no decision for the
+     * multi-subscription. Its dependencies still count, also those of the
+     * contained authorization subscriptions after it.
+     */
+    public static MultiEvaluation evaluateAll(List<IdentifiableAuthorizationSubscription> items, CompiledPdp pdp,
+            String subscriptionId, Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
             Map<String, CapturedHeadValues> capturedHeadValues, FunctionBroker functionBroker,
             InstantSource timestampSource,
-            BiConsumer<TracedVote, IdentifiableAuthorizationSubscription> perSubTraceObserver) {
-        val     multi   = new MultiAuthorizationDecision();
-        boolean pending = false;
+            @Nullable BiConsumer<TracedVote, IdentifiableAuthorizationSubscription> perSubTraceObserver) {
+        val multi                 = new MultiAuthorizationDecision();
+        val attributeDependencies = new AttributeDependencies();
+        var undecided             = false;
         for (val item : items) {
-            // Every contained authorization subscription has captured head values of its own.
-            // The ids of the head attribute finders are the same for all of them, because they
-            // evaluate the same compiled policies.
             val captured = capturedHeadValues.computeIfAbsent(item.subscriptionId(),
                     ignored -> new CapturedHeadValues());
             val ctx      = evaluationContext(pdp, item.subscription(), subscriptionId, functionBroker)
                     .withAttributeBindings(attributeBindings).withCapturedHeadValues(captured);
-            // Head value capture loop of this contained authorization subscription, see
-            // BrokerEvalLoops.openWithHead.
-            VoteResult r;
-            do {
-                r = evaluateVoter(pdp.voter(), ctx);
-            } while (captured.capture(r.attributeDependencies(), attributeBindings));
-            attributeDependenciesAccumulator.addAll(r.attributeDependencies().invocations());
-            val vote = r.vote();
-            if (pending || vote == null) {
-                // Later items still contribute their live and frozen attribute dependencies.
-                pending = true;
+            val result   = EvaluationLoop.captureHeadValues(captured, attributeBindings,
+                    () -> evaluateVoter(pdp.voter(), ctx), VoteResult::attributeDependencies);
+            attributeDependencies.merge(result.attributeDependencies());
+            val vote = result.vote();
+            if (undecided || vote == null) {
+                undecided = true;
                 continue;
             }
             if (perSubTraceObserver != null) {
-                perSubTraceObserver.accept(buildTracedVote(r,
-                        BrokerEvalLoops.readBindings(attributeBindings, r.attributeDependencies(), captured),
-                        timestampSource), item);
+                perSubTraceObserver.accept(buildTracedVote(result, attributeBindings, captured, timestampSource), item);
             }
             multi.setDecision(item.subscriptionId(), vote.authorizationDecision());
         }
-        if (pending) {
-            return null;
-        }
-        return multi;
+        return new MultiEvaluation(undecided ? null : multi, attributeDependencies);
     }
 
     /**
-     * Dispatches a {@link Voter} variant to its evaluator. Shared between both PDPs
-     * so the variant table lives in one
-     * place.
+     * Dispatches a {@link Voter} variant to its evaluator. A vote that is fixed
+     * or needs no attributes has no attribute dependencies.
      */
     public static VoteResult evaluateVoter(Voter voter, EvaluationContext ctx) {
         return switch (voter) {
         case Vote v        -> new VoteResult(v, new AttributeDependencies());
-        case PureVoter p   -> new VoteResult(vote(p, ctx), new AttributeDependencies());
-        case StreamVoter s -> evaluate(s, ctx);
+        case PureVoter p   -> new VoteResult(p.vote(ctx), new AttributeDependencies());
+        case StreamVoter s -> s.evaluate(ctx);
         };
-    }
-
-    private static Vote vote(PureVoter voter, EvaluationContext ctx) {
-        try {
-            return voter.vote(ctx);
-        } catch (StackOverflowError e) {
-            throw BrokerEvalLoops.stackOverflow(e);
-        }
-    }
-
-    private static VoteResult evaluate(StreamVoter voter, EvaluationContext ctx) {
-        try {
-            return voter.evaluate(ctx);
-        } catch (StackOverflowError e) {
-            throw BrokerEvalLoops.stackOverflow(e);
-        }
     }
 
     private Stream<IdentifiableAuthorizationDecision> identifiableChangeStream(
@@ -986,15 +882,6 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
 
     private EvaluationContext evaluationContext(CompiledPdp pdp, AuthorizationSubscription sub, String subscriptionId) {
         return evaluationContext(pdp, sub, subscriptionId, pdp.plugins().functionBroker());
-    }
-
-    private MultiAuthorizationDecision evaluateRound(List<IdentifiableAuthorizationSubscription> items, CompiledPdp pdp,
-            String subscriptionId, Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
-            Set<AttributeFinderInvocation> attributeDependenciesAccumulator,
-            Map<String, CapturedHeadValues> capturedHeadValues) {
-        return evaluateRound(items, pdp, subscriptionId, attributeBindings, attributeDependenciesAccumulator,
-                capturedHeadValues, pdp.plugins().functionBroker(), timestampSource,
-                hasDecisionInterceptors() ? this::observePerSubTrace : null);
     }
 
     private void observePerSubTrace(TracedVote perSubTraced, IdentifiableAuthorizationSubscription item) {

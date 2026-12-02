@@ -25,8 +25,10 @@ import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.BrokerEvalLoops;
+import io.sapl.attributes.broker.EvaluationLoop;
 import lombok.experimental.UtilityClass;
+import io.sapl.api.model.CapturedHeadValues;
+import io.sapl.api.model.StreamEvaluation;
 import lombok.val;
 
 import java.util.UUID;
@@ -70,26 +72,19 @@ public class ExpressionEvaluator {
             return stream;
         }
 
-        val initialAttributeDependencies = new AttributeDependencies();
-        StreamOperator.evalChild(streamOp, baseCtx, initialAttributeDependencies);
-        if (initialAttributeDependencies.isEmpty()) {
-            if (streamOp.evaluate(baseCtx).result() instanceof Value value) {
-                stream.put(value);
-            }
-            stream.complete();
-            return stream;
-        }
-
-        val sub = BrokerEvalLoops.openWithHead(broker, "vt-eval-" + UUID.randomUUID(),
-                initialAttributeDependencies.invocations(),
-                (bindings, captured) -> streamOp
-                        .evaluate(baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(captured)),
-                (evaluation, bindings) -> {
-                    if (evaluation.result() instanceof Value value) {
-                        stream.put(value);
-                    }
-                }, evaluation -> evaluation.attributeDependencies(), e -> stream.complete());
-        stream.onClose(sub::close);
+        val capturedHeadValues = new CapturedHeadValues();
+        val loop               = EvaluationLoop.start(broker, "vt-eval-" + UUID.randomUUID(),
+                bindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, bindings,
+                        () -> streamOp.evaluate(
+                                baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues)),
+                        StreamEvaluation::attributeDependencies),
+                StreamEvaluation::attributeDependencies, (evaluation, bindings) -> {
+                                           if (evaluation.result() instanceof Value value) {
+                                               stream.put(value);
+                                           }
+                                       },
+                failure -> stream.complete(), stream::complete);
+        stream.onClose(loop::close);
         return stream;
     }
 }
