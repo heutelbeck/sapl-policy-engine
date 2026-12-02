@@ -55,7 +55,7 @@ import lombok.val;
  * {@code getHeader}, etc.) return the buffered
  * state, not the underlying delegate. Writes through either the servlet API or
  * the {@link MutableHttpResponse} API
- * mutate the buffer; nothing reaches the client until {@link #commit()} runs.
+ * mutate the buffer. Nothing reaches the client until {@link #commit()} runs.
  * {@link #isModified()} ticks for mutations made through the typed API, the
  * standard mutator methods on the {@link #headers()} view,
  * {@link #getOutputStream()}, or {@link #getWriter()}.

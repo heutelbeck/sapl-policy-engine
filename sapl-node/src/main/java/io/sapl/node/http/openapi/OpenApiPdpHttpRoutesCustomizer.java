@@ -43,7 +43,7 @@ import lombok.val;
  * The bypass servlets at {@code /api/pdp/*} live outside the
  * {@code DispatcherServlet} and therefore cannot be auto-introspected by
  * springdoc. The static resource at
- * {@code /static/openapi/pdp-http.yaml} is the source of truth; this
+ * {@code /static/openapi/pdp-http.yaml} is the source of truth. This
  * customizer parses it once at bean creation and folds its paths, schemas,
  * response definitions and tags into the live OpenAPI document on each
  * {@code /v3/api-docs} request.

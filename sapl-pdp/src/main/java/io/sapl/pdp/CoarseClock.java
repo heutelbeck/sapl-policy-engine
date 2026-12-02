@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * request, this clock maintains a cached
  * timestamp string that is updated at a configurable interval (default: 10ms).
  * This trades timestamp precision for
- * throughput - suitable for scenarios where millions of timestamps per second
+ * throughput. It is suitable for scenarios where millions of timestamps per second
  * are needed and 10ms precision is
  * acceptable.
  * <p>
@@ -101,7 +101,7 @@ public final class CoarseClock implements InstantSource, AutoCloseable {
      * Precision is limited by the configured
      * update interval.
      * <p>
-     * This is a very cheap operation - just an atomic reference read with no
+     * This is a very cheap operation. It is just an atomic reference read with no
      * allocation or system calls.
      *
      * @return the cached UTC timestamp string in ISO-8601 format
@@ -113,8 +113,8 @@ public final class CoarseClock implements InstantSource, AutoCloseable {
     /**
      * Returns the current cached tick as an {@link Instant}.
      * <p>
-     * Like {@link #now()}, this is a cheap atomic read with no system call;
-     * precision is limited by the configured update interval. The returned
+     * Like {@link #now()}, this is a cheap atomic read with no system call.
+     * Precision is limited by the configured update interval. The returned
      * instant is the same tick that backs {@link #now()}.
      *
      * @return the cached UTC instant

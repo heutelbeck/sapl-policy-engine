@@ -48,7 +48,7 @@ class ValueJsonMarshallerTests {
     private static final int    HORROR_LEVEL_MAX    = 100;
     private static final String SURROGATE_PAIR      = "\uD83D\uDE00";
 
-    // Round-trip Conversion Tests - Primitives
+    // Round-trip Conversion Tests: Primitives
 
     @ParameterizedTest(name = "round-trip null: {0}")
     @MethodSource("nullValues")
@@ -188,7 +188,7 @@ class ValueJsonMarshallerTests {
         assertThat(ValueJsonMarshaller.toPrettyString(array)).contains("ERROR");
     }
 
-    // Round-trip Conversion Tests - Collections
+    // Round-trip Conversion Tests: Collections
 
     @ParameterizedTest(name = "round-trip empty: {0}")
     @MethodSource("emptyCollections")

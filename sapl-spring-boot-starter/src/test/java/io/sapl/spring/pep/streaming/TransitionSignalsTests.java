@@ -41,8 +41,8 @@ import reactor.test.StepVerifier;
  * <p>
  * Test pattern mirrors the streaming PEP's actual output shape: a
  * {@code flatMap} barrier that raises boundary
- * exceptions per item. That barrier is what makes {@code onErrorContinue} work;
- * tests must reproduce it for the helper
+ * exceptions per item. That barrier is what makes {@code onErrorContinue} work.
+ * Tests must reproduce it for the helper
  * to behave under test as it does in production.
  */
 class TransitionSignalsTests {

@@ -22,7 +22,7 @@ import java.time.Instant;
 /**
  * Observes every {@link TracedDecision} produced by the PDP. Implementations
  * are observation plugins (logging, metrics, audit). The PDP catches and
- * logs any exception thrown from {@link #onDecision}; misbehaving
+ * logs any exception thrown from {@link #onDecision}. Misbehaving
  * interceptors must not affect authorization correctness.
  * <p>
  * Observe-only by design. Decisions cannot be mutated through this surface.

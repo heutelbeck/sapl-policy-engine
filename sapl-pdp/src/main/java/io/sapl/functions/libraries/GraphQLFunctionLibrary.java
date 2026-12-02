@@ -271,7 +271,7 @@ public class GraphQLFunctionLibrary {
     static final String ERROR_SCHEMA_TOO_LARGE     = "Schema exceeds maximum size of %s bytes.";
     static final String ERROR_SHA256_NOT_AVAILABLE = "SHA-256 algorithm not available.";
 
-    // JSON field names - common fields
+    // JSON field names: common fields
     private static final String FIELD_VALID       = "valid";
     private static final String FIELD_OPERATION   = "operation";
     private static final String FIELD_FIELDS      = "fields";
@@ -280,7 +280,7 @@ public class GraphQLFunctionLibrary {
     private static final String FIELD_COMPLEXITY  = "complexity";
     private static final String FIELD_ERRORS      = "errors";
 
-    // JSON field names - security metrics
+    // JSON field names: security metrics
     private static final String FIELD_SECURITY               = "security";
     private static final String FIELD_ALIAS_COUNT            = "aliasCount";
     private static final String FIELD_ROOT_FIELD_COUNT       = "rootFieldCount";
@@ -291,7 +291,7 @@ public class GraphQLFunctionLibrary {
     private static final String FIELD_DIRECTIVE_COUNT        = "directiveCount";
     private static final String FIELD_DIRECTIVES_PER_FIELD   = "directivesPerField";
 
-    // JSON field names - AST details
+    // JSON field names: AST details
     private static final String FIELD_AST            = "ast";
     private static final String FIELD_OPERATION_NAME = "operationName";
     private static final String FIELD_TYPES          = "types";
@@ -301,12 +301,12 @@ public class GraphQLFunctionLibrary {
     private static final String FIELD_FRAGMENT_COUNT = "fragmentCount";
     private static final String FIELD_DIRECTIVES     = "directives";
 
-    // JSON field names - schema AST
+    // JSON field names: schema AST
     private static final String FIELD_KIND      = "kind";
     private static final String FIELD_NAME      = "name";
     private static final String FIELD_TYPE_NAME = "typeName";
 
-    // Schema cache - LRU with size limit, keyed by SHA-256 hash to bound key memory
+    // Schema cache as LRU with size limit, keyed by SHA-256 hash to bound key memory.
     private static final Map<String, GraphQLSchema> SCHEMA_CACHE = Collections
             .synchronizedMap(new LinkedHashMap<>(MAX_SCHEMA_CACHE_SIZE, CACHE_LOAD_FACTOR, CACHE_ACCESS_ORDER) {
                 @Override

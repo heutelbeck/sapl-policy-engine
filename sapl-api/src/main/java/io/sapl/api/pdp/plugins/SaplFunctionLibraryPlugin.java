@@ -26,7 +26,7 @@ import io.sapl.api.functions.FunctionLibraryProvider;
  * PF4J extension point through which a plugin contributes function libraries to
  * the PDP.
  * <p>
- * A plugin implements this interface; to be loaded from a plugin JAR by the
+ * A plugin implements this interface. To be loaded from a plugin JAR by the
  * SAPL plugin engine the implementation is
  * additionally annotated with {@code org.pf4j.Extension}. The engine discovers
  * all such extensions, collects their

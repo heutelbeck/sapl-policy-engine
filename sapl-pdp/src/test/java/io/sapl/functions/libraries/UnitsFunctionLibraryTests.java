@@ -82,21 +82,21 @@ class UnitsFunctionLibraryTests {
                 arguments("42", 42.0, "plain integer"), arguments("4.14159", 4.14159, "plain decimal"),
                 arguments("0", 0.0, "zero"), arguments("-100", -100.0, "negative integer"),
 
-                // Decimal units - K (kilo)
+                // Decimal units: K (kilo)
                 arguments("5K", 5000.0, "kilo: 5K"), arguments("10K", 10000.0, "kilo: 10K"),
                 arguments("1K", 1000.0, "kilo: 1K"), arguments("0.5K", 500.0, "kilo: fractional 0.5K"),
                 arguments("-5K", -5000.0, "kilo: negative -5K"), arguments("0K", 0.0, "kilo: zero 0K"),
 
-                // Decimal units - M (mega)
+                // Decimal units: M (mega)
                 arguments("4M", 4000000.0, "mega: 4M"), arguments("1.5M", 1500000.0, "mega: fractional 1.5M"),
                 arguments("0.001M", 1000.0, "mega: small fraction 0.001M"), arguments("2.5M", 2500000.0, "mega: 2.5M"),
 
-                // Decimal units - G (giga)
+                // Decimal units: G (giga)
                 arguments("10G", 10000000000.0, "giga: 10G"), arguments("1G", 1000000000.0, "giga: 1G"),
                 arguments("0.5G", 500000000.0, "giga: fractional 0.5G"),
                 arguments("2.25G", 2250000000.0, "giga: 2.25G"),
 
-                // Decimal units - T, P, E
+                // Decimal units: T, P, E
                 arguments("1T", 1000000000000.0, "tera: 1T"),
                 arguments("0.5T", 500000000000.0, "tera: fractional 0.5T"),
                 arguments("2T", 2000000000000.0, "tera: 2T"), arguments("1P", 1000000000000000.0, "peta: 1P"),
@@ -106,10 +106,10 @@ class UnitsFunctionLibraryTests {
                 arguments("1500m", 1.5, "milli: 1500m"), arguments("500m", 0.5, "milli: 500m"),
                 arguments("1m", 0.001, "milli: 1m"), arguments("2000m", 2.0, "milli: 2000m"),
 
-                // Case sensitivity - m vs M
+                // Case sensitivity: m vs M
                 arguments("1500M", 1500000000.0, "case sensitivity: 1500M (mega) vs 1500m (milli)"),
 
-                // Binary units - Ki, Mi, Gi, Ti, Pi, Ei
+                // Binary units: Ki, Mi, Gi, Ti, Pi, Ei
                 arguments("1Ki", 1024.0, "binary kilo: 1Ki"), arguments("2Ki", 2048.0, "binary kilo: 2Ki"),
                 arguments("10Ki", 10240.0, "binary kilo: 10Ki"),
                 arguments("0.5Ki", 512.0, "binary kilo: fractional 0.5Ki"),
@@ -182,40 +182,40 @@ class UnitsFunctionLibraryTests {
                 arguments("0", 0.0, "zero bytes"), arguments("-512", -512.0, "negative bytes"),
                 arguments("-5KB", -5000.0, "negative kilobytes"), arguments("0MB", 0.0, "zero megabytes"),
 
-                // Decimal byte units - KB
+                // Decimal byte units: KB
                 arguments("10KB", 10000.0, "decimal kilo: 10KB"), arguments("5KB", 5000.0, "decimal kilo: 5KB"),
                 arguments("1KB", 1000.0, "decimal kilo: 1KB"),
                 arguments("0.5KB", 500.0, "decimal kilo: fractional 0.5KB"),
 
-                // Decimal byte units - MB
+                // Decimal byte units: MB
                 arguments("4MB", 4000000.0, "decimal mega: 4MB"),
                 arguments("1.5MB", 1500000.0, "decimal mega: fractional 1.5MB"),
                 arguments("10MB", 10000000.0, "decimal mega: 10MB"),
                 arguments("2.5MB", 2500000.0, "decimal mega: 2.5MB"),
 
-                // Decimal byte units - GB
+                // Decimal byte units: GB
                 arguments("1GB", 1000000000.0, "decimal giga: 1GB"),
                 arguments("5GB", 5000000000.0, "decimal giga: 5GB"),
                 arguments("0.5GB", 500000000.0, "decimal giga: fractional 0.5GB"),
                 arguments("2.25GB", 2250000000.0, "decimal giga: 2.25GB"),
 
-                // Decimal byte units - TB
+                // Decimal byte units: TB
                 arguments("1TB", 1000000000000.0, "decimal tera: 1TB"),
                 arguments("2TB", 2000000000000.0, "decimal tera: 2TB"),
                 arguments("0.5TB", 500000000000.0, "decimal tera: fractional 0.5TB"),
 
-                // Binary byte units - KiB
+                // Binary byte units: KiB
                 arguments("1KiB", 1024.0, "binary kilo: 1KiB"), arguments("2KiB", 2048.0, "binary kilo: 2KiB"),
                 arguments("10KiB", 10240.0, "binary kilo: 10KiB"),
                 arguments("0.5KiB", 512.0, "binary kilo: fractional 0.5KiB"),
 
-                // Binary byte units - MiB
+                // Binary byte units: MiB
                 arguments("1MiB", 1048576.0, "binary mega: 1MiB"), arguments("2MiB", 2097152.0, "binary mega: 2MiB"),
                 arguments("5MiB", 5242880.0, "binary mega: 5MiB"),
                 arguments("0.5MiB", 524288.0, "binary mega: fractional 0.5MiB"),
                 arguments("10.75MiB", 11272192.0, "binary mega: 10.75MiB"),
 
-                // Binary byte units - GiB, TiB
+                // Binary byte units: GiB, TiB
                 arguments("1GiB", 1073741824.0, "binary giga: 1GiB"),
                 arguments("2GiB", 2147483648.0, "binary giga: 2GiB"),
                 arguments("0.5GiB", 536870912.0, "binary giga: fractional 0.5GiB"),

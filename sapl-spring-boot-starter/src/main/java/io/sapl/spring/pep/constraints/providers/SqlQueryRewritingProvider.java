@@ -108,8 +108,8 @@ import net.sf.jsqlparser.statement.update.Update;
  * <li>SELECT is a {@code SetOperationList} (UNION/INTERSECT/EXCEPT) and
  * conditions are present</li>
  * <li>A {@code columns} projection is present and the SELECT is not a
- * {@code PlainSelect} (e.g. UNION/INTERSECT/EXCEPT or a parenthesized select);
- * the projection cannot be narrowed safely, so it is not silently leaked</li>
+ * {@code PlainSelect} (e.g. UNION/INTERSECT/EXCEPT or a parenthesized select).
+ * The projection cannot be narrowed safely, so it is not silently leaked</li>
  * </ul>
  */
 public class SqlQueryRewritingProvider implements ConstraintHandlerProvider {

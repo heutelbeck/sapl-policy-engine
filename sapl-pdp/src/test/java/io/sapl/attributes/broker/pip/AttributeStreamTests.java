@@ -428,7 +428,7 @@ class AttributeStreamTests {
 
     /**
      * Scriptable {@link Stream} test double backed by a
-     * {@link LatestSlotStream}; tests can drive emit/error/complete
+     * {@link LatestSlotStream}. Tests can drive emit/error/complete
      * from any thread.
      */
     private static class ScriptedStream implements Stream<Value> {

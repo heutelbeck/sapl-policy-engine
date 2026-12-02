@@ -63,7 +63,7 @@ import tools.jackson.databind.json.JsonMapper;
  * The configuration ID uniquely identifies a specific publication of a PDP
  * configuration. This ID is available during policy evaluation and enables
  * correlation of authorization decisions with the exact policy set that
- * produced them. Explicit IDs exist only in bundle manifests; pdp.json never
+ * produced them. Explicit IDs exist only in bundle manifests. The pdp.json never
  * carries a configuration ID, and a pdp.json still containing one is rejected.
  * </p>
  * <ul>
@@ -77,7 +77,7 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code res:<name>@<hash16>}.</li>
  * </ul>
  * <p>
- * Derived IDs are recomputed on every load and never persisted; identical
+ * Derived IDs are recomputed on every load and never persisted. Identical
  * content always yields the identical ID.
  * </p>
  * <h2>Security: TOCTOU Mitigation</h2>
@@ -183,7 +183,7 @@ public class PDPConfigurationLoader {
         // Key the provenance map by the document source string so a consumer holding a
         // saplDocuments() entry can recover its .sapl filename by direct lookup. The
         // loader assembles saplContents as filename to source, but only the source
-        // strings survive into PDPConfiguration.saplDocuments(); inverting to
+        // strings survive into PDPConfiguration.saplDocuments(). Inverting to
         // source to filename is the unambiguous join back to the originating file. Only
         // policy filenames enter here, never the content of any secrets file.
         val documentFiles = new HashMap<String, String>();

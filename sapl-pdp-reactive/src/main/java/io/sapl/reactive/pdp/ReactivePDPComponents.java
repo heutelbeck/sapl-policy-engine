@@ -27,7 +27,7 @@ import io.sapl.pdp.PDPComponents;
  * / {@link reactor.core.publisher.Mono} interface get one without
  * forcing a Reactor dependency on the core engine.
  * <p>
- * Close-propagates to the wrapped {@link PDPComponents}; consumers
+ * Close-propagates to the wrapped {@link PDPComponents}. Consumers
  * release everything by closing this record.
  *
  * @since 4.1.0

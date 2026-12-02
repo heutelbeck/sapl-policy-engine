@@ -39,7 +39,7 @@ import java.util.function.Supplier;
  * Adapter that exposes a {@link MultiplexingBlockingPolicyDecisionPoint} through the
  * Reactor-flavoured {@link ReactivePolicyDecisionPoint} contract. Every
  * decision flow runs on the blocking PDP using the SAPL
- * {@link Stream} primitive; this class only bridges those streams to
+ * {@link Stream} primitive. This class only bridges those streams to
  * {@link Flux}/{@link Mono} via a virtual-thread pump, with no
  * evaluation logic of its own.
  * <p>

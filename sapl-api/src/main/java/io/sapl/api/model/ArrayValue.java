@@ -70,7 +70,7 @@ public final class ArrayValue implements Value, List<Value> {
     @Delegate(excludes = ExcludedMethods.class)
     private final List<Value> value;
 
-    // Lazily cached hashCode. Safe because the backing list is immutable; mirrors String's cache pattern.
+    // Lazily cached hashCode. Safe because the backing list is immutable. Mirrors String's cache pattern.
     private int hash;
 
     public ArrayValue(@NonNull List<Value> elements) {

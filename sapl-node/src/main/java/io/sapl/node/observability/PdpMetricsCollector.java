@@ -47,7 +47,8 @@ import lombok.val;
  *
  * <p>
  * Gated by the {@code enabled} flag. When disabled, all callbacks return
- * immediately without touching the meter registry -- zero cost at runtime.
+ * immediately without touching the meter registry. This costs nothing at
+ * runtime.
  * The flag is a final field so the JIT can eliminate the dead branches
  * entirely.
  */

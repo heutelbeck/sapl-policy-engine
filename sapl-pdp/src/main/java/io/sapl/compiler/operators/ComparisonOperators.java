@@ -75,7 +75,7 @@ public class ComparisonOperators {
     }
 
     /**
-     * {@code needles all in haystack} - true if all elements of needles are
+     * {@code needles all in haystack}: true if all elements of needles are
      * contained in haystack.
      */
     public static Value allIn(Value needles, Value haystack, SourceLocation location) {

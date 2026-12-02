@@ -132,9 +132,9 @@ public record EnforcementPlan(
      * current value,
      * self-contained signals start with {@link Maybe.Absent}
      * @param priorFailureState
-     * failure state propagated from earlier signals; once {@code true} it remains
+     * failure state propagated from earlier signals. Once {@code true} it remains
      * {@code true} for the rest
-     * of the run
+     * of the run.
      *
      * @return the (possibly transformed) value carried through the entries together
      * with the updated failure state
@@ -207,8 +207,8 @@ public record EnforcementPlan(
      * {@link Throwable} for the caller to {@code throw}. Resolution rules: a fatal
      * Throwable is re-raised immediately.
      * A failure of the error-signal obligation itself escalates to a fresh
-     * {@link AccessDeniedException}; a Mapper that
-     * returned a Throwable replaces {@code t}; otherwise {@code t} passes through
+     * {@link AccessDeniedException}. A Mapper that
+     * returned a Throwable replaces {@code t}. Otherwise {@code t} passes through
      * unchanged.
      */
     public Throwable enforceErrorConstraintsAsThrowable(Throwable t) {

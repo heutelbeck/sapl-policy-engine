@@ -45,7 +45,7 @@ import java.util.function.BiFunction;
  * This library provides two pattern matching approaches for different
  * scenarios:
  * <p>
- * <b>Glob Patterns</b> - Hierarchical wildcard matching that respects segment
+ * <b>Glob Patterns</b>: Hierarchical wildcard matching that respects segment
  * boundaries defined by delimiters.
  * Wildcards match within segments unless explicitly crossing boundaries with
  * double wildcards. Use glob patterns for
@@ -53,7 +53,7 @@ import java.util.function.BiFunction;
  * structure matters. The syntax is simpler and
  * more intuitive for non-technical users than regular expressions.
  * <p>
- * <b>Regular Expressions</b> - Full pattern matching in the syntax of the regex
+ * <b>Regular Expressions</b>: Full pattern matching in the syntax of the regex
  * crate of Rust, matched in linear time by {@link LinearRegex}. Use regex when
  * glob patterns are insufficient. Regular expressions are more powerful but
  * require familiarity with regex syntax.

@@ -113,8 +113,8 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
     static final String ERROR_PARSE_SUBSCRIPTION_FAILED           = "Failed to parse subscription: {}";
     static final String ERROR_UNKNOWN_ROUTE                       = "Unknown RSocket route: {}";
     static final String ERROR_UNSUPPORTED_SETUP                   = "RSocket setup names an unsupported data MIME type: {}";
-    static final String WARN_EXPIRY_SCHEDULE_REJECTED             = "Could not schedule connection expiry; disposing the connection now.";
-    static final String WARN_MULTI_DECIDE_ALL_ONCE_NULL           = "decideAll for pdpId={} produced no value before stream completion; returning INDETERMINATE for the entire batch. This indicates a server-side defect.";
+    static final String WARN_EXPIRY_SCHEDULE_REJECTED             = "Could not schedule connection expiry. Disposing the connection now.";
+    static final String WARN_MULTI_DECIDE_ALL_ONCE_NULL           = "decideAll for pdpId={} produced no value before stream completion. Returning INDETERMINATE for the entire batch. This indicates a server-side defect.";
 
     // Static is intentional: virtual-thread-per-task holds no platform
     // threads or pooled resources when idle, so dispose() at shutdown

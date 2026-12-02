@@ -34,7 +34,7 @@ import java.util.function.Consumer;
 /**
  * Repository of attribute bindings scoped by PDP id. Multiple assignments in one
  * publication are atomic. Readers observe complete, immutable source views
- * through {@link #observeState}; single-key {@link #observe} calls are a
+ * through {@link #observeState}. Single-key {@link #observe} calls are a
  * convenience projection of that same contract.
  * <p>
  * The read contract preserves which attribute values belong together. For a
@@ -77,7 +77,7 @@ public interface AttributeRepository extends AutoCloseable {
 
     /**
      * Publishes assignments to one PDP id. Multiple assignments are applied
-     * atomically. List order determines the final binding of each key; an empty
+     * atomically. List order determines the final binding of each key. An empty
      * list leaves the state unchanged.
      *
      * @param assignments bindings and removals
@@ -99,15 +99,15 @@ public interface AttributeRepository extends AutoCloseable {
 
     /**
      * Publishes a value with a time-to-live. The value is removed
-     * after {@code ttl} elapses; subscribers then observe
+     * after {@code ttl} elapses. Subscribers then observe
      * {@link Value#UNDEFINED}. Republishing the same key cancels any
      * pending expiry on the prior entry.
      *
      * @param key the repository key
      * @param value the value to publish
      * @param ttl strictly positive duration after which the value
-     * expires; {@link Duration#ZERO} and negative durations are
-     * rejected with {@link IllegalArgumentException}
+     * expires. {@link Duration#ZERO} and negative durations are
+     * rejected with {@link IllegalArgumentException}.
      */
     default void publish(@NonNull RepositoryKey key, @NonNull Value value, @NonNull Duration ttl) {
         publish(List.of(new BoundValue(key, value, ttl)));
@@ -143,8 +143,8 @@ public interface AttributeRepository extends AutoCloseable {
      * {@link StateRegistration#initialState()} is the fixed view captured at
      * that boundary, not a fresh read on each call.</li>
      * <li><b>Ordered revisions.</b> Revisions order source views, not callback
-     * arrival. A change of view has a higher revision within this registration;
-     * equal revisions identify the same view. Revisions need not be consecutive
+     * arrival. A change of view has a higher revision within this registration.
+     * Equal revisions identify the same view. Revisions need not be consecutive
      * or comparable with those of another registration, and they are not
      * observation timestamps. A newer complete view reflects the combined
      * result of intervening changes, so it may replace older notifications
@@ -158,14 +158,14 @@ public interface AttributeRepository extends AutoCloseable {
      * without waiting for an initial callback.</li>
      * <li><b>Changes remain observable.</b> While a registration is active,
      * notify it of source changes or a newer complete view containing their
-     * effects. Coalescing may skip intermediate views; this is not an audit log
+     * effects. Coalescing may skip intermediate views. This is not an audit log
      * and promises no particular number of callbacks, evaluations or decisions.
      * Binding generations remain stable across unrelated changes and change on
      * rebinding, as specified by {@link RepositoryState.Binding}.</li>
      * <li><b>Unknown state is unavailable.</b> If the implementation loses a
      * trustworthy view, for example after a connection failure or a gap in its
      * backend change feed, notify an unavailable state with a newer revision.
-     * An empty available map would falsely confirm absence; retaining the old
+     * An empty available map would falsely confirm absence. Retaining the old
      * view could retain an obsolete grant. Recovery requires a complete,
      * trustworthy successor view and observation of its subsequent changes.
      * A numeric revision gap alone does not imply lost data.</li>
@@ -182,13 +182,13 @@ public interface AttributeRepository extends AutoCloseable {
      * accepted. A successor callback may arrive before the initial state is
      * consumed. Consumers also reject callbacks from retired registrations,
      * since {@link StateRegistration#close()} permits in-flight delivery.
-     * These guarantees apply to this observation of one routed source; they do
+     * These guarantees apply to this observation of one routed source. They do
      * not establish a transaction across independently selected sources.
      *
      * @param pdpId PDP id whose bindings are observed
-     * @param onUpdate receives complete available or unavailable successor views;
-     * a source with a dedicated expiry worker can use {@link StateListener#onExpiry()}
-     * when the observer supplies it
+     * @param onUpdate receives complete available or unavailable successor views.
+     * A source with a dedicated expiry worker can use {@link StateListener#onExpiry()}
+     * when the observer supplies it.
      * @return the captured initial view and its observation handle
      */
     StateRegistration observeState(String pdpId, Consumer<RepositoryState> onUpdate);
@@ -218,7 +218,7 @@ public interface AttributeRepository extends AutoCloseable {
     interface StateRegistration extends Registration {
         /**
          * Returns the fixed state captured atomically with observer enrollment.
-         * A newer callback may already have arrived; consumers must not replace
+         * A newer callback may already have arrived. Consumers must not replace
          * that newer accepted view with this initial one.
          *
          * @return the captured available or unavailable initial state
@@ -244,13 +244,13 @@ public interface AttributeRepository extends AutoCloseable {
      * changes.
      * <p>
      * Callbacks run outside repository locks. Closing the handle detaches this
-     * observation; a callback already in flight may still finish. Independent
+     * observation. A callback already in flight may still finish. Independent
      * single-key observations do not give a consumer an atomic multi-key view.
      * The broker uses {@code observeState} directly to retain that guarantee.
      *
      * @param invocation the invocation to observe
-     * @param onValue receives the current value and subsequent changes;
-     * superseded states may be coalesced
+     * @param onValue receives the current value and subsequent changes.
+     * Superseded states may be coalesced.
      * @return idempotent, thread-safe handle that unregisters
      * {@code onValue} when closed
      */

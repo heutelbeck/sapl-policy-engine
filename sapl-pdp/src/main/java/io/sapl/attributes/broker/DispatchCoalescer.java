@@ -63,8 +63,8 @@ public final class DispatchCoalescer {
     /**
      * Creates an independent serialization boundary for one consumer.
      *
-     * @param fire body invoked by whichever caller starts a drain; it must not
-     * throw onto a shared producer thread
+     * @param fire body invoked by whichever caller starts a drain. It must not
+     * throw onto a shared producer thread.
      * @throws NullPointerException if fire is null
      */
     public DispatchCoalescer(@NonNull Runnable fire) {

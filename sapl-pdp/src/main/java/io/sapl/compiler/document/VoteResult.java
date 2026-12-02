@@ -32,7 +32,7 @@ import java.util.Map;
  * <ul>
  * <li>{@code vote}: the computed {@link Vote} if all needed
  * attribute reads were resolvable from the snapshot at evaluation
- * time; {@code null} if at least one read could not complete and
+ * time, or {@code null} if at least one read could not complete and
  * the trigger loop must subscribe and retry.</li>
  * <li>{@code attributeDependencies}: the complete map of attribute
  * subscriptions this evaluation pass needed or touched, see

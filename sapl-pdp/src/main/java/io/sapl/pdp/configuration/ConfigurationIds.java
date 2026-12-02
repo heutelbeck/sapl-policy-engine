@@ -40,7 +40,7 @@ import lombok.val;
  * 16-hex-character prefix of a SHA-256 digest over the name-sorted,
  * length-prefixed (name, content) pairs of the source. Length prefixing makes
  * the encoding injective, so shifting bytes between names and contents always
- * changes the id. Identical content always yields the identical id; the id is
+ * changes the id. Identical content always yields the identical id. The id is
  * recomputed on every load and never persisted.
  * </p>
  * <p>

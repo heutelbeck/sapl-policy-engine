@@ -266,7 +266,7 @@ class MockingFunctionBrokerTests {
         var exactResult = Value.of("exact");
         var specificArg = Value.of("specific");
 
-        // Register exact BEFORE any - should still work
+        // Register exact BEFORE any. It should still work.
         broker.mock(FUNCTION_NAME, args(eq(specificArg)), exactResult);
         broker.mock(FUNCTION_NAME, args(any()), anyResult);
 

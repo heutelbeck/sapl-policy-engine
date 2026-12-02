@@ -44,7 +44,7 @@ import lombok.NonNull;
  * If {@code unavailable} is non-null, the source cannot establish its current
  * bindings. Both lookup methods expose that error as the value for every key,
  * including keys missing from the map. Only an available view can establish
- * absence as {@link Value#UNDEFINED}; source failure must not masquerade as
+ * absence as {@link Value#UNDEFINED}. Source failure must not masquerade as
  * unbound data. The map is defensively copied. The contract requires an
  * immutable complete view, without prescribing how the source stores or
  * assembles its data.
@@ -83,7 +83,7 @@ public record RepositoryState(
      * source changes and replay of that same binding. Rebinding creates a new
      * generation even when the value is equal, so a renewal remains observable.
      * Conversely, unrelated changes must not make an unchanged attribute appear
-     * freshly published. The generation identifies the binding; it is neither
+     * freshly published. The generation identifies the binding. It is neither
      * an observation timestamp nor an expiry deadline.
      *
      * @param generation identity of this binding's publication within the observation

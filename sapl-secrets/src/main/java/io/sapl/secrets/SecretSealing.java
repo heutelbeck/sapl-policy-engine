@@ -64,8 +64,9 @@ public class SecretSealing {
     static final String ERROR_UNKNOWN_KEY_ID         = "Cannot unseal a secret: the keyring holds no key for key id '%s'.";
 
     /**
-     * Generates a recipient key pair with a fresh, unique key id (the private key;
-     * its public part seals). Two calls never collide on key id, so generated keys
+     * Generates a recipient key pair with a fresh, unique key id. The returned key
+     * is the private key, and its public part seals. Two calls never collide on
+     * key id, so generated keys
      * route unambiguously through a {@link Keyring}.
      *
      * @return a new X25519 recipient key pair with a random key id
@@ -76,9 +77,9 @@ public class SecretSealing {
     }
 
     /**
-     * Generates a recipient key pair with a caller-chosen key id (the private key;
-     * its public part seals). Use this for a stable, addressable key id; use
-     * {@link #generateRecipientKey()} when any unique id will do.
+     * Generates a recipient key pair with a caller-chosen key id. The returned key
+     * is the private key, and its public part seals. Use this for a stable, addressable
+     * key id. Use {@link #generateRecipientKey()} when any unique id will do.
      *
      * @param keyId the key id to stamp on the generated key
      * @return a new X25519 recipient key pair carrying {@code keyId}

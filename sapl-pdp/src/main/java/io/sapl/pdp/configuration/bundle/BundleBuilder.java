@@ -320,7 +320,7 @@ public final class BundleBuilder {
     /**
      * Sets the manifest attribution from arbitrary JSON text. The value must be a
      * JSON string or object no larger than
-     * {@link BundleManifest#MAX_ATTRIBUTION_BYTES} bytes when serialized; this is
+     * {@link BundleManifest#MAX_ATTRIBUTION_BYTES} bytes when serialized. This is
      * enforced at build time.
      *
      * @param attributionJson

@@ -57,7 +57,7 @@ final class SAPLSemanticTokenTypes {
     public static final List<String> TOKEN_MODIFIERS = List.of();
 
     /**
-     * Effects and combining algorithms - get special macro styling.
+     * Effects and combining algorithms, which get special macro styling.
      */
     public static final Set<String> EFFECTS_AND_ALGORITHMS = Set.of("permit", "deny", "suspend");
 

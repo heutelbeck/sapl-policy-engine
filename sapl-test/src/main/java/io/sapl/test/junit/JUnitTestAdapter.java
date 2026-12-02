@@ -231,6 +231,6 @@ public class JUnitTestAdapter {
                 throw new AssertionFailedError("Test execution error: " + result.failureMessage());
             }
         }
-        // PASSED - test succeeds
+        // PASSED means the test succeeds.
     }
 }

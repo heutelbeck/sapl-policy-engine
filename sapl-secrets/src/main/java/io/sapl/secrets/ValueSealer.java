@@ -66,7 +66,7 @@ public class ValueSealer {
         return mapLeaves(object, leaf -> sealLeaf(recipientPublicKey, leaf));
     }
 
-    /** Seals any value; objects and arrays are traversed, every scalar leaf sealed. */
+    /** Seals any value. Objects and arrays are traversed, every scalar leaf sealed. */
     public static Value seal(OctetKeyPair recipientPublicKey, Value value) {
         return mapLeaves(value, leaf -> sealLeaf(recipientPublicKey, leaf));
     }
@@ -76,7 +76,7 @@ public class ValueSealer {
         return mapLeaves(object, leaf -> unsealLeaf(recipientPrivateKey, leaf));
     }
 
-    /** Unseals any value; sealed leaves are restored to their original scalar type, non-scalar leaves are refused. */
+    /** Unseals any value. Sealed leaves are restored to their original scalar type, non-scalar leaves are refused. */
     public static Value unseal(OctetKeyPair recipientPrivateKey, Value value) {
         return mapLeaves(value, leaf -> unsealLeaf(recipientPrivateKey, leaf));
     }
@@ -97,7 +97,7 @@ public class ValueSealer {
     }
 
     /**
-     * Unseals any value; each sealed leaf is routed by its own key id through the
+     * Unseals any value. Each sealed leaf is routed by its own key id through the
      * keyring, non-sealed leaves pass through unchanged.
      *
      * @param keyring the keyring resolving each leaf's recipient private key
@@ -129,7 +129,7 @@ public class ValueSealer {
     }
 
     /**
-     * Reseals any value to a single target public key; each sealed leaf is routed
+     * Reseals any value to a single target public key. Each sealed leaf is routed
      * by its own key id, non-sealed leaves pass through unchanged.
      * <p>
      * This is decrypt-then-encrypt per leaf: plaintext is held transiently in

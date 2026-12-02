@@ -39,9 +39,9 @@ import java.util.regex.Pattern;
  * authorization subscriptions, ensuring they conform to required structure and
  * content rules.
  * <p>
- * This service validates: - JSON syntax and structure - Variable names conform
- * to identifier rules - Authorization
- * subscriptions contain mandatory fields
+ * This service validates JSON syntax and structure. It validates that variable
+ * names conform to identifier rules and that authorization subscriptions
+ * contain mandatory fields.
  */
 @Service
 public class PlaygroundValidator implements Serializable {
@@ -148,10 +148,9 @@ public class PlaygroundValidator implements Serializable {
 
     /**
      * Checks if a variable name is valid according to identifier rules. Valid names
-     * must: - Not be null or empty - Not
-     * exceed 100 characters - Start with letter or underscore - Contain only word
-     * characters (letters, digits,
-     * underscores)
+     * must not be null or empty and must not exceed 100 characters. They must
+     * start with a letter or underscore and contain only word characters
+     * (letters, digits, underscores).
      *
      * @param name
      * the variable name to validate

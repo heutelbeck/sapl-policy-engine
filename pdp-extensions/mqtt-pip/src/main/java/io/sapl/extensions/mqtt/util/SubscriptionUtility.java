@@ -43,7 +43,7 @@ public class SubscriptionUtility {
 
     /**
      * Returns the list of topic filters expressed by {@code topic}. A
-     * {@link TextValue} yields a single-element list; an
+     * {@link TextValue} yields a single-element list. An
      * {@link ArrayValue} yields one filter per element.
      *
      * @param topic a single topic string or an array of topic strings

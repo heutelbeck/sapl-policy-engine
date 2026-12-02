@@ -165,7 +165,7 @@ public class FirstVoteCompiler {
                     defaultDecision, errorHandling);
         }
 
-        // 3. Stream fallback - sequential lazy walk in evaluate(ctx)
+        // 3. Stream fallback: sequential lazy walk in evaluate(ctx).
         return new FirstVoteStreamPolicySet(contributingVotes, remainingPolicies, voterMetadata, defaultDecision,
                 errorHandling);
     }
@@ -345,7 +345,7 @@ public class FirstVoteCompiler {
     private static Vote finalizeVote(Vote vote, CombiningAlgorithm.ErrorHandling errorHandling,
             VoterMetadata voterMetadata) {
         if (errorHandling == ABSTAIN && vote.authorizationDecision().decision() == INDETERMINATE) {
-            // Error abstains - return NOT_APPLICABLE (not the default decision)
+            // Error abstains. Return NOT_APPLICABLE (not the default decision).
             return Vote.abstain(voterMetadata, vote.contributingVotes());
         }
         return vote;

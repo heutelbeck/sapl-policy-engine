@@ -25,10 +25,10 @@ import java.util.List;
  * payload of a compact JWS by {@link RealmIndexSigner} and verified by
  * {@link RealmIndexVerifier}.
  *
- * @param realm the realm identifier; a consumer refuses an index whose realm
- * does not match the one it expects
- * @param sequence a monotonic counter; a consumer refuses an index whose
- * sequence is not strictly greater than the last it accepted
+ * @param realm the realm identifier. A consumer refuses an index whose realm
+ * does not match the one it expects.
+ * @param sequence a monotonic counter. A consumer refuses an index whose
+ * sequence is not strictly greater than the last it accepted.
  * @param issuedAt an informational RFC-3339 timestamp of when the index was
  * produced
  * @param bundles the realm's bundles

@@ -32,7 +32,7 @@ import lombok.val;
 @DisplayName("startup banner")
 class SaplBannerTests {
 
-    // The colored banner emits SGR truecolor sequences (ESC[38;2;r;g;bm); the
+    // The colored banner emits SGR truecolor sequences (ESC[38;2;r;g;bm). The
     // distinctive "38;2;" marker is absent from the plain variant.
     private static final String TRUECOLOR_MARKER = "38;2;";
 

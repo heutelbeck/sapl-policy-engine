@@ -121,7 +121,7 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
  * including different timing or fresh variants of the same repository key.
  * Capturing a consumer's input map uses that same lock. Thus no evaluation can
  * capture only half of a related repository update. Notifications are requested
- * after installation, outside the lock; the eventual round may use an even
+ * after installation, outside the lock. The eventual round may use an even
  * newer view if updates coalesce. An expiry worker requests these rounds on
  * each subscription's coalescer asynchronously so it can admit later expiries.
  * <p>
@@ -142,13 +142,13 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
  * publications from already captured notifications, including equal-value
  * renewals under a fixed clock. These identities are private observation tokens,
  * not part of policy value equality. An absent key
- * in an available repository view supplies a fulfilled {@link Value#UNDEFINED};
- * an unavailable view supplies an error value.
+ * in an available repository view supplies a fulfilled {@link Value#UNDEFINED}.
+ * An unavailable view supplies an error value.
  * <p>
  * Source sharing uses compatible normalized invocations, not attribute names
  * alone. A fresh request creates a new active invocation instead of reusing
- * one at attachment time. A later non-fresh request can reuse that invocation;
- * fresh is not an exclusive lifetime lease or a transaction boundary. Head
+ * one at attachment time. A later non-fresh request can reuse that invocation.
+ * Fresh is not an exclusive lifetime lease or a transaction boundary. Head
  * freezing belongs to the evaluation-side cache, not this broker. Zero-reference
  * invocations can remain alive for the configured grace period, allowing a new
  * consumer to reuse them without reopening the source.
@@ -166,10 +166,10 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     static final String ERROR_CYCLIC_ATTRIBUTE_DEPENDENCY             = "Cyclic attribute dependency detected: attaching an attribute source waits for its own attachment.";
     static final String ERROR_HANDLE_NOT_LOADED                       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
     static final String ERROR_LOAD_PROCESSOR_FAILED                   = "Failed to register PIP '%s': %s";
-    static final String ERROR_ONUPDATE_THREW                          = "Subscription {} onUpdate callback threw (engine invariant: it must never throw); ignoring this fire: {}";
+    static final String ERROR_ONUPDATE_THREW                          = "The onUpdate callback of subscription {} threw, which it must never do. This update is ignored: {}";
     static final String ERROR_REPOSITORY_CLOSE                        = "Failed to close the repository observation for '{}'.";
     static final String ERROR_REPOSITORY_FAILED                       = "The attribute repository failed: %s";
-    static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "Subscription {} onUpdate returned empty/null dependencies (engine invariant: it must return a non-empty set); ignoring this fire and keeping the current dependency set.";
+    static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "The onUpdate callback of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the current attribute dependencies are kept.";
     static final String ERROR_SOURCE_NOT_ATTACHED                     = "Could not attach the source of attribute '{}' (engine invariant: attaching a source must never throw). Its consumers observe an error value: {}";
     static final String ERROR_SPEC_COLLISION                          = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
 
@@ -244,9 +244,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * {@link io.sapl.api.attributes.AttributeOptions#gracePeriod()}.
      *
      * @param fallback
-     * repository that serves invocations with no matching PIP; {@code null} means
+     * repository that serves invocations with no matching PIP. {@code null} means
      * consumers see UNDEFINED
-     * for unmatched invocations
+     * for unmatched invocations.
      */
     public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository fallback) {
         this(fallback, InstantSource.system());
@@ -261,9 +261,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * the snapshot timestamp reflects arrival time, not read time.
      *
      * @param fallback
-     * repository that serves invocations with no matching PIP; {@code null} means
+     * repository that serves invocations with no matching PIP. {@code null} means
      * consumers see UNDEFINED
-     * for unmatched invocations
+     * for unmatched invocations.
      * @param timestampSource
      * source for value-arrival timestamps
      */
@@ -422,8 +422,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * @param newInstance
      * the replacement PIP instance
      *
-     * @return a fresh handle for {@code newInstance}; {@code oldHandle} is marked
-     * unloaded
+     * @return a fresh handle for {@code newInstance}. {@code oldHandle} is marked
+     * unloaded.
      *
      * @throws PipLoadException
      * on the same conditions as {@link #load}, plus when {@code oldHandle} is not
@@ -752,7 +752,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * The list is keyed by the normalized invocation, which drops the {@code fresh}
      * flag. Fresh and non-fresh subscriptions for an otherwise-identical
      * invocation land in the same list. Fresh requests bypass reuse for their
-     * own attachment; later non-fresh requests may reuse any live entry,
+     * own attachment. Later non-fresh requests may reuse any live entry,
      * including one created for a still-attached fresh consumer.
      */
     private ActiveInvocation activeInvocationFor(AttributeFinderInvocation key, @Nullable Instant observedAt) {
@@ -1734,7 +1734,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
 
         /**
-         * Captures this consumer's registered keys; caller holds the routing
+         * Captures this consumer's registered keys. The caller holds the routing
          * lock. Repository projections move together under that lock, and the
          * immutable result stays fixed after the lock is released. This is a
          * round's input subset, not the entire repository view. A newly
@@ -1805,7 +1805,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
             if (nextAttributeDependencies == null || nextAttributeDependencies.isEmpty()) {
                 // Engine invariant: the callback must return a non-empty dep set. Defensive
-                // backstop - log loudly, keep the current dep set, never throw onto this
+                // backstop. Log loudly, keep the current dep set, and never throw onto this
                 // thread.
                 logRateLimited(() -> log.error(ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID, id));
                 return;

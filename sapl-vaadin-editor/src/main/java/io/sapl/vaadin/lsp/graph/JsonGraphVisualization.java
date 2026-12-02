@@ -161,8 +161,8 @@ public class JsonGraphVisualization extends Component implements HasSize, HasSty
      * <p>
      * When value mode is enabled, the component interprets special marker objects:
      * <ul>
-     * <li>{@code {"$undefined": true}} - rendered as an undefined node</li>
-     * <li>{@code {"$error": true, "message": "...", "location": "..."}} - rendered
+     * <li>{@code {"$undefined": true}}: rendered as an undefined node</li>
+     * <li>{@code {"$error": true, "message": "...", "location": "..."}}: rendered
      * as an error node</li>
      * </ul>
      *

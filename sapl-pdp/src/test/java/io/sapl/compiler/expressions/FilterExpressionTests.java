@@ -60,7 +60,7 @@ class FilterExpressionTests {
         // @formatter:off
         static Stream<Arguments> whenBasicFilterAppliedThenProducesExpectedResult() {
             return Stream.of(
-                // NOTE: These require filter.blacken function - will fail without it
+                // NOTE: These require filter.blacken function. They will fail without it.
                 arguments("Blacken filter on string",
                     """
                     "secret" |- filter.blacken
@@ -328,8 +328,8 @@ class FilterExpressionTests {
         @Test
         @DisplayName("Each filter short-circuits on first type errors in array")
         void whenEachFilterEncountersTypeErrorThenShortCircuitsAndReturnsError() {
-            // doubleValue requires number, "string" causes type errors - should
-            // short-circuit
+            // doubleValue requires number, "string" causes type errors. It should
+            // short-circuit.
             val result = evaluate("""
                     [1, 2, "string", 4] |- each simple.doubleValue
                     """);

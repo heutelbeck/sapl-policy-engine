@@ -36,8 +36,8 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>
  * Special markers used:
  * <ul>
- * <li>{@code {"$undefined": true}} - represents UndefinedValue</li>
- * <li>{@code {"$error": true, "message": "...", "location": "..."}} -
+ * <li>{@code {"$undefined": true}}: represents UndefinedValue</li>
+ * <li>{@code {"$error": true, "message": "...", "location": "..."}}:
  * represents ErrorValue</li>
  * </ul>
  * <p>

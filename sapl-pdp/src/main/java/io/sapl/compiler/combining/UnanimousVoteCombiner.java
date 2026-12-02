@@ -172,7 +172,7 @@ public class UnanimousVoteCombiner {
             return Vote.abstain(voterMetadata, contributingVotes);
         }
 
-        // One NOT_APPLICABLE - take the other
+        // One NOT_APPLICABLE. Take the other.
         if (accDec == Decision.NOT_APPLICABLE) {
             return Vote.combinedVote(newVote.authorizationDecision(), voterMetadata, contributingVotes,
                     newVote.outcome());
@@ -204,7 +204,7 @@ public class UnanimousVoteCombiner {
             return indeterminateResult(outcome, List.of(error), contributingVotes, voterMetadata);
         }
 
-        // Same effect - check transformation uncertainty. Single-bit outcome
+        // Same effect. Check transformation uncertainty. Single-bit outcome
         // (the agreed decision) for both the concrete merge result and the
         // transformation-uncertainty INDETERMINATE result.
         val resourceA = accAuthz.resource();

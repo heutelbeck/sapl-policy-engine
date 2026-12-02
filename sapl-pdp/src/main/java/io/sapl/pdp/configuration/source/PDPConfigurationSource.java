@@ -54,7 +54,7 @@ public interface PDPConfigurationSource extends AutoCloseable {
     /**
      * Removes a previously-registered listener. Does nothing if the
      * listener was not registered. Does not deactivate the source
-     * even if no listeners remain; use {@link #close()} for that.
+     * even if no listeners remain. Use {@link #close()} for that.
      *
      * @param listener the listener to remove (must be the same
      * reference passed to {@link #subscribe(Consumer)})

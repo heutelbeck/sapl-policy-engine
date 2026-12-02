@@ -191,3 +191,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - A decision that depends on captured head values only releases its PIP connections. Before, they stayed open and every new value was evaluated again without changing the decision.
 - A streaming decision recovers after an evaluation that fails unexpectedly. It is INDETERMINATE for the attribute values that made the evaluation fail and follows the next values again. Before, it stayed INDETERMINATE until the PDP configuration changed. The same holds for multi-subscriptions.
 - `decideOnce` that has to wait for an attribute follows a change of the PDP configuration. Before, it answered with the configuration of the time of the request.
+- The wording of 20 error and log messages changed. Each is now made of whole sentences. Tools that match on these texts need an update.

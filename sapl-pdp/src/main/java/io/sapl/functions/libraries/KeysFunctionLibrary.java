@@ -49,10 +49,10 @@ import static io.sapl.functions.libraries.crypto.CryptoConstants.*;
  * <p>
  * Supported key types:
  * <ul>
- * <li>RSA - Full bidirectional JWK conversion support</li>
- * <li>EC (Elliptic Curve) - Full bidirectional JWK conversion support (P-256,
+ * <li>RSA: Full bidirectional JWK conversion support</li>
+ * <li>EC (Elliptic Curve): Full bidirectional JWK conversion support (P-256,
  * P-384, P-521)</li>
- * <li>EdDSA (Ed25519) - Full bidirectional JWK conversion support</li>
+ * <li>EdDSA (Ed25519): Full bidirectional JWK conversion support</li>
  * </ul>
  * <p>
  * JWK conversion follows RFC 7517 (JSON Web Key) and RFC 7518 (JSON Web

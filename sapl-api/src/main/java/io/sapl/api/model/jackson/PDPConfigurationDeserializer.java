@@ -47,9 +47,9 @@ import tools.jackson.databind.deser.std.StdDeserializer;
  * <p>
  * Required fields:
  * <ul>
- * <li>pdpId - the PDP identifier</li>
- * <li>configurationId - the configuration version/identifier</li>
- * <li>combiningAlgorithm - the policy combining algorithm</li>
+ * <li>pdpId: the PDP identifier</li>
+ * <li>configurationId: the configuration version/identifier</li>
+ * <li>combiningAlgorithm: the policy combining algorithm</li>
  * </ul>
  * Optional fields:
  * <ul>

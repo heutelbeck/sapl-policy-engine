@@ -237,7 +237,7 @@ public class SonarQubeCoverageReportGenerator {
     private void writeFileCoverage(XMLStreamWriter xml, PolicyCoverageData coverage) throws XMLStreamException {
         val filePath = coverage.getFilePath();
         if (filePath == null || filePath.isBlank()) {
-            // Skip policies without file path - SonarQube requires file paths
+            // Skip policies without file path because SonarQube requires file paths.
             return;
         }
 

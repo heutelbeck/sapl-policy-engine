@@ -43,7 +43,7 @@ import reactor.util.context.Context;
  * Uses the provided {@link PdpIdAuthenticationExtractor} to extract the id from
  * the current authentication. The
  * extracted id is written under
- * {@link DefaultReactiveTenantResolver#REACTOR_CONTEXT_PDP_ID_KEY}; a missing
+ * {@link DefaultReactiveTenantResolver#REACTOR_CONTEXT_PDP_ID_KEY}. A missing
  * authentication or empty extraction falls back to
  * {@link StreamingPolicyDecisionPoint#DEFAULT_PDP_ID}.
  * {@link ReactiveTenantResolver} implementations downstream consume the value.

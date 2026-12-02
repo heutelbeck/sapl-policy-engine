@@ -51,7 +51,7 @@ public record LSPConfiguration(
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    /** Cached minimal configuration - loaded once on first access. */
+    /** Cached minimal configuration, loaded once on first access. */
     private static volatile LSPConfiguration minimalInstance;
 
     /**

@@ -70,7 +70,7 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
     static final String ERROR_SHA_256_NOT_AVAILABLE = "SHA-256 not available.";
 
     static final String WARN_JWT_NO_EXPIRY_ACCEPTED = "Accepting a JWT without an 'exp' claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. This grants non-expiring access to the PDP.";
-    static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant non-expiring access; set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept (insecure).";
+    static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant non-expiring access. Set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept it (insecure).";
 
     private final SaplNodeProperties     properties;
     private final UserLookupService      userLookupService;

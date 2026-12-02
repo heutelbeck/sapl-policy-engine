@@ -45,7 +45,7 @@ import lombok.val;
  * <p>
  * Arrays and objects are frames on stacks of their own, not on the call stack,
  * so the depth of a value costs no stack. Array elements collect on a scratch
- * stack that the whole payload shares; object entries go into the builder of
+ * stack that the whole payload shares. Object entries go into the builder of
  * their frame. The stacks are made with the first array or object, as most
  * decisions have none.
  */
@@ -216,7 +216,7 @@ final class BinaryReader {
     }
 
     /**
-     * One value. Arrays and objects open frames instead of recursing; each value
+     * One value. Arrays and objects open frames instead of recursing. Each value
      * that is complete goes to the frame it belongs to, and closes every frame it
      * completes.
      */
@@ -321,7 +321,7 @@ final class BinaryReader {
 
     /**
      * Opens an array or object of {@code count} elements or entries. An empty
-     * one is complete at once and returned; for any other, a frame is opened,
+     * one is complete at once and returned. For any other, a frame is opened,
      * the key of its first entry read, and null returned.
      */
     private @Nullable Value open(int count, boolean isObject) throws SaplBinaryFormatException {

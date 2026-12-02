@@ -36,7 +36,7 @@ import lombok.val;
  * backreferences and atomic groups. Quantifiers can be stacked. For example,
  * {@code a*+} repeats the expression {@code a*} one or more times.
  * The classes {@code \d}, {@code \w}, {@code \s} and the word boundary
- * {@code \b} are Unicode-aware; {@code (?-u)} or explicit classes such as
+ * {@code \b} are Unicode-aware. {@code (?-u)} or explicit classes such as
  * {@code [0-9]} restrict them to ASCII. Matching without regard to case follows
  * the simple case folding of Unicode, and {@code .} matches every character
  * except the line feed.

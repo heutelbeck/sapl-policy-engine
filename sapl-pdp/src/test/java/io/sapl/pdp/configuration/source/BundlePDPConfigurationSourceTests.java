@@ -293,8 +293,8 @@ class BundlePDPConfigurationSourceTests {
         val bundlePath = tempDir.resolve("malicious.saplbundle");
         createBundleWithNestedArchive(bundlePath);
 
-        // Malicious bundles are logged but don't throw - this allows other bundles to
-        // load
+        // Malicious bundles are logged but don't throw. This allows other bundles to
+        // load.
         source = new BundlePDPConfigurationSource(tempDir, developmentPolicy);
 
         // No valid configurations should be loaded from the malicious bundle
@@ -306,8 +306,8 @@ class BundlePDPConfigurationSourceTests {
         val bundlePath = tempDir.resolve("malicious.saplbundle");
         createBundleWithPathTraversal(bundlePath);
 
-        // Malicious bundles are logged but don't throw - this allows other bundles to
-        // load
+        // Malicious bundles are logged but don't throw. This allows other bundles to
+        // load.
         source = new BundlePDPConfigurationSource(tempDir, developmentPolicy);
 
         // No valid configurations should be loaded from the malicious bundle
@@ -620,7 +620,7 @@ class BundlePDPConfigurationSourceTests {
                         """,
                 "policy.sapl", "policy \"new\" deny true;");
 
-        // Wait - changes should be ignored
+        // Wait. Changes should be ignored.
         await().during(Duration.ofMillis(800)).atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
             assertThat(configs).hasSize(1);
         });
@@ -664,8 +664,8 @@ class BundlePDPConfigurationSourceTests {
 
         val configs = captureConfigurations(source);
 
-        // Only valid bundle is loaded - corrupt one is skipped because it has no
-        // pdp.json
+        // Only valid bundle is loaded. The corrupt one is skipped because it has no
+        // pdp.json.
         assertThat(configs).hasSize(1);
         assertThat(configs.getFirst().pdpId()).isEqualTo("valid");
         assertThat(configs.getFirst().saplDocuments()).hasSize(1);
@@ -702,7 +702,7 @@ class BundlePDPConfigurationSourceTests {
             return;
         }
 
-        // Wait for file watcher - symlink should be detected and loaded
+        // Wait for file watcher. The symlink should be detected and loaded.
         await().atMost(Duration.ofSeconds(5)).pollDelay(Duration.ofMillis(600)).untilAsserted(() -> {
             val pdpIds = configs.stream().map(PDPConfiguration::pdpId).distinct().toList();
             assertThat(pdpIds).contains("link");

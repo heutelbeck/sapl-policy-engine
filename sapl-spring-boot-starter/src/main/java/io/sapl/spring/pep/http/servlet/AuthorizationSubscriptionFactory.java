@@ -43,7 +43,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * <p>
  * The factory is invoked once per request from inside the authorization
  * manager. The {@link Authentication} passed in
- * is never {@code null}; an anonymous token is supplied when the security
+ * is never {@code null}. An anonymous token is supplied when the security
  * context has no authentication.
  */
 @FunctionalInterface

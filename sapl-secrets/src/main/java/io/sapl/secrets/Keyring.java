@@ -36,7 +36,7 @@ import lombok.val;
  * is a neutral key lookup, with no knowledge of where the keys come from or what
  * they protect.
  *
- * @param privateKeysByKeyId the private keys, keyed by their key id; copied on
+ * @param privateKeysByKeyId the private keys, keyed by their key id, copied on
  * construction so the keyring stays immutable
  */
 public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
@@ -53,7 +53,7 @@ public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
     static final String ERROR_PRIVATE_KEYS_NULL = "The privateKeys must not be null.";
 
     /**
-     * Canonical constructor; validates that every key is indexed under its own
+     * Canonical constructor. It validates that every key is indexed under its own
      * key id, then defensively copies the map so the keyring is immutable and
      * self-consistent however it is built, not only through {@link #of}.
      *

@@ -340,7 +340,7 @@ public class PolicyDecisionPointBuilder {
      * its own attribute dependencies.
      * <p>
      * When an external broker is provided, the {@code withFunctionLibrary} and
-     * {@code withFunctionLibraries} methods have no effect - configure libraries
+     * {@code withFunctionLibraries} methods have no effect. Configure libraries
      * directly on the provided broker instead.
      *
      * @param functionBroker
@@ -559,7 +559,7 @@ public class PolicyDecisionPointBuilder {
     /**
      * Sets the X25519 recipient private keys with which this PDP unseals
      * configuration secrets. Each sealed leaf is routed exclusively by its JWE
-     * {@code kid}; keys are typically kept together during a recipient-key
+     * {@code kid}. Keys are typically kept together during a recipient-key
      * rotation.
      *
      * @param keyring the validated recipient private keys

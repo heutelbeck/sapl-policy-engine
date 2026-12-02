@@ -72,7 +72,7 @@ import reactor.util.context.ContextView;
 /**
  * Reactor adapter for the streaming PEP. Drives the pure {@link MealyMachine}
  * from a PDP decision flux and a
- * lazily-subscribed RAP publisher; renders the resulting {@link Emission}s onto
+ * lazily-subscribed RAP publisher. It renders the resulting {@link Emission}s onto
  * a downstream {@link Flux} for the
  * subscriber.
  * <p>
@@ -103,9 +103,9 @@ import reactor.util.context.ContextView;
 public final class StreamingPipeline {
 
     static final String ERROR_INPUT_REQUIRES_INVOCATION          = "Input handlers require a method invocation.";
-    static final String ERROR_PDP_STREAM_COMPLETED               = "PDP decision stream completed unexpectedly; a streaming PDP must not complete.";
+    static final String ERROR_PDP_STREAM_COMPLETED               = "PDP decision stream completed unexpectedly. A streaming PDP must not complete.";
     static final String ERROR_STREAM_SUSPENDED                   = "Stream suspended: %s";
-    static final String WARN_AFTER_TERMINATION_OBLIGATION_FAILED = "After-termination obligation handler failed after the stream had already terminated; the completion cannot be retracted: {}";
+    static final String WARN_AFTER_TERMINATION_OBLIGATION_FAILED = "After-termination obligation handler failed after the stream had already terminated. The completion cannot be retracted: {}";
     static final String WARN_CANCEL_OBLIGATION_FAILED            = "Cancel obligation handler failed after the subscriber had already cancelled: {}";
     static final String ERROR_SUSPEND_OBLIGATION_FAILED          = "Access denied. A suspension obligation failed.";
 
@@ -138,7 +138,7 @@ public final class StreamingPipeline {
      * single DENY decision.
      * @param planner
      * a closure that maps each {@link AuthorizationDecision} to its
-     * {@link EnforcementPlan}; typically
+     * {@link EnforcementPlan}. It typically
      * captures the per-method supported-signal set and output type.
      * @param rapSupplier
      * the protected publisher factory, invoked initially and after suspension.
@@ -438,7 +438,7 @@ public final class StreamingPipeline {
      * raised throwable, then drives the resolved throwable into the FSM. The plan
      * may
      * remap the throwable (e.g. redact internal detail) or escalate an obligation
-     * failure to {@link AccessDeniedException}; either way the resolved throwable
+     * failure to {@link AccessDeniedException}. Either way the resolved throwable
      * is
      * what reaches the subscriber.
      */
@@ -624,7 +624,7 @@ public final class StreamingPipeline {
      * inside a handle invocation keeps the
      * error eligible for downstream {@code onErrorContinue}. Errors raised directly
      * from the upstream sink (e.g.,
-     * {@code FluxSink.error}) are terminal and not recoverable; only errors raised
+     * {@code FluxSink.error}) are terminal and not recoverable. Only errors raised
      * inside an operator's per-item
      * processing are eligible for {@code onErrorContinue}.
      */

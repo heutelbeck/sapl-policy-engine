@@ -503,7 +503,7 @@ class LazyNaryBooleanCompilerTests {
             // * lazy re-subscribe : when a returns to TRUE, b re-enters
             // Each round's attribute dependencies reflect exactly the subscriptions the expression
             // touched that round. Pre-snapshot, this property was not directly
-            // observable - it was hidden in switchMap chains.
+            // observable. It was hidden in switchMap chains.
             var driver = evaluate("<a.attr> && <b.attr>");
 
             // Round 1: empty snapshot. Lazy AND only requests left.

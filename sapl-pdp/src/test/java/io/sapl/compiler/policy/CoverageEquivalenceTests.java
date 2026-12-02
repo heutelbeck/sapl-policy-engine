@@ -52,7 +52,7 @@ class CoverageEquivalenceTests {
         assertCoverageMatchesProduction(DEFAULT_SUBSCRIPTION, policy);
     }
 
-    // Pure target tests removed - coverage path skips target evaluation
+    // Pure target tests removed because the coverage path skips target evaluation.
     static Stream<Arguments> purePolicies() {
         return Stream.of(arguments("pure body matches", "policy \"test\" permit subject == \"alice\";"),
                 arguments("pure body fails", "policy \"test\" permit subject == \"bob\";"),

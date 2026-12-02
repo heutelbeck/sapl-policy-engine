@@ -70,7 +70,7 @@ import static org.assertj.core.api.Assertions.assertThatObject;
  * </ul>
  * The shared-attribute test PIP {@link FlagPip} exposes one
  * {@code <flag.value>} attribute backed by a controllable
- * {@link LatestSlotStream}; one publish updates every open
+ * {@link LatestSlotStream}. One publish updates every open
  * subscription view atomically from the test's perspective.
  */
 @DisplayName("Multi-subscription de-glitch and distinctness")
@@ -293,7 +293,7 @@ class MultiSubscriptionDeglitchTests {
     /**
      * Test PIP exposing one controllable {@code <flag.value>}
      * environment attribute. Each invocation returns a fresh
-     * {@link LatestSlotStream}; {@link #publish(Value)} updates every
+     * {@link LatestSlotStream}. {@link #publish(Value)} updates every
      * currently open stream and the seed used by future invocations.
      */
     @PolicyInformationPoint(name = "flag")

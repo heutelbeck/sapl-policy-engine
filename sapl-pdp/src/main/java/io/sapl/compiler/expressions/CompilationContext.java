@@ -258,7 +258,7 @@ public class CompilationContext {
 
     /**
      * Maximum number of DNF conjunctive clauses permitted while normalizing a
-     * policy applicability for the canonical index; exceeding this triggers
+     * policy applicability for the canonical index. Exceeding this triggers
      * fallback to the naive index (AUTO) or a logged degrade (explicit CANONICAL).
      * Bounds the exponential AND-of-ORs blow-up.
      *

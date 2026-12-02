@@ -36,10 +36,10 @@ import static io.sapl.api.model.StreamOperator.evalChild;
  * Steps navigate into their base expression's value. The compiler handles
  * three strata:
  * <ul>
- * <li>{@link Value} - Apply step at compile time (constant folding)</li>
- * <li>{@link PureOperator} - Wrap in PureOperator that applies step at
+ * <li>{@link Value}: Apply step at compile time (constant folding)</li>
+ * <li>{@link PureOperator}: Wrap in PureOperator that applies step at
  * runtime</li>
- * <li>{@link StreamOperator} - Wrap in StreamOperator that applies step to each
+ * <li>{@link StreamOperator}: Wrap in StreamOperator that applies step to each
  * emission</li>
  * </ul>
  */

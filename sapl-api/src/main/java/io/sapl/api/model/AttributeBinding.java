@@ -30,8 +30,8 @@ import lombok.NonNull;
  * clock query.
  *
  * @param value the latest value the trigger loop holds for the
- * keyed {@link io.sapl.api.attributes.AttributeFinderInvocation};
- * may be an {@link ErrorValue} when the broker emitted an error
+ * keyed {@link io.sapl.api.attributes.AttributeFinderInvocation},
+ * which may be an {@link ErrorValue} when the broker emitted an error
  * @param timestamp when the broker emitted this value
  *
  * @since 4.1.0

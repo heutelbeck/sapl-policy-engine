@@ -78,7 +78,7 @@ public record VoteReport(
      * The rendered configuration id when a report reaches this layer without
      * its provenance anchor. Contains whitespace, which the configuration id
      * rules forbid, so it can never collide with a real id. Reporting is
-     * observability infrastructure and never refuses to report; monitoring on
+     * observability infrastructure and never refuses to report. Monitoring on
      * this sentinel is the enforcement signal, while the fail-fast guarantees
      * live upstream at configuration load and voter compilation.
      */

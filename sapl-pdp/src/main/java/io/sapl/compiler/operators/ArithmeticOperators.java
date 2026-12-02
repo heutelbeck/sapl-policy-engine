@@ -142,7 +142,7 @@ public class ArithmeticOperators {
     }
 
     /**
-     * Unary plus - validates operand is numeric and returns it unchanged.
+     * Unary plus. Validates operand is numeric and returns it unchanged.
      */
     public static Value unaryPlus(Value v, SourceLocation location) {
         if (v instanceof NumberValue)
@@ -151,7 +151,7 @@ public class ArithmeticOperators {
     }
 
     /**
-     * Unary minus - negates a numeric value.
+     * Unary minus. Negates a numeric value.
      */
     public static Value unaryMinus(Value v, SourceLocation location) {
         if (!(v instanceof NumberValue number))

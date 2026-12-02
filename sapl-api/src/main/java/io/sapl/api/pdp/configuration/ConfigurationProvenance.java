@@ -22,7 +22,7 @@ import java.io.Serializable;
 /**
  * Records where a {@link PDPConfiguration} originated: a filesystem directory, a
  * bundle, a remote source, or an unknown origin. Provenance is descriptive
- * metadata only; it never influences policy decisions and never enters the
+ * metadata only. It never influences policy decisions and never enters the
  * content-derived configuration id.
  * <p>
  * This interface is deliberately <em>not</em> sealed so that variants can live

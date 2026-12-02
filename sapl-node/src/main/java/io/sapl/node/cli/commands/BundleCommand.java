@@ -1504,7 +1504,7 @@ public class BundleCommand {
         }
     }
 
-    // A null key means the option was not given; only a named key must exist.
+    // A null key means the option was not given. Only a named key must exist.
     private static void requireKeyFile(@Nullable Path keyFile) throws CommandFailedException {
         if (keyFile != null && !Files.exists(keyFile)) {
             throw new CommandFailedException(ERROR_KEY_NOT_FOUND.formatted(keyFile));

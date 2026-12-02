@@ -228,7 +228,7 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
      * Creates a text value.
      *
      * @param value
-     * the text (must not be null - use Value.NULL for null values)
+     * the text, which must not be null. Use Value.NULL for null values.
      *
      * @return a TextValue
      */
@@ -242,7 +242,7 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
      * Creates an array value from varargs.
      *
      * @param values
-     * the elements (must not contain null - use Value.NULL instead)
+     * the elements, which must not contain null. Use Value.NULL instead.
      *
      * @return an immutable ArrayValue
      */
@@ -256,7 +256,8 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
      * Creates an array value from a list.
      *
      * @param values
-     * the elements (must not be null or contain null - use Value.NULL instead)
+     * the elements, which must not be null or contain null. Use Value.NULL
+     * instead.
      *
      * @return an immutable ArrayValue
      */

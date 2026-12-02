@@ -210,7 +210,7 @@ public class PdpVoterSource implements AutoCloseable {
      * configuration serving and marks it STALE, or marks the PDP ERROR if none exists.
      * <p>
      * On compilation failure the last successfully compiled voter keeps serving and
-     * the PDP transitions to STALE when such a voter exists; otherwise an error
+     * the PDP transitions to STALE when such a voter exists. Otherwise an error
      * voter is stored and the PDP transitions to ERROR. This method never throws on
      * a compilation failure, so a caller that needs fail-fast behaviour inspects
      * {@link #getPdpStatus(String)} afterwards.
@@ -281,7 +281,7 @@ public class PdpVoterSource implements AutoCloseable {
     /**
      * How {@link #loadConfigurationLocked} reacts to a compilation failure.
      * {@code RETAIN_LAST_GOOD} is the config-update mode (the runtime is unchanged,
-     * so the last-good voter can keep serving); {@code FAIL_CLOSED} is the
+     * so the last-good voter can keep serving). {@code FAIL_CLOSED} is the
      * plugin-swap mode (the runtime changed, so the last-good voter is bound to a
      * retired bundle and cannot be retained).
      */
@@ -424,7 +424,7 @@ public class PdpVoterSource implements AutoCloseable {
 
     /**
      * Records that a source could not produce a usable configuration for a pdpId.
-     * A last-good voter keeps serving and the PDP transitions to STALE; when there
+     * A last-good voter keeps serving and the PDP transitions to STALE. When there
      * is none, the PDP transitions to ERROR and no voter is served, so decisions
      * resolve to the fail-closed no-configuration vote. The served voter is never
      * replaced, since a {@code ConfigurationError} carries no configuration to
@@ -595,8 +595,8 @@ public class PdpVoterSource implements AutoCloseable {
      * is a {@link PdpUpdateEvent.Voter} when a configuration is loaded, or a
      * {@link PdpUpdateEvent.Removed} when none is. Because the event type has no
      * dedicated "absent" case, {@code Removed} on this initial delivery means
-     * "no current configuration" rather than "a configuration was deleted";
-     * both map to a fail-closed no-config decision downstream.
+     * "no current configuration" rather than "a configuration was deleted".
+     * Both map to a fail-closed no-config decision downstream.
      * Changes requested by the initial callback are queued until it returns.
      *
      * @param pdpId the PDP identifier

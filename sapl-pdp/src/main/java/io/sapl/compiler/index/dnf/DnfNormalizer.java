@@ -63,8 +63,8 @@ public class DnfNormalizer {
      * intermediate formula
      * @return the equivalent formula in disjunctive normal form, reduced
      * @throws IndexSizeLimitExceededException if a distribution would exceed
-     * {@code maxClauses}; the check runs before the product is materialized, so the
-     * exponential intermediate is never allocated
+     * {@code maxClauses}. The check runs before the product is materialized, so the
+     * exponential intermediate is never allocated.
      */
     public static DisjunctiveFormula normalize(BooleanExpression expression, int maxClauses) {
         return toDnf(expression, maxClauses).reduce();

@@ -67,7 +67,7 @@ import lombok.experimental.UtilityClass;
  * <p>
  * Routing dispatches on the PDP decision verb (carried by the event) and the
  * current state. Explicit {@link PdpDeny}
- * always terminates; {@link PdpSuspend} always transitions to
+ * always terminates. {@link PdpSuspend} always transitions to
  * {@link Suspended}. Under the strict fail-closed default,
  * a per-item obligation failure also terminates the subscription with
  * {@link AccessDeniedException}.
@@ -135,7 +135,7 @@ public class MealyMachine {
         /**
          * The current decision permits and the {@link EnforcementPlan} is usable.
          * Per-item enforcement runs against
-         * {@code plan}; lifecycle signals fire against it as long as it remains
+         * {@code plan}. Lifecycle signals fire against it as long as it remains
          * current.
          *
          * @param plan
@@ -147,8 +147,8 @@ public class MealyMachine {
          * The PDP returned an explicit {@code Decision.SUSPEND}. Subscription is
          * preserved. Items arriving from the RAP
          * are dropped silently. The next PERMIT decision transitions back to
-         * {@link Permitting}; any denial transitions
-         * to {@link Terminated}. Singleton; the suspending event's reason flows out via
+         * {@link Permitting}. Any denial transitions
+         * to {@link Terminated}. Singleton. The suspending event's reason flows out via
          * {@link Emission.EmitTransition}
          * rather than being stored on the state.
          */
@@ -182,7 +182,7 @@ public class MealyMachine {
      * <p>
      * The pipeline pre-classifies PDP decisions: it receives a raw
      * {@link AuthorizationDecision}, builds the
-     * {@link EnforcementPlan} (always succeeds; substitutes are baked into the
+     * {@link EnforcementPlan} (always succeeds, with substitutes baked into the
      * plan), runs the plan's decision-scoped
      * handlers, and emits the appropriate event variant by decision verb.
      */
@@ -341,7 +341,7 @@ public class MealyMachine {
     /**
      * Discriminator for {@link Event.PdpDeny}. The four causes are isomorphic from
      * the FSM's perspective (each
-     * terminates the subscription with an {@link AccessDeniedException}); the kind
+     * terminates the subscription with an {@link AccessDeniedException}). The kind
      * names which decision verb or which
      * enforcement outcome triggered the terminal denial, enabling distinct
      * exception messages and audit diagnostics.
@@ -373,15 +373,15 @@ public class MealyMachine {
         /**
          * A step into {@code newState} producing the given emissions in order. Zero
          * emissions ({@code Step.to(state)})
-         * means "event processed; nothing to emit downstream."
+         * means "event processed, nothing to emit downstream."
          */
         public static Step to(State newState, Emission... emissions) {
             return new Step(newState, List.of(emissions));
         }
 
         /**
-         * @return {@code true} when {@link #newState()} is {@link State.Terminated};
-         * the reactor adapter stops
+         * @return {@code true} when {@link #newState()} is {@link State.Terminated}.
+         * The reactor adapter stops
          * dispatching events after observing a terminal step.
          */
         public boolean isTerminal() {

@@ -76,11 +76,11 @@ public @interface StreamEnforce {
      * observable to the subscriber as
      * non-terminal exceptions on the error channel. Subscribers consume the signals
      * with {@code onErrorContinue} or via
-     * {@link io.sapl.spring.pep.streaming.TransitionSignals}; without such handling
+     * {@link io.sapl.spring.pep.streaming.TransitionSignals}. Without such handling
      * the first signal terminates the
      * subscription.
      *
-     * @return {@code true} to surface boundary transitions to the subscriber;
+     * @return {@code true} to surface boundary transitions to the subscriber, or
      * {@code false} (default) for silent
      * transitions.
      */

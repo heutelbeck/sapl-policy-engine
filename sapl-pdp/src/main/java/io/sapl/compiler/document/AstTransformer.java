@@ -49,7 +49,7 @@ import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPOR
 /**
  * Transforms ANTLR parse tree contexts into AST nodes.
  * <p>
- * This transformer is intentionally "dumb" - it performs only structural
+ * This transformer is intentionally "dumb". It performs only structural
  * mapping without optimization or semantic analysis. All interesting logic
  * (constant folding, validation, etc.) happens on the resulting AST.
  */
@@ -61,7 +61,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
     static final String ERROR_INVALID_QUALIFIED_NAME       = "Invalid qualified name '%s': too many segments (max: library.function).";
     static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Numeric literal is too long (%d characters, max %d).";
     static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Numeric literal '%s' is out of range and cannot be represented.";
-    static final String ERROR_UNHANDLED_CONTEXT            = "Unhandled parse context: %s - visitor method not implemented.";
+    static final String ERROR_UNHANDLED_CONTEXT            = "Unhandled parse context %s. The visitor method is not implemented.";
     static final String ERROR_UNKNOWN_DEFAULT_VOTE         = "Unknown default vote.";
     static final String ERROR_UNKNOWN_EFFECT               = "Unknown effect.";
     static final String ERROR_UNKNOWN_ERROR_HANDLING       = "Unknown error handling.";

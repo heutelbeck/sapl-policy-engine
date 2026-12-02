@@ -33,7 +33,7 @@ import reactor.core.publisher.Mono;
  * <p>
  * Every method takes an explicit {@code pdpId} for tenant routing. The
  * no-argument overloads delegate to the parameterised form with
- * {@link StreamingPolicyDecisionPoint#DEFAULT_PDP_ID}; tenant resolution
+ * {@link StreamingPolicyDecisionPoint#DEFAULT_PDP_ID}. Tenant resolution
  * (extracting the tenant
  * identifier from authentication, request headers, or any other transport
  * context) is the caller's responsibility and lives in application

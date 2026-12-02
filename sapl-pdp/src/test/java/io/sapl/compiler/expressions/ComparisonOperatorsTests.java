@@ -88,15 +88,15 @@ class ComparisonOperatorsTests {
     // @formatter:off
     private static Stream<Arguments> whenNotEqualsThenReturnsExpected() {
         return Stream.of(
-            // Same values - should return FALSE
+            // Same values should return FALSE.
             arguments("same integers", Value.of(5), Value.of(5), Value.FALSE),
             arguments("same strings", Value.of("hello"), Value.of("hello"), Value.FALSE),
             arguments("same booleans", Value.TRUE, Value.TRUE, Value.FALSE),
-            // Different values - should return TRUE
+            // Different values should return TRUE.
             arguments("different integers", Value.of(5), Value.of(10), Value.TRUE),
             arguments("different strings", Value.of("hello"), Value.of("world"), Value.TRUE),
             arguments("different booleans", Value.TRUE, Value.FALSE, Value.TRUE),
-            // Different types - should return TRUE
+            // Different types should return TRUE.
             arguments("integer vs string", Value.of(5), Value.of("5"), Value.TRUE),
             arguments("null vs undefined", Value.NULL, Value.UNDEFINED, Value.TRUE));
     }

@@ -57,7 +57,7 @@ class BooleanOperatorsTests {
         return Stream.of(arguments("not number", Value.of(5)), arguments("not string", Value.of("text")),
                 arguments("not null", Value.NULL),
                 // Error propagation happens in compiler, not in operators
-                // Operators only do type checking - ErrorValue is not a BooleanValue
+                // Operators only do type checking. ErrorValue is not a BooleanValue.
                 arguments("not errors", Value.error("original errors")));
     }
 

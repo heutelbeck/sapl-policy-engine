@@ -477,7 +477,7 @@ class HttpPolicyInformationPointTests {
                 mockBackEnd.enqueue(mockResponse);
 
                 val baseUrl = "http://localhost:" + mockBackEnd.getPort();
-                // A policy may carry non-credential headers; the named operator
+                // A policy may carry non-credential headers. The named operator
                 // secret supplies the Authorization and pins the destination.
                 val pdpSecrets    = namedHttpSecretsWithDest("svc", baseUrl, "Authorization", "Bearer pdp-token");
                 val ctx           = new AttributeAccessContext(Value.EMPTY_OBJECT, pdpSecrets, Value.EMPTY_OBJECT);

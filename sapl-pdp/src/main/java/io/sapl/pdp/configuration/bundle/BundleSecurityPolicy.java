@@ -406,7 +406,7 @@ public final class BundleSecurityPolicy {
          * {@code audience.sealingRecipient} before any unseal attempt.
          *
          * @param sealingKeyIds
-         * set of held sealing key ids; null or empty skips the pre-check
+         * set of held sealing key ids, where null or empty skips the pre-check
          *
          * @return this builder
          */

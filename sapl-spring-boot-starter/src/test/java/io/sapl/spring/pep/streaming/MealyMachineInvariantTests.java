@@ -46,7 +46,7 @@ import io.sapl.spring.pep.streaming.MealyMachine.TransitionReason.Granted;
  * mirror the Lean theorem names (snake_case →
  * camelCase). The Javadoc carries the Lean statement. The test body discharges
  * it by computation, by enumeration over a
- * finite quantification domain, or by replaying a fixed event sequence —
+ * finite quantification domain, or by replaying a fixed event sequence,
  * whichever shape Lean uses.
  * <p>
  * The Lean module groups its theorems by section (per-cell invariants first,

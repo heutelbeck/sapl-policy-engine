@@ -236,7 +236,7 @@ public class Streams {
      * producer typically registers async work (a WebSocket listener,
      * an MQTT subscription, a callback on a third-party SDK) that
      * persists. The cleanup {@link Runnable} returned by the
-     * producer must release that work; caller must {@code close()}
+     * producer must release that work. The caller must {@code close()}
      * the returned stream to invoke it.
      * <p>
      * A synchronous throw from {@code producer.produce(...)} is not caught
@@ -254,8 +254,8 @@ public class Streams {
 
     /**
      * Stream of values transformed by {@code mapper}. The mapper is
-     * applied on a virtual thread that pulls from {@code source};
-     * each transformed value is pushed into the latest-wins output
+     * applied on a virtual thread that pulls from {@code source}.
+     * Each transformed value is pushed into the latest-wins output
      * slot. The output stream completes when {@code source} completes
      * and is closed when either side closes. If {@code mapper}
      * throws, the exception's message is emitted as an error value
@@ -263,7 +263,7 @@ public class Streams {
      * <p>
      * Hot: spawns one virtual thread that pulls from {@code source}.
      * Caller must {@code close()} the returned stream, which also
-     * closes {@code source}; closing {@code source} directly is
+     * closes {@code source}. Closing {@code source} directly is
      * also propagated and stops the pump.
      */
     public static Stream<Value> map(Stream<Value> source, UnaryOperator<Value> mapper) {
@@ -515,7 +515,7 @@ public class Streams {
      * Stream that emits {@code source.get()} immediately, then again
      * every {@code interval} until closed, scheduling each subsequent
      * emission via {@code scheduler}. Use when deterministic test
-     * advancement is required ({@code TestTimeScheduler}); the simpler
+     * advancement is required ({@code TestTimeScheduler}). The simpler
      * {@link #poll(Duration, Supplier)} uses real-time {@code sleep}
      * and is not deterministically testable.
      * <p>

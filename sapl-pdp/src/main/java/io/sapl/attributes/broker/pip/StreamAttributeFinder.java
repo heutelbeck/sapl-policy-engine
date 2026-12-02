@@ -23,7 +23,7 @@ import io.sapl.api.stream.Stream;
 
 /**
  * Functional interface for a Stream-based Policy Information Point
- * attribute finder. Returns a {@link Stream} of {@link Value}; errors
+ * attribute finder. Returns a {@link Stream} of {@link Value}. Errors
  * are surfaced as {@link io.sapl.api.model.ErrorValue} elements rather
  * than thrown.
  */

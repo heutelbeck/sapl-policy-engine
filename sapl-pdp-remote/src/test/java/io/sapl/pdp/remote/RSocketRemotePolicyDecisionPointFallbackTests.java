@@ -125,9 +125,9 @@ class RSocketRemotePolicyDecisionPointFallbackTests {
 
     /** What a node of these tests knows of the data formats. */
     enum Knows {
-        /** Protobuf and the binary format; it refuses any other data MIME type at SETUP. */
+        /** Protobuf and the binary format. It refuses any other data MIME type at SETUP. */
         BINARY_FORMAT,
-        /** Protobuf only; it refuses any other data MIME type at SETUP. */
+        /** Protobuf only. It refuses any other data MIME type at SETUP. */
         PROTOBUF_CHECKING_SETUP,
         /** Protobuf only, whatever the data MIME type. */
         PROTOBUF_IGNORING_SETUP

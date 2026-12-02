@@ -211,7 +211,7 @@ class SchemaFlowDemoTests {
             }
         });
 
-        // Check for duplicates - same label should not appear multiple times
+        // Check for duplicates. The same label should not appear multiple times.
         var subjectUserIdCompletions = completions.stream().filter(c -> "subject.userId".equals(c.getLabel())).toList();
         log.debug("Found {} completions with label 'subject.userId'", subjectUserIdCompletions.size());
 

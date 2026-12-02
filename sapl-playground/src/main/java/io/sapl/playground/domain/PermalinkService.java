@@ -44,10 +44,10 @@ import java.util.zip.GZIPOutputStream;
  * validation, and security checks.
  * <p/>
  * Current implementation uses conservative limits for cross-browser
- * compatibility: - MAX_COMPRESSED_SIZE_BYTES =
- * 100,000 (100KB compressed) - After base64 encoding: approximately 133KB -
- * Well within all modern browser limits -
- * Provides substantial capacity for complex playground states
+ * compatibility. MAX_COMPRESSED_SIZE_BYTES is 100,000 (100KB compressed).
+ * After base64 encoding it is approximately 133KB. This is well within all
+ * modern browser limits and provides substantial capacity for complex
+ * playground states.
  */
 @Slf4j
 @Service

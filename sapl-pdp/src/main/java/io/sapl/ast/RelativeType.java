@@ -21,8 +21,8 @@ package io.sapl.ast;
  * Type of relative reference.
  */
 public enum RelativeType {
-    /** {@code @} - current value in filter/subtemplate context */
+    /** {@code @}: current value in filter/subtemplate context */
     VALUE,
-    /** {@code #} - current location/path */
+    /** {@code #}: current location/path */
     LOCATION
 }

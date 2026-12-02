@@ -1252,7 +1252,7 @@ class PolicyInformationPointAttributeBrokerTests {
                 }
                 // Wait until at least one callback has been observed AND the dispatcher
                 // has quiesced. Without the "fired >= 1" gate, the await would return
-                // immediately because concurrentEntries starts at 0 - racing the test
+                // immediately because concurrentEntries starts at 0. That would race the test
                 // against the very first callback dispatch.
                 Awaitility.await().atMost(Duration.ofSeconds(10))
                         .until(() -> maxConcurrent.get() >= 1 && concurrentEntries.get() == 0);
@@ -1534,7 +1534,7 @@ class PolicyInformationPointAttributeBrokerTests {
     }
 
     /**
-     * Each invocation creates a fresh {@link LatestSlotStream}; the test pushes via
+     * Each invocation creates a fresh {@link LatestSlotStream}. The test pushes via
      * {@link #emitToAll} to deliver
      * values to all currently open backing subscriptions.
      */

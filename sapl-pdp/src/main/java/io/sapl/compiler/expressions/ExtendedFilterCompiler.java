@@ -106,7 +106,7 @@ public class ExtendedFilterCompiler {
 
     /**
      * Pure-stratum extended filter. Both {@code base} and {@code filter} are
-     * {@link Value} or {@link PureOperator}; the {@link StreamOperator} branch
+     * {@link Value} or {@link PureOperator}. The {@link StreamOperator} branch
      * is unreachable by construction (filter compilation rejects streams) and
      * folds to an {@link ErrorValue} defensively.
      */
@@ -150,7 +150,7 @@ public class ExtendedFilterCompiler {
 
     /**
      * Stream-stratum extended filter. {@code base} is a {@link StreamOperator}.
-     * {@code filter} is {@link Value} or {@link PureOperator}; the
+     * {@code filter} is {@link Value} or {@link PureOperator}. The
      * {@link StreamOperator} branch is unreachable by construction (filter
      * compilation rejects streams) and folds to an {@link ErrorValue}
      * defensively.

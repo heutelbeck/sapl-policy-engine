@@ -39,14 +39,14 @@ import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;
  * <p>
  * A {@link CompiledPolicy} provides four entry points:
  * <ul>
- * <li>{@code applicabilityCondition} - Evaluates only the policy body for
+ * <li>{@code applicabilityCondition}: Evaluates only the policy body for
  * applicability
  * checking.</li>
- * <li>{@code voter} - Evaluates constraints assuming applicability
+ * <li>{@code voter}: Evaluates constraints assuming applicability
  * (e.g., the PDP after determining applicability).</li>
- * <li>{@code applicabilityAndVote} - Combined applicability and constraint
+ * <li>{@code applicabilityAndVote}: Combined applicability and constraint
  * evaluation (e.g., in policy sets walking the contained polices).</li>
- * <li>{@code coverageVoter} - Snapshot-driven coverage-instrumented evaluator.
+ * <li>{@code coverageVoter}: Snapshot-driven coverage-instrumented evaluator.
  * {@link CoverageVoter.Lazy} or {@link CoverageVoter.Eager} based on
  * {@link CompilationContext#lowLatencyMode()}.</li>
  * </ul>
@@ -319,7 +319,7 @@ public class PolicyCompiler {
      * of the pure applicability section and the streaming section, dispatching
      * to the constraints voter when the body is TRUE. The applicability is
      * always pure (a constant {@link Value} or a {@link PureOperator}, never a
-     * stream); the streaming section is a constant {@link Value#TRUE} when the
+     * stream). The streaming section is a constant {@link Value#TRUE} when the
      * body has no streaming conditions, otherwise a {@link StreamOperator}.
      * <p>
      * The strata combine order-independently: a FALSE in either section

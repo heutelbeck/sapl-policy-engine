@@ -109,7 +109,7 @@ public class NaryBooleanCompiler {
                     pendingError = e;
                 }
             }
-            case BooleanValue ignored                            -> { /* identity - fold away */ }
+            case BooleanValue ignored                            -> { /* Identity, so fold away. */ }
             case Value v                                         -> {
                 if (pendingError == null) {
                     pendingError = typeError(v, location);

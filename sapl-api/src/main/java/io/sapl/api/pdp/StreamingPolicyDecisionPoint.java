@@ -28,7 +28,7 @@ import io.sapl.api.stream.Stream;
  * <p>
  * Every method takes an explicit {@code pdpId} for tenant routing.
  * The no-argument overloads delegate to the parameterised form with
- * {@link #DEFAULT_PDP_ID}; tenant resolution lives in application
+ * {@link #DEFAULT_PDP_ID}. Tenant resolution lives in application
  * infrastructure, not in the PDP.
  * <p>
  * {@link #decide(AuthorizationSubscription, String)} returns a

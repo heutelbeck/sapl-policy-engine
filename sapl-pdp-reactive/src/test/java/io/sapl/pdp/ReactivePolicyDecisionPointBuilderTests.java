@@ -295,8 +295,8 @@ class ReactivePolicyDecisionPointBuilderTests {
 
     @Test
     void whenBuildingWithCollectionMethodsThenBuilderAcceptsCollections() throws Exception {
-        // Just verify the builder methods accept collections - actual loading is tested
-        // elsewhere
+        // Just verify the builder methods accept collections. Actual loading is tested
+        // elsewhere.
         val builder = PolicyDecisionPointBuilder.withoutDefaults();
 
         // These methods should not throw

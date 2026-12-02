@@ -317,7 +317,7 @@ class SemanticVariableOrderTests {
             val report = result.toAnalysisReport();
 
             // configurablePredicate is not wrapped, anonymous class has empty
-            // simple name - just verify report runs without error
+            // simple name. Just verify report runs without error.
             assertThat(report).contains("Remaining binary predicates: 2");
         }
     }

@@ -603,7 +603,7 @@ public class SaplTestFixture {
      * to {@code Lazy} (source-order short-circuit on first FALSE/error)
      * when {@code false}. Tests that assert source-order short-circuit
      * semantics on attribute subscriptions must opt out by passing
-     * {@code false}; the default mirrors what production users observe.
+     * {@code false}. The default mirrors what production users observe.
      *
      * @param lowLatencyMode {@code true} for Eager (default,
      * production parity), {@code false} for Lazy
@@ -634,10 +634,10 @@ public class SaplTestFixture {
      * This is a convenience method that loads the most commonly used function
      * libraries:
      * <ul>
-     * <li>{@link StandardFunctionLibrary} - standard utility functions</li>
-     * <li>{@link TemporalFunctionLibrary} - date/time functions</li>
-     * <li>{@link FilterFunctionLibrary} - filter and blacken functions</li>
-     * <li>{@link ArrayFunctionLibrary} - array manipulation functions</li>
+     * <li>{@link StandardFunctionLibrary}: standard utility functions</li>
+     * <li>{@link TemporalFunctionLibrary}: date/time functions</li>
+     * <li>{@link FilterFunctionLibrary}: filter and blacken functions</li>
+     * <li>{@link ArrayFunctionLibrary}: array manipulation functions</li>
      * </ul>
      *
      * @return this fixture for chaining
@@ -1164,7 +1164,7 @@ public class SaplTestFixture {
      */
     public static class DecisionResult {
 
-        static final String ERROR_TIMEOUT_AWAITING_DECISION = "Timed out awaiting the expected decision; the decision stream stayed open but never emitted within the timeout.";
+        static final String ERROR_TIMEOUT_AWAITING_DECISION = "Timed out awaiting the expected decision. The decision stream stayed open but never emitted within the timeout.";
 
         private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(10);
 

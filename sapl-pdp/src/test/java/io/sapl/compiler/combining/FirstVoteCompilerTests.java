@@ -54,7 +54,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("FirstApplicableCompiler")
 class FirstVoteCompilerTests {
 
-    // Target hit expectations - we only check type and value, not location
+    // Target hit expectations. We only check type and value, not location.
     static final TargetHit BLANK        = Coverage.BLANK_TARGET_HIT;
     static final TargetHit TARGET_TRUE  = new Coverage.TargetResult(Value.TRUE, null);
     static final TargetHit TARGET_FALSE = new Coverage.TargetResult(Value.FALSE, null);

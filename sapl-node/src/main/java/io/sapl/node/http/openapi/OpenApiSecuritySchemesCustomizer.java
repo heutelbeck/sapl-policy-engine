@@ -56,10 +56,10 @@ import tools.jackson.databind.json.JsonMapper;
  * Three schemes may appear:
  * <ul>
  * <li>{@code basic} when {@code io.sapl.node.allow-basic-auth=true}.</li>
- * <li>{@code saplApiKey} when {@code io.sapl.node.allow-api-key-auth=true};
- * declared as HTTP bearer with the {@code sapl_<token>} format hint.</li>
+ * <li>{@code saplApiKey} when {@code io.sapl.node.allow-api-key-auth=true}.
+ * It is declared as HTTP bearer with the {@code sapl_<token>} format hint.</li>
  * <li>{@code oauth2} when {@code io.sapl.node.allow-oauth2-auth=true} and
- * the JWT issuer URI is set; declared as {@code oauth2} with explicit
+ * the JWT issuer URI is set. It is declared as {@code oauth2} with explicit
  * {@code authorizationCode} flow URLs resolved from the issuer's OIDC
  * discovery document. Scalar 0.6.34 does not propagate
  * {@code x-scalar-redirect-uri} into its runtime state for plain
@@ -68,9 +68,9 @@ import tools.jackson.databind.json.JsonMapper;
  * </ul>
  * The OAuth2 scheme can be configured with:
  * <ul>
- * <li>{@code io.sapl.node.scalar.oauth-client-id} - client id Scalar uses
+ * <li>{@code io.sapl.node.scalar.oauth-client-id}: client id Scalar uses
  * for the auth-code flow.</li>
- * <li>{@code io.sapl.node.scalar.oauth-redirect-uri} - redirect URI
+ * <li>{@code io.sapl.node.scalar.oauth-redirect-uri}: redirect URI
  * registered at the issuer. Defaults to {@code /scalar}, which Scalar
  * resolves relative to the current page origin.</li>
  * </ul>

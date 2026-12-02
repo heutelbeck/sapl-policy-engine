@@ -76,9 +76,9 @@ import static io.sapl.pdp.configuration.source.RemoteBundleSourceConfig.FetchMod
  * </p>
  * <h2>Cancellation</h2>
  * <p>
- * {@link #close()} interrupts every fetch thread; in-flight blocking
+ * {@link #close()} interrupts every fetch thread. In-flight blocking
  * {@link HttpClient#send} calls unblock with an {@link IOException} or
- * {@link InterruptedException}, the loop exits cleanly.
+ * {@link InterruptedException}, and the loop exits cleanly.
  * </p>
  * <h2>Thread Safety</h2>
  * <p>
@@ -577,7 +577,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
             // A fully fetched bundle that is definitively broken (bad signature or
             // malformed). Retrying the same bytes will not help, so report it and store
             // the ETag so it is not re-processed until the bundle changes. Transport
-            // failures never reach here; they are retried by the fetch loop.
+            // failures never reach here. They are retried by the fetch loop.
             log.warn("Rejected remote bundle for pdpId '{}': {}.", effectivePdpId, e.getMessage());
             emit(new ConfigurationEvent.ConfigurationError(effectivePdpId,
                     e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()));

@@ -87,7 +87,7 @@ public class FilterCompiler {
 
     /**
      * Pure-stratum each-filter. Both {@code base} and {@code filter} are
-     * {@link Value} or {@link PureOperator}; the {@link StreamOperator}
+     * {@link Value} or {@link PureOperator}. The {@link StreamOperator}
      * branch in element dispatch is unreachable by construction and folds
      * to an {@link ErrorValue} defensively.
      */
@@ -128,7 +128,7 @@ public class FilterCompiler {
 
     /**
      * Stream-stratum each-filter. At least one of {@code base} or
-     * {@code filter} is a {@link StreamOperator}; {@link #evaluate}
+     * {@code filter} is a {@link StreamOperator}. {@link #evaluate}
      * walks every child via {@link StreamOperator#evalChild} to
      * accumulate the maximum subscription set, holds the first
      * {@link ErrorValue} from any per-element evaluation, returns it

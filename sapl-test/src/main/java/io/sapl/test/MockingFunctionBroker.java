@@ -46,7 +46,7 @@ import java.util.function.Supplier;
  * <li>Any matchers have lowest priority (specificity: 0)</li>
  * </ol>
  * <p>
- * Argument count must match exactly - a mock with 2 argument matchers will
+ * Argument count must match exactly. A mock with 2 argument matchers will
  * never match an invocation with 1 or 3 arguments.
  */
 public final class MockingFunctionBroker implements FunctionBroker {

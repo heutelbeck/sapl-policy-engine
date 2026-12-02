@@ -100,7 +100,7 @@ public class SaplNodeCli implements Callable<Integer> {
 
     /**
      * Mutually exclusive verbosity flags. {@code --quiet}/{@code -q}
-     * suppresses everything below ERROR; {@code --verbose}/{@code -v}
+     * suppresses everything below ERROR. {@code --verbose}/{@code -v}
      * raises {@code io.sapl} to DEBUG and the rest to INFO. Each
      * subcommand's primary stdout output (decision JSON, report tables)
      * is unaffected by either flag, so {@code sapl decide -q ... | jq}

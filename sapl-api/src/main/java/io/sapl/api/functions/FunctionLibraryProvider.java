@@ -24,7 +24,7 @@ import java.util.Collection;
  * <p>
  * Use this interface to register function libraries supplied by an
  * extension module. Each entry is a fully constructed instance whose
- * class carries the {@link FunctionLibrary} annotation; the function
+ * class carries the {@link FunctionLibrary} annotation. The function
  * broker reads its annotated methods reflectively.
  * <p>
  * Example:

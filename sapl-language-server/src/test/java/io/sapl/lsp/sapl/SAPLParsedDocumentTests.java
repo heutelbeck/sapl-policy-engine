@@ -55,7 +55,7 @@ class SAPLParsedDocumentTests {
 
     @Test
     void whenLazyOperatorInCondition_thenParsesSuccessfully() {
-        // Both & and && (| and ||) are now treated identically - no validation error
+        // Both & and && (| and ||) are now treated identically. There is no validation error.
         // Note: Standalone policies don't have target expressions in the new grammar
         var content = """
                 policy "test"

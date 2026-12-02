@@ -31,10 +31,10 @@ import lombok.Getter;
  * <p>
  * From inner to outer:
  * <ol>
- * <li>{@link #POST_ENFORCE} ({@code Integer.MAX_VALUE}) - innermost</li>
+ * <li>{@link #POST_ENFORCE} ({@code Integer.MAX_VALUE}), innermost</li>
  * <li>{@link #PRE_ENFORCE} ({@code Integer.MAX_VALUE - 1})</li>
  * <li>{@link #STREAMING} ({@code Integer.MAX_VALUE - 2})</li>
- * <li>{@code TransactionInterceptor} - should be configured with order
+ * <li>{@code TransactionInterceptor}, which should be configured with order
  * {@link #TRANSACTION_ORDER}
  * ({@code Integer.MAX_VALUE - 3})</li>
  * </ol>

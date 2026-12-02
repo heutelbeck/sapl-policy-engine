@@ -40,8 +40,8 @@ import io.sapl.spring.pep.constraints.EnforcementPlanContext;
 public class EnforcementPlanThreadLocalAccessor implements ThreadLocalAccessor<Object> {
 
     /**
-     * The key used in Reactor {@link reactor.util.context.Context} for the plan;
-     * matches
+     * The key used in Reactor {@link reactor.util.context.Context} for the plan.
+     * It matches
      * {@link EnforcementPlanContext#REACTOR_KEY} so a single Context entry is
      * observable on both sides of the bridge.
      */

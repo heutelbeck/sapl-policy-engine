@@ -38,7 +38,7 @@ import reactor.core.publisher.Mono;
  * Symmetric counterpart of
  * {@code io.sapl.reactive.pdp.DelegatingReactivePolicyDecisionPoint},
  * which wraps a blocking PDP and exposes it as reactive. One-shot
- * decisions block on the underlying {@link Mono}; streaming decisions
+ * decisions block on the underlying {@link Mono}. Streaming decisions
  * bridge each upstream emission into a {@link QueueStream} consumed
  * via {@code awaitNext()} / {@code tryNext()} and disposed on
  * {@code close()}.

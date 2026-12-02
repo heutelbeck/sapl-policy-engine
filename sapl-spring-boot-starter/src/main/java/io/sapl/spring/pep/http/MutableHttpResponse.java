@@ -30,7 +30,7 @@ import org.springframework.http.HttpStatusCode;
  * handler on the deny path) flushes them. Handlers may freely read the
  * controller-produced body via {@link #getBody()}
  * and replace it via {@link #setBody(String)} or
- * {@link #writeBody(String, String)}; header changes go through
+ * {@link #writeBody(String, String)}. Header changes go through
  * {@link #setHeader(String, String)}, {@link #addHeader(String, String)},
  * {@link #removeHeader(String)}, or the
  * {@link #headers()} view.
@@ -112,7 +112,7 @@ public interface MutableHttpResponse {
     /**
      * Replaces the buffered body with {@code body}, encoded with the response's
      * character encoding. Does not change the
-     * Content-Type header; use {@link #writeBody(String, String)} to set both at
+     * Content-Type header. Use {@link #writeBody(String, String)} to set both at
      * once.
      */
     void setBody(String body);

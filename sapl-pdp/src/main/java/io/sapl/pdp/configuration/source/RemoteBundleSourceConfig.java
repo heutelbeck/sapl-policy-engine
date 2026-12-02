@@ -64,21 +64,21 @@ import java.util.Objects;
  * @param maxBackoff
  * maximum backoff duration after repeated failures
  * @param realm
- * the realm identifier (required in {@code MULTI} mode; the index must declare
- * this realm)
+ * the realm identifier, required in {@code MULTI} mode. The index must declare
+ * this realm.
  * @param indexPath
  * the path of the realm index, appended to {@code baseUrl} (required in
  * {@code MULTI} mode)
  * @param staleAfterNoContact
  * how long a pdpId may go without a successful contact (a {@code 200} or
  * {@code 304}) before it is marked {@code STALE} and reported in health while
- * still serving its last-good configuration; when {@code null} a default of
- * {@code max(5 x effective poll cadence, 60s)} is derived
+ * still serving its last-good configuration. When {@code null}, a default of
+ * {@code max(5 x effective poll cadence, 60s)} is derived.
  * @param failClosedAfterNoContact
  * how long a pdpId may go without a successful contact before it fails closed
  * (stops serving its last-good configuration and denies), or {@code null} to
- * never fail closed on staleness; when set it must be greater than
- * {@code staleAfterNoContact}
+ * never fail closed on staleness. When set, it must be greater than
+ * {@code staleAfterNoContact}.
  */
 @Slf4j
 public record RemoteBundleSourceConfig(

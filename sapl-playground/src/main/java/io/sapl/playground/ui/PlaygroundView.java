@@ -136,11 +136,10 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     /*
      * Maximum length of URL fragment for permalink generation. Conservative limit
      * providing excellent cross-browser
-     * compatibility. Modern browsers support much larger fragments: - Edge/Chrome:
-     * 2MB total URL, 40M+ fragment tested
-     * - Firefox: 65KB total, 1M+ fragment - Safari: 80KB total Current 64KB limit
-     * ensures compatibility across all
-     * browsers.
+     * compatibility. Modern browsers support much larger fragments. Edge and
+     * Chrome allow 2MB total URL, with 40M+ fragments tested. Firefox allows 65KB
+     * total with 1M+ fragments. Safari allows 80KB total. The current 64KB limit
+     * ensures compatibility across all browsers.
      */
     private static final int MAX_FRAGMENT_LENGTH     = 64_000;
     private static final int MAX_POLICY_TABS         = 20;

@@ -172,7 +172,7 @@ public interface ConstraintHandlerProvider {
      * <p>
      * Examples: {@code constraintTypeAndOutputSignal(constraint,
      * "filterDocs", supportedSignals, Flux.class, Document.class)} for a method
-     * returning {@code Flux<Document>};
+     * returning {@code Flux<Document>}, and
      * {@code constraintTypeAndOutputSignal(constraint, "wrap",
      * supportedSignals, String.class)} for a method returning {@code Mono<String>}
      * (Mono unwraps to the element type at

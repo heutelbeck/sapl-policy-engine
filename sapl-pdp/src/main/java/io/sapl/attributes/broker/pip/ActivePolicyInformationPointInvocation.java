@@ -105,13 +105,13 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
      * @param invocation
      * the invocation this active invocation serves
      * @param sourceStream
-     * the initial source stream; may be {@code null} for terminal active
-     * invocations (no matching PIP)
+     * the initial source stream. It may be {@code null} for terminal active
+     * invocations (no matching PIP).
      * @param sourceSpec
-     * the catalog spec that produced {@code sourceStream}; {@code null} for
-     * terminal active invocations,
+     * the catalog spec that produced {@code sourceStream}, or {@code null} for
+     * terminal active invocations. It is
      * used by the broker on hot-swap to identify which active invocations serve
-     * which specs
+     * which specs.
      * @param timestampSource
      * source for value-arrival timestamps
      * @param onValue

@@ -58,7 +58,7 @@ import java.util.function.Supplier;
 /**
  * Synchronous HTTP and WebSocket transport for SAPL Policy
  * Information Points. Built on {@link HttpClient} and
- * {@link WebSocket} from {@code java.net.http}; no Reactor or
+ * {@link WebSocket} from {@code java.net.http}. It has no Reactor or
  * Spring dependency.
  * <p>
  * For request-response media types ({@code application/json} and
@@ -127,10 +127,10 @@ public class BlockingWebClient {
 
     /**
      * Issues an HTTP request once and emits the response as a single
-     * {@link Stream}{@code <Value>} that completes after the exchange;
-     * the attribute broker re-invokes per its poll interval. The
+     * {@link Stream}{@code <Value>} that completes after the exchange.
+     * The attribute broker re-invokes per its poll interval. The
      * response body is capped at the {@code maxResponseBytes} request
-     * setting (default {@value #DEFAULT_MAX_RESPONSE_BYTES}); an
+     * setting (default {@value #DEFAULT_MAX_RESPONSE_BYTES}). An
      * oversized body fails closed to an error value. Server-sent events
      * are emitted as they arrive on a held-open connection.
      */

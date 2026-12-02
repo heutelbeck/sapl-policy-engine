@@ -116,7 +116,7 @@ public class ContentFilter {
      * Jackson mapper used to round-trip payloads through native Java types for
      * JsonPath
      *
-     * @return a mapper from {@code Object} to {@code Object}; collection-shaped
+     * @return a mapper from {@code Object} to {@code Object}, where collection-shaped
      * payloads round-trip per element using
      * each element's runtime class.
      */

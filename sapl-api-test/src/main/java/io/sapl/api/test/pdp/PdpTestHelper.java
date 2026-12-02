@@ -144,8 +144,8 @@ public class PdpTestHelper {
 
     /**
      * Creates a SAPL bundle with a specific configurationId. The configurationId
-     * is recorded in an unsigned {@code .sapl-manifest.json} entry; pdp.json
-     * carries only the combining algorithm.
+     * is recorded in an unsigned {@code .sapl-manifest.json} entry. The pdp.json
+     * entry carries only the combining algorithm.
      *
      * @param configurationId
      * the configuration identifier

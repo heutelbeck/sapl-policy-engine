@@ -98,7 +98,7 @@ class EncodingFunctionLibraryTests {
         assertThat(result.value()).isASCII();
     }
 
-    /* Decoding Tests - Lenient */
+    /* Decoding Tests: Lenient */
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({ "Q3RodWxodQ==,         Cthulhu", // "Cthulhu" with padding
@@ -149,7 +149,7 @@ class EncodingFunctionLibraryTests {
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
-    /* Decoding Tests - Strict */
+    /* Decoding Tests: Strict */
 
     @Test
     void base64DecodeStrictWhenProperlyPaddedDecodesCorrectly() {
@@ -177,7 +177,7 @@ class EncodingFunctionLibraryTests {
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
-    /* Validation Tests - Lenient */
+    /* Validation Tests: Lenient */
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({ "Q3RodWxodQ==,     true", // "Cthulhu" with padding
@@ -212,7 +212,7 @@ class EncodingFunctionLibraryTests {
         assertThat(result.value()).isEqualTo(expected);
     }
 
-    /* Validation Tests - Strict */
+    /* Validation Tests: Strict */
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({ "Q3RodWxodQ==,     true", // "Cthulhu" properly padded
@@ -333,7 +333,7 @@ class EncodingFunctionLibraryTests {
                 arguments(new EncoderDecoder(EncodingFunctionLibrary::hexEncode, EncodingFunctionLibrary::hexDecode)));
     }
 
-    /* Security Tests - Resource Exhaustion Prevention */
+    /* Security Tests: Resource Exhaustion Prevention */
 
     @Test
     void base64EncodeWhenInputExceedsMaxLengthReturnsError() {
@@ -407,7 +407,7 @@ class EncodingFunctionLibraryTests {
         assertThat(((BooleanValue) result).value()).isFalse();
     }
 
-    /* Security Tests - Invalid UTF-8 Handling */
+    /* Security Tests: Invalid UTF-8 Handling */
 
     @Test
     void base64DecodeWhenDecodedBytesAreInvalidUtf8ReturnsError() {
@@ -432,7 +432,7 @@ class EncodingFunctionLibraryTests {
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
-    /* Security Tests - Control Characters */
+    /* Security Tests: Control Characters */
 
     @Test
     void base64WhenControlCharactersHandlesCorrectly() {
@@ -450,7 +450,7 @@ class EncodingFunctionLibraryTests {
         assertThat(decoded.value()).isEqualTo(controlChars);
     }
 
-    /* Security Tests - Null Bytes */
+    /* Security Tests: Null Bytes */
 
     @Test
     void base64WhenNullBytesInMiddlePreservesNullBytes() {
@@ -470,7 +470,7 @@ class EncodingFunctionLibraryTests {
         assertThat(decoded.value()).contains("\u0000");
     }
 
-    /* Security Tests - Early Rejection */
+    /* Security Tests: Early Rejection */
 
     @Test
     void isValidBase64StrictWhenObviouslyInvalidCharacterRejectsQuickly() {

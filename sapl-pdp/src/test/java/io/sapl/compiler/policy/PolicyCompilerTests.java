@@ -125,8 +125,8 @@ class PolicyCompilerTests {
             assertThat(compiled).isInstanceOf(PureVoter.class);
         }
 
-        // Note: Target expressions removed from policies - conditions are in where
-        // clause
+        // Note: Target expressions removed from policies. Conditions are in where
+        // clause.
         // Static errors in body become INDETERMINATE at compile time
     }
 

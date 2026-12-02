@@ -150,7 +150,7 @@ class FunctionCallCompilerTests {
 
     @Test
     void whenFunctionCallWithMixedStaticAndStreamArgsThenStreamValueFlowsIntoArguments() {
-        // Drives test.fn("prefix", <num.attr>, "suffix"); a captured-args function
+        // Drives test.fn("prefix", <num.attr>, "suffix"). A captured-args function
         // broker records each invocation. Verifies that as num.attr's bound value
         // changes, the function receives the new arg list each round.
         var captured = new ArrayList<FunctionInvocation>();

@@ -72,7 +72,7 @@ public final class ObjectValue implements Value, Map<String, Value> {
     @Delegate(excludes = ExcludedMethods.class)
     private final Map<String, Value> value;
 
-    // Lazily cached hashCode. Safe because the backing map is immutable; mirrors String's cache pattern.
+    // Lazily cached hashCode. Safe because the backing map is immutable. Mirrors String's cache pattern.
     private int hash;
 
     ObjectValue(@NonNull Map<String, Value> properties) {

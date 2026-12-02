@@ -35,8 +35,8 @@ import static io.sapl.api.model.StreamOperator.evalChild;
  * Subtemplates apply a template expression to values, with implicit
  * array/object mapping. The template can reference:
  * <ul>
- * <li>{@code @} - the current element value</li>
- * <li>{@code #} - the current index (for arrays) or key (for objects)</li>
+ * <li>{@code @}: the current element value</li>
+ * <li>{@code #}: the current index (for arrays) or key (for objects)</li>
  * </ul>
  * <p>
  * <b>Operator Precedence:</b> The {@code ::} operator binds tighter than

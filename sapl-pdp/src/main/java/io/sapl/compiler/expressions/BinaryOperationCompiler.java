@@ -267,7 +267,7 @@ public class BinaryOperationCompiler {
 
     /**
      * Stream-stratum binary operation. At least one of {@code left} or
-     * {@code right} is a {@link StreamOperator}; {@link #evaluate}
+     * {@code right} is a {@link StreamOperator}. {@link #evaluate}
      * delegates to {@link BinaryOperation#evalEager} which walks both
      * children to accumulate the maximum subscription set, holds the
      * first error from either side, and returns it after the full walk.

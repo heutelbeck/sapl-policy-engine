@@ -344,7 +344,7 @@ public class EmbeddedPDPProperties {
         private Duration maxBackoff = Duration.ofSeconds(5);
 
         /**
-         * The realm identifier. Required in MULTI mode; the signed index must
+         * The realm identifier. Required in MULTI mode. The signed index must
          * declare this realm.
          */
         private String realm;

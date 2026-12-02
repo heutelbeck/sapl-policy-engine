@@ -73,7 +73,7 @@ public class RSocketSecurityConfiguration {
     static final String ERROR_NO_CREDENTIALS    = "No authentication credentials in setup frame.";
 
     static final String WARN_JWT_NO_EXPIRY_ACCEPTED = "Accepting a JWT without an 'exp' claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. This grants a non-expiring connection to the PDP.";
-    static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant a non-expiring connection; set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept (insecure).";
+    static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant a non-expiring connection. Set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept it (insecure).";
 
     private final SaplNodeProperties   properties;
     private final UserLookupService    userLookupService;

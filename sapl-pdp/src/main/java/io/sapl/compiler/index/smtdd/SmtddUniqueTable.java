@@ -27,7 +27,7 @@ import java.util.Map;
 
 /**
  * Interns SMTDD Terminal and BinaryDecision nodes for structural sharing.
- * EqualityBranch nodes are few and unique - not interned.
+ * EqualityBranch nodes are few and unique, so they are not interned.
  */
 class SmtddUniqueTable {
 

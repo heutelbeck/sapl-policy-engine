@@ -85,12 +85,12 @@ public class NaryOperatorCompiler {
         // Fold values at compile time (cheapest stratum)
         Value valueResult = foldValues(values, op, location);
         if (valueResult instanceof ErrorValue) {
-            return valueResult; // Compile-time error - no need to evaluate anything else
+            return valueResult; // Compile-time error. No need to evaluate anything else.
         }
 
         // Determine return type based on remaining strata
         if (pures.isEmpty() && streams.isEmpty()) {
-            // All values - return folded result
+            // All values. Return folded result.
             return valueResult != null ? valueResult : Value.error(ERROR_EMPTY_NARY_EXPRESSION);
         }
 

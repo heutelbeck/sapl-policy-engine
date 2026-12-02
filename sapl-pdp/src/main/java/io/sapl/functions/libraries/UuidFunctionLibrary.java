@@ -151,7 +151,7 @@ public class UuidFunctionLibrary {
             resultBuilder.put(FIELD_CLOCK_SEQUENCE, Value.of(uuid.clockSequence()));
             resultBuilder.put(FIELD_NODE, Value.of(uuid.node()));
         } catch (UnsupportedOperationException ignored) {
-            // Version is not a version 1 UUID - optional fields not added
+            // Version is not a version 1 UUID. Optional fields are not added.
         }
 
         return resultBuilder.build();

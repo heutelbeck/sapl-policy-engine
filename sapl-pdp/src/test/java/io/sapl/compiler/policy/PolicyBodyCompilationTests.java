@@ -124,7 +124,7 @@ class PolicyBodyCompilationTests {
 
     /**
      * Script step driving the parallel-evaluator stream re-emission tests.
-     * {@link Publish} pushes a value to the shared broker; {@link ExpectValue},
+     * {@link Publish} pushes a value to the shared broker. {@link ExpectValue},
      * {@link ExpectError}, and {@link ExpectNoValue} assert what both
      * evaluator streams emit at that point.
      */
@@ -227,49 +227,49 @@ class PolicyBodyCompilationTests {
 
         static List<TestCase> testCases() {
             return List.of(
-                    // Empty/trivial bodies - both sections return TRUE
+                    // Empty/trivial bodies. Both sections return TRUE.
                     TestCase.pureOnly("empty body returns TRUE", "", Value.TRUE, 0L, 0),
                     TestCase.pureOnly("only VarDefs returns TRUE", "var x = 1; var y = 2;", Value.TRUE, 0L, 0),
 
-                    // Value stratum - single condition (pure only, no streaming)
+                    // Value stratum: single condition (pure only, no streaming)
                     TestCase.pureOnly("single true condition", "true;", Value.TRUE, 1L, 1, 0L),
                     TestCase.pureOnly("single false condition", "false;", Value.FALSE, 1L, 1, 0L),
                     TestCase.pureOnly("constant expression true (1 == 1)", "1 == 1;", Value.TRUE, 1L, 1, 0L),
                     TestCase.pureOnly("constant expression false (1 == 2)", "1 == 2;", Value.FALSE, 1L, 1, 0L),
 
-                    // Pure stratum - single condition (pure only, no streaming)
+                    // Pure stratum: single condition (pure only, no streaming)
                     TestCase.pureWithVars("pure variable true", "flag;", Map.of("flag", Value.TRUE), Value.TRUE, 1L, 1,
                             0L),
                     TestCase.pureWithVars("pure variable false", "flag;", Map.of("flag", Value.FALSE), Value.FALSE, 1L,
                             1, 0L),
 
-                    // Stream stratum - single condition (streaming only, pure is TRUE)
+                    // Stream stratum: single condition (streaming only, pure is TRUE)
                     TestCase.streamOnly("stream emits true", "<test.attr>;", "test.attr", Value.TRUE, Value.TRUE, 1L, 1,
                             0L),
                     TestCase.streamOnly("stream emits false", "<test.attr>;", "test.attr", Value.FALSE, Value.FALSE, 1L,
                             1, 0L),
 
-                    // Multiple conditions - all true (pure only)
+                    // Multiple conditions: all true (pure only)
                     TestCase.pureOnly("three true conditions", "true; 1 == 1; 2 > 1;", Value.TRUE, 3L, 3, 0L, 1L, 2L),
 
                     // Short-circuit behavior (pure only)
                     TestCase.pureOnly("first false short-circuits", "false; true; true;", Value.FALSE, 3L, 1, 0L),
                     TestCase.pureOnly("middle false short-circuits", "true; false; true;", Value.FALSE, 3L, 2, 0L, 1L),
 
-                    // Mixed strata - values and pures (pure only)
+                    // Mixed strata: values and pures (pure only)
                     TestCase.pureWithVars("values and pures - all true", "flag; true; otherFlag;",
                             Map.of("flag", Value.TRUE, "otherFlag", Value.TRUE), Value.TRUE, 3L, 3),
                     TestCase.pureWithVars("value false short-circuits before pure", "flag; false; otherFlag;",
                             Map.of("flag", Value.TRUE, "otherFlag", Value.error("should not see")), Value.FALSE, 3L, 2,
                             0L, 1L),
 
-                    // Mixed strata - pures and streams (separate expectations)
+                    // Mixed strata: pures and streams (separate expectations)
                     TestCase.mixed("pure and stream - all true", "flag; <test.attr>;", Map.of("flag", Value.TRUE),
                             "test.attr", Value.TRUE, Value.TRUE, Value.TRUE, 2L, 2),
                     TestCase.mixed("pure false, stream true", "flag; <test.attr>;", Map.of("flag", Value.FALSE),
                             "test.attr", Value.TRUE, Value.FALSE, Value.TRUE, 2L, 1, 0L),
 
-                    // VarDef interaction (constant folding - pure only)
+                    // VarDef interaction (constant folding, pure only)
                     TestCase.pureOnly("VarDef used in condition (constant folded)", "var x = true; x;", Value.TRUE, 1L,
                             1, 0L),
                     TestCase.pureOnly("multiple VarDefs (constant folded)", "var x = 5; var y = 5; x == y;", Value.TRUE,
@@ -427,7 +427,7 @@ class PolicyBodyCompilationTests {
      * {@link Step.Publish} to the shared broker and asserting the
      * corresponding observation against both the streaming-section and
      * coverage-pathway streams. {@link Step.ExpectValue} and
-     * {@link Step.ExpectError} consume one emission from each stream;
+     * {@link Step.ExpectError} consume one emission from each stream.
      * {@link Step.ExpectNoValue} probes both with non-blocking tryNext.
      * Body value of the coverage result is the last condition hit
      * (or {@link Value#TRUE} when the body has no hits).

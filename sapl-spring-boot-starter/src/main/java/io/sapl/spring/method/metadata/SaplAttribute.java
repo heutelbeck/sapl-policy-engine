@@ -42,8 +42,8 @@ import lombok.NonNull;
  * @param signalTransitions
  * whether suspend/resume boundary crossings surface to the subscriber as
  * non-terminal exceptions on the
- * error channel. Effective for {@link StreamEnforce}-derived attributes; always
- * {@code false} for
+ * error channel. Effective for {@link StreamEnforce}-derived attributes. It is
+ * always {@code false} for
  * {@link PreEnforce} / {@link PostEnforce}.
  */
 public record SaplAttribute(

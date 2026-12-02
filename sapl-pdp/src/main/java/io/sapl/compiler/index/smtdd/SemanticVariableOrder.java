@@ -183,9 +183,10 @@ public class SemanticVariableOrder {
             IndexPredicate predicate, int formulaIndex, Map<Long, EqualityGroup> groupsByOperandHash) {
         // Note: for ValuePure, pureOperand=rp and constant=lv (swapped from source
         // order)
-        // IN: constant IN pureOperator means collection is dynamic - not groupable
+        // IN: constant IN pureOperator means collection is dynamic, so it is not
+        // groupable.
         // HAS_ONE: constant has pureOperator means "is pureOp's result a key of
-        // constant?" - groupable
+        // constant?", so it is groupable.
         return switch (op.opType()) {
         case EQ      -> addSingleConstant(pureOperand, constant, false, predicate, formulaIndex, groupsByOperandHash);
         case NE      -> addSingleConstant(pureOperand, constant, true, predicate, formulaIndex, groupsByOperandHash);

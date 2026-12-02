@@ -265,7 +265,7 @@ class KeysFunctionLibraryTests {
         assertThat(KEYS.curveFromKey(Value.of(invalidKey))).isInstanceOf(ErrorValue.class);
     }
 
-    /* JWK Conversion Tests - PEM to JWK */
+    /* JWK Conversion Tests: PEM to JWK */
 
     @Test
     void whenPublicKeyToJwkWithRsaKeyThenReturnsValidJwk() {
@@ -313,7 +313,7 @@ class KeysFunctionLibraryTests {
                 });
     }
 
-    /* JWK Conversion Tests - JWK to PEM */
+    /* JWK Conversion Tests: JWK to PEM */
 
     @Test
     void whenJwkToPublicKeyWithRsaJwkThenReturnsValidPem() {
@@ -501,8 +501,8 @@ class KeysFunctionLibraryTests {
         // EC coordinates should handle leading zeros properly (no sign byte issues)
         val jwk = (ObjectValue) KEYS.jwkFromPublicKey(Value.of(ecP256PublicKeyPem));
 
-        // Decode and verify proper unsigned representation - P-256 coordinates should
-        // be 32 bytes each
+        // Decode and verify proper unsigned representation. P-256 coordinates should
+        // be 32 bytes each.
         assertThat(Base64.getUrlDecoder().decode(getTextFieldValue(jwk, "x")).length).isLessThanOrEqualTo(32);
         assertThat(Base64.getUrlDecoder().decode(getTextFieldValue(jwk, "y")).length).isLessThanOrEqualTo(32);
     }

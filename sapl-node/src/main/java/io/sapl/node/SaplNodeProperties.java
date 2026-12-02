@@ -170,7 +170,7 @@ public class SaplNodeProperties implements InitializingBean {
     /**
      * Returns an O(1) lookup map from {@code api-key-id} (the public middle
      * segment of {@code sapl_<id>_<secret>}) to user entry. Built at
-     * {@link #setUsers} time; users without an {@code api-key-id} configured
+     * {@link #setUsers} time. Users without an {@code api-key-id} configured
      * are omitted.
      *
      * @return immutable map by api-key-id. Empty when no users configured

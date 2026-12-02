@@ -90,7 +90,7 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
     private final ReactivePolicyDecisionPoint              pdp;
     private final @Nullable RSocketConnectionAuthenticator authenticator;
     // Optional admission limits. When set, the acceptor is wrapped with the
-    // configured connection, stream, and rate checks; when null the raw
+    // configured connection, stream, and rate checks. When null, the raw
     // acceptor is bound unchanged.
     private final @Nullable RSocketLimiter limiter;
     // Optional TLS context. When set, the TCP server is wrapped in TLS via

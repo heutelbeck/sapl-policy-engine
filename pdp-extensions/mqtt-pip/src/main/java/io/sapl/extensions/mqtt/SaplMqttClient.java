@@ -654,8 +654,8 @@ public class SaplMqttClient implements Closeable {
 
     /**
      * Static factory using the system clock and a real
-     * {@link RealTimeScheduler}; intended for production wiring outside of
-     * tests.
+     * {@link RealTimeScheduler}. It is intended for production wiring outside
+     * of tests.
      */
     public static SaplMqttClient withDefaults() {
         return new SaplMqttClient(Clock.systemUTC(), new RealTimeScheduler(Clock.systemUTC()));

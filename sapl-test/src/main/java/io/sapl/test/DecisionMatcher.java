@@ -68,7 +68,7 @@ public final class DecisionMatcher implements Predicate<AuthorizationDecision> {
     /**
      * Requires the decision to contain the specified obligation.
      * <p>
-     * Multiple calls are cumulative - all specified obligations must be present.
+     * Multiple calls are cumulative. All specified obligations must be present.
      *
      * @param obligation the obligation value that must be present
      * @return this matcher for chaining
@@ -103,7 +103,7 @@ public final class DecisionMatcher implements Predicate<AuthorizationDecision> {
     /**
      * Requires the decision to contain the specified advice.
      * <p>
-     * Multiple calls are cumulative - all specified advice must be present.
+     * Multiple calls are cumulative. All specified advice must be present.
      *
      * @param advice the advice value that must be present
      * @return this matcher for chaining

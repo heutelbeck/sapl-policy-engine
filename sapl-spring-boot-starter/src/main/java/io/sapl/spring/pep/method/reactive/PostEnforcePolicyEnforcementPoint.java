@@ -50,7 +50,7 @@ import reactor.core.publisher.Mono;
  * runs, so {@link ErrorSignal} handlers
  * cannot transform them.
  * <p>
- * Empty-Mono RAPs still consult the PDP - a {@code null} returnedObject is
+ * Empty-Mono RAPs still consult the PDP. A {@code null} returnedObject is
  * threaded through enforcement so an empty
  * result cannot bypass policy. {@link Mono}{@code <Void>} returns ride this
  * same path: the OutputSignal fires with

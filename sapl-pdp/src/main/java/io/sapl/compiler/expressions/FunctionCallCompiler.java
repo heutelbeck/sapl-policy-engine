@@ -38,15 +38,15 @@ import lombok.val;
  * Compiler for SAPL function calls.
  * <p>
  * Functions are synchronous operations that take arguments and return a value.
- * Unlike attribute finders, functions do not produce streams - they are pure
+ * Unlike attribute finders, functions do not produce streams. They are pure
  * computations. An error in an argument is the result of the call, unless the
  * called function declares that it accepts errors. The broker is only asked
  * for that once an argument is an error. The compiler classifies arguments at
  * compile time and emits one of three records:
  * <ul>
- * <li>{@link NoArgsFunction} - zero arguments</li>
- * <li>{@link PureFunction} - all arguments are Value/PureOperator</li>
- * <li>{@link StreamFunction} - at least one argument is a StreamOperator</li>
+ * <li>{@link NoArgsFunction}: zero arguments</li>
+ * <li>{@link PureFunction}: all arguments are Value/PureOperator</li>
+ * <li>{@link StreamFunction}: at least one argument is a StreamOperator</li>
  * </ul>
  */
 @UtilityClass
@@ -101,7 +101,7 @@ public class FunctionCallCompiler {
     }
 
     /**
-     * Function with no arguments - simplest case.
+     * Function with no arguments, the simplest case.
      */
     record NoArgsFunction(FullyQualifiedName functionName, SourceLocation location) implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(NoArgsFunction.class);
@@ -124,7 +124,7 @@ public class FunctionCallCompiler {
     }
 
     /**
-     * Function with at least one argument; every argument is a {@link Value}
+     * Function with at least one argument. Every argument is a {@link Value}
      * or {@link PureOperator}. The {@link StreamOperator} branch in argument
      * dispatch is unreachable by construction and folds to an
      * {@link ErrorValue} defensively.

@@ -85,7 +85,7 @@ public class CombiningUtils {
             val voter        = policy.voter();
 
             if (isApplicable instanceof BooleanValue(var b) && !b) {
-                continue; // constant FALSE - not applicable, skip
+                continue; // Constant FALSE is not applicable. Skip.
             }
 
             if (isApplicable instanceof ErrorValue error) {

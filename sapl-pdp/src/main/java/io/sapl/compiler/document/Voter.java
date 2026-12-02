@@ -33,9 +33,9 @@ import java.util.Map;
 public sealed interface Voter permits Vote, PureVoter, StreamVoter {
 
     /**
-     * Snapshot-driven evaluation entry point. Dispatches by voter variant:
-     * a {@link Vote} terminal returns itself with no attribute dependencies; a
-     * {@link PureVoter} runs its synchronous {@code vote(ctx)}; a
+     * Snapshot-driven evaluation entry point. Dispatches by voter variant.
+     * A {@link Vote} terminal returns itself with no attribute dependencies. A
+     * {@link PureVoter} runs its synchronous {@code vote(ctx)}. A
      * {@link StreamVoter} delegates to its own {@code evaluate(ctx)}
      * default which concrete records override.
      * <p>

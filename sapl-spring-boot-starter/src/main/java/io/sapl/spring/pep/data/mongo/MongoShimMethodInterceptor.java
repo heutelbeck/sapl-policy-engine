@@ -72,11 +72,11 @@ import reactor.util.context.ContextView;
  * that cannot be narrowed fails closed while a narrowing obligation is in
  * scope.
  * The method classification and obligation application are shared with the
- * blocking shim through {@link MongoShimSupport}; this class supplies only the
+ * blocking shim through {@link MongoShimSupport}. This class supplies only the
  * reactive execution: the obligation is read at the terminal reactive boundary
  * ({@code deferContextual}) where the active plan is reachable, and the rewrite
- * is stateless (it never mutates the shared {@link MethodInvocation}; each
- * subscription builds its own argument array and invokes the real target).
+ * is stateless. It never mutates the shared {@link MethodInvocation}. Each
+ * subscription builds its own argument array and invokes the real target.
  *
  * @see MongoShimSupport
  * @see MongoBlockingShimMethodInterceptor

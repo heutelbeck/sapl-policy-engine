@@ -76,7 +76,7 @@ public final class ConcurrencyLimit {
     }
 
     /**
-     * A held permit. Closing releases it; repeated closes are no-ops.
+     * A held permit. Closing releases it. Repeated closes are no-ops.
      */
     public final class Permit implements AutoCloseable {
 

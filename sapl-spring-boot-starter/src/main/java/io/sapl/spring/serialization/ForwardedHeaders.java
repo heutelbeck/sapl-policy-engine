@@ -30,14 +30,14 @@ import lombok.val;
  * Parsed view of the standard reverse-proxy forwarding headers, exposed to SAPL
  * policies as
  * {@code action.http.forwarded} and {@code resource.http.forwarded}. Reads RFC
- * 7239 {@code Forwarded} first; falls back
+ * 7239 {@code Forwarded} first and falls back
  * to the legacy {@code X-Forwarded-*} family when the standard header is
  * absent. Pure parsing: trust judgements (e.g.
  * only honour forwarded headers when the direct peer is in a trusted proxy
  * range) belong in the policy, not here.
  *
  * @param forChain
- * the {@code for} chain left-to-right; element 0 is the original client when
+ * the {@code for} chain left-to-right. Element 0 is the original client when
  * the policy trusts the chain.
  * Empty when no {@code for} parameter is present.
  * @param host
@@ -80,7 +80,7 @@ public record ForwardedHeaders(
      * The {@code source} function returns
      * the values for a given lowercase header name (each header may be
      * multi-valued). Pure parsing. Never throws on
-     * malformed input - malformed segments are dropped silently.
+     * malformed input. Malformed segments are dropped silently.
      */
     public static ForwardedHeaders parse(Function<String, List<String>> source) {
         val rfc7239 = source.apply(FORWARDED);
@@ -127,7 +127,7 @@ public record ForwardedHeaders(
     /**
      * RFC 7239 defines {@code for}, {@code host}, {@code proto}, and {@code by} as
      * the standard {@code Forwarded}
-     * parameters; port is carried inside {@code for=} and {@code host=} values, not
+     * parameters. The port is carried inside {@code for=} and {@code host=} values, not
      * as a top-level parameter. The
      * accumulator therefore tracks only those three. The forwarded record's
      * {@code port} component is reserved for the
@@ -218,7 +218,7 @@ public record ForwardedHeaders(
     }
 
     private static String stripPort(String forValue) {
-        // RFC 7239 allows for=ipv4:port or for="[ipv6]:port" - keep only the
+        // RFC 7239 allows for=ipv4:port or for="[ipv6]:port". Keep only the
         // address part for the policy-facing chain.
         if (forValue.startsWith("[")) {
             val close = forValue.indexOf(']');
@@ -226,7 +226,7 @@ public record ForwardedHeaders(
         }
         val lastColon = forValue.lastIndexOf(':');
         if (lastColon < 0 || forValue.indexOf(':') != lastColon) {
-            // no colon, or multiple colons (raw IPv6) - return as-is
+            // No colon, or multiple colons (raw IPv6). Return as-is.
             return forValue;
         }
         return forValue.substring(0, lastColon);

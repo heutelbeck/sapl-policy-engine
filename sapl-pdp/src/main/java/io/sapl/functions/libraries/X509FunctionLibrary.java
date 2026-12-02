@@ -59,7 +59,7 @@ import java.util.Locale;
  * access based on certificate subjects or
  * SANs. All functions work with both PEM and DER encoded certificates.
  * <p>
- * Example - mTLS client authorization:
+ * Example for mTLS client authorization:
  *
  * <pre>{@code
  * policy "allow known clients"

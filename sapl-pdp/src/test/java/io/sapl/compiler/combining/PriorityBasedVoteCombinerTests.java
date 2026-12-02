@@ -187,7 +187,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("short-circuits on critical INDETERMINATE")
         void whenCriticalIndeterminateThenShortCircuits() {
-            // INDET(PERMIT) is critical for permit-overrides - should short-circuit
+            // INDET(PERMIT) is critical for permit-overrides, so it should short-circuit.
             val votes  = new ArrayList<>(List.of(denyVote("policy-1"), indeterminateVote("policy-2", Outcome.PERMIT),
                     permitVote("policy-3")));
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(votes, Decision.PERMIT, TEST_METADATA);
@@ -202,7 +202,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("does not short-circuit on non-critical INDETERMINATE")
         void whenNonCriticalIndeterminateThenContinues() {
-            // INDET(DENY) is non-critical for permit-overrides - priority can still win
+            // INDET(DENY) is non-critical for permit-overrides, so priority can still win.
             val votes  = new ArrayList<>(
                     List.of(denyVote("policy-1"), indeterminateVote("policy-2", Outcome.DENY), permitVote("policy-3")));
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(votes, Decision.PERMIT, TEST_METADATA);
@@ -216,7 +216,7 @@ class PriorityBasedVoteCombinerTests {
         @Test
         @DisplayName("non-critical accumulated INDETERMINATE continues loop")
         void whenNonCriticalAccumulatedIndeterminateThenContinuesLoop() {
-            // INDET(PERMIT) is non-critical for deny-overrides - should not short-circuit
+            // INDET(PERMIT) is non-critical for deny-overrides, so it should not short-circuit.
             val votes  = new ArrayList<>(List.of(indeterminateVote("policy-1", Outcome.PERMIT), denyVote("policy-2")));
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(votes, Decision.DENY, TEST_METADATA);
 

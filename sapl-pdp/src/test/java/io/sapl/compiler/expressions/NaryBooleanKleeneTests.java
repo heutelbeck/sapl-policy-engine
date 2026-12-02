@@ -33,10 +33,10 @@ import lombok.val;
 
 /**
  * Kleene strong 3-valued semantics for {@code &&}/{@code ||}: the dominator
- * ({@code FALSE} for AND, {@code TRUE} for OR) wins regardless of position; an
+ * ({@code FALSE} for AND, {@code TRUE} for OR) wins regardless of position. An
  * error never short-circuits and is only the result when no dominator is
  * present. This must hold uniformly across constant folding, the pure tier, and
- * the stratified pure-then-stream evaluation - in particular a pure-tier error
+ * the stratified pure-then-stream evaluation. In particular a pure-tier error
  * must NOT skip the stream tier, because a stream may yet yield the dominator.
  */
 @DisplayName("NaryBoolean Kleene semantics")

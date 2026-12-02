@@ -33,7 +33,7 @@ import lombok.val;
 /**
  * An event fired during enforcement at which constraint handlers may attach.
  * Sealed into self-contained
- * {@link VoidSignal}s and data-carrying {@link ValueSignal}s; every concrete
+ * {@link VoidSignal}s and data-carrying {@link ValueSignal}s. Every concrete
  * signal exposes its {@link SignalType} via
  * {@link #type()} for plan keying.
  */
@@ -45,7 +45,7 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
     }
 
     /**
-     * A signal that carries a value of type {@code T}; mappers, consumers, and
+     * A signal that carries a value of type {@code T}. Mappers, consumers, and
      * runners are admissible here.
      * {@link #valueType()} returns a {@link ResolvableType} so generic information
      * (e.g. the {@code String} in

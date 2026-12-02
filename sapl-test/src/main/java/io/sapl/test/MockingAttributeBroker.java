@@ -74,7 +74,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
     static final String ERROR_MOCK_ID_ALREADY_REGISTERED            = "Mock ID '%s' is already registered.";
     static final String ERROR_MOCK_ID_BLANK                         = "Mock ID must not be blank.";
     static final String ERROR_NO_MOCK_FOR_ID                        = "No mock registered with ID '%s'.";
-    static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY = "Subscription %s returned empty/null dependencies; close externally instead.";
+    static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY = "Subscription %s returned no attribute dependencies. Close the subscription from outside instead.";
     static final String ERROR_VERIFICATION_FAILED                   = "Attribute verification failed for '%s'.%n";
     static final String ERROR_VERIFICATION_NO_INVOCATIONS           = "%nNo invocations of '%s' were recorded.";
     static final String ERROR_VERIFICATION_RECORDED                 = "%nRecorded invocations of '%s':";

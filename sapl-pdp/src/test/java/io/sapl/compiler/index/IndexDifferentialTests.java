@@ -59,8 +59,8 @@ import lombok.val;
  * collapse
  * into multi-way branches: {@code subject.rN == "vK"},
  * {@code subject.rN in [..]},
- * and {@code subject.rN != "vK"} over the same operands with different values;
- * decomposed {@code ||} over those; a division predicate that can error; and a
+ * and {@code subject.rN != "vK"} over the same operands with different values,
+ * decomposed {@code ||} over those, a division predicate that can error, and a
  * bare field that can be undefined or non-boolean. Subscriptions drive each
  * operand to a matching value, a non-matching value, an error, undefined, or a
  * type mismatch. Naive is the oracle.

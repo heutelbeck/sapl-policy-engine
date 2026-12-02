@@ -154,7 +154,7 @@ public class ScenarioInterpreter {
             // Execute expectations (including then/expect sequences)
             executeExpectations(decisionResult, scenario.expectOrThenExpect());
 
-            // Verify and get result - this actually runs the reactive pipeline
+            // Verify and get result. This actually runs the reactive pipeline.
             val testResult = decisionResult.verify();
 
             // Execute verify block AFTER evaluation completes (so invocations are recorded)
@@ -353,7 +353,7 @@ public class ScenarioInterpreter {
             val algorithm = parseCombiningAlgorithm(given.combiningAlgorithm);
             fixture.withCombiningAlgorithm(algorithm);
         } else if (given.configurationPath == null && given.pdpConfigurationPath == null) {
-            // No loaded config -- use framework default
+            // No loaded config. Use framework default.
             fixture.withCombiningAlgorithm(config.defaultAlgorithm());
         }
         // else: algorithm comes from loaded pdp.json (fixture resolves it)
@@ -459,7 +459,7 @@ public class ScenarioInterpreter {
             val returnValueOrError = ValueConverter.convertValueOrError(funcMock.returnValue);
 
             if (returnValueOrError.isError()) {
-                // Return error Value - causes policy evaluation to result in indeterminate
+                // Return error Value. It causes policy evaluation to result in indeterminate.
                 val errorMessage = returnValueOrError.errorMessage() != null ? returnValueOrError.errorMessage()
                         : ERROR_DEFAULT_MOCK_FUNCTION;
                 fixture.givenFunction(functionName, parameters, Value.error(errorMessage));
@@ -703,7 +703,7 @@ public class ScenarioInterpreter {
             AuthorizationDecisionMatcherContext ctx) {
         switch (ctx) {
         case AnyDecisionMatcherContext anyDecisionMatcherContext ->
-            // any - matches any decision, use predicate for flexibility
+            // "any" matches any decision. Use predicate for flexibility.
             decisionResult.expectDecisionMatches(Objects::nonNull);
         case IsDecisionMatcherContext isCtx             -> {
             // is permit|deny|...
@@ -728,7 +728,7 @@ public class ScenarioInterpreter {
                         && !Value.UNDEFINED.equals(decision.resource())
                         && DecisionMatcherHelper.matchesResourceConstraint(decision.resource(), resCtx.defaultMatcher));
             } else {
-                // Just "with resource" - check that resource is present (not UNDEFINED)
+                // Just "with resource". Check that resource is present (not UNDEFINED).
                 decisionResult.expectDecisionMatches(
                         decision -> decision != null && !Value.UNDEFINED.equals(decision.resource()));
             }
@@ -751,11 +751,11 @@ public class ScenarioInterpreter {
             return;
         }
         if (matchers.size() == 1) {
-            // Single matcher - use existing logic
+            // Single matcher. Use existing logic.
             applyDecisionMatcherExpectation(decisionResult, matchers.get(0));
             return;
         }
-        // Multiple matchers - combine into a single predicate
+        // Multiple matchers. Combine into a single predicate.
         decisionResult.expectDecisionMatches(decision -> {
             if (decision == null) {
                 return false;
@@ -795,7 +795,7 @@ public class ScenarioInterpreter {
             if (resCtx.defaultMatcher != null) {
                 yield DecisionMatcherHelper.matchesResourceConstraint(decision.resource(), resCtx.defaultMatcher);
             }
-            // Just "with resource" - resource is present
+            // Just "with resource" means the resource is present.
             yield true;
         }
         default                                         ->
@@ -911,11 +911,10 @@ public class ScenarioInterpreter {
         void addItem(GivenItemContext item, boolean isScenarioLevel) {
             switch (item) {
             case DocumentGivenItemContext docItem              -> {
-                // Only reject single document ('document') at scenario level - unit tests
-                // should have
-                // document at requirement level. Multiple documents ('documents') are allowed
-                // at
-                // scenario level for integration tests with different document combinations.
+                // Only reject single document ('document') at scenario level. Unit tests
+                // should have document at requirement level. Multiple documents ('documents')
+                // are allowed at scenario level for integration tests with different document
+                // combinations.
                 if (isScenarioLevel && docItem.documentSpecification() instanceof SingleDocumentContext) {
                     throw new TestValidationException(ERROR_UNIT_TEST_DOC_SPEC);
                 }

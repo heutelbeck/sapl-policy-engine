@@ -70,8 +70,8 @@ import java.util.Set;
 @Slf4j
 public final class TestAttributeBroker implements AttributeBroker {
 
-    private static final String ERROR_ONUPDATE_THREW                        = "Subscription {} onUpdate callback threw (engine invariant: it must never throw); ignoring this fire: {}";
-    private static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY = "Subscription {} onUpdate returned empty/null dependencies (engine invariant: it must return a non-empty set); ignoring this fire and keeping the current dependency set.";
+    private static final String ERROR_ONUPDATE_THREW                        = "The onUpdate callback of subscription {} threw, which it must never do. This update is ignored: {}";
+    private static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY = "The onUpdate callback of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the current attribute dependencies are kept.";
 
     private static final Instant REFERENCE = Instant.parse("2025-01-01T00:00:00Z");
 

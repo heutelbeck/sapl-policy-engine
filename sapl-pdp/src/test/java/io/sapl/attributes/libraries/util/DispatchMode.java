@@ -40,7 +40,7 @@ public enum DispatchMode {
      */
     BOGUS,
     /**
-     * Dispatcher always returns 404 - unknown
+     * Dispatcher always returns 404, unknown
      */
     UNKNOWN
 

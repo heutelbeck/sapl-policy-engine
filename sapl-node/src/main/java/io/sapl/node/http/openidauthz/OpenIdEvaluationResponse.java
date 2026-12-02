@@ -26,7 +26,7 @@ import java.util.Map;
  * Access evaluation response per OpenID Authorization API 1.0 section 5.
  *
  * @param decision {@code true} only when the SAPL decision is PERMIT with no
- * obligations and no transformed resource; {@code false} for DENY,
+ * obligations and no transformed resource, and {@code false} for DENY,
  * NOT_APPLICABLE, INDETERMINATE, SUSPEND, and any PERMIT that carries
  * obligations or a transformed resource (which a vanilla OpenID PEP cannot
  * enforce). See {@link DecisionMapper} for the full mapping.

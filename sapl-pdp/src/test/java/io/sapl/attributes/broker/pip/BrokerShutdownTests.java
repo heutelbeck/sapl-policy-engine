@@ -87,7 +87,7 @@ class BrokerShutdownTests {
                 assertThat(routingLock.isFair()).isTrue();
                 routingLock.lock();
                 try {
-                    // Queue shutdown before the returning evaluation; the fair lock fixes the order.
+                    // Queue shutdown before the returning evaluation. The fair lock fixes the order.
                     closer.start();
                     await().atMost(Duration.ofSeconds(5)).until(() -> routingLock.hasQueuedThread(closer));
                     resume.complete(null);

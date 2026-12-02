@@ -53,7 +53,7 @@ public class RealmIndexVerifier {
     static final String ERROR_MALFORMED_INDEX      = "Realm index is not a valid JWS.";
     static final String ERROR_MALFORMED_PAYLOAD    = "Realm index payload is not a valid index document.";
     static final String ERROR_SIGNATURE_INVALID    = "Realm index signature verification failed.";
-    static final String ERROR_STALE_SEQUENCE       = "Refusing realm index with sequence %d; not newer than the last accepted %d.";
+    static final String ERROR_STALE_SEQUENCE       = "Refusing realm index with sequence %d. It is not newer than the last accepted %d.";
     static final String ERROR_UNEXPECTED_ALGORITHM = "Refusing realm index: expected EdDSA but the token declares %s.";
     static final String ERROR_UNEXPECTED_TYPE      = "Refusing realm index: expected type %s but the token declares %s.";
     static final String ERROR_UNRESOLVED_KEY       = "Realm index signing key could not be resolved: %s";
@@ -65,8 +65,8 @@ public class RealmIndexVerifier {
      * @param compactJws the compact-JWS realm index
      * @param securityPolicy the policy resolving the trusted signing key
      * @param expectedRealm the realm the consumer expects
-     * @param lastAcceptedSequence the sequence of the last accepted index; the new
-     * one must be strictly greater
+     * @param lastAcceptedSequence the sequence of the last accepted index. The new
+     * one must be strictly greater.
      *
      * @return the verified realm index
      *

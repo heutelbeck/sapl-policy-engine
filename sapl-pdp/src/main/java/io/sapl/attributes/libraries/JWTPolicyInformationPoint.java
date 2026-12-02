@@ -596,7 +596,7 @@ public class JWTPolicyInformationPoint {
 
     /**
      * Builds the JWS verifier for the token's algorithm. RSA, EC, and HMAC are
-     * delegated to Nimbus' {@link DefaultJWSVerifierFactory}; EdDSA is handled by
+     * delegated to Nimbus' {@link DefaultJWSVerifierFactory}. EdDSA is handled by
      * {@link EdDsaJwsVerifier} (JDK-native, Ed25519 and Ed448), which Nimbus'
      * default factory does not cover without Google Tink.
      */

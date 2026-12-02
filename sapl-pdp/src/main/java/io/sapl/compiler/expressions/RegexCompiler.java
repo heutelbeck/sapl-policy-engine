@@ -166,7 +166,7 @@ public class RegexCompiler {
     }
 
     /**
-     * Runtime-compiled regex; both {@code input} and {@code pattern} are
+     * Runtime-compiled regex. Both {@code input} and {@code pattern} are
      * {@link Value} or {@link PureOperator}. The {@link StreamOperator}
      * branch is unreachable by construction and folds to an
      * {@link ErrorValue} defensively.

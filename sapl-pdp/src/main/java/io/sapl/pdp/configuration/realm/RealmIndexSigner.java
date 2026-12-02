@@ -35,7 +35,7 @@ import lombok.val;
  * Signs a {@link RealmIndex} as a compact JWS with {@code EdDSA} over the JDK's
  * native Ed25519, using the same {@code java.security} key as bundle signing.
  * The counterpart verifier is {@link RealmIndexVerifier}. This is an open
- * primitive (like {@code BundleSigner}); a bundle server produces indexes with
+ * primitive (like {@code BundleSigner}). A bundle server produces indexes with
  * it, and the reference client verifies them.
  */
 @UtilityClass

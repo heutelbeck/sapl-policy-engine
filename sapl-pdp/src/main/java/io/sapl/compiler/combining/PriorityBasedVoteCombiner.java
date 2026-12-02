@@ -69,7 +69,7 @@ import static io.sapl.compiler.combining.CombiningUtils.*;
 @UtilityClass
 public class PriorityBasedVoteCombiner {
 
-    static final String ERROR_PRIORITY_DECISION_INVALID  = "Priority decision must be PERMIT, DENY, or SUSPEND; got %s.";
+    static final String ERROR_PRIORITY_DECISION_INVALID  = "Priority decision must be PERMIT, DENY, or SUSPEND, but was %s.";
     static final String ERROR_TRANSFORMATION_UNCERTAINTY = "Transformation uncertainty: multiple policies define different resource transformations. Cannot determine which transformation to apply.";
 
     /**
@@ -92,7 +92,7 @@ public class PriorityBasedVoteCombiner {
         }
         var accumulatorVote = accumulatorVoteFrom(foldableVotes.getFirst(), voterMetadata);
         for (var i = 1; i < foldableVotes.size(); i++) {
-            // Short-circuit only on critical INDETERMINATE - nothing can override it.
+            // Short-circuit only on critical INDETERMINATE. Nothing can override it.
             // Do NOT short-circuit on priority: need to collect constraints from all
             // same-decision votes.
             if (accumulatorVote.authorizationDecision().decision() == Decision.INDETERMINATE
@@ -205,7 +205,7 @@ public class PriorityBasedVoteCombiner {
 
         // Priority decision in new vote always wins
         if (newDec == priorityDecision) {
-            // Same decision - check transformation uncertainty and merge
+            // Same decision. Check transformation uncertainty and merge.
             if (accDec == priorityDecision) {
                 return handleSameDecision(accAuthz, newAuthz, contributingVotes, accumulatorVote, newVote,
                         voterMetadata);
@@ -221,7 +221,7 @@ public class PriorityBasedVoteCombiner {
 
         // New vote is INDETERMINATE
         if (newDec == Decision.INDETERMINATE) {
-            // Non-critical error cannot change outcome - concrete decision wins
+            // Non-critical error cannot change outcome. The concrete decision wins.
             if (!isCritical(newVote.outcome(), priorityDecision)) {
                 if (accDec == priorityDecision) {
                     // Accumulated priority wins over non-critical error
@@ -233,7 +233,7 @@ public class PriorityBasedVoteCombiner {
                     return concreteResult(accAuthz, accumulatorVote.outcome(), contributingVotes, voterMetadata);
                 }
             }
-            // Critical error or accumulated INDETERMINATE - error dominates
+            // Critical error or accumulated INDETERMINATE. The error dominates.
             return indeterminateResult(combineOutcomes(accumulatorVote.outcome(), newVote.outcome()), newVote.errors(),
                     contributingVotes, voterMetadata);
         }
@@ -247,18 +247,18 @@ public class PriorityBasedVoteCombiner {
                 // Winner-only outcome: concrete result carries single-bit outcome.
                 return concreteResult(newAuthz, newVote.outcome(), contributingVotes, voterMetadata);
             }
-            // Critical error blocks - stays INDETERMINATE
+            // Critical error blocks. The result stays INDETERMINATE.
             return indeterminateResult(combineOutcomes(accumulatorVote.outcome(), newVote.outcome()),
                     accumulatorVote.errors(), contributingVotes, voterMetadata);
         }
 
-        // New vote is NOT_APPLICABLE - accumulator wins. Symmetric counterpart
+        // New vote is NOT_APPLICABLE, so the accumulator wins. Symmetric counterpart
         // of the accDec NOT_APPLICABLE branch at the top of this method.
         if (newDec == Decision.NOT_APPLICABLE) {
             return concreteResult(accAuthz, accumulatorVote.outcome(), contributingVotes, voterMetadata);
         }
 
-        // Same concrete decision - merge constraints
+        // Same concrete decision. Merge constraints.
         if (accDec == newDec) {
             return handleSameDecision(accAuthz, newAuthz, contributingVotes, accumulatorVote, newVote, voterMetadata);
         }

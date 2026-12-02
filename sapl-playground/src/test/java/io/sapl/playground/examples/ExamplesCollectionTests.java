@@ -109,7 +109,7 @@ class ExamplesCollectionTests {
                 arguments("hierarchical-role-based-access-control", "Hierarchical RBAC",
                         ExamplesCollection.ACCESS_CONTROL_HIERARCHICAL_RBAC, Decision.PERMIT),
 
-                // Brewer-Nash (Chinese Wall) examples - use key projection on arrays
+                // Brewer-Nash (Chinese Wall) examples use key projection on arrays.
                 arguments("brewer-nash-financial", "Brewer-Nash Financial",
                         ExamplesCollection.ACCESS_CONTROL_BREWER_NASH_FINANCIAL, Decision.DENY),
                 arguments("brewer-nash-consulting", "Brewer-Nash Consulting",

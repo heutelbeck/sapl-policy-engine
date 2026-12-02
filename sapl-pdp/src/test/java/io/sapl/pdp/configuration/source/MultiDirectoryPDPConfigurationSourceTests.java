@@ -460,7 +460,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
             abort("Symlinks not supported on this platform: " + e.getMessage());
         }
 
-        // Wait for file watcher to pick up the symlink - it should be loaded
+        // Wait for file watcher to pick up the symlink. It should be loaded.
         await().atMost(Duration.ofSeconds(5)).pollDelay(Duration.ofMillis(600)).untilAsserted(() -> {
             val pdpIds = configs.stream().map(PDPConfiguration::pdpId).distinct().toList();
             assertThat(pdpIds).contains("link");
@@ -514,8 +514,8 @@ class MultiDirectoryPDPConfigurationSourceTests {
 
         assertThat(configs).hasSize(1);
         assertThat(configs.getFirst().pdpId()).isEqualTo("parent");
-        // Nested directory should not affect parent - DirectoryPDPConfigurationSource
-        // ignores subdirs
+        // Nested directory should not affect parent. DirectoryPDPConfigurationSource
+        // ignores subdirs.
         assertThat(configs.getFirst().saplDocuments()).hasSize(1);
     }
 
@@ -604,7 +604,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
         // Delete the subdirectory after dispose
         deleteDirectory(removable);
 
-        // Wait a bit - no crash should occur
+        // Wait a bit. No crash should occur.
         await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
             assertThat(source.isClosed()).isTrue();
         });
