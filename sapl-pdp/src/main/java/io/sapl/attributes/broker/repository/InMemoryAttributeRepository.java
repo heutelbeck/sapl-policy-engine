@@ -55,8 +55,8 @@ import lombok.val;
 public final class InMemoryAttributeRepository implements AttributeRepository {
 
     static final String                  ERROR_CLOSED        = "Repository is closed.";
-    static final String                  ERROR_MIXED_TENANTS = "All attribute assignments must belong to one tenant.";
-    static final String                  ERROR_OBSERVER      = "Repository state observer for tenant '{}' threw.";
+    static final String                  ERROR_MIXED_PDP_IDS = "All attribute assignments must belong to one PDP id.";
+    static final String                  ERROR_OBSERVER      = "Repository state observer for PDP id '{}' threw.";
     private static final RepositoryState EMPTY               = new RepositoryState(0, Map.of(), null);
 
     private final Object                                 lock      = new Object();
@@ -83,7 +83,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
         val finalAssignments = new LinkedHashMap<RepositoryKey, AttributeAssignment>();
         for (val assignment : changes) {
             if (!pdpId.equals(assignment.key().pdpId())) {
-                throw new IllegalArgumentException(ERROR_MIXED_TENANTS);
+                throw new IllegalArgumentException(ERROR_MIXED_PDP_IDS);
             }
             finalAssignments.put(assignment.key(), assignment);
         }
