@@ -34,7 +34,7 @@ import java.util.Set;
  * containing the currently available registered values. A pending key can be
  * absent when an update of a previously delivered input starts a round before
  * new attribute dependencies are fulfilled. Later source changes cannot modify that map
- * while the policy uses it. Keys sharing one active invocation receive the same
+ * while the policy uses it. Keys sharing one attribute subscription receive the same
  * observation, or are all absent when that invocation is unfulfilled.
  * A new callback starts a new
  * evaluation against a newly captured map. It does not resume an expression
@@ -153,7 +153,7 @@ public interface AttributeBroker extends AutoCloseable {
             Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate);
 
     /**
-     * Closes all subscriptions and active invocations and rejects new opens.
+     * Closes all subscriptions and attribute subscriptions and rejects new opens.
      * Closing prevents later dispatches from selecting a callback, but does not
      * join callbacks already selected or executing. Such a callback may still
      * begin or finish after this method returns. Consumers must guard their

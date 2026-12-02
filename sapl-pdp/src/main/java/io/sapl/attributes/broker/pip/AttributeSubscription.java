@@ -33,9 +33,9 @@ import java.util.Set;
  * <p>
  * Two variants:
  * <ul>
- * <li>{@link ActivePolicyInformationPointInvocation}, fed by a PIP
+ * <li>{@link PolicyInformationPointAttributeSubscription}, fed by a PIP
  * from the catalog (the normal case).</li>
- * <li>{@link ActiveRepositoryInvocation}, fed by the broker's
+ * <li>{@link RepositoryAttributeSubscription}, fed by the broker's
  * fallback repository for invocations that have no matching PIP.</li>
  * </ul>
  * <p>
@@ -43,13 +43,14 @@ import java.util.Set;
  * across both. The PIP broker treats them interchangeably for
  * dispatch and lifecycle.
  */
-sealed interface ActiveInvocation permits ActivePolicyInformationPointInvocation, ActiveRepositoryInvocation {
+sealed interface AttributeSubscription
+        permits PolicyInformationPointAttributeSubscription, RepositoryAttributeSubscription {
 
     long id();
 
     AttributeFinderInvocation invocation();
 
-    /** {@code null} for repository-fed active invocations (no PIP spec). */
+    /** {@code null} for repository-fed attribute subscriptions (no PIP spec). */
     @Nullable
     StreamAttributeFinderSpecification sourceSpec();
 

@@ -83,7 +83,7 @@ class RepositoryInstallationAtomicityTests {
                 return expanded;
             })) {
                 val subscription = (PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription) handle;
-                val signal       = (ActivePolicyInformationPointInvocation) subscription.routingTable.get(wake);
+                val signal       = (PolicyInformationPointAttributeSubscription) subscription.routingTable.get(wake);
                 val projectionA  = subscription.routingTable.get(a);
                 val projectionC  = subscription.routingTable.get(c);
                 signal.publishImmediate(Value.FALSE);

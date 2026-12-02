@@ -36,7 +36,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -142,7 +141,7 @@ class SharedPipObservationTests {
         }
     }
 
-    private static ActiveInvocation installCheckpoint(
+    private static AttributeSubscription installCheckpoint(
             PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription consumer,
             RecordingBroker audit, LabelPip pip) throws ReflectiveOperationException {
         val lockField = privateLookupIn(PolicyInformationPointAttributeBroker.class, lookup())
@@ -161,7 +160,7 @@ class SharedPipObservationTests {
         }
     }
 
-    private static void awaitValue(ActiveInvocation mailbox, Value expected) {
+    private static void awaitValue(AttributeSubscription mailbox, Value expected) {
         await().atMost(LIMIT)
                 .until(() -> mailbox.snapshot().map(snapshot -> expected.equals(snapshot.value())).orElse(false));
     }
@@ -217,13 +216,13 @@ class SharedPipObservationTests {
         return "sample.tick".equals(key.attributeName().full());
     }
 
-    private static final class ReadCheckpoint extends AbstractMap<AttributeFinderInvocation, ActiveInvocation> {
-        private final Map<AttributeFinderInvocation, ActiveInvocation> routes;
-        private final RecordingBroker                                  audit;
-        private final ActiveInvocation                                 tick;
-        private int                                                    aliasesRead;
+    private static final class ReadCheckpoint extends AbstractMap<AttributeFinderInvocation, AttributeSubscription> {
+        private final Map<AttributeFinderInvocation, AttributeSubscription> routes;
+        private final RecordingBroker                                       audit;
+        private final AttributeSubscription                                 tick;
+        private int                                                         aliasesRead;
 
-        ReadCheckpoint(Map<AttributeFinderInvocation, ActiveInvocation> routes, RecordingBroker audit) {
+        ReadCheckpoint(Map<AttributeFinderInvocation, AttributeSubscription> routes, RecordingBroker audit) {
             this.routes = routes;
             this.audit  = audit;
             this.tick   = routes.entrySet().stream().filter(entry -> isTick(entry.getKey())).findFirst().orElseThrow()
@@ -231,17 +230,17 @@ class SharedPipObservationTests {
         }
 
         @Override
-        public Set<Entry<AttributeFinderInvocation, ActiveInvocation>> entrySet() {
+        public Set<Entry<AttributeFinderInvocation, AttributeSubscription>> entrySet() {
             return routes.entrySet();
         }
 
         @Override
-        public ActiveInvocation put(AttributeFinderInvocation key, ActiveInvocation active) {
+        public AttributeSubscription put(AttributeFinderInvocation key, AttributeSubscription active) {
             return routes.put(key, active);
         }
 
         @Override
-        public ActiveInvocation get(Object key) {
+        public AttributeSubscription get(Object key) {
             if (audit.armed.get() && tick.snapshot().isPresent() && key instanceof AttributeFinderInvocation alias
                     && isValue(alias) && capturingInputs()) {
                 aliasesRead++;

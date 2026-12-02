@@ -280,8 +280,8 @@ class AttributeSourceReplacementTests {
                 Duration.ofHours(1), Duration.ofSeconds(1), gracePeriod, 0L, false), context);
     }
 
-    static Object mailboxMonitor(ActiveInvocation active) throws ReflectiveOperationException {
-        val type = ActivePolicyInformationPointInvocation.class;
+    static Object mailboxMonitor(AttributeSubscription active) throws ReflectiveOperationException {
+        val type = PolicyInformationPointAttributeSubscription.class;
         return privateLookupIn(type, lookup()).findVarHandle(type, "lock", Object.class).get(active);
     }
 

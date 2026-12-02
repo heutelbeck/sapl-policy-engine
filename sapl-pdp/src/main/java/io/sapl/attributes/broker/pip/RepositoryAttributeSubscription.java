@@ -46,7 +46,7 @@ import lombok.val;
  * the old instance, so a change to another repository key does not become a false
  * update here. Confirmed absence and source errors are fulfilled observations.
  */
-final class ActiveRepositoryInvocation implements ActiveInvocation {
+final class RepositoryAttributeSubscription implements AttributeSubscription {
 
     private static final AtomicLong NEXT_ID = new AtomicLong(Long.MIN_VALUE);
 
@@ -64,7 +64,8 @@ final class ActiveRepositoryInvocation implements ActiveInvocation {
     private RepositoryState.@Nullable Binding  binding;
     private Optional<AttributeBinding>         latestSnapshot = Optional.empty();
 
-    ActiveRepositoryInvocation(AttributeFinderInvocation invocation, PolicyInformationPointAttributeBroker broker) {
+    RepositoryAttributeSubscription(AttributeFinderInvocation invocation,
+            PolicyInformationPointAttributeBroker broker) {
         this.invocation = invocation;
         this.key        = RepositoryKey.fromInvocation(invocation);
         this.broker     = broker;

@@ -401,7 +401,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         assertThat(emitterDone.await(TEST_BUDGET.toSeconds(), TimeUnit.SECONDS))
                 .as("emitter threads must drain inside the budget").isTrue();
 
-        // Force terminal state: unload every PIP. Every active invocation should now
+        // Force terminal state: unload every PIP. Every attribute subscription should now
         // be repository-backed.
         for (val handle : loaded.values()) {
             handle.unload();
@@ -409,7 +409,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         loaded.clear();
 
         // Publish a sentinel value to every key. Every consumer must observe it for
-        // every dep, proving the broker routed the unload-migrated active invocations
+        // every dep, proving the broker routed the unload-migrated attribute subscriptions
         // back to the repository.
         val sentinelRepo = Value.of("FINAL-REPO");
         for (int pipIndex = 0; pipIndex < NUMBER_OF_PIPS; pipIndex++) {
@@ -429,7 +429,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
 
         // Now load every PIP and emit a distinctive value from each. Consumers should
         // observe the PIP value, proving the broker promoted the repository-backed
-        // active invocations to PIP-backed ones.
+        // attribute subscriptions to PIP-backed ones.
         val freshFleet = newFleet();
         allInstances.addAll(freshFleet);
         val finalHandles = new ArrayList<PipHandle>();
@@ -495,11 +495,12 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         // After every consumer has released its attribute dependencies, no PIP should have lingering
-        // active invocations.
+        // attribute subscriptions.
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
             for (val pip : pips) {
                 assertThat(pip.liveBackingsTotal())
-                        .as("PIP %s should have no live active invocations after close", pip.instanceTag()).isZero();
+                        .as("PIP %s should have no live attribute subscriptions after close", pip.instanceTag())
+                        .isZero();
             }
         });
     }
@@ -654,7 +655,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
             for (val pip : pips) {
                 assertThat(pip.liveBackingsTotal())
-                        .as("PIP %s should have no live active invocations", pip.instanceTag()).isZero();
+                        .as("PIP %s should have no live attribute subscriptions", pip.instanceTag()).isZero();
             }
         });
     }

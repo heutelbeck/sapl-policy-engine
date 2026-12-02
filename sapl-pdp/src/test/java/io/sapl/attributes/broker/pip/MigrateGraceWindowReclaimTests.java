@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Exercises a hot-swap that runs while an active invocation sits in its
+ * Exercises a hot-swap that runs while an attribute subscription sits in its
  * refcount-zero grace window, the path on which {@code migrate} promotes a
  * replacement with no inherited subscribers and {@code reclaimIfOrphaned} must
  * reclaim it. This is a regression guard for the swap-during-grace path and the

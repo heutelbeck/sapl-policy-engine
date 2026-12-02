@@ -125,8 +125,9 @@ class AttributeSourceRetirementTests {
                 .get(broker);
     }
 
-    private static ActivePolicyInformationPointInvocation active(Stream<Value> source) {
-        return new ActivePolicyInformationPointInvocation(key(), source, null, InstantSource.system(), ignored -> {});
+    private static PolicyInformationPointAttributeSubscription active(Stream<Value> source) {
+        return new PolicyInformationPointAttributeSubscription(key(), source, null, InstantSource.system(),
+                ignored -> {});
     }
 
     private record ConnectedSource(

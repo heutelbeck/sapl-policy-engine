@@ -552,9 +552,8 @@ class HttpPolicyInformationPointTests {
                     new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(50), Duration.ofMillis(50),
                             Duration.ZERO, 0L, false),
                     EMPTY_CTX);
-            val key        = invocation;
 
-            val subscription = broker.open("poll-e2e", Set.of(key), snapshot -> Set.of(key));
+            val subscription = broker.open("poll-e2e", Set.of(invocation), snapshot -> Set.of(invocation));
             try {
                 // A single-shot HTTP attribute re-issued by the broker poll interval must
                 // produce multiple requests, no in-PIP looping.

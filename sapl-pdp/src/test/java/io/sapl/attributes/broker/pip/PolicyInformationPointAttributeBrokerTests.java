@@ -1328,7 +1328,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val racingBroker = new PolicyInformationPointAttributeBroker(fallback);
 
             // The unmatched "promote.target" invocation becomes a live
-            // repository-backed active invocation, eligible for promotion when
+            // repository-backed attribute subscription, eligible for promotion when
             // PromoteRacePip is loaded.
             val key      = envKey("promote.target");
             val recorder = new Recorder(Set.of(key));

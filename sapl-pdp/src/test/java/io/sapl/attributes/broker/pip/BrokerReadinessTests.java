@@ -363,7 +363,7 @@ class BrokerReadinessTests {
             AttributeFinderInvocation key, Value value) {
         // Synchronous mailbox delivery isolates broker scheduling from the asynchronous PIP pump.
         val consumer = (PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription) subscription;
-        val active   = (ActivePolicyInformationPointInvocation) consumer.routingTable.get(key);
+        val active   = (PolicyInformationPointAttributeSubscription) consumer.routingTable.get(key);
         active.publishImmediate(value);
     }
 

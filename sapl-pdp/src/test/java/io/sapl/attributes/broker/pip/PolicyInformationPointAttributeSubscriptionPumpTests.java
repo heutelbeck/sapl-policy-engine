@@ -50,7 +50,7 @@ import lombok.val;
  * stream, and no pump thread accumulates over repeated rebinds.
  */
 @DisplayName("PIP pump is bound to its stream across hot-swap rebind")
-class ActivePolicyInformationPointInvocationPumpTests {
+class PolicyInformationPointAttributeSubscriptionPumpTests {
 
     private static final AttributeAccessContext EMPTY_CONTEXT = new AttributeAccessContext(Value.EMPTY_OBJECT,
             Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
@@ -65,8 +65,9 @@ class ActivePolicyInformationPointInvocationPumpTests {
                 EMPTY_CONTEXT);
     }
 
-    private static ActivePolicyInformationPointInvocation pump(Stream<Value> source, Consumer<Value> onValue) {
-        return new ActivePolicyInformationPointInvocation(invocation(), source, null, InstantSource.system(), onValue);
+    private static PolicyInformationPointAttributeSubscription pump(Stream<Value> source, Consumer<Value> onValue) {
+        return new PolicyInformationPointAttributeSubscription(invocation(), source, null, InstantSource.system(),
+                onValue);
     }
 
     /**
@@ -302,7 +303,7 @@ class ActivePolicyInformationPointInvocationPumpTests {
             invocation.start();
             await().atMost(LIMIT).until(() -> stream.awaitCalls.get() >= 1);
 
-            // The broker discards this active invocation by publishing UNDEFINED as
+            // The broker discards this attribute subscription by publishing UNDEFINED as
             // the terminal value while the pump is still parked in awaitNext.
             invocation.publishImmediate(Value.UNDEFINED);
             await().atMost(LIMIT).until(() -> published.contains(Value.UNDEFINED));

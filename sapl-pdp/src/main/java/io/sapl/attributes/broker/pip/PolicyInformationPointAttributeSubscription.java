@@ -60,7 +60,7 @@ import java.util.function.Consumer;
  * of its newly requested keys are still being collected.
  */
 @Slf4j
-final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
+final class PolicyInformationPointAttributeSubscription implements AttributeSubscription {
 
     private static final String DEBUG_CLOSED             = "Active PIP invocation {} closed";
     private static final String DEBUG_OPENED             = "Active PIP invocation {} opened for '{}'";
@@ -82,7 +82,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
     // class's internal lock. Walking only `subscriberRefs` keeps dispatch
     // O(consumers-of-this-active-invocation), not O(all-broker-consumers). The
     // map is a multiset (count per consumer) so a consumer routing several
-    // keys to this same active invocation is counted once for dispatch but
+    // keys to this same attribute subscription is counted once for dispatch but
     // balanced correctly against refcount. The AtomicInteger is for static
     // analysis: the broker lock already serializes access, so atomic ops are
     // strictly redundant, but writing `refcount++` on a plain int trips
@@ -103,14 +103,14 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
 
     /**
      * @param invocation
-     * the invocation this active invocation serves
+     * the invocation this attribute subscription serves
      * @param sourceStream
      * the initial source stream. It may be {@code null} for terminal active
      * invocations (no matching PIP).
      * @param sourceSpec
      * the catalog spec that produced {@code sourceStream}, or {@code null} for
-     * terminal active invocations. It is
-     * used by the broker on hot-swap to identify which active invocations serve
+     * terminal attribute subscriptions. It is
+     * used by the broker on hot-swap to identify which attribute subscriptions serve
      * which specs.
      * @param timestampSource
      * source for value-arrival timestamps
@@ -119,7 +119,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
      * wires this to its dispatch
      * path
      */
-    ActivePolicyInformationPointInvocation(AttributeFinderInvocation invocation,
+    PolicyInformationPointAttributeSubscription(AttributeFinderInvocation invocation,
             @Nullable Stream<Value> sourceStream,
             @Nullable StreamAttributeFinderSpecification sourceSpec,
             InstantSource timestampSource,
@@ -127,7 +127,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
         this(invocation, sourceStream, sourceSpec, timestampSource, onValue, new ReentrantLock());
     }
 
-    ActivePolicyInformationPointInvocation(AttributeFinderInvocation invocation,
+    PolicyInformationPointAttributeSubscription(AttributeFinderInvocation invocation,
             @Nullable Stream<Value> sourceStream,
             @Nullable StreamAttributeFinderSpecification sourceSpec,
             InstantSource timestampSource,
@@ -247,8 +247,8 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
 
     /**
      * Starts the pump on the current source stream. No-op if there is no source
-     * stream (terminal active invocation), if
-     * a pump is already running, or if this active invocation is closed.
+     * stream (terminal attribute subscription), if
+     * a pump is already running, or if this attribute subscription is closed.
      */
     @Override
     public void start() {
@@ -269,9 +269,9 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
      * {@link Value#UNDEFINED} at creation time, and the
      * broker publishes a terminal value ({@link Value#UNDEFINED} on unload or
      * swap-eviction, an ErrorValue on rebind
-     * failure) before discarding the active invocation.
+     * failure) before discarding the attribute subscription.
      * <p>
-     * Marks the active invocation as terminal so a still-running pump cannot
+     * Marks the attribute subscription as terminal so a still-running pump cannot
      * overwrite this terminal value with a stale
      * source value after the PIP was unloaded or evicted: subsequent pump-path
      * publishes are suppressed.
@@ -317,7 +317,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
     /**
      * Idempotent. Releases the source stream and signals the pump thread to exit.
      * Mailbox state is retained for any
-     * consumer still inspecting the snapshot, but the active invocation should be
+     * consumer still inspecting the snapshot, but the attribute subscription should be
      * discarded by the broker after this
      * call.
      */

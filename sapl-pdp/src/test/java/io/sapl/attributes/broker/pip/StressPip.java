@@ -75,7 +75,7 @@ public abstract class StressPip {
     }
 
     /**
-     * Pushes {@code value} into every active invocation for
+     * Pushes {@code value} into every attribute subscription for
      * {@code attribute}. No-op if no invocations are registered.
      */
     public void emit(String attribute, Value value) {
@@ -88,7 +88,7 @@ public abstract class StressPip {
         }
     }
 
-    /** Pushes {@code value} into every active invocation across all attributes. */
+    /** Pushes {@code value} into every attribute subscription across all attributes. */
     public void emitAll(Value value) {
         for (val bucket : backings.values()) {
             for (val slot : bucket) {

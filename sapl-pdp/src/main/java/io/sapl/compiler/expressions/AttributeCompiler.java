@@ -296,14 +296,13 @@ public class AttributeCompiler {
             }
 
             val invocation = createInvocation(entityResult.value, argValues, ctx);
-            val key        = invocation;
-            attributeDependencies.add(key, new Occurrence(location));
+            attributeDependencies.add(invocation, new Occurrence(location));
             if (headKey != null) {
                 // Not captured yet. The head value capture loop captures the value of this
                 // attribute dependency as soon as it is known and evaluates again.
-                attributeDependencies.addHeadDependency(headKey, key);
+                attributeDependencies.addHeadDependency(headKey, invocation);
             }
-            return new StreamEvaluation(ctx.lookup(key), attributeDependencies);
+            return new StreamEvaluation(ctx.lookup(invocation), attributeDependencies);
         }
 
         private EntityEval evaluateEntity(EvaluationContext ctx, AttributeDependencies attributeDependencies) {

@@ -52,7 +52,7 @@ import java.util.function.Supplier;
  * terminal error state. Every error placeholder may be overwritten
  * by the next successful cycle's value.
  * <p>
- * During replacement startup, the active invocation retains its previous
+ * During replacement startup, the attribute subscription retains its previous
  * observation. This stream suppresses only framework-created first-value
  * absence from timeouts or empty completion. A source-supplied UNDEFINED or
  * error is still a real publication and ends that startup interval.
