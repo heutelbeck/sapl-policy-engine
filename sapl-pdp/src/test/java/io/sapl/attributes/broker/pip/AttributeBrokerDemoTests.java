@@ -24,7 +24,6 @@ import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.http.BlockingWebClient;
 import io.sapl.api.stream.LatestSlotStream;
@@ -88,10 +87,10 @@ class AttributeBrokerDemoTests {
             assertThat(broker.catalog()).containsExactly(v1Handle);
 
             // Open a consumer subscription. The consumer hands the broker a
-            // Set<SubscriptionKey> and a callback. The broker wires backing
+            // Set<AttributeFinderInvocation> and a callback. The broker wires backing
             // subscriptions and fires the callback once every dep has a value.
             val helloKey  = key("greeting.hello");
-            val snapshots = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
+            val snapshots = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
 
             val consumerSub = broker.open("demo-subscription", Set.of(helloKey), snapshot -> {
                 snapshots.add(snapshot);
@@ -142,10 +141,10 @@ class AttributeBrokerDemoTests {
         }
     }
 
-    private static SubscriptionKey key(String fqn) {
+    private static AttributeFinderInvocation key(String fqn) {
         val invocation = new AttributeFinderInvocation("test-pdp", fqn, List.of(), OPTIONS,
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
-        return new SubscriptionKey(invocation, false);
+        return invocation;
     }
 
     @Test
@@ -204,7 +203,7 @@ class AttributeBrokerDemoTests {
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             val handle    = broker.load(new ProvPipX());
             val yKey      = key("prov.y");
-            val snapshots = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
+            val snapshots = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
 
             // prov.y is not provided by ProvPipX, so with no fallback the invocation is
             // terminal UNDEFINED.

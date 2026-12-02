@@ -17,8 +17,9 @@
  */
 package io.sapl.attributes.broker;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
 
 import java.util.Map;
 import java.util.Set;
@@ -39,5 +40,5 @@ public interface AttributeUpdateListener {
      * key without a value yet is absent
      * @return the complete, non-empty set of keys to observe from now on
      */
-    Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeBinding> attributeBindings);
+    Set<AttributeFinderInvocation> onUpdate(Map<AttributeFinderInvocation, AttributeBinding> attributeBindings);
 }

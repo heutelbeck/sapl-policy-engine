@@ -189,7 +189,7 @@ public class ObjectCompiler {
 
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val     attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(entries.size());
+            val     attributeDependencies = new AttributeDependencies();
             boolean seenUnbound           = false;
             Value   firstError            = null;
             val     builder               = ObjectValue.builder();

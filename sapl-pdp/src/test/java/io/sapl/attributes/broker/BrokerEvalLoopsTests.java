@@ -21,7 +21,10 @@ import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
+import io.sapl.api.model.AttributeDependencies;
+import io.sapl.api.model.CapturedHeadValues;
+import io.sapl.api.model.Occurrence;
+import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
@@ -57,10 +60,16 @@ class BrokerEvalLoopsTests {
     private static final AttributeAccessContext CTX = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT,
             Value.EMPTY_OBJECT);
 
-    private static SubscriptionKey liveKey() {
+    private static AttributeFinderInvocation liveKey() {
         val invocation = new AttributeFinderInvocation("test-pdp", "test.attribute", List.of(), new AttributeOptions(
                 Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), Duration.ZERO, 0L, false), CTX);
-        return new SubscriptionKey(invocation, false);
+        return invocation;
+    }
+
+    private static AttributeDependencies dependenciesOn(AttributeFinderInvocation key) {
+        val attributeDependencies = new AttributeDependencies();
+        attributeDependencies.add(key, new Occurrence(new SourceLocation("test.sapl", null, 0, 0, 1, 1)));
+        return attributeDependencies;
     }
 
     /**
@@ -70,11 +79,11 @@ class BrokerEvalLoopsTests {
      * caller's thread. The caller is left
      * blocked on the future unless the helper routes the failure to it.
      */
-    private static AttributeBroker asyncFiringBroker(SubscriptionKey key) {
+    private static AttributeBroker asyncFiringBroker(AttributeFinderInvocation key) {
         return new AttributeBroker() {
             @Override
             public AttributeDependenciesSubscription open(String subscriptionId,
-                    Set<SubscriptionKey> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
+                    Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
                 val snapshot = new AttributeBinding(Value.of("ready"), Instant.parse("2026-05-17T12:00:00Z"));
                 val thread   = new Thread(() -> {
                                  try {
@@ -102,11 +111,11 @@ class BrokerEvalLoopsTests {
      * throw (mirroring the real broker's dispatch). Lets a test drive multiple
      * fires deterministically.
      */
-    private static AttributeBroker syncFiringBroker(SubscriptionKey key, int fires) {
+    private static AttributeBroker syncFiringBroker(AttributeFinderInvocation key, int fires) {
         return new AttributeBroker() {
             @Override
             public AttributeDependenciesSubscription open(String subscriptionId,
-                    Set<SubscriptionKey> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
+                    Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
                 val snapshot = new AttributeBinding(Value.of("ready"), Instant.parse("2026-05-17T12:00:00Z"));
                 for (int i = 0; i < fires; i++) {
                     try {
@@ -132,17 +141,18 @@ class BrokerEvalLoopsTests {
         @Test
         @DisplayName("when the evaluator throws on an async broker fire then EvaluationException is thrown instead of blocking forever")
         void whenEvaluatorThrowsOnAsyncFireThenEvaluationExceptionInsteadOfHang() {
-            val                                                                      key                       = liveKey();
-            val                                                                      broker                    = asyncFiringBroker(
+            val                                                                                            key                       = liveKey();
+            val                                                                                            broker                    = asyncFiringBroker(
                     key);
-            final Function<Map<SubscriptionKey, AttributeBinding>, String>           evaluator                 = snapshot -> {
-                                                                                                                   throw new IllegalStateException(
-                                                                                                                           "evaluator boom");
-                                                                                                               };
-            final BiFunction<String, Map<SubscriptionKey, AttributeBinding>, String> builder                   = (r,
-                    snap) -> r;
-            final Function<String, Set<SubscriptionKey>>                             nextAttributeDependencies = r -> Set
-                    .of(key);
+            final BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, String> evaluator                 = (
+                    snapshot, captured) -> {
+                                                                                                                                         throw new IllegalStateException(
+                                                                                                                                                 "evaluator boom");
+                                                                                                                                     };
+            final BiFunction<String, Map<AttributeFinderInvocation, AttributeBinding>, String>             builder                   = (
+                    r, snap) -> r;
+            final Function<String, AttributeDependencies>                                                  nextAttributeDependencies = r -> dependenciesOn(
+                    key);
 
             assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThatExceptionOfType(EvaluationException.class)
                     .isThrownBy(() -> BrokerEvalLoops.awaitFirstResult(broker, "sub", Set.of(key), evaluator, builder,
@@ -153,32 +163,35 @@ class BrokerEvalLoopsTests {
         @Test
         @DisplayName("when the evaluator overflows the stack on an async broker fire then EvaluationException is thrown")
         void whenEvaluatorOverflowsTheStackOnAsyncFireThenEvaluationException() {
-            val                                                            key       = liveKey();
-            val                                                            broker    = asyncFiringBroker(key);
-            final Function<Map<SubscriptionKey, AttributeBinding>, String> evaluator = snapshot -> {
-                                                                                         throw new StackOverflowError();
-                                                                                     };
+            val                                                                                            key       = liveKey();
+            val                                                                                            broker    = asyncFiringBroker(
+                    key);
+            final BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, String> evaluator = (
+                    snapshot, captured) -> {
+                                                                                                                         throw new StackOverflowError();
+                                                                                                                     };
 
             assertTimeoutPreemptively(Duration.ofSeconds(2),
                     () -> assertThatExceptionOfType(EvaluationException.class)
                             .isThrownBy(() -> BrokerEvalLoops.awaitFirstResult(broker, "sub", Set.of(key), evaluator,
-                                    (r, snap) -> r, r -> Set.of(key)))
+                                    (r, snap) -> r, r -> dependenciesOn(key)))
                             .withRootCauseInstanceOf(StackOverflowError.class));
         }
 
         @Test
         @DisplayName("when nextAttributeDependencies throws on an async broker fire then EvaluationException is thrown instead of blocking forever")
         void whenNextDepsThrowsOnAsyncFireThenEvaluationExceptionInsteadOfHang() {
-            val                                                                      key                       = liveKey();
-            val                                                                      broker                    = asyncFiringBroker(
+            val                                                                                            key                       = liveKey();
+            val                                                                                            broker                    = asyncFiringBroker(
                     key);
-            final Function<Map<SubscriptionKey, AttributeBinding>, String>           evaluator                 = snapshot -> "value";
-            final BiFunction<String, Map<SubscriptionKey, AttributeBinding>, String> builder                   = (r,
-                    snap) -> null;
-            final Function<String, Set<SubscriptionKey>>                             nextAttributeDependencies = r -> {
-                                                                                                                   throw new IllegalStateException(
-                                                                                                                           "nextAttributeDependencies boom");
-                                                                                                               };
+            final BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, String> evaluator                 = (
+                    snapshot, captured) -> "value";
+            final BiFunction<String, Map<AttributeFinderInvocation, AttributeBinding>, String>             builder                   = (
+                    r, snap) -> null;
+            final Function<String, AttributeDependencies>                                                  nextAttributeDependencies = r -> {
+                                                                                                                                         throw new IllegalStateException(
+                                                                                                                                                 "nextAttributeDependencies boom");
+                                                                                                                                     };
 
             assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThatExceptionOfType(EvaluationException.class)
                     .isThrownBy(() -> BrokerEvalLoops.awaitFirstResult(broker, "sub", Set.of(key), evaluator, builder,
@@ -190,14 +203,15 @@ class BrokerEvalLoopsTests {
         @Test
         @DisplayName("when the builder produces a value then awaitFirstResult returns it")
         void whenBuilderProducesValueThenReturned() {
-            val                                                                      key                       = liveKey();
-            val                                                                      broker                    = asyncFiringBroker(
+            val                                                                                            key                       = liveKey();
+            val                                                                                            broker                    = asyncFiringBroker(
                     key);
-            final Function<Map<SubscriptionKey, AttributeBinding>, String>           evaluator                 = snapshot -> "value";
-            final BiFunction<String, Map<SubscriptionKey, AttributeBinding>, String> builder                   = (r,
-                    snap) -> "done:" + r;
-            final Function<String, Set<SubscriptionKey>>                             nextAttributeDependencies = r -> Set
-                    .of(key);
+            final BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, String> evaluator                 = (
+                    snapshot, captured) -> "value";
+            final BiFunction<String, Map<AttributeFinderInvocation, AttributeBinding>, String>             builder                   = (
+                    r, snap) -> "done:" + r;
+            final Function<String, AttributeDependencies>                                                  nextAttributeDependencies = r -> dependenciesOn(
+                    key);
 
             assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertThat(BrokerEvalLoops.awaitFirstResult(broker,
                     "sub", Set.of(key), evaluator, builder, nextAttributeDependencies)).isEqualTo("done:value"));
@@ -216,9 +230,10 @@ class BrokerEvalLoopsTests {
     @DisplayName("openWithHead failure propagation")
     class OpenWithHeadFailures {
 
-        private void assertOnInternalErrorFires(Function<Map<SubscriptionKey, AttributeBinding>, String> evaluator,
-                BiConsumer<String, Map<SubscriptionKey, AttributeBinding>> onResult,
-                Function<String, Set<SubscriptionKey>> nextAttributeDependencies, String expectedMessage) {
+        private void assertOnInternalErrorFires(
+                BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, String> evaluator,
+                BiConsumer<String, Map<AttributeFinderInvocation, AttributeBinding>> onResult,
+                Function<String, AttributeDependencies> nextAttributeDependencies, String expectedMessage) {
             val                              key             = liveKey();
             val                              broker          = asyncFiringBroker(key);
             val                              captured        = new CompletableFuture<RuntimeException>();
@@ -234,56 +249,62 @@ class BrokerEvalLoopsTests {
         @Test
         @DisplayName("when the evaluator throws then onInternalError fires despite the broker swallowing the throw")
         void whenEvaluatorThrowsThenOnInternalErrorFires() {
-            final Function<Map<SubscriptionKey, AttributeBinding>, String> evaluator = snapshot -> {
+            final BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, String> evaluator = (
+                    snapshot, captured) -> {
                 throw new IllegalStateException("evaluator boom");
             };
-            assertOnInternalErrorFires(evaluator, (r, snap) -> {}, r -> Set.of(liveKey()), "evaluator boom");
+            assertOnInternalErrorFires(evaluator, (r, snap) -> {}, r -> dependenciesOn(liveKey()), "evaluator boom");
         }
 
         @Test
         @DisplayName("when the evaluator overflows the stack then onInternalError fires")
         void whenEvaluatorOverflowsTheStackThenOnInternalErrorFires() {
-            final Function<Map<SubscriptionKey, AttributeBinding>, String> evaluator = snapshot -> {
+            final BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, String> evaluator = (
+                    snapshot, captured) -> {
                 throw new StackOverflowError();
             };
-            assertOnInternalErrorFires(evaluator, (r, snap) -> {}, r -> Set.of(liveKey()),
+            assertOnInternalErrorFires(evaluator, (r, snap) -> {}, r -> dependenciesOn(liveKey()),
                     BrokerEvalLoops.ERROR_STACK_OVERFLOW);
         }
 
         @Test
         @DisplayName("when onResult throws then onInternalError fires despite the broker swallowing the throw")
         void whenOnResultThrowsThenOnInternalErrorFires() {
-            final BiConsumer<String, Map<SubscriptionKey, AttributeBinding>> onResult = (r, snap) -> {
+            final BiConsumer<String, Map<AttributeFinderInvocation, AttributeBinding>> onResult = (r, snap) -> {
                 throw new IllegalStateException("onResult boom");
             };
-            assertOnInternalErrorFires(snapshot -> "value", onResult, r -> Set.of(liveKey()), "onResult boom");
+            assertOnInternalErrorFires((snapshot, captured) -> "value", onResult, r -> dependenciesOn(liveKey()),
+                    "onResult boom");
         }
 
         @Test
         @DisplayName("when nextAttributeDependencies throws then onInternalError fires despite the broker swallowing the throw")
         void whenNextDepsThrowsThenOnInternalErrorFires() {
-            final Function<String, Set<SubscriptionKey>> nextAttributeDependencies = r -> {
+            final Function<String, AttributeDependencies> nextAttributeDependencies = r -> {
                 throw new IllegalStateException("nextAttributeDependencies boom");
             };
-            assertOnInternalErrorFires(snapshot -> "value", (r, snap) -> {}, nextAttributeDependencies,
+            assertOnInternalErrorFires((snapshot, captured) -> "value", (r, snap) -> {}, nextAttributeDependencies,
                     "nextAttributeDependencies boom");
         }
 
         @Test
         @DisplayName("after a callback throw the loop terminates: later broker fires do not re-evaluate")
         void whenCallbackThrowsThenLoopStopsReevaluating() {
-            val                                                            key          = liveKey();
-            val                                                            broker       = syncFiringBroker(key, 2);
-            val                                                            evalCount    = new AtomicInteger();
-            val                                                            terminations = new AtomicInteger();
-            final Function<Map<SubscriptionKey, AttributeBinding>, String> evaluator    = snapshot -> {
-                                                                                            evalCount.incrementAndGet();
-                                                                                            throw new IllegalStateException(
-                                                                                                    "evaluator boom");
-                                                                                        };
+            val                                                                                            key          = liveKey();
+            val                                                                                            broker       = syncFiringBroker(
+                    key, 2);
+            val                                                                                            evalCount    = new AtomicInteger();
+            val                                                                                            terminations = new AtomicInteger();
+            final BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, String> evaluator    = (
+                    snapshot, captured) -> {
+                                                                                                                            evalCount
+                                                                                                                                    .incrementAndGet();
+                                                                                                                            throw new IllegalStateException(
+                                                                                                                                    "evaluator boom");
+                                                                                                                        };
 
-            BrokerEvalLoops.openWithHead(broker, "sub", Set.of(key), evaluator, (r, snap) -> {}, r -> Set.of(liveKey()),
-                    cause -> terminations.incrementAndGet());
+            BrokerEvalLoops.openWithHead(broker, "sub", Set.of(key), evaluator, (r, snap) -> {},
+                    r -> dependenciesOn(liveKey()), cause -> terminations.incrementAndGet());
 
             assertThat(evalCount).hasValue(1);
             assertThat(terminations).hasValue(1);
@@ -292,20 +313,22 @@ class BrokerEvalLoopsTests {
         @Test
         @DisplayName("when the policy collapses to no attribute dependencies the loop terminates once with a null cause")
         void whenNextDepsEmptyThenOnTerminateCalledWithNullCause() {
-            val                                                            key           = liveKey();
-            val                                                            broker        = syncFiringBroker(key, 2);
-            val                                                            evalCount     = new AtomicInteger();
-            val                                                            terminations  = new AtomicInteger();
-            val                                                            capturedCause = new AtomicReference<RuntimeException>(
+            val                                                                                            key           = liveKey();
+            val                                                                                            broker        = syncFiringBroker(
+                    key, 2);
+            val                                                                                            evalCount     = new AtomicInteger();
+            val                                                                                            terminations  = new AtomicInteger();
+            val                                                                                            capturedCause = new AtomicReference<RuntimeException>(
                     new IllegalStateException("sentinel"));
-            final Function<Map<SubscriptionKey, AttributeBinding>, String> evaluator     = snapshot -> {
-                                                                                             evalCount
-                                                                                                     .incrementAndGet();
-                                                                                             return "value";
-                                                                                         };
+            final BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, String> evaluator     = (
+                    snapshot, captured) -> {
+                                                                                                                             evalCount
+                                                                                                                                     .incrementAndGet();
+                                                                                                                             return "value";
+                                                                                                                         };
 
             BrokerEvalLoops.openWithHead(broker, "sub", Set.of(key), evaluator, (r, snap) -> {},
-                    r -> Set.<SubscriptionKey>of(), cause -> {
+                    r -> new AttributeDependencies(), cause -> {
                         terminations.incrementAndGet();
                         capturedCause.set(cause);
                     });

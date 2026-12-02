@@ -48,7 +48,6 @@ import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
@@ -192,7 +191,7 @@ class AttributeSourceReplacementTests {
         val second     = Value.of(2);
         val rounds     = new CopyOnWriteArrayList<List<Optional<Value>>>();
         val repository = new InMemoryAttributeRepository();
-        repository.publish(RepositoryKey.fromInvocation(color.invocation()), BLUE);
+        repository.publish(RepositoryKey.fromInvocation(color), BLUE);
         try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(new Ticker(() -> ticks));
             ticks.put(first);
@@ -229,9 +228,9 @@ class AttributeSourceReplacementTests {
     void whenThePreviousSourceDeliversWhileItsReplacementOpensThenThatValueIsKept() throws Exception {
         val shortWait = new AttributeOptions(Duration.ofMillis(200), Duration.ofHours(1), Duration.ofSeconds(1),
                 Duration.ZERO, 5L, false);
-        val base      = key().invocation();
-        val key       = new SubscriptionKey(new AttributeFinderInvocation(base.pdpId(), base.attributeName().full(),
-                base.arguments(), shortWait, base.ctx()), false);
+        val base      = key();
+        val key       = new AttributeFinderInvocation(base.pdpId(), base.attributeName().full(), base.arguments(),
+                shortWait, base.ctx());
         val previous  = new LatestSlotStream<Value>();
         val attempts  = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
         val received  = new CopyOnWriteArrayList<Value>();
@@ -267,19 +266,18 @@ class AttributeSourceReplacementTests {
         return List.of(Optional.of(color), Optional.of(tick));
     }
 
-    static SubscriptionKey key() {
+    static AttributeFinderInvocation key() {
         return key("palette.color");
     }
 
-    static SubscriptionKey key(String attribute) {
+    static AttributeFinderInvocation key(String attribute) {
         return key(attribute, Duration.ZERO);
     }
 
-    static SubscriptionKey key(String attribute, Duration gracePeriod) {
+    static AttributeFinderInvocation key(String attribute, Duration gracePeriod) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        return new SubscriptionKey(new AttributeFinderInvocation("tenant", attribute, List.of(), new AttributeOptions(
-                Duration.ofMinutes(1), Duration.ofHours(1), Duration.ofSeconds(1), gracePeriod, 0L, false), context),
-                false);
+        return new AttributeFinderInvocation("tenant", attribute, List.of(), new AttributeOptions(Duration.ofMinutes(1),
+                Duration.ofHours(1), Duration.ofSeconds(1), gracePeriod, 0L, false), context);
     }
 
     static Object mailboxMonitor(ActiveInvocation active) throws ReflectiveOperationException {

@@ -22,7 +22,6 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeUpdateListener;
@@ -595,13 +594,13 @@ class PolicyInformationPointAttributeBrokerStressTests {
         PIP_FACTORIES = Map.copyOf(factories);
     }
 
-    private Set<SubscriptionKey> randomAttributeDependencies(Random rng, int count) {
-        val keys = new HashSet<SubscriptionKey>(count);
+    private Set<AttributeFinderInvocation> randomAttributeDependencies(Random rng, int count) {
+        val keys = new HashSet<AttributeFinderInvocation>(count);
         while (keys.size() < count) {
             val pipIndex = rng.nextInt(NUMBER_OF_PIPS);
             val attrName = StressPip.ATTRIBUTES.get(rng.nextInt(StressPip.ATTRIBUTES.size()));
             val fqn      = "p" + (pipIndex < 10 ? "0" + pipIndex : pipIndex) + "." + attrName;
-            keys.add(new SubscriptionKey(invocation(fqn), false));
+            keys.add(invocation(fqn));
         }
         return keys;
     }
@@ -668,11 +667,11 @@ class PolicyInformationPointAttributeBrokerStressTests {
     // recorder types --------------------------------------------------------
 
     private class Recorder implements AttributeUpdateListener {
-        final Set<SubscriptionKey>                                 attributeDependencies;
+        final Set<AttributeFinderInvocation>                       attributeDependencies;
         final AtomicInteger                                        fires = new AtomicInteger();
         volatile AttributeBroker.AttributeDependenciesSubscription subscription;
 
-        Recorder(Set<SubscriptionKey> attributeDependencies) {
+        Recorder(Set<AttributeFinderInvocation> attributeDependencies) {
             this.attributeDependencies = attributeDependencies;
         }
 
@@ -681,24 +680,25 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         @Override
-        public Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeBinding> snapshot) {
+        public Set<AttributeFinderInvocation> onUpdate(Map<AttributeFinderInvocation, AttributeBinding> snapshot) {
             fires.incrementAndGet();
             return attributeDependencies;
         }
     }
 
     private class ChurningRecorder extends Recorder {
-        private final Random         rng;
-        private Set<SubscriptionKey> nextAttributeDependencies;
+        private final Random                   rng;
+        private Set<AttributeFinderInvocation> nextAttributeDependencies;
 
-        ChurningRecorder(Set<SubscriptionKey> initial, Random rng) {
+        ChurningRecorder(Set<AttributeFinderInvocation> initial, Random rng) {
             super(initial);
             this.rng                       = rng;
             this.nextAttributeDependencies = initial;
         }
 
         @Override
-        public synchronized Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeBinding> snapshot) {
+        public synchronized Set<AttributeFinderInvocation> onUpdate(
+                Map<AttributeFinderInvocation, AttributeBinding> snapshot) {
             fires.incrementAndGet();
             val attributeDependencies = nextAttributeDependencies;
             // Prepare the next round's attribute dependencies so the broker has to apply a non-trivial diff.
@@ -713,14 +713,14 @@ class PolicyInformationPointAttributeBrokerStressTests {
      * each consumer after a load/unload transition.
      */
     private class RoutingRecorder extends Recorder {
-        final Map<SubscriptionKey, Value> latestValues = new ConcurrentHashMap<>();
+        final Map<AttributeFinderInvocation, Value> latestValues = new ConcurrentHashMap<>();
 
-        RoutingRecorder(Set<SubscriptionKey> attributeDependencies) {
+        RoutingRecorder(Set<AttributeFinderInvocation> attributeDependencies) {
             super(attributeDependencies);
         }
 
         @Override
-        public Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeBinding> snapshot) {
+        public Set<AttributeFinderInvocation> onUpdate(Map<AttributeFinderInvocation, AttributeBinding> snapshot) {
             snapshot.forEach((key, snap) -> latestValues.put(key, snap.value()));
             return super.onUpdate(snapshot);
         }

@@ -31,7 +31,8 @@ import lombok.NonNull;
  * expression that fails has an {@link ErrorValue} as its value.
  * <p>
  * {@code attributeDependencies} are all attribute reads the pass needed or touched,
- * each with the places in the document that read it. They are the complete
+ * each with the places in the document that read it, and the head
+ * dependencies among them, see {@link AttributeDependencies}. They are the complete
  * picture of this pass, never a difference to an earlier one, and they are
  * complete whatever the result is: a failed and an unbound pass carry them as
  * well. The caller compares them with those of the pass before, subscribes
@@ -45,6 +46,4 @@ import lombok.NonNull;
  *
  * @since 4.1.0
  */
-public record StreamEvaluation(
-        @NonNull StreamResult result,
-        @NonNull Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {}
+public record StreamEvaluation(@NonNull StreamResult result, @NonNull AttributeDependencies attributeDependencies) {}

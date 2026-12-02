@@ -17,11 +17,12 @@
  */
 package io.sapl.pdp.interceptors;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Occurrence;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
@@ -115,8 +116,8 @@ public record VoteReport(
     }
 
     private static List<ContributingDocument> collectContributingDocuments(Vote vote,
-            Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
-            Map<SubscriptionKey, AttributeBinding> readAttributeBindings) {
+            Map<AttributeFinderInvocation, List<Occurrence>> attributeDependencies,
+            Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings) {
         val documents   = new ArrayList<ContributingDocument>();
         val rootSetName = vote.voter() instanceof PolicySetVoterMetadata ? vote.voter().name() : null;
         collectDocumentsRecursively(vote.contributingVotes(), rootSetName, attributeDependencies, readAttributeBindings,
@@ -125,8 +126,9 @@ public record VoteReport(
     }
 
     private static void collectDocumentsRecursively(List<Vote> votes, String enclosingSetName,
-            Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
-            Map<SubscriptionKey, AttributeBinding> readAttributeBindings, List<ContributingDocument> accumulator) {
+            Map<AttributeFinderInvocation, List<Occurrence>> attributeDependencies,
+            Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings,
+            List<ContributingDocument> accumulator) {
         for (val v : votes) {
             val isPolicySet = v.voter() instanceof PolicySetVoterMetadata;
             val name        = enclosingSetName == null || isPolicySet ? v.voter().name()
@@ -140,8 +142,8 @@ public record VoteReport(
     }
 
     private static List<AttributeContribution> attributesFor(String documentName,
-            Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
-            Map<SubscriptionKey, AttributeBinding> readAttributeBindings) {
+            Map<AttributeFinderInvocation, List<Occurrence>> attributeDependencies,
+            Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings) {
         val result = new ArrayList<AttributeContribution>();
         for (val entry : attributeDependencies.entrySet()) {
             val occurrencesInDocument = entry.getValue().stream()

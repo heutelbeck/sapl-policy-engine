@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.combining;
 
+import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.CompiledExpression;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.EvaluationContext;
@@ -24,7 +25,6 @@ import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.StreamOperator;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
@@ -231,7 +231,7 @@ public class FirstVoteCompiler {
 
         @Override
         public VoteResult evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(policies.size());
+            val attributeDependencies = new AttributeDependencies();
             val allVotes              = new ArrayList<>(contributingVotes);
             for (var i = 0; i < policies.size(); i++) {
                 val sub  = policies.get(i).applicabilityAndVote().evaluate(ctx);
@@ -284,21 +284,23 @@ public class FirstVoteCompiler {
             default             -> {
                 val coverage = new Coverage.PolicySetCoverage(voterMetadata, Coverage.NO_TARGET_HIT, List.of());
                 val vote     = Vote.error(Value.error(ERROR_UNEXPECTED_STREAM_IN_TARGET), voterMetadata);
-                return new VoteResultWithCoverage(new VoteResult(vote, Map.of()), coverage);
+                return new VoteResultWithCoverage(new VoteResult(vote, new AttributeDependencies()), coverage);
             }
             }
             val targetHit = targetLocation == null ? Coverage.BLANK_TARGET_HIT
                     : new Coverage.TargetResult(targetMatch, targetLocation);
             if (targetMatch instanceof ErrorValue err) {
                 val coverage = new Coverage.PolicySetCoverage(voterMetadata, targetHit, List.of());
-                return new VoteResultWithCoverage(new VoteResult(Vote.error(err, voterMetadata), Map.of()), coverage);
+                return new VoteResultWithCoverage(
+                        new VoteResult(Vote.error(err, voterMetadata), new AttributeDependencies()), coverage);
             }
             if (Value.FALSE.equals(targetMatch)) {
                 val coverage = new Coverage.PolicySetCoverage(voterMetadata, targetHit, List.of());
-                return new VoteResultWithCoverage(new VoteResult(Vote.abstain(voterMetadata), Map.of()), coverage);
+                return new VoteResultWithCoverage(
+                        new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies()), coverage);
             }
 
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(policies.size());
+            val attributeDependencies = new AttributeDependencies();
             val allVotes              = new ArrayList<Vote>();
             val perPolicyCoverage     = new ArrayList<Coverage.DocumentCoverage>();
             for (var i = 0; i < policies.size(); i++) {

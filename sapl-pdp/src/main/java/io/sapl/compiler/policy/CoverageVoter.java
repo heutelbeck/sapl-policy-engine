@@ -73,9 +73,9 @@ public interface CoverageVoter {
      * coverage. Body value resolved to {@link Value#FALSE}: emit abstain
      * vote with the accumulated body coverage.
      */
-    static VoteResultWithCoverage finishWithVote(Value bodyValue,
-            Map<SubscriptionKey, List<Occurrence>> attributeDependencies, List<Coverage.ConditionHit> hits,
-            long totalConditions, Voter constraintsVoter, VoterMetadata metadata, EvaluationContext ctx) {
+    static VoteResultWithCoverage finishWithVote(Value bodyValue, AttributeDependencies attributeDependencies,
+            List<Coverage.ConditionHit> hits, long totalConditions, Voter constraintsVoter, VoterMetadata metadata,
+            EvaluationContext ctx) {
         val policyCoverage = new Coverage.PolicyCoverage(metadata, new Coverage.BodyCoverage(hits, totalConditions));
         if (bodyValue instanceof ErrorValue err) {
             return new VoteResultWithCoverage(new VoteResult(Vote.error(err, metadata), attributeDependencies),
@@ -128,7 +128,7 @@ public interface CoverageVoter {
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
-            val   attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(bodyConditions.size());
+            val   attributeDependencies = new AttributeDependencies();
             val   hits                  = new ArrayList<Coverage.ConditionHit>(bodyConditions.size());
             val   totalConditions       = (long) bodyConditions.size();
             Value firstError            = null;
@@ -164,7 +164,7 @@ public interface CoverageVoter {
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
-            val   attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(bodyConditions.size());
+            val   attributeDependencies = new AttributeDependencies();
             val   hits                  = new ArrayList<Coverage.ConditionHit>(bodyConditions.size());
             val   totalConditions       = (long) bodyConditions.size();
             Value firstError            = null;

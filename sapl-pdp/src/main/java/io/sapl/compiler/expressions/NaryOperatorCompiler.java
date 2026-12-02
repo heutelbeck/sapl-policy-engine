@@ -231,7 +231,7 @@ public class NaryOperatorCompiler {
 
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(streams.size());
+            val attributeDependencies = new AttributeDependencies();
 
             val preCombined = evaluateAndFoldPures(valueResult, pures, op, location, ctx);
             if (preCombined instanceof ErrorValue) {
@@ -253,7 +253,7 @@ public class NaryOperatorCompiler {
         }
 
         private FoldState foldStreams(EvaluationContext ctx, Value preCombined,
-                Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
+                AttributeDependencies attributeDependencies) {
             Value   result      = preCombined;
             boolean seenUnbound = false;
             Value   firstError  = null;

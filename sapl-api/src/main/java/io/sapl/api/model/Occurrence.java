@@ -17,16 +17,18 @@
  */
 package io.sapl.api.model;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import lombok.NonNull;
 
 /**
  * A place in a document that reads an attribute. The attribute dependencies
  * of a {@link StreamEvaluation} list the occurrences of each attribute read
- * under its {@link SubscriptionKey}. One attribute read has several
+ * under its {@link AttributeFinderInvocation}. One attribute read has several
  * occurrences when a document reads the same attribute more than once. An
  * occurrence carries only the source position, which serves traces and
  * coverage reports. Whether a read follows the attribute or takes only its
- * first value is part of the {@link SubscriptionKey}.
+ * first value is part of the {@link AttributeFinderInvocation}.
  *
  * @param location where the attribute is read
  *

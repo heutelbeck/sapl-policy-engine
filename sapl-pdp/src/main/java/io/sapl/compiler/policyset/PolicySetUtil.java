@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.policyset;
 
+import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.CompiledExpression;
 import io.sapl.api.model.ErrorValue;
@@ -164,12 +165,12 @@ public class PolicySetUtil {
         public VoteResult evaluate(EvaluationContext ctx) {
             val applicabilityResult = isApplicable.evaluate(ctx);
             if (applicabilityResult instanceof ErrorValue error) {
-                return new VoteResult(Vote.error(error, voterMetadata), Map.of());
+                return new VoteResult(Vote.error(error, voterMetadata), new AttributeDependencies());
             }
             if (applicabilityResult instanceof BooleanValue(var b) && b) {
                 return streamVoter.evaluate(ctx);
             }
-            return new VoteResult(Vote.abstain(voterMetadata), Map.of());
+            return new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies());
         }
     }
 }

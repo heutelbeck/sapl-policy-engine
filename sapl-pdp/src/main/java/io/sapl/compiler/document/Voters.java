@@ -17,8 +17,10 @@
  */
 package io.sapl.compiler.document;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
+import io.sapl.api.model.CapturedHeadValues;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.BrokerEvalLoops;
 import io.sapl.attributes.broker.EvaluationException;
@@ -29,6 +31,7 @@ import java.time.InstantSource;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -58,11 +61,11 @@ public class Voters {
      * while waiting for the first complete attribute bindings
      */
     public static Vote awaitFirstVote(AttributeBroker broker, String subscriptionId,
-            Set<SubscriptionKey> initialAttributeDependencies,
-            Function<Map<SubscriptionKey, AttributeBinding>, VoteResult> evaluator)
+            Set<AttributeFinderInvocation> initialAttributeDependencies,
+            BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, VoteResult> evaluator)
             throws InterruptedException, EvaluationException {
         return BrokerEvalLoops.awaitFirstResult(broker, subscriptionId, initialAttributeDependencies, evaluator,
-                (r, bindings) -> r.vote(), r -> r.attributeDependencies().keySet());
+                (r, bindings) -> r.vote(), r -> r.attributeDependencies());
     }
 
     /**
@@ -72,16 +75,16 @@ public class Voters {
      * (read from {@code timestampSource}) and the attribute bindings of its attribute dependencies.
      */
     public static TracedVote awaitFirstTracedVote(AttributeBroker broker, String subscriptionId,
-            Set<SubscriptionKey> initialAttributeDependencies,
-            Function<Map<SubscriptionKey, AttributeBinding>, VoteResult> evaluator, InstantSource timestampSource)
-            throws InterruptedException, EvaluationException {
+            Set<AttributeFinderInvocation> initialAttributeDependencies,
+            BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, VoteResult> evaluator,
+            InstantSource timestampSource) throws InterruptedException, EvaluationException {
         return BrokerEvalLoops
                 .awaitFirstResult(
                         broker, subscriptionId, initialAttributeDependencies, evaluator, (r,
                                 bindings) -> r.vote() == null ? null
-                                        : new TracedVote(r.vote(), timestampSource.instant(), r.attributeDependencies(),
-                                                readAttributeBindings(r, bindings)),
-                        r -> r.attributeDependencies().keySet());
+                                        : new TracedVote(r.vote(), timestampSource.instant(),
+                                                r.attributeDependencies().reads(), readAttributeBindings(r, bindings)),
+                        r -> r.attributeDependencies());
     }
 
     /**
@@ -92,23 +95,24 @@ public class Voters {
      * {@link VoteWithCoverage}.
      */
     public static VoteWithCoverage awaitFirstVoteWithCoverage(AttributeBroker broker, String subscriptionId,
-            Set<SubscriptionKey> initialAttributeDependencies,
-            Function<Map<SubscriptionKey, AttributeBinding>, VoteResultWithCoverage> evaluator)
+            Set<AttributeFinderInvocation> initialAttributeDependencies,
+            BiFunction<Map<AttributeFinderInvocation, AttributeBinding>, CapturedHeadValues, VoteResultWithCoverage> evaluator)
             throws InterruptedException, EvaluationException {
         return BrokerEvalLoops.awaitFirstResult(broker, subscriptionId, initialAttributeDependencies, evaluator,
                 (r, bindings) -> r.voteResult().vote() == null ? null
                         : new VoteWithCoverage(r.voteResult().vote(), r.coverage()),
-                r -> r.voteResult().attributeDependencies().keySet());
+                r -> r.voteResult().attributeDependencies());
     }
 
     /**
-     * Returns the attribute bindings for the keys in
-     * {@code result.attributeDependencies()}. Bounded by the attribute dependency set.
+     * Returns the attribute bindings for everything the evaluation read, see
+     * {@link io.sapl.api.model.AttributeDependencies#reads()}.
      */
-    public static Map<SubscriptionKey, AttributeBinding> readAttributeBindings(VoteResult result,
-            Map<SubscriptionKey, AttributeBinding> attributeBindings) {
-        val filtered = new HashMap<SubscriptionKey, AttributeBinding>(result.attributeDependencies().size());
-        for (val key : result.attributeDependencies().keySet()) {
+    public static Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings(VoteResult result,
+            Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
+        val reads    = result.attributeDependencies().reads();
+        val filtered = new HashMap<AttributeFinderInvocation, AttributeBinding>(reads.size());
+        for (val key : reads.keySet()) {
             val entry = attributeBindings.get(key);
             if (entry != null) {
                 filtered.put(key, entry);

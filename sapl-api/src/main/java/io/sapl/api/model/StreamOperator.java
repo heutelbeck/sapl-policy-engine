@@ -73,7 +73,7 @@ public non-sealed interface StreamOperator extends CompiledExpression {
      * @since 4.1.0
      */
     static StreamResult evalChild(CompiledExpression child, EvaluationContext ctx,
-            Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
+            AttributeDependencies attributeDependencies) {
         return switch (child) {
         case Value v          -> v;
         case PureOperator p   -> p.evaluate(ctx);
@@ -94,10 +94,7 @@ public non-sealed interface StreamOperator extends CompiledExpression {
      *
      * @since 4.1.0
      */
-    static void mergeAttributeDependencies(Map<SubscriptionKey, List<Occurrence>> target,
-            Map<SubscriptionKey, List<Occurrence>> source) {
-        for (var entry : source.entrySet()) {
-            target.computeIfAbsent(entry.getKey(), k -> new ArrayList<>()).addAll(entry.getValue());
-        }
+    static void mergeAttributeDependencies(AttributeDependencies target, AttributeDependencies source) {
+        target.merge(source);
     }
 }

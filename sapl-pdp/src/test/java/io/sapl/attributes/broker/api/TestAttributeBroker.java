@@ -17,8 +17,9 @@
  */
 package io.sapl.attributes.broker.api;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeUpdateListener;
@@ -74,9 +75,9 @@ public final class TestAttributeBroker implements AttributeBroker {
 
     private static final Instant REFERENCE = Instant.parse("2025-01-01T00:00:00Z");
 
-    private final Map<SubscriptionKey, AttributeBinding> mailbox        = new HashMap<>();
-    private final Map<String, SubscriptionImpl>          subs           = new HashMap<>();
-    private final Map<String, @Nullable Value>           registeredPips = new HashMap<>();
+    private final Map<AttributeFinderInvocation, AttributeBinding> mailbox        = new HashMap<>();
+    private final Map<String, SubscriptionImpl>                    subs           = new HashMap<>();
+    private final Map<String, @Nullable Value>                     registeredPips = new HashMap<>();
 
     /**
      * Register a PIP for {@code attributeName} without a primed value. Subsequent
@@ -104,7 +105,7 @@ public final class TestAttributeBroker implements AttributeBroker {
 
     @Override
     public AttributeDependenciesSubscription open(String subscriptionId,
-            Set<SubscriptionKey> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
+            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
         if (subscriptionId == null || subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
@@ -141,14 +142,14 @@ public final class TestAttributeBroker implements AttributeBroker {
      *
      * @return {@code true} if any new entry was added to the mailbox
      */
-    private boolean applyPipPolicyToAttributeDependencies(Set<SubscriptionKey> keys) {
+    private boolean applyPipPolicyToAttributeDependencies(Set<AttributeFinderInvocation> keys) {
         val     now         = REFERENCE;
         boolean mailboxGrew = false;
         for (val key : keys) {
             if (mailbox.containsKey(key)) {
                 continue;
             }
-            val name = key.invocation().attributeName().full();
+            val name = key.attributeName().full();
             if (registeredPips.containsKey(name)) {
                 val initial = registeredPips.get(name);
                 if (initial != null) {
@@ -174,12 +175,12 @@ public final class TestAttributeBroker implements AttributeBroker {
     }
 
     /**
-     * Test hook: simulate a value arrival for a SubscriptionKey. Updates the
+     * Test hook: simulate a value arrival for a AttributeFinderInvocation. Updates the
      * mailbox (single slot, latest wins), opens
      * the gate for any subscription whose attribute dependencies are now all fulfilled, and fires
      * callbacks outside the broker lock.
      */
-    public void publish(SubscriptionKey key, Value value) {
+    public void publish(AttributeFinderInvocation key, Value value) {
         List<SubscriptionImpl> toFire;
         synchronized (this) {
             mailbox.put(key, new AttributeBinding(value, REFERENCE));
@@ -207,12 +208,12 @@ public final class TestAttributeBroker implements AttributeBroker {
      * {@code attributeName}.
      */
     public void publishByName(String attributeName, Value value) {
-        Set<SubscriptionKey> targets;
+        Set<AttributeFinderInvocation> targets;
         synchronized (this) {
             targets = new HashSet<>();
             for (val sub : subs.values()) {
                 for (val key : sub.attributeDependencies) {
-                    if (key.invocation().attributeName().full().equals(attributeName)) {
+                    if (key.attributeName().full().equals(attributeName)) {
                         targets.add(key);
                     }
                 }
@@ -232,8 +233,8 @@ public final class TestAttributeBroker implements AttributeBroker {
      * Test introspection: every key currently subscribed across every open
      * subscription.
      */
-    public synchronized Set<SubscriptionKey> subscribedKeys() {
-        val all = new HashSet<SubscriptionKey>();
+    public synchronized Set<AttributeFinderInvocation> subscribedKeys() {
+        val all = new HashSet<AttributeFinderInvocation>();
         for (val sub : subs.values()) {
             all.addAll(sub.attributeDependencies);
         }
@@ -241,13 +242,15 @@ public final class TestAttributeBroker implements AttributeBroker {
     }
 
     private final class SubscriptionImpl implements AttributeDependenciesSubscription {
-        final String                  id;
-        final AttributeUpdateListener onUpdate;
-        Set<SubscriptionKey>          attributeDependencies;
-        boolean                       gateOpen;
-        boolean                       closed;
+        final String                   id;
+        final AttributeUpdateListener  onUpdate;
+        Set<AttributeFinderInvocation> attributeDependencies;
+        boolean                        gateOpen;
+        boolean                        closed;
 
-        SubscriptionImpl(String id, Set<SubscriptionKey> attributeDependencies, AttributeUpdateListener onUpdate) {
+        SubscriptionImpl(String id,
+                Set<AttributeFinderInvocation> attributeDependencies,
+                AttributeUpdateListener onUpdate) {
             this.id                    = id;
             this.attributeDependencies = attributeDependencies;
             this.onUpdate              = onUpdate;
@@ -271,8 +274,8 @@ public final class TestAttributeBroker implements AttributeBroker {
             return true;
         }
 
-        Map<SubscriptionKey, AttributeBinding> currentSnapshot() {
-            val result = HashMap.<SubscriptionKey, AttributeBinding>newHashMap(attributeDependencies.size());
+        Map<AttributeFinderInvocation, AttributeBinding> currentSnapshot() {
+            val result = HashMap.<AttributeFinderInvocation, AttributeBinding>newHashMap(attributeDependencies.size());
             for (val key : attributeDependencies) {
                 val v = mailbox.get(key);
                 if (v != null) {
@@ -283,8 +286,8 @@ public final class TestAttributeBroker implements AttributeBroker {
         }
 
         void fireCallback() {
-            Map<SubscriptionKey, AttributeBinding> snapshot;
-            AttributeUpdateListener                cb;
+            Map<AttributeFinderInvocation, AttributeBinding> snapshot;
+            AttributeUpdateListener                          cb;
             synchronized (TestAttributeBroker.this) {
                 if (closed) {
                     return;
@@ -292,7 +295,7 @@ public final class TestAttributeBroker implements AttributeBroker {
                 snapshot = currentSnapshot();
                 cb       = onUpdate;
             }
-            Set<SubscriptionKey> newAttributeDependencies;
+            Set<AttributeFinderInvocation> newAttributeDependencies;
             try {
                 newAttributeDependencies = cb.onUpdate(snapshot);
             } catch (RuntimeException e) {
@@ -328,7 +331,7 @@ public final class TestAttributeBroker implements AttributeBroker {
     }
 
     private void gcOrphanedMailboxEntries() {
-        val referenced = new HashSet<SubscriptionKey>();
+        val referenced = new HashSet<AttributeFinderInvocation>();
         for (val s : subs.values()) {
             referenced.addAll(s.attributeDependencies);
         }

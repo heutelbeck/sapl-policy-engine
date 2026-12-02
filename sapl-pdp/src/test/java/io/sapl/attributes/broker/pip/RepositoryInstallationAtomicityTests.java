@@ -41,7 +41,6 @@ import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.NumberValue;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
@@ -71,8 +70,8 @@ class RepositoryInstallationAtomicityTests {
         val pending  = key("external.signal", List.of(Value.of("pending")));
         val pair     = Set.of(a, c);
         val expanded = Set.of(a, c, wake, pending);
-        val existing = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
-        val joining  = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
+        val existing = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
+        val joining  = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
 
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository);
@@ -146,26 +145,26 @@ class RepositoryInstallationAtomicityTests {
         }
     }
 
-    private static void assertPair(Map<SubscriptionKey, AttributeBinding> inputs, SubscriptionKey a, SubscriptionKey c,
-            Value expectedA, Value expectedC) {
+    private static void assertPair(Map<AttributeFinderInvocation, AttributeBinding> inputs, AttributeFinderInvocation a,
+            AttributeFinderInvocation c, Value expectedA, Value expectedC) {
         assertThat(inputs.get(a).value()).isEqualTo(expectedA);
         assertThat(inputs.get(c).value()).isEqualTo(expectedC);
     }
 
-    private static BoundValue binding(SubscriptionKey key, Value value) {
+    private static BoundValue binding(AttributeFinderInvocation key, Value value) {
         // Publishers use ordinary numeric arguments equal to the reader arguments.
-        val invocation = key.invocation();
+        val invocation = key;
         return new BoundValue(
                 new RepositoryKey(null, invocation.attributeName().full(), List.of(Value.of(1)), invocation.pdpId()),
                 value, null);
     }
 
-    private static SubscriptionKey key(String name, List<Value> arguments) {
+    private static AttributeFinderInvocation key(String name, List<Value> arguments) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        return new SubscriptionKey(new AttributeFinderInvocation("installation", name, arguments,
+        return new AttributeFinderInvocation("installation", name, arguments,
                 new AttributeOptions(Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMillis(100),
                         Duration.ZERO, 0L, false),
-                context), false);
+                context);
     }
 
     private static final class ProjectionBarrier {

@@ -55,7 +55,7 @@ import java.util.function.Consumer;
 @Timeout(20)
 @DisplayName("Repository view admission and the meaning of explicit bindings")
 class RepositoryAdmissionTests {
-    private static final RepositoryKey KEY = RepositoryKey.fromInvocation(key().invocation());
+    private static final RepositoryKey KEY = RepositoryKey.fromInvocation(key());
 
     @Test
     @DisplayName("shutdown retires a repository enrollment still preparing a PIP replacement")
@@ -99,7 +99,7 @@ class RepositoryAdmissionTests {
                     brokerValues.add(inputs.get(key).value());
                     return Set.of(key);
                 });
-                val scalar = source.observe(key.invocation(), scalarValues::add)) {
+                val scalar = source.observe(key, scalarValues::add)) {
             val update = new RepositoryState(2L, Map.of(KEY, new RepositoryState.Binding(-1L, Value.UNDEFINED)), null);
             source.observers.forEach(observer -> observer.accept(update));
             source.observers.forEach(observer -> observer.accept(update));

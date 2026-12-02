@@ -25,7 +25,6 @@ import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Poll;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
@@ -95,27 +94,27 @@ class PipBrokerSpecTests {
                 Duration.ofMillis(50), Duration.ofMillis(30), Duration.ZERO, retries, fresh), EMPTY_CONTEXT);
     }
 
-    private static SubscriptionKey key(String fqn) {
-        return new SubscriptionKey(invocation(fqn, false), false);
+    private static AttributeFinderInvocation key(String fqn) {
+        return invocation(fqn, false);
     }
 
-    private static SubscriptionKey key(String fqn, boolean fresh) {
-        return new SubscriptionKey(invocation(fqn, fresh), false);
+    private static AttributeFinderInvocation key(String fqn, boolean fresh) {
+        return invocation(fqn, fresh);
     }
 
-    private static SubscriptionKey key(String fqn, boolean fresh, Duration gracePeriod) {
-        return new SubscriptionKey(invocation(fqn, fresh, gracePeriod), false);
+    private static AttributeFinderInvocation key(String fqn, boolean fresh, Duration gracePeriod) {
+        return invocation(fqn, fresh, gracePeriod);
     }
 
-    private static SubscriptionKey key(String fqn, boolean fresh, Duration initialTimeOut, long retries) {
-        return new SubscriptionKey(invocation(fqn, fresh, initialTimeOut, retries), false);
+    private static AttributeFinderInvocation key(String fqn, boolean fresh, Duration initialTimeOut, long retries) {
+        return invocation(fqn, fresh, initialTimeOut, retries);
     }
 
     private static final class Recorder {
-        final List<Map<SubscriptionKey, AttributeBinding>> snapshots = new CopyOnWriteArrayList<>();
-        private final Set<SubscriptionKey>                 attributeDependencies;
+        final List<Map<AttributeFinderInvocation, AttributeBinding>> snapshots = new CopyOnWriteArrayList<>();
+        private final Set<AttributeFinderInvocation>                 attributeDependencies;
 
-        Recorder(Set<SubscriptionKey> attributeDependencies) {
+        Recorder(Set<AttributeFinderInvocation> attributeDependencies) {
             this.attributeDependencies = attributeDependencies;
         }
 
@@ -138,7 +137,7 @@ class PipBrokerSpecTests {
         }
     }
 
-    private static Value lastValue(Recorder r, SubscriptionKey k) {
+    private static Value lastValue(Recorder r, AttributeFinderInvocation k) {
         return r.snapshots.get(r.snapshots.size() - 1).get(k).value();
     }
 
@@ -183,7 +182,7 @@ class PipBrokerSpecTests {
             }
         }
 
-        private Value lastObservedValue(Recorder r, SubscriptionKey k) {
+        private Value lastObservedValue(Recorder r, AttributeFinderInvocation k) {
             if (r.snapshots.isEmpty()) {
                 return null;
             }

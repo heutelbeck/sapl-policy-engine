@@ -162,7 +162,7 @@ public class ExtendedFilterCompiler {
             PathAnalysis pathAnalysis) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(baseStream, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);

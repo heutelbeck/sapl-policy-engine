@@ -106,8 +106,7 @@ class SecretsInContainingTypesTests {
             val pdpData      = new PdpData(VARIABLES, namedSecret());
             return Stream.of(arguments("access context", context),
                     arguments("attribute finder invocation", invocation(context)),
-                    arguments("subscription key", new SubscriptionKey(invocation(context), true)),
-                    arguments("PDP data", pdpData),
+                    arguments("subscription key", invocation(context)), arguments("PDP data", pdpData),
                     arguments("PDP configuration",
                             new PDPConfiguration(
                                     "pdp", "configuration", CombiningAlgorithm.DEFAULT, List.of(), pdpData)),
@@ -154,9 +153,8 @@ class SecretsInContainingTypesTests {
         static Stream<Arguments> equalCarriers() {
             val copy = namedSecret();
             return Stream.of(arguments("access contexts", context(namedSecret(), namedSecret()), context(copy, copy)),
-                    arguments("subscription keys",
-                            new SubscriptionKey(invocation(context(namedSecret(), namedSecret())), false),
-                            new SubscriptionKey(invocation(context(copy, copy)), false)),
+                    arguments("subscription keys", invocation(context(namedSecret(), namedSecret())),
+                            invocation(context(copy, copy))),
                     arguments("PDP data", new PdpData(VARIABLES, namedSecret()), new PdpData(VARIABLES, copy)),
                     arguments("subscriptions", subscription(namedSecret()), subscription(copy)));
         }

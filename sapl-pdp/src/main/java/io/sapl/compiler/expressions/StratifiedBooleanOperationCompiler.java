@@ -294,7 +294,7 @@ public class StratifiedBooleanOperationCompiler {
      * unbound as long as the second is.
      */
     private static StreamEvaluation combined(Value left, StreamResult right, boolean isAnd, SourceLocation location,
-            Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
+            AttributeDependencies attributeDependencies) {
         return switch (right) {
         case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
         case Value rightValue ->
@@ -305,7 +305,7 @@ public class StratifiedBooleanOperationCompiler {
     record LazyValueStream(StreamOperator s, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(s, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -317,7 +317,7 @@ public class StratifiedBooleanOperationCompiler {
     record LazyAndPureStream(PureOperator p, StreamOperator s, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             val pv                    = p.evaluate(ctx);
             if (Value.FALSE.equals(pv)) {
                 return new StreamEvaluation(Value.FALSE, attributeDependencies);
@@ -329,7 +329,7 @@ public class StratifiedBooleanOperationCompiler {
     record LazyOrPureStream(PureOperator p, StreamOperator s, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             val pv                    = p.evaluate(ctx);
             if (Value.TRUE.equals(pv)) {
                 return new StreamEvaluation(Value.TRUE, attributeDependencies);
@@ -342,7 +342,7 @@ public class StratifiedBooleanOperationCompiler {
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(s1, ctx, attributeDependencies)) {
             case Unbound unbound                          -> new StreamEvaluation(unbound, attributeDependencies);
             case Value left when Value.FALSE.equals(left) -> new StreamEvaluation(Value.FALSE, attributeDependencies);
@@ -355,7 +355,7 @@ public class StratifiedBooleanOperationCompiler {
     record LazyOrStreamStream(StreamOperator s1, StreamOperator s2, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(s1, ctx, attributeDependencies)) {
             case Unbound unbound                         -> new StreamEvaluation(unbound, attributeDependencies);
             case Value left when Value.TRUE.equals(left) -> new StreamEvaluation(Value.TRUE, attributeDependencies);
@@ -369,7 +369,7 @@ public class StratifiedBooleanOperationCompiler {
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            val attributeDependencies = new AttributeDependencies();
             val left                  = evalChild(s1, ctx, attributeDependencies);
             val right                 = evalChild(s2, ctx, attributeDependencies);
             if (Value.FALSE.equals(left) || Value.FALSE.equals(right)) {
@@ -386,7 +386,7 @@ public class StratifiedBooleanOperationCompiler {
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            val attributeDependencies = new AttributeDependencies();
             val left                  = evalChild(s1, ctx, attributeDependencies);
             val right                 = evalChild(s2, ctx, attributeDependencies);
             if (Value.TRUE.equals(left) || Value.TRUE.equals(right)) {

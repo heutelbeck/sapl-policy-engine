@@ -24,7 +24,6 @@ import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
@@ -105,19 +104,19 @@ class PolicyInformationPointAttributeBrokerTests {
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
     }
 
-    private static SubscriptionKey envKey(String fqn) {
-        return new SubscriptionKey(envInvocation(fqn), false);
+    private static AttributeFinderInvocation envKey(String fqn) {
+        return envInvocation(fqn);
     }
 
-    private static SubscriptionKey envKey(String fqn, boolean fresh, boolean head) {
-        return new SubscriptionKey(envInvocation(fqn, fresh), head);
+    private static AttributeFinderInvocation envKey(String fqn, boolean fresh) {
+        return envInvocation(fqn, fresh);
     }
 
     private static class Recorder {
-        final List<Map<SubscriptionKey, AttributeBinding>> snapshots = new CopyOnWriteArrayList<>();
-        private final Set<SubscriptionKey>                 attributeDependencies;
+        final List<Map<AttributeFinderInvocation, AttributeBinding>> snapshots = new CopyOnWriteArrayList<>();
+        private final Set<AttributeFinderInvocation>                 attributeDependencies;
 
-        Recorder(Set<SubscriptionKey> attributeDependencies) {
+        Recorder(Set<AttributeFinderInvocation> attributeDependencies) {
             this.attributeDependencies = attributeDependencies;
         }
 
@@ -129,7 +128,7 @@ class PolicyInformationPointAttributeBrokerTests {
         }
     }
 
-    private static Value valueFor(SubscriptionKey key, Recorder r, int snapshotIndex) {
+    private static Value valueFor(AttributeFinderInvocation key, Recorder r, int snapshotIndex) {
         return r.snapshots.get(snapshotIndex).get(key).value();
     }
 
@@ -149,9 +148,9 @@ class PolicyInformationPointAttributeBrokerTests {
     void whenEmployeeTransfersThenEveryEvaluationSeesACommittedPair() {
         val department            = envKey("work.department");
         val clearance             = envKey("work.clearance");
-        val departmentKey         = RepositoryKey.fromInvocation(department.invocation());
-        val clearanceKey          = RepositoryKey.fromInvocation(clearance.invocation());
-        val freshClearance        = envKey("work.clearance", true, false);
+        val departmentKey         = RepositoryKey.fromInvocation(department);
+        val clearanceKey          = RepositoryKey.fromInvocation(clearance);
+        val freshClearance        = envKey("work.clearance", true);
         val attributeDependencies = Set.of(department, clearance, freshClearance);
         val rounds                = new Recorder(attributeDependencies);
         try (val repository = new InMemoryAttributeRepository();
@@ -179,8 +178,8 @@ class PolicyInformationPointAttributeBrokerTests {
         val department            = envKey("work.department");
         val clearance             = envKey("work.clearance");
         val trigger               = envKey("ctrl.latest");
-        val departmentKey         = RepositoryKey.fromInvocation(department.invocation());
-        val clearanceKey          = RepositoryKey.fromInvocation(clearance.invocation());
+        val departmentKey         = RepositoryKey.fromInvocation(department);
+        val clearanceKey          = RepositoryKey.fromInvocation(clearance);
         val attributeDependencies = Set.of(department, clearance, trigger);
         val existing              = new Recorder(attributeDependencies);
         val joining               = new Recorder(attributeDependencies);
@@ -254,9 +253,8 @@ class PolicyInformationPointAttributeBrokerTests {
         val newRounds      = new Recorder(Set.of(later));
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.publish(
-                    List.of(new BoundValue(RepositoryKey.fromInvocation(existing.invocation()), Value.of("IT"), null),
-                            new BoundValue(RepositoryKey.fromInvocation(later.invocation()), Value.of(5), null)));
+            repository.publish(List.of(new BoundValue(RepositoryKey.fromInvocation(existing), Value.of("IT"), null),
+                    new BoundValue(RepositoryKey.fromInvocation(later), Value.of(5), null)));
             try (val active = scoped.open("existing", Set.of(existing), existingRounds.asCallback())) {
                 repository.close();
                 try (val joined = scoped.open("joined", Set.of(later), newRounds.asCallback())) {
@@ -272,8 +270,8 @@ class PolicyInformationPointAttributeBrokerTests {
     void whenOneEvaluatorIsBlockedThenAnotherReadersRevocationIsImmediatelyVisible() throws Exception {
         val first     = envKey("work.first");
         val second    = envKey("work.second");
-        val firstKey  = RepositoryKey.fromInvocation(first.invocation());
-        val secondKey = RepositoryKey.fromInvocation(second.invocation());
+        val firstKey  = RepositoryKey.fromInvocation(first);
+        val secondKey = RepositoryKey.fromInvocation(second);
         val blocked   = new CountDownLatch(1);
         val release   = new CountDownLatch(1);
         val current   = new Recorder(Set.of(second));
@@ -315,10 +313,9 @@ class PolicyInformationPointAttributeBrokerTests {
     @DisplayName("Complete source state delivery")
     class SourceStateDelivery {
 
-        private final SubscriptionKey department    = envKey("work.department");
-        private final RepositoryKey   departmentKey = RepositoryKey.fromInvocation(department.invocation());
-        private final RepositoryKey   clearanceKey  = RepositoryKey
-                .fromInvocation(envKey("work.clearance").invocation());
+        private final AttributeFinderInvocation department    = envKey("work.department");
+        private final RepositoryKey             departmentKey = RepositoryKey.fromInvocation(department);
+        private final RepositoryKey             clearanceKey  = RepositoryKey.fromInvocation(envKey("work.clearance"));
 
         @Test
         @DisplayName("a blocked expiry round leaves the same route free to deliver a second expiry")
@@ -413,7 +410,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val extra     = envKey("ctrl.latest");
             val initial   = Set.of(department);
             val expanded  = Set.of(department, extra);
-            val maps      = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
+            val maps      = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
             val expanding = new CountDownLatch(1);
             val proceed   = new CountDownLatch(1);
             try (val scoped = new PolicyInformationPointAttributeBroker(source)) {
@@ -804,7 +801,7 @@ class PolicyInformationPointAttributeBrokerTests {
         @Test
         @DisplayName("empty attribute dependencies throws")
         void whenEmptyDepsThenIllegalArgument() {
-            val emptyAttributeDependencies = Set.<SubscriptionKey>of();
+            val emptyAttributeDependencies = Set.<AttributeFinderInvocation>of();
 
             assertThatThrownBy(() -> broker.open("s1", emptyAttributeDependencies, s -> emptyAttributeDependencies))
                     .isInstanceOf(IllegalArgumentException.class);
@@ -862,9 +859,8 @@ class PolicyInformationPointAttributeBrokerTests {
             try {
                 val ok        = envKey("fallback.ok");
                 val requested = envInvocation("fallback.boom");
-                val boom      = new SubscriptionKey(new AttributeFinderInvocation("unavailable",
-                        requested.attributeName().full(), requested.arguments(), requested.options(), requested.ctx()),
-                        false);
+                val boom      = new AttributeFinderInvocation("unavailable", requested.attributeName().full(),
+                        requested.arguments(), requested.options(), requested.ctx());
                 val both      = new LinkedHashSet<>(List.of(ok, boom));
                 val rounds    = new CopyOnWriteArrayList<List<Value>>();
                 try (val reader = scopedBroker.open("s1", both, inputs -> {
@@ -980,11 +976,11 @@ class PolicyInformationPointAttributeBrokerTests {
         @DisplayName("a callback that returns empty attribute dependencies on a fire is ignored without crashing the broker dispatch")
         void whenCallbackReturnsEmptyDepsOnFireThenBrokerSurvivesAndOtherConsumersStillFire() {
             broker.load(new ControllablePip());
-            val key   = envKey("ctrl.latest", false, false);
+            val key   = envKey("ctrl.latest", false);
             val fired = new CountDownLatch(1);
             broker.open("bad", Set.of(key), snapshot -> {
                 fired.countDown();
-                return Set.<SubscriptionKey>of();
+                return Set.<AttributeFinderInvocation>of();
             });
             val good = new Recorder(Set.of(key));
             broker.open("good", Set.of(key), good.asCallback());
@@ -1001,7 +997,7 @@ class PolicyInformationPointAttributeBrokerTests {
         @DisplayName("a callback that throws on a fire is ignored without crashing the broker dispatch")
         void whenCallbackThrowsOnFireThenBrokerSurvivesAndOtherConsumersStillFire() {
             broker.load(new ControllablePip());
-            val key   = envKey("ctrl.latest", false, false);
+            val key   = envKey("ctrl.latest", false);
             val fired = new CountDownLatch(1);
             broker.open("bad", Set.of(key), snapshot -> {
                 fired.countDown();
@@ -1027,7 +1023,7 @@ class PolicyInformationPointAttributeBrokerTests {
         @DisplayName("two consumers same invocation, fresh=false: share one backing")
         void whenSameInvocationFreshFalseThenShareBacking() {
             broker.load(new ControllablePip());
-            val key = envKey("ctrl.latest", false, false);
+            val key = envKey("ctrl.latest", false);
 
             val r1   = new Recorder(Set.of(key));
             val r2   = new Recorder(Set.of(key));
@@ -1052,8 +1048,8 @@ class PolicyInformationPointAttributeBrokerTests {
         @DisplayName("fresh=true creates a private backing not shared with fresh=false consumers")
         void whenFreshTrueThenPrivateBacking() {
             broker.load(new ControllablePip());
-            val sharedKey = envKey("ctrl.latest", false, false);
-            val freshKey  = envKey("ctrl.latest", true, false);
+            val sharedKey = envKey("ctrl.latest", false);
+            val freshKey  = envKey("ctrl.latest", true);
 
             val r1 = new Recorder(Set.of(sharedKey));
             val r2 = new Recorder(Set.of(freshKey));
@@ -1071,44 +1067,13 @@ class PolicyInformationPointAttributeBrokerTests {
         void whenFreshReadThenPolledAtItsOwnInterval() {
             CountingPip.READS.set(0);
             broker.load(new CountingPip());
-            val freshKey = envKey("counting.reads", true, false);
+            val freshKey = envKey("counting.reads", true);
             val recorder = new Recorder(Set.of(freshKey));
 
             try (val sub = broker.open("s1", Set.of(freshKey), recorder.asCallback())) {
                 Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(recorder.snapshots)
                         .anySatisfy(snapshot -> assertThat(snapshot.get(freshKey).value()).isEqualTo(Value.of(2))));
             }
-        }
-    }
-
-    @Nested
-    @DisplayName("Head")
-    class Head {
-
-        @Test
-        @DisplayName("the broker is head-agnostic: head=true and head=false keys for the same invocation "
-                + "both follow the latest value. Freeze-at-first-observation semantic lives in the eval-side HeadCache.")
-        void whenHeadTrueAndHeadFalseThenBothFollowLatest() {
-            broker.load(new ControllablePip());
-            val headKey = envKey("ctrl.latest", false, true);
-            val liveKey = envKey("ctrl.latest", false, false);
-
-            val rHead = new Recorder(Set.of(headKey));
-            val rLive = new Recorder(Set.of(liveKey));
-            broker.open("head", Set.of(headKey), rHead.asCallback());
-            broker.open("live", Set.of(liveKey), rLive.asCallback());
-
-            ControllablePip.emitToAll(Value.of("v1"));
-            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
-                assertThat(rHead.snapshots).hasSizeGreaterThanOrEqualTo(1);
-                assertThat(rLive.snapshots).hasSizeGreaterThanOrEqualTo(1);
-            });
-
-            ControllablePip.emitToAll(Value.of("v2"));
-            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
-                assertThat(valueFor(headKey, rHead, rHead.snapshots.size() - 1)).isEqualTo(Value.of("v2"));
-                assertThat(valueFor(liveKey, rLive, rLive.snapshots.size() - 1)).isEqualTo(Value.of("v2"));
-            });
         }
     }
 

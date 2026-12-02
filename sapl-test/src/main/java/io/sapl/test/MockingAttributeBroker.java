@@ -19,7 +19,6 @@ package io.sapl.test;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeUpdateListener;
@@ -80,17 +79,17 @@ public final class MockingAttributeBroker implements AttributeBroker {
     static final String ERROR_VERIFICATION_NO_INVOCATIONS           = "%nNo invocations of '%s' were recorded.";
     static final String ERROR_VERIFICATION_RECORDED                 = "%nRecorded invocations of '%s':";
 
-    private final Map<String, AttributeMock>             mocksById            = new HashMap<>();
-    private final Map<String, List<AttributeMock>>       mocksByName          = new HashMap<>();
-    private final Map<String, Value>                     currentValueByMockId = new HashMap<>();
-    private final Map<SubscriptionKey, AttributeBinding> mailbox              = new HashMap<>();
-    private final Map<SubscriptionKey, String>           keyToMockId          = new HashMap<>();
-    private final Map<SubscriptionKey, ForwardEntry>     forwards             = new HashMap<>();
-    private final Map<String, SubscriptionImpl>          subs                 = new HashMap<>();
-    private final Map<String, @Nullable Value>           registeredPips       = new HashMap<>();
-    private final List<AttributeInvocationRecord>        invocations          = new CopyOnWriteArrayList<>();
-    private final AtomicLong                             sequenceCounter      = new AtomicLong(0);
-    private AttributeBroker                              delegate;
+    private final Map<String, AttributeMock>                       mocksById            = new HashMap<>();
+    private final Map<String, List<AttributeMock>>                 mocksByName          = new HashMap<>();
+    private final Map<String, Value>                               currentValueByMockId = new HashMap<>();
+    private final Map<AttributeFinderInvocation, AttributeBinding> mailbox              = new HashMap<>();
+    private final Map<AttributeFinderInvocation, String>           keyToMockId          = new HashMap<>();
+    private final Map<AttributeFinderInvocation, ForwardEntry>     forwards             = new HashMap<>();
+    private final Map<String, SubscriptionImpl>                    subs                 = new HashMap<>();
+    private final Map<String, @Nullable Value>                     registeredPips       = new HashMap<>();
+    private final List<AttributeInvocationRecord>                  invocations          = new CopyOnWriteArrayList<>();
+    private final AtomicLong                                       sequenceCounter      = new AtomicLong(0);
+    private AttributeBroker                                        delegate;
 
     public void setDelegate(AttributeBroker delegate) {
         this.delegate = delegate;
@@ -165,7 +164,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
 
     @Override
     public AttributeDependenciesSubscription open(String subscriptionId,
-            Set<SubscriptionKey> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
+            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
         if (subscriptionId == null || subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
@@ -289,7 +288,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
     }
 
-    private boolean bindKeys(Set<SubscriptionKey> keys) {
+    private boolean bindKeys(Set<AttributeFinderInvocation> keys) {
         val     now         = Instant.now();
         boolean mailboxGrew = false;
         for (val key : keys) {
@@ -298,7 +297,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         return mailboxGrew;
     }
 
-    private boolean bindKey(SubscriptionKey key, Instant now) {
+    private boolean bindKey(AttributeFinderInvocation key, Instant now) {
         if (keyToMockId.containsKey(key)) {
             // Mock-bound: shared across consumers, no refcount needed (mocks live for the
             // broker lifetime).
@@ -309,12 +308,12 @@ public final class MockingAttributeBroker implements AttributeBroker {
             existingForward.refcount++;
             return false;
         }
-        val match = findMostSpecificMatch(key.invocation());
-        recordInvocation(key.invocation());
+        val match = findMostSpecificMatch(key);
+        recordInvocation(key);
         if (match.isPresent()) {
             return seedFromMockMatch(key, match.get().mockId(), now);
         }
-        if (registeredPips.containsKey(key.invocation().attributeName().full())) {
+        if (registeredPips.containsKey(key.attributeName().full())) {
             return seedFromRegisteredPip(key, now);
         }
         if (delegate != null) {
@@ -324,7 +323,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         return seedAsUndefined(key, now);
     }
 
-    private boolean seedFromMockMatch(SubscriptionKey key, String mockId, Instant now) {
+    private boolean seedFromMockMatch(AttributeFinderInvocation key, String mockId, Instant now) {
         keyToMockId.put(key, mockId);
         val current = currentValueByMockId.get(mockId);
         if (current == null || mailbox.containsKey(key)) {
@@ -334,8 +333,8 @@ public final class MockingAttributeBroker implements AttributeBroker {
         return true;
     }
 
-    private boolean seedFromRegisteredPip(SubscriptionKey key, Instant now) {
-        val initial = registeredPips.get(key.invocation().attributeName().full());
+    private boolean seedFromRegisteredPip(AttributeFinderInvocation key, Instant now) {
+        val initial = registeredPips.get(key.attributeName().full());
         if (initial == null || mailbox.containsKey(key)) {
             return false;
         }
@@ -343,7 +342,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         return true;
     }
 
-    private boolean seedAsUndefined(SubscriptionKey key, Instant now) {
+    private boolean seedAsUndefined(AttributeFinderInvocation key, Instant now) {
         if (mailbox.containsKey(key)) {
             return false;
         }
@@ -351,7 +350,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         return true;
     }
 
-    private void releaseKeys(Set<SubscriptionKey> keys) {
+    private void releaseKeys(Set<AttributeFinderInvocation> keys) {
         for (val key : keys) {
             val fwd = forwards.get(key);
             if (fwd == null) {
@@ -366,7 +365,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
     }
 
-    private void openDelegateForward(SubscriptionKey key) {
+    private void openDelegateForward(AttributeFinderInvocation key) {
         val singleKeyAttributeDependencies = Set.of(key);
         val forwardId                      = "mock-broker-forward-" + UUID.randomUUID();
         val delegateSub                    = delegate.open(forwardId, singleKeyAttributeDependencies, snap -> {
@@ -376,7 +375,8 @@ public final class MockingAttributeBroker implements AttributeBroker {
         forwards.put(key, new ForwardEntry(delegateSub, 1));
     }
 
-    private void onDelegateForwardUpdate(SubscriptionKey key, Map<SubscriptionKey, AttributeBinding> snap) {
+    private void onDelegateForwardUpdate(AttributeFinderInvocation key,
+            Map<AttributeFinderInvocation, AttributeBinding> snap) {
         List<SubscriptionImpl> toFire;
         synchronized (this) {
             val incoming = snap.get(key);
@@ -390,7 +390,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
     }
 
-    private List<SubscriptionImpl> collectFireableForKey(SubscriptionKey key) {
+    private List<SubscriptionImpl> collectFireableForKey(AttributeFinderInvocation key) {
         val toFire = new ArrayList<SubscriptionImpl>();
         for (val sub : subs.values()) {
             if (sub.closed || !sub.attributeDependencies.contains(key)) {
@@ -517,13 +517,15 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     private final class SubscriptionImpl implements AttributeDependenciesSubscription {
-        final String                  id;
-        final AttributeUpdateListener onUpdate;
-        Set<SubscriptionKey>          attributeDependencies;
-        boolean                       gateOpen;
-        boolean                       closed;
+        final String                   id;
+        final AttributeUpdateListener  onUpdate;
+        Set<AttributeFinderInvocation> attributeDependencies;
+        boolean                        gateOpen;
+        boolean                        closed;
 
-        SubscriptionImpl(String id, Set<SubscriptionKey> attributeDependencies, AttributeUpdateListener onUpdate) {
+        SubscriptionImpl(String id,
+                Set<AttributeFinderInvocation> attributeDependencies,
+                AttributeUpdateListener onUpdate) {
             this.id                    = id;
             this.attributeDependencies = attributeDependencies;
             this.onUpdate              = onUpdate;
@@ -549,8 +551,8 @@ public final class MockingAttributeBroker implements AttributeBroker {
             return true;
         }
 
-        Map<SubscriptionKey, AttributeBinding> currentSnapshot() {
-            val result = HashMap.<SubscriptionKey, AttributeBinding>newHashMap(attributeDependencies.size());
+        Map<AttributeFinderInvocation, AttributeBinding> currentSnapshot() {
+            val result = HashMap.<AttributeFinderInvocation, AttributeBinding>newHashMap(attributeDependencies.size());
             for (val key : attributeDependencies) {
                 val v = mailbox.get(key);
                 if (v != null) {
@@ -561,8 +563,8 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
 
         void fireCallback() {
-            Map<SubscriptionKey, AttributeBinding> snapshot;
-            AttributeUpdateListener                cb;
+            Map<AttributeFinderInvocation, AttributeBinding> snapshot;
+            AttributeUpdateListener                          cb;
             synchronized (MockingAttributeBroker.this) {
                 if (closed) {
                     return;

@@ -233,7 +233,7 @@ public class NaryBooleanCompiler {
 
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(streams.size());
+            val attributeDependencies = new AttributeDependencies();
             val pureResult            = evaluatePures(pures, shortCircuitValue, location, ctx, attributeDependencies,
                     pendingError);
             if (pureResult.shortCircuit() != null) {
@@ -278,7 +278,7 @@ public class NaryBooleanCompiler {
 
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(streams.size());
+            val attributeDependencies = new AttributeDependencies();
             val pureResult            = evaluatePures(pures, shortCircuitValue, location, ctx, attributeDependencies,
                     pendingError);
             if (pureResult.shortCircuit() != null) {
@@ -318,8 +318,8 @@ public class NaryBooleanCompiler {
      * stream may still yield the dominator.
      */
     private static PureStratumResult evaluatePures(List<PureOperator> pures, Value shortCircuitValue,
-            SourceLocation location, EvaluationContext ctx,
-            Map<SubscriptionKey, List<Occurrence>> attributeDependencies, @Nullable Value pendingError) {
+            SourceLocation location, EvaluationContext ctx, AttributeDependencies attributeDependencies,
+            @Nullable Value pendingError) {
         Value firstError = pendingError;
         for (val p : pures) {
             val v = p.evaluate(ctx);

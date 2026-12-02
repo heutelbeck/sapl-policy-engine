@@ -17,8 +17,9 @@
  */
 package io.sapl.compiler.document;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import io.sapl.api.model.Occurrence;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 
 import java.time.Instant;
@@ -37,7 +38,7 @@ import java.util.List;
  * @since 4.1.0
  */
 public record AttributeContribution(
-        SubscriptionKey key,
+        AttributeFinderInvocation key,
         Value value,
         Instant valueTimestamp,
         List<Occurrence> occurrences) {}

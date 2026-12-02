@@ -17,6 +17,8 @@
  */
 package io.sapl.api.model;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import java.util.Map;
 
 import io.sapl.api.functions.FunctionBroker;
@@ -33,7 +35,10 @@ public record EvaluationContext(
         @NonNull FunctionBroker functionBroker,
         @NonNull Value relativeValue,
         @NonNull Value relativeLocation,
-        @NonNull Map<SubscriptionKey, AttributeBinding> attributeBindings) {
+        @NonNull Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
+        @NonNull CapturedHeadValues capturedHeadValues) {
+
+    private static final CapturedHeadValues NO_CAPTURED_HEAD_VALUES = new CapturedHeadValues();
 
     /**
      * Convenience constructor without attribute bindings.
@@ -49,7 +54,7 @@ public record EvaluationContext(
             @NonNull Value relativeValue,
             @NonNull Value relativeLocation) {
         this(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker, relativeValue,
-                relativeLocation, Map.of());
+                relativeLocation, Map.of(), NO_CAPTURED_HEAD_VALUES);
     }
 
     private EvaluationContext(String pdpId,
@@ -58,7 +63,7 @@ public record EvaluationContext(
             AuthorizationSubscription authorizationSubscription,
             FunctionBroker functionBroker) {
         this(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker, Value.UNDEFINED,
-                Value.UNDEFINED, Map.of());
+                Value.UNDEFINED, Map.of(), NO_CAPTURED_HEAD_VALUES);
     }
 
     public static EvaluationContext of(String pdpId, String configurationId, String subscriptionId,
@@ -96,12 +101,12 @@ public record EvaluationContext(
 
     public EvaluationContext withRelativeValue(Value relativeValue, Value relativeLocation) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, relativeLocation, attributeBindings);
+                relativeValue, relativeLocation, attributeBindings, capturedHeadValues);
     }
 
     public EvaluationContext withRelativeValue(Value relativeValue) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, Value.UNDEFINED, attributeBindings);
+                relativeValue, Value.UNDEFINED, attributeBindings, capturedHeadValues);
     }
 
     /**
@@ -114,9 +119,24 @@ public record EvaluationContext(
      * @return a new context with the same request data and the
      * supplied attribute bindings
      */
-    public EvaluationContext withAttributeBindings(Map<SubscriptionKey, AttributeBinding> attributeBindings) {
+    public EvaluationContext withAttributeBindings(Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, relativeLocation, attributeBindings);
+                relativeValue, relativeLocation, attributeBindings, capturedHeadValues);
+    }
+
+    /**
+     * Returns a new context with the given captured head values. Used by the
+     * head value capture loop, which evaluates against the same attribute
+     * bindings again after it has captured a value.
+     *
+     * @param capturedHeadValues the captured head values of the authorization
+     * subscription
+     * @return a new context with the same request data and attribute bindings
+     * and the supplied captured head values
+     */
+    public EvaluationContext withCapturedHeadValues(CapturedHeadValues capturedHeadValues) {
+        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
+                relativeValue, relativeLocation, attributeBindings, capturedHeadValues);
     }
 
     /**
@@ -124,7 +144,7 @@ public record EvaluationContext(
      * @return the value the attribute bindings hold for the read, or {@link Unbound} if
      * it holds none yet
      */
-    public StreamResult lookup(SubscriptionKey key) {
+    public StreamResult lookup(AttributeFinderInvocation key) {
         var entry = attributeBindings.get(key);
         return entry == null ? Unbound.INSTANCE : entry.value();
     }

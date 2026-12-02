@@ -53,7 +53,6 @@ import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.documentation.LibraryDocumentation;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.shared.Match;
 import io.sapl.api.stream.Stream;
@@ -583,7 +582,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
     @Override
     public AttributeDependenciesSubscription open(@NonNull String subscriptionId,
-            @NonNull Set<SubscriptionKey> initialAttributeDependencies, @NonNull AttributeUpdateListener onUpdate) {
+            @NonNull Set<AttributeFinderInvocation> initialAttributeDependencies,
+            @NonNull AttributeUpdateListener onUpdate) {
         if (subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
@@ -755,8 +755,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * own attachment; later non-fresh requests may reuse any live entry,
      * including one created for a still-attached fresh consumer.
      */
-    private ActiveInvocation activeInvocationFor(SubscriptionKey key, @Nullable Instant observedAt) {
-        val invocation = key.invocation();
+    private ActiveInvocation activeInvocationFor(AttributeFinderInvocation key, @Nullable Instant observedAt) {
+        val invocation = key;
         // Normalize to ignore the "fresh" flag for deduping. Ugly but functional.
         val normalizedInvocation = normalizeInvocation(invocation);
         val activeInvocations    = activeInvocationsByInvocation.computeIfAbsent(normalizedInvocation,
@@ -1624,17 +1624,17 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      */
     final class BrokerAttributeDependenciesSubscription implements AttributeDependenciesSubscription {
 
-        final String                           id;
-        final DispatchCoalescer                coalescer;
-        final AttributeUpdateListener          onUpdate;
-        Set<SubscriptionKey>                   attributeDependencies;
-        Map<SubscriptionKey, ActiveInvocation> routingTable       = new HashMap<>();
-        boolean                                subscriptionClosed = false;
+        final String                                     id;
+        final DispatchCoalescer                          coalescer;
+        final AttributeUpdateListener                    onUpdate;
+        Set<AttributeFinderInvocation>                   attributeDependencies;
+        Map<AttributeFinderInvocation, ActiveInvocation> routingTable       = new HashMap<>();
+        boolean                                          subscriptionClosed = false;
 
         private boolean opening = true;
         private boolean enrolled;
 
-        private void awaitEnrollment(SubscriptionKey key) {
+        private void awaitEnrollment(AttributeFinderInvocation key) {
             while (true) {
                 ActiveInvocation active;
                 Enrollment       pending;
@@ -1652,7 +1652,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
         }
 
-        private final Map<SubscriptionKey, AttributeBinding> deliveredInputs = new HashMap<>();
+        private final Map<AttributeFinderInvocation, AttributeBinding> deliveredInputs = new HashMap<>();
 
         // Rate-limits the should-never-happen onUpdate contract-violation error logs to
         // one per minute.
@@ -1660,7 +1660,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         private boolean errorLogged;
 
         BrokerAttributeDependenciesSubscription(String id,
-                Set<SubscriptionKey> attributeDependencies,
+                Set<AttributeFinderInvocation> attributeDependencies,
                 AttributeUpdateListener onUpdate) {
             this.id                    = id;
             this.attributeDependencies = attributeDependencies;
@@ -1742,8 +1742,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
          * PIP admissions use the same lock. Sample each physical invocation once,
          * including a pending one, so aliases share the observation and timestamp.
          */
-        Map<SubscriptionKey, AttributeBinding> currentSnapshots() {
-            val snapshotsByKey = HashMap.<SubscriptionKey, AttributeBinding>newHashMap(attributeDependencies.size());
+        Map<AttributeFinderInvocation, AttributeBinding> currentSnapshots() {
+            val snapshotsByKey = HashMap
+                    .<AttributeFinderInvocation, AttributeBinding>newHashMap(attributeDependencies.size());
             val observations   = new IdentityHashMap<ActiveInvocation, Optional<AttributeBinding>>(
                     attributeDependencies.size());
             for (val key : attributeDependencies) {
@@ -1778,7 +1779,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
          * keeps its captured inputs even if newer values arrive meanwhile.
          */
         private void runOneFire() {
-            Map<SubscriptionKey, AttributeBinding> snapshotsByKey;
+            Map<AttributeFinderInvocation, AttributeBinding> snapshotsByKey;
             lock.lock();
             try {
                 if (subscriptionClosed || opening && !enrolled) {
@@ -1793,7 +1794,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             } finally {
                 lock.unlock();
             }
-            Set<SubscriptionKey> nextAttributeDependencies;
+            Set<AttributeFinderInvocation> nextAttributeDependencies;
             try {
                 nextAttributeDependencies = onUpdate.onUpdate(snapshotsByKey);
             } catch (RuntimeException e) {
@@ -1834,7 +1835,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
          * complete lazy discovery without another source notification. Removed keys release this
          * consumer's references and do not by themselves request another round.
          */
-        private void applyDependencyDiff(Set<SubscriptionKey> nextAttributeDependencies) {
+        private void applyDependencyDiff(Set<AttributeFinderInvocation> nextAttributeDependencies) {
             val changes = reconcile(nextAttributeDependencies, false);
             if (changes == null) {
                 return;
@@ -1854,7 +1855,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
          * Release the routing lock before sampling. After reacquiring it, recheck the handle, the
          * source selection and the need for the timestamp.
          */
-        private @Nullable RoutingChanges reconcile(Set<SubscriptionKey> next, boolean initial) {
+        private @Nullable RoutingChanges reconcile(Set<AttributeFinderInvocation> next, boolean initial) {
             Instant observedAt = null;
             while (true) {
                 lock.lock();
@@ -1877,7 +1878,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
         }
 
-        private boolean needsProjectionTime(Set<SubscriptionKey> keys) {
+        private boolean needsProjectionTime(Set<AttributeFinderInvocation> keys) {
             if (closed || subscriptionClosed || repositoryObservations.isEmpty()) {
                 return false;
             }
@@ -1885,11 +1886,10 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                 if (routingTable.containsKey(key)) {
                     continue;
                 }
-                val invocation = normalizeInvocation(key.invocation());
+                val invocation = normalizeInvocation(key);
                 val route      = repositoryObservations.get(new RepositoryRoute(invocation));
                 if (route != null && route.registration != null
-                        && (key.invocation().options().fresh()
-                                || !activeInvocationsByInvocation.containsKey(invocation))
+                        && (key.options().fresh() || !activeInvocationsByInvocation.containsKey(invocation))
                         && resolve(invocation).isEmpty()) {
                     return true;
                 }
@@ -1906,7 +1906,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
         }
 
-        private RoutingChanges installRoutes(Set<SubscriptionKey> next, @Nullable Instant observedAt) {
+        private RoutingChanges installRoutes(Set<AttributeFinderInvocation> next, @Nullable Instant observedAt) {
             val retired = new ArrayList<ActiveInvocation>();
             val pending = new LinkedHashMap<ActiveInvocation, Enrollment>();
             for (val key : next) {

@@ -17,8 +17,8 @@
  */
 package io.sapl.compiler.document;
 
+import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.Occurrence;
-import io.sapl.api.model.SubscriptionKey;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
@@ -35,8 +35,8 @@ import java.util.Map;
  * time; {@code null} if at least one read could not complete and
  * the trigger loop must subscribe and retry.</li>
  * <li>{@code attributeDependencies}: the complete map of attribute
- * subscriptions this evaluation pass needed or touched, keyed by
- * {@link SubscriptionKey}. Same semantics as
+ * subscriptions this evaluation pass needed or touched, see
+ * {@link AttributeDependencies}. Same semantics as
  * {@link io.sapl.api.model.StreamEvaluation#attributeDependencies()}: not a
  * delta, the full current picture. The trigger loop diffs against
  * the previous round to drive subscribe/release decisions.</li>
@@ -44,4 +44,4 @@ import java.util.Map;
  *
  * @since 4.1.0
  */
-public record VoteResult(@Nullable Vote vote, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {}
+public record VoteResult(@Nullable Vote vote, AttributeDependencies attributeDependencies) {}

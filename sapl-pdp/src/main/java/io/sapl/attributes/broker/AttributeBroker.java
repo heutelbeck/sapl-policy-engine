@@ -17,7 +17,7 @@
  */
 package io.sapl.attributes.broker;
 
-import io.sapl.api.model.SubscriptionKey;
+import io.sapl.api.attributes.AttributeFinderInvocation;
 
 import java.util.Set;
 
@@ -35,8 +35,7 @@ import java.util.Set;
  * absent when an update of a previously delivered input starts a round before
  * new attribute dependencies are fulfilled. Later source changes cannot modify that map
  * while the policy uses it. Keys sharing one active invocation receive the same
- * observation, or are all absent when that invocation is unfulfilled. An
- * evaluation-side head cache can then supply an earlier frozen observation.
+ * observation, or are all absent when that invocation is unfulfilled.
  * A new callback starts a new
  * evaluation against a newly captured map; it does not resume an expression
  * using attribute results from the previous round.</li>
@@ -49,8 +48,8 @@ import java.util.Set;
  * <li><b>Observation sets are replaced in full.</b> The callback returns every
  * key it wants observed after that round, not a delta. For ordinary live keys,
  * this follows the attribute dependencies the evaluation needed or touched, including
- * missing attributes. A loop can serve logical head attribute dependencies from its own
- * cache instead of observing them here; see {@link BrokerEvalLoops}.
+ * missing attributes. A head attribute finder whose first value is captured is no
+ * attribute dependency any more; see {@link BrokerEvalLoops}.
  * Adding a key attaches its source; removing a key releases only this consumer's
  * interest. Removal does not change repository data or by itself request
  * another evaluation.</li>
@@ -110,8 +109,6 @@ public interface AttributeBroker extends AutoCloseable {
      * result. For example, discovering B after A=true keeps both A and B until
      * the next round reevaluates them. If that round reads A=false and skips B,
      * it returns only A.
-     * Cached head values can remain logical attribute dependencies while the loop omits
-     * them from the broker's effective observation set.
      * <p>
      * The broker applies additions and removals after the callback returns.
      * A completed first-value set requests another round, so a policy can
@@ -152,8 +149,8 @@ public interface AttributeBroker extends AutoCloseable {
      * empty
      * @throws IllegalStateException if the broker has been closed
      */
-    AttributeDependenciesSubscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
-            AttributeUpdateListener onUpdate);
+    AttributeDependenciesSubscription open(String subscriptionId,
+            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate);
 
     /**
      * Closes all subscriptions and active invocations and rejects new opens.

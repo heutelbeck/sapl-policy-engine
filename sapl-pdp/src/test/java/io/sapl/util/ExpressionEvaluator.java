@@ -17,11 +17,10 @@
  */
 package io.sapl.util;
 
+import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.CompiledExpression;
-import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.StreamOperator;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
@@ -30,8 +29,6 @@ import io.sapl.attributes.broker.BrokerEvalLoops;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
-import java.util.HashMap;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -73,7 +70,7 @@ public class ExpressionEvaluator {
             return stream;
         }
 
-        val initialAttributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+        val initialAttributeDependencies = new AttributeDependencies();
         StreamOperator.evalChild(streamOp, baseCtx, initialAttributeDependencies);
         if (initialAttributeDependencies.isEmpty()) {
             if (streamOp.evaluate(baseCtx).result() instanceof Value value) {
@@ -84,12 +81,14 @@ public class ExpressionEvaluator {
         }
 
         val sub = BrokerEvalLoops.openWithHead(broker, "vt-eval-" + UUID.randomUUID(),
-                initialAttributeDependencies.keySet(),
-                bindings -> streamOp.evaluate(baseCtx.withAttributeBindings(bindings)), (evaluation, bindings) -> {
+                initialAttributeDependencies.invocations(),
+                (bindings, captured) -> streamOp
+                        .evaluate(baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(captured)),
+                (evaluation, bindings) -> {
                     if (evaluation.result() instanceof Value value) {
                         stream.put(value);
                     }
-                }, evaluation -> evaluation.attributeDependencies().keySet(), e -> stream.complete());
+                }, evaluation -> evaluation.attributeDependencies(), e -> stream.complete());
         stream.onClose(sub::close);
         return stream;
     }

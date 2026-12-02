@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.pdp;
 
+import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
@@ -79,7 +80,7 @@ public class PdpCompiler {
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
-            val voteResult = new VoteResult(errorVote, Map.of());
+            val voteResult = new VoteResult(errorVote, new AttributeDependencies());
             val coverage   = new Coverage.PdpCoverage(voterMetadata, List.of());
             return new VoteResultWithCoverage(voteResult, coverage);
         }

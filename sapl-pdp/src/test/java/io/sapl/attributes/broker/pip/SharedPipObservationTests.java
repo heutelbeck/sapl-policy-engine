@@ -17,6 +17,8 @@
  */
 package io.sapl.attributes.broker.pip;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.AbstractMap;
@@ -43,7 +45,6 @@ import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.Decision;
@@ -65,12 +66,6 @@ import static org.awaitility.Awaitility.await;
 @DisplayName("Two references to a single PIP publication in one round")
 class SharedPipObservationTests {
     private static final Duration LIMIT            = Duration.ofSeconds(5);
-    private static final String   HEAD_AND_LIVE    = """
-            policy "Compare observation labels"
-            deny
-              true;
-            advice [|<sample.value>, <sample.value>, <sample.tick>]
-            """;
     private static final String   FRESH_AND_REUSED = """
             policy "Compare observation labels"
             deny
@@ -88,21 +83,13 @@ class SharedPipObservationTests {
     }
 
     @EnumSource(Schedule.class)
-    @ParameterizedTest(name = "publication {0} the initial common capture")
-    @DisplayName("a newly observed head and the live reference share their first observation")
-    void whenOneSourceServesTheInitialHeadAndLiveReferenceThenBothReadOnePublication(Schedule schedule)
-            throws Exception {
-        exercise(HEAD_AND_LIVE, schedule, true);
-    }
-
-    @EnumSource(Schedule.class)
     @ParameterizedTest(name = "publication {0} the common capture of live references")
     @DisplayName("two live references served by one activated PIP share one observation")
     void whenTwoLiveReferencesReuseOneSourceThenBothReadOnePublication(Schedule schedule) throws Exception {
-        exercise(FRESH_AND_REUSED, schedule, false);
+        exercise(FRESH_AND_REUSED, schedule);
     }
 
-    private static void exercise(String policy, Schedule schedule, boolean usesHead) throws Exception {
+    private static void exercise(String policy, Schedule schedule) throws Exception {
         val pip       = new LabelPip();
         val audit     = new RecordingBroker(pip);
         val decisions = new ArrayList<AuthorizationDecision>();
@@ -111,15 +98,9 @@ class SharedPipObservationTests {
             try (val stream = components.pdp().decide(subscription("marker", "read", "label"))) {
                 val consumer = audit.opened.get(5, TimeUnit.SECONDS);
                 try {
-                    if (!usesHead) {
-                        pip.value.put(FIRST);
-                        pip.tickOpened.get(5, TimeUnit.SECONDS);
-                    }
+                    pip.value.put(FIRST);
+                    pip.tickOpened.get(5, TimeUnit.SECONDS);
                     val mailbox = installCheckpoint(consumer, audit, pip);
-                    if (usesHead) {
-                        pip.value.put(FIRST);
-                        awaitValue(mailbox, FIRST);
-                    }
                     if (schedule == Schedule.BEFORE) {
                         pip.value.put(SECOND);
                         awaitValue(mailbox, SECOND);
@@ -152,56 +133,10 @@ class SharedPipObservationTests {
                         decisions.add(stream.awaitNext(LIMIT));
                     }
                     collectRemaining(stream, decisions);
-                    assertObservations(audit.rounds, decisions, schedule, usesHead);
+                    assertObservations(audit.rounds, decisions, schedule);
                 } finally {
                     audit.resumeCapture.complete(null);
                     audit.resumeEvaluation.complete(null);
-                }
-            }
-        }
-    }
-
-    @Test
-    @DisplayName("a first publication partway through a partial capture reaches both references together")
-    void whenASharedPendingMailboxFirstDeliversDuringPartialCaptureThenBothReferencesAreAbsentOrPresent()
-            throws Exception {
-        val policy = """
-                policy "Report first observations together"
-                deny <sample.tick>;
-                advice [|<sample.value>, <sample.value>]
-                """;
-        val pip    = new LabelPip();
-        val audit  = new RecordingBroker(pip);
-        audit.resumeEvaluation.complete(null);
-        try (val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(audit).build()) {
-            components.pdpVoterSource().loadConfiguration(configuration(policy));
-            try (val stream = components.pdp().decide(subscription("marker", "read", "label"))) {
-                val consumer = audit.opened.get(5, TimeUnit.SECONDS);
-                try {
-                    pip.tick.put(Value.TRUE);
-                    await().atMost(LIMIT).until(() -> pip.valueOpens.get() == 1);
-                    val mailbox = installCheckpoint(consumer, audit, pip);
-                    assertThat(mailbox.snapshot()).isEmpty();
-                    val before = audit.rounds.size();
-                    audit.armed.set(true);
-                    pip.tick.put(Value.TRUE);
-                    audit.betweenReads.get(5, TimeUnit.SECONDS);
-                    audit.awaitPublicationDuringCapture(pip, FIRST);
-                    assertThat(mailbox.snapshot()).isEmpty();
-                    audit.resumeCapture.complete(null);
-                    val publicResult = stream.awaitNext(LIMIT);
-                    assertThat(publicResult).satisfies(decision -> {
-                        assertThat(decision.decision()).isEqualTo(Decision.DENY);
-                        assertThat(decision.advice()).containsExactly(Value.ofArray(FIRST, FIRST));
-                    });
-                    val observed = audit.rounds.subList(before, audit.rounds.size()).stream()
-                            .map(round -> round.keySet().stream().filter(SharedPipObservationTests::isValue)
-                                    .map(SharedPipObservationTests::shortName).sorted().toList())
-                            .toList();
-                    assertThat(observed).as("Shared mailbox observations across the partial and completed captures")
-                            .containsExactly(List.of(), List.of("sample.value", "sample.value head"));
-                } finally {
-                    audit.resumeCapture.complete(null);
                 }
             }
         }
@@ -231,8 +166,8 @@ class SharedPipObservationTests {
                 .until(() -> mailbox.snapshot().map(snapshot -> expected.equals(snapshot.value())).orElse(false));
     }
 
-    private static boolean isValue(SubscriptionKey key) {
-        return "sample.value".equals(key.invocation().attributeName().full());
+    private static boolean isValue(AttributeFinderInvocation key) {
+        return "sample.value".equals(key.attributeName().full());
     }
 
     private static void collectRemaining(Stream<AuthorizationDecision> stream, List<AuthorizationDecision> decisions)
@@ -250,19 +185,19 @@ class SharedPipObservationTests {
         }
     }
 
-    private static void assertObservations(List<Map<SubscriptionKey, AttributeBinding>> rounds,
-            List<AuthorizationDecision> decisions, Schedule schedule, boolean usesHead) {
+    private static void assertObservations(List<Map<AttributeFinderInvocation, AttributeBinding>> rounds,
+            List<AuthorizationDecision> decisions, Schedule schedule) {
         val complete         = rounds.stream()
                 .filter(round -> round.keySet().stream().anyMatch(SharedPipObservationTests::isTick)).toList();
         val initial          = complete.getFirst();
         val firstKey         = initial.keySet().stream().filter(SharedPipObservationTests::isValue)
-                .filter(key -> usesHead ? key.head() : key.invocation().options().fresh()).findFirst().orElseThrow();
+                .filter(key -> key.options().fresh()).findFirst().orElseThrow();
         val liveKey          = initial.keySet().stream().filter(SharedPipObservationTests::isValue)
                 .filter(key -> !key.equals(firstKey)).findFirst().orElseThrow();
         val firstObservation = initial.get(firstKey);
         val observedAdvice   = new ArrayList<ArrayValue>();
         for (val inputs : complete) {
-            val first  = usesHead ? firstObservation : inputs.get(firstKey);
+            val first  = inputs.get(firstKey);
             val live   = inputs.get(liveKey);
             val advice = Value.ofArray(first.value(), live.value(), TICK);
             if (observedAdvice.isEmpty() || !observedAdvice.getLast().equals(advice)) {
@@ -273,28 +208,22 @@ class SharedPipObservationTests {
             assertThat(decision.decision()).isEqualTo(Decision.DENY);
             assertThat(decision.advice()).hasSize(1);
         }).extracting(decision -> decision.advice().getFirst()).containsExactlyElementsOf(observedAdvice);
-        val expectedFirst     = schedule == Schedule.BEFORE ? SECOND : FIRST;
-        val expectedFinalHead = usesHead ? expectedFirst : SECOND;
+        val expectedFirst = schedule == Schedule.BEFORE ? SECOND : FIRST;
         assertThat(firstObservation.value()).isEqualTo(expectedFirst);
-        assertThat(decisions.getLast().advice()).containsExactly(Value.ofArray(expectedFinalHead, SECOND, TICK));
+        assertThat(decisions.getLast().advice()).containsExactly(Value.ofArray(SECOND, SECOND, TICK));
     }
 
-    private static boolean isTick(SubscriptionKey key) {
-        return "sample.tick".equals(key.invocation().attributeName().full());
+    private static boolean isTick(AttributeFinderInvocation key) {
+        return "sample.tick".equals(key.attributeName().full());
     }
 
-    private static String shortName(SubscriptionKey key) {
-        return key.invocation().attributeName().full() + (key.head() ? " head" : "")
-                + (key.invocation().options().fresh() ? " fresh" : "");
-    }
+    private static final class ReadCheckpoint extends AbstractMap<AttributeFinderInvocation, ActiveInvocation> {
+        private final Map<AttributeFinderInvocation, ActiveInvocation> routes;
+        private final RecordingBroker                                  audit;
+        private final ActiveInvocation                                 tick;
+        private int                                                    aliasesRead;
 
-    private static final class ReadCheckpoint extends AbstractMap<SubscriptionKey, ActiveInvocation> {
-        private final Map<SubscriptionKey, ActiveInvocation> routes;
-        private final RecordingBroker                        audit;
-        private final ActiveInvocation                       tick;
-        private int                                          aliasesRead;
-
-        ReadCheckpoint(Map<SubscriptionKey, ActiveInvocation> routes, RecordingBroker audit) {
+        ReadCheckpoint(Map<AttributeFinderInvocation, ActiveInvocation> routes, RecordingBroker audit) {
             this.routes = routes;
             this.audit  = audit;
             this.tick   = routes.entrySet().stream().filter(entry -> isTick(entry.getKey())).findFirst().orElseThrow()
@@ -302,18 +231,18 @@ class SharedPipObservationTests {
         }
 
         @Override
-        public Set<Entry<SubscriptionKey, ActiveInvocation>> entrySet() {
+        public Set<Entry<AttributeFinderInvocation, ActiveInvocation>> entrySet() {
             return routes.entrySet();
         }
 
         @Override
-        public ActiveInvocation put(SubscriptionKey key, ActiveInvocation active) {
+        public ActiveInvocation put(AttributeFinderInvocation key, ActiveInvocation active) {
             return routes.put(key, active);
         }
 
         @Override
         public ActiveInvocation get(Object key) {
-            if (audit.armed.get() && tick.snapshot().isPresent() && key instanceof SubscriptionKey alias
+            if (audit.armed.get() && tick.snapshot().isPresent() && key instanceof AttributeFinderInvocation alias
                     && isValue(alias) && capturingInputs()) {
                 aliasesRead++;
                 if (aliasesRead == 2) {
@@ -338,9 +267,9 @@ class SharedPipObservationTests {
         private final CompletableFuture<PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription> opened           = new CompletableFuture<>();
         private final CompletableFuture<Void>                                                                          betweenReads     = new CompletableFuture<>();
         private final CompletableFuture<Void>                                                                          resumeCapture    = new CompletableFuture<>();
-        private final CompletableFuture<Map<SubscriptionKey, AttributeBinding>>                                        firstComplete    = new CompletableFuture<>();
+        private final CompletableFuture<Map<AttributeFinderInvocation, AttributeBinding>>                              firstComplete    = new CompletableFuture<>();
         private final CompletableFuture<Void>                                                                          resumeEvaluation = new CompletableFuture<>();
-        private final List<Map<SubscriptionKey, AttributeBinding>>                                                     rounds           = new CopyOnWriteArrayList<>();
+        private final List<Map<AttributeFinderInvocation, AttributeBinding>>                                           rounds           = new CopyOnWriteArrayList<>();
 
         private final AtomicReference<CompletableFuture<Thread>> nextPublication = new AtomicReference<>();
 
@@ -367,7 +296,7 @@ class SharedPipObservationTests {
         }
 
         @Override
-        public AttributeDependenciesSubscription open(String id, Set<SubscriptionKey> initial,
+        public AttributeDependenciesSubscription open(String id, Set<AttributeFinderInvocation> initial,
                 AttributeUpdateListener evaluator) {
             val subscription = (PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription) broker
                     .open(id, initial, inputs -> {

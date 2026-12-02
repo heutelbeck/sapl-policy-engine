@@ -34,8 +34,8 @@ import org.jspecify.annotations.Nullable;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
+import java.util.UUID;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
 
@@ -125,7 +125,8 @@ public class AttributeCompiler {
             compiledArgs.add(compiled);
         }
 
-        return new Attribute(name, compiledEntity, ctx.getData(), compiledArgs, options, head, location);
+        return new Attribute(name, compiledEntity, ctx.getData(), compiledArgs, options,
+                head ? UUID.randomUUID() : null, location);
     }
 
     /**
@@ -262,13 +263,26 @@ public class AttributeCompiler {
             PdpData pdpData,
             List<CompiledExpression> arguments,
             AttributeOptions options,
-            boolean head,
+            @Nullable UUID headId,
             SourceLocation location) implements StreamOperator {
 
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(arguments.size() + 2);
-            val entityResult          = evaluateEntity(ctx, attributeDependencies);
+            val attributeDependencies = new AttributeDependencies();
+            // A head attribute finder looks its captured head value up before it evaluates
+            // anything below it. The key is its own id and the relative value it is evaluated
+            // with, not its invocation: the invocation needs the entity and the arguments, and
+            // those are exactly what a captured head value makes unnecessary. So their attributes
+            // are no dependencies any more.
+            val headKey = headId == null ? null : new HeadKey(headId, ctx.relativeValue(), ctx.relativeLocation());
+            if (headKey != null) {
+                val captured = ctx.capturedHeadValues().get(headKey);
+                if (captured != null) {
+                    attributeDependencies.addCapturedRead(captured.invocation(), new Occurrence(location));
+                    return new StreamEvaluation(captured.binding().value(), attributeDependencies);
+                }
+            }
+            val entityResult = evaluateEntity(ctx, attributeDependencies);
 
             val argValues  = new ArrayList<Value>(arguments.size());
             val argsResult = evaluateArguments(ctx, attributeDependencies, argValues);
@@ -282,13 +296,17 @@ public class AttributeCompiler {
             }
 
             val invocation = createInvocation(entityResult.value, argValues, ctx);
-            val key        = new SubscriptionKey(invocation, head);
-            attributeDependencies.computeIfAbsent(key, k -> new ArrayList<>()).add(new Occurrence(location));
+            val key        = invocation;
+            attributeDependencies.add(key, new Occurrence(location));
+            if (headKey != null) {
+                // Not captured yet. The head value capture loop captures the value of this
+                // attribute dependency as soon as it is known and evaluates again.
+                attributeDependencies.addHeadDependency(headKey, key);
+            }
             return new StreamEvaluation(ctx.lookup(key), attributeDependencies);
         }
 
-        private EntityEval evaluateEntity(EvaluationContext ctx,
-                HashMap<SubscriptionKey, List<Occurrence>> attributeDependencies) {
+        private EntityEval evaluateEntity(EvaluationContext ctx, AttributeDependencies attributeDependencies) {
             if (entity == null) {
                 return EntityEval.NONE;
             }
@@ -301,8 +319,8 @@ public class AttributeCompiler {
             };
         }
 
-        private ArgsEval evaluateArguments(EvaluationContext ctx,
-                HashMap<SubscriptionKey, List<Occurrence>> attributeDependencies, ArrayList<Value> argValues) {
+        private ArgsEval evaluateArguments(EvaluationContext ctx, AttributeDependencies attributeDependencies,
+                ArrayList<Value> argValues) {
             boolean seenUnbound = false;
             Value   firstError  = null;
             for (val arg : arguments) {

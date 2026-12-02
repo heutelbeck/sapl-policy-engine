@@ -17,10 +17,11 @@
  */
 package io.sapl.api.pdp;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Occurrence;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 
 import java.util.Collection;
@@ -61,10 +62,10 @@ public interface TracedDecision {
 
     /**
      * @return the attribute subscriptions touched during evaluation,
-     * keyed by subscription key. Empty when the producing evaluation
+     * keyed by attribute finder invocation. Empty when the producing evaluation
      * was not streaming or did not capture attribute dependencies.
      */
-    default Map<SubscriptionKey, List<Occurrence>> attributeDependencies() {
+    default Map<AttributeFinderInvocation, List<Occurrence>> attributeDependencies() {
         return Map.of();
     }
 
@@ -73,7 +74,7 @@ public interface TracedDecision {
      * evaluation time. Empty when the producing evaluation did not
      * capture attribute bindings.
      */
-    default Map<SubscriptionKey, AttributeBinding> readAttributeBindings() {
+    default Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings() {
         return Map.of();
     }
 }

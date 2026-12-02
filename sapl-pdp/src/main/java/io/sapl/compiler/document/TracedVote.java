@@ -17,10 +17,11 @@
  */
 package io.sapl.compiler.document;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Occurrence;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.TracedDecision;
@@ -49,8 +50,8 @@ import java.util.Map;
 public record TracedVote(
         Vote vote,
         Instant timestamp,
-        Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
-        Map<SubscriptionKey, AttributeBinding> readAttributeBindings) implements TracedDecision {
+        Map<AttributeFinderInvocation, List<Occurrence>> attributeDependencies,
+        Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings) implements TracedDecision {
 
     /**
      * Wraps a vote with an emit timestamp and empty trace inputs.

@@ -22,7 +22,6 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
@@ -553,7 +552,7 @@ class HttpPolicyInformationPointTests {
                     new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(50), Duration.ofMillis(50),
                             Duration.ZERO, 0L, false),
                     EMPTY_CTX);
-            val key        = new SubscriptionKey(invocation, false);
+            val key        = invocation;
 
             val subscription = broker.open("poll-e2e", Set.of(key), snapshot -> Set.of(key));
             try {

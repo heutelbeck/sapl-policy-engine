@@ -148,7 +148,7 @@ public class StepCompiler {
     record KeyStepStream(StreamOperator base, String key, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -212,7 +212,7 @@ public class StepCompiler {
     record IndexStepStream(StreamOperator base, int index, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -271,7 +271,7 @@ public class StepCompiler {
     record WildcardStepStream(StreamOperator base, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -353,7 +353,7 @@ public class StepCompiler {
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -423,7 +423,7 @@ public class StepCompiler {
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -524,7 +524,7 @@ public class StepCompiler {
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -660,7 +660,7 @@ public class StepCompiler {
     record ExpressionStepStream(StreamOperator base, Value expr, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -674,7 +674,7 @@ public class StepCompiler {
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -867,7 +867,7 @@ public class StepCompiler {
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -881,7 +881,7 @@ public class StepCompiler {
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -970,7 +970,7 @@ public class StepCompiler {
     record RecursiveKeyStepStream(StreamOperator base, String key, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -1060,7 +1060,7 @@ public class StepCompiler {
     record RecursiveIndexStepStream(StreamOperator base, int index, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -1147,7 +1147,7 @@ public class StepCompiler {
     record RecursiveWildcardStepStream(StreamOperator base, SourceLocation location) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);

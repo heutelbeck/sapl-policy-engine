@@ -17,6 +17,8 @@
  */
 package io.sapl.attributes.broker.pip;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.key;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,7 +40,6 @@ import org.junit.jupiter.api.Timeout;
 
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
@@ -54,10 +55,10 @@ import lombok.val;
 @DisplayName("Attribute sources that open subscriptions of their own, as a PIP does when it calls a service behind a PEP")
 class NestedAttachmentTests {
 
-    private static final SubscriptionKey RECORD = key("ward.record");
-    private static final SubscriptionKey RESULT = key("lab.result");
-    private static final SubscriptionKey BED    = key("ward.bed");
-    private static final SubscriptionKey OTHER  = key("ward.other");
+    private static final AttributeFinderInvocation RECORD = key("ward.record");
+    private static final AttributeFinderInvocation RESULT = key("lab.result");
+    private static final AttributeFinderInvocation BED    = key("ward.bed");
+    private static final AttributeFinderInvocation OTHER  = key("ward.other");
 
     @Test
     @DisplayName("a source that needs an attribute another thread is attaching waits for it and receives its value")
@@ -99,7 +100,7 @@ class NestedAttachmentTests {
         val nested     = new AtomicReference<Thread>();
         val received   = new CompletableFuture<Value>();
         val repository = new SlowRepository(entered, release);
-        repository.delegate.publish(RepositoryKey.fromInvocation(BED.invocation()), Value.TRUE);
+        repository.delegate.publish(RepositoryKey.fromInvocation(BED), Value.TRUE);
         try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(new Ward(() -> {
                 nested.set(Thread.currentThread());
@@ -141,18 +142,18 @@ class NestedAttachmentTests {
     }
 
     private static Stream<Value> needing(AttributeBroker broker, CountDownLatch bothEntered,
-            List<RuntimeException> cycles, SubscriptionKey other) {
+            List<RuntimeException> cycles, AttributeFinderInvocation other) {
         bothEntered.countDown();
         awaitLatch(bothEntered);
         try {
-            return streamOf(firstValue(broker, "needs-" + other.invocation().attributeName().full(), other));
+            return streamOf(firstValue(broker, "needs-" + other.attributeName().full(), other));
         } catch (IllegalStateException cycle) {
             cycles.add(cycle);
             return streamOf(Value.FALSE);
         }
     }
 
-    private static Value firstValue(AttributeBroker broker, String id, SubscriptionKey key) {
+    private static Value firstValue(AttributeBroker broker, String id, AttributeFinderInvocation key) {
         val first = new CompletableFuture<Value>();
         broker.open(id, Set.of(key), inputs -> {
             first.complete(inputs.get(key).value());

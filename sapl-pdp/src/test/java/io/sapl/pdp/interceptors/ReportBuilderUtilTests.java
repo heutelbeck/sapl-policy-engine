@@ -25,7 +25,6 @@ import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.SourceLocation;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
@@ -302,12 +301,12 @@ class ReportBuilderUtilTests {
         return new Vote(AuthorizationDecision.PERMIT, List.of(), List.of(), voter, Outcome.PERMIT);
     }
 
-    private static SubscriptionKey environmentKey(String attributeName) {
+    private static AttributeFinderInvocation environmentKey(String attributeName) {
         val invocation = new AttributeFinderInvocation("test-pdp", attributeName, List.of(),
                 new AttributeOptions(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(1),
                         Duration.ZERO, 3, false),
                 EMPTY_CTX);
-        return new SubscriptionKey(invocation, false);
+        return invocation;
     }
 
     private static Occurrence occurrence(String documentName) {

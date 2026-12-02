@@ -17,6 +17,8 @@
  */
 package io.sapl.attributes.broker;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +35,6 @@ import org.junit.jupiter.api.Timeout;
 
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.EvaluationContext;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
@@ -69,8 +70,8 @@ class LazyRepositoryEvaluationTests {
         val policy       = lazyPolicy();
         val a            = policy.a();
         val b            = policy.b();
-        val aKey         = RepositoryKey.fromInvocation(a.invocation());
-        val bKey         = RepositoryKey.fromInvocation(b.invocation());
+        val aKey         = RepositoryKey.fromInvocation(a);
+        val bKey         = RepositoryKey.fromInvocation(b);
         val rounds       = new CopyOnWriteArrayList<EvaluationRound>();
         val decisions    = new CopyOnWriteArrayList<Decision>();
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
@@ -87,26 +88,26 @@ class LazyRepositoryEvaluationTests {
             repository
                     .publish(List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.FALSE, null)));
             val opening = worker.submit(() -> openWithHead(broker, "lazy-attribute-swap", Set.of(a),
-                    attributes -> policy.voter().evaluate(policy.context().withAttributeBindings(attributes)),
+                    (attributes, captured) -> policy.voter().evaluate(
+                            policy.context().withAttributeBindings(attributes).withCapturedHeadValues(captured)),
                     (result, attributes) -> {
                         rounds.add(new EvaluationRound(attributes, result));
                         val vote = result.vote();
                         if (vote != null) {
                             decisions.add(vote.authorizationDecision().decision());
                         }
-                        if (vote == null && result.attributeDependencies().containsKey(b)
-                                && pauseOnce.getAndSet(false)) {
+                        if (vote == null && result.attributeDependencies().contains(b) && pauseOnce.getAndSet(false)) {
                             bDiscovered.complete(null);
                             resume.orTimeout(5, TimeUnit.SECONDS).join();
                         }
-                    }, result -> result.attributeDependencies().keySet(), terminations::add));
+                    }, result -> result.attributeDependencies(), terminations::add));
             try {
                 bDiscovered.get(5, TimeUnit.SECONDS);
                 assertThat(rounds).singleElement().satisfies(round -> {
                     assertThat(round.attributes()).containsOnlyKeys(a);
                     assertThat(round.attributes().get(a).value()).isEqualTo(Value.TRUE);
                     assertThat(round.result().vote()).isNull();
-                    assertThat(round.result().attributeDependencies()).containsOnlyKeys(a, b);
+                    assertThat(round.result().attributeDependencies().invocations()).containsOnly(a, b);
                 });
                 repository.publish(
                         List.of(new BoundValue(aKey, Value.FALSE, null), new BoundValue(bKey, Value.TRUE, null)));
@@ -120,7 +121,7 @@ class LazyRepositoryEvaluationTests {
                     assertThat(round.attributes()).containsOnlyKeys(a, b);
                     assertThat(round.attributes().get(a).value()).isEqualTo(Value.FALSE);
                     assertThat(round.attributes().get(b).value()).isEqualTo(Value.TRUE);
-                    assertThat(round.result().attributeDependencies()).containsOnlyKeys(a);
+                    assertThat(round.result().attributeDependencies().invocations()).containsOnly(a);
                 });
                 repository.publish(
                         List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.TRUE, null)));
@@ -140,23 +141,28 @@ class LazyRepositoryEvaluationTests {
         val voter   = compilePolicy(source, compilationContext()).applicabilityAndVote();
         val context = evaluationContext();
         val initial = voter.evaluate(context);
-        assertThat(initial.attributeDependencies()).hasSize(1);
-        val a = initial.attributeDependencies().keySet().iterator().next();
-        assertThat(a.invocation().attributeName().full()).isEqualTo("access.a");
+        assertThat(initial.attributeDependencies().invocations()).hasSize(1);
+        val a = initial.attributeDependencies().invocations().iterator().next();
+        assertThat(a.attributeName().full()).isEqualTo("access.a");
         val next = voter
                 .evaluate(context.withAttributeBindings(Map.of(a, new AttributeBinding(Value.TRUE, Instant.EPOCH))));
-        assertThat(next.attributeDependencies()).hasSize(2).containsKey(a);
-        val b = next.attributeDependencies().keySet().stream().filter(key -> !key.equals(a)).findFirst().orElseThrow();
-        assertThat(b.invocation().attributeName().full()).isEqualTo("access.b");
+        assertThat(next.attributeDependencies().invocations()).hasSize(2).contains(a);
+        val b = next.attributeDependencies().invocations().stream().filter(key -> !key.equals(a)).findFirst()
+                .orElseThrow();
+        assertThat(b.attributeName().full()).isEqualTo("access.b");
         return new LazyPolicy(voter, context, a, b);
     }
 
-    private record LazyPolicy(Voter voter, EvaluationContext context, SubscriptionKey a, SubscriptionKey b) {
+    private record LazyPolicy(
+            Voter voter,
+            EvaluationContext context,
+            AttributeFinderInvocation a,
+            AttributeFinderInvocation b) {
         VoteResult evaluate(Value first, Value second) {
             return voter.evaluate(context.withAttributeBindings(Map.of(a, new AttributeBinding(first, Instant.EPOCH), b,
                     new AttributeBinding(second, Instant.EPOCH))));
         }
     }
 
-    private record EvaluationRound(Map<SubscriptionKey, AttributeBinding> attributes, VoteResult result) {}
+    private record EvaluationRound(Map<AttributeFinderInvocation, AttributeBinding> attributes, VoteResult result) {}
 }

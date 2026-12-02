@@ -323,7 +323,7 @@ class AttributeSourceEnrollmentTests {
                 release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
                 return physical;
             }));
-            val flag = RepositoryKey.fromInvocation(enabled.invocation());
+            val flag = RepositoryKey.fromInvocation(enabled);
             repository.publish(flag, Value.TRUE);
             try (val reader = broker.open("access", Set.of(enabled), inputs -> {
                 val current = inputs.get(enabled).value();
@@ -420,7 +420,7 @@ class AttributeSourceEnrollmentTests {
                                       Thread.currentThread().interrupt();
                                       throw new IllegalStateException(interrupted);
                                   }
-                                  repository.publish(RepositoryKey.fromInvocation(status.invocation()), Value.TRUE);
+                                  repository.publish(RepositoryKey.fromInvocation(status), Value.TRUE);
                                   val stream = new LatestSlotStream<Value>();
                                   stream.put(Value.TRUE);
                                   return stream;
@@ -453,7 +453,7 @@ class AttributeSourceEnrollmentTests {
                         }
                         return Set.of(flag);
                     });
-                    activate = () -> repository.publish(RepositoryKey.fromInvocation(flag.invocation()), Value.TRUE);
+                    activate = () -> repository.publish(RepositoryKey.fromInvocation(flag), Value.TRUE);
                 }
                 default        -> throw new AssertionError(activation);
                 }

@@ -22,7 +22,6 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
@@ -65,12 +64,12 @@ class MigrateGraceWindowReclaimTests {
         }
     }
 
-    private static SubscriptionKey envKey(String fqn) {
+    private static AttributeFinderInvocation envKey(String fqn) {
         val invocation = new AttributeFinderInvocation("test-pdp", fqn, List.of(),
                 new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100),
                         Duration.ofMillis(200), 0L, false),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
-        return new SubscriptionKey(invocation, false);
+        return invocation;
     }
 
     @Test

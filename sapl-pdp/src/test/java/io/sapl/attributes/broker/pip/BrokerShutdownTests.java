@@ -40,7 +40,6 @@ import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
@@ -115,13 +114,13 @@ class BrokerShutdownTests {
         }
     }
 
-    private static SubscriptionKey key(String name, long graceMillis) {
+    private static AttributeFinderInvocation key(String name, long graceMillis) {
         val context    = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         val invocation = new AttributeFinderInvocation("test-pdp", name, List.of(),
                 new AttributeOptions(Duration.ofSeconds(30), Duration.ofSeconds(30), Duration.ofMillis(100),
                         Duration.ofMillis(graceMillis), 0L, false),
                 context);
-        return new SubscriptionKey(invocation, false);
+        return invocation;
     }
 
     private static ReentrantLock routingLock(PolicyInformationPointAttributeBroker broker)
@@ -131,7 +130,7 @@ class BrokerShutdownTests {
         return (ReentrantLock) field.get(broker);
     }
 
-    private record PausedEvaluation(Thread thread, Map<SubscriptionKey, AttributeBinding> inputs) {}
+    private record PausedEvaluation(Thread thread, Map<AttributeFinderInvocation, AttributeBinding> inputs) {}
 
     @PolicyInformationPoint(name = "shutdown")
     static class ShutdownPip implements AutoCloseable {

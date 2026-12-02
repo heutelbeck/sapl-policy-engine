@@ -75,12 +75,14 @@ public class VoterEvaluator {
         }
 
         val sub = BrokerEvalLoops.openWithHead(broker, "vt-voter-" + UUID.randomUUID(),
-                initial.attributeDependencies().keySet(),
-                bindings -> streamVoter.evaluate(baseCtx.withAttributeBindings(bindings)), (r, bindings) -> {
+                initial.attributeDependencies().invocations(),
+                (bindings, captured) -> streamVoter
+                        .evaluate(baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(captured)),
+                (r, bindings) -> {
                     if (r.vote() != null) {
                         stream.put(r.vote());
                     }
-                }, r -> r.attributeDependencies().keySet(), e -> stream.complete());
+                }, r -> r.attributeDependencies(), e -> stream.complete());
         stream.onClose(sub::close);
         return stream;
     }

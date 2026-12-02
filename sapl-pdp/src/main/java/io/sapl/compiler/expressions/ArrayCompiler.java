@@ -236,8 +236,7 @@ public class ArrayCompiler {
     record StreamArray(List<CompiledExpression> compiledElements) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val     attributeDependencies = HashMap
-                    .<SubscriptionKey, List<Occurrence>>newHashMap(compiledElements.size());
+            val     attributeDependencies = new AttributeDependencies();
             boolean seenUnbound           = false;
             Value   firstError            = null;
             val     builder               = ArrayValue.builder();

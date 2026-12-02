@@ -59,7 +59,7 @@ public interface BinaryOperation {
      */
     default StreamEvaluation evalEager(CompiledExpression left, CompiledExpression right, SourceLocation location,
             EvaluationContext ctx) {
-        val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+        val attributeDependencies = new AttributeDependencies();
         val leftResult            = evalChild(left, ctx, attributeDependencies);
         val rightResult           = evalChild(right, ctx, attributeDependencies);
         if (leftResult instanceof ErrorValue) {

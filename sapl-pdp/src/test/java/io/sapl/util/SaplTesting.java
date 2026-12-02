@@ -682,7 +682,7 @@ public class SaplTesting {
     public record TestStreamOperator(Value value) implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            return new StreamEvaluation(value, Map.of());
+            return new StreamEvaluation(value, new AttributeDependencies());
         }
     }
 
@@ -703,8 +703,8 @@ public class SaplTesting {
         private FunctionBroker            functionBroker = FUNCTION_BROKER;
         private ObjectValue               variables      = Value.EMPTY_OBJECT;
 
-        private @Nullable CompiledExpression compiled;
-        private final Set<SubscriptionKey>   knownKeys = new LinkedHashSet<>();
+        private @Nullable CompiledExpression         compiled;
+        private final Set<AttributeFinderInvocation> knownKeys = new LinkedHashSet<>();
 
         private Evaluation(String source) {
             this.source = source;
@@ -784,29 +784,29 @@ public class SaplTesting {
             val baseCtx = EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, subscription,
                     functionBroker);
             return switch (compiled) {
-            case Value v          -> new StreamEvaluation(v, Map.of());
-            case PureOperator p   -> new StreamEvaluation(p.evaluate(baseCtx), Map.of());
+            case Value v          -> new StreamEvaluation(v, new AttributeDependencies());
+            case PureOperator p   -> new StreamEvaluation(p.evaluate(baseCtx), new AttributeDependencies());
             case StreamOperator s -> stepStream(s, baseCtx);
             };
         }
 
         private StreamEvaluation stepStream(StreamOperator stream, EvaluationContext baseCtx) {
             val now      = REFERENCE;
-            val snapshot = new HashMap<SubscriptionKey, AttributeBinding>();
+            val snapshot = new HashMap<AttributeFinderInvocation, AttributeBinding>();
             for (val key : knownKeys) {
-                val bound = bindings.get(key.invocation().attributeName().full());
+                val bound = bindings.get(key.attributeName().full());
                 if (bound != null) {
                     snapshot.put(key, new AttributeBinding(bound, now));
                 }
             }
             val result = stream.evaluate(baseCtx.withAttributeBindings(snapshot));
-            knownKeys.addAll(result.attributeDependencies().keySet());
+            knownKeys.addAll(result.attributeDependencies().invocations());
             return result;
         }
 
         /** Asserts there is exactly one attribute dependency and returns its key. */
-        public SubscriptionKey onlySubscriptionKey() {
-            val keys = result().attributeDependencies().keySet();
+        public AttributeFinderInvocation onlySubscriptionKey() {
+            val keys = result().attributeDependencies().invocations();
             if (keys.size() != 1) {
                 throw new AssertionError("Expected exactly one subscription key, got " + keys.size() + ": " + keys);
             }
@@ -815,12 +815,13 @@ public class SaplTesting {
 
         /** Asserts there is exactly one attribute dependency and returns its invocation. */
         public AttributeFinderInvocation onlyInvocation() {
-            return onlySubscriptionKey().invocation();
+            return onlySubscriptionKey();
         }
 
         /** All attribute invocations the evaluation observed (insertion order). */
         public List<AttributeFinderInvocation> invocations() {
-            return result().attributeDependencies().keySet().stream().map(SubscriptionKey::invocation).toList();
+            return result().attributeDependencies().invocations().stream().map(java.util.function.Function.identity())
+                    .toList();
         }
     }
 }

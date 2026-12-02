@@ -24,7 +24,6 @@ import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.SourceLocation;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
@@ -235,7 +234,7 @@ class ReportTextRenderUtilTests {
     private static AttributeContribution environmentAttribute(String attributeName, Value value, Instant publishedAt,
             String documentName) {
         val invocation = new AttributeFinderInvocation("test-pdp", attributeName, List.of(), OPTIONS, EMPTY_CTX);
-        val key        = new SubscriptionKey(invocation, false);
+        val key        = invocation;
         return new AttributeContribution(key, value, publishedAt, List.of(occurrence(documentName)));
     }
 
@@ -243,7 +242,7 @@ class ReportTextRenderUtilTests {
             Instant publishedAt, String documentName) {
         val invocation = new AttributeFinderInvocation("test-pdp", attributeName, entity, List.of(), OPTIONS,
                 EMPTY_CTX);
-        val key        = new SubscriptionKey(invocation, false);
+        val key        = invocation;
         return new AttributeContribution(key, value, publishedAt, List.of(occurrence(documentName)));
     }
 

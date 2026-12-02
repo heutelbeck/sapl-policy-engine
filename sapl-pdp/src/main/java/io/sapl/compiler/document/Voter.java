@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.document;
 
+import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.EvaluationContext;
 
 import java.util.Map;
@@ -50,8 +51,8 @@ public sealed interface Voter permits Vote, PureVoter, StreamVoter {
      */
     default VoteResult evaluate(EvaluationContext ctx) {
         return switch (this) {
-        case Vote v        -> new VoteResult(v, Map.of());
-        case PureVoter p   -> new VoteResult(p.vote(ctx), Map.of());
+        case Vote v        -> new VoteResult(v, new AttributeDependencies());
+        case PureVoter p   -> new VoteResult(p.vote(ctx), new AttributeDependencies());
         case StreamVoter s -> s.evaluate(ctx);
         };
     }

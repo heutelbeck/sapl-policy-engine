@@ -24,7 +24,6 @@ import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ErrorValue;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeRepository;
@@ -131,20 +130,19 @@ class RepositoryClockFailureStressTests {
         assertThat(repository.closed).as("registrations closed after the broker is closed").hasValue(1);
     }
 
-    private static List<SubscriptionKey> keys() {
+    private static List<AttributeFinderInvocation> keys() {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        val keys    = new ArrayList<SubscriptionKey>();
+        val keys    = new ArrayList<AttributeFinderInvocation>();
         for (int i = 0; i < NUMBER_OF_KEYS; i++) {
-            keys.add(new SubscriptionKey(
-                    new AttributeFinderInvocation("tenant", "ward.bed" + i, List.of(), new AttributeOptions(
-                            Duration.ofMinutes(1), Duration.ofHours(1), BACKOFF, Duration.ZERO, 0L, false), context),
-                    false));
+            keys.add(new AttributeFinderInvocation("tenant", "ward.bed" + i, List.of(),
+                    new AttributeOptions(Duration.ofMinutes(1), Duration.ofHours(1), BACKOFF, Duration.ZERO, 0L, false),
+                    context));
         }
         return keys;
     }
 
-    private static Set<SubscriptionKey> keysOf(List<SubscriptionKey> keys, int consumer) {
-        val chosen = new LinkedHashSet<SubscriptionKey>();
+    private static Set<AttributeFinderInvocation> keysOf(List<AttributeFinderInvocation> keys, int consumer) {
+        val chosen = new LinkedHashSet<AttributeFinderInvocation>();
         for (int i = 0; i < KEYS_PER_CONSUMER; i++) {
             chosen.add(keys.get((consumer + i * 3) % keys.size()));
         }
@@ -166,11 +164,11 @@ class RepositoryClockFailureStressTests {
     /** A subscription that remembers the latest value of each of its keys. */
     private static final class Reader implements AutoCloseable {
         final String                                            id;
-        final Set<SubscriptionKey>                              keys;
-        final Map<SubscriptionKey, Value>                       latest = new ConcurrentHashMap<>();
+        final Set<AttributeFinderInvocation>                    keys;
+        final Map<AttributeFinderInvocation, Value>             latest = new ConcurrentHashMap<>();
         final AttributeBroker.AttributeDependenciesSubscription subscription;
 
-        Reader(AttributeBroker broker, AtomicInteger errorsObserved, String id, Set<SubscriptionKey> keys) {
+        Reader(AttributeBroker broker, AtomicInteger errorsObserved, String id, Set<AttributeFinderInvocation> keys) {
             this.id           = id;
             this.keys         = keys;
             this.subscription = broker.open(id, keys, inputs -> {
@@ -208,7 +206,7 @@ class RepositoryClockFailureStressTests {
 
         PublishingRepository() {
             for (val key : keys()) {
-                bound.add(RepositoryKey.fromInvocation(key.invocation()));
+                bound.add(RepositoryKey.fromInvocation(key));
             }
         }
 

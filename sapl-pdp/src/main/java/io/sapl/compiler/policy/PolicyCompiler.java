@@ -260,7 +260,7 @@ public class PolicyCompiler {
 
         @Override
         public VoteResult evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(3);
+            val attributeDependencies = new AttributeDependencies();
 
             val obligationsOutcome = evalChild(obligations, ctx, attributeDependencies);
             val adviceOutcome      = evalChild(advice, ctx, attributeDependencies);
@@ -348,12 +348,12 @@ public class PolicyCompiler {
                     : (Value) applicability;
             if (applicabilityValue instanceof BooleanValue(var applicable) && !applicable) {
                 // If now known to be false -> short circuit to abstain
-                return new VoteResult(Vote.abstain(voterMetadata), Map.of());
+                return new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies());
             }
             // Here applicability is either true, or error. All expressions guaranteed to
             // only return that.
             // Eval streaming section
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            val attributeDependencies = new AttributeDependencies();
             if (!(evalChild(streamingSection, ctx, attributeDependencies) instanceof Value streamValue)) {
                 // Needs more attributes
                 return new VoteResult(null, attributeDependencies);

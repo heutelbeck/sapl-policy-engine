@@ -215,7 +215,7 @@ public class FunctionCallCompiler {
          */
         private static StreamEvaluation functionLookup(FullyQualifiedName functionName,
                 List<? extends CompiledExpression> arguments, EvaluationContext ctx) {
-            val     attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(arguments.size());
+            val     attributeDependencies = new AttributeDependencies();
             boolean seenUnbound           = false;
             Value   firstError            = null;
             val     argValues             = new ArrayList<Value>(arguments.size());

@@ -21,7 +21,6 @@ import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeUpdateListener;
@@ -70,15 +69,12 @@ class MockingAttributeBrokerTests {
         broker.close();
     }
 
-    private static SubscriptionKey envKey(String name, Value... arguments) {
-        return new SubscriptionKey(
-                new AttributeFinderInvocation("test-pdp", name, List.of(arguments), DEFAULT_OPTIONS, EMPTY_CTX), false);
+    private static AttributeFinderInvocation envKey(String name, Value... arguments) {
+        return new AttributeFinderInvocation("test-pdp", name, List.of(arguments), DEFAULT_OPTIONS, EMPTY_CTX);
     }
 
-    private static SubscriptionKey entityKey(String name, Value entity, Value... arguments) {
-        return new SubscriptionKey(
-                new AttributeFinderInvocation("test-pdp", name, entity, List.of(arguments), DEFAULT_OPTIONS, EMPTY_CTX),
-                false);
+    private static AttributeFinderInvocation entityKey(String name, Value entity, Value... arguments) {
+        return new AttributeFinderInvocation("test-pdp", name, entity, List.of(arguments), DEFAULT_OPTIONS, EMPTY_CTX);
     }
 
     /**
@@ -87,15 +83,15 @@ class MockingAttributeBrokerTests {
      * publishes.
      */
     private static final class RecordingCallback {
-        final AtomicInteger                                           count = new AtomicInteger(0);
-        final AtomicReference<Map<SubscriptionKey, AttributeBinding>> last  = new AtomicReference<>();
-        final Set<SubscriptionKey>                                    attributeDependencies;
+        final AtomicInteger                                                     count = new AtomicInteger(0);
+        final AtomicReference<Map<AttributeFinderInvocation, AttributeBinding>> last  = new AtomicReference<>();
+        final Set<AttributeFinderInvocation>                                    attributeDependencies;
 
-        RecordingCallback(Set<SubscriptionKey> attributeDependencies) {
+        RecordingCallback(Set<AttributeFinderInvocation> attributeDependencies) {
             this.attributeDependencies = attributeDependencies;
         }
 
-        Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeBinding> snapshot) {
+        Set<AttributeFinderInvocation> apply(Map<AttributeFinderInvocation, AttributeBinding> snapshot) {
             count.incrementAndGet();
             last.set(snapshot);
             return attributeDependencies;
@@ -185,7 +181,7 @@ class MockingAttributeBrokerTests {
         @Test
         @DisplayName("empty initialAttributeDependencies rejected")
         void emptyInitialAttributeDependenciesRejected() {
-            val empty = Set.<SubscriptionKey>of();
+            val empty = Set.<AttributeFinderInvocation>of();
             val cb    = new RecordingCallback(empty);
             assertThatThrownBy(() -> broker.open("sub-1", empty, cb::apply))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -449,9 +445,8 @@ class MockingAttributeBrokerTests {
         void emptyReturnedAttributeDependenciesThrows() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
             val initialAttributeDependencies = Set.of(envKey("time.now"));
-            assertThatThrownBy(
-                    () -> broker.open("sub-1", initialAttributeDependencies, snap -> Set.<SubscriptionKey>of()))
-                    .isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> broker.open("sub-1", initialAttributeDependencies,
+                    snap -> Set.<AttributeFinderInvocation>of())).isInstanceOf(IllegalStateException.class)
                     .hasMessage(MockingAttributeBroker.ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY.formatted("sub-1"));
         }
 
@@ -471,7 +466,7 @@ class MockingAttributeBrokerTests {
             broker.mockEnvironmentAttribute("m2", "second.attr", args(), Value.of("v2"));
             val initialAttributeDependencies  = Set.of(envKey("first.attr"));
             val expandedAttributeDependencies = Set.of(envKey("first.attr"), envKey("second.attr"));
-            val firstCallSeen                 = new AtomicReference<Set<SubscriptionKey>>();
+            val firstCallSeen                 = new AtomicReference<Set<AttributeFinderInvocation>>();
             broker.open("sub-1", initialAttributeDependencies, snap -> {
                 if (firstCallSeen.compareAndSet(null, snap.keySet())) {
                     return expandedAttributeDependencies;
@@ -528,14 +523,14 @@ class MockingAttributeBrokerTests {
      */
     private static final class FakeDelegateBroker implements AttributeBroker {
 
-        private final Map<SubscriptionKey, AttributeBinding> mailbox    = new java.util.HashMap<>();
-        private final Map<String, FakeSubscription>          subs       = new java.util.HashMap<>();
-        final AtomicInteger                                  openCount  = new AtomicInteger(0);
-        final AtomicInteger                                  closeCount = new AtomicInteger(0);
+        private final Map<AttributeFinderInvocation, AttributeBinding> mailbox    = new java.util.HashMap<>();
+        private final Map<String, FakeSubscription>                    subs       = new java.util.HashMap<>();
+        final AtomicInteger                                            openCount  = new AtomicInteger(0);
+        final AtomicInteger                                            closeCount = new AtomicInteger(0);
 
         @Override
         public synchronized AttributeDependenciesSubscription open(String subscriptionId,
-                Set<SubscriptionKey> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
+                Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
             openCount.incrementAndGet();
             val sub = new FakeSubscription(subscriptionId, new HashSet<>(initialAttributeDependencies), onUpdate);
             subs.put(subscriptionId, sub);
@@ -551,7 +546,7 @@ class MockingAttributeBrokerTests {
             mailbox.clear();
         }
 
-        synchronized void publish(SubscriptionKey key, Value value) {
+        synchronized void publish(AttributeFinderInvocation key, Value value) {
             mailbox.put(key, new AttributeBinding(value, REFERENCE));
             for (val sub : subs.values()) {
                 if (sub.attributeDependencies.contains(key)
@@ -562,7 +557,7 @@ class MockingAttributeBrokerTests {
         }
 
         private void fireSync(FakeSubscription sub) {
-            val snap = new java.util.HashMap<SubscriptionKey, AttributeBinding>();
+            val snap = new java.util.HashMap<AttributeFinderInvocation, AttributeBinding>();
             for (val k : sub.attributeDependencies) {
                 val v = mailbox.get(k);
                 if (v != null) {
@@ -573,11 +568,13 @@ class MockingAttributeBrokerTests {
         }
 
         private final class FakeSubscription implements AttributeDependenciesSubscription {
-            final String                  id;
-            final Set<SubscriptionKey>    attributeDependencies;
-            final AttributeUpdateListener onUpdate;
+            final String                         id;
+            final Set<AttributeFinderInvocation> attributeDependencies;
+            final AttributeUpdateListener        onUpdate;
 
-            FakeSubscription(String id, Set<SubscriptionKey> attributeDependencies, AttributeUpdateListener onUpdate) {
+            FakeSubscription(String id,
+                    Set<AttributeFinderInvocation> attributeDependencies,
+                    AttributeUpdateListener onUpdate) {
                 this.id                    = id;
                 this.attributeDependencies = attributeDependencies;
                 this.onUpdate              = onUpdate;

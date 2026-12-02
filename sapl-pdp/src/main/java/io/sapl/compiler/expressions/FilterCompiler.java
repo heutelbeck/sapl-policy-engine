@@ -140,7 +140,7 @@ public class FilterCompiler {
             implements StreamOperator {
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
-            val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
+            val attributeDependencies = new AttributeDependencies();
             return switch (evalChild(base, ctx, attributeDependencies)) {
             case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
@@ -166,7 +166,7 @@ public class FilterCompiler {
          * error &gt; unbound &gt; assembled result.
          */
         private static StreamEvaluation evaluateEachStreamFilter(Value base, StreamOperator filterOperator,
-                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
+                EvaluationContext ctx, AttributeDependencies attributeDependencies) {
             if (base instanceof ErrorValue) {
                 return new StreamEvaluation(base, attributeDependencies);
             }
@@ -182,7 +182,7 @@ public class FilterCompiler {
         }
 
         private static StreamEvaluation evaluateEachStreamFilterArray(ArrayValue av, StreamOperator filterOperator,
-                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
+                EvaluationContext ctx, AttributeDependencies attributeDependencies) {
             val     builder     = new ArrayValue.Builder();
             boolean seenUnbound = false;
             Value   firstError  = null;
@@ -207,7 +207,7 @@ public class FilterCompiler {
         }
 
         private static StreamEvaluation evaluateEachStreamFilterObject(ObjectValue ov, StreamOperator filterOperator,
-                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
+                EvaluationContext ctx, AttributeDependencies attributeDependencies) {
             val     builder     = new ObjectValue.Builder();
             boolean seenUnbound = false;
             Value   firstError  = null;
