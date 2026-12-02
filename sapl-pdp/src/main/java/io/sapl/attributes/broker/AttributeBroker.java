@@ -17,12 +17,9 @@
  */
 package io.sapl.attributes.broker;
 
-import io.sapl.api.model.AttributeSnapshot;
 import io.sapl.api.model.SubscriptionKey;
 
-import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
  * Consumer contract between attribute sources and policy evaluation. Each
@@ -135,10 +132,13 @@ public interface AttributeBroker extends AutoCloseable {
      * termination without passing an empty set to the broker; see
      * {@link BrokerEvalLoops#openWithHead}.
      *
-     * The PIP implementation recognizes an {@link AttributeSubscriptionObserver} as
-     * a result owner with a failure channel. A terminal infrastructure failure is
-     * serialized with its rounds even if no further complete input can be captured.
-     * Existing implementations can continue using the ordinary update function.
+     * The broker never ends a subscription. A source that fails or falls silent is
+     * an error value of its key, and the source is retried as its options say. A
+     * source that cannot be attached at all, which is a defect of that source, is
+     * an error value of its key as well. That key is attached anew when a PIP for
+     * its attribute is loaded, or for a consumer that observes it after all others
+     * have released it. A subscription ends when its owner closes it or the broker
+     * is closed.
      *
      * @param subscriptionId non-blank identifier, unique among open subscriptions;
      * reusable after the previous subscription is closed
@@ -153,7 +153,7 @@ public interface AttributeBroker extends AutoCloseable {
      * @throws IllegalStateException if the broker has been closed
      */
     Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
-            Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate);
+            AttributeUpdateListener onUpdate);
 
     /**
      * Closes all subscriptions and active invocations and rejects new opens.
@@ -168,7 +168,7 @@ public interface AttributeBroker extends AutoCloseable {
     /**
      * Per-consumer lifecycle handle. The subscription's behaviour
      * (snapshot reads, attribute dependency updates) lives entirely in the
-     * callback wired at {@link AttributeBroker#open(String, Set, Function)}
+     * callback wired at {@link AttributeBroker#open(String, Set, AttributeUpdateListener)}
      * time. This handle is solely for releasing the subscription when
      * the consumer is done.
      *

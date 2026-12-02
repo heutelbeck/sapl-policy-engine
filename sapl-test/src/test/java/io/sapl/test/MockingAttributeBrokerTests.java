@@ -24,6 +24,7 @@ import io.sapl.api.model.AttributeSnapshot;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.AttributeUpdateListener;
 import io.sapl.test.verification.MockVerificationError;
 import io.sapl.test.verification.Times;
 import lombok.val;
@@ -534,7 +535,7 @@ class MockingAttributeBrokerTests {
 
         @Override
         public synchronized Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
-                java.util.function.Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
+                AttributeUpdateListener onUpdate) {
             openCount.incrementAndGet();
             val sub = new FakeSubscription(subscriptionId, new HashSet<>(initialAttributeDependencies), onUpdate);
             subs.put(subscriptionId, sub);
@@ -568,17 +569,15 @@ class MockingAttributeBrokerTests {
                     snap.put(k, v);
                 }
             }
-            sub.onUpdate.apply(Map.copyOf(snap));
+            sub.onUpdate.onUpdate(Map.copyOf(snap));
         }
 
         private final class FakeSubscription implements Subscription {
-            final String                                                                                     id;
-            final Set<SubscriptionKey>                                                                       attributeDependencies;
-            final java.util.function.Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate;
+            final String                  id;
+            final Set<SubscriptionKey>    attributeDependencies;
+            final AttributeUpdateListener onUpdate;
 
-            FakeSubscription(String id,
-                    Set<SubscriptionKey> attributeDependencies,
-                    java.util.function.Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
+            FakeSubscription(String id, Set<SubscriptionKey> attributeDependencies, AttributeUpdateListener onUpdate) {
                 this.id                    = id;
                 this.attributeDependencies = attributeDependencies;
                 this.onUpdate              = onUpdate;

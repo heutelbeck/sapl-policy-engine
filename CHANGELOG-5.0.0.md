@@ -179,3 +179,7 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - A policy file or bundle that changes while a directory or bundle source loads for the first time is loaded again. Before, the change could be missed until the next one.
 - Breaking: a whole number within 64 bits has one form only. `1E2` and `100.0` are `100`, also where values are written as JSON, and `2.50 * 2` is `5` instead of `5.00`.
 - Breaking: the Docker image of SAPL Node no longer contains Spring Cloud Bindings. Service bindings of Kubernetes are not translated to Spring properties.
+- Breaking: `AttributeBroker.open` takes an `AttributeUpdateListener` instead of a `Function`. `AttributeSubscriptionObserver` and its failure callback are removed. The attribute broker no longer ends a subscription: a source that cannot be attached is an error value of its attribute.
+- A PIP that takes over an attribute keeps the value the attribute had, from the repository or from a previous PIP, until it delivers its first value. Before, the attribute had no value in between.
+- The time of an attribute observation serves the audit of a decision only. If the clock of the attribute broker cannot be read, values are observed all the same and recorded at the epoch, and the failure is logged. Before, decisions became `INDETERMINATE` and their streams ended.
+- A PIP or an attribute repository that throws an `Error`, such as a `NoClassDefFoundError`, is an error value of its attributes. Before, opening a subscription could wait forever.

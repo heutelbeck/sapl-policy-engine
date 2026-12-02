@@ -57,7 +57,6 @@ import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
 import io.sapl.ast.Outcome;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeSubscriptionObserver;
 import io.sapl.attributes.broker.BrokerEvalLoops;
 import io.sapl.attributes.broker.EvaluationException;
 import io.sapl.attributes.broker.HeadCache;
@@ -714,7 +713,7 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
         val terminated                 = new AtomicBoolean(false);
         val firstAttributeDependencies = headCache.brokerAttributeDependenciesFor(initialAttributeDependencies);
         val handle                     = attributeBroker.open(subscriptionId, firstAttributeDependencies,
-                new AttributeSubscriptionObserver(brokerSnap -> {
+                brokerSnap -> {
                                                    if (terminated.get()) {
                                                        // A prior round failed and surfaced INDETERMINATE. Idle on the
                                                        // last dep set until the consumer closes the stream.
@@ -747,14 +746,7 @@ public final class BlockingPolicyDecisionPoint implements StreamingPolicyDecisio
                                                        out.complete();
                                                        return firstAttributeDependencies;
                                                    }
-                                               },
-                        failure -> {
-                            if (terminated.compareAndSet(false, true)) {
-                                log.error(ERROR_MULTI_EVALUATION_THREW, subscriptionId, failure.getMessage(), failure);
-                                out.put(indeterminateFor(items));
-                                out.complete();
-                            }
-                        }));
+                                               });
         out.onClose(handle::close);
         return out;
     }

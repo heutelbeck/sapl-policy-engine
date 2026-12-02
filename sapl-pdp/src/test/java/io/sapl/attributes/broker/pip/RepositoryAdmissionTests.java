@@ -20,12 +20,14 @@ package io.sapl.attributes.broker.pip;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.key;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
+import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Palette;
 import io.sapl.attributes.broker.AttributeRepository;
-import io.sapl.attributes.broker.AttributeSubscriptionObserver;
 import io.sapl.attributes.broker.repository.AttributeAssignment;
 import io.sapl.attributes.broker.repository.RepositoryKey;
 import io.sapl.attributes.broker.repository.RepositoryState;
@@ -135,30 +137,31 @@ class RepositoryAdmissionTests {
 
     @ValueSource(booleans = { true, false })
     @ParameterizedTest(name = "newer revision already admitted before timestamp failure = {0}")
-    @DisplayName("a timestamp failure can retire only a registration and revision that still need admission")
-    void whenTimestampingAnIncomingViewFailsThenOnlyTheCurrentRevisionCanTerminateTheConsumer(boolean overtaken)
+    @DisplayName("a view that cannot be timestamped is installed at the epoch unless a newer one overtook it, and the route stays registered")
+    void whenTimestampingAnIncomingViewFailsThenItIsInstalledAtTheEpochAndTheRouteStaysRegistered(boolean overtaken)
             throws Exception {
-        val           source   = new ViewSource();
-        val           enter    = new CompletableFuture<Void>();
-        val           resume   = new CompletableFuture<Void>();
-        val           armed    = new AtomicBoolean();
-        val           failed   = new DateTimeException("Observation clock stopped.");
-        InstantSource clock    = () -> {
-                                   if (armed.compareAndSet(true, false)) {
-                                       enter.complete(null);
-                                       resume.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                                       throw failed;
-                                   }
-                                   return Instant.EPOCH;
-                               };
-        val           key      = key();
-        val           failures = new CopyOnWriteArrayList<RuntimeException>();
-        val           values   = new CopyOnWriteArrayList<Value>();
+        val           source    = new ViewSource();
+        val           enter     = new CompletableFuture<Void>();
+        val           resume    = new CompletableFuture<Void>();
+        val           armed     = new AtomicBoolean();
+        val           timed     = Instant.EPOCH.plusSeconds(60);
+        InstantSource clock     = () -> {
+                                    if (armed.compareAndSet(true, false)) {
+                                        enter.complete(null);
+                                        resume.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
+                                        throw new DateTimeException("Observation clock stopped.");
+                                    }
+                                    return timed;
+                                };
+        val           key       = key();
+        val           snapshots = new CopyOnWriteArrayList<AttributeSnapshot>();
+        val           unbound   = new AttributeSnapshot(Value.UNDEFINED, timed);
+        val           granted   = new AttributeSnapshot(Value.TRUE, timed);
         try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, source, clock);
-                val reader = broker.open("reader", Set.of(key), new AttributeSubscriptionObserver(inputs -> {
-                    values.add(inputs.get(key).value());
+                val reader = broker.open("reader", Set.of(key), inputs -> {
+                    snapshots.add(inputs.get(key));
                     return Set.of(key);
-                }, failures::add))) {
+                })) {
             val old = source.observers.getFirst();
             old.accept(view(3, Value.TRUE));
             armed.set(true);
@@ -175,28 +178,28 @@ class RepositoryAdmissionTests {
             publish.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
             old.accept(view(4, Value.TRUE));
             if (overtaken) {
-                assertThat(failures).isEmpty();
-                assertThat(values).containsExactly(Value.UNDEFINED, Value.TRUE, Value.FALSE);
+                assertThat(snapshots).containsExactly(unbound, granted, new AttributeSnapshot(Value.FALSE, timed));
             } else {
+                val withoutTime = new AttributeSnapshot(Value.FALSE, Instant.EPOCH);
+                assertThat(snapshots).containsExactly(unbound, granted, withoutTime);
                 old.accept(view(9, Value.TRUE));
-                assertThat(failures).containsExactly(failed);
-                assertThat(values).containsExactly(Value.UNDEFINED, Value.TRUE);
-                assertThat(source.closed).hasValue(1);
-                val recovered = new CopyOnWriteArrayList<Value>();
-                try (val second = broker.open("next", Set.of(key), inputs -> {
-                    recovered.add(inputs.get(key).value());
+                assertThat(snapshots).containsExactly(unbound, granted, withoutTime, granted);
+                val late = new CopyOnWriteArrayList<AttributeSnapshot>();
+                try (val second = broker.open("late", Set.of(key), inputs -> {
+                    late.add(inputs.get(key));
                     return Set.of(key);
                 })) {
-                    source.observers.getLast().accept(view(2, Value.FALSE));
-                    assertThat(recovered).containsExactly(Value.UNDEFINED, Value.FALSE);
+                    assertThat(late).containsExactly(granted);
                 }
             }
+            assertThat(source.observers).as("the route stays registered").hasSize(1);
+            assertThat(source.closed).hasValue(0);
         }
     }
 
     @Test
-    @DisplayName("a failed repository handoff terminates the managed reader before it can receive a retired grant")
-    void whenARepositoryRegistrationFailsDuringPipUnloadThenItsPreparedGrantCannotReachTheReader() throws Exception {
+    @DisplayName("a view that cannot be timestamped during the handoff from an unloaded PIP reaches the reader as the current state")
+    void whenAViewCannotBeTimestampedDuringPipUnloadThenTheReaderReceivesTheCurrentState() throws Exception {
         val           source       = new ViewSource();
         val           entered      = new CompletableFuture<Void>();
         val           resume       = new CompletableFuture<Void>();
@@ -215,15 +218,14 @@ class RepositoryAdmissionTests {
                                    };
         val           target       = key();
         val           other        = key("ward.department");
-        val           failures     = new CopyOnWriteArrayList<RuntimeException>();
         val           values       = new CopyOnWriteArrayList<Value>();
         try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, source, clock);
                 val resident = broker.open("resident", Set.of(other), inputs -> Set.of(other))) {
             val pip = broker.load(new Palette(LatestSlotStream::new));
-            try (val reader = broker.open("reader", Set.of(target), new AttributeSubscriptionObserver(inputs -> {
+            try (val reader = broker.open("reader", Set.of(target), inputs -> {
                 values.add(inputs.get(target).value());
                 return Set.of(target);
-            }, failures::add))) {
+            })) {
                 val removal = CompletableFuture.runAsync(() -> {
                     unloading.set(Thread.currentThread());
                     pip.unload();
@@ -238,14 +240,80 @@ class RepositoryAdmissionTests {
                     resume.complete(null);
                 }
                 removal.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                assertThat(values).doesNotContain(Value.TRUE);
-                assertThat(failures).containsExactly(clockFailure);
+                assertThat(values).containsExactly(Value.FALSE);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a PIP that is loaded while the registration of its attribute fails still takes the attribute over")
+    void whenARegistrationFailsWhileAPipIsLoadedThenThePipTakesOver() throws Exception {
+        val entered    = new CompletableFuture<Void>();
+        val refuse     = new CompletableFuture<Void>();
+        val failure    = new IllegalStateException("The repository refuses the registration.");
+        val repository = new ViewSource() {
+                           @Override
+                           public StateRegistration observeState(String tenant, String configuration,
+                                   Consumer<RepositoryState> observer) {
+                               entered.complete(null);
+                               refuse.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
+                               throw failure;
+                           }
+                       };
+        val key        = key();
+        val sources    = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
+        val values     = new CopyOnWriteArrayList<Value>();
+        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+            val opened = CompletableFuture.supplyAsync(() -> broker.open("reader", Set.of(key), inputs -> {
+                values.add(inputs.get(key).value());
+                return Set.of(key);
+            }), Thread::startVirtualThread);
+            entered.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+            // The PIP is selected for the attribute while its registration is still under way.
+            // The registration then fails before the PIP is in place. The broker opens a
+            // source of the PIP for every attempt to put it in place, and uses the last one.
+            broker.load(new Palette(() -> {
+                refuse.complete(null);
+                opened.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
+                val source = new LatestSlotStream<Value>();
+                sources.add(source);
+                return source;
+            }));
+            try (val reader = opened.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                await().atMost(LIMIT).untilAsserted(() -> {
+                    sources.forEach(source -> source.put(Value.TRUE));
+                    assertThat(values).startsWith(Value.error(failure)).endsWith(Value.TRUE)
+                            .containsOnly(Value.error(failure), Value.TRUE);
+                });
             }
         }
     }
 
     private static RepositoryState view(long revision, Value value) {
         return new RepositoryState(revision, Map.of(KEY, new RepositoryState.Binding(revision, value)), null);
+    }
+
+    @Test
+    @DisplayName("a repository that throws an Error at registration is an error value for the reader instead of an open that never returns")
+    void whenTheRegistrationThrowsAnErrorThenTheReaderOpensWithAnErrorValue() throws Exception {
+        val repository = new ViewSource() {
+                           @Override
+                           public StateRegistration observeState(String tenant, String configuration,
+                                   Consumer<RepositoryState> observer) {
+                               throw new NoClassDefFoundError("io/example/MissingDriver");
+                           }
+                       };
+        val key        = key();
+        val values     = new CopyOnWriteArrayList<Value>();
+        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+            val opened = CompletableFuture.supplyAsync(() -> broker.open("reader", Set.of(key), inputs -> {
+                values.add(inputs.get(key).value());
+                return Set.of(key);
+            }), Thread::startVirtualThread);
+            try (val reader = opened.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                assertThat(values).singleElement().isInstanceOf(ErrorValue.class);
+            }
+        }
     }
 
     private static class ViewSource implements AttributeRepository {

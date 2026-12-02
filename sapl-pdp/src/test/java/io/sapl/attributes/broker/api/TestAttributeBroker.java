@@ -21,6 +21,7 @@ import io.sapl.api.model.AttributeSnapshot;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.AttributeUpdateListener;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
@@ -32,7 +33,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
  * In-memory {@link AttributeBroker} for tests, modelled on the production
@@ -94,7 +94,7 @@ public final class TestAttributeBroker implements AttributeBroker {
      * {@link #register(String)} followed
      * by an immediate publish to every key with this name that enters a
      * subscription's dep set. Tests that call this
-     * before {@link #open(String, Set, Function)} see the gate open in one step
+     * before {@link #open(String, Set, AttributeUpdateListener)} see the gate open in one step
      * with the primed value already in the
      * snapshot.
      */
@@ -104,7 +104,7 @@ public final class TestAttributeBroker implements AttributeBroker {
 
     @Override
     public Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
-            Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
+            AttributeUpdateListener onUpdate) {
         if (subscriptionId == null || subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
@@ -241,15 +241,13 @@ public final class TestAttributeBroker implements AttributeBroker {
     }
 
     private final class SubscriptionImpl implements Subscription {
-        final String                                                                  id;
-        final Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate;
-        Set<SubscriptionKey>                                                          attributeDependencies;
-        boolean                                                                       gateOpen;
-        boolean                                                                       closed;
+        final String                  id;
+        final AttributeUpdateListener onUpdate;
+        Set<SubscriptionKey>          attributeDependencies;
+        boolean                       gateOpen;
+        boolean                       closed;
 
-        SubscriptionImpl(String id,
-                Set<SubscriptionKey> attributeDependencies,
-                Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
+        SubscriptionImpl(String id, Set<SubscriptionKey> attributeDependencies, AttributeUpdateListener onUpdate) {
             this.id                    = id;
             this.attributeDependencies = attributeDependencies;
             this.onUpdate              = onUpdate;
@@ -285,8 +283,8 @@ public final class TestAttributeBroker implements AttributeBroker {
         }
 
         void fireCallback() {
-            Map<SubscriptionKey, AttributeSnapshot>                                 snapshot;
-            Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> cb;
+            Map<SubscriptionKey, AttributeSnapshot> snapshot;
+            AttributeUpdateListener                 cb;
             synchronized (TestAttributeBroker.this) {
                 if (closed) {
                     return;
@@ -296,7 +294,7 @@ public final class TestAttributeBroker implements AttributeBroker {
             }
             Set<SubscriptionKey> newAttributeDependencies;
             try {
-                newAttributeDependencies = cb.apply(snapshot);
+                newAttributeDependencies = cb.onUpdate(snapshot);
             } catch (RuntimeException e) {
                 log.error(ERROR_ONUPDATE_THREW, id, e.getMessage(), e);
                 return;

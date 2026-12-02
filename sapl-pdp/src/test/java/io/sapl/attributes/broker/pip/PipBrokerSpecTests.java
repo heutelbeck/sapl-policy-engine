@@ -29,6 +29,7 @@ import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
+import io.sapl.attributes.broker.AttributeUpdateListener;
 import lombok.val;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
@@ -44,7 +45,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -113,7 +113,7 @@ class PipBrokerSpecTests {
             this.attributeDependencies = attributeDependencies;
         }
 
-        Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> asCallback() {
+        AttributeUpdateListener asCallback() {
             return snapshot -> {
                 snapshots.add(snapshot);
                 return attributeDependencies;
@@ -150,7 +150,7 @@ class PipBrokerSpecTests {
                 val k          = key("instrumented.tracked");
                 val recorder   = new Recorder(Set.of(k));
                 val fireCount  = new AtomicInteger();
-                val countingCb = (Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>>) snapshot -> {
+                val countingCb = (AttributeUpdateListener) snapshot -> {
                                    fireCount.incrementAndGet();
                                    recorder.snapshots.add(snapshot);
                                    sleepUninterruptibly(Duration.ofMillis(40));

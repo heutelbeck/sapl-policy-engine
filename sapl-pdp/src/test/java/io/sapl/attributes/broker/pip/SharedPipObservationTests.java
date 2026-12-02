@@ -32,7 +32,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.Function;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,6 +50,7 @@ import io.sapl.api.pdp.Decision;
 import io.sapl.api.stream.QueueStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.AttributeUpdateListener;
 import io.sapl.pdp.PolicyDecisionPointBuilder;
 import lombok.val;
 
@@ -366,12 +366,11 @@ class SharedPipObservationTests {
         }
 
         @Override
-        public Subscription open(String id, Set<SubscriptionKey> initial,
-                Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> evaluator) {
+        public Subscription open(String id, Set<SubscriptionKey> initial, AttributeUpdateListener evaluator) {
             val subscription = (PolicyInformationPointAttributeBroker.BrokerSubscription) broker.open(id, initial,
                     inputs -> {
                         rounds.add(inputs);
-                        val next = evaluator.apply(inputs);
+                        val next = evaluator.onUpdate(inputs);
                         if (inputs.keySet().stream().anyMatch(SharedPipObservationTests::isTick)
                                 && firstComplete.complete(inputs)) {
                             resumeEvaluation.orTimeout(5, TimeUnit.SECONDS).join();

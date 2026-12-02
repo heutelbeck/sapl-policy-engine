@@ -75,11 +75,11 @@ class BrokerEvalLoopsTests {
         return new AttributeBroker() {
             @Override
             public Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
-                    Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
+                    AttributeUpdateListener onUpdate) {
                 val snapshot = new AttributeSnapshot(Value.of("ready"), Instant.parse("2026-05-17T12:00:00Z"));
                 val thread   = new Thread(() -> {
                                  try {
-                                     onUpdate.apply(Map.of(key, snapshot));
+                                     onUpdate.onUpdate(Map.of(key, snapshot));
                                  } catch (RuntimeException ignored) {
                                      // The real broker swallows callback throws. The helper must
                                      // not depend on the broker re-surfacing them to the caller.
@@ -107,11 +107,11 @@ class BrokerEvalLoopsTests {
         return new AttributeBroker() {
             @Override
             public Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
-                    Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
+                    AttributeUpdateListener onUpdate) {
                 val snapshot = new AttributeSnapshot(Value.of("ready"), Instant.parse("2026-05-17T12:00:00Z"));
                 for (int i = 0; i < fires; i++) {
                     try {
-                        onUpdate.apply(Map.of(key, snapshot));
+                        onUpdate.onUpdate(Map.of(key, snapshot));
                     } catch (RuntimeException ignored) {
                         // The real broker swallows callback throws on its dispatch thread.
                     }

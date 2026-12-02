@@ -87,7 +87,9 @@ final class AttributeStream implements Stream<Value> {
     private volatile boolean              closed = false;
 
     // The pump distinguishes real source values from synthetic first-value absence before they share a mailbox.
+    // While a replacement value is awaited, the absence is withheld. Guarded by this.
     private boolean awaitingReplacementValue;
+    private boolean absenceWithheld;
 
     // Interrupted on close() so a pump parked in a sleep exits promptly.
     // Package-private for lifecycle tests.
@@ -303,15 +305,30 @@ final class AttributeStream implements Stream<Value> {
         }
     }
 
-    private void publishInitialAbsence() {
-        if (!awaitingReplacementValue) {
+    private synchronized void publishInitialAbsence() {
+        if (awaitingReplacementValue) {
+            absenceWithheld = true;
+        } else {
             publish(Value.UNDEFINED);
         }
     }
 
-    private void publish(Value value) {
+    /**
+     * Tells a stream that was opened to replace a source that there is no
+     * observation to keep. From now on it reports the absence of a first value
+     * like any other stream, also if the wait for it has already run out.
+     */
+    synchronized void stopAwaitingReplacementValue() {
+        awaitingReplacementValue = false;
+        if (absenceWithheld) {
+            publish(Value.UNDEFINED);
+        }
+    }
+
+    private synchronized void publish(Value value) {
         if (!closed) {
             awaitingReplacementValue = false;
+            absenceWithheld          = false;
             output.put(value);
         }
     }

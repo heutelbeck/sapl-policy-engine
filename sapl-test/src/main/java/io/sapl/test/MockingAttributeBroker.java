@@ -22,6 +22,7 @@ import io.sapl.api.model.AttributeSnapshot;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.AttributeUpdateListener;
 import io.sapl.test.MockingFunctionBroker.ArgumentMatcher;
 import io.sapl.test.MockingFunctionBroker.ArgumentMatchers;
 import io.sapl.test.verification.AttributeInvocationRecord;
@@ -43,7 +44,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
 
 /**
  * {@link AttributeBroker} mocking facility for tests. Mocks are
@@ -165,7 +165,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
 
     @Override
     public AttributeBroker.Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
-            Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
+            AttributeUpdateListener onUpdate) {
         if (subscriptionId == null || subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
@@ -517,15 +517,13 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     private final class SubscriptionImpl implements AttributeBroker.Subscription {
-        final String                                                                  id;
-        final Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate;
-        Set<SubscriptionKey>                                                          attributeDependencies;
-        boolean                                                                       gateOpen;
-        boolean                                                                       closed;
+        final String                  id;
+        final AttributeUpdateListener onUpdate;
+        Set<SubscriptionKey>          attributeDependencies;
+        boolean                       gateOpen;
+        boolean                       closed;
 
-        SubscriptionImpl(String id,
-                Set<SubscriptionKey> attributeDependencies,
-                Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
+        SubscriptionImpl(String id, Set<SubscriptionKey> attributeDependencies, AttributeUpdateListener onUpdate) {
             this.id                    = id;
             this.attributeDependencies = attributeDependencies;
             this.onUpdate              = onUpdate;
@@ -563,8 +561,8 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
 
         void fireCallback() {
-            Map<SubscriptionKey, AttributeSnapshot>                                 snapshot;
-            Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> cb;
+            Map<SubscriptionKey, AttributeSnapshot> snapshot;
+            AttributeUpdateListener                 cb;
             synchronized (MockingAttributeBroker.this) {
                 if (closed) {
                     return;
@@ -572,7 +570,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
                 snapshot = currentSnapshot();
                 cb       = onUpdate;
             }
-            val newAttributeDependencies = cb.apply(snapshot);
+            val newAttributeDependencies = cb.onUpdate(snapshot);
             if (newAttributeDependencies == null || newAttributeDependencies.isEmpty()) {
                 throw new IllegalStateException(ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY.formatted(id));
             }

@@ -31,6 +31,7 @@ import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
 import io.sapl.attributes.broker.AttributeRepository;
+import io.sapl.attributes.broker.AttributeUpdateListener;
 import io.sapl.attributes.broker.pip.PipLoadException;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
 import io.sapl.attributes.broker.repository.AttributeAssignment;
@@ -67,7 +68,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 import static java.lang.invoke.MethodHandles.lookup;
 import static java.lang.invoke.MethodHandles.privateLookupIn;
@@ -122,7 +122,7 @@ class PolicyInformationPointAttributeBrokerTests {
             this.attributeDependencies = attributeDependencies;
         }
 
-        Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> asCallback() {
+        AttributeUpdateListener asCallback() {
             return snapshot -> {
                 snapshots.add(snapshot);
                 return attributeDependencies;
@@ -835,52 +835,54 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Test
-        @DisplayName("a throwing attribute dependency activation rolls back the attribute dependencies already attached in the same open")
-        void whenDependencyActivationThrowsThenAttachedDependenciesRolledBack() {
-            val okObserveCount = new AtomicInteger();
-            val delegate       = new InMemoryAttributeRepository();
-            val fallback       = new AttributeRepository() {
-                                   @Override
-                                   public void close() {
-                                       delegate.close();
-                                   }
+        @DisplayName("a repository route that cannot be observed is an error value for its keys while other routes are served, and a later reader attaches anew")
+        void whenARepositoryRouteCannotBeObservedThenItsKeysAreErrorsAndALaterReaderAttachesAnew() {
+            val unavailable  = new AtomicBoolean(true);
+            val failure      = new IllegalStateException("activation failed");
+            val delegate     = new InMemoryAttributeRepository();
+            val fallback     = new AttributeRepository() {
+                                 @Override
+                                 public void close() {
+                                     delegate.close();
+                                 }
 
-                                   @Override
-                                   public void publish(List<AttributeAssignment> assignments) {
-                                       delegate.publish(assignments);
-                                   }
+                                 @Override
+                                 public void publish(List<AttributeAssignment> assignments) {
+                                     delegate.publish(assignments);
+                                 }
 
-                                   @Override
-                                   public StateRegistration observeState(String pdpId, String configurationId,
-                                           Consumer<RepositoryState> onUpdate) {
-                                       if ("unavailable".equals(configurationId)) {
-                                           throw new IllegalStateException("activation failed");
-                                       }
-                                       okObserveCount.incrementAndGet();
-                                       return delegate.observeState(pdpId, configurationId, onUpdate);
-                                   }
-                               };
-            val scopedBroker   = new PolicyInformationPointAttributeBroker(Duration.ZERO, fallback);
+                                 @Override
+                                 public StateRegistration observeState(String pdpId, String configurationId,
+                                         Consumer<RepositoryState> onUpdate) {
+                                     if ("unavailable".equals(configurationId) && unavailable.get()) {
+                                         throw failure;
+                                     }
+                                     return delegate.observeState(pdpId, configurationId, onUpdate);
+                                 }
+                             };
+            val scopedBroker = new PolicyInformationPointAttributeBroker(Duration.ZERO, fallback);
             try {
                 val ok        = envKey("fallback.ok");
                 val requested = envInvocation("fallback.boom");
                 val boom      = new SubscriptionKey(new AttributeFinderInvocation(requested.pdpId(), "unavailable",
                         requested.attributeName().full(), requested.arguments(), requested.options(), requested.ctx()),
                         false);
-                // Ordered so the good attribute dependency attaches before the failing one throws.
-                val orderedAttributeDependencies = new LinkedHashSet<>(List.of(ok, boom));
-
-                assertThatThrownBy(
-                        () -> scopedBroker.open("s1", orderedAttributeDependencies, s -> orderedAttributeDependencies))
-                        .isInstanceOf(IllegalStateException.class);
-                assertThat(okObserveCount).hasValue(1);
-
-                // Rollback must have torn down the attached "ok" attribute dependency, so reopening
-                // activates a fresh invocation, not a leak.
-                val okOnly = Set.of(ok);
-                val sub    = scopedBroker.open("s2", okOnly, s -> okOnly);
-                assertThat(okObserveCount).hasValue(2);
-                sub.close();
+                val both      = new LinkedHashSet<>(List.of(ok, boom));
+                val rounds    = new CopyOnWriteArrayList<List<Value>>();
+                try (val reader = scopedBroker.open("s1", both, inputs -> {
+                    rounds.add(List.of(inputs.get(ok).value(), inputs.get(boom).value()));
+                    return both;
+                })) {
+                    assertThat(rounds).containsExactly(List.of(Value.UNDEFINED, Value.error(failure)));
+                }
+                unavailable.set(false);
+                try (val later = scopedBroker.open("s2", both, inputs -> {
+                    rounds.add(List.of(inputs.get(ok).value(), inputs.get(boom).value()));
+                    return both;
+                })) {
+                    assertThat(rounds).containsExactly(List.of(Value.UNDEFINED, Value.error(failure)),
+                            List.of(Value.UNDEFINED, Value.UNDEFINED));
+                }
             } finally {
                 scopedBroker.close();
                 fallback.close();

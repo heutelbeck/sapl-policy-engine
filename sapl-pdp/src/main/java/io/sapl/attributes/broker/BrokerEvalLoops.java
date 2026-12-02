@@ -168,42 +168,36 @@ public class BrokerEvalLoops {
         val headCache                          = new HeadCache();
         val initialBrokerAttributeDependencies = headCache.brokerAttributeDependenciesFor(initialAttributeDependencies);
         val terminated                         = new AtomicBoolean(false);
-        return broker.open(subscriptionId, initialBrokerAttributeDependencies,
-                new AttributeSubscriptionObserver(brokerSnap -> {
-                    if (terminated.get()) {
-                        // A prior round already terminated the loop. Idle on the last dep set
-                        // (broker requires non-empty) until the consumer closes the stream.
-                        return initialBrokerAttributeDependencies;
-                    }
-                    try {
-                        val full = headCache.merge(brokerSnap);
-                        val r = guardStack(evaluator, full);
-                        onResult.accept(r, full);
-                        val newAttributeDependencies = nextAttributeDependencies.apply(r);
-                        headCache.captureFrom(brokerSnap);
-                        headCache.retainOnly(newAttributeDependencies);
-                        val brokerAttributeDependencies = headCache
-                                .brokerAttributeDependenciesFor(newAttributeDependencies);
-                        if (brokerAttributeDependencies.isEmpty()) {
-                            // The policy collapsed to a constant: no attribute deps remain. The
-                            // final decision was already emitted via onResult. Complete the stream
-                            // (clean teardown) rather than hand the broker an illegal empty set.
-                            terminated.set(true);
-                            onTerminate.accept(null);
-                            return initialBrokerAttributeDependencies;
-                        }
-                        return brokerAttributeDependencies;
-                    } catch (RuntimeException e) {
-                        terminated.set(true);
-                        log.error(ERROR_EVAL_CALLBACK_THREW, subscriptionId, e.getMessage(), e);
-                        onTerminate.accept(e);
-                        return initialBrokerAttributeDependencies;
-                    }
-                }, failure -> {
-                    if (terminated.compareAndSet(false, true)) {
-                        onTerminate.accept(failure);
-                    }
-                }));
+        return broker.open(subscriptionId, initialBrokerAttributeDependencies, brokerSnap -> {
+            if (terminated.get()) {
+                // A prior round already terminated the loop. Idle on the last dep set
+                // (broker requires non-empty) until the consumer closes the stream.
+                return initialBrokerAttributeDependencies;
+            }
+            try {
+                val full = headCache.merge(brokerSnap);
+                val r    = guardStack(evaluator, full);
+                onResult.accept(r, full);
+                val newAttributeDependencies = nextAttributeDependencies.apply(r);
+                headCache.captureFrom(brokerSnap);
+                headCache.retainOnly(newAttributeDependencies);
+                val brokerAttributeDependencies = headCache.brokerAttributeDependenciesFor(newAttributeDependencies);
+                if (brokerAttributeDependencies.isEmpty()) {
+                    // The policy collapsed to a constant: no attribute deps remain. The
+                    // final decision was already emitted via onResult. Complete the stream
+                    // (clean teardown) rather than hand the broker an illegal empty set.
+                    terminated.set(true);
+                    onTerminate.accept(null);
+                    return initialBrokerAttributeDependencies;
+                }
+                return brokerAttributeDependencies;
+            } catch (RuntimeException e) {
+                terminated.set(true);
+                log.error(ERROR_EVAL_CALLBACK_THREW, subscriptionId, e.getMessage(), e);
+                onTerminate.accept(e);
+                return initialBrokerAttributeDependencies;
+            }
+        });
     }
 
     /**

@@ -23,7 +23,8 @@ import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.mail
 import static java.lang.invoke.MethodHandles.lookup;
 import static java.lang.invoke.MethodHandles.privateLookupIn;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.awaitility.Awaitility.await;
 
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -53,8 +54,9 @@ import lombok.val;
 class AttributeSourceRetirementTests {
 
     @Test
-    @DisplayName("a failed open disconnects its previously attached source outside the routing lock")
-    void whenASecondDependencyCannotOpenThenItsPredecessorDisconnectsOutsideTheBrokerLock() throws Exception {
+    @DisplayName("a reader with a dependency that cannot be timestamped opens, and closing it disconnects its attached source outside the routing lock")
+    void whenASecondDependencyCannotBeTimestampedThenTheReaderOpensAndItsSourceDisconnectsOutsideTheBrokerLock()
+            throws Exception {
         val           connected = new CompletableFuture<Void>();
         val           failure   = new DateTimeException("Timestamp unavailable for second dependency");
         InstantSource clock     = () -> {
@@ -68,7 +70,8 @@ class AttributeSourceRetirementTests {
                     () -> heldDuringClose.set(routing.isHeldByCurrentThread()));
             broker.load(new Palette(() -> source));
             val dependencies = new LinkedHashSet<>(List.of(key(), key("catalog.missing")));
-            assertThatThrownBy(() -> broker.open("reader", dependencies, ignored -> dependencies)).isSameAs(failure);
+            assertThatCode(() -> broker.open("reader", dependencies, ignored -> dependencies).close())
+                    .doesNotThrowAnyException();
             assertThat(heldDuringClose).as("physical disconnect invoked outside the routing lock").hasValue(false);
         }
     }
@@ -97,7 +100,9 @@ class AttributeSourceRetirementTests {
                 }
                 promotion.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
             }
-            assertThat(heldDuringClose).as("abandoned source disconnected outside the routing lock").hasValue(false);
+            // The pump of the discarded source can already own it and then disconnects it on its own thread.
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(heldDuringClose)
+                    .as("abandoned source disconnected outside the routing lock").hasValue(false));
         }
     }
 

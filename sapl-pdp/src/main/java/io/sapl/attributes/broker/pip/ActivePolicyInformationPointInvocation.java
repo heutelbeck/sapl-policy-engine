@@ -26,7 +26,6 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.HashMap;
@@ -67,9 +66,8 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
     private static final String DEBUG_OPENED             = "Active PIP invocation {} opened for '{}'";
     private static final String DEBUG_PUMP_THREW         = "Active PIP invocation {} pump threw: {}";
     private static final String DEBUG_STREAM_CLOSE_THREW = "Stream close threw: {}";
+    static final String         ERROR_CLOCK_FAILED       = "Active PIP invocation {} could not timestamp a value (engine invariant: reading the time must never throw). The value is observed at the epoch: {}";
     static final String         ERROR_ONVALUE_THREW      = "Active PIP invocation {} onValue handler threw (engine invariant: it must never throw): {}";
-
-    private static final long WARN_LOG_INTERVAL_NANOS = Duration.ofMinutes(1).toNanos();
 
     private static final AtomicLong NEXT_ID = new AtomicLong(Long.MIN_VALUE);
 
@@ -78,8 +76,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
     private final InstantSource             timestampSource;
     private final Consumer<Value>           onValue;
 
-    private final ReentrantLock              admission;
-    private final Consumer<RuntimeException> onFailure;
+    private final ReentrantLock admission;
 
     // Subscriber index + refcount are guarded by the BROKER lock, not by this
     // class's internal lock. Walking only `subscriberRefs` keeps dispatch
@@ -101,11 +98,8 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
     private boolean                                      closed         = false;
     private boolean                                      terminal       = false;
 
-    // Rate-limits the onValue-handler-threw warning to one per minute.
-    // Guarded by `lock`: the pump thread and the broker thread both reach
-    // logHandlerFailure, so the read-modify-write must be serialized.
-    private long    lastWarnLogNanos;
-    private boolean warnLogged;
+    private final LogThrottle clockFailureLog   = new LogThrottle();
+    private final LogThrottle handlerFailureLog = new LogThrottle();
 
     /**
      * @param invocation
@@ -130,9 +124,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
             @Nullable StreamAttributeFinderSpecification sourceSpec,
             InstantSource timestampSource,
             Consumer<Value> onValue) {
-        this(invocation, sourceStream, sourceSpec, timestampSource, onValue, new ReentrantLock(), failure -> {
-            throw failure;
-        });
+        this(invocation, sourceStream, sourceSpec, timestampSource, onValue, new ReentrantLock());
     }
 
     ActivePolicyInformationPointInvocation(AttributeFinderInvocation invocation,
@@ -140,10 +132,8 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
             @Nullable StreamAttributeFinderSpecification sourceSpec,
             InstantSource timestampSource,
             Consumer<Value> onValue,
-            ReentrantLock admission,
-            Consumer<RuntimeException> onFailure) {
+            ReentrantLock admission) {
         this.admission       = admission;
-        this.onFailure       = onFailure;
         this.invocation      = invocation;
         this.sourceStream    = sourceStream;
         this.sourceSpec      = sourceSpec;
@@ -189,6 +179,23 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
     void retainObservation(Optional<AttributeSnapshot> prior) {
         synchronized (lock) {
             latestSnapshot = prior;
+        }
+    }
+
+    /**
+     * Takes the place of another source before the pump is started. An
+     * observation of that source stays until this source delivers a value. If
+     * there is none to keep, this source reports the absence of a first value
+     * like a source that replaces nothing.
+     */
+    void takeOver(Optional<AttributeSnapshot> prior) {
+        Stream<Value> source;
+        synchronized (lock) {
+            latestSnapshot = prior;
+            source         = sourceStream;
+        }
+        if (prior.isEmpty() && source instanceof AttributeStream stream) {
+            stream.stopAwaitingReplacementValue();
         }
     }
 
@@ -366,21 +373,20 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
         }
     }
 
+    /**
+     * The time of an observation serves the audit of a decision only. A value
+     * that cannot be timestamped is published all the same, at the epoch, which
+     * marks its time as unknown.
+     */
     private void publishInternal(Value value, @Nullable Stream<Value> publisher) {
         Instant observedAt;
         try {
             observedAt = timestampSource.instant();
         } catch (RuntimeException failure) {
-            if (publisher == null) {
-                throw failure;
+            if (clockFailureLog.isDue()) {
+                log.error(ERROR_CLOCK_FAILED, id, failure.getMessage(), failure);
             }
-            synchronized (lock) {
-                if (closed || terminal || publisher != sourceStream) {
-                    return;
-                }
-            }
-            onFailure.accept(failure);
-            return;
+            observedAt = Instant.EPOCH;
         }
         admission.lock();
         try {
@@ -399,22 +405,9 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
         try {
             onValue.accept(value);
         } catch (RuntimeException e) {
-            logHandlerFailure(e);
-        }
-    }
-
-    private void logHandlerFailure(RuntimeException failure) {
-        val           now = System.nanoTime();
-        final boolean shouldLog;
-        synchronized (lock) {
-            shouldLog = !warnLogged || now - lastWarnLogNanos >= WARN_LOG_INTERVAL_NANOS;
-            if (shouldLog) {
-                lastWarnLogNanos = now;
-                warnLogged       = true;
+            if (handlerFailureLog.isDue()) {
+                log.error(ERROR_ONVALUE_THREW, id, e.getMessage(), e);
             }
-        }
-        if (shouldLog) {
-            log.error(ERROR_ONVALUE_THREW, id, failure.getMessage(), failure);
         }
     }
 

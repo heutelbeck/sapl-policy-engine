@@ -1,0 +1,257 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.attributes.broker.pip;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import io.sapl.api.attributes.AttributeAccessContext;
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.SubscriptionKey;
+import io.sapl.api.model.Value;
+import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.AttributeRepository;
+import io.sapl.attributes.broker.repository.AttributeAssignment;
+import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.broker.repository.RepositoryState;
+import lombok.val;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
+
+@Timeout(90)
+@DisplayName("A clock that fails while a repository publishes under load")
+class RepositoryClockFailureStressTests {
+
+    private static final int      NUMBER_OF_KEYS    = 16;
+    private static final int      KEYS_PER_CONSUMER = 4;
+    private static final int      STABLE_CONSUMERS  = 200;
+    private static final int      CHURNING_THREADS  = 4;
+    private static final Duration OUTAGES           = Duration.ofSeconds(3);
+    private static final Duration RECOVERY_BUDGET   = Duration.ofSeconds(45);
+    private static final Duration BACKOFF           = Duration.ofMillis(20);
+    private static final Duration PAUSE_SLACK       = Duration.ofSeconds(5);
+
+    @Test
+    @DisplayName("while the clock throws again and again under load, the route stays registered, no reader sees an error, and every reader sees the final values")
+    void whenTheClockThrowsUnderLoadThenTheRouteStaysRegisteredAndEveryReaderSeesTheFinalValues() throws Exception {
+        val           clockDown      = new AtomicBoolean();
+        val           clockFailures  = new AtomicInteger();
+        val           repository     = new PublishingRepository();
+        InstantSource clock          = () -> {
+                                         if (clockDown.get()) {
+                                             clockFailures.incrementAndGet();
+                                             throw new DateTimeException("Observation clock stopped.");
+                                         }
+                                         return Instant.EPOCH;
+                                     };
+        val           keys           = keys();
+        val           readers        = new ArrayList<Reader>();
+        val           stop           = new AtomicBoolean();
+        val           failures       = new CopyOnWriteArrayList<Throwable>();
+        val           errorsObserved = new AtomicInteger();
+        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository, clock)) {
+            for (int i = 0; i < STABLE_CONSUMERS; i++) {
+                readers.add(new Reader(broker, errorsObserved, "stable-" + i, keysOf(keys, i)));
+            }
+            val workers = new ArrayList<Thread>();
+            workers.add(Thread.startVirtualThread(() -> guarded(failures, () -> {
+                while (!stop.get()) {
+                    clockDown.set(ThreadLocalRandom.current().nextInt(3) == 0);
+                    pause(Duration.ofMillis(40));
+                }
+            })));
+            workers.add(Thread.startVirtualThread(() -> guarded(failures, () -> {
+                while (!stop.get()) {
+                    repository.publish(Value.of(ThreadLocalRandom.current().nextInt(1000)));
+                    pause(Duration.ofMillis(5));
+                }
+            })));
+            for (int thread = 0; thread < CHURNING_THREADS; thread++) {
+                val prefix = "churn-" + thread + "-";
+                workers.add(Thread.startVirtualThread(() -> guarded(failures, () -> {
+                    for (int i = 0; !stop.get(); i++) {
+                        new Reader(broker, errorsObserved, prefix + i, keysOf(keys, i)).close();
+                    }
+                })));
+            }
+            pause(OUTAGES);
+            stop.set(true);
+            for (val worker : workers) {
+                worker.join();
+            }
+            clockDown.set(false);
+            val last = Value.of("final");
+            await().atMost(RECOVERY_BUDGET).pollInterval(Duration.ofMillis(100)).untilAsserted(() -> {
+                repository.publish(last);
+                assertThat(readers).allSatisfy(reader -> assertThat(reader.latest())
+                        .as("the latest values of %s", reader.id).containsOnly(last));
+            });
+            assertThat(failures).as("failures of the workers and of the readers").isEmpty();
+            readers.forEach(Reader::close);
+        }
+        assertThat(clockFailures).as("times the clock threw during the outages").hasPositiveValue();
+        assertThat(errorsObserved).as("error values the readers observed").hasValue(0);
+        assertThat(repository.opened).as("registrations of the one route").hasValue(1);
+        assertThat(repository.closed).as("registrations closed after the broker is closed").hasValue(1);
+    }
+
+    private static List<SubscriptionKey> keys() {
+        val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+        val keys    = new ArrayList<SubscriptionKey>();
+        for (int i = 0; i < NUMBER_OF_KEYS; i++) {
+            keys.add(new SubscriptionKey(new AttributeFinderInvocation("tenant", "configuration", "ward.bed" + i,
+                    List.of(), new AttributeOptions(Duration.ofMinutes(1), Duration.ofHours(1), BACKOFF, 0L, false),
+                    context), false));
+        }
+        return keys;
+    }
+
+    private static Set<SubscriptionKey> keysOf(List<SubscriptionKey> keys, int consumer) {
+        val chosen = new LinkedHashSet<SubscriptionKey>();
+        for (int i = 0; i < KEYS_PER_CONSUMER; i++) {
+            chosen.add(keys.get((consumer + i * 3) % keys.size()));
+        }
+        return chosen;
+    }
+
+    private static void pause(Duration duration) {
+        await().pollDelay(duration).atMost(duration.plus(PAUSE_SLACK)).until(() -> true);
+    }
+
+    private static void guarded(List<Throwable> failures, Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException | Error failure) {
+            failures.add(failure);
+        }
+    }
+
+    /** A subscription that remembers the latest value of each of its keys. */
+    private static final class Reader implements AutoCloseable {
+        final String                       id;
+        final Set<SubscriptionKey>         keys;
+        final Map<SubscriptionKey, Value>  latest = new ConcurrentHashMap<>();
+        final AttributeBroker.Subscription subscription;
+
+        Reader(AttributeBroker broker, AtomicInteger errorsObserved, String id, Set<SubscriptionKey> keys) {
+            this.id           = id;
+            this.keys         = keys;
+            this.subscription = broker.open(id, keys, inputs -> {
+                                  inputs.forEach((key, snapshot) -> {
+                                                        if (snapshot.value() instanceof ErrorValue) {
+                                                            errorsObserved.incrementAndGet();
+                                                        }
+                                                        latest.put(key, snapshot.value());
+                                                    });
+                                  return keys;
+                              });
+        }
+
+        List<Value> latest() {
+            val values = new ArrayList<Value>();
+            for (val key : keys) {
+                values.add(latest.getOrDefault(key, Value.UNDEFINED));
+            }
+            return values;
+        }
+
+        @Override
+        public void close() {
+            subscription.close();
+        }
+    }
+
+    /** A repository that binds every key to the published value. */
+    private static final class PublishingRepository implements AttributeRepository {
+        final AtomicInteger                   opened    = new AtomicInteger();
+        final AtomicInteger                   closed    = new AtomicInteger();
+        final AtomicLong                      revision  = new AtomicLong(1);
+        final List<Consumer<RepositoryState>> observers = new CopyOnWriteArrayList<>();
+        final List<RepositoryKey>             bound     = new ArrayList<>(NUMBER_OF_KEYS);
+
+        PublishingRepository() {
+            for (val key : keys()) {
+                bound.add(RepositoryKey.fromInvocation(key.invocation()));
+            }
+        }
+
+        void publish(Value value) {
+            val state = view(revision.incrementAndGet(), value);
+            for (val observer : observers) {
+                observer.accept(state);
+            }
+        }
+
+        private RepositoryState view(long viewRevision, Value value) {
+            val bindings = new HashMap<RepositoryKey, RepositoryState.Binding>();
+            for (val key : bound) {
+                bindings.put(key, new RepositoryState.Binding(viewRevision, value));
+            }
+            return new RepositoryState(viewRevision, bindings, null);
+        }
+
+        @Override
+        public StateRegistration observeState(String tenant, String configuration, Consumer<RepositoryState> observer) {
+            opened.incrementAndGet();
+            observers.add(observer);
+            return new StateRegistration() {
+                @Override
+                public RepositoryState initialState() {
+                    return new RepositoryState(0, Map.of(), null);
+                }
+
+                @Override
+                public void close() {
+                    observers.remove(observer);
+                    closed.incrementAndGet();
+                }
+            };
+        }
+
+        @Override
+        public void publish(List<AttributeAssignment> assignments) {
+            throw new UnsupportedOperationException("This repository delivers prepared views.");
+        }
+
+        @Override
+        public void close() {
+            observers.clear();
+        }
+    }
+}

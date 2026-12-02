@@ -169,6 +169,13 @@ public interface AttributeRepository extends AutoCloseable {
      * view could retain an obsolete grant. Recovery requires a complete,
      * trustworthy successor view and observation of its subsequent changes.
      * A numeric revision gap alone does not imply lost data.</li>
+     * <li><b>No failure at registration.</b> This method neither throws nor
+     * returns null, and neither does {@link StateRegistration#initialState()}.
+     * A source that cannot be reached returns a registration whose initial
+     * state is unavailable, reconnects by itself and notifies the complete view
+     * once it has one. Only the source knows when it is reachable again. The
+     * broker cannot observe a registration it never received, and serves an
+     * error value for the keys of that route.</li>
      * </ol>
      * Consumers compare the initial state and all callbacks within the same
      * registration and install only a newer revision than the one already

@@ -25,6 +25,7 @@ import io.sapl.api.model.AttributeSnapshot;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.AttributeUpdateListener;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.broker.repository.RepositoryKey;
 import lombok.val;
@@ -50,7 +51,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -668,7 +668,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
 
     // recorder types --------------------------------------------------------
 
-    private class Recorder implements Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> {
+    private class Recorder implements AttributeUpdateListener {
         final Set<SubscriptionKey>            attributeDependencies;
         final AtomicInteger                   fires = new AtomicInteger();
         volatile AttributeBroker.Subscription subscription;
@@ -682,7 +682,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         @Override
-        public Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+        public Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
             fires.incrementAndGet();
             return attributeDependencies;
         }
@@ -699,7 +699,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         @Override
-        public synchronized Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+        public synchronized Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
             fires.incrementAndGet();
             val attributeDependencies = nextAttributeDependencies;
             // Prepare the next round's attribute dependencies so the broker has to apply a non-trivial diff.
@@ -721,9 +721,9 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         @Override
-        public Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+        public Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
             snapshot.forEach((key, snap) -> latestValues.put(key, snap.value()));
-            return super.apply(snapshot);
+            return super.onUpdate(snapshot);
         }
     }
 

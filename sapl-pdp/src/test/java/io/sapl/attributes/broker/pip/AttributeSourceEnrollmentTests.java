@@ -38,6 +38,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.locks.ReentrantLock;
@@ -50,24 +51,25 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.pdp.PolicyDecisionPointBuilder;
 import io.sapl.api.stream.LatestSlotStream;
-import io.sapl.attributes.broker.AttributeSubscriptionObserver;
 import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Palette;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.broker.repository.RepositoryKey;
 import lombok.val;
 
 @Timeout(20)
-@DisplayName("Attribute enrollment, source ownership and terminal observation failures")
+@DisplayName("Attribute enrollment, source ownership and observations that cannot be timestamped")
 class AttributeSourceEnrollmentTests {
 
     @Test
-    @DisplayName("an observation infrastructure failure reaches single, grouped and one-shot decision owners")
-    void whenTheClockStopsThenEveryDecisionOwnerFailsClosed() throws Exception {
+    @DisplayName("while observations cannot be timestamped, single, grouped and one-shot decisions go on with the values")
+    void whenTheClockStopsThenEveryDecisionOwnerGoesOnWithTheValues() throws Exception {
         val           clockFailed = new AtomicBoolean();
         InstantSource clock       = () -> {
                                       if (clockFailed.get()) {
@@ -97,17 +99,22 @@ class AttributeSourceEnrollmentTests {
                         .containsExactly(Decision.PERMIT, Decision.PERMIT);
                 clockFailed.set(true);
                 streams.forEach(source -> source.put(Value.FALSE));
-                assertThat(single.awaitNext(LIMIT).decision()).isEqualTo(Decision.INDETERMINATE);
-                val failed = grouped.awaitNext(LIMIT);
-                assertThat(List.of(failed.getDecision("left").decision(), failed.getDecision("right").decision()))
-                        .containsExactly(Decision.INDETERMINATE, Decision.INDETERMINATE);
+                assertThat(single.awaitNext(LIMIT).decision()).isEqualTo(Decision.DENY);
+                val refused = grouped.awaitNext(LIMIT);
+                assertThat(List.of(refused.getDecision("left").decision(), refused.getDecision("right").decision()))
+                        .containsExactly(Decision.DENY, Decision.DENY);
+                streams.forEach(source -> source.put(Value.TRUE));
+                assertThat(single.awaitNext(LIMIT).decision()).isEqualTo(Decision.PERMIT);
+                val granted = grouped.awaitNext(LIMIT);
+                assertThat(List.of(granted.getDecision("left").decision(), granted.getDecision("right").decision()))
+                        .containsExactly(Decision.PERMIT, Decision.PERMIT);
             }
             val prior = streams.size();
             val once  = CompletableFuture.supplyAsync(() -> components.pdp().decideOnce(subject),
                     Thread::startVirtualThread);
             await().atMost(LIMIT).until(() -> streams.size() > prior);
             streams.getLast().put(Value.TRUE);
-            assertThat(once.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS).decision()).isEqualTo(Decision.INDETERMINATE);
+            assertThat(once.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS).decision()).isEqualTo(Decision.PERMIT);
         }
     }
 
@@ -312,31 +319,36 @@ class AttributeSourceEnrollmentTests {
     }
 
     @Test
-    @DisplayName("an unsuccessful timestamp on a live PIP terminates the owning observer")
-    void whenAnObservationCannotBeTimestampedThenTheManagedReaderReceivesItsFailure() throws Exception {
-        val           failed      = new DateTimeException("No observation time available.");
+    @DisplayName("a value of a live PIP that cannot be timestamped is observed at the epoch")
+    void whenAnObservationCannotBeTimestampedThenItsValueIsObservedAtTheEpoch() throws Exception {
+        val           observedAt  = Instant.EPOCH.plusSeconds(60);
         val           clockFailed = new AtomicBoolean();
         InstantSource clock       = () -> {
                                       if (clockFailed.get()) {
-                                          throw failed;
+                                          throw new DateTimeException("No observation time available.");
                                       }
-                                      return Instant.EPOCH;
+                                      return observedAt;
                                   };
         val           source      = new LatestSlotStream<Value>();
-        val           first       = new CompletableFuture<Value>();
-        val           failure     = new CompletableFuture<RuntimeException>();
+        val           rounds      = new LinkedBlockingQueue<AttributeSnapshot>();
         val           key         = key();
         try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, null, clock)) {
             broker.load(new Palette(() -> source));
-            try (val reader = broker.open("observer", Set.of(key), new AttributeSubscriptionObserver(inputs -> {
-                first.complete(inputs.get(key).value());
+            try (val reader = broker.open("observer", Set.of(key), inputs -> {
+                rounds.add(inputs.get(key));
                 return Set.of(key);
-            }, failure::complete))) {
+            })) {
                 source.put(Value.TRUE);
-                assertThat(first.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.TRUE);
+                assertThat(rounds.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
+                        .isEqualTo(new AttributeSnapshot(Value.TRUE, observedAt));
                 clockFailed.set(true);
                 source.put(Value.FALSE);
-                assertThat(failure.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isSameAs(failed);
+                assertThat(rounds.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
+                        .isEqualTo(new AttributeSnapshot(Value.FALSE, Instant.EPOCH));
+                clockFailed.set(false);
+                source.put(Value.TRUE);
+                assertThat(rounds.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
+                        .isEqualTo(new AttributeSnapshot(Value.TRUE, observedAt));
             }
         }
     }
@@ -448,6 +460,26 @@ class AttributeSourceEnrollmentTests {
             try (val reader = broker.open("outer", Set.of(remote), inputs -> Set.of(remote))) {
                 circular.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
                 assertThat(nested.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.UNDEFINED);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a PIP that throws an Error, such as a missing class, is an error value for the reader instead of an open that never returns")
+    void whenAPipThrowsAnErrorThenTheReaderOpensWithAnErrorValue() throws Exception {
+        val key    = key();
+        val values = new CopyOnWriteArrayList<Value>();
+        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO)) {
+            broker.load(new Palette(() -> {
+                throw new NoClassDefFoundError("io/example/MissingClient");
+            }));
+            val opened = CompletableFuture.supplyAsync(() -> broker.open("reader", Set.of(key), inputs -> {
+                values.add(inputs.get(key).value());
+                return Set.of(key);
+            }), Thread::startVirtualThread);
+            try (val reader = opened.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(values).isNotEmpty()
+                        .allSatisfy(value -> assertThat(value).isInstanceOf(ErrorValue.class)));
             }
         }
     }

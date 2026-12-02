@@ -25,8 +25,10 @@ import static org.awaitility.Awaitility.await;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -45,12 +47,15 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
+import io.sapl.api.model.AttributeSnapshot;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
+import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.broker.repository.RepositoryKey;
 import io.sapl.pdp.PolicyDecisionPointBuilder;
 import lombok.val;
 
@@ -175,6 +180,93 @@ class AttributeSourceReplacementTests {
         }
     }
 
+    @Test
+    @DisplayName("a PIP that takes over an attribute from the repository keeps the repository value until its own first value")
+    void whenAPipTakesOverFromTheRepositoryThenTheRepositoryValueStaysUntilThePipDelivers() {
+        val color      = key();
+        val tick       = key("clock.tick");
+        val both       = new LinkedHashSet<>(List.of(color, tick));
+        val colors     = new LatestSlotStream<Value>();
+        val ticks      = new LatestSlotStream<Value>();
+        val first      = Value.of(1);
+        val second     = Value.of(2);
+        val rounds     = new CopyOnWriteArrayList<List<Optional<Value>>>();
+        val repository = new InMemoryAttributeRepository();
+        repository.publish(RepositoryKey.fromInvocation(color.invocation()), BLUE);
+        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+            broker.load(new Ticker(() -> ticks));
+            ticks.put(first);
+            try (val reader = broker.open("reader", both, inputs -> {
+                rounds.add(List.of(Optional.ofNullable(inputs.get(color)).map(AttributeSnapshot::value),
+                        Optional.ofNullable(inputs.get(tick)).map(AttributeSnapshot::value)));
+                return both;
+            })) {
+                val fromRepository  = round(BLUE, first);
+                val whileTakingOver = round(BLUE, second);
+                val fromPip         = round(RED, second);
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(rounds).containsExactly(fromRepository));
+                val palette = broker.load(new Palette(() -> colors));
+                // The takeover itself is no round: the reader goes on with the repository value.
+                await().during(Duration.ofMillis(250)).atMost(LIMIT)
+                        .untilAsserted(() -> assertThat(rounds).containsExactly(fromRepository));
+                ticks.put(second);
+                await().atMost(LIMIT)
+                        .untilAsserted(() -> assertThat(rounds).containsExactly(fromRepository, whileTakingOver));
+                colors.put(RED);
+                await().atMost(LIMIT).untilAsserted(
+                        () -> assertThat(rounds).containsExactly(fromRepository, whileTakingOver, fromPip));
+                palette.unload();
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(rounds).containsExactly(fromRepository,
+                        whileTakingOver, fromPip, whileTakingOver));
+            }
+        } finally {
+            repository.close();
+        }
+    }
+
+    @Test
+    @DisplayName("a first value the previous source delivers while its replacement opens is kept until the replacement delivers")
+    void whenThePreviousSourceDeliversWhileItsReplacementOpensThenThatValueIsKept() throws Exception {
+        val shortWait = new AttributeOptions(Duration.ofMillis(200), Duration.ofHours(1), Duration.ofSeconds(1), 5L,
+                false);
+        val base      = key().invocation();
+        val key       = new SubscriptionKey(new AttributeFinderInvocation(base.pdpId(), base.configurationId(),
+                base.attributeName().full(), base.arguments(), shortWait, base.ctx()), false);
+        val previous  = new LatestSlotStream<Value>();
+        val attempts  = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
+        val received  = new CopyOnWriteArrayList<Value>();
+        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO)) {
+            val handle = broker.load(new Palette(() -> previous));
+            try (val reader = broker.open("reader", Set.of(key), inputs -> {
+                received.add(inputs.get(key).value());
+                return Set.of(key);
+            })) {
+                // The previous source has no value when the replacement is selected. It
+                // delivers its first one while the replacement is being opened. The
+                // replacement opens its source anew for every attempt to get a first value.
+                broker.swap(handle, new Palette(() -> {
+                    previous.put(BLUE);
+                    await().atMost(LIMIT).until(() -> received.contains(BLUE));
+                    val attempt = new LatestSlotStream<Value>();
+                    attempts.add(attempt);
+                    return attempt;
+                }));
+                // The wait of the replacement for its first value runs out. The value it took
+                // over stays, and the absence of a first value does not replace it.
+                await().during(shortWait.initialTimeOut().multipliedBy(3)).atMost(LIMIT)
+                        .untilAsserted(() -> assertThat(received).containsExactly(BLUE));
+                await().atMost(LIMIT).untilAsserted(() -> {
+                    attempts.forEach(attempt -> attempt.put(RED));
+                    assertThat(received).startsWith(BLUE).endsWith(RED).containsOnly(BLUE, RED);
+                });
+            }
+        }
+    }
+
+    private static List<Optional<Value>> round(Value color, Value tick) {
+        return List.of(Optional.of(color), Optional.of(tick));
+    }
+
     static SubscriptionKey key() {
         return key("palette.color");
     }
@@ -197,6 +289,20 @@ class AttributeSourceReplacementTests {
             stream.put(value);
             return stream;
         });
+    }
+
+    @PolicyInformationPoint(name = "clock")
+    static final class Ticker {
+        private final Supplier<Stream<Value>> source;
+
+        Ticker(Supplier<Stream<Value>> source) {
+            this.source = source;
+        }
+
+        @EnvironmentAttribute
+        public Stream<Value> tick() {
+            return source.get();
+        }
     }
 
     @PolicyInformationPoint(name = "palette")
