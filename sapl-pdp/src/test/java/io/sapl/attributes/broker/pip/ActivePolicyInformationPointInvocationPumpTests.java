@@ -60,7 +60,8 @@ class ActivePolicyInformationPointInvocationPumpTests {
 
     private static AttributeFinderInvocation invocation() {
         return new AttributeFinderInvocation("test-pdp", "test.attr", List.of(),
-                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, false),
+                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100),
+                        Duration.ZERO, 0L, false),
                 EMPTY_CONTEXT);
     }
 

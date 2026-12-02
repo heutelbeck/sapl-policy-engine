@@ -178,6 +178,7 @@ Options are not passed to the PIP itself. Instead, they configure how the engine
 | `pollIntervalMs`   | `30000` | Re-subscription interval when the PIP stream completes.     |
 | `retries`          | `3`     | Retry attempts with exponential backoff on errors.          |
 | `backoffMs`        | `1000`  | Initial backoff delay between retries.                      |
+| `gracePeriodMs`    | `2000`  | Time a stream stays open after its last reader is gone. `0` closes it at once. |
 | `fresh`            | `false` | If `true`, bypasses the shared stream cache.                |
 
 #### Priority Chain
@@ -202,7 +203,7 @@ The attribute broker mediates between policies and PIPs, managing stream lifecyc
 #### For PDP Operators
 
 - **Global option defaults:** Configure default attribute finder options under `variables.attributeFinderOptions` in the PDP settings to tune stream behavior across all policies without modifying them. See [PDP Configuration](../2_2_PDPConfiguration/#variables) for details.
-- **Grace period:** After the last subscriber disconnects, the broker keeps PIP connections alive for 3 seconds. This prevents unnecessary reconnections when policies are rapidly re-evaluated.
+- **Grace period:** After the last subscriber disconnects, the broker keeps PIP connections alive for the grace period of the attribute, 2 seconds unless the option `gracePeriodMs` says otherwise. This prevents unnecessary reconnections when policies are rapidly re-evaluated.
 - **Hot-swapping:** PIPs can be loaded and unloaded at runtime. Active streams automatically reconnect to newly loaded PIPs.
 
 #### For PIP Developers

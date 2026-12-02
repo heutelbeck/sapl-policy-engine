@@ -143,8 +143,9 @@ class AttributeCompilerTests {
         var invocation = evaluate("<test.attr[{initialTimeOutMs: 5000, fresh: true}]>")
                 .with("test.attr", Value.of("ok")).onlyInvocation();
 
-        assertThat(invocation.options()).isEqualTo(new AttributeOptions(Duration.ofMillis(5000),
-                DEFAULT_OPTIONS.pollInterval(), DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.retries(), true));
+        assertThat(invocation.options())
+                .isEqualTo(new AttributeOptions(Duration.ofMillis(5000), DEFAULT_OPTIONS.pollInterval(),
+                        DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.gracePeriod(), DEFAULT_OPTIONS.retries(), true));
     }
 
     @Test

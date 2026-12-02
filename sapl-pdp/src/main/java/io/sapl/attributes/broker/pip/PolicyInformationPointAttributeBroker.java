@@ -165,7 +165,6 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     static final String ERROR_CATALOG_INVARIANT                       = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this. Indicates an engine bug.";
     static final String ERROR_CLOCK_FAILED                            = "The clock of the attribute broker failed (engine invariant: reading the time must never throw). Observations are recorded at the epoch: {}";
     static final String ERROR_CYCLIC_ATTRIBUTE_DEPENDENCY             = "Cyclic attribute dependency detected: attaching an attribute source waits for its own attachment.";
-    static final String ERROR_GRACE_DURATION_NEGATIVE                 = "The gracePeriodDuration must not be negative.";
     static final String ERROR_HANDLE_NOT_LOADED                       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
     static final String ERROR_LOAD_PROCESSOR_FAILED                   = "Failed to register PIP '%s': %s";
     static final String ERROR_ONUPDATE_THREW                          = "Subscription {} onUpdate callback threw (engine invariant: it must never throw); ignoring this fire: {}";
@@ -213,7 +212,6 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
     private final Map<RepositoryRoute, RepositoryObservation> repositoryObservations = new HashMap<>();
 
-    private final Duration                      gracePeriodDuration;
     private final ScheduledExecutorService      teardownScheduler;
     private final @Nullable AttributeRepository fallback;
     private final InstantSource                 timestampSource;
@@ -224,21 +222,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     // Set in close(). Guards open() and teardown scheduling.
     private volatile boolean closed = false;
 
-    /** No grace period, no fallback. */
+    /** No fallback. */
     public PolicyInformationPointAttributeBroker() {
-        this(Duration.ZERO, null);
-    }
-
-    /**
-     * Constructs a broker with the given grace period and no fallback.
-     * Refcount-to-zero leads to teardown after the
-     * grace duration, or immediately if the duration is {@link Duration#ZERO}.
-     *
-     * @param gracePeriodDuration
-     * teardown delay after refcount-zero; {@link Duration#ZERO} disables grace
-     */
-    public PolicyInformationPointAttributeBroker(@NonNull Duration gracePeriodDuration) {
-        this(gracePeriodDuration, null);
+        this(null);
     }
 
     /**
@@ -253,29 +239,28 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * invocation is created and re-evaluated
      * only on catalog mutations ({@link #load}, {@link #swap},
      * {@link PipHandle#unload}).
+     * <p>
+     * How long an active invocation stays open after its last attribute
+     * dependency is gone is an option of its invocation,
+     * {@link io.sapl.api.attributes.AttributeOptions#gracePeriod()}.
      *
-     * @param gracePeriodDuration
-     * teardown delay after refcount-zero; {@link Duration#ZERO} disables grace
      * @param fallback
      * repository that serves invocations with no matching PIP; {@code null} means
      * consumers see UNDEFINED
      * for unmatched invocations
      */
-    public PolicyInformationPointAttributeBroker(@NonNull Duration gracePeriodDuration,
-            @Nullable AttributeRepository fallback) {
-        this(gracePeriodDuration, fallback, InstantSource.system());
+    public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository fallback) {
+        this(fallback, InstantSource.system());
     }
 
     /**
      * As
-     * {@link #PolicyInformationPointAttributeBroker(Duration, AttributeRepository)},
+     * {@link #PolicyInformationPointAttributeBroker(AttributeRepository)},
      * with an explicit source for
      * attribute value-arrival timestamps. The source is read whenever a value
      * enters an active invocation's mailbox, so
      * the snapshot timestamp reflects arrival time, not read time.
      *
-     * @param gracePeriodDuration
-     * teardown delay after refcount-zero; {@link Duration#ZERO} disables grace
      * @param fallback
      * repository that serves invocations with no matching PIP; {@code null} means
      * consumers see UNDEFINED
@@ -283,15 +268,10 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * @param timestampSource
      * source for value-arrival timestamps
      */
-    public PolicyInformationPointAttributeBroker(@NonNull Duration gracePeriodDuration,
-            @Nullable AttributeRepository fallback,
+    public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository fallback,
             @NonNull InstantSource timestampSource) {
-        if (gracePeriodDuration.isNegative()) {
-            throw new IllegalArgumentException(ERROR_GRACE_DURATION_NEGATIVE);
-        }
-        this.gracePeriodDuration = gracePeriodDuration;
-        this.fallback            = fallback;
-        this.timestampSource     = timestampSource;
+        this.fallback        = fallback;
+        this.timestampSource = timestampSource;
         val scheduler = new ScheduledThreadPoolExecutor(1, runnable -> {
             val thread = Thread.ofVirtual().unstarted(runnable);
             thread.setName("PolicyInformationPointAttributeBroker-teardown");
@@ -827,7 +807,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
         return new AttributeFinderInvocation(invocation.pdpId(), invocation.attributeName(), invocation.entity(),
                 invocation.arguments(), new AttributeOptions(options.initialTimeOut(), options.pollInterval(),
-                        options.backoff(), options.retries(), false),
+                        options.backoff(), options.gracePeriod(), options.retries(), false),
                 invocation.ctx());
     }
 
@@ -1476,7 +1456,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (active.refcount() > 0 || residents == null || !residents.contains(active)) {
             return false;
         }
-        if (!closed && residents.size() == 1 && !gracePeriodDuration.isZero()) {
+        if (!closed && residents.size() == 1 && active.invocation().options().gracePeriod().isPositive()) {
             if (!pendingTeardowns.containsKey(active)) {
                 scheduleTeardown(active);
             }
@@ -1550,7 +1530,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
     /**
      * Caller holds the broker lock. Schedules the active invocation for teardown
-     * after the configured grace duration.
+     * after the grace period of its invocation.
      * The task is idempotent against cancellation via {@link #pendingTeardowns}.
      */
     private void scheduleTeardown(ActiveInvocation activeInvocation) {
@@ -1560,7 +1540,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
         val interval = new GraceInterval();
         interval.future = teardownScheduler.schedule(() -> runScheduledTeardown(activeInvocation, interval),
-                gracePeriodDuration.toMillis(), TimeUnit.MILLISECONDS);
+                activeInvocation.invocation().options().gracePeriod().toMillis(), TimeUnit.MILLISECONDS);
         pendingTeardowns.put(activeInvocation, interval);
     }
 

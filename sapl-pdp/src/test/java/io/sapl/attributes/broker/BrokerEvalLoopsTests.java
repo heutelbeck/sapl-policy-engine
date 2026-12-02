@@ -58,9 +58,8 @@ class BrokerEvalLoopsTests {
             Value.EMPTY_OBJECT);
 
     private static SubscriptionKey liveKey() {
-        val invocation = new AttributeFinderInvocation("test-pdp", "test.attribute", List.of(),
-                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, false),
-                CTX);
+        val invocation = new AttributeFinderInvocation("test-pdp", "test.attribute", List.of(), new AttributeOptions(
+                Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), Duration.ZERO, 0L, false), CTX);
         return new SubscriptionKey(invocation, false);
     }
 

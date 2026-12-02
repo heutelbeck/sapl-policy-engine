@@ -87,7 +87,7 @@ class PendingAttributeReevaluationTests {
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
         try (val pip = new PendingPip();
                 val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(pip);
             repository.publish(List.of(new BoundValue(aKey, Value.TRUE, null)));
             try (val subscription = openWithHead(broker, "head-with-pending-b", Set.of(a),
@@ -186,7 +186,7 @@ class PendingAttributeReevaluationTests {
 
         try (val pip = new PendingPip();
                 val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(pip);
             repository.publish(List.of(new BoundValue(aKey, initialA, null), new BoundValue(cKey, Value.TRUE, null)));
             try (val subscription = openWithHead(broker, "pending-b", Set.of(a),

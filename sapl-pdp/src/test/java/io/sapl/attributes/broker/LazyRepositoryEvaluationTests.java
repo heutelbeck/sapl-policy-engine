@@ -17,7 +17,6 @@
  */
 package io.sapl.attributes.broker;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -83,7 +82,7 @@ class LazyRepositoryEvaluationTests {
                 .isEqualTo(Decision.NOT_APPLICABLE);
 
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository);
+                val broker = new PolicyInformationPointAttributeBroker(repository);
                 val worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory())) {
             repository
                     .publish(List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.FALSE, null)));

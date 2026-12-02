@@ -550,8 +550,8 @@ class HttpPolicyInformationPointTests {
             val request    = ObjectValue.builder().put("baseUrl", Value.of("http://localhost:" + server.getPort()))
                     .build();
             val invocation = new AttributeFinderInvocation("test-pdp", "http.get", List.of(request),
-                    new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(50), Duration.ofMillis(50), 0L,
-                            false),
+                    new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(50), Duration.ofMillis(50),
+                            Duration.ZERO, 0L, false),
                     EMPTY_CTX);
             val key        = new SubscriptionKey(invocation, false);
 

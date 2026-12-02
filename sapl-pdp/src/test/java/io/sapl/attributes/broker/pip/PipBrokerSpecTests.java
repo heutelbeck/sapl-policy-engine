@@ -81,16 +81,18 @@ class PipBrokerSpecTests {
     }
 
     private static AttributeFinderInvocation invocation(String fqn, boolean fresh) {
-        return new AttributeFinderInvocation("test-pdp", fqn, List.of(),
-                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, fresh),
-                EMPTY_CONTEXT);
+        return invocation(fqn, fresh, Duration.ZERO);
+    }
+
+    private static AttributeFinderInvocation invocation(String fqn, boolean fresh, Duration gracePeriod) {
+        return new AttributeFinderInvocation("test-pdp", fqn, List.of(), new AttributeOptions(Duration.ofSeconds(1),
+                Duration.ofMillis(100), Duration.ofMillis(100), gracePeriod, 0L, fresh), EMPTY_CONTEXT);
     }
 
     private static AttributeFinderInvocation invocation(String fqn, boolean fresh, Duration initialTimeOut,
             long retries) {
-        return new AttributeFinderInvocation("test-pdp", fqn, List.of(),
-                new AttributeOptions(initialTimeOut, Duration.ofMillis(50), Duration.ofMillis(30), retries, fresh),
-                EMPTY_CONTEXT);
+        return new AttributeFinderInvocation("test-pdp", fqn, List.of(), new AttributeOptions(initialTimeOut,
+                Duration.ofMillis(50), Duration.ofMillis(30), Duration.ZERO, retries, fresh), EMPTY_CONTEXT);
     }
 
     private static SubscriptionKey key(String fqn) {
@@ -99,6 +101,10 @@ class PipBrokerSpecTests {
 
     private static SubscriptionKey key(String fqn, boolean fresh) {
         return new SubscriptionKey(invocation(fqn, fresh), false);
+    }
+
+    private static SubscriptionKey key(String fqn, boolean fresh, Duration gracePeriod) {
+        return new SubscriptionKey(invocation(fqn, fresh, gracePeriod), false);
     }
 
     private static SubscriptionKey key(String fqn, boolean fresh, Duration initialTimeOut, long retries) {
@@ -432,10 +438,10 @@ class PipBrokerSpecTests {
         @DisplayName("with grace, refcount-zero keeps the backing alive; a new fresh=false consumer "
                 + "in the window re-attaches without opening a new inner stream")
         void whenReattachWithinGraceThenBackingReused() {
-            val broker = new PolicyInformationPointAttributeBroker(Duration.ofMillis(400));
+            val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val k    = key("instrumented.tracked");
+                val k    = key("instrumented.tracked", false, Duration.ofMillis(400));
                 val r1   = new Recorder(Set.of(k));
                 val sub1 = broker.open("s1", Set.of(k), r1.asCallback());
                 InstrumentedPip.emitToAll(Value.of("v1"));
@@ -461,10 +467,10 @@ class PipBrokerSpecTests {
         @DisplayName("with grace, no re-attach within the window: the backing tears down after grace expires")
         void whenGraceExpiresWithoutReattachThenTeardown() {
             val grace  = Duration.ofMillis(150);
-            val broker = new PolicyInformationPointAttributeBroker(grace);
+            val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val k    = key("instrumented.tracked");
+                val k    = key("instrumented.tracked", false, grace);
                 val r1   = new Recorder(Set.of(k));
                 val sub1 = broker.open("s1", Set.of(k), r1.asCallback());
                 InstrumentedPip.emitToAll(Value.of("v1"));
@@ -483,11 +489,11 @@ class PipBrokerSpecTests {
         @DisplayName("grace is skipped when the per-invocation list has another live backing: "
                 + "the surplus stream is torn down immediately on refcount-zero")
         void whenAlternativesExistThenGraceSkipped() {
-            val broker = new PolicyInformationPointAttributeBroker(Duration.ofSeconds(30));
+            val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val sharedKey = key("instrumented.tracked", false);
-                val freshKey  = key("instrumented.tracked", true);
+                val sharedKey = key("instrumented.tracked", false, Duration.ofSeconds(30));
+                val freshKey  = key("instrumented.tracked", true, Duration.ofSeconds(30));
 
                 val r1   = new Recorder(Set.of(sharedKey));
                 val r2   = new Recorder(Set.of(freshKey));

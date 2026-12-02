@@ -75,7 +75,7 @@ class RepositoryInstallationAtomicityTests {
         val joining  = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
 
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository);
+                val broker = new PolicyInformationPointAttributeBroker(repository);
                 val worker = Executors.newVirtualThreadPerTaskExecutor()) {
             broker.load(new ExternalPip());
             repository.publish(List.of(binding(a, Value.TRUE), binding(c, Value.FALSE)));
@@ -162,10 +162,10 @@ class RepositoryInstallationAtomicityTests {
 
     private static SubscriptionKey key(String name, List<Value> arguments) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        return new SubscriptionKey(
-                new AttributeFinderInvocation("installation", name, arguments, new AttributeOptions(
-                        Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMillis(100), 0L, false), context),
-                false);
+        return new SubscriptionKey(new AttributeFinderInvocation("installation", name, arguments,
+                new AttributeOptions(Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMillis(100),
+                        Duration.ZERO, 0L, false),
+                context), false);
     }
 
     private static final class ProjectionBarrier {

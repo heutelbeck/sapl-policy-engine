@@ -299,7 +299,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         // repository-backed.
         broker.close();
         val repository = new InMemoryAttributeRepository();
-        broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository);
+        broker = new PolicyInformationPointAttributeBroker(repository);
         pips.clear();
 
         val recorders = openRoutingConsumers(CONSUMERS_BASELINE);
@@ -661,9 +661,8 @@ class PolicyInformationPointAttributeBrokerStressTests {
     }
 
     private static AttributeFinderInvocation invocation(String fqn) {
-        return new AttributeFinderInvocation("test-pdp", fqn, List.of(),
-                new AttributeOptions(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofMillis(50), 1L, false),
-                EMPTY_CTX);
+        return new AttributeFinderInvocation("test-pdp", fqn, List.of(), new AttributeOptions(Duration.ofSeconds(10),
+                Duration.ofSeconds(30), Duration.ofMillis(50), Duration.ZERO, 1L, false), EMPTY_CTX);
     }
 
     // recorder types --------------------------------------------------------

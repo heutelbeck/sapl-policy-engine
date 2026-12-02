@@ -304,7 +304,8 @@ class ReportBuilderUtilTests {
 
     private static SubscriptionKey environmentKey(String attributeName) {
         val invocation = new AttributeFinderInvocation("test-pdp", attributeName, List.of(),
-                new AttributeOptions(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(1), 3, false),
+                new AttributeOptions(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(1),
+                        Duration.ZERO, 3, false),
                 EMPTY_CTX);
         return new SubscriptionKey(invocation, false);
     }

@@ -54,7 +54,7 @@ class MockingAttributeBrokerTests {
 
     private static final Instant                REFERENCE       = Instant.parse("2025-01-01T00:00:00Z");
     private static final AttributeOptions       DEFAULT_OPTIONS = new AttributeOptions(Duration.ofSeconds(10),
-            Duration.ofSeconds(1), Duration.ofMillis(100), 3, false);
+            Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ZERO, 3, false);
     private static final AttributeAccessContext EMPTY_CTX       = new AttributeAccessContext(Value.EMPTY_OBJECT,
             Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
 

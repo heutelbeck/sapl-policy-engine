@@ -27,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 
 import java.time.DateTimeException;
-import java.time.Duration;
 import java.time.InstantSource;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -63,7 +62,7 @@ class AttributeSourceRetirementTests {
                                     connected.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
                                     throw failure;
                                 };
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, null, clock)) {
+        try (val broker = new PolicyInformationPointAttributeBroker(null, clock)) {
             val routing         = routingLock(broker);
             val heldDuringClose = new AtomicReference<Boolean>();
             val source          = new ConnectedSource(connected,

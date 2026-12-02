@@ -59,13 +59,12 @@ class BrokerShutdownTests {
     @ParameterizedTest(name = "shutdown while discovering B with {0} ms source grace")
     @DisplayName("a returning evaluation cannot open a source after shutdown has claimed the active sources")
     void whenShutdownOverlapsDependencyDiscoveryThenEverySourceIsReleased(long graceMillis) throws Exception {
-        val a       = key("shutdown.a");
-        val b       = key("shutdown.b");
+        val a       = key("shutdown.a", graceMillis);
+        val b       = key("shutdown.b", graceMillis);
         val entered = new CompletableFuture<PausedEvaluation>();
         val resume  = new CompletableFuture<Void>();
 
-        try (val pip = new ShutdownPip();
-                val broker = new PolicyInformationPointAttributeBroker(Duration.ofMillis(graceMillis), null)) {
+        try (val pip = new ShutdownPip(); val broker = new PolicyInformationPointAttributeBroker()) {
             broker.load(pip);
             val closing = new FutureTask<Void>(() -> {
                             broker.close();
@@ -116,10 +115,11 @@ class BrokerShutdownTests {
         }
     }
 
-    private static SubscriptionKey key(String name) {
+    private static SubscriptionKey key(String name, long graceMillis) {
         val context    = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         val invocation = new AttributeFinderInvocation("test-pdp", name, List.of(),
-                new AttributeOptions(Duration.ofSeconds(30), Duration.ofSeconds(30), Duration.ofMillis(100), 0L, false),
+                new AttributeOptions(Duration.ofSeconds(30), Duration.ofSeconds(30), Duration.ofMillis(100),
+                        Duration.ofMillis(graceMillis), 0L, false),
                 context);
         return new SubscriptionKey(invocation, false);
     }

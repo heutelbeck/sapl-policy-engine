@@ -85,7 +85,7 @@ class RepositoryClockFailureStressTests {
         val           stop           = new AtomicBoolean();
         val           failures       = new CopyOnWriteArrayList<Throwable>();
         val           errorsObserved = new AtomicInteger();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository, clock)) {
+        try (val broker = new PolicyInformationPointAttributeBroker(repository, clock)) {
             for (int i = 0; i < STABLE_CONSUMERS; i++) {
                 readers.add(new Reader(broker, errorsObserved, "stable-" + i, keysOf(keys, i)));
             }
@@ -135,8 +135,9 @@ class RepositoryClockFailureStressTests {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         val keys    = new ArrayList<SubscriptionKey>();
         for (int i = 0; i < NUMBER_OF_KEYS; i++) {
-            keys.add(new SubscriptionKey(new AttributeFinderInvocation("tenant", "ward.bed" + i, List.of(),
-                    new AttributeOptions(Duration.ofMinutes(1), Duration.ofHours(1), BACKOFF, 0L, false), context),
+            keys.add(new SubscriptionKey(
+                    new AttributeFinderInvocation("tenant", "ward.bed" + i, List.of(), new AttributeOptions(
+                            Duration.ofMinutes(1), Duration.ofHours(1), BACKOFF, Duration.ZERO, 0L, false), context),
                     false));
         }
         return keys;

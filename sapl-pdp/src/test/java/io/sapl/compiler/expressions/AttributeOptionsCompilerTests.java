@@ -36,6 +36,7 @@ import org.mockito.MockedStatic;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Duration;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static io.sapl.compiler.expressions.AttributeCompiler.*;
@@ -59,9 +60,11 @@ class AttributeOptionsCompilerTests {
             val ctx    = compilationContext();
             val result = AttributeCompiler.compileOptions(null, ctx);
 
-            assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(DEFAULT_TIMEOUT_MS),
-                    Duration.ofMillis(DEFAULT_POLL_INTERVAL_MS), Duration.ofMillis(DEFAULT_BACKOFF_MS), DEFAULT_RETRIES,
-                    false)).isEqualTo(DEFAULT_OPTIONS);
+            assertThat(result)
+                    .isEqualTo(new AttributeOptions(Duration.ofMillis(DEFAULT_TIMEOUT_MS),
+                            Duration.ofMillis(DEFAULT_POLL_INTERVAL_MS), Duration.ofMillis(DEFAULT_BACKOFF_MS),
+                            Duration.ofMillis(DEFAULT_GRACE_PERIOD_MS), DEFAULT_RETRIES, false))
+                    .isEqualTo(DEFAULT_OPTIONS);
         }
 
         @Test
@@ -74,7 +77,7 @@ class AttributeOptionsCompilerTests {
             val result     = AttributeCompiler.compileOptions(null, ctx);
 
             assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(9999L), DEFAULT_OPTIONS.pollInterval(),
-                    DEFAULT_OPTIONS.backoff(), 10L, false));
+                    DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.gracePeriod(), 10L, false));
         }
 
         @Test
@@ -102,14 +105,15 @@ class AttributeOptionsCompilerTests {
         void withAllOptionsReturnsTheseOptions() {
             val allOptions = ObjectValue.builder().put(OPTION_INITIAL_TIMEOUT, Value.of(5000L))
                     .put(OPTION_POLL_INTERVAL, Value.of(60000L)).put(OPTION_BACKOFF, Value.of(2000L))
-                    .put(OPTION_RETRIES, Value.of(5L)).put(OPTION_FRESH, Value.TRUE).build();
+                    .put(OPTION_GRACE_PERIOD, Value.of(750L)).put(OPTION_RETRIES, Value.of(5L))
+                    .put(OPTION_FRESH, Value.TRUE).build();
             val expr       = new Literal(allOptions, TEST_LOCATION);
             val ctx        = compilationContext();
 
             val result = compileWithMockedExpression(expr, ctx, allOptions);
 
             assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(5000L), Duration.ofMillis(60000L),
-                    Duration.ofMillis(2000L), 5L, true));
+                    Duration.ofMillis(2000L), Duration.ofMillis(750L), 5L, true));
         }
 
         @Test
@@ -122,7 +126,7 @@ class AttributeOptionsCompilerTests {
             val result = compileWithMockedExpression(expr, ctx, partialOptions);
 
             assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(5000L), DEFAULT_OPTIONS.pollInterval(),
-                    DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.retries(), false));
+                    DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.gracePeriod(), DEFAULT_OPTIONS.retries(), false));
         }
 
         @Test
@@ -138,7 +142,7 @@ class AttributeOptionsCompilerTests {
             val result = compileWithMockedExpression(expr, ctx, policyOptions);
 
             assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(1111L), DEFAULT_OPTIONS.pollInterval(),
-                    DEFAULT_OPTIONS.backoff(), 10L, false));
+                    DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.gracePeriod(), 10L, false));
         }
     }
 
@@ -239,13 +243,13 @@ class AttributeOptionsCompilerTests {
     }
 
     @Nested
-    @DisplayName("when retries option is negative")
-    class WhenRetriesIsNegative {
+    @DisplayName("when an option that may be zero is negative")
+    class WhenAnOptionThatMayBeZeroIsNegative {
 
-        @Test
-        @DisplayName("throws SaplCompilerException")
-        void throwsException() {
-            val options = ObjectValue.builder().put(OPTION_RETRIES, Value.of(-1L)).build();
+        @MethodSource("optionsThatMayBeZero")
+        @ParameterizedTest(name = "negative {0} throws SaplCompilerException")
+        void throwsException(String optionKey, Function<AttributeOptions, Long> ignored) {
+            val options = ObjectValue.builder().put(optionKey, Value.of(-1L)).build();
             val expr    = new Literal(options, TEST_LOCATION);
             val ctx     = compilationContext();
 
@@ -254,14 +258,14 @@ class AttributeOptionsCompilerTests {
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
                         .isInstanceOf(SaplCompilerException.class)
-                        .hasMessage(AttributeCompiler.ERROR_OPTION_MUST_BE_NON_NEGATIVE.formatted(OPTION_RETRIES, -1L));
+                        .hasMessage(AttributeCompiler.ERROR_OPTION_MUST_BE_NON_NEGATIVE.formatted(optionKey, -1L));
             }
         }
 
-        @Test
-        @DisplayName("zero retries is accepted")
-        void zeroRetriesIsAccepted() {
-            val options = ObjectValue.builder().put(OPTION_RETRIES, Value.of(0L)).build();
+        @MethodSource("optionsThatMayBeZero")
+        @ParameterizedTest(name = "zero {0} is accepted")
+        void zeroIsAccepted(String optionKey, Function<AttributeOptions, Long> compiledValue) {
+            val options = ObjectValue.builder().put(optionKey, Value.of(0L)).build();
             val expr    = new Literal(options, TEST_LOCATION);
             val ctx     = compilationContext();
 
@@ -269,8 +273,14 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 val result = AttributeCompiler.compileOptions(expr, ctx);
-                assertThat(result.retries()).isZero();
+                assertThat(compiledValue.apply(result)).isZero();
             }
+        }
+
+        static Stream<Arguments> optionsThatMayBeZero() {
+            Function<AttributeOptions, Long> retries     = AttributeOptions::retries;
+            Function<AttributeOptions, Long> gracePeriod = options -> options.gracePeriod().toMillis();
+            return Stream.of(arguments(OPTION_RETRIES, retries), arguments(OPTION_GRACE_PERIOD, gracePeriod));
         }
     }
 
@@ -300,6 +310,7 @@ class AttributeOptionsCompilerTests {
                     arguments("fractional initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of(new BigDecimal("2.5"))),
                     arguments("fractional pollIntervalMs", OPTION_POLL_INTERVAL, Value.of(new BigDecimal("1.5"))),
                     arguments("fractional retries", OPTION_RETRIES, Value.of(new BigDecimal("2.5"))),
+                    arguments("fractional gracePeriodMs", OPTION_GRACE_PERIOD, Value.of(new BigDecimal("2.5"))),
                     arguments("out-of-long-range initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of(outOfRange)));
         }
     }

@@ -48,9 +48,8 @@ class StreamAttributeMethodSignatureProcessorTests {
 
     private static AttributeFinderInvocation invocationFor(String attributeName) {
         val ctx = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        return new AttributeFinderInvocation("test-pdp", attributeName, List.of(),
-                new AttributeOptions(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1), 3, false),
-                ctx);
+        return new AttributeFinderInvocation("test-pdp", attributeName, List.of(), new AttributeOptions(
+                Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ZERO, 3, false), ctx);
     }
 
     @Test

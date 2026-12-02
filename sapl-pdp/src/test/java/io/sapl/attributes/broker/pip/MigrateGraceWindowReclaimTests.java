@@ -67,7 +67,8 @@ class MigrateGraceWindowReclaimTests {
 
     private static SubscriptionKey envKey(String fqn) {
         val invocation = new AttributeFinderInvocation("test-pdp", fqn, List.of(),
-                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, false),
+                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100),
+                        Duration.ofMillis(200), 0L, false),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
         return new SubscriptionKey(invocation, false);
     }
@@ -77,7 +78,7 @@ class MigrateGraceWindowReclaimTests {
     void whenSwapDuringGraceThenStreamsBalance() {
         CountingPip.OPENS.set(0);
         CountingPip.CLOSES.set(0);
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ofMillis(200))) {
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
             val handle = broker.load(new CountingPip());
             val key    = envKey("reclaim.latest");
 

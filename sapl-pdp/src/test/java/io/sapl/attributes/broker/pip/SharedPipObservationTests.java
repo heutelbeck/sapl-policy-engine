@@ -356,7 +356,7 @@ class SharedPipObservationTests {
         }
 
         RecordingBroker(LabelPip pip) {
-            this.broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, null, () -> {
+            this.broker = new PolicyInformationPointAttributeBroker(null, () -> {
                 val publication = nextPublication.getAndSet(null);
                 if (publication != null) {
                     publication.complete(Thread.currentThread());

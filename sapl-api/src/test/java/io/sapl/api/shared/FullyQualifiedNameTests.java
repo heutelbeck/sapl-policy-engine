@@ -61,8 +61,8 @@ class FullyQualifiedNameTests {
     @Test
     void whenAnInvocationIsCreatedFromANameThenItHoldsThatName() {
         val name       = new FullyQualifiedName("time.now");
-        val options    = new AttributeOptions(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofMillis(50), 3L,
-                false);
+        val options    = new AttributeOptions(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofMillis(50),
+                Duration.ZERO, 3L, false);
         val context    = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         val invocation = new AttributeFinderInvocation("pdp", name, null, List.of(), options, context);
         assertThat(invocation.attributeName()).isSameAs(name);

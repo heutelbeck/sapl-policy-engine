@@ -82,7 +82,7 @@ class AttributeSourceReplacementTests {
                                           }
                                           return Instant.EPOCH;
                                       };
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, null, clock)) {
+        try (val broker = new PolicyInformationPointAttributeBroker(null, clock)) {
             val old         = new LatestSlotStream<Value>();
             val replacement = new LatestSlotStream<Value>();
             val handle      = broker.load(new Palette(() -> old));
@@ -193,7 +193,7 @@ class AttributeSourceReplacementTests {
         val rounds     = new CopyOnWriteArrayList<List<Optional<Value>>>();
         val repository = new InMemoryAttributeRepository();
         repository.publish(RepositoryKey.fromInvocation(color.invocation()), BLUE);
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(new Ticker(() -> ticks));
             ticks.put(first);
             try (val reader = broker.open("reader", both, inputs -> {
@@ -227,15 +227,15 @@ class AttributeSourceReplacementTests {
     @Test
     @DisplayName("a first value the previous source delivers while its replacement opens is kept until the replacement delivers")
     void whenThePreviousSourceDeliversWhileItsReplacementOpensThenThatValueIsKept() throws Exception {
-        val shortWait = new AttributeOptions(Duration.ofMillis(200), Duration.ofHours(1), Duration.ofSeconds(1), 5L,
-                false);
+        val shortWait = new AttributeOptions(Duration.ofMillis(200), Duration.ofHours(1), Duration.ofSeconds(1),
+                Duration.ZERO, 5L, false);
         val base      = key().invocation();
         val key       = new SubscriptionKey(new AttributeFinderInvocation(base.pdpId(), base.attributeName().full(),
                 base.arguments(), shortWait, base.ctx()), false);
         val previous  = new LatestSlotStream<Value>();
         val attempts  = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
         val received  = new CopyOnWriteArrayList<Value>();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO)) {
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
             val handle = broker.load(new Palette(() -> previous));
             try (val reader = broker.open("reader", Set.of(key), inputs -> {
                 received.add(inputs.get(key).value());
@@ -272,10 +272,14 @@ class AttributeSourceReplacementTests {
     }
 
     static SubscriptionKey key(String attribute) {
+        return key(attribute, Duration.ZERO);
+    }
+
+    static SubscriptionKey key(String attribute, Duration gracePeriod) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        return new SubscriptionKey(new AttributeFinderInvocation("tenant", attribute, List.of(),
-                new AttributeOptions(Duration.ofMinutes(1), Duration.ofHours(1), Duration.ofSeconds(1), 0L, false),
-                context), false);
+        return new SubscriptionKey(new AttributeFinderInvocation("tenant", attribute, List.of(), new AttributeOptions(
+                Duration.ofMinutes(1), Duration.ofHours(1), Duration.ofSeconds(1), gracePeriod, 0L, false), context),
+                false);
     }
 
     static Object mailboxMonitor(ActiveInvocation active) throws ReflectiveOperationException {

@@ -22,7 +22,6 @@ import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.key;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -67,7 +66,7 @@ class NestedAttachmentTests {
         val release  = new CountDownLatch(1);
         val nested   = new AtomicReference<Thread>();
         val received = new CompletableFuture<Value>();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO)) {
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
             broker.load(new Lab(() -> {
                 entered.countDown();
                 awaitLatch(release);
@@ -101,7 +100,7 @@ class NestedAttachmentTests {
         val received   = new CompletableFuture<Value>();
         val repository = new SlowRepository(entered, release);
         repository.delegate.publish(RepositoryKey.fromInvocation(BED.invocation()), Value.TRUE);
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(new Ward(() -> {
                 nested.set(Thread.currentThread());
                 val value = firstValue(broker, "nested", BED);
@@ -128,7 +127,7 @@ class NestedAttachmentTests {
     void whenTwoSourcesNeedEachOtherOnTwoThreadsThenTheCycleIsReported() throws Exception {
         val bothEntered = new CountDownLatch(2);
         val cycles      = new CopyOnWriteArrayList<RuntimeException>();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO)) {
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
             broker.load(new Lab(() -> needing(broker, bothEntered, cycles, RECORD)));
             broker.load(new Ward(() -> needing(broker, bothEntered, cycles, RESULT)));
             val result = CompletableFuture.supplyAsync(() -> firstValue(broker, "result", RESULT),

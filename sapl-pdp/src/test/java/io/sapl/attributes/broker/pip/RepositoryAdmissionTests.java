@@ -39,7 +39,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.DateTimeException;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
@@ -72,7 +71,7 @@ class RepositoryAdmissionTests {
                         }
                     };
         val key     = key();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, source)) {
+        try (val broker = new PolicyInformationPointAttributeBroker(source)) {
             val handle = broker.load(new Palette(LatestSlotStream::new));
             try (val reader = broker.open("reader", Set.of(key), inputs -> Set.of(key))) {
                 val replacement = CompletableFuture.runAsync(handle::unload, Thread::startVirtualThread);
@@ -95,7 +94,7 @@ class RepositoryAdmissionTests {
         val brokerValues = new CopyOnWriteArrayList<Value>();
         val scalarValues = new CopyOnWriteArrayList<Value>();
         val key          = key();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, source);
+        try (val broker = new PolicyInformationPointAttributeBroker(source);
                 val managed = broker.open("managed", Set.of(key), inputs -> {
                     brokerValues.add(inputs.get(key).value());
                     return Set.of(key);
@@ -117,7 +116,7 @@ class RepositoryAdmissionTests {
         val stamps = new CopyOnWriteArrayList<Instant>();
         val a      = key();
         val b      = key("ward.department");
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, source, clock::get);
+        try (val broker = new PolicyInformationPointAttributeBroker(source, clock::get);
                 val first = broker.open("first", Set.of(a), inputs -> {
                     stamps.add(inputs.get(a).timestamp());
                     return Set.of(a);
@@ -156,7 +155,7 @@ class RepositoryAdmissionTests {
         val           snapshots = new CopyOnWriteArrayList<AttributeBinding>();
         val           unbound   = new AttributeBinding(Value.UNDEFINED, timed);
         val           granted   = new AttributeBinding(Value.TRUE, timed);
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, source, clock);
+        try (val broker = new PolicyInformationPointAttributeBroker(source, clock);
                 val reader = broker.open("reader", Set.of(key), inputs -> {
                     snapshots.add(inputs.get(key));
                     return Set.of(key);
@@ -218,7 +217,7 @@ class RepositoryAdmissionTests {
         val           target       = key();
         val           other        = key("ward.department");
         val           values       = new CopyOnWriteArrayList<Value>();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, source, clock);
+        try (val broker = new PolicyInformationPointAttributeBroker(source, clock);
                 val resident = broker.open("resident", Set.of(other), inputs -> Set.of(other))) {
             val pip = broker.load(new Palette(LatestSlotStream::new));
             try (val reader = broker.open("reader", Set.of(target), inputs -> {
@@ -261,7 +260,7 @@ class RepositoryAdmissionTests {
         val key        = key();
         val sources    = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
         val values     = new CopyOnWriteArrayList<Value>();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
             val opened = CompletableFuture.supplyAsync(() -> broker.open("reader", Set.of(key), inputs -> {
                 values.add(inputs.get(key).value());
                 return Set.of(key);
@@ -302,7 +301,7 @@ class RepositoryAdmissionTests {
                        };
         val key        = key();
         val values     = new CopyOnWriteArrayList<Value>();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
             val opened = CompletableFuture.supplyAsync(() -> broker.open("reader", Set.of(key), inputs -> {
                 values.add(inputs.get(key).value());
                 return Set.of(key);

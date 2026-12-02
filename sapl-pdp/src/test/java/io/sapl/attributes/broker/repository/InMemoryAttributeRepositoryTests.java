@@ -73,7 +73,8 @@ class InMemoryAttributeRepositoryTests {
 
     private static AttributeFinderInvocation invocation(String fqn, String pdpId) {
         return new AttributeFinderInvocation(pdpId, fqn, List.of(),
-                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, false),
+                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100),
+                        Duration.ZERO, 0L, false),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
     }
 

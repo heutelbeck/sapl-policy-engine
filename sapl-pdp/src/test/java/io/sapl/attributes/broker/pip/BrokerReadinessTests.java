@@ -330,8 +330,7 @@ class BrokerReadinessTests {
     }
 
     private static PolicyInformationPointAttributeBroker broker(InMemoryAttributeRepository repository) {
-        val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository,
-                InstantSource.fixed(Instant.EPOCH));
+        val broker = new PolicyInformationPointAttributeBroker(repository, InstantSource.fixed(Instant.EPOCH));
         broker.load(new PendingPip());
         return broker;
     }
@@ -356,9 +355,10 @@ class BrokerReadinessTests {
 
     private static SubscriptionKey key(String name, List<Value> arguments) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        return new SubscriptionKey(new AttributeFinderInvocation("readiness", name, arguments,
-                new AttributeOptions(Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMillis(100), 0L, false),
-                context), false);
+        return new SubscriptionKey(
+                new AttributeFinderInvocation("readiness", name, arguments, new AttributeOptions(Duration.ofMinutes(1),
+                        Duration.ofMinutes(1), Duration.ofMillis(100), Duration.ZERO, 0L, false), context),
+                false);
     }
 
     private static void publish(AttributeBroker.AttributeDependenciesSubscription subscription, SubscriptionKey key,

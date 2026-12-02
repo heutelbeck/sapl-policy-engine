@@ -43,7 +43,7 @@ class AttributeFinderInvocationTests {
     private static final AttributeAccessContext EMPTY_CTX          = new AttributeAccessContext(Value.EMPTY_OBJECT,
             Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
     private static final AttributeOptions       OPTIONS            = new AttributeOptions(ONE_SECOND, ONE_SECOND,
-            FIFTY_MILLISECONDS, 20L, false);
+            FIFTY_MILLISECONDS, Duration.ZERO, 20L, false);
 
     @Test
     void whenConstructingWithBadParametersThenThrows() {
@@ -68,15 +68,15 @@ class AttributeFinderInvocationTests {
                 .isInstanceOf(NullPointerException.class);
 
         // Null initialTimeOut
-        assertThatThrownBy(() -> new AttributeOptions(null, ONE_SECOND, FIFTY_MILLISECONDS, 20L, false))
+        assertThatThrownBy(() -> new AttributeOptions(null, ONE_SECOND, FIFTY_MILLISECONDS, Duration.ZERO, 20L, false))
                 .isInstanceOf(NullPointerException.class);
 
         // Null pollInterval
-        assertThatThrownBy(() -> new AttributeOptions(ONE_SECOND, null, FIFTY_MILLISECONDS, 20L, false))
+        assertThatThrownBy(() -> new AttributeOptions(ONE_SECOND, null, FIFTY_MILLISECONDS, Duration.ZERO, 20L, false))
                 .isInstanceOf(NullPointerException.class);
 
         // Null backoff
-        assertThatThrownBy(() -> new AttributeOptions(ONE_SECOND, ONE_SECOND, null, 20L, false))
+        assertThatThrownBy(() -> new AttributeOptions(ONE_SECOND, ONE_SECOND, null, Duration.ZERO, 20L, false))
                 .isInstanceOf(NullPointerException.class);
 
         // Invalid attribute name (starts with digit followed by space)
@@ -124,7 +124,8 @@ class AttributeFinderInvocationTests {
         List<Value> arguments = List.of(Value.of(1), Value.of("arg2"));
         val         ctx       = new AttributeAccessContext(
                 ObjectValue.builder().put("var1", Value.of("value1")).build(), Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        val         options   = new AttributeOptions(ONE_SECOND, FIFTY_MILLISECONDS, Duration.ofMillis(100L), 5L, true);
+        val         options   = new AttributeOptions(ONE_SECOND, FIFTY_MILLISECONDS, Duration.ofMillis(100L),
+                Duration.ZERO, 5L, true);
 
         val invocation = new AttributeFinderInvocation("test-pdp", "test.attribute", entity, arguments, options, ctx);
 
@@ -139,9 +140,11 @@ class AttributeFinderInvocationTests {
     @Test
     void whenConstructingTwoEqualInvocationsThenEqualsAndHashCodeMatch() {
         val invocation1 = new AttributeFinderInvocation("test-pdp", "test.attr", Value.TRUE, EMPTY_ARGS,
-                new AttributeOptions(ONE_SECOND, FIFTY_MILLISECONDS, Duration.ofMillis(100L), 3L, false), EMPTY_CTX);
+                new AttributeOptions(ONE_SECOND, FIFTY_MILLISECONDS, Duration.ofMillis(100L), Duration.ZERO, 3L, false),
+                EMPTY_CTX);
         val invocation2 = new AttributeFinderInvocation("test-pdp", "test.attr", Value.TRUE, EMPTY_ARGS,
-                new AttributeOptions(ONE_SECOND, FIFTY_MILLISECONDS, Duration.ofMillis(100L), 3L, false), EMPTY_CTX);
+                new AttributeOptions(ONE_SECOND, FIFTY_MILLISECONDS, Duration.ofMillis(100L), Duration.ZERO, 3L, false),
+                EMPTY_CTX);
 
         assertThat(invocation1).isEqualTo(invocation2).hasSameHashCodeAs(invocation2);
     }

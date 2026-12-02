@@ -45,6 +45,7 @@ public class AttributeCompiler {
     public static final long DEFAULT_TIMEOUT_MS       = 3000L;
     public static final long DEFAULT_POLL_INTERVAL_MS = 30000L;
     public static final long DEFAULT_BACKOFF_MS       = 1000L;
+    public static final long DEFAULT_GRACE_PERIOD_MS  = 2000L;
     public static final long DEFAULT_RETRIES          = 3L;
     public static final long MIN_BACKOFF_MS           = 50L;
 
@@ -53,11 +54,13 @@ public class AttributeCompiler {
     public static final String OPTION_INITIAL_TIMEOUT = "initialTimeOutMs";
     public static final String OPTION_POLL_INTERVAL   = "pollIntervalMs";
     public static final String OPTION_BACKOFF         = "backoffMs";
+    public static final String OPTION_GRACE_PERIOD    = "gracePeriodMs";
     public static final String OPTION_RETRIES         = "retries";
     public static final String OPTION_FRESH           = "fresh";
 
     public static final AttributeOptions DEFAULT_OPTIONS = new AttributeOptions(Duration.ofMillis(DEFAULT_TIMEOUT_MS),
-            Duration.ofMillis(DEFAULT_POLL_INTERVAL_MS), Duration.ofMillis(DEFAULT_BACKOFF_MS), DEFAULT_RETRIES, false);
+            Duration.ofMillis(DEFAULT_POLL_INTERVAL_MS), Duration.ofMillis(DEFAULT_BACKOFF_MS),
+            Duration.ofMillis(DEFAULT_GRACE_PERIOD_MS), DEFAULT_RETRIES, false);
 
     static final String ERROR_ATTRIBUTE_ACCESS_NOT_PERMITTED          = "Attribute access not permitted in attribute options.";
     static final String ERROR_INVALID_ATTRIBUTE_NAME                  = "Invalid attribute finder name '%s'.";
@@ -76,6 +79,7 @@ public class AttributeCompiler {
             .put(OPTION_INITIAL_TIMEOUT, Value.of(DEFAULT_OPTIONS.initialTimeOut().toMillis()))
             .put(OPTION_POLL_INTERVAL, Value.of(DEFAULT_OPTIONS.pollInterval().toMillis()))
             .put(OPTION_BACKOFF, Value.of(DEFAULT_OPTIONS.backoff().toMillis()))
+            .put(OPTION_GRACE_PERIOD, Value.of(DEFAULT_OPTIONS.gracePeriod().toMillis()))
             .put(OPTION_RETRIES, Value.of(DEFAULT_OPTIONS.retries()))
             .put(OPTION_FRESH, Value.of(DEFAULT_OPTIONS.fresh())).build();
 
@@ -170,6 +174,7 @@ public class AttributeCompiler {
         mergeKey(builder, OPTION_INITIAL_TIMEOUT, original, override);
         mergeKey(builder, OPTION_POLL_INTERVAL, original, override);
         mergeKey(builder, OPTION_BACKOFF, original, override);
+        mergeKey(builder, OPTION_GRACE_PERIOD, original, override);
         mergeKey(builder, OPTION_RETRIES, original, override);
         mergeKey(builder, OPTION_FRESH, original, override);
         return builder.build();
@@ -184,11 +189,12 @@ public class AttributeCompiler {
         val pollInterval   = requirePositive(settings, OPTION_POLL_INTERVAL, location);
         // A sub-50ms retry backoff cannot help an I/O failure and only hammers a
         // struggling dependency, so reject it at compile time.
-        val backoff = requireAtLeast(settings, OPTION_BACKOFF, MIN_BACKOFF_MS, location);
-        val retries = requireNonNegative(settings, OPTION_RETRIES, location);
-        val fresh   = requireBoolean(settings, OPTION_FRESH, location);
+        val backoff     = requireAtLeast(settings, OPTION_BACKOFF, MIN_BACKOFF_MS, location);
+        val gracePeriod = requireNonNegative(settings, OPTION_GRACE_PERIOD, location);
+        val retries     = requireNonNegative(settings, OPTION_RETRIES, location);
+        val fresh       = requireBoolean(settings, OPTION_FRESH, location);
         return new AttributeOptions(Duration.ofMillis(initialTimeOut), Duration.ofMillis(pollInterval),
-                Duration.ofMillis(backoff), retries, fresh);
+                Duration.ofMillis(backoff), Duration.ofMillis(gracePeriod), retries, fresh);
     }
 
     private static long requireAtLeast(ObjectValue settings, String key, long minimum,

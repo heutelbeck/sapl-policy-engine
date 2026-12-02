@@ -27,6 +27,8 @@ import lombok.NonNull;
  * @param initialTimeOut how long to wait for the first value of the attribute
  * @param pollInterval how often a polled attribute is fetched again
  * @param backoff how long to wait before fetching again after a failure
+ * @param gracePeriod how long an attribute subscription stays open after the
+ * last attribute dependency on it is gone; zero closes it at once
  * @param retries how often fetching is tried again after a failure
  * @param fresh whether a value already known for the attribute must not be
  * reused
@@ -35,5 +37,6 @@ public record AttributeOptions(
         @NonNull Duration initialTimeOut,
         @NonNull Duration pollInterval,
         @NonNull Duration backoff,
+        @NonNull Duration gracePeriod,
         long retries,
         boolean fresh) {}

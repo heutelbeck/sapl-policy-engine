@@ -49,6 +49,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import io.sapl.api.model.AttributeBinding;
@@ -61,6 +63,7 @@ import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Palette;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.compiler.expressions.AttributeCompiler;
 import lombok.val;
 
 @Timeout(20)
@@ -78,7 +81,7 @@ class AttributeSourceEnrollmentTests {
                                       return Instant.EPOCH;
                                   };
         val           streams     = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, null, clock);
+        try (val broker = new PolicyInformationPointAttributeBroker(null, clock);
                 val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(broker).build()) {
             broker.load(new Palette(() -> {
                 val source = new LatestSlotStream<Value>();
@@ -87,7 +90,7 @@ class AttributeSourceEnrollmentTests {
                 return source;
             }));
             components.pdpVoterSource().loadConfiguration(configuration("""
-                    policy "Read the current color" permit <palette.color> == true;
+                    policy "Read the current color" permit <palette.color[{"gracePeriodMs": 0}]> == true;
                     """));
             val subject = subscription("reader", "read", "color");
             val group   = new MultiAuthorizationSubscription().addSubscription("left", subject).addSubscription("right",
@@ -115,6 +118,32 @@ class AttributeSourceEnrollmentTests {
             await().atMost(LIMIT).until(() -> streams.size() > prior);
             streams.getLast().put(Value.TRUE);
             assertThat(once.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS).decision()).isEqualTo(Decision.PERMIT);
+        }
+    }
+
+    @CsvSource({ "2000, 1", "0, 2" })
+    @ParameterizedTest(name = "with a grace period of {0} ms the attribute finder is connected {1} time(s) across a change of the PDP configuration")
+    void whenThePdpConfigurationChangesThenAnAttributeSubscriptionOutlivesItWithinItsGracePeriod(long gracePeriodMs,
+            int expectedConnections) throws Exception {
+        val streams = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
+        try (val broker = new PolicyInformationPointAttributeBroker();
+                val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(broker).build()) {
+            broker.load(new Palette(() -> {
+                val source = new LatestSlotStream<Value>();
+                source.put(Value.TRUE);
+                streams.add(source);
+                return source;
+            }));
+            val color = "<palette.color[{\"%s\": %d}]>".formatted(AttributeCompiler.OPTION_GRACE_PERIOD, gracePeriodMs);
+            components.pdpVoterSource()
+                    .loadConfiguration(configuration("policy \"first\" permit %s == true;".formatted(color)));
+            try (val decisions = components.pdp().decide(subscription("reader", "read", "color"))) {
+                assertThat(decisions.awaitNext(LIMIT).decision()).isEqualTo(Decision.PERMIT);
+                components.pdpVoterSource()
+                        .loadConfiguration(configuration("policy \"second\" deny %s == true;".formatted(color)));
+                assertThat(decisions.awaitNext(LIMIT).decision()).isEqualTo(Decision.DENY);
+                assertThat(streams).hasSize(expectedConnections);
+            }
         }
     }
 
@@ -207,9 +236,9 @@ class AttributeSourceEnrollmentTests {
     @Test
     @DisplayName("an already running grace expiry cannot consume the renewed interval")
     void whenAConsumerRenewsGraceThenAnOlderRunningExpiryLeavesItsBackingWarm() throws Exception {
-        val key   = key();
+        val key   = key("palette.color", Duration.ofMillis(750));
         val opens = new AtomicInteger();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ofMillis(750))) {
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
             broker.load(new Palette(() -> {
                 opens.incrementAndGet();
                 return new LatestSlotStream<>();
@@ -288,7 +317,7 @@ class AttributeSourceEnrollmentTests {
         val physical  = new LatestSlotStream<Value>();
         physical.onClose(() -> closed.complete(null));
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(new Palette(() -> {
                 entered.complete(null);
                 release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
@@ -332,7 +361,7 @@ class AttributeSourceEnrollmentTests {
         val           source      = new LatestSlotStream<Value>();
         val           rounds      = new LinkedBlockingQueue<AttributeBinding>();
         val           key         = key();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, null, clock)) {
+        try (val broker = new PolicyInformationPointAttributeBroker(null, clock)) {
             broker.load(new Palette(() -> source));
             try (val reader = broker.open("observer", Set.of(key), inputs -> {
                 rounds.add(inputs.get(key));
@@ -369,8 +398,8 @@ class AttributeSourceEnrollmentTests {
         val bothEntered = new CountDownLatch(2);
         val tasks       = new ArrayList<CompletableFuture<?>>();
         try (val repository = new InMemoryAttributeRepository();
-                val left = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository);
-                val right = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+                val left = new PolicyInformationPointAttributeBroker(repository);
+                val right = new PolicyInformationPointAttributeBroker(repository)) {
             for (val broker : List.of(left, right)) {
                 val flag      = key(broker == left ? "ward.left" : "ward.right");
                 val observed  = new CompletableFuture<Void>();
@@ -469,7 +498,7 @@ class AttributeSourceEnrollmentTests {
     void whenAPipThrowsAnErrorThenTheReaderOpensWithAnErrorValue() throws Exception {
         val key    = key();
         val values = new CopyOnWriteArrayList<Value>();
-        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO)) {
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
             broker.load(new Palette(() -> {
                 throw new NoClassDefFoundError("io/example/MissingClient");
             }));

@@ -55,7 +55,7 @@ class ReportTextRenderUtilTests {
     private static final CombiningAlgorithm        DENY_OVERRIDES        = new CombiningAlgorithm(
             VotingMode.PRIORITY_DENY, DefaultDecision.ABSTAIN, ErrorHandling.PROPAGATE);
     private static final AttributeOptions          OPTIONS               = new AttributeOptions(Duration.ofSeconds(10),
-            Duration.ofSeconds(30), Duration.ofSeconds(1), 3, false);
+            Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ZERO, 3, false);
     private static final AttributeAccessContext    EMPTY_CTX             = new AttributeAccessContext(
             Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
 

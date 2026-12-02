@@ -1123,7 +1123,7 @@ public class PolicyDecisionPointBuilder {
     public static PolicyInformationPointAttributeBroker buildPolicyInformationPointAttributeBroker(Clock clock,
             InstantSource timestampSource, JsonMapper mapper, boolean includeDefaults, List<Object> additionalPips,
             AttributeRepository fallback) {
-        val broker    = new PolicyInformationPointAttributeBroker(Duration.ZERO, fallback, timestampSource);
+        val broker    = new PolicyInformationPointAttributeBroker(fallback, timestampSource);
         val scheduler = new RealTimeScheduler(clock);
 
         if (includeDefaults) {
