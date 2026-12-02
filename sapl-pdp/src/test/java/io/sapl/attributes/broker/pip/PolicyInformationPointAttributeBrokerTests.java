@@ -99,7 +99,7 @@ class PolicyInformationPointAttributeBrokerTests {
     }
 
     private static AttributeFinderInvocation envInvocation(String fqn, boolean fresh, List<Value> arguments) {
-        return new AttributeFinderInvocation("test-pdp", "default", fqn, arguments,
+        return new AttributeFinderInvocation("test-pdp", fqn, arguments,
                 new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, fresh),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
     }
@@ -344,7 +344,7 @@ class PolicyInformationPointAttributeBrokerTests {
                         expired.complete(null);
                     }
                     return Set.of(clearance);
-                }); val witness = repository.observeState(clearanceKey.pdpId(), "default", state -> {
+                }); val witness = repository.observeState(clearanceKey.pdpId(), state -> {
                     if (Value.UNDEFINED.equals(state.value(clearanceKey))) {
                         committed.complete(null);
                     }
@@ -491,8 +491,7 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Override
-        public StateRegistration observeState(String pdpId, String configurationId,
-                Consumer<RepositoryState> onUpdate) {
+        public StateRegistration observeState(String pdpId, Consumer<RepositoryState> onUpdate) {
             receiver = onUpdate;
             return new StateRegistration() {
                 @Override
@@ -850,19 +849,19 @@ class PolicyInformationPointAttributeBrokerTests {
                                  }
 
                                  @Override
-                                 public StateRegistration observeState(String pdpId, String configurationId,
+                                 public StateRegistration observeState(String pdpId,
                                          Consumer<RepositoryState> onUpdate) {
-                                     if ("unavailable".equals(configurationId) && unavailable.get()) {
+                                     if ("unavailable".equals(pdpId) && unavailable.get()) {
                                          throw failure;
                                      }
-                                     return delegate.observeState(pdpId, configurationId, onUpdate);
+                                     return delegate.observeState(pdpId, onUpdate);
                                  }
                              };
             val scopedBroker = new PolicyInformationPointAttributeBroker(Duration.ZERO, fallback);
             try {
                 val ok        = envKey("fallback.ok");
                 val requested = envInvocation("fallback.boom");
-                val boom      = new SubscriptionKey(new AttributeFinderInvocation(requested.pdpId(), "unavailable",
+                val boom      = new SubscriptionKey(new AttributeFinderInvocation("unavailable",
                         requested.attributeName().full(), requested.arguments(), requested.options(), requested.ctx()),
                         false);
                 val both      = new LinkedHashSet<>(List.of(ok, boom));

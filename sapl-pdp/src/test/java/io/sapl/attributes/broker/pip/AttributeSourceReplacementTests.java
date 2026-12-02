@@ -230,8 +230,8 @@ class AttributeSourceReplacementTests {
         val shortWait = new AttributeOptions(Duration.ofMillis(200), Duration.ofHours(1), Duration.ofSeconds(1), 5L,
                 false);
         val base      = key().invocation();
-        val key       = new SubscriptionKey(new AttributeFinderInvocation(base.pdpId(), base.configurationId(),
-                base.attributeName().full(), base.arguments(), shortWait, base.ctx()), false);
+        val key       = new SubscriptionKey(new AttributeFinderInvocation(base.pdpId(), base.attributeName().full(),
+                base.arguments(), shortWait, base.ctx()), false);
         val previous  = new LatestSlotStream<Value>();
         val attempts  = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
         val received  = new CopyOnWriteArrayList<Value>();
@@ -273,7 +273,7 @@ class AttributeSourceReplacementTests {
 
     static SubscriptionKey key(String attribute) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        return new SubscriptionKey(new AttributeFinderInvocation("tenant", "configuration", attribute, List.of(),
+        return new SubscriptionKey(new AttributeFinderInvocation("tenant", attribute, List.of(),
                 new AttributeOptions(Duration.ofMinutes(1), Duration.ofHours(1), Duration.ofSeconds(1), 0L, false),
                 context), false);
     }

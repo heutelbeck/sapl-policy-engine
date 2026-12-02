@@ -115,7 +115,7 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
  * unfinished enrollment is rejected because its owner can depend on the calling source.
  * Broker-mediated wakes on a source stack are delivered by an independent, coalescing worker.
  * <p>
- * Repository values use one observation per active route of PDP id and configuration.
+ * Repository values use one observation per active PDP id.
  * A callback supplies a complete {@link RepositoryState}. The broker rejects
  * callbacks from retired observations and revisions no newer than the installed
  * view. Under its routing lock it installs every affected active projection,
@@ -825,10 +825,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (!options.fresh()) {
             return invocation;
         }
-        return new AttributeFinderInvocation(invocation.pdpId(), invocation.configurationId(),
-                invocation.attributeName(), invocation.entity(), invocation.arguments(),
-                new AttributeOptions(options.initialTimeOut(), options.pollInterval(), options.backoff(),
-                        options.retries(), false),
+        return new AttributeFinderInvocation(invocation.pdpId(), invocation.attributeName(), invocation.entity(),
+                invocation.arguments(), new AttributeOptions(options.initialTimeOut(), options.pollInterval(),
+                        options.backoff(), options.retries(), false),
                 invocation.ctx());
     }
 
@@ -1058,9 +1057,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    private record RepositoryRoute(String pdpId, String configurationId) {
+    private record RepositoryRoute(String pdpId) {
         RepositoryRoute(AttributeFinderInvocation invocation) {
-            this(invocation.pdpId(), invocation.configurationId());
+            this(invocation.pdpId());
         }
     }
 
@@ -1133,8 +1132,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                             BrokerAttributeDependenciesSubscription::fireCallback),
                     state -> installRepositoryState(route, observation, state,
                             BrokerAttributeDependenciesSubscription::fireCallbackAsync));
-            candidate = AttributeSourceCall
-                    .invoke(() -> fallback.observeState(route.pdpId(), route.configurationId(), listener));
+            candidate = AttributeSourceCall.invoke(() -> fallback.observeState(route.pdpId(), listener));
             val lease   = candidate;
             val initial = AttributeSourceCall.invoke(lease::initialState);
             listener.accept(initial);

@@ -25,16 +25,13 @@ import lombok.NonNull;
 
 /**
  * The read of an attribute from a policy information point: which attribute,
- * of which entity, with which arguments, fetched how, on behalf of which PDP
- * configuration.
+ * of which entity, with which arguments, fetched how, on behalf of which PDP.
  * <p>
  * The name is an {@link FullyQualifiedName}, which is valid by construction.
  * Creating an invocation from one checks nothing, so an attribute compiled
  * once is read without checking its name again.
  *
  * @param pdpId the id of the PDP the attribute is read for
- * @param configurationId the id of the PDP configuration the attribute is read
- * for
  * @param attributeName the fully qualified name of the attribute
  * @param entity the entity whose attribute is read, or null for an environment
  * attribute
@@ -44,7 +41,6 @@ import lombok.NonNull;
  */
 public record AttributeFinderInvocation(
         @NonNull String pdpId,
-        @NonNull String configurationId,
         @NonNull FullyQualifiedName attributeName,
         Value entity,
         @NonNull List<Value> arguments,
@@ -56,8 +52,6 @@ public record AttributeFinderInvocation(
      * checked here.
      *
      * @param pdpId the id of the PDP the attribute is read for
-     * @param configurationId the id of the PDP configuration the attribute is
-     * read for
      * @param attributeName the fully qualified name of the attribute
      * @param entity the entity whose attribute is read, or null for an
      * environment attribute
@@ -69,13 +63,12 @@ public record AttributeFinderInvocation(
      * of two segments
      */
     public AttributeFinderInvocation(@NonNull String pdpId,
-            @NonNull String configurationId,
             @NonNull String attributeName,
             Value entity,
             @NonNull List<Value> arguments,
             @NonNull AttributeOptions options,
             @NonNull AttributeAccessContext ctx) {
-        this(pdpId, configurationId, new FullyQualifiedName(attributeName), entity, arguments, options, ctx);
+        this(pdpId, new FullyQualifiedName(attributeName), entity, arguments, options, ctx);
     }
 
     /**
@@ -83,8 +76,6 @@ public record AttributeFinderInvocation(
      * The text is checked here.
      *
      * @param pdpId the id of the PDP the attribute is read for
-     * @param configurationId the id of the PDP configuration the attribute is
-     * read for
      * @param attributeName the fully qualified name of the attribute
      * @param arguments the values of the arguments
      * @param options how the attribute is fetched
@@ -94,12 +85,11 @@ public record AttributeFinderInvocation(
      * of two segments
      */
     public AttributeFinderInvocation(@NonNull String pdpId,
-            @NonNull String configurationId,
             @NonNull String attributeName,
             @NonNull List<Value> arguments,
             @NonNull AttributeOptions options,
             @NonNull AttributeAccessContext ctx) {
-        this(pdpId, configurationId, new FullyQualifiedName(attributeName), null, arguments, options, ctx);
+        this(pdpId, new FullyQualifiedName(attributeName), null, arguments, options, ctx);
     }
 
     /**

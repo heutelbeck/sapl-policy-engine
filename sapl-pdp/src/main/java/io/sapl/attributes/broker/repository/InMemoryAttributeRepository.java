@@ -119,8 +119,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     }
 
     @Override
-    public StateRegistration observeState(@NonNull String pdpId, @NonNull String configurationId,
-            @NonNull Consumer<RepositoryState> onUpdate) {
+    public StateRegistration observeState(@NonNull String pdpId, @NonNull Consumer<RepositoryState> onUpdate) {
         synchronized (lock) {
             val initial  = closed ? new RepositoryState(0, Map.of(), Value.error(ERROR_CLOSED))
                     : states.getOrDefault(pdpId, EMPTY);

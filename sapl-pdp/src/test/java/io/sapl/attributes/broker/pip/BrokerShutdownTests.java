@@ -118,7 +118,7 @@ class BrokerShutdownTests {
 
     private static SubscriptionKey key(String name) {
         val context    = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        val invocation = new AttributeFinderInvocation("test-pdp", "default", name, List.of(),
+        val invocation = new AttributeFinderInvocation("test-pdp", name, List.of(),
                 new AttributeOptions(Duration.ofSeconds(30), Duration.ofSeconds(30), Duration.ofMillis(100), 0L, false),
                 context);
         return new SubscriptionKey(invocation, false);

@@ -320,8 +320,8 @@ public class AttributeCompiler {
                 EvaluationContext ctx) {
             val accessCtx = new AttributeAccessContext(pdpData.variables(), pdpData.secrets(),
                     ctx.authorizationSubscription().secrets());
-            return new AttributeFinderInvocation(ctx.pdpId(), ctx.configurationId(), attributeName, entityValue,
-                    argValues, options, accessCtx);
+            return new AttributeFinderInvocation(ctx.pdpId(), attributeName, entityValue, argValues, options,
+                    accessCtx);
         }
     }
 }

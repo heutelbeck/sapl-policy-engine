@@ -39,7 +39,6 @@ class AttributeFinderInvocationTests {
 
     private static final Duration               FIFTY_MILLISECONDS = Duration.ofMillis(50L);
     private static final Duration               ONE_SECOND         = Duration.ofSeconds(1L);
-    private static final String                 CONFIG_ID          = "test-security";
     private static final List<Value>            EMPTY_ARGS         = List.of();
     private static final AttributeAccessContext EMPTY_CTX          = new AttributeAccessContext(Value.EMPTY_OBJECT,
             Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
@@ -49,24 +48,24 @@ class AttributeFinderInvocationTests {
     @Test
     void whenConstructingWithBadParametersThenThrows() {
         // Null pdpId
-        assertThatThrownBy(() -> new AttributeFinderInvocation(null, CONFIG_ID, "abc.def", Value.TRUE, EMPTY_ARGS,
-                OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
-
-        // Null configurationId
-        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", null, "abc.def", Value.TRUE, EMPTY_ARGS,
-                OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(
+                () -> new AttributeFinderInvocation(null, "abc.def", Value.TRUE, EMPTY_ARGS, OPTIONS, EMPTY_CTX))
+                .isInstanceOf(NullPointerException.class);
 
         // Null arguments
-        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, "abc.def", Value.TRUE, null,
-                OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(
+                () -> new AttributeFinderInvocation("test-pdp", "abc.def", Value.TRUE, null, OPTIONS, EMPTY_CTX))
+                .isInstanceOf(NullPointerException.class);
 
         // Null ctx
-        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, "abc.def", Value.TRUE, EMPTY_ARGS,
-                OPTIONS, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(
+                () -> new AttributeFinderInvocation("test-pdp", "abc.def", Value.TRUE, EMPTY_ARGS, OPTIONS, null))
+                .isInstanceOf(NullPointerException.class);
 
         // Null options
-        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, "abc.def", Value.TRUE, EMPTY_ARGS,
-                null, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(
+                () -> new AttributeFinderInvocation("test-pdp", "abc.def", Value.TRUE, EMPTY_ARGS, null, EMPTY_CTX))
+                .isInstanceOf(NullPointerException.class);
 
         // Null initialTimeOut
         assertThatThrownBy(() -> new AttributeOptions(null, ONE_SECOND, FIFTY_MILLISECONDS, 20L, false))
@@ -81,29 +80,30 @@ class AttributeFinderInvocationTests {
                 .isInstanceOf(NullPointerException.class);
 
         // Invalid attribute name (starts with digit followed by space)
-        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, "123 ", Value.TRUE, EMPTY_ARGS,
-                OPTIONS, EMPTY_CTX)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(
+                () -> new AttributeFinderInvocation("test-pdp", "123 ", Value.TRUE, EMPTY_ARGS, OPTIONS, EMPTY_CTX))
+                .isInstanceOf(IllegalArgumentException.class);
 
         // Valid construction with null entity (environment attribute)
-        assertThatCode(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, "abc.def", null, EMPTY_ARGS, OPTIONS,
-                EMPTY_CTX)).doesNotThrowAnyException();
+        assertThatCode(() -> new AttributeFinderInvocation("test-pdp", "abc.def", null, EMPTY_ARGS, OPTIONS, EMPTY_CTX))
+                .doesNotThrowAnyException();
 
         // Valid construction with entity
-        assertThatCode(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, "abc.def", Value.TRUE, EMPTY_ARGS,
-                OPTIONS, EMPTY_CTX)).doesNotThrowAnyException();
+        assertThatCode(
+                () -> new AttributeFinderInvocation("test-pdp", "abc.def", Value.TRUE, EMPTY_ARGS, OPTIONS, EMPTY_CTX))
+                .doesNotThrowAnyException();
     }
 
     @NullSource
     @ParameterizedTest(name = "an absent attribute name is refused")
     void whenConstructingWithoutAttributeNameThenThrows(FullyQualifiedName attributeName) {
-        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, attributeName, Value.TRUE,
-                EMPTY_ARGS, OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", attributeName, Value.TRUE, EMPTY_ARGS,
+                OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
     }
 
     @Test
     void whenConstructingWithEnvironmentAttributeConstructorThenEntityIsNull() {
-        val invocation = new AttributeFinderInvocation("test-pdp", CONFIG_ID, "abc.def", EMPTY_ARGS, OPTIONS,
-                EMPTY_CTX);
+        val invocation = new AttributeFinderInvocation("test-pdp", "abc.def", EMPTY_ARGS, OPTIONS, EMPTY_CTX);
 
         assertThat(invocation.isEnvironmentAttributeInvocation()).isTrue();
         assertThat(invocation.entity()).isNull();
@@ -111,8 +111,8 @@ class AttributeFinderInvocationTests {
 
     @Test
     void whenConstructingWithEntityThenIsNotEnvironmentAttribute() {
-        val invocation = new AttributeFinderInvocation("test-pdp", CONFIG_ID, "abc.def", Value.TRUE, EMPTY_ARGS,
-                OPTIONS, EMPTY_CTX);
+        val invocation = new AttributeFinderInvocation("test-pdp", "abc.def", Value.TRUE, EMPTY_ARGS, OPTIONS,
+                EMPTY_CTX);
 
         assertThat(invocation.isEnvironmentAttributeInvocation()).isFalse();
         assertThat(invocation.entity()).isEqualTo(Value.TRUE);
@@ -126,11 +126,9 @@ class AttributeFinderInvocationTests {
                 ObjectValue.builder().put("var1", Value.of("value1")).build(), Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         val         options   = new AttributeOptions(ONE_SECOND, FIFTY_MILLISECONDS, Duration.ofMillis(100L), 5L, true);
 
-        val invocation = new AttributeFinderInvocation("test-pdp", CONFIG_ID, "test.attribute", entity, arguments,
-                options, ctx);
+        val invocation = new AttributeFinderInvocation("test-pdp", "test.attribute", entity, arguments, options, ctx);
 
         assertThat(invocation.pdpId()).isEqualTo("test-pdp");
-        assertThat(invocation.configurationId()).isEqualTo(CONFIG_ID);
         assertThat(invocation.attributeName().full()).isEqualTo("test.attribute");
         assertThat(invocation.entity()).isEqualTo(entity);
         assertThat(invocation.arguments()).isEqualTo(arguments);
@@ -140,9 +138,9 @@ class AttributeFinderInvocationTests {
 
     @Test
     void whenConstructingTwoEqualInvocationsThenEqualsAndHashCodeMatch() {
-        val invocation1 = new AttributeFinderInvocation("test-pdp", CONFIG_ID, "test.attr", Value.TRUE, EMPTY_ARGS,
+        val invocation1 = new AttributeFinderInvocation("test-pdp", "test.attr", Value.TRUE, EMPTY_ARGS,
                 new AttributeOptions(ONE_SECOND, FIFTY_MILLISECONDS, Duration.ofMillis(100L), 3L, false), EMPTY_CTX);
-        val invocation2 = new AttributeFinderInvocation("test-pdp", CONFIG_ID, "test.attr", Value.TRUE, EMPTY_ARGS,
+        val invocation2 = new AttributeFinderInvocation("test-pdp", "test.attr", Value.TRUE, EMPTY_ARGS,
                 new AttributeOptions(ONE_SECOND, FIFTY_MILLISECONDS, Duration.ofMillis(100L), 3L, false), EMPTY_CTX);
 
         assertThat(invocation1).isEqualTo(invocation2).hasSameHashCodeAs(invocation2);

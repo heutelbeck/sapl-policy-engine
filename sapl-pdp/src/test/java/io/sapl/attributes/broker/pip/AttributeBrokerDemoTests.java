@@ -143,7 +143,7 @@ class AttributeBrokerDemoTests {
     }
 
     private static SubscriptionKey key(String fqn) {
-        val invocation = new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(), OPTIONS,
+        val invocation = new AttributeFinderInvocation("test-pdp", fqn, List.of(), OPTIONS,
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
         return new SubscriptionKey(invocation, false);
     }
@@ -180,7 +180,7 @@ class AttributeBrokerDemoTests {
             assertThat(jwtHandle.isLoaded()).isTrue();
 
             // Sanity: an environment attribute on the time PIP resolves.
-            val timeNow = new AttributeFinderInvocation("test-pdp", "default", "time.now", List.of(), OPTIONS,
+            val timeNow = new AttributeFinderInvocation("test-pdp", "time.now", List.of(), OPTIONS,
                     new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
             assertThat(broker.resolve(timeNow)).isPresent();
 

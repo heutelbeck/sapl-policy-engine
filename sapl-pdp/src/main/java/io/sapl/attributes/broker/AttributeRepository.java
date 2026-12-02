@@ -125,7 +125,7 @@ public interface AttributeRepository extends AutoCloseable {
     }
 
     /**
-     * Observes the source selected for a PDP id and PDP configuration. Repository
+     * Observes the bindings of a PDP id. Repository
      * implementations must provide the following guarantees:
      * <ol>
      * <li><b>Complete, coherent views.</b> Each available state contains all
@@ -186,14 +186,12 @@ public interface AttributeRepository extends AutoCloseable {
      * not establish a transaction across independently selected sources.
      *
      * @param pdpId PDP id whose bindings are observed
-     * @param configurationId configuration used to select the backing source;
-     * not an additional field of an attribute's binding key
      * @param onUpdate receives complete available or unavailable successor views;
      * a source with a dedicated expiry worker can use {@link StateListener#onExpiry()}
      * when the observer supplies it
      * @return the captured initial view and its observation handle
      */
-    StateRegistration observeState(String pdpId, String configurationId, Consumer<RepositoryState> onUpdate);
+    StateRegistration observeState(String pdpId, Consumer<RepositoryState> onUpdate);
 
     /**
      * A state observer with a separate callback for expiry workers. Both
@@ -258,7 +256,7 @@ public interface AttributeRepository extends AutoCloseable {
      */
     default Registration observe(@NonNull AttributeFinderInvocation invocation, @NonNull Consumer<Value> onValue) {
         val projection   = new RepositoryValueProjection(RepositoryKey.fromInvocation(invocation), onValue);
-        val registration = observeState(invocation.pdpId(), invocation.configurationId(), projection);
+        val registration = observeState(invocation.pdpId(), projection);
         try {
             projection.start(registration.initialState());
         } catch (RuntimeException failure) {

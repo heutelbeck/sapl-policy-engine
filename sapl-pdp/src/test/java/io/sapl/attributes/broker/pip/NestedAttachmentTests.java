@@ -221,10 +221,10 @@ class NestedAttachmentTests {
         }
 
         @Override
-        public StateRegistration observeState(String tenant, String configuration, Consumer<RepositoryState> observer) {
+        public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
             entered.countDown();
             awaitLatch(release);
-            return delegate.observeState(tenant, configuration, observer);
+            return delegate.observeState(tenant, observer);
         }
 
         @Override

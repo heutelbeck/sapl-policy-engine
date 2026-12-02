@@ -53,7 +53,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class MockingAttributeBrokerTests {
 
     private static final Instant                REFERENCE       = Instant.parse("2025-01-01T00:00:00Z");
-    private static final String                 CONFIG_ID       = "test-config";
     private static final AttributeOptions       DEFAULT_OPTIONS = new AttributeOptions(Duration.ofSeconds(10),
             Duration.ofSeconds(1), Duration.ofMillis(100), 3, false);
     private static final AttributeAccessContext EMPTY_CTX       = new AttributeAccessContext(Value.EMPTY_OBJECT,
@@ -72,13 +71,14 @@ class MockingAttributeBrokerTests {
     }
 
     private static SubscriptionKey envKey(String name, Value... arguments) {
-        return new SubscriptionKey(new AttributeFinderInvocation("test-pdp", CONFIG_ID, name, List.of(arguments),
-                DEFAULT_OPTIONS, EMPTY_CTX), false);
+        return new SubscriptionKey(
+                new AttributeFinderInvocation("test-pdp", name, List.of(arguments), DEFAULT_OPTIONS, EMPTY_CTX), false);
     }
 
     private static SubscriptionKey entityKey(String name, Value entity, Value... arguments) {
-        return new SubscriptionKey(new AttributeFinderInvocation("test-pdp", CONFIG_ID, name, entity,
-                List.of(arguments), DEFAULT_OPTIONS, EMPTY_CTX), false);
+        return new SubscriptionKey(
+                new AttributeFinderInvocation("test-pdp", name, entity, List.of(arguments), DEFAULT_OPTIONS, EMPTY_CTX),
+                false);
     }
 
     /**

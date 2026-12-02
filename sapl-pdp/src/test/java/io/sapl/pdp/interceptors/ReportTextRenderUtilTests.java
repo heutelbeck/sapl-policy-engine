@@ -234,16 +234,15 @@ class ReportTextRenderUtilTests {
 
     private static AttributeContribution environmentAttribute(String attributeName, Value value, Instant publishedAt,
             String documentName) {
-        val invocation = new AttributeFinderInvocation("test-pdp", "test-config", attributeName, List.of(), OPTIONS,
-                EMPTY_CTX);
+        val invocation = new AttributeFinderInvocation("test-pdp", attributeName, List.of(), OPTIONS, EMPTY_CTX);
         val key        = new SubscriptionKey(invocation, false);
         return new AttributeContribution(key, value, publishedAt, List.of(occurrence(documentName)));
     }
 
     private static AttributeContribution entityAttribute(Value entity, String attributeName, Value value,
             Instant publishedAt, String documentName) {
-        val invocation = new AttributeFinderInvocation("test-pdp", "test-config", attributeName, entity, List.of(),
-                OPTIONS, EMPTY_CTX);
+        val invocation = new AttributeFinderInvocation("test-pdp", attributeName, entity, List.of(), OPTIONS,
+                EMPTY_CTX);
         val key        = new SubscriptionKey(invocation, false);
         return new AttributeContribution(key, value, publishedAt, List.of(occurrence(documentName)));
     }

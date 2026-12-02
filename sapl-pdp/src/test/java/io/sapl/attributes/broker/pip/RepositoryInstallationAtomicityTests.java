@@ -163,7 +163,7 @@ class RepositoryInstallationAtomicityTests {
     private static SubscriptionKey key(String name, List<Value> arguments) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         return new SubscriptionKey(
-                new AttributeFinderInvocation("installation", "default", name, arguments, new AttributeOptions(
+                new AttributeFinderInvocation("installation", name, arguments, new AttributeOptions(
                         Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMillis(100), 0L, false), context),
                 false);
     }

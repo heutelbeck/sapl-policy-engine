@@ -72,7 +72,7 @@ class InMemoryAttributeRepositoryTests {
     }
 
     private static AttributeFinderInvocation invocation(String fqn, String pdpId) {
-        return new AttributeFinderInvocation(pdpId, "default", fqn, List.of(),
+        return new AttributeFinderInvocation(pdpId, fqn, List.of(),
                 new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100), 0L, false),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
     }
@@ -147,7 +147,7 @@ class InMemoryAttributeRepositoryTests {
         val department = repoKey("work.department");
         val clearance  = repoKey("work.clearance");
         val views      = new CopyOnWriteArrayList<RepositoryState>();
-        try (val watch = repository.observeState(TEST_PDP_ID, "default", views::add)) {
+        try (val watch = repository.observeState(TEST_PDP_ID, views::add)) {
             repository.publish(List.of(new BoundValue(department, Value.of("HR"), null),
                     new BoundValue(clearance, Value.of(5), null)));
             repository.publish(List.of(new UnboundValue(department), new BoundValue(department, Value.of("IT"), null),
@@ -166,9 +166,9 @@ class InMemoryAttributeRepositoryTests {
         val changes = List.<AttributeAssignment>of(new BoundValue(first, Value.of("IT"), null),
                 new BoundValue(other, Value.of(5), null));
         val updates = new CopyOnWriteArrayList<RepositoryState>();
-        try (val watch = repository.observeState(TEST_PDP_ID, "default", updates::add)) {
+        try (val watch = repository.observeState(TEST_PDP_ID, updates::add)) {
             assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> repository.publish(changes));
-            try (val current = repository.observeState(TEST_PDP_ID, "default", updates::add)) {
+            try (val current = repository.observeState(TEST_PDP_ID, updates::add)) {
                 assertThat(current.initialState()).isEqualTo(watch.initialState());
             }
             assertThat(updates).isEmpty();
@@ -182,7 +182,7 @@ class InMemoryAttributeRepositoryTests {
         val expires  = repoKey("work.expires");
         val value    = Value.of("active");
         val observed = new CopyOnWriteArrayList<RepositoryState>();
-        try (val ignored = repository.observeState(TEST_PDP_ID, "default", observed::add)) {
+        try (val ignored = repository.observeState(TEST_PDP_ID, observed::add)) {
             repository.publish(renewed, value, Duration.ofMillis(80));
             repository.publish(List.of(new BoundValue(renewed, value, null),
                     new BoundValue(expires, value, Duration.ofMillis(160))));
@@ -203,12 +203,12 @@ class InMemoryAttributeRepositoryTests {
         val release = new CompletableFuture<Void>();
         val expired = new CompletableFuture<RepositoryState>();
         val ttl     = Duration.ofMillis(20);
-        try (val slow = repository.observeState(first.pdpId(), "default", state -> {
+        try (val slow = repository.observeState(first.pdpId(), state -> {
             if (state.value(first).equals(Value.UNDEFINED)) {
                 entered.complete(null);
                 release.join();
             }
-        }); val fast = repository.observeState(second.pdpId(), "default", state -> {
+        }); val fast = repository.observeState(second.pdpId(), state -> {
             if (state.value(second).equals(Value.UNDEFINED)) {
                 expired.complete(state);
             }
@@ -217,7 +217,7 @@ class InMemoryAttributeRepositoryTests {
             entered.get(2, TimeUnit.SECONDS);
             repository.publish(second, Value.TRUE, ttl);
             Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
-                try (val reader = repository.observeState(second.pdpId(), "default", ignored -> {})) {
+                try (val reader = repository.observeState(second.pdpId(), ignored -> {})) {
                     assertThat(reader.initialState().value(second)).isEqualTo(Value.UNDEFINED);
                 }
             });
@@ -237,7 +237,7 @@ class InMemoryAttributeRepositoryTests {
         val caughtUp     = new CompletableFuture<RepositoryState>();
         val slowExpiries = new CopyOnWriteArrayList<RepositoryState>();
         val fastExpiries = new LinkedBlockingQueue<RepositoryState>();
-        try (val slow = repository.observeState(TEST_PDP_ID, "default", state -> {
+        try (val slow = repository.observeState(TEST_PDP_ID, state -> {
             if (state.bindings().isEmpty()) {
                 slowExpiries.add(state);
                 if (entered.complete(null)) {
@@ -246,7 +246,7 @@ class InMemoryAttributeRepositoryTests {
                     caughtUp.complete(state);
                 }
             }
-        }); val fast = repository.observeState(TEST_PDP_ID, "default", state -> {
+        }); val fast = repository.observeState(TEST_PDP_ID, state -> {
             if (state.bindings().isEmpty()) {
                 fastExpiries.add(state);
             }
@@ -447,10 +447,10 @@ class InMemoryAttributeRepositoryTests {
             val firstView  = new CompletableFuture<RepositoryState>();
             val secondView = new CompletableFuture<RepositoryState>();
             val release    = new CompletableFuture<Void>();
-            try (val first = repository.observeState(TEST_PDP_ID, "default", state -> {
+            try (val first = repository.observeState(TEST_PDP_ID, state -> {
                 firstView.complete(state);
                 release.join();
-            }); val second = repository.observeState(TEST_PDP_ID, "default", state -> {
+            }); val second = repository.observeState(TEST_PDP_ID, state -> {
                 secondView.complete(state);
                 release.join();
             }); val worker = Executors.newVirtualThreadPerTaskExecutor()) {

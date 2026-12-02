@@ -64,7 +64,7 @@ class FullyQualifiedNameTests {
         val options    = new AttributeOptions(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofMillis(50), 3L,
                 false);
         val context    = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        val invocation = new AttributeFinderInvocation("pdp", "configuration", name, null, List.of(), options, context);
+        val invocation = new AttributeFinderInvocation("pdp", name, null, List.of(), options, context);
         assertThat(invocation.attributeName()).isSameAs(name);
     }
 

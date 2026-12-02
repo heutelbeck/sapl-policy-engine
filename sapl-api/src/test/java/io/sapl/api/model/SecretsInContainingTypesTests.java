@@ -63,7 +63,7 @@ class SecretsInContainingTypesTests {
     }
 
     private static AttributeFinderInvocation invocation(AttributeAccessContext context) {
-        return new AttributeFinderInvocation("pdp", "configuration", "archive.catalogue", List.of(),
+        return new AttributeFinderInvocation("pdp", "archive.catalogue", List.of(),
                 new AttributeOptions(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1), 0, false),
                 context);
     }

@@ -135,9 +135,9 @@ class RepositoryClockFailureStressTests {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         val keys    = new ArrayList<SubscriptionKey>();
         for (int i = 0; i < NUMBER_OF_KEYS; i++) {
-            keys.add(new SubscriptionKey(new AttributeFinderInvocation("tenant", "configuration", "ward.bed" + i,
-                    List.of(), new AttributeOptions(Duration.ofMinutes(1), Duration.ofHours(1), BACKOFF, 0L, false),
-                    context), false));
+            keys.add(new SubscriptionKey(new AttributeFinderInvocation("tenant", "ward.bed" + i, List.of(),
+                    new AttributeOptions(Duration.ofMinutes(1), Duration.ofHours(1), BACKOFF, 0L, false), context),
+                    false));
         }
         return keys;
     }
@@ -227,7 +227,7 @@ class RepositoryClockFailureStressTests {
         }
 
         @Override
-        public StateRegistration observeState(String tenant, String configuration, Consumer<RepositoryState> observer) {
+        public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
             opened.incrementAndGet();
             observers.add(observer);
             return new StateRegistration() {

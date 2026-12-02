@@ -65,11 +65,10 @@ class RepositoryAdmissionTests {
         val release = new CompletableFuture<Void>();
         val source  = new ViewSource() {
                         @Override
-                        public StateRegistration observeState(String tenant, String configuration,
-                                Consumer<RepositoryState> observer) {
+                        public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
                             entered.complete(null);
                             release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                            return super.observeState(tenant, configuration, observer);
+                            return super.observeState(tenant, observer);
                         }
                     };
         val key     = key();
@@ -253,8 +252,7 @@ class RepositoryAdmissionTests {
         val failure    = new IllegalStateException("The repository refuses the registration.");
         val repository = new ViewSource() {
                            @Override
-                           public StateRegistration observeState(String tenant, String configuration,
-                                   Consumer<RepositoryState> observer) {
+                           public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
                                entered.complete(null);
                                refuse.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
                                throw failure;
@@ -298,8 +296,7 @@ class RepositoryAdmissionTests {
     void whenTheRegistrationThrowsAnErrorThenTheReaderOpensWithAnErrorValue() throws Exception {
         val repository = new ViewSource() {
                            @Override
-                           public StateRegistration observeState(String tenant, String configuration,
-                                   Consumer<RepositoryState> observer) {
+                           public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
                                throw new NoClassDefFoundError("io/example/MissingDriver");
                            }
                        };
@@ -321,7 +318,7 @@ class RepositoryAdmissionTests {
         final AtomicInteger                   closed    = new AtomicInteger();
 
         @Override
-        public StateRegistration observeState(String tenant, String configuration, Consumer<RepositoryState> observer) {
+        public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
             observers.add(observer);
             return new StateRegistration() {
                 @Override

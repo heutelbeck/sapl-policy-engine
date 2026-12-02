@@ -62,7 +62,7 @@ class AttributeStreamTests {
 
     private static AttributeFinderInvocation invocation(String name, Duration initialTimeOut, Duration pollInterval,
             Duration backoff, long retries) {
-        return new AttributeFinderInvocation("test-pdp", "default", "test." + name, List.of(),
+        return new AttributeFinderInvocation("test-pdp", "test." + name, List.of(),
                 new AttributeOptions(initialTimeOut, pollInterval, backoff, retries, false), EMPTY_CONTEXT);
     }
 
