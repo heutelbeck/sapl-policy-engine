@@ -26,6 +26,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.attributes.AttributeAccessContext;
@@ -43,9 +44,10 @@ class FullyQualifiedNameTests {
         assertThatThrownBy(() -> new FullyQualifiedName(text)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Test
-    void whenTextIsNullThenItIsNoFullyQualifiedName() {
-        assertThatThrownBy(() -> new FullyQualifiedName(null)).isInstanceOf(NullPointerException.class);
+    @NullSource
+    @ParameterizedTest(name = "an absent text is no fully qualified name")
+    void whenTextIsNullThenItIsNoFullyQualifiedName(String text) {
+        assertThatThrownBy(() -> new FullyQualifiedName(text)).isInstanceOf(NullPointerException.class);
     }
 
     @Test

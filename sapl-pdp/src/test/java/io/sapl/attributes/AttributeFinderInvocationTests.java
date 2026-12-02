@@ -26,6 +26,8 @@ import io.sapl.api.model.Value;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 
 import java.time.Duration;
 import java.util.List;
@@ -53,10 +55,6 @@ class AttributeFinderInvocationTests {
         // Null configurationId
         assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", null, "abc.def", Value.TRUE, EMPTY_ARGS,
                 OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
-
-        // Null attributeName
-        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, (FullyQualifiedName) null,
-                Value.TRUE, EMPTY_ARGS, OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
 
         // Null arguments
         assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, "abc.def", Value.TRUE, null,
@@ -93,6 +91,13 @@ class AttributeFinderInvocationTests {
         // Valid construction with entity
         assertThatCode(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, "abc.def", Value.TRUE, EMPTY_ARGS,
                 OPTIONS, EMPTY_CTX)).doesNotThrowAnyException();
+    }
+
+    @NullSource
+    @ParameterizedTest(name = "an absent attribute name is refused")
+    void whenConstructingWithoutAttributeNameThenThrows(FullyQualifiedName attributeName) {
+        assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", CONFIG_ID, attributeName, Value.TRUE,
+                EMPTY_ARGS, OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
     }
 
     @Test
