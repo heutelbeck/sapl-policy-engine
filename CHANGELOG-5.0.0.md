@@ -183,3 +183,4 @@ This release adds bundle carried extensions, sealed secrets, signed realm indexe
 - A PIP that takes over an attribute keeps the value the attribute had, from the repository or from a previous PIP, until it delivers its first value. Before, the attribute had no value in between.
 - The time of an attribute observation serves the audit of a decision only. If the clock of the attribute broker cannot be read, values are observed all the same and recorded at the epoch, and the failure is logged. Before, decisions became `INDETERMINATE` and their streams ended.
 - A PIP or an attribute repository that throws an `Error`, such as a `NoClassDefFoundError`, is an error value of its attributes. Before, opening a subscription could wait forever.
+- A PIP that opens a subscription of its own, for example by calling a service behind a PEP, waits for an attribute another thread is attaching instead of failing. Only a cyclic attribute dependency is an error.

@@ -164,6 +164,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     static final String ERROR_BROKER_CLOSED                           = "Cannot open a subscription: the attribute broker is closed.";
     static final String ERROR_CATALOG_INVARIANT                       = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this. Indicates an engine bug.";
     static final String ERROR_CLOCK_FAILED                            = "The clock of the attribute broker failed (engine invariant: reading the time must never throw). Observations are recorded at the epoch: {}";
+    static final String ERROR_CYCLIC_ATTRIBUTE_DEPENDENCY             = "Cyclic attribute dependency detected: attaching an attribute source waits for its own attachment.";
     static final String ERROR_GRACE_DURATION_NEGATIVE                 = "The gracePeriodDuration must not be negative.";
     static final String ERROR_HANDLE_NOT_LOADED                       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
     static final String ERROR_LOAD_PROCESSOR_FAILED                   = "Failed to register PIP '%s': %s";
@@ -172,7 +173,6 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     static final String ERROR_REPOSITORY_FAILED                       = "The attribute repository failed: %s";
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "Subscription {} onUpdate returned empty/null dependencies (engine invariant: it must return a non-empty set); ignoring this fire and keeping the current dependency set.";
     static final String ERROR_SOURCE_NOT_ATTACHED                     = "Could not attach the source of attribute '{}' (engine invariant: attaching a source must never throw). Its consumers observe an error value: {}";
-    static final String ERROR_SOURCE_WAIT                             = "A source cannot wait for another unfinished attribute registration.";
     static final String ERROR_SPEC_COLLISION                          = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
 
     private static final long LOG_INTERVAL_NANOS = Duration.ofMinutes(1).toNanos();
@@ -194,10 +194,22 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             Map<ActiveInvocation, Enrollment> openings,
             boolean ready) {}
 
-    private static final class Enrollment {
+    /**
+     * An attachment that a thread can wait for while its owner finishes it. The
+     * owner is set under the routing lock before anyone can wait for it.
+     */
+    private abstract static class Attachment {
+        @Nullable
+        Thread owner;
+    }
+
+    private static final class Enrollment extends Attachment {
         final CompletableFuture<@Nullable RuntimeException> ready = new CompletableFuture<>();
         boolean                                             claimed;
     }
+
+    // The attachment each waiting thread waits for. Guarded by the routing lock.
+    private final Map<Thread, Attachment> waitingFor = new HashMap<>();
 
     private final Map<RepositoryRoute, RepositoryObservation> repositoryObservations = new HashMap<>();
 
@@ -839,18 +851,58 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         });
     }
 
-    private static void awaitEnrollment(CompletableFuture<@Nullable RuntimeException> ready) {
-        if (AttributeSourceCall.active() && !ready.isDone()) {
-            throw new IllegalStateException(ERROR_SOURCE_WAIT);
+    /**
+     * Waits until {@code attachment} is finished. A thread may wait for an
+     * attachment that another thread finishes, also from inside an attribute
+     * source. It must not wait if the owner of the attachment waits, directly or
+     * through other threads, for this thread: that is a cycle of attribute
+     * dependencies, which would never finish. Checking the chain and entering
+     * this thread into it happen under the routing lock, so of two threads that
+     * close a cycle at the same time, the second one detects it.
+     */
+    private void awaitAttachment(Attachment attachment, CompletableFuture<@Nullable RuntimeException> finished) {
+        val     current = Thread.currentThread();
+        boolean waiting = false;
+        lock.lock();
+        try {
+            if (!finished.isDone()) {
+                val visited = new HashSet<Thread>();
+                var owner   = attachment.owner;
+                while (owner != null && visited.add(owner)) {
+                    if (owner == current) {
+                        throw new IllegalStateException(ERROR_CYCLIC_ATTRIBUTE_DEPENDENCY);
+                    }
+                    val next = waitingFor.get(owner);
+                    owner = next == null ? null : next.owner;
+                }
+                waitingFor.put(current, attachment);
+                waiting = true;
+            }
+        } finally {
+            lock.unlock();
         }
-        val failure = ready.join();
-        if (failure != null) {
-            throw failure;
+        try {
+            val failure = finished.join();
+            if (failure != null) {
+                throw failure;
+            }
+        } finally {
+            if (waiting) {
+                lock.lock();
+                try {
+                    waitingFor.remove(current);
+                } finally {
+                    lock.unlock();
+                }
+            }
         }
     }
 
     /** Initial callers acknowledge enrollment. A lazy reconciliation only reserves a worker. */
     private void enroll(ActiveInvocation active, Enrollment opening, boolean wait) {
+        val     onThisStack = wait && AttributeSourceCall.active();
+        @Nullable
+        Thread  worker      = null;
         boolean claim;
         lock.lock();
         try {
@@ -859,19 +911,25 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
             claim           = !opening.claimed;
             opening.claimed = true;
+            if (claim) {
+                // An independent, unclaimed nested source can be prepared on this stack.
+                if (onThisStack) {
+                    opening.owner = Thread.currentThread();
+                } else {
+                    worker        = Thread.ofVirtual().unstarted(() -> finishEnrollment(active, opening));
+                    opening.owner = worker;
+                }
+            }
         } finally {
             lock.unlock();
         }
-        if (claim) {
-            if (wait && AttributeSourceCall.active()) {
-                // An independent, unclaimed nested source can be prepared on this stack.
-                finishEnrollment(active, opening);
-            } else {
-                Thread.startVirtualThread(() -> finishEnrollment(active, opening));
-            }
+        if (worker != null) {
+            worker.start();
+        } else if (claim) {
+            finishEnrollment(active, opening);
         }
         if (wait) {
-            awaitEnrollment(opening.ready);
+            awaitAttachment(opening, opening.ready);
         }
     }
 
@@ -1006,7 +1064,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    private static final class RepositoryObservation {
+    private static final class RepositoryObservation extends Attachment {
         final Set<ActiveRepositoryInvocation>               active = new HashSet<>();
         final CompletableFuture<@Nullable RuntimeException> opened = new CompletableFuture<>();
         AttributeRepository.@Nullable StateRegistration     registration;
@@ -1039,7 +1097,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             observation = repositoryObservations.get(route);
             acquire     = observation == null;
             if (acquire) {
-                observation = new RepositoryObservation();
+                observation       = new RepositoryObservation();
+                observation.owner = Thread.currentThread();
                 repositoryObservations.put(route, observation);
             }
             observation.active.add(active);
@@ -1050,7 +1109,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (acquire) {
             acquireRepository(route, observation);
         }
-        awaitEnrollment(observation.opened);
+        awaitAttachment(observation, observation.opened);
         if (!acquire) {
             val observedAt = observationTimeOrEpoch();
             lock.lock();

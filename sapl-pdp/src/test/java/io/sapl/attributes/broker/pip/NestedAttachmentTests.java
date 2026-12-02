@@ -1,0 +1,240 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.attributes.broker.pip;
+
+import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
+import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.key;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import io.sapl.api.attributes.EnvironmentAttribute;
+import io.sapl.api.attributes.PolicyInformationPoint;
+import io.sapl.api.model.SubscriptionKey;
+import io.sapl.api.model.Value;
+import io.sapl.api.stream.LatestSlotStream;
+import io.sapl.api.stream.Stream;
+import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.AttributeRepository;
+import io.sapl.attributes.broker.repository.AttributeAssignment;
+import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.broker.repository.RepositoryState;
+import lombok.val;
+
+@Timeout(20)
+@DisplayName("Attribute sources that open subscriptions of their own, as a PIP does when it calls a service behind a PEP")
+class NestedAttachmentTests {
+
+    private static final SubscriptionKey RECORD = key("ward.record");
+    private static final SubscriptionKey RESULT = key("lab.result");
+    private static final SubscriptionKey BED    = key("ward.bed");
+    private static final SubscriptionKey OTHER  = key("ward.other");
+
+    @Test
+    @DisplayName("a source that needs an attribute another thread is attaching waits for it and receives its value")
+    void whenANestedSubscriptionNeedsAPipAnotherThreadAttachesThenItWaitsForItsValue() throws Exception {
+        val entered  = new CountDownLatch(1);
+        val release  = new CountDownLatch(1);
+        val nested   = new AtomicReference<Thread>();
+        val received = new CompletableFuture<Value>();
+        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO)) {
+            broker.load(new Lab(() -> {
+                entered.countDown();
+                awaitLatch(release);
+                return streamOf(Value.TRUE);
+            }));
+            broker.load(new Ward(() -> {
+                nested.set(Thread.currentThread());
+                val value = firstValue(broker, "nested", RESULT);
+                received.complete(value);
+                return streamOf(value);
+            }));
+            val direct = CompletableFuture.supplyAsync(() -> firstValue(broker, "direct", RESULT),
+                    Thread::startVirtualThread);
+            awaitLatch(entered);
+            val outer = CompletableFuture.supplyAsync(() -> firstValue(broker, "outer", RECORD),
+                    Thread::startVirtualThread);
+            awaitWaiting(nested);
+            release.countDown();
+            assertThat(List.of(received.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS),
+                    outer.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS),
+                    direct.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS))).containsOnly(Value.TRUE);
+        }
+    }
+
+    @Test
+    @DisplayName("a source that needs a repository attribute whose route another thread registers waits for it and receives its value")
+    void whenANestedSubscriptionNeedsARouteAnotherThreadRegistersThenItWaitsForItsValue() throws Exception {
+        val entered    = new CountDownLatch(1);
+        val release    = new CountDownLatch(1);
+        val nested     = new AtomicReference<Thread>();
+        val received   = new CompletableFuture<Value>();
+        val repository = new SlowRepository(entered, release);
+        repository.delegate.publish(RepositoryKey.fromInvocation(BED.invocation()), Value.TRUE);
+        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+            broker.load(new Ward(() -> {
+                nested.set(Thread.currentThread());
+                val value = firstValue(broker, "nested", BED);
+                received.complete(value);
+                return streamOf(value);
+            }));
+            val registering = CompletableFuture.supplyAsync(() -> firstValue(broker, "registering", OTHER),
+                    Thread::startVirtualThread);
+            awaitLatch(entered);
+            val outer = CompletableFuture.supplyAsync(() -> firstValue(broker, "outer", RECORD),
+                    Thread::startVirtualThread);
+            awaitWaiting(nested);
+            release.countDown();
+            assertThat(List.of(received.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS),
+                    outer.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS))).containsOnly(Value.TRUE);
+            assertThat(registering.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.UNDEFINED);
+        } finally {
+            repository.close();
+        }
+    }
+
+    @Test
+    @DisplayName("two sources that need each other on two threads are a cycle that is reported instead of a deadlock")
+    void whenTwoSourcesNeedEachOtherOnTwoThreadsThenTheCycleIsReported() throws Exception {
+        val bothEntered = new CountDownLatch(2);
+        val cycles      = new CopyOnWriteArrayList<RuntimeException>();
+        try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO)) {
+            broker.load(new Lab(() -> needing(broker, bothEntered, cycles, RECORD)));
+            broker.load(new Ward(() -> needing(broker, bothEntered, cycles, RESULT)));
+            val result = CompletableFuture.supplyAsync(() -> firstValue(broker, "result", RESULT),
+                    Thread::startVirtualThread);
+            val record = CompletableFuture.supplyAsync(() -> firstValue(broker, "record", RECORD),
+                    Thread::startVirtualThread);
+            result.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+            record.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+            assertThat(cycles).singleElement().isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    private static Stream<Value> needing(AttributeBroker broker, CountDownLatch bothEntered,
+            List<RuntimeException> cycles, SubscriptionKey other) {
+        bothEntered.countDown();
+        awaitLatch(bothEntered);
+        try {
+            return streamOf(firstValue(broker, "needs-" + other.invocation().attributeName().full(), other));
+        } catch (IllegalStateException cycle) {
+            cycles.add(cycle);
+            return streamOf(Value.FALSE);
+        }
+    }
+
+    private static Value firstValue(AttributeBroker broker, String id, SubscriptionKey key) {
+        val first = new CompletableFuture<Value>();
+        broker.open(id, Set.of(key), inputs -> {
+            first.complete(inputs.get(key).value());
+            return Set.of(key);
+        });
+        return first.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
+    }
+
+    private static Stream<Value> streamOf(Value value) {
+        val stream = new LatestSlotStream<Value>();
+        stream.put(value);
+        return stream;
+    }
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void awaitWaiting(AtomicReference<Thread> thread) {
+        await().atMost(LIMIT).until(() -> thread.get() != null && thread.get().getState() == Thread.State.WAITING);
+    }
+
+    @PolicyInformationPoint(name = "lab")
+    static final class Lab {
+        private final Supplier<Stream<Value>> source;
+
+        Lab(Supplier<Stream<Value>> source) {
+            this.source = source;
+        }
+
+        @EnvironmentAttribute
+        public Stream<Value> result() {
+            return source.get();
+        }
+    }
+
+    @PolicyInformationPoint(name = "ward")
+    static final class Ward {
+        private final Supplier<Stream<Value>> source;
+
+        Ward(Supplier<Stream<Value>> source) {
+            this.source = source;
+        }
+
+        @EnvironmentAttribute
+        public Stream<Value> record() {
+            return source.get();
+        }
+    }
+
+    /** A repository that takes its time to register, as one behind a network does. */
+    private static final class SlowRepository implements AttributeRepository {
+        final InMemoryAttributeRepository delegate = new InMemoryAttributeRepository();
+        private final CountDownLatch      entered;
+        private final CountDownLatch      release;
+
+        SlowRepository(CountDownLatch entered, CountDownLatch release) {
+            this.entered = entered;
+            this.release = release;
+        }
+
+        @Override
+        public StateRegistration observeState(String tenant, String configuration, Consumer<RepositoryState> observer) {
+            entered.countDown();
+            awaitLatch(release);
+            return delegate.observeState(tenant, configuration, observer);
+        }
+
+        @Override
+        public void publish(List<AttributeAssignment> assignments) {
+            delegate.publish(assignments);
+        }
+
+        @Override
+        public void close() {
+            delegate.close();
+        }
+    }
+}
