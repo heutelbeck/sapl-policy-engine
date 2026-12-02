@@ -40,7 +40,7 @@ import org.HdrHistogram.Histogram;
 
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -256,7 +256,7 @@ public class EmbeddedBenchmarkRunner {
                 mapper.readValue(ctx.subscriptionJson(), AuthorizationSubscription.class) };
     }
 
-    private static Map<String, BenchmarkMethod> resolveMethods(BlockingPolicyDecisionPoint pdp,
+    private static Map<String, BenchmarkMethod> resolveMethods(MultiplexingBlockingPolicyDecisionPoint pdp,
             AuthorizationSubscription[] subscriptions, List<String> filter) {
         val                                 index   = new AtomicInteger(0);
         Supplier<AuthorizationSubscription> nextSub = () -> subscriptions[Integer

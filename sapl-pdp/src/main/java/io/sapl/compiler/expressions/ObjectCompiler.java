@@ -181,22 +181,22 @@ public class ObjectCompiler {
      * any encountered {@link ErrorValue}. Holds the first error and returns
      * it after the full walk completes. Drops entries whose value is
      * {@link UndefinedValue} per object literal semantics. {@code null} from
-     * a child makes the object pending. On a clean walk with no error,
+     * a child makes the object unbound. On a clean walk with no error,
      * returns the assembled object. Precedence at the end:
-     * error &gt; pending &gt; built object.
+     * error &gt; unbound &gt; built object.
      */
     record StreamObject(String[] keys, List<CompiledExpression> entries) implements StreamOperator {
 
         @Override
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val     attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(entries.size());
-            boolean seenPending           = false;
+            boolean seenUnbound           = false;
             Value   firstError            = null;
             val     builder               = ObjectValue.builder();
             for (int i = 0; i < entries.size(); i++) {
                 val key = keys[i];
                 switch (evalChild(entries.get(i), ctx, attributeDependencies)) {
-                case Pending ignored        -> seenPending = true;
+                case Unbound ignored        -> seenUnbound = true;
                 case ErrorValue error       -> firstError = firstError == null ? error : firstError;
                 case UndefinedValue ignored -> { /* An undefined member is left out. */ }
                 case Value value            -> builder.put(key, value);
@@ -205,8 +205,8 @@ public class ObjectCompiler {
             if (firstError != null) {
                 return new StreamEvaluation(firstError, attributeDependencies);
             }
-            if (seenPending) {
-                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
+            if (seenUnbound) {
+                return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
             return new StreamEvaluation(builder.build(), attributeDependencies);
         }

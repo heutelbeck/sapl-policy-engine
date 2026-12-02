@@ -31,7 +31,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.sapl.node.boot.SaplStartupConfigurationException;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 
@@ -112,7 +112,7 @@ public class RSocketPdpServerConfiguration {
             @Value("${io.sapl.node.limits.rsocket.max-connections:0}") int maxConnections,
             @Value("${io.sapl.node.limits.rsocket.max-streams-per-connection:0}") int maxStreamsPerConnection,
             @Value("${io.sapl.node.limits.rsocket.requests-per-second:0}") int requestsPerSecond,
-            BlockingPolicyDecisionPoint blockingPdp, ReactivePolicyDecisionPoint pdp,
+            MultiplexingBlockingPolicyDecisionPoint blockingPdp, ReactivePolicyDecisionPoint pdp,
             ObjectProvider<RSocketConnectionAuthenticator> authenticator, ObjectProvider<SslBundles> sslBundles,
             ObjectProvider<MeterRegistry> meterRegistry) {
         val sslContext = resolveSslContext(sslBundleName, sslBundles.getIfAvailable());

@@ -22,7 +22,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Poll;
 import io.sapl.api.model.SubscriptionKey;
@@ -106,8 +106,8 @@ class PipBrokerSpecTests {
     }
 
     private static final class Recorder {
-        final List<Map<SubscriptionKey, AttributeSnapshot>> snapshots = new CopyOnWriteArrayList<>();
-        private final Set<SubscriptionKey>                  attributeDependencies;
+        final List<Map<SubscriptionKey, AttributeBinding>> snapshots = new CopyOnWriteArrayList<>();
+        private final Set<SubscriptionKey>                 attributeDependencies;
 
         Recorder(Set<SubscriptionKey> attributeDependencies) {
             this.attributeDependencies = attributeDependencies;

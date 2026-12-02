@@ -45,7 +45,7 @@ import io.sapl.api.binary.SaplBinaryCodec;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
 import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint.Builder;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
@@ -67,7 +67,7 @@ class RSocketWireFormatInteroperabilityTests {
     private static final AuthorizationSubscription SUBSCRIPTION = AuthorizationSubscription.of("alice", "read", "doc");
 
     @Mock
-    private BlockingPolicyDecisionPoint blockingPdp;
+    private MultiplexingBlockingPolicyDecisionPoint blockingPdp;
 
     @Mock
     private ReactivePolicyDecisionPoint pdp;

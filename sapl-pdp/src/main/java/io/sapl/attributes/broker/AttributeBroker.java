@@ -23,7 +23,7 @@ import java.util.Set;
 
 /**
  * Consumer contract between attribute sources and policy evaluation. Each
- * evaluation that needs attributes opens a {@link Subscription} with an initial
+ * evaluation that needs attributes opens a {@link AttributeDependenciesSubscription} with an initial
  * set of attribute keys and one evaluation callback. The broker manages source
  * invocations and routes changes; the callback evaluates the policy and reports
  * which keys it wants the broker to observe after that round.
@@ -152,7 +152,7 @@ public interface AttributeBroker extends AutoCloseable {
      * empty
      * @throws IllegalStateException if the broker has been closed
      */
-    Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
+    AttributeDependenciesSubscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
             AttributeUpdateListener onUpdate);
 
     /**
@@ -174,7 +174,7 @@ public interface AttributeBroker extends AutoCloseable {
      *
      * @since 4.1.0
      */
-    interface Subscription extends AutoCloseable {
+    interface AttributeDependenciesSubscription extends AutoCloseable {
 
         /**
          * Detaches this consumer and releases its attribute dependency references.

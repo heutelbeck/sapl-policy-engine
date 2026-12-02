@@ -30,7 +30,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import io.sapl.api.stream.Stream;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -78,7 +78,7 @@ import reactor.core.scheduler.Schedulers;
  * the connection open until the client closes it.
  * <p>
  * Request-response operations ({@code decide-once}) use
- * {@link BlockingPolicyDecisionPoint#decideOnce} on virtual threads for
+ * {@link MultiplexingBlockingPolicyDecisionPoint#decideOnce} on virtual threads for
  * maximum throughput. Streaming operations use the reactive PDP methods
  * directly.
  * <p>
@@ -122,7 +122,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
     private static final Scheduler VIRTUAL_THREAD_SCHEDULER = Schedulers
             .fromExecutorService(Executors.newVirtualThreadPerTaskExecutor());
 
-    private final BlockingPolicyDecisionPoint              blockingPdp;
+    private final MultiplexingBlockingPolicyDecisionPoint  blockingPdp;
     private final ReactivePolicyDecisionPoint              pdp;
     private final @Nullable RSocketConnectionAuthenticator authenticator;
     private final int                                      maxMultiSubscriptionCount;
@@ -137,7 +137,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
      * @param authenticator the connection authenticator, or null for
      * unauthenticated access
      */
-    public RSocketPdpAcceptor(BlockingPolicyDecisionPoint blockingPdp,
+    public RSocketPdpAcceptor(MultiplexingBlockingPolicyDecisionPoint blockingPdp,
             ReactivePolicyDecisionPoint pdp,
             @Nullable RSocketConnectionAuthenticator authenticator) {
         this(blockingPdp, pdp, authenticator, DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT);
@@ -156,7 +156,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
      * @param maxMultiSubscriptionCount maximum entries accepted per
      * multi-subscription
      */
-    public RSocketPdpAcceptor(BlockingPolicyDecisionPoint blockingPdp,
+    public RSocketPdpAcceptor(MultiplexingBlockingPolicyDecisionPoint blockingPdp,
             ReactivePolicyDecisionPoint pdp,
             @Nullable RSocketConnectionAuthenticator authenticator,
             int maxMultiSubscriptionCount) {
@@ -172,7 +172,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
      * @param blockingPdp the blocking policy decision point used for unary calls
      * @param pdp the reactive policy decision point used for streaming calls
      */
-    public RSocketPdpAcceptor(BlockingPolicyDecisionPoint blockingPdp, ReactivePolicyDecisionPoint pdp) {
+    public RSocketPdpAcceptor(MultiplexingBlockingPolicyDecisionPoint blockingPdp, ReactivePolicyDecisionPoint pdp) {
         this(blockingPdp, pdp, null);
     }
 
@@ -224,13 +224,13 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
 
     private static final class PdpRSocket implements RSocket {
 
-        private final BlockingPolicyDecisionPoint blockingPdp;
-        private final ReactivePolicyDecisionPoint pdp;
-        private final String                      pdpId;
-        private final int                         maxMultiSubscriptionCount;
-        private final WireFormat                  format;
+        private final MultiplexingBlockingPolicyDecisionPoint blockingPdp;
+        private final ReactivePolicyDecisionPoint             pdp;
+        private final String                                  pdpId;
+        private final int                                     maxMultiSubscriptionCount;
+        private final WireFormat                              format;
 
-        PdpRSocket(BlockingPolicyDecisionPoint blockingPdp,
+        PdpRSocket(MultiplexingBlockingPolicyDecisionPoint blockingPdp,
                 ReactivePolicyDecisionPoint pdp,
                 String pdpId,
                 int maxMultiSubscriptionCount,

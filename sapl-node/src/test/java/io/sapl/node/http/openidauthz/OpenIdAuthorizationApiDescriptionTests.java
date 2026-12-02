@@ -39,7 +39,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import io.sapl.spring.pdp.embedded.PdpObjectMapperAutoConfiguration;
 import lombok.val;
@@ -56,7 +56,7 @@ class OpenIdAuthorizationApiDescriptionTests {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @MockitoBean
-    private BlockingPolicyDecisionPoint pdp;
+    private MultiplexingBlockingPolicyDecisionPoint pdp;
 
     @MockitoBean
     private BlockingTenantResolver tenantResolver;

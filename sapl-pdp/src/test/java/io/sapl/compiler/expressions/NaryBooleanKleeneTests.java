@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import io.sapl.api.model.StreamResult;
-import io.sapl.api.model.Pending;
+import io.sapl.api.model.Unbound;
 import io.sapl.api.model.Value;
 import io.sapl.util.SaplTesting.Evaluation;
 import lombok.val;
@@ -124,8 +124,8 @@ class NaryBooleanKleeneTests {
     }
 
     private static StreamResult driveToStableValue(Evaluation eval) {
-        StreamResult result = Pending.INSTANCE;
-        for (var round = 0; round < 5 && result instanceof Pending; round++) {
+        StreamResult result = Unbound.INSTANCE;
+        for (var round = 0; round < 5 && result instanceof Unbound; round++) {
             result = eval.step().result();
         }
         return result;

@@ -32,7 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
@@ -88,7 +88,7 @@ class LazyRepositoryEvaluationTests {
             repository
                     .publish(List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.FALSE, null)));
             val opening = worker.submit(() -> openWithHead(broker, "lazy-attribute-swap", Set.of(a),
-                    attributes -> policy.voter().evaluate(policy.context().withSnapshot(attributes)),
+                    attributes -> policy.voter().evaluate(policy.context().withAttributeBindings(attributes)),
                     (result, attributes) -> {
                         rounds.add(new EvaluationRound(attributes, result));
                         val vote = result.vote();
@@ -144,7 +144,8 @@ class LazyRepositoryEvaluationTests {
         assertThat(initial.attributeDependencies()).hasSize(1);
         val a = initial.attributeDependencies().keySet().iterator().next();
         assertThat(a.invocation().attributeName().full()).isEqualTo("access.a");
-        val next = voter.evaluate(context.withSnapshot(Map.of(a, new AttributeSnapshot(Value.TRUE, Instant.EPOCH))));
+        val next = voter
+                .evaluate(context.withAttributeBindings(Map.of(a, new AttributeBinding(Value.TRUE, Instant.EPOCH))));
         assertThat(next.attributeDependencies()).hasSize(2).containsKey(a);
         val b = next.attributeDependencies().keySet().stream().filter(key -> !key.equals(a)).findFirst().orElseThrow();
         assertThat(b.invocation().attributeName().full()).isEqualTo("access.b");
@@ -153,10 +154,10 @@ class LazyRepositoryEvaluationTests {
 
     private record LazyPolicy(Voter voter, EvaluationContext context, SubscriptionKey a, SubscriptionKey b) {
         VoteResult evaluate(Value first, Value second) {
-            return voter.evaluate(context.withSnapshot(Map.of(a, new AttributeSnapshot(first, Instant.EPOCH), b,
-                    new AttributeSnapshot(second, Instant.EPOCH))));
+            return voter.evaluate(context.withAttributeBindings(Map.of(a, new AttributeBinding(first, Instant.EPOCH), b,
+                    new AttributeBinding(second, Instant.EPOCH))));
         }
     }
 
-    private record EvaluationRound(Map<SubscriptionKey, AttributeSnapshot> attributes, VoteResult result) {}
+    private record EvaluationRound(Map<SubscriptionKey, AttributeBinding> attributes, VoteResult result) {}
 }

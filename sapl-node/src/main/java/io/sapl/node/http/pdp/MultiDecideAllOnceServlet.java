@@ -32,7 +32,7 @@ import io.sapl.api.stream.Stream;
 import io.sapl.node.auth.http.HttpAuthHandler;
 import io.sapl.node.auth.http.HttpAuthenticationException;
 import io.sapl.node.http.RequestBodyTooLargeException;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -55,10 +55,10 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
 
     static final String ERROR_MALFORMED_MULTI_SUBSCRIPTION = "Malformed multi-subscription.";
 
-    private final BlockingPolicyDecisionPoint pdp;
-    private final HttpAuthHandler             authHandler;
-    private final JsonMapper                  mapper;
-    private final int                         maxMultiSubscriptionCount;
+    private final MultiplexingBlockingPolicyDecisionPoint pdp;
+    private final HttpAuthHandler                         authHandler;
+    private final JsonMapper                              mapper;
+    private final int                                     maxMultiSubscriptionCount;
 
     /**
      * Creates a servlet with the default multi-subscription entry limit.
@@ -67,7 +67,9 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
      * @param authHandler the HTTP authentication handler
      * @param mapper the JSON mapper
      */
-    public MultiDecideAllOnceServlet(BlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper) {
+    public MultiDecideAllOnceServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
+            HttpAuthHandler authHandler,
+            JsonMapper mapper) {
         this(pdp, authHandler, mapper, DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT);
     }
 
@@ -80,7 +82,7 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
      * @param maxMultiSubscriptionCount maximum entries accepted per
      * multi-subscription
      */
-    public MultiDecideAllOnceServlet(BlockingPolicyDecisionPoint pdp,
+    public MultiDecideAllOnceServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
             JsonMapper mapper,
             int maxMultiSubscriptionCount) {

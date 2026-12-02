@@ -21,7 +21,7 @@ import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.SourceLocation;
@@ -208,7 +208,7 @@ class ReportBuilderUtilTests {
         val publishedAt = Instant.parse("2024-01-23T10:30:05.123Z");
         val tracedVote  = new TracedVote(vote, DUMMY_TIMESTAMP,
                 Map.of(key, List.of(occurrence("test-set->time-policy"))),
-                Map.of(key, new AttributeSnapshot(Value.of("now"), publishedAt)));
+                Map.of(key, new AttributeBinding(Value.of("now"), publishedAt)));
 
         val report = ReportBuilderUtil.extractReport(tracedVote, DUMMY_SUBSCRIPTION_ID, DUMMY_SUBSCRIPTION);
 
@@ -235,7 +235,7 @@ class ReportBuilderUtilTests {
         val key         = environmentKey("time.now");
         val publishedAt = Instant.parse("2024-01-23T10:30:05.123Z");
         val tracedVote  = new TracedVote(vote, DUMMY_TIMESTAMP, Map.of(key, List.of(occurrence("policy-B"))),
-                Map.of(key, new AttributeSnapshot(Value.of("now"), publishedAt)));
+                Map.of(key, new AttributeBinding(Value.of("now"), publishedAt)));
 
         val report = ReportBuilderUtil.extractReport(tracedVote, DUMMY_SUBSCRIPTION_ID, DUMMY_SUBSCRIPTION);
 
@@ -256,7 +256,7 @@ class ReportBuilderUtilTests {
         val key        = environmentKey("time.now");
         val tracedVote = new TracedVote(vote, DUMMY_TIMESTAMP,
                 Map.of(key, List.of(occurrence("test-set->time-policy"))),
-                Map.of(key, new AttributeSnapshot(Value.of("now"), Instant.parse("2024-01-23T10:30:05Z"))));
+                Map.of(key, new AttributeBinding(Value.of("now"), Instant.parse("2024-01-23T10:30:05Z"))));
 
         val objectValue = ReportBuilderUtil.extractReportAsValue(tracedVote, DUMMY_SUBSCRIPTION_ID, DUMMY_SUBSCRIPTION);
 
@@ -280,7 +280,7 @@ class ReportBuilderUtilTests {
         val key         = environmentKey("time.now");
         val publishedAt = Instant.parse("2024-01-23T10:30:05.123Z");
         val tracedVote  = new TracedVote(vote, DUMMY_TIMESTAMP, Map.of(key, List.of(occurrence("s1->p1"))),
-                Map.of(key, new AttributeSnapshot(Value.of("now"), publishedAt)));
+                Map.of(key, new AttributeBinding(Value.of("now"), publishedAt)));
 
         val report = ReportBuilderUtil.extractReport(tracedVote, DUMMY_SUBSCRIPTION_ID, DUMMY_SUBSCRIPTION);
 

@@ -17,7 +17,7 @@
  */
 package io.sapl.attributes.broker.api;
 
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
@@ -74,9 +74,9 @@ public final class TestAttributeBroker implements AttributeBroker {
 
     private static final Instant REFERENCE = Instant.parse("2025-01-01T00:00:00Z");
 
-    private final Map<SubscriptionKey, AttributeSnapshot> mailbox        = new HashMap<>();
-    private final Map<String, SubscriptionImpl>           subs           = new HashMap<>();
-    private final Map<String, @Nullable Value>            registeredPips = new HashMap<>();
+    private final Map<SubscriptionKey, AttributeBinding> mailbox        = new HashMap<>();
+    private final Map<String, SubscriptionImpl>          subs           = new HashMap<>();
+    private final Map<String, @Nullable Value>           registeredPips = new HashMap<>();
 
     /**
      * Register a PIP for {@code attributeName} without a primed value. Subsequent
@@ -103,8 +103,8 @@ public final class TestAttributeBroker implements AttributeBroker {
     }
 
     @Override
-    public Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
-            AttributeUpdateListener onUpdate) {
+    public AttributeDependenciesSubscription open(String subscriptionId,
+            Set<SubscriptionKey> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
         if (subscriptionId == null || subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
@@ -152,11 +152,11 @@ public final class TestAttributeBroker implements AttributeBroker {
             if (registeredPips.containsKey(name)) {
                 val initial = registeredPips.get(name);
                 if (initial != null) {
-                    mailbox.put(key, new AttributeSnapshot(initial, now));
+                    mailbox.put(key, new AttributeBinding(initial, now));
                     mailboxGrew = true;
                 }
             } else {
-                mailbox.put(key, new AttributeSnapshot(Value.UNDEFINED, now));
+                mailbox.put(key, new AttributeBinding(Value.UNDEFINED, now));
                 mailboxGrew = true;
             }
         }
@@ -182,7 +182,7 @@ public final class TestAttributeBroker implements AttributeBroker {
     public void publish(SubscriptionKey key, Value value) {
         List<SubscriptionImpl> toFire;
         synchronized (this) {
-            mailbox.put(key, new AttributeSnapshot(value, REFERENCE));
+            mailbox.put(key, new AttributeBinding(value, REFERENCE));
             toFire = new ArrayList<>();
             for (val sub : subs.values()) {
                 if (!sub.attributeDependencies.contains(key)) {
@@ -240,7 +240,7 @@ public final class TestAttributeBroker implements AttributeBroker {
         return all;
     }
 
-    private final class SubscriptionImpl implements Subscription {
+    private final class SubscriptionImpl implements AttributeDependenciesSubscription {
         final String                  id;
         final AttributeUpdateListener onUpdate;
         Set<SubscriptionKey>          attributeDependencies;
@@ -271,8 +271,8 @@ public final class TestAttributeBroker implements AttributeBroker {
             return true;
         }
 
-        Map<SubscriptionKey, AttributeSnapshot> currentSnapshot() {
-            val result = HashMap.<SubscriptionKey, AttributeSnapshot>newHashMap(attributeDependencies.size());
+        Map<SubscriptionKey, AttributeBinding> currentSnapshot() {
+            val result = HashMap.<SubscriptionKey, AttributeBinding>newHashMap(attributeDependencies.size());
             for (val key : attributeDependencies) {
                 val v = mailbox.get(key);
                 if (v != null) {
@@ -283,8 +283,8 @@ public final class TestAttributeBroker implements AttributeBroker {
         }
 
         void fireCallback() {
-            Map<SubscriptionKey, AttributeSnapshot> snapshot;
-            AttributeUpdateListener                 cb;
+            Map<SubscriptionKey, AttributeBinding> snapshot;
+            AttributeUpdateListener                cb;
             synchronized (TestAttributeBroker.this) {
                 if (closed) {
                     return;

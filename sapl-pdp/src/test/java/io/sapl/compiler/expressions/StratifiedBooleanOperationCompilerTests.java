@@ -17,7 +17,7 @@
  */
 package io.sapl.compiler.expressions;
 
-import io.sapl.api.model.Pending;
+import io.sapl.api.model.Unbound;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import org.junit.jupiter.api.DisplayName;
@@ -160,7 +160,7 @@ class StratifiedBooleanOperationCompilerTests {
             // Round 3: left=TRUE. Right discovered. Not yet bound.
             driver.with("test.left", Value.TRUE);
             var r3 = driver.step();
-            assertThat(r3.result()).isEqualTo(Pending.INSTANCE);
+            assertThat(r3.result()).isEqualTo(Unbound.INSTANCE);
             assertThat(r3.attributeDependencies().keySet()).extracting(k -> k.invocation().attributeName().full())
                     .containsExactlyInAnyOrder("test.left", "test.right");
 

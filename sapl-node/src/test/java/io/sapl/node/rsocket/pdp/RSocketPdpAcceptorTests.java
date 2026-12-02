@@ -30,7 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.netty.buffer.Unpooled;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -52,7 +52,6 @@ import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.proto.SaplProtobufCodec;
-import io.sapl.node.rsocket.pdp.RSocketPdpAcceptor;
 import io.sapl.node.rsocket.pdp.RSocketConnectionAuthenticator.AuthenticationResult;
 import lombok.val;
 import reactor.core.Disposable;
@@ -73,7 +72,7 @@ class RSocketPdpAcceptorTests {
 
         @BeforeAll
         void startServer() {
-            val blockingPdp = mock(BlockingPolicyDecisionPoint.class);
+            val blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
             when(blockingPdp.decideOnce(any(), any())).thenReturn(AuthorizationDecision.PERMIT);
             val pdp = mock(ReactivePolicyDecisionPoint.class);
 
@@ -143,7 +142,7 @@ class RSocketPdpAcceptorTests {
     @Test
     @DisplayName("setup authentication runs on a virtual thread, not the calling/event-loop thread")
     void whenAuthenticatingThenRunsOffTheTransportThread() {
-        val blockingPdp = mock(BlockingPolicyDecisionPoint.class);
+        val blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
         val authThread  = new AtomicReference<Thread>();
         val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, setup -> Mono.fromCallable(() -> {
@@ -186,7 +185,7 @@ class RSocketPdpAcceptorTests {
     @Test
     @DisplayName("a request-stream multi-subscription above the configured entry limit is rejected before the PDP is called")
     void whenRequestStreamMultiSubscriptionCountExceedsLimitThenInvalidErrorAndPdpNotCalled() throws IOException {
-        val blockingPdp = mock(BlockingPolicyDecisionPoint.class);
+        val blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
         val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, null, 1);
         val rsocket     = acceptor.accept(protobufSetup(), mock(RSocket.class)).block();
@@ -208,7 +207,7 @@ class RSocketPdpAcceptorTests {
 
         @BeforeAll
         void startServer() {
-            val blockingPdp = mock(BlockingPolicyDecisionPoint.class);
+            val blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
             when(blockingPdp.decideOnce(any(), any())).thenReturn(AuthorizationDecision.DENY);
             val pdp = mock(ReactivePolicyDecisionPoint.class);
             when(pdp.decide(any(AuthorizationSubscription.class), any()))
@@ -299,7 +298,7 @@ class RSocketPdpAcceptorTests {
     }
 
     private static RSocket rsocketWithoutAuthenticator() {
-        val blockingPdp = mock(BlockingPolicyDecisionPoint.class);
+        val blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
         val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp);
         return acceptor.accept(protobufSetup(), mock(RSocket.class)).block();

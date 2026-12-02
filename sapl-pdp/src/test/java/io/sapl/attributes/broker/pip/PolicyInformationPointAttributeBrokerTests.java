@@ -22,7 +22,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.TextValue;
@@ -32,8 +32,6 @@ import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
 import io.sapl.attributes.broker.AttributeRepository;
 import io.sapl.attributes.broker.AttributeUpdateListener;
-import io.sapl.attributes.broker.pip.PipLoadException;
-import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
 import io.sapl.attributes.broker.repository.AttributeAssignment;
 import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
@@ -115,8 +113,8 @@ class PolicyInformationPointAttributeBrokerTests {
     }
 
     private static class Recorder {
-        final List<Map<SubscriptionKey, AttributeSnapshot>> snapshots = new CopyOnWriteArrayList<>();
-        private final Set<SubscriptionKey>                  attributeDependencies;
+        final List<Map<SubscriptionKey, AttributeBinding>> snapshots = new CopyOnWriteArrayList<>();
+        private final Set<SubscriptionKey>                 attributeDependencies;
 
         Recorder(Set<SubscriptionKey> attributeDependencies) {
             this.attributeDependencies = attributeDependencies;
@@ -414,7 +412,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val extra     = envKey("ctrl.latest");
             val initial   = Set.of(department);
             val expanded  = Set.of(department, extra);
-            val maps      = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+            val maps      = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
             val expanding = new CountDownLatch(1);
             val proceed   = new CountDownLatch(1);
             try (val scoped = new PolicyInformationPointAttributeBroker(Duration.ZERO, source)) {

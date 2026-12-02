@@ -243,8 +243,8 @@ public class NaryOperatorCompiler {
             if (state.firstError != null) {
                 return new StreamEvaluation(state.firstError, attributeDependencies);
             }
-            if (state.seenPending) {
-                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
+            if (state.seenUnbound) {
+                return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
             if (state.result == null) {
                 return new StreamEvaluation(Value.error(ERROR_EMPTY_NARY_EXPRESSION), attributeDependencies);
@@ -255,14 +255,14 @@ public class NaryOperatorCompiler {
         private FoldState foldStreams(EvaluationContext ctx, Value preCombined,
                 Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
             Value   result      = preCombined;
-            boolean seenPending = false;
+            boolean seenUnbound = false;
             Value   firstError  = null;
             for (val s : streams) {
                 switch (evalChild(s, ctx, attributeDependencies)) {
-                case Pending ignored  -> seenPending = true;
+                case Unbound ignored  -> seenUnbound = true;
                 case ErrorValue error -> firstError = firstError == null ? error : firstError;
                 case Value value      -> {
-                    if (firstError == null && !seenPending) {
+                    if (firstError == null && !seenUnbound) {
                         result = result == null ? value : op.apply(result, value, location);
                         if (result instanceof ErrorValue) {
                             firstError = result;
@@ -271,9 +271,9 @@ public class NaryOperatorCompiler {
                 }
                 }
             }
-            return new FoldState(result, firstError, seenPending);
+            return new FoldState(result, firstError, seenUnbound);
         }
 
-        private record FoldState(Value result, Value firstError, boolean seenPending) {}
+        private record FoldState(Value result, Value firstError, boolean seenUnbound) {}
     }
 }

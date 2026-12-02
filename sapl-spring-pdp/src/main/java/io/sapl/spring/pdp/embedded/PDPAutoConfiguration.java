@@ -67,7 +67,7 @@ import io.sapl.attributes.broker.AttributeRepository;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.functions.libraries.crypto.PemUtils;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.CoarseClock;
 import io.sapl.pdp.IdFactory;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
@@ -285,10 +285,10 @@ public class PDPAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    BlockingPolicyDecisionPoint blockingPolicyDecisionPoint(PdpVoterSource pdpVoterSource,
+    MultiplexingBlockingPolicyDecisionPoint blockingPolicyDecisionPoint(PdpVoterSource pdpVoterSource,
             AttributeBroker attributeBroker, IdFactory idFactory, InstantSource timestampSource) {
         log.debug("Deploying embedded Policy Decision Point.");
-        return new BlockingPolicyDecisionPoint(pdpVoterSource, attributeBroker, idFactory, timestampSource);
+        return new MultiplexingBlockingPolicyDecisionPoint(pdpVoterSource, attributeBroker, idFactory, timestampSource);
     }
 
     /**
@@ -305,7 +305,7 @@ public class PDPAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-        ReactivePolicyDecisionPoint reactivePolicyDecisionPoint(BlockingPolicyDecisionPoint blockingPdp) {
+        ReactivePolicyDecisionPoint reactivePolicyDecisionPoint(MultiplexingBlockingPolicyDecisionPoint blockingPdp) {
             return new DelegatingReactivePolicyDecisionPoint(blockingPdp);
         }
     }

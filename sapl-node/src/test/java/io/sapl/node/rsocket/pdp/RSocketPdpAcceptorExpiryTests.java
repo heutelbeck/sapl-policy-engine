@@ -19,7 +19,7 @@ package io.sapl.node.rsocket.pdp;
 
 import io.rsocket.RSocket;
 import io.sapl.node.rsocket.pdp.RSocketConnectionAuthenticator.AuthenticationResult;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
@@ -44,7 +44,7 @@ import static org.mockito.Mockito.verify;
 class RSocketPdpAcceptorExpiryTests {
 
     @Mock
-    private BlockingPolicyDecisionPoint blockingPdp;
+    private MultiplexingBlockingPolicyDecisionPoint blockingPdp;
 
     @Mock
     private ReactivePolicyDecisionPoint pdp;

@@ -17,7 +17,7 @@
  */
 package io.sapl.attributes.broker;
 
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
@@ -159,27 +159,27 @@ public class BrokerEvalLoops {
      * @return the subscription handle. The caller closes it
      * @throws RuntimeException if the broker cannot open the subscription
      */
-    public static <R> AttributeBroker.Subscription openWithHead(AttributeBroker broker, String subscriptionId,
-            Set<SubscriptionKey> initialAttributeDependencies,
-            Function<Map<SubscriptionKey, AttributeSnapshot>, R> evaluator,
-            BiConsumer<R, Map<SubscriptionKey, AttributeSnapshot>> onResult,
+    public static <R> AttributeBroker.AttributeDependenciesSubscription openWithHead(AttributeBroker broker,
+            String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
+            Function<Map<SubscriptionKey, AttributeBinding>, R> evaluator,
+            BiConsumer<R, Map<SubscriptionKey, AttributeBinding>> onResult,
             Function<R, Set<SubscriptionKey>> nextAttributeDependencies,
             Consumer<@Nullable RuntimeException> onTerminate) {
         val headCache                          = new HeadCache();
         val initialBrokerAttributeDependencies = headCache.brokerAttributeDependenciesFor(initialAttributeDependencies);
         val terminated                         = new AtomicBoolean(false);
-        return broker.open(subscriptionId, initialBrokerAttributeDependencies, brokerSnap -> {
+        return broker.open(subscriptionId, initialBrokerAttributeDependencies, brokerBindings -> {
             if (terminated.get()) {
                 // A prior round already terminated the loop. Idle on the last dep set
                 // (broker requires non-empty) until the consumer closes the stream.
                 return initialBrokerAttributeDependencies;
             }
             try {
-                val full = headCache.merge(brokerSnap);
+                val full = headCache.merge(brokerBindings);
                 val r    = guardStack(evaluator, full);
                 onResult.accept(r, full);
                 val newAttributeDependencies = nextAttributeDependencies.apply(r);
-                headCache.captureFrom(brokerSnap);
+                headCache.captureFrom(brokerBindings);
                 headCache.retainOnly(newAttributeDependencies);
                 val brokerAttributeDependencies = headCache.brokerAttributeDependenciesFor(newAttributeDependencies);
                 if (brokerAttributeDependencies.isEmpty()) {
@@ -227,7 +227,7 @@ public class BrokerEvalLoops {
      * @param evaluator
      * reevaluates against the current merged inputs on each round
      * @param builder
-     * maps a result + merged snapshot to a completion value, or {@code null} if the
+     * maps a result + merged attribute bindings to a completion value, or {@code null} if the
      * round is not terminal
      * @param nextAttributeDependencies
      * extracts the complete logical attribute dependency set discovered in that round
@@ -242,8 +242,8 @@ public class BrokerEvalLoops {
      */
     public static <R, V> V awaitFirstResult(AttributeBroker broker, String subscriptionId,
             Set<SubscriptionKey> initialAttributeDependencies,
-            Function<Map<SubscriptionKey, AttributeSnapshot>, R> evaluator,
-            BiFunction<R, Map<SubscriptionKey, AttributeSnapshot>, V> builder,
+            Function<Map<SubscriptionKey, AttributeBinding>, R> evaluator,
+            BiFunction<R, Map<SubscriptionKey, AttributeBinding>, V> builder,
             Function<R, Set<SubscriptionKey>> nextAttributeDependencies)
             throws InterruptedException, EvaluationException {
         val future = new CompletableFuture<V>();
@@ -251,15 +251,15 @@ public class BrokerEvalLoops {
         // callback failures. Each stage is wrapped so a
         // failure completes the future exceptionally instead of leaving
         // future.get() blocked forever.
-        final Function<Map<SubscriptionKey, AttributeSnapshot>, R> guardedEvaluator                 = snap -> failFuture(
-                future, () -> guardStack(evaluator, snap));
-        final Function<R, Set<SubscriptionKey>>                    guardedNextAttributeDependencies = r -> failFuture(
+        final Function<Map<SubscriptionKey, AttributeBinding>, R> guardedEvaluator                 = bindings -> failFuture(
+                future, () -> guardStack(evaluator, bindings));
+        final Function<R, Set<SubscriptionKey>>                   guardedNextAttributeDependencies = r -> failFuture(
                 future, () -> nextAttributeDependencies.apply(r));
         try {
             try (val ignored = openWithHead(broker, subscriptionId, initialAttributeDependencies, guardedEvaluator,
-                    (r, snap) -> {
+                    (r, bindings) -> {
                         try {
-                            val v = builder.apply(r, snap);
+                            val v = builder.apply(r, bindings);
                             if (v != null) {
                                 future.complete(v);
                             }

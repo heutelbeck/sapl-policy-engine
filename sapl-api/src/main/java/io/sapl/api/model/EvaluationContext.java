@@ -33,13 +33,13 @@ public record EvaluationContext(
         @NonNull FunctionBroker functionBroker,
         @NonNull Value relativeValue,
         @NonNull Value relativeLocation,
-        @NonNull Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+        @NonNull Map<SubscriptionKey, AttributeBinding> attributeBindings) {
 
     /**
-     * Convenience constructor matching the pre-snapshot field shape.
-     * The snapshot defaults to an empty map so existing callers do not
-     * need to thread snapshot state through. The trigger loop uses the
-     * canonical 8-arg constructor to bind a populated snapshot.
+     * Convenience constructor without attribute bindings.
+     * The attribute bindings default to an empty map so callers do not
+     * need to pass them. The evaluation loop uses the
+     * canonical 8-arg constructor to pass populated attribute bindings.
      */
     public EvaluationContext(@NonNull String pdpId,
             @NonNull String configurationId,
@@ -96,36 +96,36 @@ public record EvaluationContext(
 
     public EvaluationContext withRelativeValue(Value relativeValue, Value relativeLocation) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, relativeLocation, snapshot);
+                relativeValue, relativeLocation, attributeBindings);
     }
 
     public EvaluationContext withRelativeValue(Value relativeValue) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, Value.UNDEFINED, snapshot);
+                relativeValue, Value.UNDEFINED, attributeBindings);
     }
 
     /**
-     * Returns a new context with the given snapshot bound. Used by the
+     * Returns a new context with the given attribute bindings. Used by the
      * trigger loop between rounds: build a fresh map with the current
      * known attribute values, call this builder, hand the resulting
      * context to {@code evaluate(ctx)}.
      *
-     * @param snapshot the new attribute snapshot to bind
+     * @param attributeBindings the attribute bindings to evaluate against
      * @return a new context with the same request data and the
-     * supplied snapshot
+     * supplied attribute bindings
      */
-    public EvaluationContext withSnapshot(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+    public EvaluationContext withAttributeBindings(Map<SubscriptionKey, AttributeBinding> attributeBindings) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, relativeLocation, snapshot);
+                relativeValue, relativeLocation, attributeBindings);
     }
 
     /**
      * @param key an attribute read
-     * @return the value the snapshot holds for the read, or {@link Pending} if
+     * @return the value the attribute bindings hold for the read, or {@link Unbound} if
      * it holds none yet
      */
     public StreamResult lookup(SubscriptionKey key) {
-        var entry = snapshot.get(key);
-        return entry == null ? Pending.INSTANCE : entry.value();
+        var entry = attributeBindings.get(key);
+        return entry == null ? Unbound.INSTANCE : entry.value();
     }
 }

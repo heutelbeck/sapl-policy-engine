@@ -39,7 +39,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.TextValue;
@@ -71,8 +71,8 @@ class RepositoryInstallationAtomicityTests {
         val pending  = key("external.signal", List.of(Value.of("pending")));
         val pair     = Set.of(a, c);
         val expanded = Set.of(a, c, wake, pending);
-        val existing = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
-        val joining  = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+        val existing = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
+        val joining  = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
 
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository);
@@ -83,7 +83,7 @@ class RepositoryInstallationAtomicityTests {
                 existing.add(inputs);
                 return expanded;
             })) {
-                val subscription = (PolicyInformationPointAttributeBroker.BrokerSubscription) handle;
+                val subscription = (PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription) handle;
                 val signal       = (ActivePolicyInformationPointInvocation) subscription.routingTable.get(wake);
                 val projectionA  = subscription.routingTable.get(a);
                 val projectionC  = subscription.routingTable.get(c);
@@ -96,7 +96,7 @@ class RepositoryInstallationAtomicityTests {
                         .findVarHandle(PolicyInformationPointAttributeBroker.class, "lock", ReentrantLock.class);
                 val routingLock = (ReentrantLock) field.get(broker);
                 val notifyPip   = new FutureTask<Void>(() -> signal.publishImmediate(Value.TRUE), null);
-                val openReader  = new FutureTask<AttributeBroker.Subscription>(
+                val openReader  = new FutureTask<AttributeBroker.AttributeDependenciesSubscription>(
                         () -> broker.open("joining", pair, inputs -> {
                                             joining.add(inputs);
                                             return pair;
@@ -146,7 +146,7 @@ class RepositoryInstallationAtomicityTests {
         }
     }
 
-    private static void assertPair(Map<SubscriptionKey, AttributeSnapshot> inputs, SubscriptionKey a, SubscriptionKey c,
+    private static void assertPair(Map<SubscriptionKey, AttributeBinding> inputs, SubscriptionKey a, SubscriptionKey c,
             Value expectedA, Value expectedC) {
         assertThat(inputs.get(a).value()).isEqualTo(expectedA);
         assertThat(inputs.get(c).value()).isEqualTo(expectedC);

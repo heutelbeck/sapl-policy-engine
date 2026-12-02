@@ -75,8 +75,8 @@ public class VoterEvaluator {
         }
 
         val sub = BrokerEvalLoops.openWithHead(broker, "vt-voter-" + UUID.randomUUID(),
-                initial.attributeDependencies().keySet(), snap -> streamVoter.evaluate(baseCtx.withSnapshot(snap)),
-                (r, snap) -> {
+                initial.attributeDependencies().keySet(),
+                bindings -> streamVoter.evaluate(baseCtx.withAttributeBindings(bindings)), (r, bindings) -> {
                     if (r.vote() != null) {
                         stream.put(r.vote());
                     }

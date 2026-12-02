@@ -17,7 +17,7 @@
  */
 package io.sapl.attributes.broker;
 
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import lombok.NonNull;
 import lombok.val;
@@ -35,7 +35,7 @@ import java.util.Set;
  * until the caller removes it through {@link #retainOnly}.
  * <p>
  * The broker supplies current live inputs. A policy using {@code |head}
- * deliberately keeps the first delivered {@link AttributeSnapshot}, including
+ * deliberately keeps the first delivered {@link AttributeBinding}, including
  * its value and timestamp, while the caller retains that attribute dependency. The
  * standard loop retains the current logical attribute dependency set after each round.
  * UNDEFINED and error values can also be first observations. This freezing is
@@ -75,7 +75,7 @@ import java.util.Set;
  */
 public final class HeadCache {
 
-    private final Map<SubscriptionKey, AttributeSnapshot> cache = new HashMap<>();
+    private final Map<SubscriptionKey, AttributeBinding> cache = new HashMap<>();
 
     /**
      * Step 1: builds the snapshot the policy actually reads. For
@@ -87,8 +87,8 @@ public final class HeadCache {
      * the broker map unchanged when the cache is empty, or a private mutable map
      * containing the head overrides
      */
-    public @NonNull Map<SubscriptionKey, AttributeSnapshot> merge(
-            @NonNull Map<SubscriptionKey, AttributeSnapshot> brokerSnapshot) {
+    public @NonNull Map<SubscriptionKey, AttributeBinding> merge(
+            @NonNull Map<SubscriptionKey, AttributeBinding> brokerSnapshot) {
         if (cache.isEmpty()) {
             return brokerSnapshot;
         }
@@ -107,7 +107,7 @@ public final class HeadCache {
      * @param brokerSnapshot the snapshot the broker fired with.
      * Head-keyed entries that are not yet in the cache are captured
      */
-    public void captureFrom(@NonNull Map<SubscriptionKey, AttributeSnapshot> brokerSnapshot) {
+    public void captureFrom(@NonNull Map<SubscriptionKey, AttributeBinding> brokerSnapshot) {
         for (val entry : brokerSnapshot.entrySet()) {
             if (entry.getKey().head()) {
                 cache.putIfAbsent(entry.getKey(), entry.getValue());

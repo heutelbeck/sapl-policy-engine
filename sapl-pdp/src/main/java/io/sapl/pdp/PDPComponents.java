@@ -52,7 +52,7 @@ import lombok.val;
  */
 @Slf4j
 public record PDPComponents(
-        BlockingPolicyDecisionPoint pdp,
+        MultiplexingBlockingPolicyDecisionPoint pdp,
         PdpVoterSource pdpVoterSource,
         FunctionBroker functionBroker,
         AttributeBroker attributeBroker,

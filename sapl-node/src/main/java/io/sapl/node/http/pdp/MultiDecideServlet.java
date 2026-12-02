@@ -31,7 +31,7 @@ import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.stream.Stream;
 import io.sapl.node.auth.http.HttpAuthHandler;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -43,8 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
 public final class MultiDecideServlet
         extends SseStreamServlet<MultiAuthorizationSubscription, IdentifiableAuthorizationDecision> {
 
-    private final BlockingPolicyDecisionPoint pdp;
-    private final int                         maxMultiSubscriptionCount;
+    private final MultiplexingBlockingPolicyDecisionPoint pdp;
+    private final int                                     maxMultiSubscriptionCount;
 
     /**
      * Creates a servlet with the default multi-subscription entry limit.
@@ -57,7 +57,7 @@ public final class MultiDecideServlet
      * @param pumpExecutor executor for stream pumps
      * @param connectionRegistry registry for active SSE connections
      */
-    public MultiDecideServlet(BlockingPolicyDecisionPoint pdp,
+    public MultiDecideServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
             JsonMapper mapper,
             Duration keepAliveInterval,
@@ -81,7 +81,7 @@ public final class MultiDecideServlet
      * @param maxMultiSubscriptionCount maximum entries accepted per
      * multi-subscription
      */
-    public MultiDecideServlet(BlockingPolicyDecisionPoint pdp,
+    public MultiDecideServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
             JsonMapper mapper,
             Duration keepAliveInterval,

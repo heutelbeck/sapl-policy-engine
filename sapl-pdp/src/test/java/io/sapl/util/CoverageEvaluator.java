@@ -60,11 +60,11 @@ public class CoverageEvaluator {
 
         val sub = BrokerEvalLoops.openWithHead(broker, "vt-cov-" + UUID.randomUUID(),
                 initial.voteResult().attributeDependencies().keySet(),
-                snap -> voter.evaluate(baseCtx.withSnapshot(snap)),
+                bindings -> voter.evaluate(baseCtx.withAttributeBindings(bindings)),
                 // Skip on incomplete: a null vote means the body did not
                 // resolve (some dep still missing). Do not surface a partial
                 // coverage result to the consumer.
-                (r, snap) -> {
+                (r, bindings) -> {
                     if (r.voteResult().vote() != null) {
                         stream.put(r);
                     }

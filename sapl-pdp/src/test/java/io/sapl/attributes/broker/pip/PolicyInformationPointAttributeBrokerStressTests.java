@@ -21,7 +21,7 @@ import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
@@ -469,7 +469,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
     @DisplayName("dep-set churn: consumers that rotate their attribute dependencies never stall, refcounts settle to zero on close")
     void dependencySetChurn() {
         val recorders = new ArrayList<ChurningRecorder>(CONSUMERS_BASELINE);
-        val handles   = new ArrayList<AttributeBroker.Subscription>(CONSUMERS_BASELINE);
+        val handles   = new ArrayList<AttributeBroker.AttributeDependenciesSubscription>(CONSUMERS_BASELINE);
         val rng       = new Random(42);
 
         for (int i = 0; i < CONSUMERS_BASELINE; i++) {
@@ -669,9 +669,9 @@ class PolicyInformationPointAttributeBrokerStressTests {
     // recorder types --------------------------------------------------------
 
     private class Recorder implements AttributeUpdateListener {
-        final Set<SubscriptionKey>            attributeDependencies;
-        final AtomicInteger                   fires = new AtomicInteger();
-        volatile AttributeBroker.Subscription subscription;
+        final Set<SubscriptionKey>                                 attributeDependencies;
+        final AtomicInteger                                        fires = new AtomicInteger();
+        volatile AttributeBroker.AttributeDependenciesSubscription subscription;
 
         Recorder(Set<SubscriptionKey> attributeDependencies) {
             this.attributeDependencies = attributeDependencies;
@@ -682,7 +682,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         @Override
-        public Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+        public Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeBinding> snapshot) {
             fires.incrementAndGet();
             return attributeDependencies;
         }
@@ -699,7 +699,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         @Override
-        public synchronized Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+        public synchronized Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeBinding> snapshot) {
             fires.incrementAndGet();
             val attributeDependencies = nextAttributeDependencies;
             // Prepare the next round's attribute dependencies so the broker has to apply a non-trivial diff.
@@ -721,7 +721,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         @Override
-        public Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+        public Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeBinding> snapshot) {
             snapshot.forEach((key, snap) -> latestValues.put(key, snap.value()));
             return super.onUpdate(snapshot);
         }

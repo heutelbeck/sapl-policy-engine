@@ -26,7 +26,7 @@ import io.sapl.api.model.Value;
 import lombok.NonNull;
 
 /**
- * Complete immutable view of one tenant in one routed source. When available,
+ * Complete immutable view of one PDP id in one routed source. When available,
  * {@code bindings} contains every current binding at one committed source
  * point. Missing keys are therefore confirmed unbound. A partial map of changed
  * or currently requested keys cannot represent this view: a later-discovered
@@ -55,7 +55,7 @@ import lombok.NonNull;
  *
  * @param revision order of this view within its observation, greater than
  * {@link Long#MIN_VALUE}
- * @param bindings all current tenant bindings when the source is available
+ * @param bindings all current bindings of the PDP id when the source is available
  * @param unavailable source failure, or null when bindings are trustworthy
  */
 public record RepositoryState(

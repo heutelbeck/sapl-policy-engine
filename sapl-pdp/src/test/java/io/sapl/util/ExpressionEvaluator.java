@@ -84,8 +84,8 @@ public class ExpressionEvaluator {
         }
 
         val sub = BrokerEvalLoops.openWithHead(broker, "vt-eval-" + UUID.randomUUID(),
-                initialAttributeDependencies.keySet(), snap -> streamOp.evaluate(baseCtx.withSnapshot(snap)),
-                (evaluation, snap) -> {
+                initialAttributeDependencies.keySet(),
+                bindings -> streamOp.evaluate(baseCtx.withAttributeBindings(bindings)), (evaluation, bindings) -> {
                     if (evaluation.result() instanceof Value value) {
                         stream.put(value);
                     }

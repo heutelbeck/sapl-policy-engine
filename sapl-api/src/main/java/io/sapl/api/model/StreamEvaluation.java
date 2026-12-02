@@ -27,18 +27,18 @@ import lombok.NonNull;
  * against the snapshot of attribute values of an {@link EvaluationContext}.
  * <p>
  * {@code result} is the {@link Value} of the expression if every attribute it
- * needed had a value in the snapshot, and {@link Pending} otherwise. An
+ * needed had a value in the snapshot, and {@link Unbound} otherwise. An
  * expression that fails has an {@link ErrorValue} as its value.
  * <p>
  * {@code attributeDependencies} are all attribute reads the pass needed or touched,
  * each with the places in the document that read it. They are the complete
  * picture of this pass, never a difference to an earlier one, and they are
- * complete whatever the result is: a failed and a pending pass carry them as
+ * complete whatever the result is: a failed and an unbound pass carry them as
  * well. The caller compares them with those of the pass before, subscribes
  * to what is new and releases what is gone. An expression whose parameters
  * changed can so need fewer attributes than before.
  *
- * @param result the value of the expression, or {@link Pending} if an
+ * @param result the value of the expression, or {@link Unbound} if an
  * attribute it needs has no value in the snapshot yet
  * @param attributeDependencies every attribute read of this pass, with the places that
  * read it

@@ -40,7 +40,7 @@ import org.springframework.boot.ssl.SslBundles;
 import org.springframework.boot.ssl.SslManagerBundle;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 
@@ -66,7 +66,7 @@ class RSocketPdpServerConfigurationTests {
     private static final int    PORT                    = 7000;
 
     @Mock
-    private BlockingPolicyDecisionPoint blockingPdp;
+    private MultiplexingBlockingPolicyDecisionPoint blockingPdp;
 
     @Mock
     private ReactivePolicyDecisionPoint pdp;

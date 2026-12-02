@@ -43,7 +43,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
@@ -69,7 +69,7 @@ class BrokerReadinessTests {
     void whenFirstDeliveriesRaceThenDelayedNotificationsDoNotRepeatTheCapturedRound() throws Exception {
         val keys                  = pendingKeys(20);
         val attributeDependencies = Set.copyOf(keys);
-        val rounds                = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+        val rounds                = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
         try (val broker = broker(null);
                 val subscription = broker.open("concurrent-initial", attributeDependencies, inputs -> {
                     rounds.add(inputs);
@@ -118,7 +118,7 @@ class BrokerReadinessTests {
     void whenInitialAttributesArriveThenEvaluationWaitsForTheWholeSet(int count) {
         val keys                  = pendingKeys(count);
         val attributeDependencies = Set.copyOf(keys);
-        val rounds                = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+        val rounds                = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
         try (val broker = broker(null); val subscription = broker.open("initial", attributeDependencies, inputs -> {
             rounds.add(inputs);
             return attributeDependencies;
@@ -138,7 +138,7 @@ class BrokerReadinessTests {
         val a        = key("work.a", List.of());
         val pending  = pendingKeys(20);
         val expanded = expanded(a, pending);
-        val rounds   = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+        val rounds   = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
         try (val repository = new InMemoryAttributeRepository(); val broker = broker(repository)) {
             repository.publish(List.of(binding(a, Value.TRUE)));
             try (val subscription = broker.open("collecting", Set.of(a), inputs -> {
@@ -168,8 +168,8 @@ class BrokerReadinessTests {
         val a          = key("work.a", List.of());
         val pending    = pendingKeys(2);
         val expanded   = expanded(a, pending);
-        val warmRounds = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
-        val coldRounds = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+        val warmRounds = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
+        val coldRounds = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
         try (val repository = new InMemoryAttributeRepository(); val broker = broker(repository)) {
             repository.publish(List.of(binding(a, Value.TRUE)));
             try (val warm = broker.open("warm", Set.of(a), inputs -> {
@@ -211,7 +211,7 @@ class BrokerReadinessTests {
             a = key("work.a", List.of());
         }
         val expanded = expanded(a, pendingKeys(1));
-        val rounds   = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+        val rounds   = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
         try (val repository = new InMemoryAttributeRepository(); val broker = broker(repository)) {
             if (!pipSource) {
                 repository.publish(List.of(binding(a, Value.TRUE)));
@@ -246,8 +246,8 @@ class BrokerReadinessTests {
         expanded.add(c);
         val entered    = new CompletableFuture<Void>();
         val resume     = new CompletableFuture<Void>();
-        val slowRounds = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
-        val fastRounds = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+        val slowRounds = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
+        val fastRounds = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
         try (val repository = new InMemoryAttributeRepository();
                 val broker = broker(repository);
                 val worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory())) {
@@ -294,7 +294,7 @@ class BrokerReadinessTests {
         val expanded = expanded(a, pendingKeys(1));
         val entered  = new CompletableFuture<Void>();
         val resume   = new CompletableFuture<Void>();
-        val rounds   = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+        val rounds   = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
         try (val repository = new InMemoryAttributeRepository();
                 val broker = broker(repository);
                 val worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory())) {
@@ -322,7 +322,7 @@ class BrokerReadinessTests {
                 .untilAsserted(() -> assertThat(rounds).hasSize(expected));
     }
 
-    private static void assertPair(Map<SubscriptionKey, AttributeSnapshot> inputs, SubscriptionKey a, SubscriptionKey c,
+    private static void assertPair(Map<SubscriptionKey, AttributeBinding> inputs, SubscriptionKey a, SubscriptionKey c,
             Value expectedA, Value expectedC) {
         assertThat(inputs).containsOnlyKeys(a, c);
         assertThat(inputs.get(a).value()).isEqualTo(expectedA);
@@ -362,9 +362,10 @@ class BrokerReadinessTests {
                 false);
     }
 
-    private static void publish(AttributeBroker.Subscription subscription, SubscriptionKey key, Value value) {
+    private static void publish(AttributeBroker.AttributeDependenciesSubscription subscription, SubscriptionKey key,
+            Value value) {
         // Synchronous mailbox delivery isolates broker scheduling from the asynchronous PIP pump.
-        val consumer = (PolicyInformationPointAttributeBroker.BrokerSubscription) subscription;
+        val consumer = (PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription) subscription;
         val active   = (ActivePolicyInformationPointInvocation) consumer.routingTable.get(key);
         active.publishImmediate(value);
     }

@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 import io.sapl.api.model.Value;
 import lombok.NonNull;
 
-/** An assignment in an ordered, atomic publication to one repository tenant. */
+/** An assignment in an ordered, atomic publication to one PDP id of a repository. */
 public sealed interface AttributeAssignment {
 
     /** @return the key whose binding changes */

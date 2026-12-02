@@ -42,7 +42,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
@@ -207,7 +207,8 @@ class SharedPipObservationTests {
         }
     }
 
-    private static ActiveInvocation installCheckpoint(PolicyInformationPointAttributeBroker.BrokerSubscription consumer,
+    private static ActiveInvocation installCheckpoint(
+            PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription consumer,
             RecordingBroker audit, LabelPip pip) throws ReflectiveOperationException {
         val lockField = privateLookupIn(PolicyInformationPointAttributeBroker.class, lookup())
                 .findVarHandle(PolicyInformationPointAttributeBroker.class, "lock", ReentrantLock.class);
@@ -249,7 +250,7 @@ class SharedPipObservationTests {
         }
     }
 
-    private static void assertObservations(List<Map<SubscriptionKey, AttributeSnapshot>> rounds,
+    private static void assertObservations(List<Map<SubscriptionKey, AttributeBinding>> rounds,
             List<AuthorizationDecision> decisions, Schedule schedule, boolean usesHead) {
         val complete         = rounds.stream()
                 .filter(round -> round.keySet().stream().anyMatch(SharedPipObservationTests::isTick)).toList();
@@ -332,14 +333,14 @@ class SharedPipObservationTests {
     }
 
     private static final class RecordingBroker implements AttributeBroker {
-        private final PolicyInformationPointAttributeBroker                                       broker;
-        private final AtomicBoolean                                                               armed            = new AtomicBoolean();
-        private final CompletableFuture<PolicyInformationPointAttributeBroker.BrokerSubscription> opened           = new CompletableFuture<>();
-        private final CompletableFuture<Void>                                                     betweenReads     = new CompletableFuture<>();
-        private final CompletableFuture<Void>                                                     resumeCapture    = new CompletableFuture<>();
-        private final CompletableFuture<Map<SubscriptionKey, AttributeSnapshot>>                  firstComplete    = new CompletableFuture<>();
-        private final CompletableFuture<Void>                                                     resumeEvaluation = new CompletableFuture<>();
-        private final List<Map<SubscriptionKey, AttributeSnapshot>>                               rounds           = new CopyOnWriteArrayList<>();
+        private final PolicyInformationPointAttributeBroker                                                            broker;
+        private final AtomicBoolean                                                                                    armed            = new AtomicBoolean();
+        private final CompletableFuture<PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription> opened           = new CompletableFuture<>();
+        private final CompletableFuture<Void>                                                                          betweenReads     = new CompletableFuture<>();
+        private final CompletableFuture<Void>                                                                          resumeCapture    = new CompletableFuture<>();
+        private final CompletableFuture<Map<SubscriptionKey, AttributeBinding>>                                        firstComplete    = new CompletableFuture<>();
+        private final CompletableFuture<Void>                                                                          resumeEvaluation = new CompletableFuture<>();
+        private final List<Map<SubscriptionKey, AttributeBinding>>                                                     rounds           = new CopyOnWriteArrayList<>();
 
         private final AtomicReference<CompletableFuture<Thread>> nextPublication = new AtomicReference<>();
 
@@ -366,9 +367,10 @@ class SharedPipObservationTests {
         }
 
         @Override
-        public Subscription open(String id, Set<SubscriptionKey> initial, AttributeUpdateListener evaluator) {
-            val subscription = (PolicyInformationPointAttributeBroker.BrokerSubscription) broker.open(id, initial,
-                    inputs -> {
+        public AttributeDependenciesSubscription open(String id, Set<SubscriptionKey> initial,
+                AttributeUpdateListener evaluator) {
+            val subscription = (PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription) broker
+                    .open(id, initial, inputs -> {
                         rounds.add(inputs);
                         val next = evaluator.onUpdate(inputs);
                         if (inputs.keySet().stream().anyMatch(SharedPipObservationTests::isTick)

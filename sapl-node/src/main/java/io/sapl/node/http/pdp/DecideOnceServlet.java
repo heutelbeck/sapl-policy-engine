@@ -28,7 +28,7 @@ import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.node.auth.http.HttpAuthHandler;
 import io.sapl.node.auth.http.HttpAuthenticationException;
 import io.sapl.node.http.RequestBodyTooLargeException;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -51,9 +51,9 @@ public class DecideOnceServlet extends AbstractBypassServlet {
 
     static final String ERROR_MALFORMED_SUBSCRIPTION = "Malformed authorization subscription.";
 
-    private final BlockingPolicyDecisionPoint pdp;
-    private final HttpAuthHandler             authHandler;
-    private final JsonMapper                  mapper;
+    private final MultiplexingBlockingPolicyDecisionPoint pdp;
+    private final HttpAuthHandler                         authHandler;
+    private final JsonMapper                              mapper;
 
     @Override
     protected void handlePost(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response)

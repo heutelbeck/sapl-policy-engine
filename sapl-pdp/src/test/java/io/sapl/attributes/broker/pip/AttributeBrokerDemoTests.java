@@ -22,7 +22,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
@@ -91,7 +91,7 @@ class AttributeBrokerDemoTests {
             // Set<SubscriptionKey> and a callback. The broker wires backing
             // subscriptions and fires the callback once every dep has a value.
             val helloKey  = key("greeting.hello");
-            val snapshots = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+            val snapshots = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
 
             val consumerSub = broker.open("demo-subscription", Set.of(helloKey), snapshot -> {
                 snapshots.add(snapshot);
@@ -204,7 +204,7 @@ class AttributeBrokerDemoTests {
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             val handle    = broker.load(new ProvPipX());
             val yKey      = key("prov.y");
-            val snapshots = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeSnapshot>>();
+            val snapshots = new CopyOnWriteArrayList<Map<SubscriptionKey, AttributeBinding>>();
 
             // prov.y is not provided by ProvPipX, so with no fallback the invocation is
             // terminal UNDEFINED.

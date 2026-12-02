@@ -18,8 +18,8 @@
 package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
-import io.sapl.api.model.AttributeSnapshot;
-import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.BrokerSubscription;
+import io.sapl.api.model.AttributeBinding;
+import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
@@ -59,19 +59,19 @@ sealed interface ActiveInvocation permits ActivePolicyInformationPointInvocation
      * arrived yet. The timestamp is the value's arrival time, not the
      * time a consumer reads the snapshot.
      * <p>
-     * Retain the same {@link AttributeSnapshot} instance until another observation
+     * Retain the same {@link AttributeBinding} instance until another observation
      * is accepted. A new publication or binding generation supplies a new instance
      * even when its value and timestamp compare equal. The broker uses this private
      * identity to distinguish an update from a delayed notification already captured
      * by a consumer. Reading the mailbox must not manufacture a new instance.
      */
-    Optional<AttributeSnapshot> snapshot();
+    Optional<AttributeBinding> snapshot();
 
-    int attach(BrokerSubscription subscriber);
+    int attach(BrokerAttributeDependenciesSubscription subscriber);
 
-    int detach(BrokerSubscription subscriber);
+    int detach(BrokerAttributeDependenciesSubscription subscriber);
 
-    Set<BrokerSubscription> subscribers();
+    Set<BrokerAttributeDependenciesSubscription> subscribers();
 
     int refcount();
 

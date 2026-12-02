@@ -35,7 +35,7 @@ import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.node.auth.http.HttpAuthHandler;
 import io.sapl.node.auth.http.HttpAuthHandler.HttpAuthResult;
 import io.sapl.node.auth.http.HttpAuthenticationException;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.val;
@@ -46,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 class DecideOnceServletTests {
 
     @Mock
-    private BlockingPolicyDecisionPoint pdp;
+    private MultiplexingBlockingPolicyDecisionPoint pdp;
 
     @Mock
     private HttpAuthHandler authHandler;

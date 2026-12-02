@@ -18,10 +18,10 @@
 package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.Stream;
-import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.BrokerSubscription;
+import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
@@ -87,13 +87,13 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
     // analysis: the broker lock already serializes access, so atomic ops are
     // strictly redundant, but writing `refcount++` on a plain int trips
     // SonarQube's atomicity check.
-    private final Map<BrokerSubscription, Integer> subscriberRefs = new HashMap<>();
-    private final AtomicInteger                    refcount       = new AtomicInteger();
+    private final Map<BrokerAttributeDependenciesSubscription, Integer> subscriberRefs = new HashMap<>();
+    private final AtomicInteger                                         refcount       = new AtomicInteger();
 
     private final Object                                 lock           = new Object();
     private Stream<Value>                                sourceStream;
     private boolean                                      pumpStarted    = false;
-    private Optional<AttributeSnapshot>                  latestSnapshot = Optional.empty();
+    private Optional<AttributeBinding>                   latestSnapshot = Optional.empty();
     private @Nullable StreamAttributeFinderSpecification sourceSpec;
     private boolean                                      closed         = false;
     private boolean                                      terminal       = false;
@@ -164,7 +164,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
      * {@link Optional#empty()} if no value has been published yet.
      */
     @Override
-    public Optional<AttributeSnapshot> snapshot() {
+    public Optional<AttributeBinding> snapshot() {
         synchronized (lock) {
             return latestSnapshot;
         }
@@ -176,7 +176,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
         }
     }
 
-    void retainObservation(Optional<AttributeSnapshot> prior) {
+    void retainObservation(Optional<AttributeBinding> prior) {
         synchronized (lock) {
             latestSnapshot = prior;
         }
@@ -188,7 +188,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
      * there is none to keep, this source reports the absence of a first value
      * like a source that replaces nothing.
      */
-    void takeOver(Optional<AttributeSnapshot> prior) {
+    void takeOver(Optional<AttributeBinding> prior) {
         Stream<Value> source;
         synchronized (lock) {
             latestSnapshot = prior;
@@ -204,7 +204,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
      * hold the broker lock.
      */
     @Override
-    public int attach(BrokerSubscription subscriber) {
+    public int attach(BrokerAttributeDependenciesSubscription subscriber) {
         subscriberRefs.merge(subscriber, 1, Integer::sum);
         return refcount.incrementAndGet();
     }
@@ -217,7 +217,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
      * Caller must hold the broker lock.
      */
     @Override
-    public int detach(BrokerSubscription subscriber) {
+    public int detach(BrokerAttributeDependenciesSubscription subscriber) {
         val current = subscriberRefs.get(subscriber);
         if (current == null) {
             return refcount.get();
@@ -236,7 +236,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
      * underlying map's keySet and is invalidated by concurrent attach/detach.
      */
     @Override
-    public Set<BrokerSubscription> subscribers() {
+    public Set<BrokerAttributeDependenciesSubscription> subscribers() {
         return subscriberRefs.keySet();
     }
 
@@ -397,7 +397,7 @@ final class ActivePolicyInformationPointInvocation implements ActiveInvocation {
                 if (publisher == null) {
                     terminal = true;
                 }
-                latestSnapshot = Optional.of(new AttributeSnapshot(value, observedAt));
+                latestSnapshot = Optional.of(new AttributeBinding(value, observedAt));
             }
         } finally {
             admission.unlock();

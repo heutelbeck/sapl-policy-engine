@@ -42,12 +42,12 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 /**
- * Publishes one complete, immutable tenant state per commit. Concurrent
+ * Publishes one complete, immutable state of a PDP id per commit. Concurrent
  * producers deliver outside the repository lock. A reader can retain the
  * newest revision even when a slower producer delivers an older view later.
  * The TTL scheduler commits expiries. Each registration delivers expiry updates
  * on an independent worker, coalescing outstanding notifications into the
- * latest complete tenant view. A blocked observer cannot hold up another expiry.
+ * latest complete view of a PDP id. A blocked observer cannot hold up another expiry.
  * Closing with multiple live registrations delivers their terminal views on
  * independent workers and waits for those deliveries before returning.
  */

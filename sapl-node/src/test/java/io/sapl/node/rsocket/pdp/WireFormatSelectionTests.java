@@ -52,7 +52,7 @@ import io.sapl.api.binary.SaplBinaryCodec;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.proto.SaplProtobufCodec;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 import reactor.core.Disposable;
@@ -73,7 +73,7 @@ class WireFormatSelectionTests {
     private static final AuthorizationSubscription SUBSCRIPTION = AuthorizationSubscription.of("alice", "read", "doc");
 
     @Mock
-    private BlockingPolicyDecisionPoint blockingPdp;
+    private MultiplexingBlockingPolicyDecisionPoint blockingPdp;
 
     @Mock
     private ReactivePolicyDecisionPoint pdp;

@@ -46,7 +46,7 @@ Singletons exist for the simple cases, for example `AuthorizationDecision.PERMIT
 
 The two access styles correspond to two interfaces.
 
-**Embedded** uses `io.sapl.api.pdp.StreamingPolicyDecisionPoint` (the concrete embedded PDP, `BlockingPolicyDecisionPoint`, implements it). It is Reactor-free.
+**Embedded** uses `io.sapl.api.pdp.StreamingPolicyDecisionPoint` (the concrete embedded PDP, `MultiplexingBlockingPolicyDecisionPoint`, implements it). It is Reactor-free.
 
 | Method                                      | Returns                                  | Behaviour                                                              |
 |---------------------------------------------|------------------------------------------|-----------------------------------------------------------------------|
@@ -141,7 +141,7 @@ var components = PolicyDecisionPointBuilder.withDefaults()
         .build();
 ```
 
-`build()` returns a `PDPComponents` record, which is `AutoCloseable`. Obtain the PDP with `components.pdp()`. It is a `BlockingPolicyDecisionPoint`.
+`build()` returns a `PDPComponents` record, which is `AutoCloseable`. Obtain the PDP with `components.pdp()`. It is a `MultiplexingBlockingPolicyDecisionPoint`.
 
 Create the configuration file `pdp.json` in the policies directory:
 

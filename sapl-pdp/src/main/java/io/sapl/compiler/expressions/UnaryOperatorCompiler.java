@@ -94,7 +94,7 @@ public class UnaryOperatorCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val evaluation = operand.evaluate(ctx);
             return switch (evaluation.result()) {
-            case Pending ignored    -> evaluation;
+            case Unbound ignored    -> evaluation;
             case ErrorValue ignored -> evaluation;
             case Value value        ->
                 new StreamEvaluation(op.apply(value, location), evaluation.attributeDependencies());

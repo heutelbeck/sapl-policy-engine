@@ -53,7 +53,7 @@ import io.sapl.test.coverage.TestCoverageRecord;
 import io.sapl.test.coverage.TestResult;
 import io.sapl.api.stream.Stream;
 import io.sapl.compiler.document.TracedVote;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
 import lombok.Getter;
 import lombok.NonNull;
@@ -890,7 +890,7 @@ public class SaplTestFixture {
 
     private DecisionResult createDecisionResult(AuthorizationSubscription subscription, PDPComponents components,
             CoverageContext coverageContext) {
-        val blockingPdp            = new BlockingPolicyDecisionPoint(components.pdpVoterSource(),
+        val blockingPdp            = new MultiplexingBlockingPolicyDecisionPoint(components.pdpVoterSource(),
                 components.attributeBroker(), new ThreadLocalRandomIdFactory());
         val voteWithCoverageStream = blockingPdp.decideWithCoverage(subscription, "default");
 

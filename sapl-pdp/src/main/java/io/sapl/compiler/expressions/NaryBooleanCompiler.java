@@ -242,8 +242,8 @@ public class NaryBooleanCompiler {
             Value firstError = pureResult.firstError();
             for (val s : streams) {
                 switch (evalChild(s, ctx, attributeDependencies)) {
-                case Pending pending -> {
-                    return new StreamEvaluation(pending, attributeDependencies);
+                case Unbound unbound -> {
+                    return new StreamEvaluation(unbound, attributeDependencies);
                 }
                 case Value value     -> {
                     if (shortCircuitValue.equals(value)) {
@@ -286,10 +286,10 @@ public class NaryBooleanCompiler {
             }
             Value   firstError  = pureResult.firstError();
             val     resolved    = new StreamResult[streams.size()];
-            boolean seenPending = false;
+            boolean seenUnbound = false;
             for (int i = 0; i < streams.size(); i++) {
                 resolved[i]  = evalChild(streams.get(i), ctx, attributeDependencies);
-                seenPending |= resolved[i] instanceof Pending;
+                seenUnbound |= resolved[i] instanceof Unbound;
             }
             for (val result : resolved) {
                 if (result instanceof Value value) {
@@ -302,8 +302,8 @@ public class NaryBooleanCompiler {
                     }
                 }
             }
-            if (seenPending) {
-                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
+            if (seenUnbound) {
+                return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
             return new StreamEvaluation(firstError != null ? firstError : identityValue, attributeDependencies);
         }

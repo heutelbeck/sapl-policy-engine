@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Repository of tenant-scoped attribute bindings. Multiple assignments in one
+ * Repository of attribute bindings scoped by PDP id. Multiple assignments in one
  * publication are atomic. Readers observe complete, immutable source views
  * through {@link #observeState}; single-key {@link #observe} calls are a
  * convenience projection of that same contract.
@@ -76,12 +76,12 @@ public interface AttributeRepository extends AutoCloseable {
     void close();
 
     /**
-     * Publishes assignments to one tenant. Multiple assignments are applied
+     * Publishes assignments to one PDP id. Multiple assignments are applied
      * atomically. List order determines the final binding of each key; an empty
      * list leaves the state unchanged.
      *
      * @param assignments bindings and removals
-     * @throws IllegalArgumentException if the publication spans tenants
+     * @throws IllegalArgumentException if the publication spans several PDP ids
      */
     void publish(@NonNull List<AttributeAssignment> assignments);
 
@@ -125,12 +125,12 @@ public interface AttributeRepository extends AutoCloseable {
     }
 
     /**
-     * Observes the source selected for a tenant and PDP configuration. Repository
+     * Observes the source selected for a PDP id and PDP configuration. Repository
      * implementations must provide the following guarantees:
      * <ol>
      * <li><b>Complete, coherent views.</b> Each available state contains all
-     * current bindings of that tenant in the selected source at one committed
-     * point, and no bindings from other tenants. Independent reads must not
+     * current bindings of that PDP id in the selected source at one committed
+     * point, and no bindings of other PDP ids. Independent reads must not
      * combine values that never coexisted in one committed source state. A map
      * containing only changed keys would make omitted bindings appear absent
      * and could place a lazily discovered value beside an older value from
@@ -185,7 +185,7 @@ public interface AttributeRepository extends AutoCloseable {
      * These guarantees apply to this observation of one routed source; they do
      * not establish a transaction across independently selected sources.
      *
-     * @param pdpId tenant whose bindings are observed
+     * @param pdpId PDP id whose bindings are observed
      * @param configurationId configuration used to select the backing source;
      * not an additional field of an attribute's binding key
      * @param onUpdate receives complete available or unavailable successor views;

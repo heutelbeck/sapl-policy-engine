@@ -50,7 +50,7 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.api.pdp.configuration.UnknownProvenance;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
 import io.sapl.pdp.plugins.MutablePluginsSource;
 import io.sapl.pdp.plugins.PluginsBundle;
@@ -191,7 +191,7 @@ class PdpVoterSourceEngineVersionTests {
     void whenUpdateIsRejectedThenExistingSubscriptionContinuesAndCanChangeLater() throws InterruptedException {
         try (val source = source()) {
             source.loadConfiguration(configuration("accepted", null, PERMIT_POLICY));
-            val pdp          = new BlockingPolicyDecisionPoint(source, attributeBroker,
+            val pdp          = new MultiplexingBlockingPolicyDecisionPoint(source, attributeBroker,
                     new ThreadLocalRandomIdFactory());
             val subscription = AuthorizationSubscription.of("alice", "read", "archive");
             try (val decisions = pdp.decide(subscription, PDP_ID)) {

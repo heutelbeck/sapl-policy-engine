@@ -25,7 +25,7 @@ import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.stream.Stream;
 import io.sapl.node.auth.http.HttpAuthHandler;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -34,9 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public final class DecideStreamServlet extends SseStreamServlet<AuthorizationSubscription, AuthorizationDecision> {
 
-    private final BlockingPolicyDecisionPoint pdp;
+    private final MultiplexingBlockingPolicyDecisionPoint pdp;
 
-    public DecideStreamServlet(BlockingPolicyDecisionPoint pdp,
+    public DecideStreamServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
             JsonMapper mapper,
             Duration keepAliveInterval,

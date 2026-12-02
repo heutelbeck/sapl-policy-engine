@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 /**
  * Locks the live-subscription contract for both
  * {@link DelegatingReactivePolicyDecisionPoint} and
- * {@link BlockingPolicyDecisionPoint}: a {@code decide(...)} stream
+ * {@link MultiplexingBlockingPolicyDecisionPoint}: a {@code decide(...)} stream
  * never closes from the server side. The consumer terminates it. In
  * the meantime, every {@link io.sapl.pdp.configuration.PdpVoterSource}
  * configuration change for the bound pdpId triggers a fresh
@@ -108,7 +108,7 @@ class PdpHotReloadSemanticsTests {
     class DelegatingReactive {
 
         private DelegatingReactivePolicyDecisionPoint delegating(PDPComponents components) {
-            return new DelegatingReactivePolicyDecisionPoint(new BlockingPolicyDecisionPoint(
+            return new DelegatingReactivePolicyDecisionPoint(new MultiplexingBlockingPolicyDecisionPoint(
                     components.pdpVoterSource(), components.attributeBroker(), new ThreadLocalRandomIdFactory()));
         }
 
@@ -196,7 +196,7 @@ class PdpHotReloadSemanticsTests {
     }
 
     @Nested
-    @DisplayName("BlockingPolicyDecisionPoint")
+    @DisplayName("MultiplexingBlockingPolicyDecisionPoint")
     class Blocking {
 
         @Test
@@ -204,7 +204,7 @@ class PdpHotReloadSemanticsTests {
         void whenStaticPolicyEvaluatedThenStreamStaysAliveWithoutSyntheticClose() throws Exception {
             val flagPip = new FlagPip();
             try (val components = emptyComponents(flagPip)) {
-                val blocking = new BlockingPolicyDecisionPoint(components.pdpVoterSource(),
+                val blocking = new MultiplexingBlockingPolicyDecisionPoint(components.pdpVoterSource(),
                         components.attributeBroker(), new ThreadLocalRandomIdFactory());
                 load(components, DENY_ALL);
 
@@ -220,7 +220,7 @@ class PdpHotReloadSemanticsTests {
         void whenConfigurationReloadedThenStreamEmitsTheNewDecision() throws Exception {
             val flagPip = new FlagPip();
             try (val components = emptyComponents(flagPip)) {
-                val blocking = new BlockingPolicyDecisionPoint(components.pdpVoterSource(),
+                val blocking = new MultiplexingBlockingPolicyDecisionPoint(components.pdpVoterSource(),
                         components.attributeBroker(), new ThreadLocalRandomIdFactory());
                 load(components, DENY_ALL);
 
@@ -240,7 +240,7 @@ class PdpHotReloadSemanticsTests {
         void whenVoterTypeChangesThenSubscriptionContinuesAcrossTheTransition() throws Exception {
             val flagPip = new FlagPip();
             try (val components = emptyComponents(flagPip)) {
-                val blocking = new BlockingPolicyDecisionPoint(components.pdpVoterSource(),
+                val blocking = new MultiplexingBlockingPolicyDecisionPoint(components.pdpVoterSource(),
                         components.attributeBroker(), new ThreadLocalRandomIdFactory());
                 flagPip.publish(Value.of(true));
                 load(components, PERMIT_ALL);
@@ -268,7 +268,7 @@ class PdpHotReloadSemanticsTests {
         void whenConfigurationRemovedThenIndeterminateAndStreamStaysAliveForReLoad() throws Exception {
             val flagPip = new FlagPip();
             try (val components = emptyComponents(flagPip)) {
-                val blocking = new BlockingPolicyDecisionPoint(components.pdpVoterSource(),
+                val blocking = new MultiplexingBlockingPolicyDecisionPoint(components.pdpVoterSource(),
                         components.attributeBroker(), new ThreadLocalRandomIdFactory());
                 load(components, PERMIT_ALL);
 
@@ -291,7 +291,7 @@ class PdpHotReloadSemanticsTests {
         void whenConfigurationReloadedThenDecideAllReevaluatesEveryBundle() throws Exception {
             val flagPip = new FlagPip();
             try (val components = emptyComponents(flagPip)) {
-                val blocking = new BlockingPolicyDecisionPoint(components.pdpVoterSource(),
+                val blocking = new MultiplexingBlockingPolicyDecisionPoint(components.pdpVoterSource(),
                         components.attributeBroker(), new ThreadLocalRandomIdFactory());
                 load(components, DENY_ALL);
 
@@ -316,7 +316,7 @@ class PdpHotReloadSemanticsTests {
         void whenConfigurationReloadedThenDecideWithCoverageEmitsTheNewVote() throws Exception {
             val flagPip = new FlagPip();
             try (val components = emptyComponents(flagPip)) {
-                val blocking = new BlockingPolicyDecisionPoint(components.pdpVoterSource(),
+                val blocking = new MultiplexingBlockingPolicyDecisionPoint(components.pdpVoterSource(),
                         components.attributeBroker(), new ThreadLocalRandomIdFactory());
                 load(components, DENY_ALL);
 

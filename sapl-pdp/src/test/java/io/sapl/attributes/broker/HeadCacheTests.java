@@ -20,7 +20,7 @@ package io.sapl.attributes.broker;
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import lombok.val;
@@ -61,8 +61,8 @@ class HeadCacheTests {
         return new SubscriptionKey(invocation(fqn), false);
     }
 
-    private static AttributeSnapshot snap(Value value) {
-        return new AttributeSnapshot(value, Instant.parse("2026-05-17T12:00:00Z"));
+    private static AttributeBinding snap(Value value) {
+        return new AttributeBinding(value, Instant.parse("2026-05-17T12:00:00Z"));
     }
 
     @Nested
@@ -111,10 +111,10 @@ class HeadCacheTests {
             val key   = headKey("ns.x");
             cache.captureFrom(Map.of(key, snap(Value.of("v1"))));
 
-            val brokerSnap = Map.<SubscriptionKey, AttributeSnapshot>of();
+            val brokerSnap = Map.<SubscriptionKey, AttributeBinding>of();
             val merged     = cache.merge(brokerSnap);
 
-            assertThat(merged).containsKey(key).extractingByKey(key).extracting(AttributeSnapshot::value)
+            assertThat(merged).containsKey(key).extractingByKey(key).extracting(AttributeBinding::value)
                     .isEqualTo(Value.of("v1"));
         }
     }
@@ -314,7 +314,7 @@ class HeadCacheTests {
         @DisplayName("non-head keys in the broker snapshot pass through merge without being cached")
         void whenLiveKeyInSnapshotThenNotCached() {
             val cache      = new HeadCache();
-            val brokerSnap = new HashMap<SubscriptionKey, AttributeSnapshot>();
+            val brokerSnap = new HashMap<SubscriptionKey, AttributeBinding>();
             brokerSnap.put(liveKey("ns.y"), snap(Value.of("u1")));
 
             cache.captureFrom(brokerSnap);

@@ -39,7 +39,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
@@ -131,7 +131,7 @@ class BrokerShutdownTests {
         return (ReentrantLock) field.get(broker);
     }
 
-    private record PausedEvaluation(Thread thread, Map<SubscriptionKey, AttributeSnapshot> inputs) {}
+    private record PausedEvaluation(Thread thread, Map<SubscriptionKey, AttributeBinding> inputs) {}
 
     @PolicyInformationPoint(name = "shutdown")
     static class ShutdownPip implements AutoCloseable {

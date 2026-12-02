@@ -286,7 +286,7 @@ public class SubtemplateCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(parent, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyConstantTemplate(value, template), attributeDependencies);
@@ -300,7 +300,7 @@ public class SubtemplateCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(parent, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyPureTemplate(value, template, ctx), attributeDependencies);

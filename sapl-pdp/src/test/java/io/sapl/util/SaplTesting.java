@@ -747,7 +747,7 @@ public class SaplTesting {
             return this;
         }
 
-        /** The computed value, or {@link Pending} if a needed attribute was not bound. */
+        /** The computed value, or {@link Unbound} if a needed attribute was not bound. */
         public StreamResult value() {
             return result().result();
         }
@@ -757,7 +757,7 @@ public class SaplTesting {
          * round. Equivalent to calling {@link #step()} twice. Returns the second
          * round's result. For expressions whose lazy operators discover
          * attribute dependencies incrementally across more than one round, the result is
-         * {@link Pending} and the test should drive {@link #step()} explicitly.
+         * {@link Unbound} and the test should drive {@link #step()} explicitly.
          */
         public StreamEvaluation result() {
             step();
@@ -792,14 +792,14 @@ public class SaplTesting {
 
         private StreamEvaluation stepStream(StreamOperator stream, EvaluationContext baseCtx) {
             val now      = REFERENCE;
-            val snapshot = new HashMap<SubscriptionKey, AttributeSnapshot>();
+            val snapshot = new HashMap<SubscriptionKey, AttributeBinding>();
             for (val key : knownKeys) {
                 val bound = bindings.get(key.invocation().attributeName().full());
                 if (bound != null) {
-                    snapshot.put(key, new AttributeSnapshot(bound, now));
+                    snapshot.put(key, new AttributeBinding(bound, now));
                 }
             }
-            val result = stream.evaluate(baseCtx.withSnapshot(snapshot));
+            val result = stream.evaluate(baseCtx.withAttributeBindings(snapshot));
             knownKeys.addAll(result.attributeDependencies().keySet());
             return result;
         }

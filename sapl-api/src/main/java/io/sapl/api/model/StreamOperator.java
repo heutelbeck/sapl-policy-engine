@@ -32,25 +32,25 @@ public non-sealed interface StreamOperator extends CompiledExpression {
      * <ul>
      * <li><b>Every read the pass reached is an attribute dependency.</b> The
      * evaluation names every attribute read the pass met, whatever the result
-     * is: a failed and a pending pass carry their attribute dependencies like
+     * is: a failed and an unbound pass carry their attribute dependencies like
      * any other. An operator that evaluates all its operands goes on after
-     * one failed or was pending, so that the caller learns everything to
+     * one failed or was unbound, so that the caller learns everything to
      * subscribe to at once. An operator that evaluates its operands one after
      * the other, such as a lazy {@code &&}, stops where its value is decided
      * or where it has to wait, and so reads no more attributes than it
      * needs.</li>
-     * <li><b>A value is final.</b> The result is a value only if no pending
+     * <li><b>A value is final.</b> The result is a value only if no unbound
      * child could still change it. Where every operand is needed, an error is
      * final: waiting for an attribute cannot repair an expression that has
      * failed. Where one operand can decide the value alone, as {@code false}
      * decides {@code &&}, an error is not final while another operand is
-     * pending, and the result is {@link Pending}.</li>
+     * unbound, and the result is {@link Unbound}.</li>
      * <li><b>No exceptions.</b> A failure is an {@link ErrorValue}.</li>
      * </ul>
      * A child of any kind is evaluated with {@link #evalChild}.
      *
      * @param ctx the evaluation context with the snapshot of this pass
-     * @return the value or {@link Pending}, and the attribute dependencies of
+     * @return the value or {@link Unbound}, and the attribute dependencies of
      * the pass
      *
      * @since 4.1.0
@@ -67,7 +67,7 @@ public non-sealed interface StreamOperator extends CompiledExpression {
      * @param child the child expression
      * @param ctx the evaluation context of the pass
      * @param attributeDependencies the attribute dependencies of the parent collected so far
-     * @return the value of the child, or {@link Pending} if a stream child
+     * @return the value of the child, or {@link Unbound} if a stream child
      * could not finish
      *
      * @since 4.1.0

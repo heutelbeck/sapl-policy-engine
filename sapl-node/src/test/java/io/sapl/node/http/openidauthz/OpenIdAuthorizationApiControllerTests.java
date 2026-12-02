@@ -25,7 +25,7 @@ import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import io.sapl.spring.pdp.embedded.PdpObjectMapperAutoConfiguration;
 import lombok.val;
@@ -80,7 +80,7 @@ class OpenIdAuthorizationApiControllerTests {
             """;
 
     @MockitoBean
-    private BlockingPolicyDecisionPoint pdp;
+    private MultiplexingBlockingPolicyDecisionPoint pdp;
 
     @MockitoBean
     private BlockingTenantResolver tenantResolver;

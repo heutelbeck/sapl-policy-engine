@@ -51,7 +51,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
@@ -192,8 +192,8 @@ class AttributeSourceEnrollmentTests {
     void whenTheBrokerClosesThenAHeldSubscriptionReleasesItsRoutesAndPeerReferences() {
         val key = key();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
-            val held = (PolicyInformationPointAttributeBroker.BrokerSubscription) broker.open("one", Set.of(key),
-                    inputs -> Set.of(key));
+            val held = (PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription) broker
+                    .open("one", Set.of(key), inputs -> Set.of(key));
             broker.open("two", Set.of(key), inputs -> Set.of(key));
             val backing = held.routingTable.get(key);
             assertThat(backing.refcount()).isEqualTo(2);
@@ -330,7 +330,7 @@ class AttributeSourceEnrollmentTests {
                                       return observedAt;
                                   };
         val           source      = new LatestSlotStream<Value>();
-        val           rounds      = new LinkedBlockingQueue<AttributeSnapshot>();
+        val           rounds      = new LinkedBlockingQueue<AttributeBinding>();
         val           key         = key();
         try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, null, clock)) {
             broker.load(new Palette(() -> source));
@@ -340,15 +340,15 @@ class AttributeSourceEnrollmentTests {
             })) {
                 source.put(Value.TRUE);
                 assertThat(rounds.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
-                        .isEqualTo(new AttributeSnapshot(Value.TRUE, observedAt));
+                        .isEqualTo(new AttributeBinding(Value.TRUE, observedAt));
                 clockFailed.set(true);
                 source.put(Value.FALSE);
                 assertThat(rounds.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
-                        .isEqualTo(new AttributeSnapshot(Value.FALSE, Instant.EPOCH));
+                        .isEqualTo(new AttributeBinding(Value.FALSE, Instant.EPOCH));
                 clockFailed.set(false);
                 source.put(Value.TRUE);
                 assertThat(rounds.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
-                        .isEqualTo(new AttributeSnapshot(Value.TRUE, observedAt));
+                        .isEqualTo(new AttributeBinding(Value.TRUE, observedAt));
             }
         }
     }

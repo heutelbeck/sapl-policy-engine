@@ -164,10 +164,10 @@ class RepositoryClockFailureStressTests {
 
     /** A subscription that remembers the latest value of each of its keys. */
     private static final class Reader implements AutoCloseable {
-        final String                       id;
-        final Set<SubscriptionKey>         keys;
-        final Map<SubscriptionKey, Value>  latest = new ConcurrentHashMap<>();
-        final AttributeBroker.Subscription subscription;
+        final String                                            id;
+        final Set<SubscriptionKey>                              keys;
+        final Map<SubscriptionKey, Value>                       latest = new ConcurrentHashMap<>();
+        final AttributeBroker.AttributeDependenciesSubscription subscription;
 
         Reader(AttributeBroker broker, AtomicInteger errorsObserved, String id, Set<SubscriptionKey> keys) {
             this.id           = id;

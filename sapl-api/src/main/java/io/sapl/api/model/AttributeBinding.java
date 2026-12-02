@@ -22,7 +22,7 @@ import java.time.Instant;
 import lombok.NonNull;
 
 /**
- * One entry in the snapshot map carried by an
+ * One entry in the attribute bindings carried by an
  * {@link EvaluationContext}. Pairs the attribute value the trigger
  * loop most recently observed with the {@link Instant} the broker
  * emitted it. The timestamp is the data's freshness, not a round
@@ -36,4 +36,4 @@ import lombok.NonNull;
  *
  * @since 4.1.0
  */
-public record AttributeSnapshot(@NonNull Value value, @NonNull Instant timestamp) {}
+public record AttributeBinding(@NonNull Value value, @NonNull Instant timestamp) {}

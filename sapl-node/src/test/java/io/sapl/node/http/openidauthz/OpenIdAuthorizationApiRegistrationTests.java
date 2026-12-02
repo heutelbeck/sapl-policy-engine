@@ -20,7 +20,7 @@ package io.sapl.node.http.openidauthz;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,7 +37,7 @@ class OpenIdAuthorizationApiRegistrationTests {
     private static final String NODE_ENABLE_PROPERTY = "io.sapl.node.openid-authz-api.enabled=false";
 
     @Mock
-    private BlockingPolicyDecisionPoint pdp;
+    private MultiplexingBlockingPolicyDecisionPoint pdp;
 
     @Mock
     private ObjectMapper objectMapper;
@@ -57,7 +57,7 @@ class OpenIdAuthorizationApiRegistrationTests {
 
     private ApplicationContextRunner contextRunner() {
         return new ApplicationContextRunner().withUserConfiguration(OpenIdAuthorizationApiController.class)
-                .withBean(BlockingPolicyDecisionPoint.class, () -> pdp)
+                .withBean(MultiplexingBlockingPolicyDecisionPoint.class, () -> pdp)
                 .withBean(BlockingTenantResolver.class, () -> () -> StreamingPolicyDecisionPoint.DEFAULT_PDP_ID)
                 .withBean(ObjectMapper.class, () -> objectMapper);
     }

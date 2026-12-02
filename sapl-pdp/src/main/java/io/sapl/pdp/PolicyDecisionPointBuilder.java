@@ -909,8 +909,8 @@ public class PolicyDecisionPointBuilder {
         val effectiveSource = secretsDecryptionKeyring != null && configurationSource != null
                 ? new SecretsUnsealingSource(configurationSource, secretsDecryptionKeyring, acceptUnencryptedSecrets)
                 : configurationSource;
-        val blockingPdp     = new BlockingPolicyDecisionPoint(voterSource, attributeBroker, resolveIdFactory(),
-                resolvedTimestampSource);
+        val blockingPdp     = new MultiplexingBlockingPolicyDecisionPoint(voterSource, attributeBroker,
+                resolveIdFactory(), resolvedTimestampSource);
 
         try {
             // Create default configuration from collected policies

@@ -20,7 +20,7 @@ package io.sapl.test;
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
@@ -87,15 +87,15 @@ class MockingAttributeBrokerTests {
      * publishes.
      */
     private static final class RecordingCallback {
-        final AtomicInteger                                            count = new AtomicInteger(0);
-        final AtomicReference<Map<SubscriptionKey, AttributeSnapshot>> last  = new AtomicReference<>();
-        final Set<SubscriptionKey>                                     attributeDependencies;
+        final AtomicInteger                                           count = new AtomicInteger(0);
+        final AtomicReference<Map<SubscriptionKey, AttributeBinding>> last  = new AtomicReference<>();
+        final Set<SubscriptionKey>                                    attributeDependencies;
 
         RecordingCallback(Set<SubscriptionKey> attributeDependencies) {
             this.attributeDependencies = attributeDependencies;
         }
 
-        Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+        Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeBinding> snapshot) {
             count.incrementAndGet();
             last.set(snapshot);
             return attributeDependencies;
@@ -528,14 +528,14 @@ class MockingAttributeBrokerTests {
      */
     private static final class FakeDelegateBroker implements AttributeBroker {
 
-        private final Map<SubscriptionKey, AttributeSnapshot> mailbox    = new java.util.HashMap<>();
-        private final Map<String, FakeSubscription>           subs       = new java.util.HashMap<>();
-        final AtomicInteger                                   openCount  = new AtomicInteger(0);
-        final AtomicInteger                                   closeCount = new AtomicInteger(0);
+        private final Map<SubscriptionKey, AttributeBinding> mailbox    = new java.util.HashMap<>();
+        private final Map<String, FakeSubscription>          subs       = new java.util.HashMap<>();
+        final AtomicInteger                                  openCount  = new AtomicInteger(0);
+        final AtomicInteger                                  closeCount = new AtomicInteger(0);
 
         @Override
-        public synchronized Subscription open(String subscriptionId, Set<SubscriptionKey> initialAttributeDependencies,
-                AttributeUpdateListener onUpdate) {
+        public synchronized AttributeDependenciesSubscription open(String subscriptionId,
+                Set<SubscriptionKey> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
             openCount.incrementAndGet();
             val sub = new FakeSubscription(subscriptionId, new HashSet<>(initialAttributeDependencies), onUpdate);
             subs.put(subscriptionId, sub);
@@ -552,7 +552,7 @@ class MockingAttributeBrokerTests {
         }
 
         synchronized void publish(SubscriptionKey key, Value value) {
-            mailbox.put(key, new AttributeSnapshot(value, REFERENCE));
+            mailbox.put(key, new AttributeBinding(value, REFERENCE));
             for (val sub : subs.values()) {
                 if (sub.attributeDependencies.contains(key)
                         && sub.attributeDependencies.stream().allMatch(mailbox::containsKey)) {
@@ -562,7 +562,7 @@ class MockingAttributeBrokerTests {
         }
 
         private void fireSync(FakeSubscription sub) {
-            val snap = new java.util.HashMap<SubscriptionKey, AttributeSnapshot>();
+            val snap = new java.util.HashMap<SubscriptionKey, AttributeBinding>();
             for (val k : sub.attributeDependencies) {
                 val v = mailbox.get(k);
                 if (v != null) {
@@ -572,7 +572,7 @@ class MockingAttributeBrokerTests {
             sub.onUpdate.onUpdate(Map.copyOf(snap));
         }
 
-        private final class FakeSubscription implements Subscription {
+        private final class FakeSubscription implements AttributeDependenciesSubscription {
             final String                  id;
             final Set<SubscriptionKey>    attributeDependencies;
             final AttributeUpdateListener onUpdate;

@@ -21,7 +21,7 @@ import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ObjectValue;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.PDPComponents;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import io.sapl.reactive.pdp.ReactivePolicyDecisionPointBuilder;
@@ -59,11 +59,11 @@ public class EmbeddedPdpBenchmark {
     @Param({ "42" })
     public String seed;
 
-    private BlockingPolicyDecisionPoint blockingPdp;
-    private ReactivePolicyDecisionPoint reactivePdp;
-    private AuthorizationSubscription[] subscriptions;
-    private PDPComponents               components;
-    private final AtomicInteger         subscriptionIndex = new AtomicInteger(0);
+    private MultiplexingBlockingPolicyDecisionPoint blockingPdp;
+    private ReactivePolicyDecisionPoint             reactivePdp;
+    private AuthorizationSubscription[]             subscriptions;
+    private PDPComponents                           components;
+    private final AtomicInteger                     subscriptionIndex = new AtomicInteger(0);
 
     @Setup(Level.Trial)
     public void setup() {

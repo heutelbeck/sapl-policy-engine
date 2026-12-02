@@ -45,7 +45,7 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.functions.DefaultFunctionBroker;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource.ConfigurationEvent.ConfigurationError;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource.ConfigurationEvent.ConfigurationExpired;
@@ -189,7 +189,8 @@ class PdpVoterSourceTimestampTests {
     }
 
     private void assertDecision(PdpVoterSource source, Decision expected) {
-        val pdp          = new BlockingPolicyDecisionPoint(source, attributeBroker, new ThreadLocalRandomIdFactory());
+        val pdp          = new MultiplexingBlockingPolicyDecisionPoint(source, attributeBroker,
+                new ThreadLocalRandomIdFactory());
         val subscription = AuthorizationSubscription.of("alice", "read", "archive");
         assertThat(pdp.decideOnce(subscription, PDP_ID).decision()).isEqualTo(expected);
     }

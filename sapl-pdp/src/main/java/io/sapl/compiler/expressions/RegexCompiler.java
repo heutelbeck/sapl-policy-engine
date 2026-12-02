@@ -158,7 +158,7 @@ public class RegexCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(input, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value text       -> new StreamEvaluation(matchRegex(text, pattern, location), attributeDependencies);
             };

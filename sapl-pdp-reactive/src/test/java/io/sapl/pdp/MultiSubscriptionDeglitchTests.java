@@ -54,7 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatObject;
 /**
  * Locks the de-glitching invariants of the multi-subscription paths
  * in both {@link DelegatingReactivePolicyDecisionPoint} and
- * {@link BlockingPolicyDecisionPoint}.
+ * {@link MultiplexingBlockingPolicyDecisionPoint}.
  * <p>
  * Two contracts are tested for each PDP:
  * <ul>
@@ -108,8 +108,8 @@ class MultiSubscriptionDeglitchTests {
         return components;
     }
 
-    private static BlockingPolicyDecisionPoint blockingPdp(PDPComponents components) {
-        return new BlockingPolicyDecisionPoint(components.pdpVoterSource(), components.attributeBroker(),
+    private static MultiplexingBlockingPolicyDecisionPoint blockingPdp(PDPComponents components) {
+        return new MultiplexingBlockingPolicyDecisionPoint(components.pdpVoterSource(), components.attributeBroker(),
                 new ThreadLocalRandomIdFactory());
     }
 
@@ -196,7 +196,7 @@ class MultiSubscriptionDeglitchTests {
     }
 
     @Nested
-    @DisplayName("BlockingPolicyDecisionPoint")
+    @DisplayName("MultiplexingBlockingPolicyDecisionPoint")
     class Blocking {
 
         @Test

@@ -164,7 +164,7 @@ public class ExtendedFilterCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(baseStream, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      -> {
                 val initialCtx = ctx.withRelativeValue(value);

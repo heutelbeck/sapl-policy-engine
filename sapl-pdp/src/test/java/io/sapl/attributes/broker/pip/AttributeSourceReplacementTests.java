@@ -47,7 +47,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
@@ -197,8 +197,8 @@ class AttributeSourceReplacementTests {
             broker.load(new Ticker(() -> ticks));
             ticks.put(first);
             try (val reader = broker.open("reader", both, inputs -> {
-                rounds.add(List.of(Optional.ofNullable(inputs.get(color)).map(AttributeSnapshot::value),
-                        Optional.ofNullable(inputs.get(tick)).map(AttributeSnapshot::value)));
+                rounds.add(List.of(Optional.ofNullable(inputs.get(color)).map(AttributeBinding::value),
+                        Optional.ofNullable(inputs.get(tick)).map(AttributeBinding::value)));
                 return both;
             })) {
                 val fromRepository  = round(BLUE, first);

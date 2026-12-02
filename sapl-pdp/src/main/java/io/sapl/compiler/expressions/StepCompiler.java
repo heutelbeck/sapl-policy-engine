@@ -150,7 +150,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      -> new StreamEvaluation(applyKeyStep(value, key), attributeDependencies);
             };
@@ -214,7 +214,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyIndexStep(value, index, location), attributeDependencies);
@@ -273,7 +273,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      -> new StreamEvaluation(applyWildcardStep(value, location), attributeDependencies);
             };
@@ -355,7 +355,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyIndexUnionStep(value, indices, location), attributeDependencies);
@@ -425,7 +425,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyAttributeUnionStep(value, attributes, location), attributeDependencies);
@@ -526,7 +526,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applySliceStep(value, from, to, step, location), attributeDependencies);
@@ -662,7 +662,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyExpressionStep(value, expr, location), attributeDependencies);
@@ -676,7 +676,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      -> {
                 val exprVal = expr.evaluate(ctx);
@@ -869,7 +869,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyConditionStep(value, condition, null, ctx, location), attributeDependencies);
@@ -883,7 +883,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyConditionStep(value, null, condition, ctx, location), attributeDependencies);
@@ -972,7 +972,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyRecursiveKeyStep(value, key, location), attributeDependencies);
@@ -1062,7 +1062,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyRecursiveIndexStep(value, index, location), attributeDependencies);
@@ -1149,7 +1149,7 @@ public class StepCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      ->
                 new StreamEvaluation(applyRecursiveWildcardStep(value, location), attributeDependencies);

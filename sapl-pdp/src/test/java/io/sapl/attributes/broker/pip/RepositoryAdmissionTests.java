@@ -22,7 +22,7 @@ import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.key;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
@@ -154,9 +154,9 @@ class RepositoryAdmissionTests {
                                     return timed;
                                 };
         val           key       = key();
-        val           snapshots = new CopyOnWriteArrayList<AttributeSnapshot>();
-        val           unbound   = new AttributeSnapshot(Value.UNDEFINED, timed);
-        val           granted   = new AttributeSnapshot(Value.TRUE, timed);
+        val           snapshots = new CopyOnWriteArrayList<AttributeBinding>();
+        val           unbound   = new AttributeBinding(Value.UNDEFINED, timed);
+        val           granted   = new AttributeBinding(Value.TRUE, timed);
         try (val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, source, clock);
                 val reader = broker.open("reader", Set.of(key), inputs -> {
                     snapshots.add(inputs.get(key));
@@ -178,13 +178,13 @@ class RepositoryAdmissionTests {
             publish.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
             old.accept(view(4, Value.TRUE));
             if (overtaken) {
-                assertThat(snapshots).containsExactly(unbound, granted, new AttributeSnapshot(Value.FALSE, timed));
+                assertThat(snapshots).containsExactly(unbound, granted, new AttributeBinding(Value.FALSE, timed));
             } else {
-                val withoutTime = new AttributeSnapshot(Value.FALSE, Instant.EPOCH);
+                val withoutTime = new AttributeBinding(Value.FALSE, Instant.EPOCH);
                 assertThat(snapshots).containsExactly(unbound, granted, withoutTime);
                 old.accept(view(9, Value.TRUE));
                 assertThat(snapshots).containsExactly(unbound, granted, withoutTime, granted);
-                val late = new CopyOnWriteArrayList<AttributeSnapshot>();
+                val late = new CopyOnWriteArrayList<AttributeBinding>();
                 try (val second = broker.open("late", Set.of(key), inputs -> {
                     late.add(inputs.get(key));
                     return Set.of(key);

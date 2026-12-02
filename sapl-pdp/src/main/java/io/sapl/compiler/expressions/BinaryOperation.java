@@ -37,7 +37,7 @@ import static io.sapl.api.model.StreamOperator.evalChild;
  * children: walks left and right via
  * {@link io.sapl.api.model.StreamOperator#evalChild} accumulating
  * subscriptions from any stream children, holds the first
- * {@link ErrorValue}, is pending at the end if a child was pending, and
+ * {@link ErrorValue}, is unbound at the end if a child was unbound, and
  * otherwise calls {@link #apply}.
  */
 @FunctionalInterface
@@ -47,9 +47,9 @@ public interface BinaryOperation {
     /**
      * Eager binary evaluation: walks both children to accumulate the
      * maximum subscription set, holds the first {@link ErrorValue},
-     * returns it after the full walk. A pending child makes the result
-     * pending. On a clean walk with no error, applies the op.
-     * Precedence at the end: error &gt; pending &gt; applied result.
+     * returns it after the full walk. An unbound child makes the result
+     * unbound. On a clean walk with no error, applies the op.
+     * Precedence at the end: error &gt; unbound &gt; applied result.
      *
      * @param left the left operand expression
      * @param right the right operand expression
@@ -71,6 +71,6 @@ public interface BinaryOperation {
         if (leftResult instanceof Value leftValue && rightResult instanceof Value rightValue) {
             return new StreamEvaluation(apply(leftValue, rightValue, location), attributeDependencies);
         }
-        return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
+        return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
     }
 }

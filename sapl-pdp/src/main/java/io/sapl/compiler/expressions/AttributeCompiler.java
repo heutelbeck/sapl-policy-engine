@@ -245,10 +245,10 @@ public class AttributeCompiler {
      * {@link #evaluate(EvaluationContext)} walks entity and every argument via
      * {@link StreamOperator#evalChild}, accumulating attribute dependencies even past
      * any encountered {@link ErrorValue}. Holds the first error and returns
-     * it after the full walk completes. A pending child makes the result
-     * pending. On a clean walk with no error the attribute invocation is
+     * it after the full walk completes. An unbound child makes the result
+     * unbound. On a clean walk with no error the attribute invocation is
      * built and looked up against the snapshot. Precedence at the end:
-     * error &gt; pending &gt; lookup result.
+     * error &gt; unbound &gt; lookup result.
      */
     public record Attribute(
             FullyQualifiedName attributeName,
@@ -271,8 +271,8 @@ public class AttributeCompiler {
             if (firstError != null) {
                 return new StreamEvaluation(firstError, attributeDependencies);
             }
-            if (entityResult.seenPending || argsResult.seenPending) {
-                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
+            if (entityResult.seenUnbound || argsResult.seenUnbound) {
+                return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
 
             val invocation = createInvocation(entityResult.value, argValues, ctx);
@@ -287,7 +287,7 @@ public class AttributeCompiler {
                 return EntityEval.NONE;
             }
             return switch (evalChild(entity, ctx, attributeDependencies)) {
-            case Pending ignored        -> EntityEval.PENDING;
+            case Unbound ignored        -> EntityEval.UNBOUND;
             case ErrorValue error       -> new EntityEval(null, error, false);
             case UndefinedValue ignored ->
                 new EntityEval(null, Value.errorAt(location, ERROR_UNDEFINED_ENTITY_IN_ATTRIBUTE_ACCESS), false);
@@ -297,24 +297,24 @@ public class AttributeCompiler {
 
         private ArgsEval evaluateArguments(EvaluationContext ctx,
                 HashMap<SubscriptionKey, List<Occurrence>> attributeDependencies, ArrayList<Value> argValues) {
-            boolean seenPending = false;
+            boolean seenUnbound = false;
             Value   firstError  = null;
             for (val arg : arguments) {
                 switch (evalChild(arg, ctx, attributeDependencies)) {
-                case Pending ignored  -> seenPending = true;
+                case Unbound ignored  -> seenUnbound = true;
                 case ErrorValue error -> firstError = firstError == null ? error : firstError;
                 case Value value      -> argValues.add(value);
                 }
             }
-            return new ArgsEval(firstError, seenPending);
+            return new ArgsEval(firstError, seenUnbound);
         }
 
-        private record EntityEval(Value value, Value firstError, boolean seenPending) {
+        private record EntityEval(Value value, Value firstError, boolean seenUnbound) {
             static final EntityEval NONE = new EntityEval(null, null, false);
-            static final EntityEval PENDING = new EntityEval(null, null, true);
+            static final EntityEval UNBOUND = new EntityEval(null, null, true);
         }
 
-        private record ArgsEval(Value firstError, boolean seenPending) {}
+        private record ArgsEval(Value firstError, boolean seenUnbound) {}
 
         private AttributeFinderInvocation createInvocation(Value entityValue, List<Value> argValues,
                 EvaluationContext ctx) {

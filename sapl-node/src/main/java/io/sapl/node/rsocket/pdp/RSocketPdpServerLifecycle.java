@@ -35,7 +35,7 @@ import io.rsocket.core.RSocketServer;
 import io.rsocket.transport.netty.server.CloseableChannel;
 import io.rsocket.transport.netty.server.TcpServerTransport;
 import io.sapl.node.boot.SaplStartupConfigurationException;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -86,7 +86,7 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
     private final @Nullable String                         socketPath;
     private final int                                      maxInboundPayloadSize;
     private final int                                      maxMultiSubscriptionCount;
-    private final BlockingPolicyDecisionPoint              blockingPdp;
+    private final MultiplexingBlockingPolicyDecisionPoint  blockingPdp;
     private final ReactivePolicyDecisionPoint              pdp;
     private final @Nullable RSocketConnectionAuthenticator authenticator;
     // Optional admission limits. When set, the acceptor is wrapped with the

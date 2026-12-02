@@ -52,7 +52,7 @@ import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.documentation.LibraryDocumentation;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.shared.Match;
@@ -115,7 +115,7 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
  * unfinished enrollment is rejected because its owner can depend on the calling source.
  * Broker-mediated wakes on a source stack are delivered by an independent, coalescing worker.
  * <p>
- * Repository values use one observation per active tenant/configuration route.
+ * Repository values use one observation per active route of PDP id and configuration.
  * A callback supplies a complete {@link RepositoryState}. The broker rejects
  * callbacks from retired observations and revisions no newer than the installed
  * view. Under its routing lock it installs every affected active projection,
@@ -182,9 +182,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private final Map<PipHandleImpl, List<StreamAttributeFinderSpecification>> handleSpecs                   = new LinkedHashMap<>();
     private final Map<AttributeFinderInvocation, List<ActiveInvocation>>       activeInvocationsByInvocation = new HashMap<>();
     // The current attempt, even when two successive changes choose the same provider.
-    private final Map<ActiveInvocation, SourceChange>  changingSources       = new HashMap<>();
-    private final Map<ActiveInvocation, GraceInterval> pendingTeardowns      = new HashMap<>();
-    private final Map<String, BrokerSubscription>      consumerSubscriptions = new HashMap<>();
+    private final Map<ActiveInvocation, SourceChange>                  changingSources       = new HashMap<>();
+    private final Map<ActiveInvocation, GraceInterval>                 pendingTeardowns      = new HashMap<>();
+    private final Map<String, BrokerAttributeDependenciesSubscription> consumerSubscriptions = new HashMap<>();
 
     // Private completions have only blocking waiters. No user continuation can run under the routing lock.
     private final Map<ActiveInvocation, Enrollment> openings = new IdentityHashMap<>();
@@ -602,8 +602,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     @Override
-    public Subscription open(@NonNull String subscriptionId, @NonNull Set<SubscriptionKey> initialAttributeDependencies,
-            @NonNull AttributeUpdateListener onUpdate) {
+    public AttributeDependenciesSubscription open(@NonNull String subscriptionId,
+            @NonNull Set<SubscriptionKey> initialAttributeDependencies, @NonNull AttributeUpdateListener onUpdate) {
         if (subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
@@ -612,7 +612,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             throw new IllegalArgumentException(ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
         }
 
-        val subscription = new BrokerSubscription(subscriptionId, keys, onUpdate);
+        val subscription = new BrokerAttributeDependenciesSubscription(subscriptionId, keys, onUpdate);
         try {
             subscription.reconcile(keys, true);
             for (val key : keys) {
@@ -810,7 +810,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     /** A provisional cold source cannot contribute data until its enrollment wins admission. */
-    private Optional<AttributeSnapshot> admittedSnapshot(ActiveInvocation active) {
+    private Optional<AttributeBinding> admittedSnapshot(ActiveInvocation active) {
         return openings.containsKey(active) ? Optional.empty() : active.snapshot();
     }
 
@@ -1129,14 +1129,16 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         AttributeRepository.StateRegistration candidate = null;
         try {
             val listener = new AttributeRepository.StateListener(
-                    state -> installRepositoryState(route, observation, state, BrokerSubscription::fireCallback),
-                    state -> installRepositoryState(route, observation, state, BrokerSubscription::fireCallbackAsync));
+                    state -> installRepositoryState(route, observation, state,
+                            BrokerAttributeDependenciesSubscription::fireCallback),
+                    state -> installRepositoryState(route, observation, state,
+                            BrokerAttributeDependenciesSubscription::fireCallbackAsync));
             candidate = AttributeSourceCall
                     .invoke(() -> fallback.observeState(route.pdpId(), route.configurationId(), listener));
             val lease   = candidate;
             val initial = AttributeSourceCall.invoke(lease::initialState);
             listener.accept(initial);
-            Set<BrokerSubscription> affected = Set.of();
+            Set<BrokerAttributeDependenciesSubscription> affected = Set.of();
             lock.lock();
             try {
                 if (!closed && repositoryObservations.get(route) == observation) {
@@ -1148,7 +1150,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             } finally {
                 lock.unlock();
             }
-            affected.forEach(BrokerSubscription::fireCallback);
+            affected.forEach(BrokerAttributeDependenciesSubscription::fireCallback);
         } catch (RuntimeException failure) {
             failRepository(route, observation, failure);
         } catch (Error failure) {
@@ -1168,7 +1170,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     private void installRepositoryState(RepositoryRoute route, RepositoryObservation observation, RepositoryState next,
-            Consumer<BrokerSubscription> notifySubscriber) {
+            Consumer<BrokerAttributeDependenciesSubscription> notifySubscriber) {
         lock.lock();
         try {
             if (!newer(route, observation, next)) {
@@ -1178,8 +1180,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             lock.unlock();
         }
         // A view that cannot be timestamped is still the current state of the repository.
-        val                     observedAt = observationTimeOrEpoch();
-        Set<BrokerSubscription> affected;
+        val                                          observedAt = observationTimeOrEpoch();
+        Set<BrokerAttributeDependenciesSubscription> affected;
         lock.lock();
         try {
             if (!newer(route, observation, next)) {
@@ -1194,8 +1196,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         affected.forEach(notifySubscriber);
     }
 
-    private static Set<BrokerSubscription> installProjections(RepositoryObservation observation) {
-        val affected = new HashSet<BrokerSubscription>();
+    private static Set<BrokerAttributeDependenciesSubscription> installProjections(RepositoryObservation observation) {
+        val affected = new HashSet<BrokerAttributeDependenciesSubscription>();
         for (val active : observation.active) {
             if (active.install(observation.latest, observation.observedAt)) {
                 affected.addAll(active.subscribers());
@@ -1352,7 +1354,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             boolean carryPendingChange) {
         val invocation = active.invocation();
         val substitute = unstartedPip(invocation, null);
-        substitute.retainObservation(Optional.of(new AttributeSnapshot(Value.error(failure), observedAt)));
+        substitute.retainObservation(Optional.of(new AttributeBinding(Value.error(failure), observedAt)));
         val opening = openings.remove(active);
         if (opening != null) {
             opening.ready.complete(null);
@@ -1594,7 +1596,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * O(consumers-of-this-active-invocation), not O(all-consumers).
      */
     private void dispatchValue(ActiveInvocation active) {
-        List<BrokerSubscription> toFire;
+        List<BrokerAttributeDependenciesSubscription> toFire;
         lock.lock();
 
         try {
@@ -1609,7 +1611,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             lock.unlock();
 
         }
-        toFire.forEach(BrokerSubscription::fireCallback);
+        toFire.forEach(BrokerAttributeDependenciesSubscription::fireCallback);
     }
 
     void unloadHandle(PipHandleImpl handle) {
@@ -1642,7 +1644,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * {@code onUpdate} collapse into one re-fire afterwards, against the latest
      * mailbox snapshot.
      */
-    final class BrokerSubscription implements Subscription {
+    final class BrokerAttributeDependenciesSubscription implements AttributeDependenciesSubscription {
 
         final String                           id;
         final DispatchCoalescer                coalescer;
@@ -1672,14 +1674,16 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
         }
 
-        private final Map<SubscriptionKey, AttributeSnapshot> deliveredInputs = new HashMap<>();
+        private final Map<SubscriptionKey, AttributeBinding> deliveredInputs = new HashMap<>();
 
         // Rate-limits the should-never-happen onUpdate contract-violation error logs to
         // one per minute.
         private long    lastErrorLogNanos;
         private boolean errorLogged;
 
-        BrokerSubscription(String id, Set<SubscriptionKey> attributeDependencies, AttributeUpdateListener onUpdate) {
+        BrokerAttributeDependenciesSubscription(String id,
+                Set<SubscriptionKey> attributeDependencies,
+                AttributeUpdateListener onUpdate) {
             this.id                    = id;
             this.attributeDependencies = attributeDependencies;
             this.onUpdate              = onUpdate;
@@ -1760,9 +1764,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
          * PIP admissions use the same lock. Sample each physical invocation once,
          * including a pending one, so aliases share the observation and timestamp.
          */
-        Map<SubscriptionKey, AttributeSnapshot> currentSnapshots() {
-            val snapshotsByKey = HashMap.<SubscriptionKey, AttributeSnapshot>newHashMap(attributeDependencies.size());
-            val observations   = new IdentityHashMap<ActiveInvocation, Optional<AttributeSnapshot>>(
+        Map<SubscriptionKey, AttributeBinding> currentSnapshots() {
+            val snapshotsByKey = HashMap.<SubscriptionKey, AttributeBinding>newHashMap(attributeDependencies.size());
+            val observations   = new IdentityHashMap<ActiveInvocation, Optional<AttributeBinding>>(
                     attributeDependencies.size());
             for (val key : attributeDependencies) {
                 val active = routingTable.get(key);
@@ -1796,7 +1800,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
          * keeps its captured inputs even if newer values arrive meanwhile.
          */
         private void runOneFire() {
-            Map<SubscriptionKey, AttributeSnapshot> snapshotsByKey;
+            Map<SubscriptionKey, AttributeBinding> snapshotsByKey;
             lock.lock();
             try {
                 if (subscriptionClosed || opening && !enrolled) {

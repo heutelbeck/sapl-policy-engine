@@ -142,7 +142,7 @@ public class FilterCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
             return switch (evalChild(base, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value baseValue  -> switch (filter) {
                               case Value vf              ->
@@ -160,10 +160,10 @@ public class FilterCompiler {
          * Dispatches on base shape (Array, Object, scalar, ErrorValue), walks
          * every element to accumulate the maximum subscription set, holds the
          * first {@link ErrorValue} from any per-element evaluation, returns it
-         * after the full walk. A pending per-element evaluation makes the
-         * result pending. {@link UndefinedValue} elements are dropped per
+         * after the full walk. An unbound per-element evaluation makes the
+         * result unbound. {@link UndefinedValue} elements are dropped per
          * filter semantics. Precedence at the end:
-         * error &gt; pending &gt; assembled result.
+         * error &gt; unbound &gt; assembled result.
          */
         private static StreamEvaluation evaluateEachStreamFilter(Value base, StreamOperator filterOperator,
                 EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
@@ -184,14 +184,14 @@ public class FilterCompiler {
         private static StreamEvaluation evaluateEachStreamFilterArray(ArrayValue av, StreamOperator filterOperator,
                 EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
             val     builder     = new ArrayValue.Builder();
-            boolean seenPending = false;
+            boolean seenUnbound = false;
             Value   firstError  = null;
             for (int i = 0; i < av.size(); i++) {
                 val perElementCtx = ctx.withRelativeValue(av.get(i), Value.of(i));
                 val evaluation    = filterOperator.evaluate(perElementCtx);
                 mergeAttributeDependencies(attributeDependencies, evaluation.attributeDependencies());
                 switch (evaluation.result()) {
-                case Pending ignored        -> seenPending = true;
+                case Unbound ignored        -> seenUnbound = true;
                 case ErrorValue error       -> firstError = firstError == null ? error : firstError;
                 case UndefinedValue ignored -> { /* An element filtered to undefined is left out. */ }
                 case Value value            -> builder.add(value);
@@ -200,8 +200,8 @@ public class FilterCompiler {
             if (firstError != null) {
                 return new StreamEvaluation(firstError, attributeDependencies);
             }
-            if (seenPending) {
-                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
+            if (seenUnbound) {
+                return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
             return new StreamEvaluation(builder.build(), attributeDependencies);
         }
@@ -209,14 +209,14 @@ public class FilterCompiler {
         private static StreamEvaluation evaluateEachStreamFilterObject(ObjectValue ov, StreamOperator filterOperator,
                 EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
             val     builder     = new ObjectValue.Builder();
-            boolean seenPending = false;
+            boolean seenUnbound = false;
             Value   firstError  = null;
             for (val entry : ov.entrySet()) {
                 val perElementCtx = ctx.withRelativeValue(entry.getValue(), Value.of(entry.getKey()));
                 val evaluation    = filterOperator.evaluate(perElementCtx);
                 mergeAttributeDependencies(attributeDependencies, evaluation.attributeDependencies());
                 switch (evaluation.result()) {
-                case Pending ignored        -> seenPending = true;
+                case Unbound ignored        -> seenUnbound = true;
                 case ErrorValue error       -> firstError = firstError == null ? error : firstError;
                 case UndefinedValue ignored -> { /* A member filtered to undefined is left out. */ }
                 case Value value            -> builder.put(entry.getKey(), value);
@@ -225,8 +225,8 @@ public class FilterCompiler {
             if (firstError != null) {
                 return new StreamEvaluation(firstError, attributeDependencies);
             }
-            if (seenPending) {
-                return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
+            if (seenUnbound) {
+                return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
             return new StreamEvaluation(builder.build(), attributeDependencies);
         }

@@ -179,7 +179,7 @@ public interface CoverageVoter {
                     break;
                 }
                 if (!(evalChild(condition.expression(), ctx, attributeDependencies) instanceof Value raw)) {
-                    // Only a condition that reads attributes can be pending, and those follow below.
+                    // Only a condition that reads attributes can be unbound, and those follow below.
                     continue;
                 }
                 val v = StratifiedBooleanOperationCompiler.asBoolean(raw, condition.location());

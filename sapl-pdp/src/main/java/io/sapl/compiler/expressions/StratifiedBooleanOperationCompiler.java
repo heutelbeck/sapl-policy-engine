@@ -291,12 +291,12 @@ public class StratifiedBooleanOperationCompiler {
     /**
      * Combines the value of the first operand with the result of the second.
      * The first operand did not decide the value alone, so the result is
-     * pending as long as the second is.
+     * unbound as long as the second is.
      */
     private static StreamEvaluation combined(Value left, StreamResult right, boolean isAnd, SourceLocation location,
             Map<SubscriptionKey, List<Occurrence>> attributeDependencies) {
         return switch (right) {
-        case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+        case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
         case Value rightValue ->
             new StreamEvaluation(combine(left, rightValue, isAnd, location), attributeDependencies);
         };
@@ -307,7 +307,7 @@ public class StratifiedBooleanOperationCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
             return switch (evalChild(s, ctx, attributeDependencies)) {
-            case Pending pending  -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
             case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
             case Value value      -> new StreamEvaluation(asBoolean(value, location), attributeDependencies);
             };
@@ -344,7 +344,7 @@ public class StratifiedBooleanOperationCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
             return switch (evalChild(s1, ctx, attributeDependencies)) {
-            case Pending pending                          -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound                          -> new StreamEvaluation(unbound, attributeDependencies);
             case Value left when Value.FALSE.equals(left) -> new StreamEvaluation(Value.FALSE, attributeDependencies);
             case Value left                               ->
                 combined(left, evalChild(s2, ctx, attributeDependencies), true, location, attributeDependencies);
@@ -357,7 +357,7 @@ public class StratifiedBooleanOperationCompiler {
         public StreamEvaluation evaluate(EvaluationContext ctx) {
             val attributeDependencies = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
             return switch (evalChild(s1, ctx, attributeDependencies)) {
-            case Pending pending                         -> new StreamEvaluation(pending, attributeDependencies);
+            case Unbound unbound                         -> new StreamEvaluation(unbound, attributeDependencies);
             case Value left when Value.TRUE.equals(left) -> new StreamEvaluation(Value.TRUE, attributeDependencies);
             case Value left                              ->
                 combined(left, evalChild(s2, ctx, attributeDependencies), false, location, attributeDependencies);
@@ -378,7 +378,7 @@ public class StratifiedBooleanOperationCompiler {
             if (left instanceof Value leftValue && right instanceof Value rightValue) {
                 return new StreamEvaluation(combine(leftValue, rightValue, true, location), attributeDependencies);
             }
-            return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
+            return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
         }
     }
 
@@ -395,7 +395,7 @@ public class StratifiedBooleanOperationCompiler {
             if (left instanceof Value leftValue && right instanceof Value rightValue) {
                 return new StreamEvaluation(combine(leftValue, rightValue, false, location), attributeDependencies);
             }
-            return new StreamEvaluation(Pending.INSTANCE, attributeDependencies);
+            return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
         }
     }
 

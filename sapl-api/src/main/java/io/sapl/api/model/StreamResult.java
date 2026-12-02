@@ -20,13 +20,13 @@ package io.sapl.api.model;
 /**
  * What evaluating an expression that reads attributes yields in one pass
  * against a snapshot of the attribute values: a {@link Value}, or
- * {@link Pending} while an attribute the expression needs has no value in the
+ * {@link Unbound} while an attribute the expression needs has no value in the
  * snapshot yet.
  * <p>
  * An {@link ErrorValue} is a value. An expression that fails is finished, an
- * expression that is pending is not.
+ * expression that is unbound is not.
  *
  * @since 5.0.0
  */
-public sealed interface StreamResult permits Value, Pending {
+public sealed interface StreamResult permits Value, Unbound {
 }

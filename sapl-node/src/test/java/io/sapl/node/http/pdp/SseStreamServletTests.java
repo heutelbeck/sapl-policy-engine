@@ -67,7 +67,7 @@ import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.node.auth.http.HttpAuthHandler;
 import io.sapl.node.auth.http.HttpAuthHandler.HttpAuthResult;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -258,7 +258,7 @@ class SseStreamServletTests {
     @Test
     @DisplayName("a streaming multi-subscription above the configured entry limit is rejected before the stream is opened")
     void whenStreamingMultiSubscriptionCountExceedsLimitThenBadRequestAndNoStreamOpened() throws Exception {
-        val pdp = mock(BlockingPolicyDecisionPoint.class);
+        val pdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
         when(authHandler.authenticate(any())).thenReturn(new HttpAuthResult("default", null));
         val body = """
                 {

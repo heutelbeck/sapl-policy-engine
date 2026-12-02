@@ -29,8 +29,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
-import io.sapl.api.model.AttributeSnapshot;
-import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.BrokerSubscription;
+import io.sapl.api.model.AttributeBinding;
+import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription;
 import io.sapl.attributes.broker.repository.RepositoryKey;
 import io.sapl.attributes.broker.repository.RepositoryState;
 import lombok.val;
@@ -50,19 +50,19 @@ final class ActiveRepositoryInvocation implements ActiveInvocation {
 
     private static final AtomicLong NEXT_ID = new AtomicLong(Long.MIN_VALUE);
 
-    private final long                                  id             = NEXT_ID.getAndIncrement();
-    private final AttributeFinderInvocation             invocation;
-    private final RepositoryKey                         key;
-    private final PolicyInformationPointAttributeBroker broker;
-    private final Map<BrokerSubscription, Integer>      subscriberRefs = new HashMap<>();
-    private final AtomicInteger                         refcount       = new AtomicInteger();
-    private final AtomicBoolean                         closed         = new AtomicBoolean();
+    private final long                                                  id             = NEXT_ID.getAndIncrement();
+    private final AttributeFinderInvocation                             invocation;
+    private final RepositoryKey                                         key;
+    private final PolicyInformationPointAttributeBroker                 broker;
+    private final Map<BrokerAttributeDependenciesSubscription, Integer> subscriberRefs = new HashMap<>();
+    private final AtomicInteger                                         refcount       = new AtomicInteger();
+    private final AtomicBoolean                                         closed         = new AtomicBoolean();
 
     // Installed and read under the broker's routing lock.
     private @Nullable RuntimeException         registrationFailure;
     private RepositoryState.@Nullable Presence previousKind;
     private RepositoryState.@Nullable Binding  binding;
-    private Optional<AttributeSnapshot>        latestSnapshot = Optional.empty();
+    private Optional<AttributeBinding>         latestSnapshot = Optional.empty();
 
     ActiveRepositoryInvocation(AttributeFinderInvocation invocation, PolicyInformationPointAttributeBroker broker) {
         this.invocation = invocation;
@@ -86,18 +86,18 @@ final class ActiveRepositoryInvocation implements ActiveInvocation {
     }
 
     @Override
-    public Optional<AttributeSnapshot> snapshot() {
+    public Optional<AttributeBinding> snapshot() {
         return latestSnapshot;
     }
 
     @Override
-    public int attach(BrokerSubscription subscriber) {
+    public int attach(BrokerAttributeDependenciesSubscription subscriber) {
         subscriberRefs.merge(subscriber, 1, Integer::sum);
         return refcount.incrementAndGet();
     }
 
     @Override
-    public int detach(BrokerSubscription subscriber) {
+    public int detach(BrokerAttributeDependenciesSubscription subscriber) {
         val current = subscriberRefs.get(subscriber);
         if (current == null) {
             return refcount.get();
@@ -111,7 +111,7 @@ final class ActiveRepositoryInvocation implements ActiveInvocation {
     }
 
     @Override
-    public Set<BrokerSubscription> subscribers() {
+    public Set<BrokerAttributeDependenciesSubscription> subscribers() {
         return subscriberRefs.keySet();
     }
 
@@ -155,7 +155,7 @@ final class ActiveRepositoryInvocation implements ActiveInvocation {
         }
         binding        = next;
         previousKind   = kind;
-        latestSnapshot = Optional.of(new AttributeSnapshot(next.value(), observedAt));
+        latestSnapshot = Optional.of(new AttributeBinding(next.value(), observedAt));
         return true;
     }
 }

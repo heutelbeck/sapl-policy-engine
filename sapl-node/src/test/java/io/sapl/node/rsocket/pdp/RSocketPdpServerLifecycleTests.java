@@ -35,7 +35,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.sapl.node.boot.SaplStartupConfigurationException;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 
@@ -62,7 +62,7 @@ class RSocketPdpServerLifecycleTests {
     private static final int    SUB_CEILING_PAYLOAD     = 1024;
 
     @Mock
-    private BlockingPolicyDecisionPoint blockingPdp;
+    private MultiplexingBlockingPolicyDecisionPoint blockingPdp;
 
     @Mock
     private ReactivePolicyDecisionPoint pdp;

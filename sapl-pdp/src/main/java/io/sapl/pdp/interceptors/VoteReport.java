@@ -18,7 +18,7 @@
 package io.sapl.pdp.interceptors;
 
 import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.SubscriptionKey;
@@ -108,7 +108,7 @@ public record VoteReport(
         }
 
         val documents = collectContributingDocuments(vote, tracedVote.attributeDependencies(),
-                tracedVote.readSnapshot());
+                tracedVote.readAttributeBindings());
         return new VoteReport(tracedVote.timestamp(), subscriptionId, authorizationSubscription, authz.decision(),
                 authz.obligations(), authz.advice(), authz.resource(), voter.name(), voter.pdpId(),
                 voter.configurationId(), algorithm, documents, vote.errors());
@@ -116,41 +116,41 @@ public record VoteReport(
 
     private static List<ContributingDocument> collectContributingDocuments(Vote vote,
             Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
-            Map<SubscriptionKey, AttributeSnapshot> readSnapshot) {
+            Map<SubscriptionKey, AttributeBinding> readAttributeBindings) {
         val documents   = new ArrayList<ContributingDocument>();
         val rootSetName = vote.voter() instanceof PolicySetVoterMetadata ? vote.voter().name() : null;
-        collectDocumentsRecursively(vote.contributingVotes(), rootSetName, attributeDependencies, readSnapshot,
+        collectDocumentsRecursively(vote.contributingVotes(), rootSetName, attributeDependencies, readAttributeBindings,
                 documents);
         return documents;
     }
 
     private static void collectDocumentsRecursively(List<Vote> votes, String enclosingSetName,
             Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
-            Map<SubscriptionKey, AttributeSnapshot> readSnapshot, List<ContributingDocument> accumulator) {
+            Map<SubscriptionKey, AttributeBinding> readAttributeBindings, List<ContributingDocument> accumulator) {
         for (val v : votes) {
             val isPolicySet = v.voter() instanceof PolicySetVoterMetadata;
             val name        = enclosingSetName == null || isPolicySet ? v.voter().name()
                     : enclosingSetName + "->" + v.voter().name();
             accumulator.add(new ContributingDocument(name, v.authorizationDecision().decision(), v.errors(),
-                    attributesFor(name, attributeDependencies, readSnapshot)));
+                    attributesFor(name, attributeDependencies, readAttributeBindings)));
             val childSetName = isPolicySet ? v.voter().name() : enclosingSetName;
-            collectDocumentsRecursively(v.contributingVotes(), childSetName, attributeDependencies, readSnapshot,
-                    accumulator);
+            collectDocumentsRecursively(v.contributingVotes(), childSetName, attributeDependencies,
+                    readAttributeBindings, accumulator);
         }
     }
 
     private static List<AttributeContribution> attributesFor(String documentName,
             Map<SubscriptionKey, List<Occurrence>> attributeDependencies,
-            Map<SubscriptionKey, AttributeSnapshot> readSnapshot) {
+            Map<SubscriptionKey, AttributeBinding> readAttributeBindings) {
         val result = new ArrayList<AttributeContribution>();
         for (val entry : attributeDependencies.entrySet()) {
             val occurrencesInDocument = entry.getValue().stream()
                     .filter(occ -> documentName.equals(occ.location().documentName())).toList();
-            val snapshot              = readSnapshot.get(entry.getKey());
-            if (occurrencesInDocument.isEmpty() || snapshot == null) {
+            val binding               = readAttributeBindings.get(entry.getKey());
+            if (occurrencesInDocument.isEmpty() || binding == null) {
                 continue;
             }
-            result.add(new AttributeContribution(entry.getKey(), snapshot.value(), snapshot.timestamp(),
+            result.add(new AttributeContribution(entry.getKey(), binding.value(), binding.timestamp(),
                     occurrencesInDocument));
         }
         return List.copyOf(result);

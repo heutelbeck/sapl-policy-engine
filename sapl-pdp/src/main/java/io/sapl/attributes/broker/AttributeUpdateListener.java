@@ -17,7 +17,7 @@
  */
 package io.sapl.attributes.broker;
 
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.SubscriptionKey;
 
 import java.util.Map;
@@ -35,9 +35,9 @@ public interface AttributeUpdateListener {
     /**
      * Evaluates one round.
      *
-     * @param snapshots the immutable values captured for this round, by key. A
+     * @param attributeBindings the immutable values captured for this round, by key. A
      * key without a value yet is absent
      * @return the complete, non-empty set of keys to observe from now on
      */
-    Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeSnapshot> snapshots);
+    Set<SubscriptionKey> onUpdate(Map<SubscriptionKey, AttributeBinding> attributeBindings);
 }

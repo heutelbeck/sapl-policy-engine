@@ -77,8 +77,8 @@ import lombok.SneakyThrows;
 import lombok.val;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("BlockingPolicyDecisionPoint robustness")
-class BlockingPolicyDecisionPointRobustnessTests {
+@DisplayName("MultiplexingBlockingPolicyDecisionPoint robustness")
+class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
 
     private static final AuthorizationSubscription SUB = subscription("subject", "action", "resource");
 
@@ -96,7 +96,7 @@ class BlockingPolicyDecisionPointRobustnessTests {
             val throwing  = (SubscriptionLifecycleListener) failingOnSubscribe(new IllegalStateException("boom"));
             val recording = recordingOnSubscribe(secondRan);
 
-            BlockingPolicyDecisionPoint.notifyOnSubscribe(List.of(throwing, recording), "id", SUB, "pdp");
+            MultiplexingBlockingPolicyDecisionPoint.notifyOnSubscribe(List.of(throwing, recording), "id", SUB, "pdp");
 
             assertThat(secondRan).isTrue();
         }
@@ -107,7 +107,8 @@ class BlockingPolicyDecisionPointRobustnessTests {
             val fatal     = (SubscriptionLifecycleListener) failingOnSubscribe(new StackOverflowError());
             val listeners = List.of(fatal);
 
-            assertThatThrownBy(() -> BlockingPolicyDecisionPoint.notifyOnSubscribe(listeners, "id", SUB, "pdp"))
+            assertThatThrownBy(
+                    () -> MultiplexingBlockingPolicyDecisionPoint.notifyOnSubscribe(listeners, "id", SUB, "pdp"))
                     .isInstanceOf(StackOverflowError.class);
         }
 
@@ -128,7 +129,7 @@ class BlockingPolicyDecisionPointRobustnessTests {
                           };
             val listeners = List.<SubscriptionLifecycleListener>of(fatal);
 
-            assertThatThrownBy(() -> BlockingPolicyDecisionPoint.notifyOnUnsubscribe(listeners, "id"))
+            assertThatThrownBy(() -> MultiplexingBlockingPolicyDecisionPoint.notifyOnUnsubscribe(listeners, "id"))
                     .isInstanceOf(OutOfMemoryError.class);
         }
 
@@ -180,8 +181,8 @@ class BlockingPolicyDecisionPointRobustnessTests {
             val components     = PolicyDecisionPointBuilder.withoutDefaults()
                     .withSubscriptionLifecycleListener(recording).build();
             val pdpVoterSource = components.pdpVoterSource();
-            val pdp            = new BlockingPolicyDecisionPoint(pdpVoterSource, components.attributeBroker(),
-                    new ThreadLocalRandomIdFactory());
+            val pdp            = new MultiplexingBlockingPolicyDecisionPoint(pdpVoterSource,
+                    components.attributeBroker(), new ThreadLocalRandomIdFactory());
             pdpVoterSource.loadConfiguration(configuration(DENY_UNLESS_PERMIT, """
                     policy "permit cultists" permit subject == "cultist";
                     """));
@@ -209,7 +210,7 @@ class BlockingPolicyDecisionPointRobustnessTests {
             val source = mock(PdpVoterSource.class);
             when(source.getPlugins()).thenReturn(new PluginsBundle(functionBroker));
             when(source.getCurrentConfiguration(anyString())).thenThrow(new RuntimeException("boom"));
-            val pdp = new BlockingPolicyDecisionPoint(source, mock(AttributeBroker.class),
+            val pdp = new MultiplexingBlockingPolicyDecisionPoint(source, mock(AttributeBroker.class),
                     new ThreadLocalRandomIdFactory());
 
             val decision = pdp.decideOnce(subscription("subject", "action", "resource"));
@@ -245,7 +246,7 @@ class BlockingPolicyDecisionPointRobustnessTests {
                 listener.accept(new PdpUpdateEvent.Voter(pdpId, compiled));
                 return null;
             }).when(source).subscribeToUpdates(eq(pdpId), any());
-            val pdp   = new BlockingPolicyDecisionPoint(source, mock(AttributeBroker.class),
+            val pdp   = new MultiplexingBlockingPolicyDecisionPoint(source, mock(AttributeBroker.class),
                     new ThreadLocalRandomIdFactory());
             val multi = new MultiAuthorizationSubscription();
             multi.addSubscription("id", SUB);
@@ -288,7 +289,7 @@ class BlockingPolicyDecisionPointRobustnessTests {
         @SuppressWarnings("unchecked")
         private static void latchIfCurrent(ReentrantLock lock, AtomicLong generation, long myGen, Consumer<Object> sink,
                 Object value) throws Exception {
-            final Method method = BlockingPolicyDecisionPoint.class.getDeclaredMethod("latchIfCurrent",
+            final Method method = MultiplexingBlockingPolicyDecisionPoint.class.getDeclaredMethod("latchIfCurrent",
                     ReentrantLock.class, AtomicLong.class, long.class, Consumer.class, Object.class);
             method.setAccessible(true);
             method.invoke(null, lock, generation, myGen, (Consumer<Object>) sink, value);

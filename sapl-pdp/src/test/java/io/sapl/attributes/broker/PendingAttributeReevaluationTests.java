@@ -36,7 +36,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Poll;
 import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
@@ -91,7 +91,7 @@ class PendingAttributeReevaluationTests {
             broker.load(pip);
             repository.publish(List.of(new BoundValue(aKey, Value.TRUE, null)));
             try (val subscription = openWithHead(broker, "head-with-pending-b", Set.of(a),
-                    inputs -> voter.evaluate(context.withSnapshot(inputs)), (vote, inputs) -> {
+                    inputs -> voter.evaluate(context.withAttributeBindings(inputs)), (vote, inputs) -> {
                         val round = new EvaluationRound(inputs, vote);
                         rounds.add(round);
                         if (vote.vote() != null) {
@@ -180,7 +180,7 @@ class PendingAttributeReevaluationTests {
 
         // The compiled policy itself can finish from the changed A without any B value.
         val independent = voter
-                .evaluate(context.withSnapshot(Map.of(a, new AttributeSnapshot(changedA, Instant.EPOCH))));
+                .evaluate(context.withAttributeBindings(Map.of(a, new AttributeBinding(changedA, Instant.EPOCH))));
         assertThat(independent.attributeDependencies()).containsOnlyKeys(a);
         assertThat(independent.vote().authorizationDecision().decision()).isEqualTo(expected);
 
@@ -190,7 +190,7 @@ class PendingAttributeReevaluationTests {
             broker.load(pip);
             repository.publish(List.of(new BoundValue(aKey, initialA, null), new BoundValue(cKey, Value.TRUE, null)));
             try (val subscription = openWithHead(broker, "pending-b", Set.of(a),
-                    inputs -> voter.evaluate(context.withSnapshot(inputs)), (result, inputs) -> {
+                    inputs -> voter.evaluate(context.withAttributeBindings(inputs)), (result, inputs) -> {
                         val round = new EvaluationRound(inputs, result);
                         rounds.add(round);
                         if (result.vote() != null) {
@@ -256,7 +256,7 @@ class PendingAttributeReevaluationTests {
                         Decision.NOT_APPLICABLE));
     }
 
-    private record EvaluationRound(Map<SubscriptionKey, AttributeSnapshot> inputs, VoteResult result) {}
+    private record EvaluationRound(Map<SubscriptionKey, AttributeBinding> inputs, VoteResult result) {}
 
     @PolicyInformationPoint(name = "access")
     public static final class PendingPip implements AutoCloseable {
