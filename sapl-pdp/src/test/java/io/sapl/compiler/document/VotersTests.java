@@ -20,7 +20,6 @@ package io.sapl.compiler.document;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -79,7 +78,7 @@ class VotersTests {
 
     private static CapturedHeadValues capturedHeadValues(AttributeFinderInvocation invocation,
             AttributeBinding binding) {
-        val headKey               = new HeadKey(UUID.randomUUID(), Value.UNDEFINED, Value.UNDEFINED);
+        val headKey               = new HeadKey(HeadKey.nextId(), Value.UNDEFINED, Value.UNDEFINED);
         val attributeDependencies = new AttributeDependencies();
         attributeDependencies.add(invocation, PLACE);
         attributeDependencies.addHeadDependency(headKey, invocation);

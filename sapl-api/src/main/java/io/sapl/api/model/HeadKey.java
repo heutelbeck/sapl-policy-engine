@@ -17,7 +17,7 @@
  */
 package io.sapl.api.model;
 
-import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import lombok.NonNull;
 
@@ -38,11 +38,26 @@ import lombok.NonNull;
  * This is unambiguous: a head attribute finder has one place in a document,
  * so it is either always or never evaluated with a relative value.
  *
- * @param id the id the compiler gave the head attribute finder
+ * @param id the id the compiler gave the head attribute finder, taken from
+ * {@link #nextId()}
  * @param relativeValue the relative value {@code @} of the evaluation context
  * @param relativeLocation the relative location {@code #} of the evaluation
  * context
  *
  * @since 5.0.0
  */
-public record HeadKey(@NonNull UUID id, @NonNull Value relativeValue, @NonNull Value relativeLocation) {}
+public record HeadKey(long id, @NonNull Value relativeValue, @NonNull Value relativeLocation) {
+
+    private static final AtomicLong IDS = new AtomicLong();
+
+    /**
+     * Returns an id no other head attribute finder of this process has. The
+     * compiler takes one for each head attribute finder it compiles.
+     *
+     * @return the next unused id
+     */
+    public static long nextId() {
+        return IDS.incrementAndGet();
+    }
+
+}

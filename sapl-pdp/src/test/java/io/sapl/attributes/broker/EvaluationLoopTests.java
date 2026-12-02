@@ -48,7 +48,6 @@ import lombok.SneakyThrows;
 import lombok.val;
 
 import java.time.Instant;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -163,7 +162,7 @@ class EvaluationLoopTests {
     @DisplayName("head value capture loop: when a head dependency has a value then it is captured and the evaluation is repeated once")
     void whenAHeadDependencyHasAValueThenItIsCapturedAndTheEvaluationIsRepeated() {
         val captured    = new CapturedHeadValues();
-        val headKey     = new HeadKey(UUID.randomUUID(), Value.UNDEFINED, Value.UNDEFINED);
+        val headKey     = new HeadKey(HeadKey.nextId(), Value.UNDEFINED, Value.UNDEFINED);
         val binding     = new AttributeBinding(Value.of(1), Instant.EPOCH);
         val evaluations = new AtomicInteger();
 
@@ -185,8 +184,8 @@ class EvaluationLoopTests {
     @DisplayName("head value capture loop: a value already captured for an attribute dependency wins over newer attribute bindings")
     void whenAValueIsAlreadyCapturedForADependencyThenItWinsOverNewerAttributeBindings() {
         val captured = new CapturedHeadValues();
-        val first    = new HeadKey(UUID.randomUUID(), Value.UNDEFINED, Value.UNDEFINED);
-        val second   = new HeadKey(UUID.randomUUID(), Value.UNDEFINED, Value.UNDEFINED);
+        val first    = new HeadKey(HeadKey.nextId(), Value.UNDEFINED, Value.UNDEFINED);
+        val second   = new HeadKey(HeadKey.nextId(), Value.UNDEFINED, Value.UNDEFINED);
         val old      = new AttributeBinding(Value.of(1), Instant.EPOCH);
         val newer    = new AttributeBinding(Value.of(2), Instant.EPOCH.plusSeconds(1));
 

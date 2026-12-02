@@ -35,7 +35,6 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
 
@@ -125,8 +124,8 @@ public class AttributeCompiler {
             compiledArgs.add(compiled);
         }
 
-        return new Attribute(name, compiledEntity, ctx.getData(), compiledArgs, options,
-                head ? UUID.randomUUID() : null, location);
+        return new Attribute(name, compiledEntity, ctx.getData(), compiledArgs, options, head ? HeadKey.nextId() : null,
+                location);
     }
 
     /**
@@ -263,7 +262,7 @@ public class AttributeCompiler {
             PdpData pdpData,
             List<CompiledExpression> arguments,
             AttributeOptions options,
-            @Nullable UUID headId,
+            @Nullable Long headId,
             SourceLocation location) implements StreamOperator {
 
         @Override
