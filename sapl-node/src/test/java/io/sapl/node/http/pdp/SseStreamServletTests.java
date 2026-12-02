@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -142,8 +143,8 @@ class SseStreamServletTests {
         when(request.getInputStream()).thenReturn(new DelegatingServletInputStream(new ByteArrayInputStream(body)));
         when(request.startAsync()).thenReturn(asyncContext);
         val scheduledExpiry = mock(ScheduledFuture.class);
-        when(keepAliveScheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class)))
-                .thenReturn(scheduledExpiry);
+        doReturn(scheduledExpiry).when(keepAliveScheduler).schedule(any(Runnable.class), anyLong(),
+                any(TimeUnit.class));
         val expiryTask = ArgumentCaptor.forClass(Runnable.class);
         val delay      = ArgumentCaptor.forClass(Long.class);
 

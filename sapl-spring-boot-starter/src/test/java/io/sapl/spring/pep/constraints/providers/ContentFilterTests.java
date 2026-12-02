@@ -19,6 +19,7 @@ package io.sapl.spring.pep.constraints.providers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.HashMap;
@@ -82,8 +83,8 @@ class ContentFilterTests {
         @DisplayName("scalar map payload is filtered as a single element")
         void givenScalarMapPayloadThenFilteredAsElement() {
             val handler = ContentFilter.getHandler(deleteName, MAPPER);
-            assertThat(handler.apply(new HashMap<>(Map.of("name", "Alice", "age", 30))))
-                    .isInstanceOfSatisfying(Map.class, m -> assertThat(m).doesNotContainKey("name"));
+            assertThat(handler.apply(new HashMap<>(Map.of("name", "Alice", "age", 30)))).asInstanceOf(MAP)
+                    .doesNotContainKey("name");
         }
 
         @Test
@@ -283,7 +284,7 @@ class ContentFilterTests {
                     {"actions": [{"path": "$.name", "type": "delete"}]}
                     """), MAPPER);
             val result    = transform.apply(new HashMap<>(Map.of("name", "Alice", "age", 30)));
-            assertThat(result).isInstanceOfSatisfying(Map.class, m -> assertThat(m).doesNotContainKey("name"));
+            assertThat(result).asInstanceOf(MAP).doesNotContainKey("name");
         }
 
         @Test
@@ -293,7 +294,7 @@ class ContentFilterTests {
                     {"actions": [{"path": "$.name", "type": "replace", "replacement": "REDACTED"}]}
                     """), MAPPER);
             val result    = transform.apply(new HashMap<>(Map.of("name", "Alice", "age", 30)));
-            assertThat(result).isInstanceOfSatisfying(Map.class, m -> assertThat(m).containsEntry("name", "REDACTED"));
+            assertThat(result).asInstanceOf(MAP).containsEntry("name", "REDACTED");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -302,7 +303,7 @@ class ContentFilterTests {
         void blackenOnName(String name, String constraintJson, String expected) {
             val transform = ContentFilter.getTransformationHandler(v(constraintJson), MAPPER);
             val result    = transform.apply(new HashMap<>(Map.of("name", "Alice")));
-            assertThat(result).isInstanceOfSatisfying(Map.class, m -> assertThat(m).containsEntry("name", expected));
+            assertThat(result).asInstanceOf(MAP).containsEntry("name", expected);
         }
 
         static Stream<Arguments> blackenScenarios() {

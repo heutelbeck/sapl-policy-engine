@@ -562,6 +562,8 @@ class SAPLTestValidatorTests {
         val lexer  = new SAPLTestLexer(CharStreams.fromString(document));
         val tokens = new CommonTokenStream(lexer);
         val parser = new SAPLTestParser(tokens);
+        lexer.removeErrorListeners();
+        parser.removeErrorListeners();
         return parser.saplTest();
     }
 
