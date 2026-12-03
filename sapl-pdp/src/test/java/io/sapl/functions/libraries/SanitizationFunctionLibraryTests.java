@@ -19,6 +19,7 @@ package io.sapl.functions.libraries;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import io.sapl.compiler.util.LinearRegex;
 import io.sapl.functions.DefaultFunctionBroker;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
@@ -74,13 +75,22 @@ class SanitizationFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("a text the regex engine cannot search counts as an injection, so the check fails closed")
+    void assertNoSqlInjectionWhenTextExceedsRegexTextLimitThenReturnsError() {
+        val inputVal = Value.of("A".repeat(LinearRegex.LIMITS.maxTextBytes() + 1));
+
+        assertThat(SanitizationFunctionLibrary.assertNoSqlInjection(inputVal))
+                .isEqualTo(Value.error(SanitizationFunctionLibrary.ERROR_POTENTIAL_SQL_INJECTION_DETECTED));
+    }
+
+    @Test
     void assertNoSqlInjectionWhenInputExceedsTextLimitThenReturnsError() {
         val inputVal = Value.of("A".repeat(TextParseLimits.MAX_INPUT_CHARS + 1));
 
         val result = SanitizationFunctionLibrary.assertNoSqlInjection(inputVal);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("maximum length");
+        assertThat(result)
+                .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
     @ParameterizedTest(name = "[{index}] {1}: {0}")
@@ -119,8 +129,8 @@ class SanitizationFunctionLibraryTests {
 
         val result = SanitizationFunctionLibrary.assertNoSqlInjectionStrict(inputVal);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("maximum length");
+        assertThat(result)
+                .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
     @ParameterizedTest(name = "[{index}] {3}: {0}")

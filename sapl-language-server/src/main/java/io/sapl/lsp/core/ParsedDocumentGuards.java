@@ -35,10 +35,10 @@ import lombok.val;
  */
 public final class ParsedDocumentGuards {
 
-    private static final int    MAX_TROJAN_DIAGNOSTICS = 100;
-    private static final String ERROR_NESTING_TOO_DEEP = "Document nesting is too deep to parse.";
-    private static final String ERROR_TOO_LARGE        = "Document exceeds the maximum size of %d bytes.";
-    private static final String ERROR_TROJAN           = "Bidirectional unicode control character detected (possible trojan source).";
+    private static final int MAX_TROJAN_DIAGNOSTICS = 100;
+    static final String      ERROR_NESTING_TOO_DEEP = "Document nesting is too deep to parse.";
+    static final String      ERROR_TOO_LARGE        = "Document exceeds the maximum size of %d bytes.";
+    static final String      ERROR_TROJAN           = "Bidirectional unicode control character detected (possible trojan source).";
 
     private ParsedDocumentGuards() {
     }

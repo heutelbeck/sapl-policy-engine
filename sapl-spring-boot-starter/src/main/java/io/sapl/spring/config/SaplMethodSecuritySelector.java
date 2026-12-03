@@ -35,7 +35,7 @@ import java.util.Arrays;
 @Slf4j
 final class SaplMethodSecuritySelector implements ImportSelector {
 
-    private static final String ERROR_ASPECTJ_UNSUPPORTED = "SAPL does only support AdviceMode.PROXY. AspectJ is unsupported.";
+    static final String ERROR_ASPECTJ_UNSUPPORTED = "SAPL does only support AdviceMode.PROXY. AspectJ is unsupported.";
 
     private final ImportSelector autoProxy = new AutoProxyRegistrarSelector();
 

@@ -40,7 +40,7 @@ import lombok.val;
  * <p>
  * Version is read from the running jar's {@code MANIFEST.MF}
  * Implementation-Version (populated by
- * {@code spring-boot-maven-plugin:repackage}); commit comes from the
+ * {@code spring-boot-maven-plugin:repackage}). The commit comes from the
  * {@code git.properties} resource (shipped by {@code sapl-pdp} via the
  * git-commit-id plugin and auto-bound to {@code git.commit.id.abbrev}).
  * <p>

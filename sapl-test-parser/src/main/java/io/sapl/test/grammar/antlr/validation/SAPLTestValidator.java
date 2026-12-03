@@ -22,19 +22,20 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 import org.antlr.v4.runtime.tree.ParseTreeWalker;
 
+import com.heutelbeck.rustregex4j.RegexError;
+
+import io.sapl.compiler.util.LinearRegex;
 import io.sapl.test.grammar.antlr.SAPLTestParser.CountedAmountContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.MultipleAmountContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.RequirementContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.SaplTestContext;
-import io.sapl.test.grammar.antlr.SAPLTestParser.ScenarioContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.StringMatchesRegexContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.StringWithLengthContext;
 import io.sapl.test.grammar.antlr.SAPLTestParserBaseListener;
+import lombok.val;
 
 /**
  * Semantic validator for SAPLTest documents. Validates constraints that cannot
@@ -43,14 +44,10 @@ import io.sapl.test.grammar.antlr.SAPLTestParserBaseListener;
 public class SAPLTestValidator {
 
     public static final String MSG_INVALID_MULTIPLE_AMOUNT                 = "Repetition amount needs to be a natural number larger than 0.";
-    public static final String MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX = "The given regex has an invalid format.";
+    public static final String MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX = "The regular expression '%s' is invalid: %s";
     public static final String MSG_INVALID_STRING_WITH_LENGTH              = "String length needs to be a natural number larger than 0.";
     public static final String MSG_DUPLICATE_REQUIREMENT_NAME              = "Requirement name must be unique.";
     public static final String MSG_DUPLICATE_SCENARIO_NAME                 = "Scenario name must be unique within a requirement.";
-
-    // Pattern.compile of a very long literal is super-linear and runs on the
-    // per-keystroke LSP validation thread, so reject over-long regexes first.
-    private static final int MAX_REGEX_LENGTH = 1000;
 
     /**
      * Validates a SAPLTest document parse tree.
@@ -63,11 +60,11 @@ public class SAPLTestValidator {
             return List.of();
         }
 
-        var errors = new ArrayList<ValidationError>();
+        val errors = new ArrayList<ValidationError>();
 
         validateUniqueRequirementNames(saplTest, errors::add);
 
-        for (var requirement : saplTest.requirement()) {
+        for (val requirement : saplTest.requirement()) {
             validateRequirement(requirement, errors::add);
         }
 
@@ -75,12 +72,12 @@ public class SAPLTestValidator {
     }
 
     private void validateUniqueRequirementNames(SaplTestContext saplTest, Consumer<ValidationError> errorConsumer) {
-        var names = new HashSet<String>();
-        for (var requirement : saplTest.requirement()) {
+        val names = new HashSet<String>();
+        for (val requirement : saplTest.requirement()) {
             if (requirement.name == null) {
                 continue;
             }
-            var name = unquote(requirement.name.getText());
+            val name = unquote(requirement.name.getText());
             if (!names.add(name)) {
                 errorConsumer.accept(ValidationError.fromToken(MSG_DUPLICATE_REQUIREMENT_NAME, requirement.name));
             }
@@ -89,10 +86,6 @@ public class SAPLTestValidator {
 
     private void validateRequirement(RequirementContext requirement, Consumer<ValidationError> errorConsumer) {
         validateUniqueScenarioNames(requirement, errorConsumer);
-
-        for (var scenario : requirement.scenario()) {
-            validateScenario(scenario, errorConsumer);
-        }
 
         walkRequirementForValueValidations(requirement, errorConsumer);
     }
@@ -118,20 +111,16 @@ public class SAPLTestValidator {
     }
 
     private void validateUniqueScenarioNames(RequirementContext requirement, Consumer<ValidationError> errorConsumer) {
-        var names = new HashSet<String>();
-        for (var scenario : requirement.scenario()) {
+        val names = new HashSet<String>();
+        for (val scenario : requirement.scenario()) {
             if (scenario.name == null) {
                 continue;
             }
-            var name = unquote(scenario.name.getText());
+            val name = unquote(scenario.name.getText());
             if (!names.add(name)) {
                 errorConsumer.accept(ValidationError.fromToken(MSG_DUPLICATE_SCENARIO_NAME, scenario.name));
             }
         }
-    }
-
-    private void validateScenario(ScenarioContext scenario, Consumer<ValidationError> errorConsumer) {
-        // Currently no scenario-level validation beyond uniqueness
     }
 
     private void validateMultipleAmount(MultipleAmountContext context, Consumer<ValidationError> errorConsumer) {
@@ -142,7 +131,7 @@ public class SAPLTestValidator {
             return;
         }
         try {
-            var amount = new BigDecimal(context.amount.getText()).intValueExact();
+            val amount = new BigDecimal(context.amount.getText()).intValueExact();
             if (amount < 1) {
                 errorConsumer.accept(ValidationError.fromToken(MSG_INVALID_MULTIPLE_AMOUNT, context.amount));
             }
@@ -152,15 +141,11 @@ public class SAPLTestValidator {
     }
 
     private void validateRegex(StringMatchesRegexContext context, Consumer<ValidationError> errorConsumer) {
-        var regex = unquote(context.regex.getText());
-        if (regex.length() > MAX_REGEX_LENGTH) {
-            errorConsumer.accept(ValidationError.fromToken(MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX, context.regex));
-            return;
-        }
-        try {
-            Pattern.compile(regex);
-        } catch (PatternSyntaxException e) {
-            errorConsumer.accept(ValidationError.fromToken(MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX, context.regex));
+        val regex = unquote(context.regex.getText());
+        if (LinearRegex.compileWholeText(regex) instanceof RegexError error) {
+            errorConsumer.accept(ValidationError.fromToken(
+                    MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX.formatted(regex, LinearRegex.describe(error)),
+                    context.regex));
         }
     }
 
@@ -169,7 +154,7 @@ public class SAPLTestValidator {
             return;
         }
         try {
-            var length = new BigDecimal(context.length.getText()).intValueExact();
+            val length = new BigDecimal(context.length.getText()).intValueExact();
             if (length < 1) {
                 errorConsumer.accept(ValidationError.fromToken(MSG_INVALID_STRING_WITH_LENGTH, context.length));
             }
@@ -189,7 +174,7 @@ public class SAPLTestValidator {
         if (!text.contains("\\")) {
             return text;
         }
-        var result = new StringBuilder(text.length());
+        val result = new StringBuilder(text.length());
         int i      = 0;
         while (i < text.length()) {
             char c = text.charAt(i);

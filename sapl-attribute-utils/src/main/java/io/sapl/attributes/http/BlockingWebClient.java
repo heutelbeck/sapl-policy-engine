@@ -27,7 +27,6 @@ import io.sapl.api.stream.Streams;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -59,7 +58,7 @@ import java.util.function.Supplier;
 /**
  * Synchronous HTTP and WebSocket transport for SAPL Policy
  * Information Points. Built on {@link HttpClient} and
- * {@link WebSocket} from {@code java.net.http}; no Reactor or
+ * {@link WebSocket} from {@code java.net.http}. It has no Reactor or
  * Spring dependency.
  * <p>
  * For request-response media types ({@code application/json} and
@@ -94,14 +93,13 @@ public class BlockingWebClient {
     // +1 sentinel read can never overflow or request a multi-gigabyte allocation.
     static final long MAX_ALLOWED_RESPONSE_BYTES = 268_435_456L;
 
-    private static final String ERROR_BASE_URL_MUST_BE_TEXT                 = "baseUrl must be a text value.";
-    private static final String ERROR_FIELD_MUST_BE_NUMBER_NULL             = "%s must be a number in HTTP requestSpecification, but was: null.";
-    private static final String ERROR_FIELD_MUST_BE_NUMBER_WRONG_TYPE       = "%s must be a number in HTTP requestSpecification, but was: %s.";
-    private static final String ERROR_HTTP_RESPONSE_STATUS                  = "HTTP %d";
-    private static final String ERROR_MALFORMED_URI                         = "Malformed request URI: %s";
-    private static final String ERROR_MAX_RESPONSE_BYTES_NOT_POSITIVE       = "maxResponseBytes must be a positive number, but was: %d.";
-    private static final String ERROR_NO_BASE_URL_SPECIFIED_FOR_WEB_REQUEST = "No base URL specified for web request.";
-    private static final String ERROR_RESPONSE_TOO_LARGE                    = "HTTP response exceeded the configured limit of %d bytes.";
+    static final String ERROR_BASE_URL_MUST_BE_TEXT                 = "The baseUrl must be a text value.";
+    static final String ERROR_FIELD_MUST_BE_NUMBER_WRONG_TYPE       = "%s must be a number in HTTP requestSpecification, but was: %s.";
+    static final String ERROR_HTTP_RESPONSE_STATUS                  = "HTTP %d";
+    static final String ERROR_MALFORMED_URI                         = "Malformed request URI: %s";
+    static final String ERROR_MAX_RESPONSE_BYTES_NOT_POSITIVE       = "The maxResponseBytes must be a positive number, but was: %d.";
+    static final String ERROR_NO_BASE_URL_SPECIFIED_FOR_WEB_REQUEST = "No base URL specified for web request.";
+    static final String ERROR_RESPONSE_TOO_LARGE                    = "HTTP response exceeded the configured limit of %d bytes.";
 
     private static final String MEDIATYPE_APPLICATION_JSON  = "application/json";
     private static final String MEDIATYPE_TEXT_EVENT_STREAM = "text/event-stream";
@@ -129,10 +127,10 @@ public class BlockingWebClient {
 
     /**
      * Issues an HTTP request once and emits the response as a single
-     * {@link Stream}{@code <Value>} that completes after the exchange;
-     * the attribute broker re-invokes per its poll interval. The
+     * {@link Stream}{@code <Value>} that completes after the exchange.
+     * The attribute broker re-invokes per its poll interval. The
      * response body is capped at the {@code maxResponseBytes} request
-     * setting (default {@value #DEFAULT_MAX_RESPONSE_BYTES}); an
+     * setting (default {@value #DEFAULT_MAX_RESPONSE_BYTES}). An
      * oversized body fails closed to an error value. Server-sent events
      * are emitted as they arrive on a held-open connection.
      */
@@ -204,10 +202,10 @@ public class BlockingWebClient {
                 }
                 val body = new String(bytes, StandardCharsets.UTF_8);
                 if (MEDIATYPE_APPLICATION_JSON.equals(accept)) {
-                    return body.isBlank() ? Value.UNDEFINED : ValueJsonMarshaller.fromJsonNode(mapper.readTree(body));
+                    return body.isBlank() ? Value.UNDEFINED : ValueJsonMarshaller.json(body);
                 }
                 return Value.of(body);
-            } catch (JacksonException | IOException e) {
+            } catch (IOException e) {
                 return Value.error(messageOf(e));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -337,16 +335,8 @@ public class BlockingWebClient {
 
     private void flushEvent(ServerSentEventData data, Consumer<Value> emit) {
         if (!data.isEmpty()) {
-            emit.accept(parseServerSentEventData(data.payload()));
+            emit.accept(ValueJsonMarshaller.json(data.payload()));
             data.clear();
-        }
-    }
-
-    private Value parseServerSentEventData(String data) {
-        try {
-            return ValueJsonMarshaller.fromJsonNode(mapper.readTree(data));
-        } catch (JacksonException e) {
-            return Value.error(messageOf(e));
         }
     }
 
@@ -356,7 +346,7 @@ public class BlockingWebClient {
             val builder     = httpClient.newWebSocketBuilder();
             applyWebSocketHeaders(builder, headers);
 
-            val listener = new WebSocketListener(accumulator, emit, complete, mapper, maxBytes);
+            val listener = new WebSocketListener(accumulator, emit, complete, maxBytes);
             val wsRef    = new AtomicReference<WebSocket>();
             try {
                 CompletableFuture<WebSocket> future = builder.buildAsync(uri, listener).toCompletableFuture();
@@ -528,12 +518,9 @@ public class BlockingWebClient {
     }
 
     private long maxResponseBytesOrDefault(ObjectValue requestSettings, String fieldName, long defaultValue) {
-        if (!requestSettings.containsKey(fieldName)) {
-            return defaultValue;
-        }
         val value = requestSettings.get(fieldName);
         if (value == null) {
-            throw new IllegalArgumentException(ERROR_FIELD_MUST_BE_NUMBER_NULL.formatted(fieldName));
+            return defaultValue;
         }
         if (value instanceof NumberValue(var n)) {
             val requested = n.longValue();
@@ -595,7 +582,6 @@ public class BlockingWebClient {
         private final StringBuilder   accumulator;
         private final Consumer<Value> emit;
         private final Runnable        complete;
-        private final JsonMapper      mapper;
         private final long            maxBytes;
         private long                  accumulatedBytes;
 
@@ -618,7 +604,7 @@ public class BlockingWebClient {
             accumulator.append(data);
             accumulatedBytes += dataBytes;
             if (last) {
-                emit.accept(parsePayload(accumulator.toString()));
+                emit.accept(ValueJsonMarshaller.json(accumulator.toString()));
                 accumulator.setLength(0);
                 accumulatedBytes = 0L;
             }
@@ -636,14 +622,6 @@ public class BlockingWebClient {
         public void onError(WebSocket webSocket, Throwable error) {
             emit.accept(Value.error(messageOf(error)));
             complete.run();
-        }
-
-        private Value parsePayload(String payload) {
-            try {
-                return ValueJsonMarshaller.fromJsonNode(mapper.readTree(payload));
-            } catch (JacksonException e) {
-                return Value.error(messageOf(e));
-            }
         }
     }
 

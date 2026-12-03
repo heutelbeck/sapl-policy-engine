@@ -44,9 +44,9 @@ import lombok.val;
  */
 public class HtmlLineCoverageReportGenerator {
 
-    private static final String ERROR_ASSET_FILE_NOT_FOUND                 = "Cannot find asset file: %s";
-    private static final String ERROR_REPORT_FILE_ESCAPES_OUTPUT_DIRECTORY = "Report file escapes the output directory: %s";
-    private static final String ERROR_TEMPLATE_FILE_NOT_FOUND              = "Cannot find template file: %s";
+    static final String ERROR_ASSET_FILE_NOT_FOUND                 = "Cannot find asset file: %s";
+    static final String ERROR_REPORT_FILE_ESCAPES_OUTPUT_DIRECTORY = "Report file escapes the output directory: %s";
+    static final String ERROR_TEMPLATE_FILE_NOT_FOUND              = "Cannot find template file: %s";
 
     private static final String TEMPLATE_PREFIX = "/io/sapl/test/coverage/report/html/templates/";
 

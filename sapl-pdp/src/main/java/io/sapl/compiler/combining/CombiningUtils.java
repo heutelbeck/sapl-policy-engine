@@ -85,7 +85,7 @@ public class CombiningUtils {
             val voter        = policy.voter();
 
             if (isApplicable instanceof BooleanValue(var b) && !b) {
-                continue; // constant FALSE - not applicable, skip
+                continue; // Constant FALSE is not applicable. Skip.
             }
 
             if (isApplicable instanceof ErrorValue error) {
@@ -113,7 +113,7 @@ public class CombiningUtils {
         return (List<T>) (List<?>) Arrays.asList(array);
     }
 
-    private static final String ERROR_NON_CONCRETE_DECISION = "Cannot map non-concrete decision %s to an outcome.";
+    static final String ERROR_NON_CONCRETE_DECISION = "Cannot map non-concrete decision %s to an outcome.";
 
     /**
      * Converts a concrete decision (PERMIT, DENY, or SUSPEND) to its corresponding

@@ -33,7 +33,7 @@ import io.sapl.pdp.configuration.PreparationResult.Rejected;
  */
 public final class EmptyExtensionsProcessor implements ExtensionsProcessor {
 
-    private static final String ERROR_REQUIRED_EXTENSIONS_UNSUPPORTED = "Required extensions are not supported by this PDP: %s.";
+    static final String ERROR_REQUIRED_EXTENSIONS_UNSUPPORTED = "Required extensions are not supported by this PDP: %s.";
 
     @Override
     public PreparationResult prepare(String pdpId, PDPConfiguration configuration) {

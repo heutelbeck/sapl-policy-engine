@@ -137,7 +137,8 @@ class ConfigurationIdsTests {
         void whenIdIsInvalidThenRejectedByIsValidAndRequireValid(String description, String configurationId) {
             assertThat(ConfigurationIds.isValid(configurationId)).isFalse();
             assertThatThrownBy(() -> ConfigurationIds.requireValid(configurationId))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("invalid");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(ConfigurationIds.ERROR_CONFIGURATION_ID_INVALID.formatted(configurationId));
         }
     }
 
@@ -155,6 +156,18 @@ class ConfigurationIdsTests {
         private static PDPConfiguration configurationWith(List<String> documents, ObjectValue variables) {
             return new PDPConfiguration("pdp-a", "id-a", CombiningAlgorithm.DEFAULT, Value.EMPTY_OBJECT, documents,
                     new PdpData(variables, Value.EMPTY_OBJECT), Map.of(), Map.of(), Set.of());
+        }
+
+        @Test
+        @DisplayName("a configuration with secrets keeps its established id")
+        void whenConfigurationCarriesSecretsThenDerivedIdIsTheEstablishedOne() {
+            val secrets       = ObjectValue.builder().put("archiveKey", Value.of("miskatonic-restricted-section-7731"))
+                    .build();
+            val configuration = new PDPConfiguration("pdp-a", "id-a", CombiningAlgorithm.DEFAULT, Value.EMPTY_OBJECT,
+                    List.of(POLICY_A), new PdpData(Value.EMPTY_OBJECT, secrets), Map.of(), Map.of(), Set.of());
+
+            assertThat(ConfigurationIds.derive("embedded", ConfigurationIds.entriesOf(configuration)))
+                    .isEqualTo("embedded@df517a6bdc22f8c3");
         }
 
         @Test

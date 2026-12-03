@@ -219,14 +219,14 @@ BREAKING for Java integrations: `io.sapl.api.pdp.PolicyDecisionPoint` and `Multi
 
 The 4.0 Reactor-based attribute layer is replaced with a callback-driven broker.
 
-- **Consumer interface**: `AttributeBroker` in `io.sapl.attributes.broker`. `open(id, deps, onUpdate)` returns `Subscription` with no Reactor at the boundary.
+- **Consumer interface**: `AttributeBroker` in `io.sapl.attributes.broker`. `open(id, deps, onUpdate)` returns `AttributeDependenciesSubscription` with no Reactor at the boundary.
 - **Repository interface**: `AttributeRepository` with `publish(key, value)`, `publish(key, value, ttl)`, `remove(key)`, and `observe(invocation, onValue)`. The first three are the producer surface. `observe` is the single-key listener surface used by the broker's fallback path.
 - **Default top-level**: `PolicyInformationPointAttributeBroker(Duration gracePeriodDuration, AttributeRepository fallback)` with `InMemoryAttributeRepository` as the fallback. PIP match routes through the PIP exclusively. Non-match goes through the fallback. No fallback yields `UNDEFINED`. Catalog mutations (`load` / `swap` / `unload`) migrate routing atomically.
 - **PIP method signatures**: BREAKING. Attribute methods now return `io.sapl.api.stream.Stream<Value>` (for streaming attributes) or a plain `Value` subtype (for one-shot attributes). The 4.0 `Flux<Value>` / `Mono<Value>` returns are no longer accepted. The annotations (`@PolicyInformationPoint`, `@Attribute`, `@EnvironmentAttribute`) and the parameter-order rules are unchanged. Migrate by replacing `Flux.interval(...)` / `Flux.just(...)` / `Flux.error(...)` with the corresponding `Streams.scheduledPoll(...)` / `Streams.just(...)` / `Streams.error(...)` constructors from `io.sapl.api.stream.Streams`. `Mono<Value>` callers usually drop down to a direct `Value` return. If they must stay async, use `Streams.fromCallback(...)` or `Streams.fromBlockingSource(...)`. See [Custom Attribute Finders](sapl-documentation/8_3_CustomAttributeFinders.md).
 - **Invocation context**: `AttributeFinderInvocation` now carries the PDP ID. Custom brokers, repositories, and tests that construct invocations directly must pass the configured PDP ID.
 - **Builder**: `withAttributeBroker(...)` for full override, and `withRepository(...)` swaps just the fallback.
 - **Spring beans**: `policyInformationPointAttributeBroker`, `inMemoryAttributeRepository`, `attributeRepository`, and `attributeBroker` (`@Primary`).
-- **Extension authors writing their own broker / repository implementations**: new package `io.sapl.attributes.broker.*`, and new callback-driven contract `open(id, deps, onUpdate)` returning `Subscription`, with no Reactor at the boundary.
+- **Extension authors writing their own broker / repository implementations**: new package `io.sapl.attributes.broker.*`, and new callback-driven contract `open(id, deps, onUpdate)` returning `AttributeDependenciesSubscription`, with no Reactor at the boundary.
 
 ### Behavioural changes versus 4.0
 

@@ -55,8 +55,8 @@ public class ConfigUtility {
     public static final String  ENVIRONMENT_BROKER_CONFIG              = "brokerConfig";
     private static final String DEFAULT_BROKER_CONFIG_NAME             = "default";
 
-    private static final String ERROR_INVALID_QOS              = "The mqtt quality of service level must be a number.";
-    private static final String ERROR_NO_VALID_MQTT_PIP_CONFIG = "No valid configuration for mqtt pip client connection provided.";
+    static final String ERROR_INVALID_QOS              = "The mqtt quality of service level must be a number.";
+    static final String ERROR_NO_VALID_MQTT_PIP_CONFIG = "No valid configuration for mqtt pip client connection provided.";
 
     /**
      * Tries to look up the value specified under the key in the clientConfig

@@ -31,7 +31,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import lombok.val;
 
@@ -46,8 +45,8 @@ class MqttFunctionLibraryLimitTests {
 
         val result = operation.apply(Value.of("building/#"), topics);
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("count"));
+        assertThat(result).isEqualTo(Value.error(MqttFunctionLibrary.ERROR_TOPIC_FILTER_LIMIT_EXCEEDED,
+                MAX_TOPIC_FILTERS + 1, MAX_TOPIC_FILTERS));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -58,8 +57,8 @@ class MqttFunctionLibraryLimitTests {
 
         val result = operation.apply(Value.of("#"), topics);
 
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("bytes"));
+        assertThat(result)
+                .isEqualTo(Value.error(MqttFunctionLibrary.ERROR_TOPIC_FILTERS_TOO_LARGE, MAX_TOPIC_FILTER_BYTES));
     }
 
     static Stream<Arguments> matchingOperations() {

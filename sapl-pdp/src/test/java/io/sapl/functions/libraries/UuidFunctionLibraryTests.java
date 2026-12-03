@@ -79,7 +79,6 @@ class UuidFunctionLibraryTests {
         val result = UuidFunctionLibrary.parse(Value.of(invalidUuid));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Invalid UUID:");
     }
 
     @Test

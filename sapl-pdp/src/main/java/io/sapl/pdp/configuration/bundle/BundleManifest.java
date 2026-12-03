@@ -55,11 +55,11 @@ import tools.jackson.databind.node.JsonNodeFactory;
  *
  * <pre>{@code
  * {
- *   "version": "4.2.0",
+ *   "version": "5.0.0",
  *   "hashAlgorithm": "SHA-256",
  *   "created": "2024-01-15T10:30:00Z",
  *   "configurationId": "release-77",
- *   "attribution": "sapl-node/4.2.0",
+ *   "attribution": "sapl-node/5.0.0",
  *   "audience": {
  *     "sealingRecipient": "recipient-key-2024"
  *   },
@@ -128,23 +128,24 @@ public record BundleManifest(
     /** Filename for the manifest within the bundle. */
     public static final String MANIFEST_FILENAME = ".sapl-manifest.json";
 
-    private static final String MIGRATION_GUIDANCE = "The configurationId moved to the bundle manifest; rebuild the bundle with SAPL 4.2.0 or later.";
+    static final String MIGRATION_GUIDANCE = "The configurationId moved to the bundle manifest; rebuild the bundle with SAPL 5.0.0 or later.";
 
-    private static final String ERROR_ATTRIBUTION_MISSING = "Manifest is missing required field 'attribution'. "
+    static final String ERROR_ATTRIBUTION_MISSING = "Manifest is missing required field 'attribution'. "
             + MIGRATION_GUIDANCE;
-    private static final String ERROR_ATTRIBUTION_NOT_STRING_OR_OBJECT = "Manifest field 'attribution' must be a JSON string or object.";
-    private static final String ERROR_ATTRIBUTION_TOO_LARGE = "Manifest field 'attribution' exceeds the maximum serialized size of %d bytes.";
-    private static final String ERROR_AUDIENCE_SEALING_RECIPIENT_BLANK = "Manifest field 'audience.sealingRecipient' must not be blank when the audience block is present.";
-    private static final String ERROR_CONFIGURATION_ID_INVALID = "Manifest field 'configurationId' with value '%s' is invalid. "
+    static final String ERROR_ATTRIBUTION_NOT_STRING_OR_OBJECT = "Manifest field 'attribution' must be a JSON string or object.";
+    static final String ERROR_ATTRIBUTION_TOO_LARGE = "Manifest field 'attribution' exceeds the maximum serialized size of %d bytes.";
+    static final String ERROR_AUDIENCE_SEALING_RECIPIENT_BLANK = "Manifest field 'audience.sealingRecipient' must not be blank when the audience block is present.";
+    static final String ERROR_CONFIGURATION_ID_INVALID = "Manifest field 'configurationId' with value '%s' is invalid. "
             + ConfigurationIds.VALIDITY_RULE;
-    private static final String ERROR_CONFIGURATION_ID_MISSING = "Manifest is missing required field 'configurationId'. "
+    static final String ERROR_CONFIGURATION_ID_MISSING = "Manifest is missing required field 'configurationId'. "
             + MIGRATION_GUIDANCE;
-    private static final String ERROR_CREATED_MISSING = "Manifest is missing required field 'created'. "
-            + MIGRATION_GUIDANCE;
-    private static final String ERROR_FAILED_TO_PARSE_MANIFEST = "Failed to parse manifest: %s.";
-    private static final String ERROR_FAILED_TO_SERIALIZE_MANIFEST = "Failed to serialize manifest.";
-    private static final String ERROR_FILES_MISSING = "Manifest is missing required field 'files'.";
-    private static final String ERROR_UNSUPPORTED_MANIFEST_HASH = "Manifest field 'hashAlgorithm' must be '%s', got: '%s'.";
+    static final String ERROR_CONFIGURATION_ID_NOT_STRING = "Manifest field 'configurationId' must be a JSON string.";
+    static final String ERROR_CREATED_MISSING = "Manifest is missing required field 'created'. " + MIGRATION_GUIDANCE;
+    static final String ERROR_FAILED_TO_PARSE_MANIFEST = "Failed to parse manifest: %s";
+    static final String ERROR_FAILED_TO_SERIALIZE_MANIFEST = "Failed to serialize manifest.";
+    static final String ERROR_FILES_MISSING = "Manifest is missing required field 'files'.";
+    static final String ERROR_HASH_ALGORITHM_NOT_AVAILABLE = "%s not available.";
+    static final String ERROR_UNSUPPORTED_MANIFEST_HASH = "Manifest field 'hashAlgorithm' must be '%s', got: '%s'.";
 
     private static final JsonMapper CANONICAL_MAPPER = createCanonicalMapper();
 
@@ -207,7 +208,7 @@ public record BundleManifest(
             val hash   = digest.digest(bytes);
             return "sha256:" + Base64.getEncoder().encodeToString(hash);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(HASH_ALGORITHM + " not available.", e);
+            throw new IllegalStateException(ERROR_HASH_ALGORITHM_NOT_AVAILABLE.formatted(HASH_ALGORITHM), e);
         }
     }
 
@@ -290,6 +291,7 @@ public record BundleManifest(
     public static BundleManifest fromJson(String json) {
         BundleManifest manifest;
         try {
+            requireTextConfigurationId(CANONICAL_MAPPER.readTree(json));
             manifest = CANONICAL_MAPPER.readValue(json, BundleManifest.class);
         } catch (JacksonException e) {
             throw new BundleSignatureException(ERROR_FAILED_TO_PARSE_MANIFEST.formatted(e.getMessage()), e);
@@ -304,6 +306,14 @@ public record BundleManifest(
 
     static JsonNode parseAttributionJson(String attributionJson) {
         return CANONICAL_MAPPER.readTree(attributionJson);
+    }
+
+    // Jackson would turn other scalars into text.
+    private static void requireTextConfigurationId(JsonNode root) {
+        val configurationId = root.get("configurationId");
+        if (configurationId != null && !configurationId.isNull() && !configurationId.isString()) {
+            throw new BundleSignatureException(ERROR_CONFIGURATION_ID_NOT_STRING);
+        }
     }
 
     private static void validate(BundleManifest manifest) {

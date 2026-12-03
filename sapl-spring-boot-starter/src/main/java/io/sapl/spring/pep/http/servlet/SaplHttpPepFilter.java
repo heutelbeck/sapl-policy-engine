@@ -80,8 +80,8 @@ import lombok.val;
  */
 public class SaplHttpPepFilter extends OncePerRequestFilter {
 
-    private static final String ERROR_REQUEST_MUTATION_OBLIGATION_FAILED = "Access Denied. An HTTP request-mutation obligation handler failed.";
-    private static final String ERROR_RESPONSE_OBLIGATION_FAILED         = "Access Denied. An HTTP response obligation handler failed.";
+    static final String         ERROR_REQUEST_MUTATION_OBLIGATION_FAILED = "Access Denied. An HTTP request-mutation obligation handler failed.";
+    static final String         ERROR_RESPONSE_OBLIGATION_FAILED         = "Access Denied. An HTTP response obligation handler failed.";
     private static final String MUTABLE_RESPONSE_ATTRIBUTE               = SaplHttpPepFilter.class.getName()
             + ".MUTABLE_RESPONSE";
 

@@ -52,7 +52,7 @@ In SAPL Node and bundle-based deployments, the PDP configuration is stored as a 
 
 ```json
 {
-  "requiredEngineVersion": ">=4.2.0 <5.0.0",
+  "requiredEngineVersion": ">=5.0.0 <6.0.0",
   "requiredExtensions": ["upstreams"],
   "algorithm": {
     "votingMode": "PRIORITY_DENY",
@@ -80,7 +80,7 @@ In SAPL Node and bundle-based deployments, the PDP configuration is stored as a 
 
 The `algorithm` object is optional. When absent, the PDP uses the default combining algorithm (`PRIORITY_DENY`, `DENY`, `PROPAGATE`). The `variables` section is also optional. Secrets are not part of `pdp.json` (see [Secrets](#secrets) above). Unknown fields in `pdp.json` are rejected so misspelled requirements cannot be silently ignored.
 
-The configuration id identifying a publication is not part of `pdp.json`. Since SAPL 4.2.0, a `pdp.json` containing a `configurationId` field is rejected fail-closed with a migration message: the configurationId moved to the bundle manifest and is derived from content for directory and resource sources. For bundles, the id is recorded in the signed `.sapl-manifest.json` (explicit or content-derived `bundle@<hash16>`). For directory sources, it is derived on every load as `dir:<dirName>@<hash16>`. For classpath resources, it is derived as `res:<name>@<hash16>`. For embedded builder configurations, it is derived as `embedded@<hash16>`. Identical content always yields the identical id. The id appears in health endpoints and decision logs, enabling operators to correlate authorization decisions with the exact publication that produced them.
+The configuration id identifying a publication is not part of `pdp.json`. Since SAPL 5.0.0, a `pdp.json` containing a `configurationId` field is rejected fail-closed with a migration message: the configurationId moved to the bundle manifest and is derived from content for directory and resource sources. For bundles, the id is recorded in the signed `.sapl-manifest.json` (explicit or content-derived `bundle@<hash16>`). For directory sources, it is derived on every load as `dir:<dirName>@<hash16>`. For classpath resources, it is derived as `res:<name>@<hash16>`. For embedded builder configurations, it is derived as `embedded@<hash16>`. Identical content always yields the identical id. The id appears in health endpoints and decision logs, enabling operators to correlate authorization decisions with the exact publication that produced them.
 
 #### Required Engine Version
 
@@ -90,15 +90,15 @@ The engine version comes from the build metadata packaged with `sapl-pdp`, inclu
 
 Prerelease versions must be explicitly included for their major, minor and patch version. The range `*` accepts release versions but excludes prerelease versions and still requires a valid engine version.
 
-`SaplBuildInfo.minimumVersionRequirement()` generates a requirement accepted by the installed engine. A release such as `4.2.0` produces `>=4.2.0`, while `4.2.0-SNAPSHOT` produces `>=4.2.0-0`. Build metadata is omitted. The generated range excludes prereleases of later base versions such as `4.3.0-SNAPSHOT`. An unavailable or invalid build version causes an `IllegalStateException`. SAPL Server EE uses this method as the default for new configurations and imports without a requirement. Existing explicit requirements are preserved.
+`SaplBuildInfo.minimumVersionRequirement()` generates a requirement accepted by the installed engine. A release such as `5.0.0` produces `>=5.0.0`, while `5.0.0-SNAPSHOT` produces `>=5.0.0-0`. Build metadata is omitted. The generated range excludes prereleases of later base versions such as `5.1.0-SNAPSHOT`. An unavailable or invalid build version causes an `IllegalStateException`. SAPL Server EE uses this method as the default for new configurations and imports without a requirement. Existing explicit requirements are preserved.
 
 | Engine version | Requirement | Accepted |
 |:---------------|:------------|:---------|
-| `4.2.0` | `>=4.2.0 <5.0.0` | Yes |
-| `4.1.0` | `>=4.2.0 <5.0.0` | No |
-| `4.2.0-SNAPSHOT` | `>=4.2.0 <5.0.0` | No |
-| `4.2.0-SNAPSHOT` | `>=4.2.0-0 <5.0.0` | Yes |
-| `4.2.0-SNAPSHOT` | `4.2.0-SNAPSHOT` | Yes |
+| `5.0.0` | `>=5.0.0 <6.0.0` | Yes |
+| `4.1.0` | `>=5.0.0 <6.0.0` | No |
+| `5.0.0-SNAPSHOT` | `>=5.0.0 <6.0.0` | No |
+| `5.0.0-SNAPSHOT` | `>=5.0.0-0 <6.0.0` | Yes |
+| `5.0.0-SNAPSHOT` | `5.0.0-SNAPSHOT` | Yes |
 
 A rejected update leaves the last working configuration active with status `STALE`. Without a working configuration, the status is `ERROR`. Rejection happens before extension processing and compilation. Existing authorization subscriptions stay open and can adopt a later compatible configuration. A rejected configuration is not retained for later plugin updates.
 
@@ -114,16 +114,21 @@ The Java configuration exposes these names through `PDPConfiguration.requiredExt
 
 #### Compiler Options
 
-The `compilerOptions` object and all its fields are optional. Omitted fields use the defaults listed below:
+The `compilerOptions` object and all its fields are optional. Omitted fields use the defaults listed below. A configuration is rejected if it sets an option that is not listed, a value of the wrong type, or a number that is not a whole number in the valid range. Limits must be at least `1`, `minPoliciesForIndexing` at least `0`, and no number may exceed `2147483647`.
 
 * <span id="indexing"></span>`indexing`: policy index strategy: `AUTO` (heuristic selection), `NAIVE` (linear scan), `CANONICAL` (count-and-eliminate algorithm), or `SMTDD` (semantic multi-terminal BDD with equality grouping). Default: `AUTO`. In AUTO mode, the PDP selects NAIVE for small policy sets and attempts SMTDD for larger ones, falling back to CANONICAL if the diagram exceeds the node limit.
 * <span id="unrollInOperator"></span>`unrollInOperator`: when `true`, transforms `EXPR in [a, b, c]` into equality chains for improved index matching. Default: `false`.
 * <span id="minPoliciesForIndexing"></span>`minPoliciesForIndexing`: minimum policy count before `AUTO` mode considers advanced indexing. Below this threshold, NAIVE is used. Default: `10`.
 * <span id="maxIndexNodes"></span>`maxIndexNodes`: maximum number of diagram nodes for SMTDD index construction. If exceeded, AUTO falls back to CANONICAL. Default: `500000`.
 * <span id="maxDnfClauses"></span>`maxDnfClauses`: maximum number of disjunctive normal form (DNF) clauses per policy applicability expression for the canonical index. Exceeding the limit falls back to the naive index. Default: `10000`.
+* <span id="regexMaxPatternBytes"></span>`regexMaxPatternBytes`: maximum length of a regular expression in UTF-8 bytes, for the `=~` operator and the patterns of enforced schemas. Default: `1024`.
+* <span id="regexNestLimit"></span>`regexNestLimit`: maximum nesting of the groups, classes and repetitions of a regular expression, for the `=~` operator and the patterns of enforced schemas. At most `256`. Default: `64`.
+* <span id="regexSizeLimitKilobytes"></span>`regexSizeLimitKilobytes`: maximum size of a compiled regular expression in kilobytes of 1024 bytes, for the `=~` operator and the patterns of enforced schemas. A larger limit admits larger patterns, such as bounded repetitions of Unicode classes, at the price of compile time and of native memory: each pattern may hold up to about twice its compiled size per thread that matches it. Default: `256`. Maximum: `1048576`.
+* <span id="regexDfaSizeLimitKilobytes"></span>`regexDfaSizeLimitKilobytes`: maximum size in kilobytes of 1024 bytes of the cache of the lazy DFA of a search, for the `=~` operator and the patterns of enforced schemas. It bounds memory and speed and never changes a result. At most `1048576`. Default: `2048`.
+* <span id="regexMaxTextBytes"></span>`regexMaxTextBytes`: maximum length in UTF-8 bytes of a text that the `=~` operator or a pattern of an enforced schema is matched against. The time of a match grows with the length of the text. Default: `65536`.
 * <span id="lowLatencyMode"></span>`lowLatencyMode`: when `true`, the compiler emits eager operator variants that subscribe all children in parallel for the lowest end-to-end decision latency, at the cost of subscribing to children whose values may turn out to be unneeded. When `false`, operators emit lazy variants that short-circuit on the first incomplete or error child, minimizing the per-pass subscription set. The observable decision is identical in both modes. Default: `true`.
 * <span id="maxPolicyDocuments"></span>`maxPolicyDocuments`: maximum number of `*.sapl` documents loaded from a directory source. Loading stops once this cap is reached. Default: `10000`.
-* <span id="maxTotalSizeMegabytes"></span>`maxTotalSizeMegabytes`: maximum combined size of `*.sapl` documents loaded from a directory, in MiB. Exceeding the limit rejects the configuration. Default: `1024`.
+* <span id="maxTotalSizeMegabytes"></span>`maxTotalSizeMegabytes`: maximum combined size of `*.sapl` documents loaded from a directory, in megabytes of 1048576 bytes. Exceeding the limit rejects the configuration. Default: `1024`.
 
 ### Configuration Updates
 

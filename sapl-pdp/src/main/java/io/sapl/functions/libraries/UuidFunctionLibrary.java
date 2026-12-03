@@ -41,7 +41,7 @@ public class UuidFunctionLibrary {
             constituent parts for use in policy conditions.
             """;
 
-    private static final String ERROR_INVALID_UUID = "Invalid UUID: %s.";
+    static final String ERROR_INVALID_UUID = "Invalid UUID: %s";
 
     private static final String FIELD_CLOCK_SEQUENCE    = "clockSequence";
     private static final String FIELD_LEAST_SIGNIFICANT = "leastSignificantBits";
@@ -151,7 +151,7 @@ public class UuidFunctionLibrary {
             resultBuilder.put(FIELD_CLOCK_SEQUENCE, Value.of(uuid.clockSequence()));
             resultBuilder.put(FIELD_NODE, Value.of(uuid.node()));
         } catch (UnsupportedOperationException ignored) {
-            // Version is not a version 1 UUID - optional fields not added
+            // Version is not a version 1 UUID. Optional fields are not added.
         }
 
         return resultBuilder.build();

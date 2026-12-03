@@ -25,6 +25,7 @@ import io.sapl.functions.libraries.crypto.CryptoException;
 import io.sapl.functions.libraries.crypto.KeyUtils;
 import io.sapl.functions.libraries.crypto.PemUtils;
 import lombok.val;
+import org.bouncycastle.util.BigIntegers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -48,10 +49,10 @@ import static io.sapl.functions.libraries.crypto.CryptoConstants.*;
  * <p>
  * Supported key types:
  * <ul>
- * <li>RSA - Full bidirectional JWK conversion support</li>
- * <li>EC (Elliptic Curve) - Full bidirectional JWK conversion support (P-256,
+ * <li>RSA: Full bidirectional JWK conversion support</li>
+ * <li>EC (Elliptic Curve): Full bidirectional JWK conversion support (P-256,
  * P-384, P-521)</li>
- * <li>EdDSA (Ed25519) - Full bidirectional JWK conversion support</li>
+ * <li>EdDSA (Ed25519): Full bidirectional JWK conversion support</li>
  * </ul>
  * <p>
  * JWK conversion follows RFC 7517 (JSON Web Key) and RFC 7518 (JSON Web
@@ -70,6 +71,8 @@ public class KeysFunctionLibrary {
             EC keys on P-256, P-384, and P-521 curves, and EdDSA keys using Ed25519. All key types support full
             bidirectional PEM and JWK conversion following RFC 7517 and RFC 7518.
 
+            PEM public key inputs on other EC curves are unsupported.
+
             Parse PEM-encoded keys and extract their properties with publicKeyFromPem, algorithmFromKey, sizeFromKey,
             and curveFromKey. Extract public keys from X.509 certificates using publicKeyFromCertificate. Convert
             between formats with jwkFromPublicKey (PEM to JWK) and publicKeyFromJwk (JWK to PEM).
@@ -83,7 +86,7 @@ public class KeysFunctionLibrary {
             permit action == "api.call";
               // Assume JWKS already retrieved via HTTP PIP
               var signingKey = keys.publicKeyFromJwk(resource.jwks.keys[0]);
-              jwt.verify(request.token, signingKey);
+              signature.isValidRsaSha256(resource.payload, resource.signature, signingKey);
             ```
 
             ## Certificate-Based Access Control
@@ -93,7 +96,7 @@ public class KeysFunctionLibrary {
             ```sapl
             policy "require strong client cert"
             permit action == "admin.access";
-              var publicKey = keys.publicKeyFromCertificate(request.clientCert);
+              var publicKey = keys.publicKeyFromCertificate(subject.clientCert);
               var algorithm = keys.algorithmFromKey(publicKey);
               var keySize = keys.sizeFromKey(publicKey);
 
@@ -152,7 +155,7 @@ public class KeysFunctionLibrary {
             ```sapl
             policy "validate cert chain"
             permit
-              var leafKey = keys.publicKeyFromCertificate(request.cert);
+              var leafKey = keys.publicKeyFromCertificate(subject.cert);
               var caKey = keys.publicKeyFromCertificate(trust.caCert);
 
               keys.algorithmFromKey(leafKey) == keys.algorithmFromKey(caKey);
@@ -167,7 +170,7 @@ public class KeysFunctionLibrary {
             policy "safe key handling"
             permit
               var keyResult = keys.publicKeyFromPem(untrustedInput);
-              keyResult.isDefined();  // Check before using
+              reflect.isDefined(keyResult);  // Check before using
               keyResult.algorithm == "RSA";
             ```
 
@@ -187,8 +190,8 @@ public class KeysFunctionLibrary {
               // Assume JWKS already retrieved via HTTP PIP
               var key = keys.publicKeyFromJwk(resource.jwks.keys[0]);
 
-              // Verify JWT
-              jwt.verify(request.token, key);
+              // Verify signature
+              signature.isValidRsaSha256(resource.payload, resource.signature, key);
 
               // Additional validation
               keys.sizeFromKey(key) >= 2048;
@@ -234,35 +237,36 @@ public class KeysFunctionLibrary {
     private static final int ED25519_X509_HEADER_SIZE = 12;
     private static final int ED25519_X509_TOTAL_SIZE  = 44;
 
-    private static final String ERROR_EC_JWK_MISSING_CURVE            = "EC JWK missing required 'crv' (curve) field.";
-    private static final String ERROR_EC_JWK_MISSING_X                = "EC JWK missing required 'x' field.";
-    private static final String ERROR_EC_JWK_MISSING_Y                = "EC JWK missing required 'y' field.";
-    private static final String ERROR_FAILED_TO_CONVERT_FROM_JWK      = "Failed to convert JWK to public key: ";
-    private static final String ERROR_FAILED_TO_CONVERT_TO_JWK        = "Failed to convert key to JWK: ";
-    private static final String ERROR_FAILED_TO_EXTRACT_ALGORITHM     = "Failed to extract key algorithm: ";
-    private static final String ERROR_FAILED_TO_EXTRACT_EC_CURVE      = "Failed to extract EC curve: ";
-    private static final String ERROR_FAILED_TO_EXTRACT_KEY_FROM_CERT = "Failed to extract public key from certificate: ";
-    private static final String ERROR_FAILED_TO_EXTRACT_KEY_SIZE      = "Failed to extract key size: ";
-    private static final String ERROR_FAILED_TO_PARSE_PUBLIC_KEY      = "Failed to parse public key: ";
-    private static final String ERROR_INVALID_BASE64URL               = "Invalid Base64 URL encoding: ";
-    private static final String ERROR_INVALID_ED25519_KEY_LENGTH      = "Invalid Ed25519 key length: expected %d bytes, got %d.";
-    private static final String ERROR_INVALID_ED25519_X509_SIZE       = "Invalid Ed25519 X.509 encoding: expected %d bytes, got %d.";
-    private static final String ERROR_JWK_MISSING_KTY                 = "JWK missing required 'kty' field.";
-    private static final String ERROR_KEY_NOT_EC                      = "Key is not an EC key.";
-    private static final String ERROR_OKP_JWK_MISSING_CURVE           = "OKP JWK missing required 'crv' (curve) field.";
-    private static final String ERROR_OKP_JWK_MISSING_X               = "OKP JWK missing required 'x' field.";
-    private static final String ERROR_RSA_JWK_MISSING_EXPONENT        = "RSA JWK missing required 'e' (exponent) field.";
-    private static final String ERROR_RSA_JWK_MISSING_MODULUS         = "RSA JWK missing required 'n' (modulus) field.";
-    private static final String ERROR_UNSUPPORTED_EC_CURVE            = "Unsupported EC curve: ";
-    private static final String ERROR_UNSUPPORTED_JWK_KEY_TYPE        = "Unsupported JWK key type: ";
-    private static final String ERROR_UNSUPPORTED_KEY_TYPE_FOR_JWK    = "Unsupported key type for JWK conversion: ";
-    private static final String ERROR_UNSUPPORTED_OKP_CURVE           = "Unsupported OKP curve: %s (only Ed25519 supported)";
+    static final String ERROR_EC_JWK_MISSING_CURVE            = "EC JWK missing required 'crv' (curve) field.";
+    static final String ERROR_EC_JWK_MISSING_X                = "EC JWK missing required 'x' field.";
+    static final String ERROR_EC_JWK_MISSING_Y                = "EC JWK missing required 'y' field.";
+    static final String ERROR_FAILED_TO_CONVERT_FROM_JWK      = "Failed to convert JWK to public key: %s";
+    static final String ERROR_FAILED_TO_CONVERT_TO_JWK        = "Failed to convert key to JWK: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_ALGORITHM     = "Failed to extract key algorithm: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_EC_CURVE      = "Failed to extract EC curve: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_KEY_FROM_CERT = "Failed to extract public key from certificate: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_KEY_SIZE      = "Failed to extract key size: %s";
+    static final String ERROR_FAILED_TO_PARSE_PUBLIC_KEY      = "Failed to parse public key: %s";
+    static final String ERROR_INVALID_BASE64URL               = "Invalid Base64 URL encoding: %s";
+    static final String ERROR_INVALID_ED25519_KEY_LENGTH      = "Invalid Ed25519 key length: expected %s bytes, got %s.";
+    static final String ERROR_INVALID_ED25519_X509_SIZE       = "Invalid Ed25519 X.509 encoding: expected %s bytes, got %s.";
+    static final String ERROR_JWK_MISSING_KTY                 = "JWK missing required 'kty' field.";
+    static final String ERROR_KEY_NOT_EC                      = "Key is not an EC key.";
+    static final String ERROR_OKP_JWK_MISSING_CURVE           = "OKP JWK missing required 'crv' (curve) field.";
+    static final String ERROR_OKP_JWK_MISSING_X               = "OKP JWK missing required 'x' field.";
+    static final String ERROR_RSA_JWK_MISSING_EXPONENT        = "RSA JWK missing required 'e' (exponent) field.";
+    static final String ERROR_RSA_JWK_MISSING_MODULUS         = "RSA JWK missing required 'n' (modulus) field.";
+    static final String ERROR_UNSUPPORTED_EC_CURVE            = "Unsupported EC curve: %s.";
+    static final String ERROR_UNSUPPORTED_JWK_KEY_TYPE        = "Unsupported JWK key type: %s.";
+    static final String ERROR_UNSUPPORTED_KEY_TYPE_FOR_JWK    = "Unsupported key type for JWK conversion: %s.";
+    static final String ERROR_UNSUPPORTED_OKP_CURVE           = "Unsupported OKP curve: %s (only Ed25519 supported).";
 
     @Function(docs = """
             ```publicKeyFromPem(TEXT keyPem)```: Parses a PEM-encoded public key.
 
             Accepts RSA, EC (Elliptic Curve), and EdDSA public keys in PEM format.
             Returns a structured object with key type, algorithm, and format information.
+            EC public keys must use P-256, P-384, or P-521.
 
             **Examples:**
             ```sapl
@@ -279,7 +283,7 @@ public class KeysFunctionLibrary {
             val keyObject = buildKeyObject(publicKey);
             return ValueJsonMarshaller.fromJsonNode(keyObject);
         } catch (CryptoException exception) {
-            return new ErrorValue(ERROR_FAILED_TO_PARSE_PUBLIC_KEY + exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_PARSE_PUBLIC_KEY, exception.getMessage());
         }
     }
 
@@ -294,7 +298,7 @@ public class KeysFunctionLibrary {
             policy "extract key from cert"
             permit
               var publicKey = keys.publicKeyFromCertificate(clientCert);
-              signature.verifyRsaSha256(message, sig, publicKey);
+              signature.isValidRsaSha256(message, sig, publicKey);
             ```
             """, schema = RETURNS_TEXT)
     public Value publicKeyFromCertificate(TextValue certPem) {
@@ -303,10 +307,8 @@ public class KeysFunctionLibrary {
             val publicKey   = certificate.getPublicKey();
             val keyPem      = PemUtils.encodePublicKeyPem(publicKey.getEncoded());
             return Value.of(keyPem);
-        } catch (CryptoException exception) {
-            return new ErrorValue(ERROR_FAILED_TO_EXTRACT_KEY_FROM_CERT + exception.getMessage());
-        } catch (CertificateException exception) {
-            return new ErrorValue(ERROR_FAILED_TO_EXTRACT_KEY_FROM_CERT + exception.getMessage() + ".");
+        } catch (CryptoException | CertificateException exception) {
+            return Value.error(ERROR_FAILED_TO_EXTRACT_KEY_FROM_CERT, exception.getMessage());
         }
     }
 
@@ -327,7 +329,7 @@ public class KeysFunctionLibrary {
             val publicKey = KeyUtils.parsePublicKeyWithAlgorithmDetection(keyPem.value());
             return Value.of(publicKey.getAlgorithm());
         } catch (CryptoException exception) {
-            return new ErrorValue(ERROR_FAILED_TO_EXTRACT_ALGORITHM + exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_EXTRACT_ALGORITHM, exception.getMessage());
         }
     }
 
@@ -350,7 +352,7 @@ public class KeysFunctionLibrary {
             val keySize   = KeyUtils.getKeySize(publicKey);
             return Value.of(keySize);
         } catch (CryptoException exception) {
-            return new ErrorValue(ERROR_FAILED_TO_EXTRACT_KEY_SIZE + exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_EXTRACT_KEY_SIZE, exception.getMessage());
         }
     }
 
@@ -358,7 +360,7 @@ public class KeysFunctionLibrary {
             ```curveFromKey(TEXT keyPem)```: Extracts the elliptic curve name from an EC public key.
 
             Returns the curve name for elliptic curve keys (e.g., "secp256r1", "secp384r1", "secp521r1").
-            Returns an error if the key is not an EC key.
+            Returns an error if the key is not an EC key or uses another curve.
 
             **Examples:**
             ```sapl
@@ -378,7 +380,7 @@ public class KeysFunctionLibrary {
             val curveName = KeyUtils.extractEcCurveName(ecKey);
             return Value.of(curveName);
         } catch (CryptoException exception) {
-            return new ErrorValue(ERROR_FAILED_TO_EXTRACT_EC_CURVE + exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_EXTRACT_EC_CURVE, exception.getMessage());
         }
     }
 
@@ -388,6 +390,8 @@ public class KeysFunctionLibrary {
             Converts RSA, EC, or EdDSA public keys to JSON Web Key (JWK) format as defined
             in RFC 7517. The JWK includes the key type (kty), algorithm parameters, and
             key material.
+            EC coordinates retain their full field width, including leading zero bytes:
+            32 bytes for P-256, 48 for P-384 and 66 for P-521.
 
             Supported key types: RSA (all sizes), EC (P-256, P-384, P-521), EdDSA (Ed25519).
 
@@ -406,7 +410,7 @@ public class KeysFunctionLibrary {
             val jwk       = convertPublicKeyToJwk(publicKey);
             return ValueJsonMarshaller.fromJsonNode(jwk);
         } catch (CryptoException exception) {
-            return new ErrorValue(ERROR_FAILED_TO_CONVERT_TO_JWK + exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_CONVERT_TO_JWK, exception.getMessage());
         }
     }
 
@@ -423,7 +427,7 @@ public class KeysFunctionLibrary {
             policy "convert from jwk"
             permit
               var publicKeyPem = keys.publicKeyFromJwk(jwkObject);
-              signature.verifyRsaSha256(message, sig, publicKeyPem);
+              signature.isValidRsaSha256(message, sig, publicKeyPem);
             ```
 
             ```sapl
@@ -431,8 +435,7 @@ public class KeysFunctionLibrary {
             permit action == "api.access";
               // Assume JWKS already retrieved via HTTP PIP
               var publicKey = keys.publicKeyFromJwk(resource.jwks.keys[0]);
-              var publicKey = keys.publicKeyFromJwk(jwk);
-              jwt.verify(request.token, publicKey);
+              signature.isValidRsaSha256(resource.payload, resource.signature, publicKey);
             ```
             """, schema = RETURNS_TEXT)
     public Value publicKeyFromJwk(ObjectValue jwk) {
@@ -441,10 +444,9 @@ public class KeysFunctionLibrary {
             val publicKey = convertJwkToPublicKey(jwkNode);
             val keyPem    = PemUtils.encodePublicKeyPem(publicKey.getEncoded());
             return Value.of(keyPem);
-        } catch (CryptoException exception) {
-            return new ErrorValue(ERROR_FAILED_TO_CONVERT_FROM_JWK + exception.getMessage());
-        } catch (NoSuchAlgorithmException | InvalidKeySpecException | InvalidParameterSpecException exception) {
-            return new ErrorValue(ERROR_FAILED_TO_CONVERT_FROM_JWK + exception.getMessage() + ".");
+        } catch (CryptoException | NoSuchAlgorithmException | InvalidKeySpecException
+                | InvalidParameterSpecException exception) {
+            return Value.error(ERROR_FAILED_TO_CONVERT_FROM_JWK, exception.getMessage());
         }
     }
 
@@ -473,7 +475,7 @@ public class KeysFunctionLibrary {
         case ECPublicKey ecKey     -> convertEcPublicKeyToJwk(ecKey);
         case EdECPublicKey edEcKey -> convertEdEcPublicKeyToJwk(edEcKey);
         default                    ->
-            throw new CryptoException(ERROR_UNSUPPORTED_KEY_TYPE_FOR_JWK + publicKey.getClass().getName());
+            throw new CryptoException(ERROR_UNSUPPORTED_KEY_TYPE_FOR_JWK.formatted(publicKey.getClass().getName()));
         };
     }
 
@@ -492,11 +494,13 @@ public class KeysFunctionLibrary {
      * Converts an EC public key to JWK format.
      */
     private static JsonNode convertEcPublicKeyToJwk(ECPublicKey ecKey) {
-        val jwk = JSON.objectNode();
+        val jwk     = JSON.objectNode();
+        val width   = (ecKey.getParams().getCurve().getField().getFieldSize() + 7) / 8;
+        val encoder = Base64.getUrlEncoder().withoutPadding();
         jwk.put("kty", JWK_KEY_TYPE_EC);
         jwk.put("crv", KeyUtils.getJwkCurveName(ecKey));
-        jwk.put("x", base64UrlEncode(ecKey.getW().getAffineX()));
-        jwk.put("y", base64UrlEncode(ecKey.getW().getAffineY()));
+        jwk.put("x", encoder.encodeToString(BigIntegers.asUnsignedByteArray(width, ecKey.getW().getAffineX())));
+        jwk.put("y", encoder.encodeToString(BigIntegers.asUnsignedByteArray(width, ecKey.getW().getAffineY())));
         return jwk;
     }
 
@@ -550,7 +554,7 @@ public class KeysFunctionLibrary {
         case JWK_KEY_TYPE_RSA -> convertRsaJwkToPublicKey(jwkNode);
         case JWK_KEY_TYPE_EC  -> convertEcJwkToPublicKey(jwkNode);
         case JWK_KEY_TYPE_OKP -> convertOkpJwkToPublicKey(jwkNode);
-        default               -> throw new CryptoException(ERROR_UNSUPPORTED_JWK_KEY_TYPE + keyType);
+        default               -> throw new CryptoException(ERROR_UNSUPPORTED_JWK_KEY_TYPE.formatted(keyType));
         };
     }
 
@@ -606,7 +610,7 @@ public class KeysFunctionLibrary {
         case "P-256" -> "secp256r1";
         case "P-384" -> "secp384r1";
         case "P-521" -> "secp521r1";
-        default      -> throw new CryptoException(ERROR_UNSUPPORTED_EC_CURVE + curveName);
+        default      -> throw new CryptoException(ERROR_UNSUPPORTED_EC_CURVE.formatted(curveName));
         };
 
         // Build EC point and key spec
@@ -692,7 +696,7 @@ public class KeysFunctionLibrary {
         try {
             return Base64.getUrlDecoder().decode(encoded);
         } catch (IllegalArgumentException exception) {
-            throw new CryptoException(ERROR_INVALID_BASE64URL + exception.getMessage(), exception);
+            throw new CryptoException(ERROR_INVALID_BASE64URL.formatted(exception.getMessage()), exception);
         }
     }
 }

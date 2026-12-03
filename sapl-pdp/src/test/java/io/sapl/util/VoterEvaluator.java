@@ -21,12 +21,15 @@ import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.BrokerEvalLoops;
 import io.sapl.compiler.document.PureVoter;
 import io.sapl.compiler.document.StreamVoter;
 import io.sapl.compiler.document.Vote;
 import io.sapl.compiler.document.Voter;
 import lombok.experimental.UtilityClass;
+import io.sapl.api.model.CapturedHeadValues;
+import io.sapl.attributes.broker.EvaluationLoop;
+import io.sapl.compiler.document.VoteResult;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import lombok.val;
 
 import java.util.UUID;
@@ -49,38 +52,20 @@ public class VoterEvaluator {
     }
 
     public static Stream<Vote> evaluate(Voter voter, EvaluationContext baseCtx, AttributeBroker broker) {
-        val stream = new LatestSlotStream<Vote>();
-
-        if (voter instanceof Vote v) {
-            stream.put(v);
-            stream.complete();
-            return stream;
-        }
-        if (voter instanceof PureVoter p) {
-            stream.put(p.vote(baseCtx));
-            stream.complete();
-            return stream;
-        }
-        if (!(voter instanceof StreamVoter streamVoter)) {
-            throw new IllegalStateException("Unexpected Voter variant: " + voter.getClass().getName());
-        }
-
-        val initial = streamVoter.evaluate(baseCtx);
-        if (initial.dependencies().isEmpty()) {
-            if (initial.vote() != null) {
-                stream.put(initial.vote());
-            }
-            stream.complete();
-            return stream;
-        }
-
-        val sub = BrokerEvalLoops.openWithHead(broker, "vt-voter-" + UUID.randomUUID(), initial.dependencies().keySet(),
-                snap -> streamVoter.evaluate(baseCtx.withSnapshot(snap)), (r, snap) -> {
-                    if (r.vote() != null) {
-                        stream.put(r.vote());
-                    }
-                }, r -> r.dependencies().keySet(), e -> stream.complete());
-        stream.onClose(sub::close);
+        val stream             = new LatestSlotStream<Vote>();
+        val capturedHeadValues = new CapturedHeadValues();
+        val loop               = EvaluationLoop.start(broker, "vt-voter-" + UUID.randomUUID(),
+                bindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, bindings,
+                        () -> MultiplexingBlockingPolicyDecisionPoint.evaluateVoter(voter,
+                                baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues)),
+                        VoteResult::attributeDependencies),
+                VoteResult::attributeDependencies, (result, bindings) -> {
+                                           if (result.vote() != null) {
+                                               stream.put(result.vote());
+                                           }
+                                       },
+                failure -> stream.complete(), stream::complete);
+        stream.onClose(loop::close);
         return stream;
     }
 }

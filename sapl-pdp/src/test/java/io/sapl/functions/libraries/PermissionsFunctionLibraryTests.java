@@ -28,14 +28,32 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import java.util.stream.Stream;
 
+import static io.sapl.util.SaplTesting.evaluateExpression;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("PermissionsFunctionLibrary")
 class PermissionsFunctionLibraryTests {
+
+    @Test
+    @DisplayName("A permission value written as a whole decimal has the bits of its integer")
+    void whenPermissionValueIsAWholeDecimalThenItsBitsMatchTheMasks() {
+        val permissions = new NumberValue(new BigDecimal("6.00"));
+        val masks       = ArrayValue.builder().add(Value.of(4)).add(Value.of(2)).build();
+        assertThat(PermissionsFunctionLibrary.hasAll(permissions, masks)).isEqualTo(Value.TRUE);
+    }
+
+    @Test
+    @DisplayName("A permission value with a fractional part is rejected")
+    void whenPermissionValueHasAFractionalPartThenItIsRejected() {
+        val permissions = new NumberValue(new BigDecimal("6.5"));
+        val masks       = ArrayValue.builder().add(Value.of(4)).build();
+        assertThat(PermissionsFunctionLibrary.hasAll(permissions, masks)).isInstanceOf(ErrorValue.class);
+    }
 
     @Test
     void whenLoadedIntoBrokerThenNoError() {
@@ -185,8 +203,7 @@ class PermissionsFunctionLibraryTests {
                                    throw new IllegalArgumentException("Unknown function: " + functionName);
                                };
 
-        assertThat(actual).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) actual).message()).contains("64-bit range");
+        assertThat(actual).isEqualTo(Value.error(PermissionsFunctionLibrary.ERROR_VALUE_OUT_OF_LONG_RANGE));
     }
 
     private static Stream<Arguments> provideArrayElementOutOfLongRangeCases() {
@@ -201,8 +218,7 @@ class PermissionsFunctionLibraryTests {
         val emptyArray = ArrayValue.builder().build();
         val actual     = PermissionsFunctionLibrary.combineAll(emptyArray);
 
-        assertThat(actual).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) actual).message()).contains("Cannot combine empty array");
+        assertThat(actual).isEqualTo(Value.error(PermissionsFunctionLibrary.ERROR_CANNOT_COMBINE_EMPTY_ARRAY));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -307,8 +323,7 @@ class PermissionsFunctionLibraryTests {
     @ValueSource(longs = { -1L, 8L, 10L, 100L })
     void whenUnixModeWithInvalidPermissionThenReturnsError(long invalidValue) {
         val actual = PermissionsFunctionLibrary.unixMode(Value.of(invalidValue), Value.of(5L), Value.of(5L));
-        assertThat(actual).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) actual).message()).contains("must be between 0 and 7");
+        assertThat(actual).isEqualTo(Value.error(PermissionsFunctionLibrary.ERROR_OWNER_PERMISSIONS_INVALID));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -410,15 +425,29 @@ class PermissionsFunctionLibraryTests {
         );
     }
 
+    @ParameterizedTest(name = "{0} is {1}")
+    @MethodSource("namedConstantsInPolicies")
+    @DisplayName("The constants for all and no permissions are called in a policy without escaping the name")
+    void whenConstantIsCalledInAnExpressionThenItNeedsNoBackticks(String expression, long expected) {
+        val functionBroker = new DefaultFunctionBroker();
+        functionBroker.load(new PermissionsFunctionLibrary());
+
+        assertThat(evaluateExpression(expression, functionBroker, Map.of())).isEqualTo(Value.of(expected));
+    }
+
+    private static Stream<Arguments> namedConstantsInPolicies() {
+        return Stream.of(arguments("permissions.allPermissions()", -1L), arguments("permissions.noPermissions()", 0L));
+    }
+
     @Test
     void whenNoneThenReturnsZero() {
-        val actual = PermissionsFunctionLibrary.none();
+        val actual = PermissionsFunctionLibrary.noPermissions();
         assertThat(actual).isInstanceOf(NumberValue.class).isEqualTo(Value.of(0L));
     }
 
     @Test
     void whenAllThenReturnsMinusOne() {
-        val actual = PermissionsFunctionLibrary.all();
+        val actual = PermissionsFunctionLibrary.allPermissions();
         assertThat(actual).isInstanceOf(NumberValue.class).isEqualTo(Value.of(-1L));
     }
 
@@ -433,24 +462,21 @@ class PermissionsFunctionLibraryTests {
     @ValueSource(longs = { -1L, -10L, 64L, 65L, 100L })
     void whenBitWithInvalidPositionThenReturnsError(long invalidPosition) {
         val actual = PermissionsFunctionLibrary.bit(Value.of(invalidPosition));
-        assertThat(actual).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) actual).message()).contains("Bit position must be between 0 and 63");
+        assertThat(actual).isEqualTo(Value.error(PermissionsFunctionLibrary.ERROR_BIT_POSITION_INVALID));
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "5.5", "0.1", "63.9" })
     void whenBitWithFractionalPositionThenReturnsError(String fractionalPosition) {
         val actual = PermissionsFunctionLibrary.bit((NumberValue) Value.of(new BigDecimal(fractionalPosition)));
-        assertThat(actual).isInstanceOf(ErrorValue.class).extracting(error -> ((ErrorValue) error).message()).asString()
-                .contains("Bit position must be between 0 and 63");
+        assertThat(actual).isEqualTo(Value.error(PermissionsFunctionLibrary.ERROR_BIT_POSITION_INVALID));
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "18446744073709551621", "9223372036854775808", "-9223372036854775809" })
     void whenBitWithPositionOutsideLongRangeThenReturnsError(String hugePosition) {
         val actual = PermissionsFunctionLibrary.bit((NumberValue) Value.of(new BigDecimal(hugePosition)));
-        assertThat(actual).isInstanceOf(ErrorValue.class).extracting(error -> ((ErrorValue) error).message()).asString()
-                .contains("Bit position must be between 0 and 63");
+        assertThat(actual).isEqualTo(Value.error(PermissionsFunctionLibrary.ERROR_BIT_POSITION_INVALID));
     }
 
     @Test
@@ -465,16 +491,14 @@ class PermissionsFunctionLibraryTests {
     void whenCombineWithNonIntegerElementThenReturnsError() {
         val array  = ArrayValue.builder().add(Value.of("not a number")).build();
         val actual = PermissionsFunctionLibrary.combine(array);
-        assertThat(actual).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) actual).message()).contains("must be numbers");
+        assertThat(actual).isEqualTo(Value.error(PermissionsFunctionLibrary.ERROR_MASKS_MUST_BE_NUMBERS));
     }
 
     @Test
     void whenCombineWithFloatingPointNumberThenReturnsError() {
         val array  = ArrayValue.builder().add(Value.of(3.55)).build();
         val actual = PermissionsFunctionLibrary.combine(array);
-        assertThat(actual).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) actual).message()).contains("must be integers");
+        assertThat(actual).isEqualTo(Value.error(PermissionsFunctionLibrary.ERROR_MASKS_MUST_BE_INTEGERS));
     }
 
     @Test

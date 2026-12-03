@@ -135,11 +135,11 @@ public class NumeralFunctionLibrary {
             These limits apply because this input may originate from the authorization subscription or from policy information points, which are not vetted to the same degree as the policies and variables shipped with the PDP configuration.
             """;
 
-    private static final String ERROR_CANNOT_PARSE_EMPTY_STRING = "Cannot parse empty %s string.";
-    private static final String ERROR_INVALID_STRING            = "Invalid %s string: %s";
-    private static final String ERROR_NUMBER_VALUE_OUT_OF_RANGE = "NumberValue out of range.";
-    private static final String ERROR_WIDTH_EXCEEDS_MAXIMUM     = "Width must not exceed %d.";
-    private static final String ERROR_WIDTH_MUST_BE_POSITIVE    = "Width must be positive.";
+    static final String ERROR_CANNOT_PARSE_EMPTY_STRING = "Cannot parse empty %s string.";
+    static final String ERROR_INVALID_STRING            = "Invalid %s string: %s.";
+    static final String ERROR_NUMBER_VALUE_OUT_OF_RANGE = "NumberValue out of range.";
+    static final String ERROR_WIDTH_EXCEEDS_MAXIMUM     = "Width must not exceed %d.";
+    static final String ERROR_WIDTH_MUST_BE_POSITIVE    = "Width must be positive.";
 
     private static final int MAX_PAD_WIDTH_CHARS = 256;
 

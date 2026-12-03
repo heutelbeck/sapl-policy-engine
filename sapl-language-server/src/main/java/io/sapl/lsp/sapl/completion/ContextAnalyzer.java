@@ -32,11 +32,11 @@ import lombok.experimental.UtilityClass;
  * <p/>
  * For example, when the cursor is at:
  * <ul>
- * <li>{@code time.now().} - detects FUNCTION context with
+ * <li>{@code time.now().}: detects FUNCTION context with
  * functionName="time.now"</li>
- * <li>{@code subject.<pip.attr>.} - detects ATTRIBUTE context with
+ * <li>{@code subject.<pip.attr>.}: detects ATTRIBUTE context with
  * functionName="pip.attr"</li>
- * <li>{@code |<pip.attr>.} - detects ENVIRONMENT_ATTRIBUTE context</li>
+ * <li>{@code |<pip.attr>.}: detects ENVIRONMENT_ATTRIBUTE context</li>
  * </ul>
  */
 @UtilityClass
@@ -52,7 +52,7 @@ public class ContextAnalyzer {
         ENVIRONMENT_ATTRIBUTE,
         /** After a function call: `func()` */
         FUNCTION,
-        /** General expression context - variables or function names */
+        /** General expression context for variables or function names. */
         VARIABLE_OR_FUNCTION_NAME,
         /** Cannot determine context */
         INDETERMINATE
@@ -283,7 +283,7 @@ public class ContextAnalyzer {
                     chain.insert(0, ".");
                     expectId = true;
                 } else {
-                    // Stop here - the dot leads to a non-identifier (like RPAREN)
+                    // Stop here. The dot leads to a non-identifier (like RPAREN).
                     break;
                 }
             } else {

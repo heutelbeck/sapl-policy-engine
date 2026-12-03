@@ -136,7 +136,7 @@ public class SAPLLanguageServer implements LanguageServer, LanguageClientAware {
     private ServerCapabilities createServerCapabilities() {
         var capabilities = new ServerCapabilities();
 
-        // Document synchronization - full sync for simplicity
+        // Document synchronization uses full sync for simplicity.
         capabilities.setTextDocumentSync(TextDocumentSyncKind.Full);
 
         // Semantic tokens for syntax highlighting

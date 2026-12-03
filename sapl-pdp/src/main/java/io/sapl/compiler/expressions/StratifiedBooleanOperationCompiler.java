@@ -27,6 +27,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
 
@@ -41,7 +42,7 @@ import static io.sapl.api.model.StreamOperator.evalChild;
  * the left operand and skips the right subtree entirely, opening no
  * subscriptions to skipped operands.</li>
  * <li>Eager ({@code &}, {@code |}): walks every operand against the snapshot
- * to accumulate all dependencies, even past a short-circuit value.</li>
+ * to accumulate all attribute dependencies, even past a short-circuit value.</li>
  * </ul>
  */
 @UtilityClass
@@ -230,8 +231,6 @@ public class StratifiedBooleanOperationCompiler {
             boolean isDependingOnSubscription,
             boolean isRelativeExpression) implements PureOperator {
 
-        private static final long KIND = SemanticHashing.kindHash(LazyAndPurePure.class);
-
         @Override
         public Value evaluate(EvaluationContext ctx) {
             val v1 = p1.evaluate(ctx);
@@ -243,7 +242,12 @@ public class StratifiedBooleanOperationCompiler {
 
         @Override
         public long semanticHash() {
-            return SemanticHashing.commutative(KIND, p1.semanticHash(), p2.semanticHash());
+            return SemanticOperands.connectiveHash(List.of(p1, p2), Value.FALSE);
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return SemanticOperands.areEqualConnectives(List.of(p1, p2), Value.FALSE, other);
         }
 
         @Override
@@ -259,8 +263,6 @@ public class StratifiedBooleanOperationCompiler {
             boolean isDependingOnSubscription,
             boolean isRelativeExpression) implements PureOperator {
 
-        private static final long KIND = SemanticHashing.kindHash(LazyOrPurePure.class);
-
         @Override
         public Value evaluate(EvaluationContext ctx) {
             val v1 = p1.evaluate(ctx);
@@ -272,7 +274,12 @@ public class StratifiedBooleanOperationCompiler {
 
         @Override
         public long semanticHash() {
-            return SemanticHashing.commutative(KIND, p1.semanticHash(), p2.semanticHash());
+            return SemanticOperands.connectiveHash(List.of(p1, p2), Value.TRUE);
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            return SemanticOperands.areEqualConnectives(List.of(p1, p2), Value.TRUE, other);
         }
 
         @Override
@@ -281,120 +288,114 @@ public class StratifiedBooleanOperationCompiler {
         }
     }
 
+    /**
+     * Combines the value of the first operand with the result of the second.
+     * The first operand did not decide the value alone, so the result is
+     * unbound as long as the second is.
+     */
+    private static StreamEvaluation combined(Value left, StreamResult right, boolean isAnd, SourceLocation location,
+            AttributeDependencies attributeDependencies) {
+        return switch (right) {
+        case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+        case Value rightValue ->
+            new StreamEvaluation(combine(left, rightValue, isAnd, location), attributeDependencies);
+        };
+    }
+
     record LazyValueStream(StreamOperator s, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(s, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(asBoolean(v, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(s, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      -> new StreamEvaluation(asBoolean(value, location), attributeDependencies);
+            };
         }
     }
 
     record LazyAndPureStream(PureOperator p, StreamOperator s, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val pv   = p.evaluate(ctx);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            val pv                    = p.evaluate(ctx);
             if (Value.FALSE.equals(pv)) {
-                return new ExpressionResult(Value.FALSE, deps);
+                return new StreamEvaluation(Value.FALSE, attributeDependencies);
             }
-            val sv = evalChild(s, ctx, deps);
-            if (sv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            return new ExpressionResult(combine(pv, sv, true, location), deps);
+            return combined(pv, evalChild(s, ctx, attributeDependencies), true, location, attributeDependencies);
         }
     }
 
     record LazyOrPureStream(PureOperator p, StreamOperator s, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val pv   = p.evaluate(ctx);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            val pv                    = p.evaluate(ctx);
             if (Value.TRUE.equals(pv)) {
-                return new ExpressionResult(Value.TRUE, deps);
+                return new StreamEvaluation(Value.TRUE, attributeDependencies);
             }
-            val sv = evalChild(s, ctx, deps);
-            if (sv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            return new ExpressionResult(combine(pv, sv, false, location), deps);
+            return combined(pv, evalChild(s, ctx, attributeDependencies), false, location, attributeDependencies);
         }
     }
 
     record LazyAndStreamStream(StreamOperator s1, StreamOperator s2, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            val lv   = evalChild(s1, ctx, deps);
-            if (lv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            if (Value.FALSE.equals(lv)) {
-                return new ExpressionResult(Value.FALSE, deps);
-            }
-            val rv = evalChild(s2, ctx, deps);
-            if (rv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            return new ExpressionResult(combine(lv, rv, true, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(s1, ctx, attributeDependencies)) {
+            case Unbound unbound                          -> new StreamEvaluation(unbound, attributeDependencies);
+            case Value left when Value.FALSE.equals(left) -> new StreamEvaluation(Value.FALSE, attributeDependencies);
+            case Value left                               ->
+                combined(left, evalChild(s2, ctx, attributeDependencies), true, location, attributeDependencies);
+            };
         }
     }
 
     record LazyOrStreamStream(StreamOperator s1, StreamOperator s2, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            val lv   = evalChild(s1, ctx, deps);
-            if (lv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            if (Value.TRUE.equals(lv)) {
-                return new ExpressionResult(Value.TRUE, deps);
-            }
-            val rv = evalChild(s2, ctx, deps);
-            if (rv == null) {
-                return new ExpressionResult(null, deps);
-            }
-            return new ExpressionResult(combine(lv, rv, false, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(s1, ctx, attributeDependencies)) {
+            case Unbound unbound                         -> new StreamEvaluation(unbound, attributeDependencies);
+            case Value left when Value.TRUE.equals(left) -> new StreamEvaluation(Value.TRUE, attributeDependencies);
+            case Value left                              ->
+                combined(left, evalChild(s2, ctx, attributeDependencies), false, location, attributeDependencies);
+            };
         }
     }
 
     record EagerAndStreamStream(StreamOperator s1, StreamOperator s2, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            val lv   = evalChild(s1, ctx, deps);
-            val rv   = evalChild(s2, ctx, deps);
-            if (Value.FALSE.equals(lv) || Value.FALSE.equals(rv)) {
-                return new ExpressionResult(Value.FALSE, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            val left                  = evalChild(s1, ctx, attributeDependencies);
+            val right                 = evalChild(s2, ctx, attributeDependencies);
+            if (Value.FALSE.equals(left) || Value.FALSE.equals(right)) {
+                return new StreamEvaluation(Value.FALSE, attributeDependencies);
             }
-            if (lv == null || rv == null) {
-                return new ExpressionResult(null, deps);
+            if (left instanceof Value leftValue && right instanceof Value rightValue) {
+                return new StreamEvaluation(combine(leftValue, rightValue, true, location), attributeDependencies);
             }
-            return new ExpressionResult(combine(lv, rv, true, location), deps);
+            return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
         }
     }
 
     record EagerOrStreamStream(StreamOperator s1, StreamOperator s2, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            val lv   = evalChild(s1, ctx, deps);
-            val rv   = evalChild(s2, ctx, deps);
-            if (Value.TRUE.equals(lv) || Value.TRUE.equals(rv)) {
-                return new ExpressionResult(Value.TRUE, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            val left                  = evalChild(s1, ctx, attributeDependencies);
+            val right                 = evalChild(s2, ctx, attributeDependencies);
+            if (Value.TRUE.equals(left) || Value.TRUE.equals(right)) {
+                return new StreamEvaluation(Value.TRUE, attributeDependencies);
             }
-            if (lv == null || rv == null) {
-                return new ExpressionResult(null, deps);
+            if (left instanceof Value leftValue && right instanceof Value rightValue) {
+                return new StreamEvaluation(combine(leftValue, rightValue, false, location), attributeDependencies);
             }
-            return new ExpressionResult(combine(lv, rv, false, location), deps);
+            return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
         }
     }
 

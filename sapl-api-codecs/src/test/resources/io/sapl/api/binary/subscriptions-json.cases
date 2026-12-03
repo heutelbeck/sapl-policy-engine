@@ -1,0 +1,520 @@
+Authorization subscriptions in JSON, as the HTTP API receives them.
+
+A subscription is an object with a subject, an action and a resource, and optionally an environment
+and secrets. Other keys are ignored. The JSON is strict: UTF-8, no comments, nothing after the
+document. Arrays and objects nest at most 500 deep, counted from the parts of the subscription.
+
+A number is valid if and only if the value model can represent it: at most 1000 digits in the
+coefficient and a scale of at most 1000 in magnitude, after the scale is fitted exactly. A number
+that cannot be represented refuses the whole payload (invalid number). A number token of more than
+1010 characters is refused unread (number too long).
+
+The expectation is either the five parts, each as JSON or as the word 'undefined' or 'error', or
+'refused' with the reason. Placeholders as in the conformance corpus stand in documents and in
+expectations.
+
+=== a subscription with subject, action and resource only
+{"subject":"alice","action":"read","resource":"doc"}
+---
+subject: "alice"
+action: "read"
+resource: "doc"
+environment: undefined
+secrets: {}
+
+=== a subscription with all five parts
+{"subject":{"name":"alice"},"action":"read","resource":{"id":7},"environment":{"time":"noon"},"secrets":{"token":"s3cr3t"}}
+---
+subject: {"name":"alice"}
+action: "read"
+resource: {"id":7}
+environment: {"time":"noon"}
+secrets: {"token":"s3cr3t"}
+
+=== an environment that is null
+{"subject":1,"action":2,"resource":3,"environment":null}
+---
+subject: 1
+action: 2
+resource: 3
+environment: null
+secrets: {}
+
+=== parts that are null, true and false
+{"subject":null,"action":true,"resource":false}
+---
+subject: null
+action: true
+resource: false
+environment: undefined
+secrets: {}
+
+=== parts in another order with whitespace everywhere
+<U+0009> {  "resource" : [ 1 , 2 ] ,<U+000A>"action":"read" ,<U+000D><U+000A>"subject" : "alice" }<U+0020>
+---
+subject: "alice"
+action: "read"
+resource: [1,2]
+environment: undefined
+secrets: {}
+
+=== unknown keys of every kind
+{"subject":1,"action":2,"resource":3,"extra":{"deep":[[{"x":null}]]},"more":"text","count":-1.5e3}
+---
+subject: 1
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== a part given twice
+{"subject":"first","action":2,"resource":3,"subject":"second"}
+---
+subject: "second"
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== a key given twice in an object of a part
+{"subject":{"role":"guest","role":"admin"},"action":2,"resource":3}
+---
+subject: {"role":"admin"}
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== empty secrets
+{"subject":1,"action":2,"resource":3,"secrets":{}}
+---
+subject: 1
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== numbers of many digits keep their exact value
+{"subject":123456789012345678901234567890.123456789,"action":-0,"resource":1E+3}
+---
+subject: 123456789012345678901234567890.123456789
+action: 0
+resource: 1000
+environment: undefined
+secrets: {}
+
+=== numbers at the limits of the exponent
+{"subject":1e1000,"action":1E-1000,"resource":0.5e-999}
+---
+subject: 1e1000
+action: 1e-1000
+resource: 5e-1000
+environment: undefined
+secrets: {}
+
+=== a number whose exponent is beyond the limit
+{"subject":1e2000,"action":2,"resource":3}
+---
+refused: invalid number
+
+=== a number of 1000 digits
+{"subject":<1000 times 7>,"action":2,"resource":3}
+---
+subject: <1000 times 7>
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== a coefficient with more precision than the arithmetic domain
+{"subject":<1001 times 7>,"action":2,"resource":3}
+---
+refused: invalid number
+
+=== a number of 999 digits with a decimal point and an exponent in a token of more than 1000 characters
+{"subject":-<998 times 7>.5e-3,"action":2,"resource":3}
+---
+subject: -<995 times 7>.7775
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== a number beyond the wire token length limit
+{"subject":<1011 times 7>,"action":2,"resource":3}
+---
+refused: number too long
+
+=== escapes in a text
+{"subject":"\"\\\/\b\f\n\r\tAé😀","action":2,"resource":3}
+---
+subject: "\"\\/\u0008\u000C\u000A\u000D\u0009A<U+00E9><U+1F600>"
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== escapes at the start, in the middle and at the end of texts and keys
+{"subject":{"\tkey":"\nvalue","mid\"dle":"a\\b","end\/":"\u0041"},"action":"\\","resource":"plain"}
+---
+subject: {"\u0009key":"\u000Avalue","mid\u0022dle":"a\u005Cb","end/":"A"}
+action: "\u005C"
+resource: "plain"
+environment: undefined
+secrets: {}
+
+=== a shorter text with escapes after a longer one
+{"subject":"\tthe longer text with an escape","action":"\n","resource":"\u00e9!"}
+---
+subject: "\u0009the longer text with an escape"
+action: "\u000A"
+resource: "<U+00E9>!"
+environment: undefined
+secrets: {}
+
+=== a key written with an escape is the same key as written without
+{"subject":{"ab":1,"a\u0062":2},"action":2,"resource":3}
+---
+subject: {"ab":2}
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== a character outside the basic plane written as two escapes
+{"subject":"x\ud83d\ude00y","action":2,"resource":3}
+---
+subject: "x<U+1F600>y"
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== characters outside ASCII written as they are
+{"subject":"<U+00E9><U+4E2D><U+1F600>","action":2,"resource":3}
+---
+subject: "é中😀"
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== keys that are empty or hold spaces
+{"subject":{"":1," ":2},"action":2,"resource":3}
+---
+subject: {" ":2,"":1}
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== arrays that mix values of every kind
+{"subject":[null,true,false,0,"",[],{},[null,[true,[false]]],{"k":null},-1.5,"x"],"action":[true,false,null],"resource":3}
+---
+subject: [null,true,false,0,"",[],{},[null,[true,[false]]],{"k":null},-1.5,"x"]
+action: [true,false,null]
+resource: 3
+environment: undefined
+secrets: {}
+
+=== empty objects, arrays and texts in every part
+{"subject":{},"action":[],"resource":"","environment":{"":"","a":[],"b":{},"c":[{},[],""]},"secrets":{"":{}}}
+---
+subject: {}
+action: []
+resource: ""
+environment: {"":"","a":[],"b":{},"c":[{},[],""]}
+secrets: {"":{}}
+
+=== numbers of every notation and size
+{"subject":[0,-1,42,9223372036854775807,-9223372036854775808,18446744073709551616123456789],"action":[1.5,-0.000125,2.5e10,1.25E-7,6.02214076e23,-7.5e-300],"resource":{"amount":12345.67}}
+---
+subject: [0,-1,42,9223372036854775807,-9223372036854775808,18446744073709551616123456789]
+action: [1.5,-0.000125,25000000000,0.000000125,602214076000000000000000,-7.5e-300]
+resource: {"amount":12345.67}
+environment: undefined
+secrets: {}
+
+=== an object with 120 keys
+{"subject":{"attribute0":"value 0","attribute1":"value 1","attribute2":"value 2","attribute3":"value 3","attribute4":"value 4","attribute5":"value 5","attribute6":"value 6","attribute7":"value 7","attribute8":"value 8","attribute9":"value 9","attribute10":"value 10","attribute11":"value 11","attribute12":"value 12","attribute13":"value 13","attribute14":"value 14","attribute15":"value 15","attribute16":"value 16","attribute17":"value 17","attribute18":"value 18","attribute19":"value 19","attribute20":"value 20","attribute21":"value 21","attribute22":"value 22","attribute23":"value 23","attribute24":"value 24","attribute25":"value 25","attribute26":"value 26","attribute27":"value 27","attribute28":"value 28","attribute29":"value 29","attribute30":"value 30","attribute31":"value 31","attribute32":"value 32","attribute33":"value 33","attribute34":"value 34","attribute35":"value 35","attribute36":"value 36","attribute37":"value 37","attribute38":"value 38","attribute39":"value 39","attribute40":"value 40","attribute41":"value 41","attribute42":"value 42","attribute43":"value 43","attribute44":"value 44","attribute45":"value 45","attribute46":"value 46","attribute47":"value 47","attribute48":"value 48","attribute49":"value 49","attribute50":"value 50","attribute51":"value 51","attribute52":"value 52","attribute53":"value 53","attribute54":"value 54","attribute55":"value 55","attribute56":"value 56","attribute57":"value 57","attribute58":"value 58","attribute59":"value 59","attribute60":"value 60","attribute61":"value 61","attribute62":"value 62","attribute63":"value 63","attribute64":"value 64","attribute65":"value 65","attribute66":"value 66","attribute67":"value 67","attribute68":"value 68","attribute69":"value 69","attribute70":"value 70","attribute71":"value 71","attribute72":"value 72","attribute73":"value 73","attribute74":"value 74","attribute75":"value 75","attribute76":"value 76","attribute77":"value 77","attribute78":"value 78","attribute79":"value 79","attribute80":"value 80","attribute81":"value 81","attribute82":"value 82","attribute83":"value 83","attribute84":"value 84","attribute85":"value 85","attribute86":"value 86","attribute87":"value 87","attribute88":"value 88","attribute89":"value 89","attribute90":"value 90","attribute91":"value 91","attribute92":"value 92","attribute93":"value 93","attribute94":"value 94","attribute95":"value 95","attribute96":"value 96","attribute97":"value 97","attribute98":"value 98","attribute99":"value 99","attribute100":"value 100","attribute101":"value 101","attribute102":"value 102","attribute103":"value 103","attribute104":"value 104","attribute105":"value 105","attribute106":"value 106","attribute107":"value 107","attribute108":"value 108","attribute109":"value 109","attribute110":"value 110","attribute111":"value 111","attribute112":"value 112","attribute113":"value 113","attribute114":"value 114","attribute115":"value 115","attribute116":"value 116","attribute117":"value 117","attribute118":"value 118","attribute119":"value 119"},"action":2,"resource":3}
+---
+subject: {"attribute0":"value 0","attribute1":"value 1","attribute2":"value 2","attribute3":"value 3","attribute4":"value 4","attribute5":"value 5","attribute6":"value 6","attribute7":"value 7","attribute8":"value 8","attribute9":"value 9","attribute10":"value 10","attribute11":"value 11","attribute12":"value 12","attribute13":"value 13","attribute14":"value 14","attribute15":"value 15","attribute16":"value 16","attribute17":"value 17","attribute18":"value 18","attribute19":"value 19","attribute20":"value 20","attribute21":"value 21","attribute22":"value 22","attribute23":"value 23","attribute24":"value 24","attribute25":"value 25","attribute26":"value 26","attribute27":"value 27","attribute28":"value 28","attribute29":"value 29","attribute30":"value 30","attribute31":"value 31","attribute32":"value 32","attribute33":"value 33","attribute34":"value 34","attribute35":"value 35","attribute36":"value 36","attribute37":"value 37","attribute38":"value 38","attribute39":"value 39","attribute40":"value 40","attribute41":"value 41","attribute42":"value 42","attribute43":"value 43","attribute44":"value 44","attribute45":"value 45","attribute46":"value 46","attribute47":"value 47","attribute48":"value 48","attribute49":"value 49","attribute50":"value 50","attribute51":"value 51","attribute52":"value 52","attribute53":"value 53","attribute54":"value 54","attribute55":"value 55","attribute56":"value 56","attribute57":"value 57","attribute58":"value 58","attribute59":"value 59","attribute60":"value 60","attribute61":"value 61","attribute62":"value 62","attribute63":"value 63","attribute64":"value 64","attribute65":"value 65","attribute66":"value 66","attribute67":"value 67","attribute68":"value 68","attribute69":"value 69","attribute70":"value 70","attribute71":"value 71","attribute72":"value 72","attribute73":"value 73","attribute74":"value 74","attribute75":"value 75","attribute76":"value 76","attribute77":"value 77","attribute78":"value 78","attribute79":"value 79","attribute80":"value 80","attribute81":"value 81","attribute82":"value 82","attribute83":"value 83","attribute84":"value 84","attribute85":"value 85","attribute86":"value 86","attribute87":"value 87","attribute88":"value 88","attribute89":"value 89","attribute90":"value 90","attribute91":"value 91","attribute92":"value 92","attribute93":"value 93","attribute94":"value 94","attribute95":"value 95","attribute96":"value 96","attribute97":"value 97","attribute98":"value 98","attribute99":"value 99","attribute100":"value 100","attribute101":"value 101","attribute102":"value 102","attribute103":"value 103","attribute104":"value 104","attribute105":"value 105","attribute106":"value 106","attribute107":"value 107","attribute108":"value 108","attribute109":"value 109","attribute110":"value 110","attribute111":"value 111","attribute112":"value 112","attribute113":"value 113","attribute114":"value 114","attribute115":"value 115","attribute116":"value 116","attribute117":"value 117","attribute118":"value 118","attribute119":"value 119"}
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== a resource that lists 200 documents
+{"subject":"alice","action":"list","resource":{"items":[<199 times {"id":"doc","pages":3,"confidential":true,"tags":["inpatient","2026"]},>{"id":"doc","pages":3,"confidential":true,"tags":["inpatient","2026"]}]}}
+---
+subject: "alice"
+action: "list"
+resource: {"items":[<199 times {"id":"doc","pages":3,"confidential":true,"tags":["inpatient","2026"]},>{"id":"doc","pages":3,"confidential":true,"tags":["inpatient","2026"]}]}
+environment: undefined
+secrets: {}
+
+=== arrays nested 500 deep
+{"subject":<500 times [><500 times ]>,"action":2,"resource":3}
+---
+subject: <500 times [><500 times ]>
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== arrays nested 501 deep
+{"subject":<501 times [><501 times ]>,"action":2,"resource":3}
+---
+refused: too deep
+
+=== objects nested 501 deep
+{"subject":1,"action":2,"resource":<501 times {"a":>1<501 times }>}
+---
+refused: too deep
+
+=== arrays nested 501 deep under an unknown key
+{"subject":1,"action":2,"resource":3,"extra":<501 times [><501 times ]>}
+---
+refused: too deep
+
+=== secrets nested 500 deep
+{"subject":1,"action":2,"resource":3,"secrets":{"a":<499 times [><499 times ]>}}
+---
+subject: 1
+action: 2
+resource: 3
+environment: undefined
+secrets: {"a":<499 times [><499 times ]>}
+
+=== secrets nested 501 deep
+{"subject":1,"action":2,"resource":3,"secrets":{"a":<500 times [><500 times ]>}}
+---
+refused: too deep
+
+=== no subject
+{"action":"read","resource":"doc"}
+---
+refused: missing part
+
+=== no resource
+{"subject":"alice","action":"read"}
+---
+refused: missing part
+
+=== an empty object
+{}
+---
+refused: missing part
+
+=== secrets that are null
+{"subject":1,"action":2,"resource":3,"secrets":null}
+---
+refused: secrets not an object
+
+=== secrets that are an array
+{"subject":1,"action":2,"resource":3,"secrets":["token"]}
+---
+refused: secrets not an object
+
+=== a byte order mark before the document
+<U+FEFF>{"subject":1,"action":2,"resource":3}
+---
+subject: 1
+action: 2
+resource: 3
+environment: undefined
+secrets: {}
+
+=== a byte order mark inside the document
+{"subject":1,<U+FEFF>"action":2,"resource":3}
+---
+refused: not JSON
+
+=== the empty document
+---
+refused: not JSON
+
+=== whitespace only
+<U+0020><U+000A>
+---
+refused: not JSON
+
+=== the literal null
+null
+---
+refused: null
+
+=== the literal null with whitespace around it
+<U+0020>null<U+000A>
+---
+refused: null
+
+=== the literal null followed by more
+null null
+---
+refused: not JSON
+
+=== an array
+[{"subject":1,"action":2,"resource":3}]
+---
+refused: not an object
+
+=== a text
+"subject"
+---
+refused: not an object
+
+=== a number
+5
+---
+refused: not an object
+
+=== a second document after the first
+{"subject":1,"action":2,"resource":3}{}
+---
+refused: not JSON
+
+=== a comma after the document
+{"subject":1,"action":2,"resource":3},
+---
+refused: not JSON
+
+=== an object that is not closed
+{"subject":1,"action":2,"resource":3
+---
+refused: not JSON
+
+=== a text that is not closed
+{"subject":"alice
+---
+refused: not JSON
+
+=== a comment
+{"subject":1,"action":2,"resource":3} // the request
+---
+refused: not JSON
+
+=== a block comment
+{/* who */"subject":1,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== a comma before the closing brace
+{"subject":1,"action":2,"resource":3,}
+---
+refused: not JSON
+
+=== a comma before the closing bracket
+{"subject":[1,],"action":2,"resource":3}
+---
+refused: not JSON
+
+=== single quotes
+{'subject':1,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== a key without quotes
+{subject:1,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== a key without a value
+{"subject","action":2,"resource":3}
+---
+refused: not JSON
+
+=== a number with a leading zero
+{"subject":01,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== a number with a plus sign
+{"subject":+1,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== a number that starts with a point
+{"subject":.5,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== a number that ends with a point
+{"subject":1.,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== a number without digits after the exponent
+{"subject":1e,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== a minus sign alone
+{"subject":-,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== not a number
+{"subject":NaN,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== infinity
+{"subject":Infinity,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== a misspelled literal
+{"subject":nul,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== a literal with more letters
+{"subject":truex,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== the word undefined
+{"subject":undefined,"action":2,"resource":3}
+---
+refused: not JSON
+
+=== an unknown escape
+{"subject":"\x41","action":2,"resource":3}
+---
+refused: not JSON
+
+=== an escape with too few hexadecimal digits
+{"subject":"\u004","action":2,"resource":3}
+---
+refused: not JSON
+
+=== an escape with a sign instead of a digit
+{"subject":"\u+041","action":2,"resource":3}
+---
+refused: not JSON
+
+=== a high surrogate alone
+{"subject":"\ud83d","action":2,"resource":3}
+---
+refused: not JSON
+
+=== a low surrogate alone
+{"subject":"\ude00","action":2,"resource":3}
+---
+refused: not JSON
+
+=== a high surrogate followed by another high surrogate
+{"subject":"\ud83d\ud83d","action":2,"resource":3}
+---
+refused: not JSON
+
+=== a line feed inside a text
+{"subject":"two<U+000A>lines","action":2,"resource":3}
+---
+refused: not JSON
+
+=== a control character inside a text
+{"subject":"bell<U+0007>","action":2,"resource":3}
+---
+refused: not JSON

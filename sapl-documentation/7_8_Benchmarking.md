@@ -45,7 +45,7 @@ sapl benchmark --dir ./policies -s '"alice"' -a '"read"' -r '"doc"' -o ./results
 
 ### Remote Load Test
 
-The `loadtest` command measures throughput and per-request latency of a running SAPL Node server. It supports both HTTP/JSON and RSocket/protobuf transports.
+The `loadtest` command measures throughput and per-request latency of a running SAPL Node server. It supports HTTP with JSON and RSocket with the SAPL binary format or protobuf.
 
 #### HTTP
 
@@ -64,7 +64,9 @@ sapl loadtest --rsocket --host localhost --port 7000 -s '"alice"' -a '"read"' -r
 | Option                  | Default                 | Description                                        |
 |-------------------------|-------------------------|----------------------------------------------------|
 | `--url`                 | `http://localhost:8080` | HTTP server URL                                    |
-| `--rsocket`             |                         | Use RSocket/protobuf transport instead of HTTP     |
+| `--rsocket`             |                         | RSocket, SAPL binary format, protobuf fallback     |
+| `--binary`              |                         | RSocket with the SAPL binary format only           |
+| `--protobuf`            |                         | RSocket with protobuf only                         |
 | `--host`                | `localhost`             | RSocket server host                                |
 | `--port`                | `7000`                  | RSocket server port                                |
 | `--socket-path`         |                         | Unix domain socket path (alternative to host/port) |

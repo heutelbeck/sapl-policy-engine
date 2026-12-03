@@ -42,7 +42,7 @@ import static io.sapl.compiler.combining.CombiningUtils.*;
  * </ul>
  * <p>
  * A vote is considered "applicable" if it is not NOT_APPLICABLE. This includes
- * INDETERMINATE votes since they represent uncertainty - we cannot confirm the
+ * INDETERMINATE votes since they represent uncertainty. We cannot confirm the
  * policy would NOT have been the unique match.
  * <p>
  * Unlike priority-based algorithms, outcome tracking does not influence the
@@ -51,7 +51,7 @@ import static io.sapl.compiler.combining.CombiningUtils.*;
 @UtilityClass
 public class UniqueVoteCombiner {
 
-    private static final String ERROR_MULTIPLE_APPLICABLE = "Multiple applicable policies found during combining votes using the unique combining algorithm.";
+    static final String ERROR_MULTIPLE_APPLICABLE = "Multiple applicable policies found during combining votes using the unique combining algorithm.";
 
     /**
      * Combines multiple votes into a single vote using unique semantics.
@@ -68,7 +68,7 @@ public class UniqueVoteCombiner {
         }
         var accumulatorVote = accumulatorVoteFrom(votes.getFirst(), voterMetadata);
         for (val vote : votes.subList(1, votes.size())) {
-            // Short-circuit on INDETERMINATE - uniqueness cannot be determined
+            // Short-circuit on INDETERMINATE. Uniqueness cannot be determined.
             if (accumulatorVote.authorizationDecision().decision() == Decision.INDETERMINATE) {
                 break;
             }
@@ -141,7 +141,7 @@ public class UniqueVoteCombiner {
         // INDETERMINATE propagates (first one wins). The unique algorithm
         // short-circuits on INDETERMINATE accumulator (combineMultipleVotes),
         // so the source's would-have-been outcome is preserved as-is rather
-        // than combined - no further folds will read it for criticality.
+        // than combined. No further folds will read it for criticality.
         if (accDec == Decision.INDETERMINATE || newDec == Decision.INDETERMINATE) {
             val source = accDec == Decision.INDETERMINATE ? accumulatorVote : newVote;
             return indeterminateResult(source.outcome(), source.errors(), contributingVotes, voterMetadata);
@@ -152,7 +152,7 @@ public class UniqueVoteCombiner {
             return Vote.abstain(voterMetadata, contributingVotes);
         }
 
-        // Exactly one applicable - take it
+        // Exactly one applicable. Take it.
         if (accDec == Decision.NOT_APPLICABLE) {
             return Vote.combinedVote(newVote.authorizationDecision(), voterMetadata, contributingVotes,
                     newVote.outcome());
@@ -162,7 +162,7 @@ public class UniqueVoteCombiner {
                     accumulatorVote.outcome());
         }
 
-        // Both applicable - collision. INDETERMINATE result. The multi-bit
+        // Both applicable means a collision. INDETERMINATE result. The multi-bit
         // outcome captures both effects as the would-have-been set.
         val collisionError = Value.error(ERROR_MULTIPLE_APPLICABLE);
         val outcome        = combine(decisionToOutcome(accDec), decisionToOutcome(newDec));

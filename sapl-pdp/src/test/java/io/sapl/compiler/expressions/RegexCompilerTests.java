@@ -17,18 +17,28 @@
  */
 package io.sapl.compiler.expressions;
 
+import com.heutelbeck.rustregex4j.IsMatch;
+import com.heutelbeck.rustregex4j.RegexError;
+import com.heutelbeck.rustregex4j.RegexErrorKind;
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.compiler.util.Stratum;
+import io.sapl.compiler.util.LinearRegex;
+import io.sapl.util.Stratum;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.Map;
+import java.util.concurrent.FutureTask;
 import java.util.stream.Stream;
 
 import static io.sapl.util.SaplTesting.*;
@@ -62,22 +72,20 @@ class RegexCompilerTests {
     @Test
     void whenInvalidRegexPatternThenThrowsException() {
         assertThatThrownBy(() -> compileExpression("\"hello\" =~ \"[invalid\""))
-                .isInstanceOf(SaplCompilerException.class).hasMessageContaining("Invalid regular expression");
+                .isInstanceOf(SaplCompilerException.class);
     }
 
     @Test
     void whenNonTextPatternThenReturnsError() {
-        assertCompilesToError("\"hello\" =~ 123", "Regular expression must be a string");
+        assertCompilesToError("\"hello\" =~ 123");
     }
 
     @Test
-    @org.junit.jupiter.api.Timeout(15)
-    @DisplayName("a catastrophically backtracking pattern aborts within the budget instead of hanging")
-    void whenCatastrophicBacktrackingThenReturnsTimeoutError() {
-        // Catastrophic backtracking that would hang the thread must be aborted by the
-        // bounded matcher as an ErrorValue.
+    @Timeout(15)
+    @DisplayName("a pattern that a backtracking engine takes exponential time for answers in linear time")
+    void whenPatternWouldBacktrackCatastrophicallyThenAnswersWithoutDelay() {
         var input = "1,".repeat(30);
-        assertCompilesToError("\"" + input + "\" =~ \"(.*,){30}P\"", "time budget");
+        assertCompilesTo("\"" + input + "\" =~ \"(.*,){30}P\"", Value.FALSE);
     }
 
     @MethodSource
@@ -118,6 +126,124 @@ class RegexCompilerTests {
     }
     // @formatter:on
 
+    private static final long SMALL_STACK_BYTES = 256L * 1024;
+
+    private static String reason(RegexErrorKind kind) {
+        return LinearRegex.describe(new RegexError(kind, ""));
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a text the regex engine cannot search makes the match an error, never a decision")
+    void whenTextCannotBeSearchedThenMatchIsError(String description, String text, RegexErrorKind kind) {
+        val subscription = AuthorizationSubscription.of(Value.of(text), Value.NULL, Value.NULL, Value.NULL);
+        val compiled     = compileExpression("subject =~ \"[a-z]*\"");
+        assertThat(((PureOperator) compiled).evaluate(evaluationContext(subscription)))
+                .isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message())
+                        .isEqualTo(RegexCompiler.ERROR_REGEX_MATCH_FAILED.formatted("[a-z]*", reason(kind))));
+    }
+
+    private static Stream<Arguments> whenTextCannotBeSearchedThenMatchIsError() {
+        return Stream.of(
+                arguments("a text above the text limit", "a".repeat(LinearRegex.LIMITS.maxTextBytes() + 1),
+                        RegexErrorKind.TEXT_TOO_LONG),
+                arguments("an unpaired surrogate", "a\uD800", RegexErrorKind.MALFORMED_UNICODE));
+    }
+
+    private static CompilationContext contextWithOptions(String options) {
+        val context = compilationContext();
+        context.setCompilerOptions(CompilerOptions.of((ObjectValue) ValueJsonMarshaller.json(options)));
+        return context;
+    }
+
+    @Test
+    @DisplayName("a raised size limit admits a pattern the default refuses")
+    void whenSizeLimitIsRaisedThenLargerPatternCompiles() {
+        val expression = "subject =~ \"\\\\w{3,32}\"";
+        assertThatThrownBy(() -> compileExpression(expression)).isInstanceOf(SaplCompilerException.class).hasMessage(
+                RegexCompiler.ERROR_REGEX_INVALID.formatted("\\w{3,32}", reason(RegexErrorKind.PATTERN_TOO_LARGE)));
+        val subscription = AuthorizationSubscription.of(Value.of("Gr\u00fc\u00dfe"), Value.NULL, Value.NULL,
+                Value.NULL);
+        val compiled     = compileExpression(expression, contextWithOptions("{\"regexSizeLimitKilobytes\": 2048}"));
+        assertThat(((PureOperator) compiled).evaluate(evaluationContext(subscription))).isEqualTo(Value.TRUE);
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("the largest nesting limit admits a pattern nested that deeply on a thread with a small stack")
+    void whenNestLimitIsLargestThenPatternNestedThatDeeplyCompilesOnSmallStack() throws Exception {
+        val depth        = CompilerOptions.MAX_REGEX_NEST_LIMIT;
+        val nested       = "(".repeat(depth) + "a" + ")".repeat(depth);
+        val expression   = "subject =~ \"%s\"".formatted(nested);
+        val subscription = AuthorizationSubscription.of(Value.of("a"), Value.NULL, Value.NULL, Value.NULL);
+        val context      = contextWithOptions("{\"regexNestLimit\": %d}".formatted(depth));
+        val matching     = new FutureTask<Value>(() -> ((PureOperator) compileExpression(expression, context))
+                .evaluate(evaluationContext(subscription)));
+        new Thread(null, matching, "small-stack", SMALL_STACK_BYTES).start();
+
+        assertThatThrownBy(() -> compileExpression(expression)).isInstanceOf(SaplCompilerException.class).hasMessage(
+                RegexCompiler.ERROR_REGEX_INVALID.formatted(nested, reason(RegexErrorKind.NESTING_TOO_DEEP)));
+        assertThat(matching.get()).isEqualTo(Value.TRUE);
+    }
+
+    @ParameterizedTest(name = "{0} on {1}")
+    @CsvSource({ "\\\\w+@\\\\w+, alice@example, true", "(a|b)*c, ababab, false", "'a{2,5}', aaa, true" })
+    @DisplayName("the smallest lazy DFA yields the results of the default")
+    void whenLazyDfaIsSmallestThenResultsAreThoseOfTheDefault(String pattern, String text, boolean expected) {
+        val expression   = "subject =~ \"%s\"".formatted(pattern);
+        val subscription = AuthorizationSubscription.of(Value.of(text), Value.NULL, Value.NULL, Value.NULL);
+        val smallest     = contextWithOptions("{\"regexDfaSizeLimitKilobytes\": 1}");
+
+        assertThat(Stream.of(compileExpression(expression), compileExpression(expression, smallest))
+                .map(compiled -> ((PureOperator) compiled).evaluate(evaluationContext(subscription))))
+                .containsExactly(Value.of(expected), Value.of(expected));
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("lowered limits refuse what the defaults admit, for constant and computed patterns")
+    void whenLimitIsLoweredThenItApplies(String description, String options, String expression, String expected) {
+        val subscription = AuthorizationSubscription.of(Value.of("abcdefgh"), Value.NULL, Value.NULL,
+                Value.of("[a-z]{8}"));
+        val context      = contextWithOptions(options);
+        assertThat(evaluateOrCompilationError(expression, context, subscription)).isEqualTo(expected);
+    }
+
+    private static Stream<Arguments> whenLimitIsLoweredThenItApplies() {
+        return Stream.of(
+                arguments("a text limit on a constant pattern", "{\"regexMaxTextBytes\": 4}", "subject =~ \"[a-z]+\"",
+                        RegexCompiler.ERROR_REGEX_MATCH_FAILED.formatted("[a-z]+",
+                                reason(RegexErrorKind.TEXT_TOO_LONG))),
+                arguments("a pattern limit on a constant pattern", "{\"regexMaxPatternBytes\": 4}",
+                        "subject =~ \"[a-z]+\"",
+                        RegexCompiler.ERROR_REGEX_INVALID.formatted("[a-z]+", reason(RegexErrorKind.PATTERN_TOO_LONG))),
+                arguments("a pattern limit on a computed pattern", "{\"regexMaxPatternBytes\": 4}",
+                        "subject =~ environment",
+                        RegexCompiler.ERROR_REGEX_INVALID.formatted("[a-z]{8}",
+                                reason(RegexErrorKind.PATTERN_TOO_LONG))),
+                arguments("a text limit on a computed pattern", "{\"regexMaxTextBytes\": 4}", "subject =~ environment",
+                        RegexCompiler.ERROR_REGEX_MATCH_FAILED.formatted("[a-z]{8}",
+                                reason(RegexErrorKind.TEXT_TOO_LONG))),
+                arguments("a nesting limit on a constant pattern", "{\"regexNestLimit\": 2}", "subject =~ \"(((a)))\"",
+                        RegexCompiler.ERROR_REGEX_INVALID.formatted("(((a)))",
+                                reason(RegexErrorKind.NESTING_TOO_DEEP))),
+                arguments("a size limit on a computed pattern", "{\"regexSizeLimitKilobytes\": 1}",
+                        "subject =~ (environment + \"\\\\w\")", RegexCompiler.ERROR_REGEX_INVALID
+                                .formatted("[a-z]{8}\\w", reason(RegexErrorKind.PATTERN_TOO_LARGE))));
+    }
+
+    private static String evaluateOrCompilationError(String expression, CompilationContext context,
+            AuthorizationSubscription subscription) {
+        try {
+            val compiled = compileExpression(expression, context);
+            val result   = compiled instanceof PureOperator pure ? pure.evaluate(evaluationContext(subscription))
+                    : compiled;
+            return result instanceof ErrorValue error ? error.message() : result.toString();
+        } catch (SaplCompilerException refusal) {
+            return refusal.getMessage();
+        }
+    }
+
     @Test
     void whenPureRegexWithInvalidSubscriptionPatternThenReturnsError() {
         // Use subscription element so pattern is resolved at runtime
@@ -136,8 +262,8 @@ class RegexCompilerTests {
         var precompiled = (RegexCompiler.RegexPrecompiledPure) compiled;
         // Pattern is compiled at compile time. Same reference reused per evaluate call.
         assertThat(precompiled.pattern()).isNotNull().isSameAs(precompiled.pattern())
-                .satisfies(p -> assertThat(p.matcher("apple").matches()).isTrue())
-                .satisfies(p -> assertThat(p.matcher("banana").matches()).isFalse());
+                .satisfies(p -> assertThat(p.isMatch("apple")).isEqualTo(new IsMatch(true)))
+                .satisfies(p -> assertThat(p.isMatch("banana")).isEqualTo(new IsMatch(false)));
         assertThat(precompiled.patternSource()).isEqualTo("^a.*");
     }
 
@@ -148,8 +274,8 @@ class RegexCompilerTests {
         assertThat(compiled).isInstanceOf(RegexCompiler.RegexPrecompiledStream.class);
         var precompiled = (RegexCompiler.RegexPrecompiledStream) compiled;
         assertThat(precompiled.pattern()).isNotNull().isSameAs(precompiled.pattern())
-                .satisfies(p -> assertThat(p.matcher("apple").matches()).isTrue())
-                .satisfies(p -> assertThat(p.matcher("banana").matches()).isFalse());
+                .satisfies(p -> assertThat(p.isMatch("apple")).isEqualTo(new IsMatch(true)))
+                .satisfies(p -> assertThat(p.isMatch("banana")).isEqualTo(new IsMatch(false)));
     }
 
 }

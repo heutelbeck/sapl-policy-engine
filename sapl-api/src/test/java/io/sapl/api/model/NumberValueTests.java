@@ -17,10 +17,12 @@
  */
 package io.sapl.api.model;
 
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -46,6 +48,15 @@ class NumberValueTests {
     static Stream<Arguments> when_constructed_then_createsValue() {
         return Stream.of(arguments(BigDecimal.ZERO), arguments(BigDecimal.ONE), arguments(new BigDecimal("3.41")),
                 arguments(new BigDecimal("-100")));
+    }
+
+    @ParameterizedTest(name = "{0} negated is {1}")
+    @CsvSource({ "0, 0", "5, -5", "-5, 5", "2.50, -2.50", "-9223372036854775808, 9223372036854775808",
+            "9223372036854775808, -9223372036854775808", "9223372036854775808.0, -9223372036854775808", "1E+30, -1E+30",
+            "-1.5E-7, 1.5E-7" })
+    @DisplayName("a negated number has the opposite sign, its scale, and one form within 64 bits")
+    void whenNumberIsNegatedThenOnlyItsSignChanges(String number, String negated) {
+        assertThat(new NumberValue(new BigDecimal(number)).negated().value()).isEqualTo(new BigDecimal(negated));
     }
 
     @Test
@@ -93,16 +104,15 @@ class NumberValueTests {
     @Test
     @DisplayName("Factory with NaN returns an ErrorValue")
     void when_factoryDoubleCalledWithNaN_then_errorValue() {
-        assertThat(Value.of(Double.NaN)).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains("NaN"));
+        assertThat(Value.of(Double.NaN)).isEqualTo(Value.error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_NAN));
     }
 
     @ParameterizedTest(name = "Value.of({0}) returns an ErrorValue")
     @ValueSource(doubles = { Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY })
     @DisplayName("Factory with infinity returns an ErrorValue")
     void when_factoryDoubleCalledWithInfinity_then_errorValue(double value) {
-        assertThat(Value.of(value)).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains("infinite"));
+        assertThat(Value.of(value))
+                .isEqualTo(Value.error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_INFINITE_DOUBLE.formatted(value)));
     }
 
     @ParameterizedTest(name = "{0} equals {1} numerically")
@@ -147,6 +157,32 @@ class NumberValueTests {
                 arguments(new BigDecimal("-5"), "-5"));
     }
 
+    @ParameterizedTest(name = "{0} is written as {1}")
+    @CsvSource(textBlock = """
+            5.0,                      5
+            1E+3,                     1000
+            -0.0,                     0
+            0E+5,                     0
+            12.50,                    12.5
+            150E-2,                   1.5
+            0.5,                      0.5
+            0.00000100,               0.000001
+            1E-7,                     1E-7
+            -1.50E-7,                 -1.5E-7
+            9.223372036854775808E+19, 92233720368547758080
+            1E+20,                    100000000000000000000
+            999999999999999999999,    999999999999999999999
+            1E+21,                    1E+21
+            1000000000000000000001,   1.000000000000000000001E+21
+            -1.2300E+21,              -1.23E+21
+            """)
+    @DisplayName("numbers have an exact text independent of scale")
+    void whenWrittenAsTextThenTheExactValueDeterminesTheNotation(String number, String text) {
+        val value = new NumberValue(new BigDecimal(number));
+        assertThat(value).hasToString(text);
+        assertThat(new NumberValue(new BigDecimal(text))).isEqualTo(value);
+    }
+
     @Test
     @DisplayName("Very large BigDecimal is handled correctly")
     void when_veryLargeBigDecimalUsed_then_handlesCorrectly() {
@@ -159,7 +195,7 @@ class NumberValueTests {
     @Test
     @DisplayName("Very small BigDecimal is handled correctly")
     void when_verySmallBigDecimalUsed_then_handlesCorrectly() {
-        var tiny  = new BigDecimal("0." + "0".repeat(1000) + "1");
+        var tiny  = new BigDecimal("0." + "0".repeat(999) + "1");
         var value = new NumberValue(tiny);
 
         assertThat(value.value()).isEqualByComparingTo(tiny);
@@ -202,37 +238,36 @@ class NumberValueTests {
         return Stream.of(0, 1, 2, 5, 10, 100, -1, -2, -10);
     }
 
-    @ParameterizedTest(name = "Extreme scale: {1}")
-    @MethodSource
-    @DisplayName("Extreme scale values are handled gracefully")
-    void when_extremeScaleUsed_then_handledGracefully(BigDecimal value, String description) {
-        assertThatCode(() -> {
-            var num  = new NumberValue(value);
-            var hash = num.hashCode();
-            assertThat(num.hashCode()).isEqualTo(hash);
-        }).doesNotThrowAnyException();
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithoutRepresentation")
+    @DisplayName("a number without representation in the value model is refused by the constructor")
+    void whenConstructedWithNumberWithoutRepresentationThenIllegalArgument(String description, BigDecimal number) {
+        assertThatThrownBy(() -> new NumberValue(number)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS);
     }
 
-    static Stream<Arguments> when_extremeScaleUsed_then_handledGracefully() {
-        return Stream.of(arguments(new BigDecimal(BigInteger.ONE, Integer.MAX_VALUE), "MIN scale: 1E-2147483647"),
-                arguments(new BigDecimal(BigInteger.valueOf(123), Integer.MAX_VALUE - 1),
-                        "Near MIN scale: 123E-2147483646"),
-                arguments(new BigDecimal(BigInteger.ONE, Integer.MIN_VALUE), "MAX scale: 1E+2147483648"),
-                arguments(new BigDecimal(BigInteger.TEN, Integer.MIN_VALUE + 1), "Near MAX scale: 10E+2147483647"),
-                arguments(new BigDecimal(BigInteger.valueOf(100), Integer.MAX_VALUE / 2),
-                        "Mid-extreme scale: 100E-1073741823"));
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithoutRepresentation")
+    @DisplayName("a number without representation in the value model is an error of the factory")
+    void whenFactoryCalledWithNumberWithoutRepresentationThenErrorValue(String description, BigDecimal number) {
+        assertThat(Value.of(number)).isEqualTo(Value.error(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS));
     }
 
-    @Test
-    @DisplayName("stripTrailingZeros overflow case is handled correctly")
-    void when_stripTrailingZerosOverflowCase_then_handledCorrectly() {
-        var extremeScale = Integer.MAX_VALUE;
-        var value        = new BigDecimal(BigInteger.valueOf(100), extremeScale);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersToFit")
+    @DisplayName("a number held beyond the limits is stored as the same value within them")
+    void whenConstructedWithNumberBeyondTheLimitsThenStoredWithinThem(String description, BigDecimal number) {
+        assertThat(new NumberValue(number).value()).isEqualByComparingTo(number).satisfies(stored -> {
+            assertThat(stored.precision()).isLessThanOrEqualTo(NumberValueLimits.MAX_DIGITS);
+            assertThat(Math.abs(stored.scale())).isLessThanOrEqualTo(NumberValueLimits.MAX_SCALE);
+        });
+    }
 
-        assertThatCode(() -> {
-            var num = new NumberValue(value);
-            num.hashCode();
-        }).doesNotThrowAnyException();
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithinLimits")
+    @DisplayName("a number within the limits is stored as it is held")
+    void whenConstructedWithNumberWithinTheLimitsThenStoredAsHeld(String description, BigDecimal number) {
+        assertThat(new NumberValue(number).value()).isSameAs(number);
     }
 
     @Test

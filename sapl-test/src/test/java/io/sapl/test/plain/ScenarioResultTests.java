@@ -74,7 +74,7 @@ class ScenarioResultTests {
             assertThat(r.isPassed()).isFalse();
             assertThat(r.isFailed()).isFalse();
             assertThat(r.isError()).isTrue();
-            assertThat(r.failureMessage()).isEqualTo("execution error");
+            assertThat(r.failureMessage()).isEqualTo(cause.getMessage());
             assertThat(r.failureCause()).isEqualTo(cause);
         });
     }

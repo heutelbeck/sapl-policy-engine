@@ -68,28 +68,28 @@ public class GraphQLFunctionLibrary {
             var gql = graphql.validateQuery(resource.query, resource."schema");
 
             // Access properties directly
-            gql.valid                   // boolean - query validity
-            gql.fields                  // array - all field names
-            gql.depth                   // integer - maximum nesting depth
-            gql.operation               // string - operation type (query/mutation/subscription)
-            gql.complexity              // integer - complexity score
+            gql.valid;                  // boolean - query validity
+            gql.fields;                 // array - all field names
+            gql.depth;                  // integer - maximum nesting depth
+            gql.operation;              // string - operation type (query/mutation/subscription)
+            gql.complexity;             // integer - complexity score
 
             // Security metrics
-            gql.security.aliasCount              // integer - aliased field count
-            gql.security.batchingScore           // integer - batching attack indicator
-            gql.security.maxPaginationLimit      // integer - highest pagination limit
-            gql.security.hasCircularFragments    // boolean - circular fragment detection
-            gql.security.isIntrospection         // boolean - introspection query
-            gql.security.directiveCount          // integer - directive count
-            gql.security.directivesPerField      // number - average directives per field
+            gql.security.aliasCount;             // integer - aliased field count
+            gql.security.batchingScore;          // integer - batching attack indicator
+            gql.security.maxPaginationLimit;     // integer - highest pagination limit
+            gql.security.hasCircularFragments;   // boolean - circular fragment detection
+            gql.security.isIntrospection;        // boolean - introspection query
+            gql.security.directiveCount;         // integer - directive count
+            gql.security.directivesPerField;     // number - average directives per field
 
             // AST details
-            gql.ast.operationName       // string - operation name
-            gql.ast.types               // array - types used
-            gql.ast.variables           // object - variable definitions
-            gql.ast.arguments           // object - field arguments
-            gql.ast.fragments           // object - fragment definitions
-            gql.ast.directives          // array - directive details
+            gql.ast.operationName;      // string - operation name
+            gql.ast.types;              // array - types used
+            gql.ast.variables;          // object - variable definitions
+            gql.ast.arguments;          // object - field arguments
+            gql.ast.fragments;          // object - fragment definitions
+            gql.ast.directives;         // array - directive details
             ```
 
             ## Functions
@@ -158,7 +158,7 @@ public class GraphQLFunctionLibrary {
             deny action == "execute";
               var gql = graphql.validateQuery(resource.query, resource."schema");
               var piiFields = ["ssn", "creditCard", "taxId"];
-              array.containsAny(gql.fields, piiFields);
+              piiFields any in gql.fields;
             ```
 
             ### Depth and Complexity Limiting
@@ -264,14 +264,14 @@ public class GraphQLFunctionLibrary {
     private static final float   CACHE_LOAD_FACTOR     = 0.75f;
     private static final boolean CACHE_ACCESS_ORDER    = true;
 
-    private static final String ERROR_NO_OPERATION_FOUND   = "No operation definition found.";
-    private static final String ERROR_QUERY_PARSE_FAILED   = "Failed to parse GraphQL query";
-    private static final String ERROR_QUERY_TOO_LARGE      = "Query exceeds maximum size of %d bytes.";
-    private static final String ERROR_SCHEMA_PARSE_FAILED  = "Schema parsing failed";
-    private static final String ERROR_SCHEMA_TOO_LARGE     = "Schema exceeds maximum size of %d bytes.";
-    private static final String ERROR_SHA256_NOT_AVAILABLE = "SHA-256 algorithm not available.";
+    static final String ERROR_NO_OPERATION_FOUND   = "No operation definition found.";
+    static final String ERROR_QUERY_PARSE_FAILED   = "Failed to parse GraphQL query: %s";
+    static final String ERROR_QUERY_TOO_LARGE      = "Query exceeds maximum size of %s bytes.";
+    static final String ERROR_SCHEMA_PARSE_FAILED  = "Schema parsing failed: %s";
+    static final String ERROR_SCHEMA_TOO_LARGE     = "Schema exceeds maximum size of %s bytes.";
+    static final String ERROR_SHA256_NOT_AVAILABLE = "SHA-256 algorithm not available.";
 
-    // JSON field names - common fields
+    // JSON field names: common fields
     private static final String FIELD_VALID       = "valid";
     private static final String FIELD_OPERATION   = "operation";
     private static final String FIELD_FIELDS      = "fields";
@@ -280,7 +280,7 @@ public class GraphQLFunctionLibrary {
     private static final String FIELD_COMPLEXITY  = "complexity";
     private static final String FIELD_ERRORS      = "errors";
 
-    // JSON field names - security metrics
+    // JSON field names: security metrics
     private static final String FIELD_SECURITY               = "security";
     private static final String FIELD_ALIAS_COUNT            = "aliasCount";
     private static final String FIELD_ROOT_FIELD_COUNT       = "rootFieldCount";
@@ -291,7 +291,7 @@ public class GraphQLFunctionLibrary {
     private static final String FIELD_DIRECTIVE_COUNT        = "directiveCount";
     private static final String FIELD_DIRECTIVES_PER_FIELD   = "directivesPerField";
 
-    // JSON field names - AST details
+    // JSON field names: AST details
     private static final String FIELD_AST            = "ast";
     private static final String FIELD_OPERATION_NAME = "operationName";
     private static final String FIELD_TYPES          = "types";
@@ -301,12 +301,12 @@ public class GraphQLFunctionLibrary {
     private static final String FIELD_FRAGMENT_COUNT = "fragmentCount";
     private static final String FIELD_DIRECTIVES     = "directives";
 
-    // JSON field names - schema AST
+    // JSON field names: schema AST
     private static final String FIELD_KIND      = "kind";
     private static final String FIELD_NAME      = "name";
     private static final String FIELD_TYPE_NAME = "typeName";
 
-    // Schema cache - LRU with size limit, keyed by SHA-256 hash to bound key memory
+    // Schema cache as LRU with size limit, keyed by SHA-256 hash to bound key memory.
     private static final Map<String, GraphQLSchema> SCHEMA_CACHE = Collections
             .synchronizedMap(new LinkedHashMap<>(MAX_SCHEMA_CACHE_SIZE, CACHE_LOAD_FACTOR, CACHE_ACCESS_ORDER) {
                 @Override
@@ -368,7 +368,7 @@ public class GraphQLFunctionLibrary {
      * the GraphQL schema definition (SDL) to validate against
      *
      * @return Value containing parsed query object with all metrics and validation
-     * results
+     * results, or an ErrorValue if the value model cannot hold a number of the query
      */
     @Function(docs = """
             ```
@@ -408,6 +408,9 @@ public class GraphQLFunctionLibrary {
             }
 
             val metrics = analyzeQueryInSinglePass(document);
+            if (metrics.numberError != null) {
+                return metrics.numberError;
+            }
             metrics.populateResult(result);
 
             return result.build();
@@ -431,7 +434,8 @@ public class GraphQLFunctionLibrary {
      * @param query
      * the GraphQL query string to parse and analyze
      *
-     * @return Value containing parsed query object with all metrics
+     * @return Value containing parsed query object with all metrics, or an
+     * ErrorValue if the value model cannot hold a number of the query
      */
     @Function(docs = """
             ```
@@ -455,6 +459,9 @@ public class GraphQLFunctionLibrary {
             result.put(FIELD_VALID, Value.of(true));
 
             val metrics = analyzeQueryInSinglePass(document);
+            if (metrics.numberError != null) {
+                return metrics.numberError;
+            }
             metrics.populateResult(result);
 
             return result.build();
@@ -671,7 +678,7 @@ public class GraphQLFunctionLibrary {
                               case SUBSCRIPTION -> OPERATION_SUBSCRIPTION;
                               };
         metrics.operationName = Objects.requireNonNullElse(firstOperation.getName(), "");
-        metrics.variables     = extractVariablesFromOperation(firstOperation);
+        metrics.variables     = extractVariablesFromOperation(firstOperation, metrics);
 
         for (OperationDefinition operation : operations) {
             analyzeSelectionSet(operation.getSelectionSet(), 0, metrics, true);
@@ -753,7 +760,7 @@ public class GraphQLFunctionLibrary {
             val argName  = argument.getName();
             val argValue = argument.getValue();
 
-            fieldArgs.put(argName, convertGraphQLValueToValue(argValue));
+            fieldArgs.put(argName, convertGraphQLValueToValue(argValue, metrics));
 
             if (PAGINATION_ARGS_LOWER.contains(argName.toLowerCase()) && argValue instanceof IntValue intValue) {
                 metrics.updateMaxPaginationLimit(saturatedLong(intValue.getValue()));
@@ -786,8 +793,8 @@ public class GraphQLFunctionLibrary {
 
             val argsNode = ObjectValue.builder();
             if (directive.getArguments() != null) {
-                directive.getArguments().forEach(
-                        argument -> argsNode.put(argument.getName(), convertGraphQLValueToValue(argument.getValue())));
+                directive.getArguments().forEach(argument -> argsNode.put(argument.getName(),
+                        convertGraphQLValueToValue(argument.getValue(), metrics)));
             }
             directiveNode.put(FIELD_ARGUMENTS, argsNode.build());
 
@@ -1007,13 +1014,17 @@ public class GraphQLFunctionLibrary {
      *
      * @param value
      * the GraphQL value to convert
+     * @param metrics
+     * the metrics accumulator, which keeps the error of a number the value model
+     * cannot hold
      *
      * @return Value representation with correct types
      */
-    private static Value convertGraphQLValueToValue(graphql.language.Value<?> value) {
+    private static Value convertGraphQLValueToValue(graphql.language.Value<?> value, QueryMetrics metrics) {
         return switch (value) {
-        case IntValue intValue                        -> Value.of(new BigDecimal(intValue.getValue()));
-        case FloatValue floatValue                    -> Value.of(floatValue.getValue().doubleValue());
+        case IntValue intValue                        ->
+            metrics.checkedNumber(Value.of(new BigDecimal(intValue.getValue())));
+        case FloatValue floatValue                    -> metrics.checkedNumber(Value.of(floatValue.getValue()));
         case StringValue stringValue                  -> {
             val string = stringValue.getValue();
             yield string != null ? Value.of(string) : Value.NULL;
@@ -1023,13 +1034,13 @@ public class GraphQLFunctionLibrary {
         case NullValue ignored                        -> Value.NULL;
         case graphql.language.ArrayValue arrayValue   -> {
             val array = ArrayValue.builder();
-            arrayValue.getValues().forEach(v -> array.add(convertGraphQLValueToValue(v)));
+            arrayValue.getValues().forEach(v -> array.add(convertGraphQLValueToValue(v, metrics)));
             yield array.build();
         }
         case graphql.language.ObjectValue objectValue -> {
             val object = ObjectValue.builder();
-            objectValue.getObjectFields()
-                    .forEach(field -> object.put(field.getName(), convertGraphQLValueToValue(field.getValue())));
+            objectValue.getObjectFields().forEach(
+                    field -> object.put(field.getName(), convertGraphQLValueToValue(field.getValue(), metrics)));
             yield object.build();
         }
         case VariableReference variableRef            -> {
@@ -1047,10 +1058,12 @@ public class GraphQLFunctionLibrary {
      *
      * @param operation
      * the operation definition
+     * @param metrics
+     * the metrics accumulator
      *
      * @return ObjectValue containing variable definitions with their default values
      */
-    private static ObjectValue extractVariablesFromOperation(OperationDefinition operation) {
+    private static ObjectValue extractVariablesFromOperation(OperationDefinition operation, QueryMetrics metrics) {
         val variables = ObjectValue.builder();
 
         if (operation.getVariableDefinitions() == null) {
@@ -1062,7 +1075,7 @@ public class GraphQLFunctionLibrary {
             val defaultValue = variableDefinition.getDefaultValue();
 
             if (defaultValue != null) {
-                variables.put(variableName, convertGraphQLValueToValue(defaultValue));
+                variables.put(variableName, convertGraphQLValueToValue(defaultValue, metrics));
             }
         }
 
@@ -1128,13 +1141,13 @@ public class GraphQLFunctionLibrary {
      *
      * @param exception
      * the exception that occurred
-     * @param context
-     * the context describing what operation failed
+     * @param template
+     * the message template taking the exception message
      *
      * @return Value containing error result
      */
-    private static Value handleParseException(Exception exception, String context) {
-        return createErrorResult(context + ": " + exception.getMessage());
+    private static Value handleParseException(Exception exception, String template) {
+        return createErrorResult(template.formatted(exception.getMessage()));
     }
 
     /**
@@ -1225,6 +1238,22 @@ public class GraphQLFunctionLibrary {
         int                 fragmentCount        = 0;
         boolean             hasCircularFragments = false;
         int                 directiveCount       = 0;
+        ErrorValue          numberError          = null;
+
+        /**
+         * Keeps the first error of a number the value model cannot hold.
+         *
+         * @param number
+         * the converted number or its error
+         *
+         * @return the argument
+         */
+        Value checkedNumber(Value number) {
+            if (numberError == null && number instanceof ErrorValue error) {
+                numberError = error;
+            }
+            return number;
+        }
 
         /**
          * Adds a field to the metrics collection.

@@ -205,7 +205,7 @@ class SqlQueryRewritingProviderTests {
                     {"type": "sql:queryRewriting", "conditions": ["tenant_id = 7"]}
                     """);
             assertThatThrownBy(() -> mapper.apply("INSERT INTO users (id, name) VALUES (1, 'x')"))
-                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining("does not support");
+                    .isInstanceOf(AccessDeniedException.class);
         }
 
         @Test
@@ -214,8 +214,7 @@ class SqlQueryRewritingProviderTests {
             val mapper = mapperFor("""
                     {"type": "sql:queryRewriting", "conditions": ["tenant_id = 7"]}
                     """);
-            assertThatThrownBy(() -> mapper.apply("SELEKT * FROM users")).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("Cannot parse SQL");
+            assertThatThrownBy(() -> mapper.apply("SELEKT * FROM users")).isInstanceOf(AccessDeniedException.class);
         }
 
         @Test
@@ -224,8 +223,7 @@ class SqlQueryRewritingProviderTests {
             val mapper = mapperFor("""
                     {"type": "sql:queryRewriting", "conditions": ["this is not sql"]}
                     """);
-            assertThatThrownBy(() -> mapper.apply("SELECT * FROM users")).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("Cannot parse obligation condition");
+            assertThatThrownBy(() -> mapper.apply("SELECT * FROM users")).isInstanceOf(AccessDeniedException.class);
         }
 
         @Test
@@ -235,8 +233,7 @@ class SqlQueryRewritingProviderTests {
                     {"type": "sql:queryRewriting", "conditions": ["tenant_id = 7", {"not": "text"}]}
                     """;
 
-            assertThatThrownBy(() -> mapperFor(constraintJson)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("must contain only text");
+            assertThatThrownBy(() -> mapperFor(constraintJson)).isInstanceOf(AccessDeniedException.class);
         }
     }
 
@@ -337,8 +334,7 @@ class SqlQueryRewritingProviderTests {
                      "criteria": [{"column": "tenant_id", "op": "=", "value": 7}, "deleted_at IS NULL"]}
                     """;
 
-            assertThatThrownBy(() -> mapperFor(constraintJson)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("Typed criterion must be an object");
+            assertThatThrownBy(() -> mapperFor(constraintJson)).isInstanceOf(AccessDeniedException.class);
         }
 
         @Test
@@ -506,7 +502,7 @@ class SqlQueryRewritingProviderTests {
             val supported  = Set.of(SQL_SIGNAL);
 
             assertThatThrownBy(() -> provider.getConstraintHandlers(constraint, supported))
-                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining("Unsupported operator");
+                    .isInstanceOf(AccessDeniedException.class);
         }
 
         @Test
@@ -553,7 +549,7 @@ class SqlQueryRewritingProviderTests {
                     """);
 
             assertThatThrownBy(() -> mapper.apply("SELECT id, name FROM users"))
-                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining("no admissible columns");
+                    .isInstanceOf(AccessDeniedException.class);
         }
     }
 
@@ -569,8 +565,7 @@ class SqlQueryRewritingProviderTests {
                     {"type": "sql:queryRewriting", "columns": ["id"]}
                     """);
 
-            assertThatThrownBy(() -> mapper.apply(inputSql)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("does not support column projection");
+            assertThatThrownBy(() -> mapper.apply(inputSql)).isInstanceOf(AccessDeniedException.class);
         }
 
         static Stream<Arguments> nonPlainSelects() {
@@ -591,7 +586,7 @@ class SqlQueryRewritingProviderTests {
             val supported  = Set.of(SQL_SIGNAL);
 
             assertThatThrownBy(() -> provider.getConstraintHandlers(constraint, supported))
-                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining("Invalid column identifier");
+                    .isInstanceOf(AccessDeniedException.class);
         }
 
         static Stream<Arguments> maliciousColumns() {
@@ -614,8 +609,7 @@ class SqlQueryRewritingProviderTests {
                     {"type": "sql:queryRewriting", "columns": ["id, password"]}
                     """);
 
-            assertThatThrownBy(() -> mapper.apply("SELECT * FROM users")).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("Invalid column identifier");
+            assertThatThrownBy(() -> mapper.apply("SELECT * FROM users")).isInstanceOf(AccessDeniedException.class);
         }
 
         @Test

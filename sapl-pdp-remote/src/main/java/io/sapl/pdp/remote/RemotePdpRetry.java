@@ -34,7 +34,7 @@ import reactor.util.retry.Retry;
 @UtilityClass
 class RemotePdpRetry {
 
-    static final String ERROR_STREAM_RECONNECT  = "PDP streaming connection lost, reconnecting (attempt {})";
+    static final String ERROR_STREAM_RECONNECT  = "PDP streaming connection lost, reconnecting (attempt {}).";
     static final String WARN_INSECURE_SSL       = "!!! ATTENTION: do not use insecure sslContext in production !!!";
     static final String WARN_INSECURE_SSL_DELIM = "------------------------------------------------------------------";
 
@@ -62,7 +62,7 @@ class RemotePdpRetry {
 
     // Exponential backoff capped at maxBackOffMillis, with 50% jitter
     // to avoid synchronized reconnect storms across clients.
-    private static Duration backoffWithJitter(long attempt, int firstBackoffMillis, int maxBackOffMillis) {
+    static Duration backoffWithJitter(long attempt, int firstBackoffMillis, int maxBackOffMillis) {
         val exponential = firstBackoffMillis * Math.pow(2d, attempt - 1d);
         val capped      = (long) Math.min(exponential, maxBackOffMillis);
         val jittered    = capped / 2L + ThreadLocalRandom.current().nextLong(capped / 2L + 1L);

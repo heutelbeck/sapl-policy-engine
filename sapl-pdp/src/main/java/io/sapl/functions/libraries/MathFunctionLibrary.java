@@ -20,6 +20,7 @@ package io.sapl.functions.libraries;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.Value;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -44,11 +45,11 @@ public class MathFunctionLibrary {
             All functions operate on JSON numbers and return numeric results or error values for invalid inputs.
             """;
 
-    private static final String ERROR_BASE_INVALID          = "Logarithm base must be positive and not equal to 1.";
-    private static final String ERROR_LOG_REQUIRES_POSITIVE = "Logarithm requires a positive value.";
-    private static final String ERROR_MIN_GREATER_THAN_MAX  = "Minimum must be less than or equal to maximum.";
-    private static final String ERROR_POWER_RESULTED_IN_NAN = "Power operation resulted in NaN (e.g., negative base with fractional exponent).";
-    private static final String ERROR_SQRT_NEGATIVE         = "Cannot calculate square root of a negative number.";
+    static final String ERROR_BASE_INVALID          = "Logarithm base must be positive and not equal to 1.";
+    static final String ERROR_LOG_REQUIRES_POSITIVE = "Logarithm requires a positive value.";
+    static final String ERROR_MIN_GREATER_THAN_MAX  = "Minimum must be less than or equal to maximum.";
+    static final String ERROR_POWER_RESULTED_IN_NAN = "Power operation resulted in NaN (e.g., negative base with fractional exponent).";
+    static final String ERROR_SQRT_NEGATIVE         = "Cannot calculate square root of a negative number.";
 
     private static final BigDecimal ONE_HALF = new BigDecimal("0.5");
 
@@ -156,7 +157,7 @@ public class MathFunctionLibrary {
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value ceil(NumberValue value) {
-        return Value.of(value.value().setScale(0, RoundingMode.CEILING));
+        return NumberValueLimits.boundedNumber(value.value().setScale(0, RoundingMode.CEILING));
     }
 
     /**
@@ -181,7 +182,7 @@ public class MathFunctionLibrary {
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value floor(NumberValue value) {
-        return Value.of(value.value().setScale(0, RoundingMode.FLOOR));
+        return NumberValueLimits.boundedNumber(value.value().setScale(0, RoundingMode.FLOOR));
     }
 
     /**
@@ -207,7 +208,7 @@ public class MathFunctionLibrary {
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value round(NumberValue value) {
-        return Value.of(value.value().add(ONE_HALF).setScale(0, RoundingMode.FLOOR));
+        return NumberValueLimits.boundedNumber(value.value().add(ONE_HALF).setScale(0, RoundingMode.FLOOR));
     }
 
     /**
@@ -322,15 +323,16 @@ public class MathFunctionLibrary {
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value clamp(NumberValue value, NumberValue minimum, NumberValue maximum) {
-        val clampValue = value.value().doubleValue();
-        val minValue   = minimum.value().doubleValue();
-        val maxValue   = maximum.value().doubleValue();
-
-        if (minValue > maxValue) {
+        if (minimum.value().compareTo(maximum.value()) > 0) {
             return Value.error(ERROR_MIN_GREATER_THAN_MAX);
         }
-
-        return Value.of(Math.clamp(clampValue, minValue, maxValue));
+        if (value.value().compareTo(minimum.value()) < 0) {
+            return minimum;
+        }
+        if (value.value().compareTo(maximum.value()) > 0) {
+            return maximum;
+        }
+        return value;
     }
 
     /**

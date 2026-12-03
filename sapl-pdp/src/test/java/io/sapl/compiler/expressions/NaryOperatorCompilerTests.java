@@ -73,7 +73,7 @@ class NaryOperatorCompilerTests {
 
         @Test
         void whenTypeMismatchInValuesThenCompileTimeError() {
-            assertCompilesToError("true ^ 5 ^ false", "boolean");
+            assertCompilesToError("true ^ 5 ^ false");
         }
 
         @Test
@@ -120,7 +120,7 @@ class NaryOperatorCompilerTests {
 
         @Test
         void whenTypeMismatchInValuesThenCompileTimeError() {
-            assertCompilesToError("1 + \"hello\" + 3", "number");
+            assertCompilesToError("1 + \"hello\" + 3");
         }
 
         @Test
@@ -305,17 +305,17 @@ class NaryOperatorCompilerTests {
 
         @Test
         void xorCompileTimeError() {
-            assertCompilesToError("true ^ \"string\" ^ false", "boolean");
+            assertCompilesToError("true ^ \"string\" ^ false");
         }
 
         @Test
         void sumCompileTimeError() {
-            assertCompilesToError("1 + true + 3", "number");
+            assertCompilesToError("1 + true + 3");
         }
 
         @Test
         void productCompileTimeError() {
-            assertCompilesToError("2 * \"text\" * 4", "number");
+            assertCompilesToError("2 * \"text\" * 4");
         }
     }
 

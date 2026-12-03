@@ -15,6 +15,10 @@
     <logger name="io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint" level="WARN" additivity="false"/>
     <logger name="io.sapl.pdp.remote.RemotePdpRetry" level="WARN" additivity="false"/>
 
+    <!-- Tests deliberately make the PDP refuse the SAPL binary format and assert
+         on the fallback warning captured via a ListAppender. Kept off the console. -->
+    <logger name="io.sapl.pdp.remote.RSocketPool" level="WARN" additivity="false"/>
+
     <!-- A test deliberately presents an untrusted self-signed certificate to a
          strict-trust client and asserts it fails closed. The expected handshake
          failure is reported here at WARN with a full stack trace. -->

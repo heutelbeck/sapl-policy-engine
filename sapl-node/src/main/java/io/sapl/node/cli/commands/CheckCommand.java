@@ -40,13 +40,13 @@ import static io.sapl.node.cli.support.PdpSetup.ERROR_REMOTE_CONNECTION;
  * <p>
  * Exit codes:
  * <ul>
- * <li>0 - simple PERMIT (no obligations, no resource transformation)</li>
- * <li>1 - error during evaluation</li>
- * <li>2 - DENY</li>
- * <li>3 - NOT_APPLICABLE</li>
- * <li>4 - INDETERMINATE, or PERMIT with obligations/resource
+ * <li>0: simple PERMIT (no obligations, no resource transformation)</li>
+ * <li>1: error during evaluation</li>
+ * <li>2: DENY</li>
+ * <li>3: NOT_APPLICABLE</li>
+ * <li>4: INDETERMINATE, or PERMIT with obligations/resource
  * transformation</li>
- * <li>5 - SUSPEND</li>
+ * <li>5: SUSPEND</li>
  * </ul>
  */
 // @formatter:off

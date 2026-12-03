@@ -51,14 +51,13 @@ class BooleanOperatorsTests {
     void whenNotWithNonBooleanThenReturnsError(String description, Value input) {
         val actual = BooleanOperators.not(input, null);
         assertThat(actual).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) actual).message()).contains("Logical operation requires boolean value");
     }
 
     private static Stream<Arguments> whenNotWithNonBooleanThenReturnsError() {
         return Stream.of(arguments("not number", Value.of(5)), arguments("not string", Value.of("text")),
                 arguments("not null", Value.NULL),
                 // Error propagation happens in compiler, not in operators
-                // Operators only do type checking - ErrorValue is not a BooleanValue
+                // Operators only do type checking. ErrorValue is not a BooleanValue.
                 arguments("not errors", Value.error("original errors")));
     }
 

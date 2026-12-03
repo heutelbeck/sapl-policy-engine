@@ -17,6 +17,7 @@
  */
 package io.sapl.pdp.configuration;
 
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
@@ -126,6 +127,21 @@ class PdpVoterSourceStatusTrackingTests {
     @Nested
     @DisplayName("when a configuration fails to compile")
     class WhenLoadFails {
+
+        @Test
+        @DisplayName("then a configuration with an invalid compiler option does not replace the loaded one")
+        void thenInvalidCompilerOptionKeepsThePreviousConfiguration() {
+            val source  = createSource();
+            val options = ObjectValue.builder().put("maxDnfClauses", Value.of(0)).build();
+
+            source.loadConfiguration(validConfig("default", "config-1"));
+            source.loadConfiguration(new PDPConfiguration("default", "config-2", CombiningAlgorithm.DEFAULT, options,
+                    List.of(VALID_POLICY), EMPTY_DATA));
+
+            assertThat(source.getPdpStatus("default")).hasValueSatisfying(status -> assertThat(status)
+                    .returns(PdpState.STALE, PdpStatus::state).returns("config-1", PdpStatus::configurationId)
+                    .extracting(PdpStatus::lastError).asString().contains("maxDnfClauses"));
+        }
 
         @Test
         @DisplayName("then a broken first load serves an error voter in ERROR state")

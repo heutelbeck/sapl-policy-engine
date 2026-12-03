@@ -50,7 +50,7 @@ import reactor.core.publisher.Mono;
  * runs, so {@link ErrorSignal} handlers
  * cannot transform them.
  * <p>
- * Empty-Mono RAPs still consult the PDP - a {@code null} returnedObject is
+ * Empty-Mono RAPs still consult the PDP. A {@code null} returnedObject is
  * threaded through enforcement so an empty
  * result cannot bypass policy. {@link Mono}{@code <Void>} returns ride this
  * same path: the OutputSignal fires with
@@ -69,9 +69,9 @@ import reactor.core.publisher.Mono;
 @RequiredArgsConstructor
 public final class PostEnforcePolicyEnforcementPoint implements MethodInterceptor {
 
-    private static final String ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT = "Access Denied by @PostEnforce PEP. The PDP decision was %s, not PERMIT.";
-    private static final String ERROR_NULL_RAP_RETURN                   = "@PostEnforce method returned null instead of a Mono.";
-    private static final String ERROR_UNSUPPORTED_RETURN_TYPE           = "@PostEnforce reactive PEP currently supports Mono only. Found return type %s.";
+    static final String ERROR_ACCESS_DENIED_DECISION_NOT_PERMIT = "Access Denied by @PostEnforce PEP. The PDP decision was %s, not PERMIT.";
+    static final String ERROR_NULL_RAP_RETURN                   = "@PostEnforce method returned null instead of a Mono.";
+    static final String ERROR_UNSUPPORTED_RETURN_TYPE           = "@PostEnforce reactive PEP currently supports Mono only. Found return type %s.";
 
     private static final Object EMPTY_RAP_MARKER = new Object();
 

@@ -30,7 +30,7 @@ import java.util.List;
  */
 public record QualifiedName(@NonNull List<String> parts) implements Serializable {
 
-    private static final String ERROR_CANNOT_BE_EMPTY = "Qualified name cannot be empty.";
+    static final String ERROR_CANNOT_BE_EMPTY = "Qualified name cannot be empty.";
 
     public QualifiedName {
         parts = List.copyOf(parts);

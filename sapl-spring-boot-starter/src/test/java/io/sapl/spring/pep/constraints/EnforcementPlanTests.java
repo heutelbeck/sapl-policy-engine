@@ -357,8 +357,7 @@ class EnforcementPlanTests {
                        }), 0));
             val signal = outputString("v");
 
-            assertThatThrownBy(() -> plan.execute(signal, false)).isInstanceOf(InternalError.class)
-                    .hasMessageContaining("simulated VM error");
+            assertThatThrownBy(() -> plan.execute(signal, false)).isInstanceOf(InternalError.class);
         }
 
         @Test

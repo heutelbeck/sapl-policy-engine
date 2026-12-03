@@ -147,7 +147,7 @@ class TraccarPolicyInformationPointIT {
             val testConfig = (ObjectValue) json(settingsTemplate.formatted(host, port));
             try (val stream = TRACCAR_PIP.server(testConfig, secrets)) {
                 StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(5))
-                        .awaitsNext(v -> assertThat(((ObjectValue) v).containsKey(TraccarSchemata.MAP_URL)).isTrue());
+                        .awaitsNext(v -> assertThat(((ObjectValue) v).containsKey("mapUrl")).isTrue());
             }
         }
 
@@ -246,7 +246,7 @@ class TraccarPolicyInformationPointIT {
                     .traccarPosition((TextValue) id, cfg, secrets);
             BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> position        = (id, cfg) -> TRACCAR_PIP
                     .position((TextValue) id, cfg, secrets);
-            return Stream.of(arguments("device", device, TraccarSchemata.NAME),
+            return Stream.of(arguments("device", device, "name"),
                     arguments("traccarPosition", traccarPosition, TraccarSchemata.LONGITUDE),
                     arguments("position", position, "coordinates"));
         }

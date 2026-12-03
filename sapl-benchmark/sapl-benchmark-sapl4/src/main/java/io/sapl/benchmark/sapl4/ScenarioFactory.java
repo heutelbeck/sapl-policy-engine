@@ -53,7 +53,7 @@ class ScenarioFactory {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
 
-    private static final String ERROR_UNKNOWN_SCENARIO = "Unknown scenario: %s. Available: %s.";
+    static final String ERROR_UNKNOWN_SCENARIO = "Unknown scenario: %s. Available: %s.";
 
     private static final String PDP_JSON_TEMPLATE = """
             {

@@ -85,8 +85,8 @@ public interface Stream<T> extends AutoCloseable {
      * indefinite wait.
      * @return the next value, or {@code null} on completion
      * @throws InterruptedException if the calling thread is interrupted
-     * while waiting (other than by the internal watchdog) - the
-     * interrupt flag is preserved per the JDK convention
+     * while waiting (other than by the internal watchdog). The
+     * interrupt flag is preserved per the JDK convention.
      * @throws TimeoutException if no value arrived before the deadline
      * expired and the stream is still alive
      * @throws IllegalArgumentException if {@code timeout} is null,
@@ -145,10 +145,10 @@ public interface Stream<T> extends AutoCloseable {
     /**
      * Polls for the next value without blocking. Returns one of:
      * <ul>
-     * <li>{@link Poll.Value} - a value was available and is consumed</li>
-     * <li>{@link Poll.Empty} - no value was available, the stream is
+     * <li>{@link Poll.Value}: a value was available and is consumed</li>
+     * <li>{@link Poll.Empty}: no value was available, the stream is
      * still open and may yield a value later</li>
-     * <li>{@link Poll.Done} - the stream has completed, no further
+     * <li>{@link Poll.Done}: the stream has completed, no further
      * values will be produced</li>
      * </ul>
      * <p>
@@ -188,7 +188,7 @@ public interface Stream<T> extends AutoCloseable {
      * Joins the given thread, swallowing any {@link InterruptedException}
      * encountered during the wait. Used by {@link #awaitNext(Duration)}
      * when the caller already knows the watchdog has done (or is about
-     * to do) {@link Thread#interrupt()} on the caller; the caller
+     * to do) {@link Thread#interrupt()} on the caller. The caller
      * follows this with {@link Thread#interrupted()} to clear the flag.
      */
     private static void joinUninterruptibly(Thread thread) {

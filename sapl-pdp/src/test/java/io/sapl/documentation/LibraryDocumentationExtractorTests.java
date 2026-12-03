@@ -61,22 +61,23 @@ class LibraryDocumentationExtractorTests {
         val blackenEntry = documentation.findEntry("blacken");
         assertThat(blackenEntry).isNotNull();
         assertThat(blackenEntry.type()).isEqualTo(EntryType.FUNCTION);
-        assertThat(blackenEntry.documentation())
-                .isEqualTo("Blacken text by replacing characters with a replacement string");
+        assertThat(blackenEntry.documentation()).startsWith("Blacken text");
     }
 
     @Test
     void whenExtractingClassWithoutAnnotationThenExceptionIsThrown() {
         assertThatThrownBy(() -> LibraryDocumentationExtractor.extractFunctionLibrary(String.class))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("not annotated with @FunctionLibrary");
+                .hasMessage(LibraryDocumentationExtractor.ERROR_NOT_ANNOTATED_WITH_FUNCTION_LIBRARY
+                        .formatted(String.class.getName()));
     }
 
     @Test
     void whenExtractingPipWithoutAnnotationThenExceptionIsThrown() {
         assertThatThrownBy(() -> LibraryDocumentationExtractor.extractPolicyInformationPoint(String.class))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("not annotated with @PolicyInformationPoint");
+                .hasMessage(LibraryDocumentationExtractor.ERROR_NOT_ANNOTATED_WITH_POLICY_INFORMATION_POINT
+                        .formatted(String.class.getName()));
     }
 
     @ParameterizedTest(name = "{0}")

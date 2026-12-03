@@ -87,7 +87,7 @@ public class ExpressionEvaluator {
             }
 
             return Optional.of(ValueJsonMarshaller.toJsonNode(schemaObject));
-        } catch (Exception e) {
+        } catch (Exception | StackOverflowError e) {
             // Content-assist compiles and evaluates attacker-influenced schema expressions.
             // Any failure (compile, evaluation, marshalling, or an unexpected node type)
             // must degrade to no proposal, never escape to the dispatch layer.

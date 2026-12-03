@@ -23,11 +23,13 @@ import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.test.verification.MockVerificationError;
 import io.sapl.test.verification.Times;
+import lombok.val;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentMatchers;
 
 import java.util.List;
@@ -71,6 +73,25 @@ class MockingFunctionBrokerTests {
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(expected);
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(expected);
         verify(delegate, never()).evaluateFunction(ArgumentMatchers.any());
+    }
+
+    @ParameterizedTest(name = "delegate answers {0}")
+    @ValueSource(booleans = { true, false })
+    @DisplayName("Whether a call accepts errors is decided by the delegate, also for a mocked function")
+    void whenAskedWhetherCallAcceptsErrorsThenTheDelegateDecides(boolean delegateAnswer) {
+        broker.mock(FUNCTION_NAME, args(any()), Value.of("mocked"));
+        when(delegate.acceptsErrors(FUNCTION_NAME, 1)).thenReturn(delegateAnswer);
+
+        assertThat(broker.acceptsErrors(FUNCTION_NAME, 1)).isEqualTo(delegateAnswer);
+    }
+
+    @Test
+    @DisplayName("Without a delegate no call accepts errors")
+    void whenNoDelegateThenNoCallAcceptsErrors() {
+        val withoutDelegate = new MockingFunctionBroker();
+        withoutDelegate.mock(FUNCTION_NAME, args(any()), Value.of("mocked"));
+
+        assertThat(withoutDelegate.acceptsErrors(FUNCTION_NAME, 1)).isFalse();
     }
 
     @Test
@@ -143,7 +164,7 @@ class MockingFunctionBrokerTests {
     void whenMockWithNoReturnValues_thenThrowsException() {
         var argsParam = args();
         assertThatThrownBy(() -> broker.mock(FUNCTION_NAME, argsParam)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("At least one return value");
+                .hasMessage(MockingFunctionBroker.ERROR_NO_RETURN_VALUES);
     }
 
     @Test
@@ -245,7 +266,7 @@ class MockingFunctionBrokerTests {
         var exactResult = Value.of("exact");
         var specificArg = Value.of("specific");
 
-        // Register exact BEFORE any - should still work
+        // Register exact BEFORE any. It should still work.
         broker.mock(FUNCTION_NAME, args(eq(specificArg)), exactResult);
         broker.mock(FUNCTION_NAME, args(any()), anyResult);
 
@@ -383,7 +404,8 @@ class MockingFunctionBrokerTests {
         var value             = Value.of("value");
 
         assertThatThrownBy(() -> broker.mock(FUNCTION_NAME, invalidParameters, value))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("args()");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(MockingFunctionBroker.ERROR_ARGUMENTS_MUST_USE_ARGS);
     }
 
     @Test
@@ -766,7 +788,8 @@ class MockingFunctionBrokerTests {
         var onceVerify    = once();
 
         assertThatThrownBy(() -> broker.verify(FUNCTION_NAME, invalidParams, onceVerify))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("args()");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(MockingFunctionBroker.ERROR_ARGUMENTS_MUST_USE_ARGS);
     }
 
     private static FunctionInvocation invocation(String functionName, Value... arguments) {

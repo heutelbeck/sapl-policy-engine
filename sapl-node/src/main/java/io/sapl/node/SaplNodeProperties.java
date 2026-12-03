@@ -40,7 +40,7 @@ import lombok.val;
 @ConfigurationProperties(prefix = "io.sapl.node")
 public class SaplNodeProperties implements InitializingBean {
 
-    private static final String ERROR_DUPLICATE_API_KEY_ID  = "SAPL Node refused to start. Duplicate api-key-id '%s' in user configuration.";
+    static final String         ERROR_DUPLICATE_API_KEY_ID  = "SAPL Node refused to start. Duplicate api-key-id '%s' in user configuration.";
     private static final String ACTION_DUPLICATE_API_KEY_ID = """
             Each api-key-id under io.sapl.node.users must be unique. The
             api-key-id is the middle segment of the wire token sapl_<id>_<secret>
@@ -52,7 +52,7 @@ public class SaplNodeProperties implements InitializingBean {
 
             then replace the duplicates.""";
 
-    private static final String ERROR_MISSING_API_KEY_ID  = "SAPL Node refused to start. User '%s' has an api-key but no api-key-id configured.";
+    static final String         ERROR_MISSING_API_KEY_ID  = "SAPL Node refused to start. User '%s' has an api-key but no api-key-id configured.";
     private static final String ACTION_MISSING_API_KEY_ID = """
             Every api-key user entry needs an api-key-id, the middle segment of
             the wire token sapl_<id>_<secret>, so the server can find the entry.
@@ -63,7 +63,7 @@ public class SaplNodeProperties implements InitializingBean {
 
             then copy both the api-key-id and api-key into the user entry.""";
 
-    private static final String ERROR_MISSING_PDP_ID  = "SAPL Node refused to start. User '%s' has no pdp-id configured and reject-on-missing-pdp-id is enabled.";
+    static final String         ERROR_MISSING_PDP_ID  = "SAPL Node refused to start. User '%s' has no pdp-id configured and reject-on-missing-pdp-id is enabled.";
     private static final String ACTION_MISSING_PDP_ID = """
             Either set a pdp-id on the user entry:
 
@@ -170,7 +170,7 @@ public class SaplNodeProperties implements InitializingBean {
     /**
      * Returns an O(1) lookup map from {@code api-key-id} (the public middle
      * segment of {@code sapl_<id>_<secret>}) to user entry. Built at
-     * {@link #setUsers} time; users without an {@code api-key-id} configured
+     * {@link #setUsers} time. Users without an {@code api-key-id} configured
      * are omitted.
      *
      * @return immutable map by api-key-id. Empty when no users configured

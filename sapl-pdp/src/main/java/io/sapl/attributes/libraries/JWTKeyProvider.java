@@ -17,7 +17,10 @@
  */
 package io.sapl.attributes.libraries;
 
+import com.heutelbeck.rustregex4j.IsMatch;
+import com.heutelbeck.rustregex4j.Regex;
 import io.sapl.api.SaplVersion;
+import io.sapl.compiler.util.LinearRegex;
 import lombok.experimental.StandardException;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -39,7 +42,6 @@ import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.regex.Pattern;
 
 /**
  * Retrieves public keys from a remote JWT authorization server with
@@ -55,18 +57,18 @@ import java.util.regex.Pattern;
 @Slf4j
 public class JWTKeyProvider {
 
-    private static final String ERROR_JWT_KEY_CACHING_CONFIGURATION  = "The provided caching configuration was not understood: ";
-    private static final String WARN_JWT_KEY_SERVER_HTTP             = "JWT public-key server returned HTTP {} for kid '{}' at '{}'. Token signatures cannot be verified.";
-    private static final String WARN_JWT_KEY_SERVER_INSECURE_ALLOWED = "Fetching JWT trust anchor for kid '{}' from '{}' over an insecure scheme because 'allowInsecureHttp' is enabled in the key-server configuration. A network attacker on this hop can forge tokens this PIP will trust. Do not use in production.";
-    private static final String WARN_JWT_KEY_SERVER_INSECURE_SCHEME  = "JWT public-key server URI '{}' for kid '{}' does not use https; refusing to fetch the trust anchor over an unauthenticated channel. Token signatures cannot be verified. Enable 'allowInsecureHttp' in the key-server configuration only for local development.";
-    private static final String WARN_JWT_KEY_SERVER_IO               = "JWT public-key fetch failed for kid '{}' at '{}': {}. Token signatures cannot be verified.";
-    private static final String WARN_JWT_KEY_SERVER_OVERSIZE         = "JWT public-key response for kid '{}' from '{}' exceeded the {}-byte limit and was rejected. Token signatures cannot be verified.";
-    private static final String WARN_JWT_KID_REJECTED                = "JWT public-key fetch rejected: the key id contains characters outside the permitted set [A-Za-z0-9._-]. Token signatures cannot be verified.";
+    static final String ERROR_JWT_KEY_CACHING_CONFIGURATION  = "The provided caching configuration was not understood: %s.";
+    static final String WARN_JWT_KEY_SERVER_HTTP             = "JWT public-key server returned HTTP {} for kid '{}' at '{}'. Token signatures cannot be verified.";
+    static final String WARN_JWT_KEY_SERVER_INSECURE_ALLOWED = "Fetching JWT trust anchor for kid '{}' from '{}' over an insecure scheme because 'allowInsecureHttp' is enabled in the key-server configuration. A network attacker on this hop can forge tokens this PIP will trust. Do not use in production.";
+    static final String WARN_JWT_KEY_SERVER_INSECURE_SCHEME  = "JWT public-key server URI '{}' for kid '{}' does not use https. The trust anchor is not fetched over an unauthenticated channel. Token signatures cannot be verified. Enable 'allowInsecureHttp' in the key-server configuration only for local development.";
+    static final String WARN_JWT_KEY_SERVER_IO               = "JWT public-key fetch failed for kid '{}' at '{}': {}. Token signatures cannot be verified.";
+    static final String WARN_JWT_KEY_SERVER_OVERSIZE         = "JWT public-key response for kid '{}' from '{}' exceeded the {}-byte limit and was rejected. Token signatures cannot be verified.";
+    static final String WARN_JWT_KID_REJECTED                = "JWT public-key fetch rejected: the key id contains characters outside the permitted set [A-Za-z0-9._-]. Token signatures cannot be verified.";
 
     // The kid comes from an unverified JWT header and is interpolated into the
     // operator's key-server URI template. Restricting it to base64url-safe
     // characters prevents path, query, authority, or CRLF injection.
-    private static final Pattern  SAFE_KEY_ID            = Pattern.compile("[A-Za-z0-9._-]+");
+    private static final Regex    SAFE_KEY_ID            = LinearRegex.compileWholeTextOrRefuse("[A-Za-z0-9._-]+");
     public static final String    PUBLIC_KEY_URI_KEY     = "uri";
     public static final String    PUBLIC_KEY_METHOD_KEY  = "method";
     public static final String    KEY_CACHING_TTL_MILLIS = "keyCachingTtlMillis";
@@ -139,7 +141,7 @@ public class JWTKeyProvider {
 
         val jTtl = jPublicKeyServer.get(KEY_CACHING_TTL_MILLIS);
         if (null != jTtl && !jTtl.canConvertToLong()) {
-            throw new CachingException(ERROR_JWT_KEY_CACHING_CONFIGURATION + jTtl);
+            throw new CachingException(ERROR_JWT_KEY_CACHING_CONFIGURATION.formatted(jTtl));
         }
 
         val jInsecure         = jPublicKeyServer.get(ALLOW_INSECURE_HTTP);
@@ -180,7 +182,7 @@ public class JWTKeyProvider {
             return DEFAULT_CACHING_TTL;
         }
         if (!jTtl.canConvertToLong()) {
-            throw new CachingException(ERROR_JWT_KEY_CACHING_CONFIGURATION + jTtl);
+            throw new CachingException(ERROR_JWT_KEY_CACHING_CONFIGURATION.formatted(jTtl));
         }
         return jTtl.longValue();
     }
@@ -224,7 +226,8 @@ public class JWTKeyProvider {
 
     private Optional<Key> fetchPublicKey(String kid, String publicKeyUri, String publicKeyRequestMethod,
             boolean allowInsecureHttp) {
-        if (!SAFE_KEY_ID.matcher(kid).matches()) {
+        // A key id the engine cannot search is not known to be safe.
+        if (!(SAFE_KEY_ID.isMatch(kid) instanceof IsMatch(var safe) && safe)) {
             log.warn(WARN_JWT_KID_REJECTED);
             return Optional.empty();
         }

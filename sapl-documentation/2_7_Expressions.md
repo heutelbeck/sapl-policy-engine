@@ -121,7 +121,7 @@ For denoting objects, the keys can be strings or bare identifiers, and the value
 ```sapl
 {
     "id" : (3+5),
-    "name" : functions.generate_name()
+    "name" : string.toUpperCase(subject.name)
 }
 ```
 
@@ -145,14 +145,16 @@ It evaluates to the variable’s or the subscription attribute’s value.
 A basic function expression consists of a function name and any number of arguments between parentheses which are separated by commas. The arguments must be expressions, e.g.
 
 ```sapl
-library.a_function(subject.name, (environment.day_of_week + 1))
+math.max(subject.clearance, (environment.threatLevel + 1))
 ```
 
-Each function is available under its fully qualified name. The fully qualified name starts with the library name, consisting of one or more identifiers separated by periods `.` (e.g., `sapl.functions.simple`). The library name is followed by a period `.` and an identifier for the function name (e.g., `sapl.functions.simple.append`). Which function libraries are available depends on the configuration of the PDP.
+Each function is available under its fully qualified name. The fully qualified name consists of exactly two identifiers separated by a period `.`: the library name (e.g., `string`) followed by the function name (e.g., `string.append`). A name with more than two parts is an error. Which function libraries are available depends on the configuration of the PDP.
 
-[Imports](../2_9_Imports/) at the beginning of a SAPL document can be used to make functions available under shorter names. A basic import makes a function available under its simple name (e.g., `import sapl.functions.simple.append` makes `append` available). An aliased import provides an alternative name (e.g., `import sapl.functions.simple.append as add` makes it available as `add`).
+[Imports](../2_9_Imports/) at the beginning of a SAPL document can be used to make functions available under shorter names. A basic import makes a function available under its simple name (e.g., `import string.append` makes `append` available). An aliased import provides an alternative name (e.g., `import string.append as add` makes it available as `add`).
 
 If there are no arguments passed to the function, empty parentheses have to be denoted (e.g., `random_number()`).
+
+If an argument evaluates to an error, the function is not called and the error is the result of the function call. The only exceptions are functions that declare that they accept errors. Such a function is called with the error as its argument, so that it can inspect or replace it. The standard libraries have four of them: `standard.onErrorMap`, `reflect.isError`, `reflect.isDefined` and `reflect.typeOf`. For example, `standard.onErrorMap(1/0, 999)` is `999`, while `standard.length(1/0)` is the error of the division.
 
 When evaluating a function expression, the expressions representing the function call arguments are evaluated first. Afterward, the results are passed to the function as arguments. The expression evaluates to the function's return value.
 
@@ -226,7 +228,10 @@ Except for the unary operators, multiple operators with the same precedence (e.g
 
    `exp1 =~ exp2`
 
-   The expression evaluates to `true` if the result of evaluating `exp1` matches the pattern contained in the result of evaluating `exp2`. The pattern needs to be specified according to the [java.util.regex package](https://docs.oracle.com/javase/7/docs/api/java/util/regex/Pattern.html).
+   The expression evaluates to `true` if the result of evaluating `exp1` matches the pattern contained in the result of evaluating `exp2`. The pattern must match the whole text: `"administrator" =~ "admin"` is `false`, `"administrator" =~ "admin.*"` is `true`. If `exp1` is not a string, the expression evaluates to `false`. If `exp2` is not a string or not a valid pattern, the expression evaluates to an error. A constant pattern that is not valid is reported when the policy is compiled.
+
+   Patterns are written in the syntax of the Rust [regex crate](https://docs.rs/regex/1.13.2/regex/#syntax) and are matched in time linear in the length of the text, without backtracking. A text the engine cannot search, because it is longer than the text limit or holds an unpaired surrogate, makes the expression an error. See [Regular Expressions](#regular-expressions) for the syntax and its limits.
+
 4. `in` (element of)
 
    Assuming `exp1` is an expression and `exp2` is an expression evaluating to an array, the `in` operator can be used:
@@ -253,6 +258,40 @@ Except for the unary operators, multiple operators with the same precedence (e.g
    Comparison operators (`<`, `>`, `<=`, `>=`, `in`, `any in`, `all in`) have precedence **7**. The `has` operator (see below) has precedence **6.5**. Equality operators (`==`, `!=`, `=~`) have precedence **6**. This is important for combining them with logical operators (see below).
 
    All comparison and equality operators are **non-associative**, i.e., an expression may not contain multiple comparison operators (like `3 < var < 5`). However, they can be combined with logical operators which have a different precedence (thus, the faulty example could be replaced by `3 < var && var < 5`).
+
+### Regular Expressions
+
+SAPL uses the syntax of the Rust [regex crate](https://docs.rs/regex/1.13.2/regex/#syntax), version 1.13.2, for every regular expression: the `=~` operator, the functions of the `patterns` library, the `pattern` and `patternProperties` keywords of [JSON schemas](../2_10_Schemas/#patterns-in-schemas), the `=~` conditions of the content filter of the [Spring integration](../6_3_Spring/), and the `text with regex` matcher of the [test language](../5_5_Matchers/). The engine uses the crate through the library [rustregex4j](https://github.com/heutelbeck/rustregex4j). The engine matches in time linear in the length of the text and never backtracks, even if the pattern or the text comes from the authorization subscription. Up to SAPL 4.1.x, patterns followed `java.util.regex`. The changelog lists the differences.
+
+#### Whole Text or Any Part
+
+The `=~` operator, the `=~` conditions of the content filter and the `text with regex` matcher match the whole text: `"administrator" =~ "admin"` is `false`, `"administrator" =~ "admin.*"` is `true`. The `pattern` and `patternProperties` keywords of JSON schemas match if the pattern matches any part of the text, as the JSON Schema specification demands. The functions of the `patterns` library state in their documentation whether they match the whole text or search it.
+
+#### Syntax
+
+- Look-ahead, look-behind, backreferences and atomic groups do not exist. A pattern that uses them is invalid. There are no possessive quantifiers either: `a*+` is a repetition of `a*`.
+- The classes `\d`, `\w`, `\s` and the word boundary `\b` follow Unicode: `\d` holds every decimal digit such as the Arabic-Indic `٣`, `\w` every letter, mark and digit such as `é`. To restrict them to ASCII, use `(?-u:\d)`, `(?-u:\w)` and `(?-u:\b)`, or explicit classes such as `[0-9]` and `[A-Za-z0-9_]`. The POSIX classes such as `[[:alpha:]]` hold ASCII characters only. Unicode classes such as `\p{L}`, `\p{Lu}`, `\p{Nd}` or `\p{Greek}` select scripts and categories, also in their long forms such as `\p{Letter}`.
+- `(?i)` matches without regard to case by the simple case folding of Unicode.
+- A backslash escapes only characters that have a meaning in patterns, such as `\.`, `\*` or `\-`. A backslash before a letter or digit without a meaning, such as `\h`, `\Z` or `\1`, makes the pattern invalid. There is no quoted section `\Q...\E`; escape each metacharacter instead. Within a class, `&&`, `--` and `~~` are the intersection, difference and symmetric difference of classes, so `[a-z&&[^aeiou]]` holds the consonants.
+- `.` matches every character except the line feed, `^` and `$` match at the start and the end of the text only. The flags `(?s)` and `(?m)` change this.
+
+#### Limits
+
+Every pattern and every text is bounded, so that no pattern and no text can exhaust the time or memory of the engine:
+
+| Limit | Default | Compiler option |
+|---|---|---|
+| Length of a pattern | 1024 bytes in UTF-8 | [`regexMaxPatternBytes`](../2_2_PDPConfiguration/#regexMaxPatternBytes) |
+| Size of the compiled pattern | 256 kilobytes | [`regexSizeLimitKilobytes`](../2_2_PDPConfiguration/#regexSizeLimitKilobytes) |
+| Length of a text matched against a pattern | 65536 bytes in UTF-8 | [`regexMaxTextBytes`](../2_2_PDPConfiguration/#regexMaxTextBytes) |
+| Nesting of groups, classes and repetitions | 64 levels | [`regexNestLimit`](../2_2_PDPConfiguration/#regexNestLimit) |
+| Cache of the lazy DFA per search | 2048 kilobytes | [`regexDfaSizeLimitKilobytes`](../2_2_PDPConfiguration/#regexDfaSizeLimitKilobytes) |
+
+A kilobyte is 1024 bytes. The compiler options apply to the `=~` operator and to the patterns of enforced schemas. The function libraries, the content filter of the Spring integration and the test language always use the defaults.
+
+Repetitions are expanded when a pattern is compiled, so nested repetitions multiply: `(?:a{1000}){1000}` is too large. A bounded repetition copies the Unicode class for each occurrence. The compiled size depends on the target architecture. For example, `\w{1,5}` fits the default size budget on 32-bit WASI and 64-bit Linux, and `\w{1,32}` exceeds it on both. An unbounded repetition such as `\w+` or `\p{L}*` does not copy the class and is always small. For a bounded repetition, restrict the class to ASCII or name the characters: `(?-u:\w){1,1000}`, `[A-Za-z0-9_]{3,32}` and `[0-9]{1,1000}` are small.
+
+An invalid pattern, or one beyond these limits, is reported with the reason the parser gives: a constant pattern in a policy when the policy is compiled, a pattern computed at evaluation time as an error of the expression. A text beyond the text limit, or one holding an unpaired surrogate, makes the match an error: the `=~` operator and the functions of the `patterns` and `jsonschema` libraries evaluate to an error, an enforced schema yields an error, and a content filter condition denies access. Such a text is never treated as a non-match, so that a negated pattern cannot let it through.
 
 ### Key Membership Operator
 
@@ -350,7 +389,7 @@ A policy using `&` produces the same authorization decisions as one using `&&` (
 
 The operator `+` concatenates two strings, e.g., `"Hello" + " World!"` evaluates to `"Hello World!"`.
 
-String concatenation is applied if the left operand is an expression evaluating to a string. If the right expression evaluates to a string as well, the two strings are concatenated. Otherwise, an error is thrown.
+String concatenation is applied if the left operand is an expression evaluating to a string. If the right expression evaluates to a string as well, the two strings are concatenated. Otherwise, the text form of the right value is appended, as error messages write values too. Numbers have one lossless text representation for each numeric value. For example, `"n=" + 1.50` yields `"n=1.5"`, and `standard.toString(1E+3)` yields `"1000"`. Zero is written as `0`. Nonzero absolute values from `1e-6` inclusive to `1e21` exclusive use plain decimal notation. Smaller or larger magnitudes use scientific notation, for example `1E-7` or `1E+21`.
 
 #### Selection Steps
 
@@ -557,9 +596,9 @@ All attribute finders may be followed by arbitrary selection steps.
 In some scenarios, it may not be the right thing to subscribe to attributes, but to just retrieve the data once on subscription time. For this, SAPL offers the head operator for both standard and environment attributes. Prepending the pipe symbol `|` in front of an attribute finder step will only return the first value returned by the attribute finder. E.g.: `subject.id.|<geo.location>`. However, such an attribute may still return a stream if used with nested attributes which do not employ the head operator.
 
 
-> Assuming a doctor should only be allowed to access patient data from patients on her unit. The following expression retrieves the unit (attribute finder `pip.hospital_units.by_patientid`) by the requested patient id (`action.patientid`) and selects the id of the supervising doctor (`.doctorid`):
+> Assuming a doctor should only be allowed to access patient data from patients on her unit. The following expression retrieves the unit (attribute finder `hospital_units.by_patientid`) by the requested patient id (`action.patientid`) and selects the id of the supervising doctor (`.doctorid`):
 >
-> action.patientid.<pip.hospital_units.by_patientid>.doctorid
+> action.patientid.<hospital_units.by_patientid>.doctorid
 
 
 For the conceptual model of attribute finders, streaming, and the attribute broker, see [Functions and Attribute Finders](../2_8_FunctionsAndAttributes/).
@@ -661,7 +700,7 @@ Extended filtering can be used to state more precisely how a value should be alt
 E.g., the expression
 
 ```sapl
-resource |- { @.credit_card : blacken }
+resource |- { @.credit_card : filter.blacken }
 ```
 
 would return the original resource except for the value of the attribute `credit_card` being blackened.

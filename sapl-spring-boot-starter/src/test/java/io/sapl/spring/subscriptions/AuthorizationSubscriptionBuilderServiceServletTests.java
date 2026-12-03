@@ -411,7 +411,7 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
                     attribute);
             val subject      = toJson(subscription.subject());
 
-            assertThat(subscription.secrets()).isEqualTo(Value.EMPTY_OBJECT);
+            assertThat(subscription.secrets().expose()).isEqualTo(Value.EMPTY_OBJECT);
             assertThat(subject.get("token").has("tokenValue")).isFalse();
             assertThat(subject.get("principal").has("tokenValue")).isFalse();
         }
@@ -482,7 +482,7 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             val attribute    = attributeWithSecrets(null, null, null, null, secretsExpr);
             val subscription = defaultWebBuilderUnderTest.constructAuthorizationSubscription(authentication, invocation,
                     attribute);
-            assertThat(subscription.secrets()).isEqualTo(Value.EMPTY_OBJECT);
+            assertThat(subscription.secrets().expose()).isEqualTo(Value.EMPTY_OBJECT);
         }
 
         @Test
@@ -491,8 +491,8 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             val attribute    = attributeWithSecrets(null, null, null, null, "{apiKey: 'abc123', token: 'xyz'}");
             val subscription = defaultWebBuilderUnderTest.constructAuthorizationSubscription(authentication, invocation,
                     attribute);
-            assertThat(subscription.secrets()).containsEntry("apiKey", new TextValue("abc123")).containsEntry("token",
-                    new TextValue("xyz"));
+            assertThat(subscription.secrets().expose()).containsEntry("apiKey", new TextValue("abc123"))
+                    .containsEntry("token", new TextValue("xyz"));
         }
 
         @Test
@@ -501,7 +501,8 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             val attribute = attributeWithSecrets(null, null, null, null, "'not an object'");
             assertThatThrownBy(() -> defaultWebBuilderUnderTest.constructAuthorizationSubscription(authentication,
                     invocation, attribute)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("Secrets expression must evaluate to an object");
+                    .hasMessage(AuthorizationSubscriptionBuilderService.ERROR_SECRETS_MUST_BE_OBJECT
+                            .formatted(TextValue.class.getSimpleName()));
         }
 
         @Test
@@ -514,7 +515,7 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             val                         attr     = attribute(null, null, null, null);
             val                         sub      = sut.constructAuthorizationSubscription(authentication, invocation,
                     attr);
-            assertThat(sub.secrets()).containsEntry("jwt", new TextValue("test-token"));
+            assertThat(sub.secrets().expose()).containsEntry("jwt", new TextValue("test-token"));
         }
 
         @Test
@@ -527,7 +528,7 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             val                         attr     = attributeWithSecrets(null, null, null, null, "{jwt: 'spel-value'}");
             val                         sub      = sut.constructAuthorizationSubscription(authentication, invocation,
                     attr);
-            assertThat(sub.secrets()).containsEntry("jwt", new TextValue("spel-value"));
+            assertThat(sub.secrets().expose()).containsEntry("jwt", new TextValue("spel-value"));
         }
 
     }

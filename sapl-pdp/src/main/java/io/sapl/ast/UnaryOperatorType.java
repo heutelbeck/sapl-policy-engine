@@ -23,5 +23,7 @@ package io.sapl.ast;
 public enum UnaryOperatorType {
     NOT,
     NEGATE,
-    PLUS
+    PLUS,
+    /** An even number of negations. The operand must be a boolean and is returned as it is. */
+    CHECK_BOOLEAN
 }

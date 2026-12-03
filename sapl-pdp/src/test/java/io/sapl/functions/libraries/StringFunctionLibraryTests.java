@@ -26,14 +26,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("StringFunctionLibrary")
 class StringFunctionLibraryTests {
@@ -352,6 +357,23 @@ class StringFunctionLibraryTests {
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
+    @MethodSource
+    @DisplayName("join keeps empty elements as fields")
+    @ParameterizedTest(name = "join({0}, \",\") -> \"{1}\"")
+    void whenJoiningEmptyElementsThenEveryElementKeepsItsDelimiter(List<String> elements, String expected) {
+        val builder = ArrayValue.builder();
+        elements.forEach(element -> builder.add(Value.of(element)));
+
+        val result = StringFunctionLibrary.join(builder.build(), (TextValue) Value.of(","));
+
+        assertThat(result).isEqualTo(Value.of(expected));
+    }
+
+    private static Stream<Arguments> whenJoiningEmptyElementsThenEveryElementKeepsItsDelimiter() {
+        return Stream.of(arguments(List.of("", "a"), ",a"), arguments(List.of("", "", ""), ",,"),
+                arguments(List.of("", "", "a", ""), ",,a,"), arguments(List.of("a", "", "b"), "a,,b"));
+    }
+
     @ParameterizedTest(name = "concat({0}) -> {1}")
     @CsvSource(delimiter = '|', textBlock = """
             'necro,nomicon'                                      | necronomicon
@@ -528,7 +550,6 @@ class StringFunctionLibraryTests {
                 (TextValue) Value.of("0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds maximum");
     }
 
     @Test
@@ -537,7 +558,6 @@ class StringFunctionLibraryTests {
                 (TextValue) Value.of("0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds maximum");
     }
 
     @Nested

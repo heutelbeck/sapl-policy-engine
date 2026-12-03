@@ -28,15 +28,17 @@ import io.sapl.compiler.operators.ComparisonOperators;
 import io.sapl.compiler.operators.HasOperators;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Map;
 
+import static io.sapl.api.model.ValueIdentity.areIdentical;
 import static io.sapl.ast.BinaryOperatorType.*;
 
 @UtilityClass
 public class BinaryOperationCompiler {
 
-    private static final String ERROR_UNIMPLEMENTED_BINARY_OPERATOR = "Unimplemented binary operator: %s";
+    static final String ERROR_UNIMPLEMENTED_BINARY_OPERATOR = "Unimplemented binary operator: %s.";
 
     static final Map<BinaryOperatorType, BinaryOperation> BINARY_OPERATIONS = Map.ofEntries(
             // Arithmetic
@@ -158,7 +160,24 @@ public class BinaryOperationCompiler {
 
         @Override
         public long semanticHash() {
+            if (opType == XOR) {
+                return SemanticOperands.exclusiveOrHash(this);
+            }
             return SemanticHashing.binaryOp(opType, lp.semanticHash(), rp.semanticHash());
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            if (opType == XOR) {
+                return SemanticOperands.areEqualExclusiveOrs(this, other);
+            }
+            return other instanceof BinaryPurePure(var otherType, var ignoredOp, var otherLeft, var otherRight, var ignoredLocation, var ignoredDependency, var ignoredRelative)
+                    && (opType == otherType && areSemanticallyEqual(otherLeft, otherRight)
+                            || opType.swapped() == otherType && areSemanticallyEqual(otherRight, otherLeft));
+        }
+
+        private boolean areSemanticallyEqual(PureOperator otherLeft, PureOperator otherRight) {
+            return lp.semanticEquals(otherLeft) && rp.semanticEquals(otherRight);
         }
     }
 
@@ -181,7 +200,26 @@ public class BinaryOperationCompiler {
 
         @Override
         public long semanticHash() {
+            if (opType == XOR) {
+                return SemanticOperands.exclusiveOrHash(this);
+            }
             return SemanticHashing.binaryOp(opType, SemanticHashing.valueHash(lv), rp.semanticHash());
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            if (opType == XOR) {
+                return SemanticOperands.areEqualExclusiveOrs(this, other);
+            }
+            return switch (other) {
+            case BinaryValuePure(var otherType, var ignoredOp, var otherValue, var otherOperand, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
+                opType == otherType && areIdentical(lv, otherValue) && rp.semanticEquals(otherOperand);
+            case BinaryPureValue(var otherType, var ignoredOp, var otherOperand, var otherValue, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
+                opType.swapped() == otherType && areIdentical(lv, otherValue) && rp.semanticEquals(otherOperand);
+            case null,
+                    default                                                                                                                                       ->
+                false;
+            };
         }
     }
 
@@ -204,13 +242,32 @@ public class BinaryOperationCompiler {
 
         @Override
         public long semanticHash() {
+            if (opType == XOR) {
+                return SemanticOperands.exclusiveOrHash(this);
+            }
             return SemanticHashing.binaryOp(opType, lp.semanticHash(), SemanticHashing.valueHash(rv));
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            if (opType == XOR) {
+                return SemanticOperands.areEqualExclusiveOrs(this, other);
+            }
+            return switch (other) {
+            case BinaryPureValue(var otherType, var ignoredOp, var otherOperand, var otherValue, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
+                opType == otherType && areIdentical(rv, otherValue) && lp.semanticEquals(otherOperand);
+            case BinaryValuePure(var otherType, var ignoredOp, var otherValue, var otherOperand, var ignoredLocation, var ignoredDependency, var ignoredRelative) ->
+                opType.swapped() == otherType && areIdentical(rv, otherValue) && lp.semanticEquals(otherOperand);
+            case null,
+                    default                                                                                                                                       ->
+                false;
+            };
         }
     }
 
     /**
      * Stream-stratum binary operation. At least one of {@code left} or
-     * {@code right} is a {@link StreamOperator}; {@link #evaluate}
+     * {@code right} is a {@link StreamOperator}. {@link #evaluate}
      * delegates to {@link BinaryOperation#evalEager} which walks both
      * children to accumulate the maximum subscription set, holds the
      * first error from either side, and returns it after the full walk.
@@ -221,7 +278,7 @@ public class BinaryOperationCompiler {
             CompiledExpression right,
             SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
             return op.evalEager(left, right, location, ctx);
         }
     }

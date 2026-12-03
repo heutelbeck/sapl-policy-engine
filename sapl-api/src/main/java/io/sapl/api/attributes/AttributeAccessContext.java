@@ -17,22 +17,35 @@
  */
 package io.sapl.api.attributes;
 
-import org.jetbrains.annotations.NotNull;
-
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Secrets;
 import lombok.NonNull;
 
+/**
+ * What a policy information point may use besides the arguments of an
+ * attribute: the variables of the PDP configuration and the secrets of the PDP
+ * and of the authorization subscription. The printed form never shows a
+ * secret.
+ *
+ * @param variables the variables of the PDP configuration
+ * @param pdpSecrets the secrets of the PDP configuration
+ * @param subscriptionSecrets the secrets of the authorization subscription
+ */
 public record AttributeAccessContext(
         @NonNull ObjectValue variables,
-        @NonNull ObjectValue pdpSecrets,
-        @NonNull ObjectValue subscriptionSecrets) {
-    @Override
-    public @NotNull String toString() {
-        return "AttributeAccessContext[variables=" + variables + ", pdpSecrets=" + mask(pdpSecrets)
-                + ", subscriptionSecrets=" + mask(subscriptionSecrets) + "]";
-    }
+        @NonNull Secrets pdpSecrets,
+        @NonNull Secrets subscriptionSecrets) {
 
-    private String mask(ObjectValue secrets) {
-        return secrets.isEmpty() ? "NO SECRETS" : "SECRETS REDACTED";
+    /**
+     * Creates a context from the plain objects of named secrets.
+     *
+     * @param variables the variables of the PDP configuration
+     * @param pdpSecrets the secrets of the PDP configuration
+     * @param subscriptionSecrets the secrets of the authorization subscription
+     */
+    public AttributeAccessContext(@NonNull ObjectValue variables,
+            @NonNull ObjectValue pdpSecrets,
+            @NonNull ObjectValue subscriptionSecrets) {
+        this(variables, new Secrets(pdpSecrets), new Secrets(subscriptionSecrets));
     }
 }

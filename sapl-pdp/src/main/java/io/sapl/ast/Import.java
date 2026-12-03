@@ -20,25 +20,19 @@ package io.sapl.ast;
 import io.sapl.api.model.SourceLocation;
 import lombok.NonNull;
 
-import java.util.List;
-
 /**
- * Import statement: {@code import lib.path.functionName as alias}
+ * Import statement: {@code import library.functionName as alias}
  *
- * @param libraryPath the library path components
+ * @param libraryName the name of the library
  * @param functionName the function name to import
  * @param alias the alias to use, or null if no alias
  * @param location source location
  */
 public record Import(
-        @NonNull List<String> libraryPath,
+        @NonNull String libraryName,
         @NonNull String functionName,
         String alias,
         @NonNull SourceLocation location) implements AstNode {
-
-    public Import {
-        libraryPath = List.copyOf(libraryPath);
-    }
 
     /**
      * @return the effective name to use (alias if present, otherwise function
@@ -52,10 +46,7 @@ public record Import(
      * @return the fully qualified name of the imported function
      */
     public String fullName() {
-        if (libraryPath.isEmpty()) {
-            return functionName;
-        }
-        return String.join(".", libraryPath) + "." + functionName;
+        return libraryName + "." + functionName;
     }
 
 }

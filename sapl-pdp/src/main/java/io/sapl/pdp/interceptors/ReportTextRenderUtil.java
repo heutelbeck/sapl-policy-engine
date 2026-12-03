@@ -17,8 +17,9 @@
  */
 package io.sapl.pdp.interceptors;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import io.sapl.api.model.ErrorValue;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.compiler.document.AttributeContribution;
 import lombok.experimental.UtilityClass;
@@ -116,9 +117,9 @@ public class ReportTextRenderUtil {
         }
     }
 
-    private static String formatAttributeKey(SubscriptionKey key) {
-        val invocation    = key.invocation();
-        val attributeName = "<" + invocation.attributeName() + ">";
+    private static String formatAttributeKey(AttributeFinderInvocation key) {
+        val invocation    = key;
+        val attributeName = "<" + invocation.attributeName().full() + ">";
         if (invocation.isEnvironmentAttributeInvocation()) {
             return attributeName;
         }

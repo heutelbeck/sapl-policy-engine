@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
 import io.sapl.api.model.Value;
 import lombok.NonNull;
 
-/** An assignment in an ordered, atomic publication to one repository tenant. */
+/** An assignment in an ordered, atomic publication to one PDP id of a repository. */
 public sealed interface AttributeAssignment {
 
     /** @return the key whose binding changes */
@@ -33,22 +33,22 @@ public sealed interface AttributeAssignment {
     /**
      * @param key attribute to bind
      * @param value value supplied by the producer, including SAPL null
-     * @param ttl optional positive lifetime from publication
+     * @param timeToLive optional positive lifetime from publication
      */
-    record BoundValue(@NonNull RepositoryKey key, @NonNull Value value, @Nullable Duration ttl)
+    record BoundValue(@NonNull RepositoryKey key, @NonNull Value value, @Nullable Duration timeToLive)
             implements AttributeAssignment {
 
-        private static final String ERROR_TTL_NOT_POSITIVE = "TTL must be a strictly positive Duration.";
+        static final String ERROR_TIME_TO_LIVE_NOT_POSITIVE = "The time to live must be a strictly positive duration.";
 
         /**
          * @param key attribute to bind
          * @param value value supplied by the producer
-         * @param ttl optional lifetime from publication
-         * @throws IllegalArgumentException if a supplied TTL is zero or negative
+         * @param timeToLive optional lifetime from publication
+         * @throws IllegalArgumentException if a supplied time to live is zero or negative
          */
         public BoundValue {
-            if (ttl != null && (ttl.isNegative() || ttl.isZero())) {
-                throw new IllegalArgumentException(ERROR_TTL_NOT_POSITIVE);
+            if (timeToLive != null && (timeToLive.isNegative() || timeToLive.isZero())) {
+                throw new IllegalArgumentException(ERROR_TIME_TO_LIVE_NOT_POSITIVE);
             }
         }
     }

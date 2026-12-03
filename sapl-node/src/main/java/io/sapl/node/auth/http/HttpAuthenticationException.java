@@ -32,6 +32,8 @@ public class HttpAuthenticationException extends RuntimeException {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
+    public static final String ERROR_AUTHENTICATION_FAILED = "Authentication failed.";
+
     public HttpAuthenticationException(String message) {
         super(message);
     }

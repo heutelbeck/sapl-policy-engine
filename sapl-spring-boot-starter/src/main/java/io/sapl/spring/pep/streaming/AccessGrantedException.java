@@ -48,6 +48,8 @@ public final class AccessGrantedException extends RuntimeException {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
+    static final String ERROR_ACCESS_GRANTED = "Access granted.";
+
     @Getter
     private final AuthorizationDecision decision;
 
@@ -58,7 +60,7 @@ public final class AccessGrantedException extends RuntimeException {
      * logic
      */
     public AccessGrantedException(AuthorizationDecision decision) {
-        super("Access granted.");
+        super(ERROR_ACCESS_GRANTED);
         this.decision = decision;
     }
 }

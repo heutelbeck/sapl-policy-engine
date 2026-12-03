@@ -48,6 +48,6 @@ class PreparationResultTests {
     @ParameterizedTest(name = "A rejection cannot have an absent or blank reason: {0}")
     void whenRejectionHasNoExplanationThenConstructionFails(String reason) {
         assertThatThrownBy(() -> new Rejected(reason)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("reason");
+                .hasMessage(Rejected.ERROR_REJECTION_REASON_REQUIRED);
     }
 }

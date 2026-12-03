@@ -33,6 +33,10 @@ import io.sapl.spring.serialization.SaplServletJacksonModule;
  * Spring Boot automatically discovers JacksonModule beans and registers them
  * with all ObjectMapper instances, including
  * user-provided ones.
+ * <p>
+ * The JSON parser and generator of the application are given the limits of the
+ * value model, so that the application can read and write every value a policy
+ * decision may hold.
  */
 @AutoConfiguration
 public class ObjectMapperAutoConfiguration {

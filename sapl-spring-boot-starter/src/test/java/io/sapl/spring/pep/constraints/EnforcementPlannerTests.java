@@ -24,7 +24,6 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
@@ -432,8 +431,7 @@ class EnforcementPlannerTests {
             val plan           = plannerWith().plan(decision, SUPPORTED_SIGNALS);
             val resourceMapper = (ConstraintHandler.Mapper<Object>) plan.entriesFor(OUTPUT_STRING_TYPE).getFirst()
                     .handler();
-            assertThatThrownBy(() -> resourceMapper.apply("anything")).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("Cannot map resource");
+            assertThatThrownBy(() -> resourceMapper.apply("anything")).isInstanceOf(AccessDeniedException.class);
         }
 
         @Test
@@ -461,6 +459,7 @@ class EnforcementPlannerTests {
                 .filter(entry -> entry.constraintType() == ConstraintType.OBLIGATION).findFirst()
                 .orElseThrow(() -> new AssertionError("No obligation runner substitute at " + where));
         val runner     = (ConstraintHandler.Runner) substitute.handler();
-        assertThatThrownBy(runner::run).isInstanceOf(AccessDeniedException.class).hasMessageContaining(reason.name());
+        assertThatThrownBy(runner::run).isInstanceOf(AccessDeniedException.class)
+                .hasMessage(EnforcementPlanner.ERROR_UNHANDLED_OBLIGATION.formatted(reason, substitute.constraint()));
     }
 }

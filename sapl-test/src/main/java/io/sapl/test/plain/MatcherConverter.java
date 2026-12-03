@@ -37,10 +37,10 @@ import static io.sapl.test.Matchers.*;
 @UtilityClass
 class MatcherConverter {
 
-    private static final String ERROR_UNKNOWN_NODE_MATCHER      = "Unknown nodeMatcher type: %s.";
-    private static final String ERROR_UNKNOWN_STRING_MATCHER    = "Unknown stringMatcher type: %s.";
-    private static final String ERROR_UNKNOWN_STRING_OR_MATCHER = "Unknown stringOrStringMatcher type: %s.";
-    private static final String ERROR_UNKNOWN_VAL_MATCHER       = "Unknown valMatcher type: %s.";
+    static final String ERROR_UNKNOWN_NODE_MATCHER      = "Unknown nodeMatcher type: %s.";
+    static final String ERROR_UNKNOWN_STRING_MATCHER    = "Unknown stringMatcher type: %s.";
+    static final String ERROR_UNKNOWN_STRING_OR_MATCHER = "Unknown stringOrStringMatcher type: %s.";
+    static final String ERROR_UNKNOWN_VAL_MATCHER       = "Unknown valMatcher type: %s.";
 
     /**
      * Converts a valMatcher context to an ArgumentMatcher.
@@ -150,7 +150,7 @@ class MatcherConverter {
 
     private static ArgumentMatcher convertNumberMatcher(NumberMatcherContext ctx) {
         if (ctx.number == null) {
-            // Just "number" - matches any number
+            // Just "number" matches any number.
             return anyNumber();
         }
         var expected = new BigDecimal(ctx.number.getText());
@@ -160,7 +160,7 @@ class MatcherConverter {
     private static ArgumentMatcher convertBooleanMatcher(BooleanMatcherContext ctx) {
         var boolLit = ctx.booleanLiteral();
         if (boolLit == null) {
-            // Just "boolean" - matches any boolean
+            // Just "boolean" matches any boolean.
             return anyBoolean();
         }
         var expected = boolLit instanceof TrueLiteralContext;
@@ -170,7 +170,7 @@ class MatcherConverter {
     private static ArgumentMatcher convertArrayMatcher(ArrayMatcherContext ctx) {
         var body = ctx.arrayMatcherBody();
         if (body == null) {
-            // Just "array" - matches any array
+            // Just "array" matches any array.
             return anyArray();
         }
         // "array where [matcher, matcher, ...]"
@@ -182,7 +182,7 @@ class MatcherConverter {
     private static ArgumentMatcher convertObjectMatcher(ObjectMatcherContext ctx) {
         var body = ctx.objectMatcherBody();
         if (body == null) {
-            // Just "object" - matches any object
+            // Just "object" matches any object.
             return anyObject();
         }
         // "object where { "key" is matcher and "key2" is matcher }"

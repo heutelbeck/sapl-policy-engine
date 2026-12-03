@@ -174,9 +174,9 @@ public class LibraryProposalsGenerator {
      * given FQN.
      * <p
      * Import forms:
-     * - `import time` - makes all time.X functions available as X
-     * - `import time.now` - makes time.now available as now
-     * - `import time.now as currentTime` - makes time.now available as currentTime
+     * - `import time` makes all time.X functions available as X
+     * - `import time.now` makes time.now available as now
+     * - `import time.now as currentTime` makes time.now available as currentTime
      */
     private static Optional<String> resolveImport(ImportStatementContext importStmt, String fullyQualifiedName) {
         var libSteps  = importStmt.libSteps.stream().map(RuleContext::getText).collect(Collectors.joining("."));
@@ -186,7 +186,7 @@ public class LibraryProposalsGenerator {
         var alias        = importStmt.functionAlias != null ? importStmt.functionAlias.getText() : null;
 
         if (alias == null && functionName != null && fullyQualifiedName.equals(libSteps + "." + functionName)) {
-            // `import lib.func` without alias - func becomes available without prefix
+            // With `import lib.func` without alias, func becomes available without prefix.
             return Optional.of(functionName);
         }
 
@@ -194,15 +194,15 @@ public class LibraryProposalsGenerator {
             var fullyQualifiedNameInImport = libSteps + "." + functionName;
             if (fullyQualifiedName.equals(fullyQualifiedNameInImport)) {
                 if (alias != null) {
-                    // `import lib.func as alias` - alias replaces FQN
+                    // With `import lib.func as alias`, alias replaces FQN.
                     return Optional.of(alias);
                 } else {
-                    // `import lib.func` - func available without prefix
+                    // With `import lib.func`, func is available without prefix.
                     return Optional.of(functionName);
                 }
             }
         } else if (fullyQualifiedName.startsWith(libPrefix)) {
-            // `import lib` - everything in lib available with short name
+            // With `import lib`, everything in lib is available with short name.
             var shortName = fullyQualifiedName.substring(libPrefix.length());
             return Optional.of(shortName);
         }

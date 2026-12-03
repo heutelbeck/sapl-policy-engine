@@ -17,6 +17,8 @@
  */
 package io.sapl.grammar.antlr;
 
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -25,6 +27,7 @@ import java.util.stream.Stream;
 
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -32,6 +35,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.grammar.antlr.validation.SAPLValidator;
 import io.sapl.grammar.antlr.validation.ValidationError;
+import lombok.val;
 
 class SAPLValidatorTests {
 
@@ -54,10 +58,41 @@ class SAPLValidatorTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("attributesInSchema")
     void whenAttributeInSchema_thenValidationError(String description, String policy) {
-        var errors = validatePolicy(policy);
+        val errors = validatePolicy(policy);
 
-        assertThat(errors).as("Should detect attribute in schema: %s", description).isNotEmpty()
-                .anyMatch(e -> e.message().contains("Attribute access is forbidden in schema"));
+        assertThat(errors).as("Should detect attribute in schema: %s", description).extracting(ValidationError::message)
+                .contains(ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA);
+    }
+
+    static Stream<Arguments> importsWithMoreThanTwoSegments() {
+        return Stream.of(arguments("three segments", """
+                import a.b.c
+                policy "test" permit
+                """, "a.b.c", "a.b.c", 1, 7), arguments("four segments with alias after a valid import", """
+                import filter.blacken
+                import a.b.c.deep as d
+                policy "test" permit
+                """, "a.b.c.deep", "a.b.c.deep", 2, 7), arguments("five segments with alias", """
+                import very.deeply.nested.module.function as shortName
+                policy "test" permit
+                """, "very.deeply.nested.module.function", "very.deeply.nested.module.function", 1, 7),
+                arguments("escaped identifiers", """
+                        import `set`.`policy`.name
+                        policy "test" permit
+                        """, "`set`.`policy`.name", "`set`.`policy`.name", 1, 7),
+                arguments("spaces around the separator", """
+                        import  some . nested.name
+                        policy "test" permit
+                        """, "some.nested.name", "some . nested.name", 1, 8));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("importsWithMoreThanTwoSegments")
+    @DisplayName("An import with more than library and name is refused at the imported name")
+    void whenImportHasMoreThanTwoSegmentsThenValidationErrorNamesImportAndLocation(String description, String document,
+            String importedName, String highlightedText, int line, int column) {
+        assertThat(validatePolicy(document)).containsExactly(
+                new ValidationError(ERROR_INVALID_IMPORT.formatted(importedName), line, column, highlightedText));
     }
 
     // Valid Policy Tests (no validation errors expected)
@@ -106,6 +141,12 @@ class SAPLValidatorTests {
                     action.action == "read";
                     resource.resource == "data";
                     environment.environment == "prod";
+                """), arguments("imports of library and name with and without alias", """
+                import filter.blacken
+                import time.now as currentTime
+                import `set`.`policy`
+
+                policy "test" permit
                 """), arguments("complex policy with all features", """
                 import filter.blacken
 
@@ -131,7 +172,7 @@ class SAPLValidatorTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("validPolicies")
     void whenValidPolicy_thenNoValidationErrors(String description, String policy) {
-        var errors = validatePolicy(policy);
+        val errors = validatePolicy(policy);
 
         assertThat(errors).as("Valid policy '%s' should have no validation errors", description).isEmpty();
     }
@@ -140,12 +181,12 @@ class SAPLValidatorTests {
 
     @Test
     void whenValidationError_thenErrorContainsLineAndColumn() {
-        var policy = """
+        val policy = """
                 subject schema <time.now>
                 policy "test" permit
                 """;
 
-        var errors = validatePolicy(policy);
+        val errors = validatePolicy(policy);
 
         assertThat(errors).isNotEmpty().first().satisfies(error -> {
             assertThat(error.line()).isGreaterThan(0);
@@ -156,29 +197,29 @@ class SAPLValidatorTests {
 
     @Test
     void whenValidationError_thenToStringFormatsCorrectly() {
-        var policy = """
+        val policy = """
                 subject schema <time.now>
                 policy "test" permit
                 """;
 
-        var errors = validatePolicy(policy);
+        val errors = validatePolicy(policy);
 
         assertThat(errors).isNotEmpty().first().extracting(ValidationError::toString).asString()
                 .matches("line \\d+:\\d+ .*");
     }
 
     private List<ValidationError> validatePolicy(String input) {
-        var charStream  = CharStreams.fromString(input);
-        var lexer       = new SAPLLexer(charStream);
-        var tokenStream = new CommonTokenStream(lexer);
-        var parser      = new SAPLParser(tokenStream);
+        val charStream  = CharStreams.fromString(input);
+        val lexer       = new SAPLLexer(charStream);
+        val tokenStream = new CommonTokenStream(lexer);
+        val parser      = new SAPLParser(tokenStream);
 
         // Remove default error listeners to avoid console output
         lexer.removeErrorListeners();
         parser.removeErrorListeners();
 
-        var tree      = parser.sapl();
-        var validator = new SAPLValidator();
+        val tree      = parser.sapl();
+        val validator = new SAPLValidator();
 
         return validator.validate(tree);
     }

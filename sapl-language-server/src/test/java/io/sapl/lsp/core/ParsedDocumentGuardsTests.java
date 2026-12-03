@@ -50,7 +50,7 @@ class ParsedDocumentGuardsTests {
             val content     = "permit" + control + "where true";
             val diagnostics = ParsedDocumentGuards.preParseDiagnostics(content);
             assertThat(diagnostics).singleElement()
-                    .satisfies(error -> assertThat(error.message()).containsIgnoringCase("trojan"));
+                    .satisfies(error -> assertThat(error.message()).isEqualTo(ParsedDocumentGuards.ERROR_TROJAN));
         }
 
         @Test

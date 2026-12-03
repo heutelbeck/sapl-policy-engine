@@ -22,9 +22,10 @@ package io.sapl.playground.domain;
  * Encapsulates validation status, descriptive
  * message, and severity level.
  * <p>
- * Validation results can indicate: - Success: validation passed without issues
- * - Error: validation failed, operation
- * should not proceed - Warning: validation passed but with concerns
+ * Validation results can indicate success, error, or warning. Success means
+ * the validation passed without issues. Error means the validation failed and
+ * the operation should not proceed. Warning means the validation passed but
+ * with concerns.
  * <p>
  * The isValid flag indicates whether the validation passed (true for SUCCESS
  * and WARNING, false for ERROR). This allows

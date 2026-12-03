@@ -96,12 +96,14 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     private static final String MULTI_DECIDE_ALL      = "/api/pdp/multi-decide-all";
     private static final String MULTI_DECIDE_ALL_ONCE = "/api/pdp/multi-decide-all-once";
 
-    private static final String ERROR_AUTH_FAILED                   = "PDP authentication failed (HTTP {}). Check credentials configuration.";
-    private static final String ERROR_HTTP_STATUS                   = "PDP returned HTTP {} ({})";
-    private static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Refusing to send remote PDP credentials over a plaintext http connection. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
-    private static final String ERROR_STREAM_FAILED                 = "PDP streaming communication error: {}";
-    private static final String WARN_INSECURE_CREDENTIAL_TRANSPORT  = "Sending remote PDP credentials over a plaintext http connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
-    static final int            RETRY_ESCALATION_THRESHOLD          = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
+    static final String ERROR_AUTH_FAILED                   = "PDP authentication failed (HTTP {}). Check credentials configuration.";
+    static final String ERROR_AUTH_METHOD_ALREADY_DEFINED   = "Authentication method already defined.";
+    static final String ERROR_HTTP_STATUS                   = "PDP returned HTTP {} ({}).";
+    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT = "Refusing to send remote PDP credentials over a plaintext http connection. Use an https baseUrl, or explicitly accept the risk with allowInsecureTransport().";
+    static final String ERROR_STREAM_ENDED                  = "PDP decision stream ended.";
+    static final String ERROR_STREAM_FAILED                 = "PDP streaming communication error: {}";
+    static final String WARN_INSECURE_CREDENTIAL_TRANSPORT  = "Sending remote PDP credentials over a plaintext http connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
+    static final int    RETRY_ESCALATION_THRESHOLD          = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
     private final WebClient client;
 
@@ -380,7 +382,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             if (this.authenticationCustomizer == null) {
                 this.authenticationCustomizer = applyFunction;
             } else {
-                throw new IllegalStateException(this.getClass().getName() + ": authentication method already defined");
+                throw new IllegalStateException(ERROR_AUTH_METHOD_ALREADY_DEFINED);
             }
         }
 
@@ -454,7 +456,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
         StreamEndedException() {
-            super("PDP decision stream ended");
+            super(ERROR_STREAM_ENDED);
         }
     }
 }

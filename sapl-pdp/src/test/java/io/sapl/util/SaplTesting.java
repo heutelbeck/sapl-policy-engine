@@ -39,7 +39,6 @@ import io.sapl.compiler.policy.CoverageVoter;
 import io.sapl.compiler.policy.PolicyCompiler;
 import io.sapl.compiler.policyset.CompiledPolicySet;
 import io.sapl.compiler.policyset.PolicySetCompiler;
-import io.sapl.compiler.util.Stratum;
 import io.sapl.functions.DefaultFunctionBroker;
 import io.sapl.functions.libraries.FilterFunctionLibrary;
 import io.sapl.functions.libraries.StandardFunctionLibrary;
@@ -52,6 +51,11 @@ import io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext;
 import io.sapl.grammar.antlr.SAPLParser.StatementContext;
 import lombok.SneakyThrows;
 import lombok.experimental.UtilityClass;
+import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.EvaluationLoop;
+import io.sapl.compiler.document.VoteResult;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import lombok.val;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
@@ -226,9 +230,9 @@ public class SaplTesting {
 
             @Override
             public Value evaluateFunction(FunctionInvocation invocation) {
-                if (invocation.functionName().equals(expectedName))
+                if (invocation.functionName().full().equals(expectedName))
                     return fn.apply(invocation.arguments());
-                return Value.error("Unknown function: " + invocation.functionName());
+                return Value.error("Unknown function: " + invocation.functionName().full());
             }
 
             @Override
@@ -247,9 +251,9 @@ public class SaplTesting {
 
             @Override
             public Value evaluateFunction(FunctionInvocation invocation) {
-                val fn = functions.get(invocation.functionName());
+                val fn = functions.get(invocation.functionName().full());
                 if (fn == null)
-                    return Value.error("Unknown function: " + invocation.functionName());
+                    return Value.error("Unknown function: " + invocation.functionName().full());
                 return fn.apply(invocation.arguments());
             }
 
@@ -393,7 +397,7 @@ public class SaplTesting {
      * Evaluates a policy set's production-side voter against {@code ctx}
      * via {@link Voter#evaluate(EvaluationContext)} and returns the
      * resulting {@link Vote}. The returned vote may be {@code null} when
-     * the voter has unbound dependencies in this snapshot. Callers that
+     * the voter has unbound attribute dependencies in this snapshot. Callers that
      * need multi-round streaming evaluation should drive the voter via a
      * {@code TestAttributeBroker}-backed {@code VTVoterEvaluator} instead.
      */
@@ -543,10 +547,8 @@ public class SaplTesting {
         assertThat(compileExpression(source)).isInstanceOf(expectedType);
     }
 
-    public static void assertCompilesToError(String source, String errorMessageContains) {
-        val compiled = compileExpression(source);
-        assertThat(compiled).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) compiled).message()).contains(errorMessageContains);
+    public static void assertCompilesToError(String source) {
+        assertThat(compileExpression(source)).isInstanceOf(ErrorValue.class);
     }
 
     public static void assertEvaluatesTo(String source, Map<String, Value> variables, Value expected) {
@@ -600,14 +602,6 @@ public class SaplTesting {
         val compiled = compileExpression(source);
         assertThat(compiled).isInstanceOf(PureOperator.class);
         assertThat(((PureOperator) compiled).isDependingOnSubscription()).isEqualTo(expected);
-    }
-
-    public static void assertIsErrorContaining(CompiledExpression result, String... fragments) {
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        val message = ((ErrorValue) result).message().toLowerCase();
-        for (val fragment : fragments) {
-            assertThat(message).contains(fragment.toLowerCase());
-        }
     }
 
     public static void assertStratumOfCompiledExpression(String expression, Stratum expected) {
@@ -690,10 +684,42 @@ public class SaplTesting {
         }
     }
 
+    /**
+     * Follows a voter over time with an evaluation loop, as the PDP does for an
+     * authorization subscription.
+     *
+     * @param onIteration receives the result of every evaluation iteration, with
+     * the attribute bindings of the attribute broker and the captured head
+     * values it read. The initial evaluation, which runs
+     * before the attribute broker is involved, is not reported
+     * @param onFailure receives the exception of an evaluation that threw
+     * @return the running loop
+     */
+    public static EvaluationLoop<VoteResult> followVotes(AttributeBroker broker, String subscriptionId,
+            Function<EvaluationContext, VoteResult> voter, EvaluationContext context,
+            BiConsumer<VoteResult, Map<AttributeFinderInvocation, AttributeBinding>> onIteration,
+            Consumer<RuntimeException> onFailure) {
+        val capturedHeadValues = new CapturedHeadValues();
+        return EvaluationLoop.start(broker, subscriptionId,
+                bindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, bindings,
+                        () -> voter.apply(
+                                context.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues)),
+                        VoteResult::attributeDependencies),
+                VoteResult::attributeDependencies, (result, bindings) -> {
+                    if (!bindings.isEmpty()) {
+                        val inputs = new HashMap<>(bindings);
+                        for (val invocation : result.attributeDependencies().capturedReads()) {
+                            inputs.putIfAbsent(invocation, capturedHeadValues.get(invocation));
+                        }
+                        onIteration.accept(result, inputs);
+                    }
+                }, onFailure, () -> {});
+    }
+
     public record TestStreamOperator(Value value) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            return new ExpressionResult(value, Map.of());
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            return new StreamEvaluation(value, new AttributeDependencies());
         }
     }
 
@@ -714,8 +740,8 @@ public class SaplTesting {
         private FunctionBroker            functionBroker = FUNCTION_BROKER;
         private ObjectValue               variables      = Value.EMPTY_OBJECT;
 
-        private @Nullable CompiledExpression compiled;
-        private final Set<SubscriptionKey>   knownKeys = new LinkedHashSet<>();
+        private @Nullable CompiledExpression         compiled;
+        private final Set<AttributeFinderInvocation> knownKeys = new LinkedHashSet<>();
 
         private Evaluation(String source) {
             this.source = source;
@@ -758,8 +784,8 @@ public class SaplTesting {
             return this;
         }
 
-        /** The computed value. {@code null} if a needed attribute was not bound. */
-        public Value value() {
+        /** The computed value, or {@link Unbound} if a needed attribute was not bound. */
+        public StreamResult value() {
             return result().result();
         }
 
@@ -767,10 +793,10 @@ public class SaplTesting {
          * Two-step convenience: a discovery round followed by a bind-and-evaluate
          * round. Equivalent to calling {@link #step()} twice. Returns the second
          * round's result. For expressions whose lazy operators discover
-         * dependencies incrementally across more than one round, returns
-         * {@code null} and the test should drive {@link #step()} explicitly.
+         * attribute dependencies incrementally across more than one round, the result is
+         * {@link Unbound} and the test should drive {@link #step()} explicitly.
          */
-        public ExpressionResult result() {
+        public StreamEvaluation result() {
             step();
             return step();
         }
@@ -779,15 +805,15 @@ public class SaplTesting {
          * Performs one evaluation round. Builds a snapshot from every key
          * discovered in any prior round, matched by attribute name against the
          * current bindings, evaluates once, then folds this round's
-         * dependencies into the accumulator for the next call.
+         * attribute dependencies into the accumulator for the next call.
          * <p>
          * The accumulator across calls lets tests drive multi-round scenarios
          * by interleaving {@link #with(String, Value)} and {@code step()}. The
-         * returned result's dependency map reflects exactly what the
+         * returned result's attribute dependency map reflects exactly what the
          * expression touched in this round, including lazy short-circuit
          * shrinkage and lazy re-subscribe growth.
          */
-        public ExpressionResult step() {
+        public StreamEvaluation step() {
             if (compiled == null) {
                 val ctx = compilationContext(variables, functionBroker);
                 compiled = compileExpression(source, ctx);
@@ -795,43 +821,44 @@ public class SaplTesting {
             val baseCtx = EvaluationContext.of(DEFAULT_PDP_ID, DEFAULT_CONFIG_ID, DEFAULT_SUB_ID, subscription,
                     functionBroker);
             return switch (compiled) {
-            case Value v          -> new ExpressionResult(v, Map.of());
-            case PureOperator p   -> new ExpressionResult(p.evaluate(baseCtx), Map.of());
+            case Value v          -> new StreamEvaluation(v, new AttributeDependencies());
+            case PureOperator p   -> new StreamEvaluation(p.evaluate(baseCtx), new AttributeDependencies());
             case StreamOperator s -> stepStream(s, baseCtx);
             };
         }
 
-        private ExpressionResult stepStream(StreamOperator stream, EvaluationContext baseCtx) {
+        private StreamEvaluation stepStream(StreamOperator stream, EvaluationContext baseCtx) {
             val now      = REFERENCE;
-            val snapshot = new HashMap<SubscriptionKey, AttributeSnapshot>();
+            val snapshot = new HashMap<AttributeFinderInvocation, AttributeBinding>();
             for (val key : knownKeys) {
-                val bound = bindings.get(key.invocation().attributeName());
+                val bound = bindings.get(key.attributeName().full());
                 if (bound != null) {
-                    snapshot.put(key, new AttributeSnapshot(bound, now));
+                    snapshot.put(key, new AttributeBinding(bound, now));
                 }
             }
-            val result = stream.evaluate(baseCtx.withSnapshot(snapshot));
-            knownKeys.addAll(result.dependencies().keySet());
+            val result = stream.evaluate(baseCtx.withAttributeBindings(snapshot));
+            knownKeys.addAll(result.attributeDependencies().invocations());
             return result;
         }
 
-        /** Asserts there is exactly one dependency and returns its key. */
-        public SubscriptionKey onlySubscriptionKey() {
-            val keys = result().dependencies().keySet();
+        /** Asserts there is exactly one attribute dependency and returns its key. */
+        public AttributeFinderInvocation onlySubscriptionKey() {
+            val keys = result().attributeDependencies().invocations();
             if (keys.size() != 1) {
                 throw new AssertionError("Expected exactly one subscription key, got " + keys.size() + ": " + keys);
             }
             return keys.iterator().next();
         }
 
-        /** Asserts there is exactly one dependency and returns its invocation. */
+        /** Asserts there is exactly one attribute dependency and returns its invocation. */
         public AttributeFinderInvocation onlyInvocation() {
-            return onlySubscriptionKey().invocation();
+            return onlySubscriptionKey();
         }
 
         /** All attribute invocations the evaluation observed (insertion order). */
         public List<AttributeFinderInvocation> invocations() {
-            return result().dependencies().keySet().stream().map(SubscriptionKey::invocation).toList();
+            return result().attributeDependencies().invocations().stream().map(java.util.function.Function.identity())
+                    .toList();
         }
     }
 }

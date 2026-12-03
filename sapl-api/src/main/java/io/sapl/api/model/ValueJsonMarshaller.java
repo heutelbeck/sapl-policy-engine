@@ -17,11 +17,16 @@
  */
 package io.sapl.api.model;
 
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamWriteConstraints;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import io.sapl.api.SaplVersion;
+import io.sapl.api.model.jackson.SaplJacksonModule;
 import lombok.experimental.UtilityClass;
 
 import java.io.Serial;
@@ -42,17 +47,38 @@ import lombok.val;
 @UtilityClass
 public class ValueJsonMarshaller {
 
-    private static final JsonNodeFactory FACTORY       = JsonNodeFactory.instance;
-    private static final JsonMapper      OBJECT_MAPPER = JsonMapper.builder().build();
-    static final int                     MAX_DEPTH     = 500;
+    private static final JsonNodeFactory FACTORY = JsonNodeFactory.instance;
 
-    private static final String ERROR_CANNOT_MARSHALL_ERROR_VALUE     = "Cannot marshall ErrorValue to JSON: %s.";
-    private static final String ERROR_CANNOT_MARSHALL_NULL            = "Cannot marshall null to JsonNode.";
-    private static final String ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE = "Cannot marshall UndefinedValue to JSON.";
-    private static final String ERROR_FAILED_TO_PARSE_JSON            = "Failed to parse JSON: %s";
-    private static final String ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED  = "Maximum nesting depth exceeded.";
-    private static final String ERROR_NON_FINITE_NUMBER               = "Number is not finite (NaN or Infinity).";
-    private static final String ERROR_UNKNOWN_JSON_NODE_TYPE          = "Unknown JsonNode type: %s.";
+    /**
+     * Maximum nesting of arrays and objects in a value. Every reader and writer
+     * of values, in JSON and in the binary wire formats, applies this limit.
+     */
+    public static final int MAX_DEPTH = 500;
+
+    /** The levels a wire document puts around a value, such as a subscription in a multi-subscription. */
+    private static final int MAX_ENVELOPE_DEPTH = 4;
+
+    /**
+     * The limits a JSON parser needs so that it reads every value of the value
+     * model: values nested to {@link #MAX_DEPTH} inside the document that holds
+     * them, and numbers up to {@link NumberValueLimits#MAX_NUMBER_LENGTH}
+     * characters.
+     */
+    public static final StreamReadConstraints STREAM_READ_CONSTRAINTS = StreamReadConstraints.builder()
+            .maxNestingDepth(MAX_DEPTH + MAX_ENVELOPE_DEPTH).maxNumberLength(NumberValueLimits.MAX_NUMBER_LENGTH)
+            .build();
+
+    /** The limits a JSON generator needs so that it writes every value of the value model. */
+    public static final StreamWriteConstraints STREAM_WRITE_CONSTRAINTS = StreamWriteConstraints.builder()
+            .maxNestingDepth(MAX_DEPTH + MAX_ENVELOPE_DEPTH).build();
+
+    static final String ERROR_CANNOT_MARSHALL_ERROR_VALUE     = "Cannot marshall ErrorValue to JSON: %s";
+    static final String ERROR_CANNOT_MARSHALL_NULL            = "Cannot marshall null to JsonNode.";
+    static final String ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE = "Cannot marshall UndefinedValue to JSON.";
+    static final String ERROR_FAILED_TO_PARSE_JSON            = "Failed to parse JSON: %s";
+    static final String ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED  = "Maximum nesting depth exceeded.";
+    static final String ERROR_NON_FINITE_NUMBER               = "Number is not finite (NaN or Infinity).";
+    static final String ERROR_UNKNOWN_JSON_NODE_TYPE          = "Unknown JsonNode type: %s.";
 
     private static final String TYPE_FIELD     = "_type";
     private static final String TYPE_UNDEFINED = "undefined";
@@ -255,14 +281,16 @@ public class ValueJsonMarshaller {
     /**
      * Converts a Jackson JsonNode to a Value.
      * <p>
-     * NullNode and null map to Value.NULL. BINARY, POJO, and MISSING nodes return
-     * ErrorValue.
+     * NullNode and null map to Value.NULL. The tree is converted as a whole or not
+     * at all: a BINARY, POJO or MISSING node, a number outside
+     * {@link NumberValueLimits} or excessive depth anywhere in the tree makes the
+     * result an ErrorValue.
      *
      * @param node
      * the JsonNode to convert
      *
-     * @return Value representation, or ErrorValue for unsupported types or
-     * excessive depth
+     * @return Value representation, or ErrorValue if any part of the tree has
+     * none
      */
     public static Value fromJsonNode(JsonNode node) {
         try {
@@ -275,19 +303,29 @@ public class ValueJsonMarshaller {
     /**
      * Parses a JSON string and converts it to a Value.
      * <p>
-     * Returns ErrorValue if parsing fails.
+     * Returns ErrorValue if parsing fails or if any part of the document has no
+     * Value representation, such as a number outside {@link NumberValueLimits} or
+     * a text or key with a surrogate without its pair.
      *
      * @param json
      * the JSON string to parse
      *
-     * @return the parsed Value, or ErrorValue if parsing fails
+     * @return the parsed Value, or ErrorValue for the whole document
      */
     public static Value json(String json) {
         try {
-            return fromJsonNode(OBJECT_MAPPER.readTree(json));
+            return JsonTextReader.READER.readValue(json);
         } catch (JacksonException e) {
-            return Value.error(ERROR_FAILED_TO_PARSE_JSON.formatted(e.getMessage()));
+            return Value.error(ERROR_FAILED_TO_PARSE_JSON.formatted(e.getOriginalMessage()));
         }
+    }
+
+    // JSON text is read by the reader that holds the rules of the value model.
+    // The holder defers it until the constraints above exist.
+    private static final class JsonTextReader {
+        private static final ObjectReader READER = JsonMapper
+                .builder(JsonFactory.builder().streamReadConstraints(STREAM_READ_CONSTRAINTS).build())
+                .addModule(new SaplJacksonModule()).build().readerFor(Value.class);
     }
 
     private static void checkDepthForMarshalling(int depth) {
@@ -349,6 +387,18 @@ public class ValueJsonMarshaller {
         return node;
     }
 
+    private static Value fromJsonNumber(JsonNode node) {
+        if ((node.isDouble() || node.isFloat()) && !Double.isFinite(node.doubleValue())) {
+            return Value.error(ERROR_NON_FINITE_NUMBER);
+        }
+        if (node.isFloat()) {
+            // Widened to a double, 0.1f is 0.10000000149011612. The shortest decimal
+            // that reads back as the same float is the number that was meant.
+            return NumberValueLimits.boundedNumber(new BigDecimal(Float.toString(node.floatValue())));
+        }
+        return NumberValueLimits.boundedNumber(node.decimalValue());
+    }
+
     private static Value fromJsonNode(JsonNode node, int depth) {
         checkDepthForUnmarshalling(depth);
         if (node == null || node.isNull()) {
@@ -356,9 +406,7 @@ public class ValueJsonMarshaller {
         }
         return switch (node.getNodeType()) {
         case BOOLEAN -> Value.of(node.asBoolean());
-        case NUMBER  -> (node.isDouble() || node.isFloat()) && !Double.isFinite(node.doubleValue())
-                ? Value.error(ERROR_NON_FINITE_NUMBER)
-                : NumberValueLimits.boundedNumber(node.decimalValue());
+        case NUMBER  -> fromJsonNumber(node);
         case STRING  -> Value.of(node.asString());
         case ARRAY   -> fromJsonArray(node, depth + 1);
         case OBJECT  -> fromJsonObject(node, depth + 1);
@@ -387,14 +435,26 @@ public class ValueJsonMarshaller {
     private static Value fromJsonArray(JsonNode arrayNode, int depth) {
         checkDepthForUnmarshalling(depth);
         val items = new ArrayList<Value>();
-        arrayNode.forEach(item -> items.add(fromJsonNode(item, depth)));
+        for (val itemNode : arrayNode.values()) {
+            val item = fromJsonNode(itemNode, depth);
+            if (item instanceof ErrorValue) {
+                return item;
+            }
+            items.add(item);
+        }
         return Value.ofArray(items);
     }
 
     private static Value fromJsonObject(JsonNode objectNode, int depth) {
         checkDepthForUnmarshalling(depth);
         val builder = ObjectValue.builder();
-        objectNode.properties().forEach(entry -> builder.put(entry.getKey(), fromJsonNode(entry.getValue(), depth)));
+        for (val entry : objectNode.properties()) {
+            val value = fromJsonNode(entry.getValue(), depth);
+            if (value instanceof ErrorValue) {
+                return value;
+            }
+            builder.put(entry.getKey(), value);
+        }
         return builder.build();
     }
 

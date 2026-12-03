@@ -49,7 +49,7 @@ class SaplUserTests {
         @DisplayName("throws IllegalArgumentException for null or blank id")
         void whenNullOrBlankIdThenThrows(String id) {
             assertThatThrownBy(() -> new SaplUser(id, "pdp")).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("id must not be null or blank");
+                    .hasMessage(SaplUser.ERROR_ID_NULL_OR_BLANK);
         }
 
         @ParameterizedTest(name = "defaults pdpId to \"default\" for: \"{0}\"")

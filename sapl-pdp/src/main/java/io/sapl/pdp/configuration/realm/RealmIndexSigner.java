@@ -35,7 +35,7 @@ import lombok.val;
  * Signs a {@link RealmIndex} as a compact JWS with {@code EdDSA} over the JDK's
  * native Ed25519, using the same {@code java.security} key as bundle signing.
  * The counterpart verifier is {@link RealmIndexVerifier}. This is an open
- * primitive (like {@code BundleSigner}); a bundle server produces indexes with
+ * primitive (like {@code BundleSigner}). A bundle server produces indexes with
  * it, and the reference client verifies them.
  */
 @UtilityClass
@@ -47,7 +47,7 @@ public class RealmIndexSigner {
     private static final JOSEObjectType INDEX_TYPE = new JOSEObjectType(TYPE);
     private static final JsonMapper     MAPPER     = JsonMapper.builder().build();
 
-    private static final String ERROR_CANNOT_SIGN = "Cannot sign the realm index.";
+    static final String ERROR_CANNOT_SIGN = "Cannot sign the realm index.";
 
     /**
      * Signs a realm index as a compact JWS.

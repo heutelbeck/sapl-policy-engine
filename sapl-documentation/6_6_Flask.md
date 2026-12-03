@@ -478,18 +478,20 @@ For SSE endpoints, `@stream_enforce` provides continuous authorization where the
 
 Flask streaming responses use `Response` with `mimetype="text/event-stream"`. The decorator bridges between Flask's synchronous response model and the async PDP streaming protocol using a dedicated event loop, and renders each yielded item as an SSE frame.
 
-A time-based policy that cycles between `PERMIT` and `SUSPEND`, so the stream pauses and resumes without terminating:
+A time-based policy set that cycles between `PERMIT` and `SUSPEND`, so the stream pauses and resumes without terminating:
 
 ```
-policy "streaming-heartbeat-time-based"
+set "streaming-heartbeat-time-based"
+first or abstain
+for action == "stream:heartbeat" && resource == "heartbeat"
+
+policy "permit outside the pause"
 permit
-  action == "stream:heartbeat";
-  resource == "heartbeat";
   var second = time.secondOf(<time.now>);
-  second >= 0 && second < 20 || second >= 40;
+  second < 20 || second >= 40;
+
+policy "suspend during the pause"
 suspend
-  action == "stream:heartbeat";
-  resource == "heartbeat";
 ```
 
 Connect with curl to observe streaming behavior:

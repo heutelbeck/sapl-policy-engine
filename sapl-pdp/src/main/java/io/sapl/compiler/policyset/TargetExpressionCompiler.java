@@ -32,9 +32,9 @@ import java.util.List;
 
 @UtilityClass
 public class TargetExpressionCompiler {
-    private static final String ERROR_TARGET_RELATIVE_ACCESSOR = "The target expression contains a top-level relative value accessor (@ or #) outside of any expression that may set its value.";
-    private static final String ERROR_TARGET_STATIC            = "The target expression statically evaluates to an error: %s.";
-    private static final String ERROR_TARGET_STREAM_OPERATOR   = "Target expression must not contain attributes operators <>!.";
+    static final String ERROR_TARGET_RELATIVE_ACCESSOR = "The target expression contains a top-level relative value accessor (@ or #) outside of any expression that may set its value.";
+    static final String ERROR_TARGET_STATIC            = "The target expression statically evaluates to an error: %s.";
+    static final String ERROR_TARGET_STREAM_OPERATOR   = "Target expression must not contain attributes operators <>!.";
 
     public CompiledExpression compileTargetExpression(Expression targetExpression, CompiledExpression schemaValidator,
             CompilationContext ctx) {

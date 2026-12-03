@@ -33,12 +33,12 @@ import java.util.List;
 import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
-import static io.sapl.api.model.StreamOperator.mergeDependencies;
+import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;
 
 @UtilityClass
 public class FilterCompiler {
 
-    private static final String ERROR_PURE_FILTER_RECEIVED_STREAM_OPERATOR = "EachPure cannot contain StreamOperator. Indicates an implementation bug.";
+    static final String ERROR_PURE_FILTER_RECEIVED_STREAM_OPERATOR = "EachPure cannot contain StreamOperator. Indicates an implementation bug.";
 
     public static CompiledExpression compileSimple(SimpleFilter sf, CompilationContext ctx) {
         return ctx.foldCacheDedupe(compileSimpleUnfolded(sf, ctx));
@@ -87,7 +87,7 @@ public class FilterCompiler {
 
     /**
      * Pure-stratum each-filter. Both {@code base} and {@code filter} are
-     * {@link Value} or {@link PureOperator}; the {@link StreamOperator}
+     * {@link Value} or {@link PureOperator}. The {@link StreamOperator}
      * branch in element dispatch is unreachable by construction and folds
      * to an {@link ErrorValue} defensively.
      */
@@ -128,7 +128,7 @@ public class FilterCompiler {
 
     /**
      * Stream-stratum each-filter. At least one of {@code base} or
-     * {@code filter} is a {@link StreamOperator}; {@link #evaluate}
+     * {@code filter} is a {@link StreamOperator}. {@link #evaluate}
      * walks every child via {@link StreamOperator#evalChild} to
      * accumulate the maximum subscription set, holds the first
      * {@link ErrorValue} from any per-element evaluation, returns it
@@ -139,16 +139,19 @@ public class FilterCompiler {
     record EachStream(CompiledExpression base, CompiledExpression filter, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps      = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            val baseValue = evalChild(base, ctx, deps);
-            if (baseValue == null || baseValue instanceof ErrorValue) {
-                return new ExpressionResult(baseValue, deps);
-            }
-            return switch (filter) {
-            case Value vf          -> new ExpressionResult(evaluateEachValueValue(baseValue, vf), deps);
-            case PureOperator pf   -> new ExpressionResult(evaluateEachValuePure(baseValue, pf, ctx), deps);
-            case StreamOperator sf -> evaluateEachStreamFilter(baseValue, sf, ctx, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value baseValue  -> switch (filter) {
+                              case Value vf              ->
+                                  new StreamEvaluation(evaluateEachValueValue(baseValue, vf), attributeDependencies);
+                              case PureOperator pf       -> new StreamEvaluation(
+                                      evaluateEachValuePure(baseValue, pf, ctx), attributeDependencies);
+                              case StreamOperator sf     ->
+                                  evaluateEachStreamFilter(baseValue, sf, ctx, attributeDependencies);
+                              };
             };
         }
 
@@ -157,91 +160,75 @@ public class FilterCompiler {
          * Dispatches on base shape (Array, Object, scalar, ErrorValue), walks
          * every element to accumulate the maximum subscription set, holds the
          * first {@link ErrorValue} from any per-element evaluation, returns it
-         * after the full walk. {@code null} from a per-element evaluation sets
-         * the incomplete flag. {@link UndefinedValue} elements are dropped per
+         * after the full walk. An unbound per-element evaluation makes the
+         * result unbound. {@link UndefinedValue} elements are dropped per
          * filter semantics. Precedence at the end:
-         * error &gt; null &gt; assembled result.
+         * error &gt; unbound &gt; assembled result.
          */
-        private static ExpressionResult evaluateEachStreamFilter(Value base, StreamOperator filterOperator,
-                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> deps) {
+        private static StreamEvaluation evaluateEachStreamFilter(Value base, StreamOperator filterOperator,
+                EvaluationContext ctx, AttributeDependencies attributeDependencies) {
             if (base instanceof ErrorValue) {
-                return new ExpressionResult(base, deps);
+                return new StreamEvaluation(base, attributeDependencies);
             }
             if (base instanceof ArrayValue av) {
-                return evaluateEachStreamFilterArray(av, filterOperator, ctx, deps);
+                return evaluateEachStreamFilterArray(av, filterOperator, ctx, attributeDependencies);
             }
             if (base instanceof ObjectValue ov) {
-                return evaluateEachStreamFilterObject(ov, filterOperator, ctx, deps);
+                return evaluateEachStreamFilterObject(ov, filterOperator, ctx, attributeDependencies);
             }
-            val r = filterOperator.evaluate(ctx.withRelativeValue(base));
-            mergeDependencies(deps, r.dependencies());
-            return new ExpressionResult(r.result(), deps);
+            val evaluation = filterOperator.evaluate(ctx.withRelativeValue(base));
+            mergeAttributeDependencies(attributeDependencies, evaluation.attributeDependencies());
+            return new StreamEvaluation(evaluation.result(), attributeDependencies);
         }
 
-        private static ExpressionResult evaluateEachStreamFilterArray(ArrayValue av, StreamOperator filterOperator,
-                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> deps) {
-            val     builder    = new ArrayValue.Builder();
-            boolean seenNull   = false;
-            Value   firstError = null;
+        private static StreamEvaluation evaluateEachStreamFilterArray(ArrayValue av, StreamOperator filterOperator,
+                EvaluationContext ctx, AttributeDependencies attributeDependencies) {
+            val     builder     = new ArrayValue.Builder();
+            boolean seenUnbound = false;
+            Value   firstError  = null;
             for (int i = 0; i < av.size(); i++) {
                 val perElementCtx = ctx.withRelativeValue(av.get(i), Value.of(i));
-                val r             = filterOperator.evaluate(perElementCtx);
-                mergeDependencies(deps, r.dependencies());
-                val v = r.result();
-                if (v == null) {
-                    seenNull = true;
-                    continue;
-                }
-                if (v instanceof ErrorValue) {
-                    if (firstError == null) {
-                        firstError = v;
-                    }
-                    continue;
-                }
-                if (!(v instanceof UndefinedValue)) {
-                    builder.add(v);
+                val evaluation    = filterOperator.evaluate(perElementCtx);
+                mergeAttributeDependencies(attributeDependencies, evaluation.attributeDependencies());
+                switch (evaluation.result()) {
+                case Unbound ignored        -> seenUnbound = true;
+                case ErrorValue error       -> firstError = firstError == null ? error : firstError;
+                case UndefinedValue ignored -> { /* An element filtered to undefined is left out. */ }
+                case Value value            -> builder.add(value);
                 }
             }
             if (firstError != null) {
-                return new ExpressionResult(firstError, deps);
+                return new StreamEvaluation(firstError, attributeDependencies);
             }
-            if (seenNull) {
-                return new ExpressionResult(null, deps);
+            if (seenUnbound) {
+                return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
-            return new ExpressionResult(builder.build(), deps);
+            return new StreamEvaluation(builder.build(), attributeDependencies);
         }
 
-        private static ExpressionResult evaluateEachStreamFilterObject(ObjectValue ov, StreamOperator filterOperator,
-                EvaluationContext ctx, Map<SubscriptionKey, List<Occurrence>> deps) {
-            val     builder    = new ObjectValue.Builder();
-            boolean seenNull   = false;
-            Value   firstError = null;
+        private static StreamEvaluation evaluateEachStreamFilterObject(ObjectValue ov, StreamOperator filterOperator,
+                EvaluationContext ctx, AttributeDependencies attributeDependencies) {
+            val     builder     = new ObjectValue.Builder();
+            boolean seenUnbound = false;
+            Value   firstError  = null;
             for (val entry : ov.entrySet()) {
                 val perElementCtx = ctx.withRelativeValue(entry.getValue(), Value.of(entry.getKey()));
-                val r             = filterOperator.evaluate(perElementCtx);
-                mergeDependencies(deps, r.dependencies());
-                val v = r.result();
-                if (v == null) {
-                    seenNull = true;
-                    continue;
-                }
-                if (v instanceof ErrorValue) {
-                    if (firstError == null) {
-                        firstError = v;
-                    }
-                    continue;
-                }
-                if (!(v instanceof UndefinedValue)) {
-                    builder.put(entry.getKey(), v);
+                val evaluation    = filterOperator.evaluate(perElementCtx);
+                mergeAttributeDependencies(attributeDependencies, evaluation.attributeDependencies());
+                switch (evaluation.result()) {
+                case Unbound ignored        -> seenUnbound = true;
+                case ErrorValue error       -> firstError = firstError == null ? error : firstError;
+                case UndefinedValue ignored -> { /* A member filtered to undefined is left out. */ }
+                case Value value            -> builder.put(entry.getKey(), value);
                 }
             }
             if (firstError != null) {
-                return new ExpressionResult(firstError, deps);
+                return new StreamEvaluation(firstError, attributeDependencies);
             }
-            if (seenNull) {
-                return new ExpressionResult(null, deps);
+            if (seenUnbound) {
+                return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
-            return new ExpressionResult(builder.build(), deps);
+            return new StreamEvaluation(builder.build(), attributeDependencies);
         }
     }
 

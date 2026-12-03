@@ -71,9 +71,9 @@ import reactor.test.StepVerifier;
  * wrapped by the
  * {@code R2dbcShimBeanPostProcessor}. The PDP returns a decision carrying a
  * {@code relational:queryRewriting}
- * obligation; the {@code RelationalQueryRewritingProvider} produces a Mapper
+ * obligation. The {@code RelationalQueryRewritingProvider} produces a Mapper
  * that rewrites the {@code Query} at the
- * {@code RelationalQueryShimSignal}; the rewritten query reaches H2 and the
+ * {@code RelationalQueryShimSignal}. The rewritten query reaches H2 and the
  * result set is asserted on real rows.
  * <p>
  * Scenario: the Great Library of Palanthas. Tomes are catalogued by moon

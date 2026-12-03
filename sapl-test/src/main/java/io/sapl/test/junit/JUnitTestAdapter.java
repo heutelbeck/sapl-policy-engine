@@ -63,7 +63,7 @@ import static io.sapl.compiler.util.StringsUtil.unquoteString;
  */
 public class JUnitTestAdapter {
 
-    private static final String ERROR_FAILED_TO_READ_TEST_FILE = "Failed to read test file: %s";
+    static final String ERROR_FAILED_TO_READ_TEST_FILE = "Failed to read test file: %s";
 
     private List<SaplDocument> policies;
     private TestConfiguration  config;
@@ -231,6 +231,6 @@ public class JUnitTestAdapter {
                 throw new AssertionFailedError("Test execution error: " + result.failureMessage());
             }
         }
-        // PASSED - test succeeds
+        // PASSED means the test succeeds.
     }
 }

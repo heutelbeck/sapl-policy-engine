@@ -59,13 +59,13 @@ record Bundle(
         Map<String, String> extensionSecrets,
         Map<String, String> sealedExtensionSecrets,
         BundleManifest manifest) {
-    private static final String ERROR_AUDIENCE_WITHOUT_SEALED_CONTENT = "Bundle manifest names an audience.sealingRecipient but the bundle carries no sealed content. The audience block is required exactly when sealed content is present.";
-    private static final String ERROR_MANIFEST_REQUIRED = "Bundle has no .sapl-manifest.json. Since SAPL 4.2.0 the manifest carries the required configurationId; rebuild the bundle with BundleBuilder or 'sapl bundle create'.";
-    private static final String ERROR_SEALED_CONTENT_REQUIRES_AUDIENCE = "Bundle carries sealed content but its manifest names no audience.sealingRecipient. Rebuild the bundle so the manifest records the sealing recipient key id.";
-    private static final String ERROR_SEALED_RECIPIENT_MISMATCH = "Sealed bundle file '%s' contains a recipient that does not match the manifest audience.";
-    private static final String ERROR_SEALED_RECIPIENT_UNREADABLE = "Sealed bundle file '%s' contains a malformed recipient header.";
-    private static final String ERROR_SEALING_RECIPIENT_NOT_HELD = "Bundle's sealed content names a recipient key not held by this deployment. Configured sealing keys: %s.";
-    private static final String ERROR_SECURITY_POLICY_REQUIRED = "Security policy is required. Use BundleSecurityPolicy.builder(publicKey).build() for production or explicitly disable verification with risk acceptance for development.";
+    static final String ERROR_AUDIENCE_WITHOUT_SEALED_CONTENT = "Bundle manifest names an audience.sealingRecipient but the bundle carries no sealed content. The audience block is required exactly when sealed content is present.";
+    static final String ERROR_MANIFEST_REQUIRED = "Bundle has no .sapl-manifest.json. Since SAPL 5.0.0 the manifest carries the required configurationId. Rebuild the bundle with BundleBuilder or 'sapl bundle create'.";
+    static final String ERROR_SEALED_CONTENT_REQUIRES_AUDIENCE = "Bundle carries sealed content but its manifest names no audience.sealingRecipient. Rebuild the bundle so the manifest records the sealing recipient key id.";
+    static final String ERROR_SEALED_RECIPIENT_MISMATCH = "Sealed bundle file '%s' contains a recipient that does not match the manifest audience.";
+    static final String ERROR_SEALED_RECIPIENT_UNREADABLE = "Sealed bundle file '%s' contains a malformed recipient header.";
+    static final String ERROR_SEALING_RECIPIENT_NOT_HELD = "Bundle's sealed content names a recipient key not held by this deployment. Configured sealing keys: %s.";
+    static final String ERROR_SECURITY_POLICY_REQUIRED = "Security policy is required. Use BundleSecurityPolicy.builder(publicKey).build() for production or explicitly disable verification with risk acceptance for development.";
 
     private static final String PDP_JSON = "pdp.json";
 
@@ -86,9 +86,10 @@ record Bundle(
                 configuration.combiningAlgorithm(), configuration.compilerOptions(), configuration.saplDocuments(),
                 configuration.data(), configuration.extensions(), configuration.extensionSecrets(),
                 configuration.requiredExtensions(), provenance, configuration.requiredEngineVersion());
-        val allSecrets     = toValues(extensionSecrets);
-        allSecrets.putAll(toValues(sealedExtensionSecrets));
-        return withProvenance.withExtensions(toValues(extensions), allSecrets, requiredExtensions);
+        val allSecrets     = toValues(extensionSecrets, ExtensionFiles.EXTENSION_SECRETS_SUFFIX);
+        allSecrets.putAll(toValues(sealedExtensionSecrets, ExtensionFiles.SEALED_EXTENSION_SECRETS_SUFFIX));
+        return withProvenance.withExtensions(toValues(extensions, ExtensionFiles.EXTENSION_SUFFIX), allSecrets,
+                requiredExtensions);
     }
 
     private void checkAudience(BundleSecurityPolicy securityPolicy) {
@@ -128,10 +129,11 @@ record Bundle(
         }
     }
 
-    private static Map<String, Value> toValues(Map<String, String> jsonByName) {
+    private static Map<String, Value> toValues(Map<String, String> jsonByName, String fileSuffix) {
         val values = new LinkedHashMap<String, Value>();
         for (val entry : jsonByName.entrySet()) {
-            values.put(entry.getKey(), Value.ofJson(entry.getValue()));
+            val fileName = ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + fileSuffix;
+            values.put(entry.getKey(), ExtensionFiles.valueOf(fileName, entry.getValue()));
         }
         return values;
     }

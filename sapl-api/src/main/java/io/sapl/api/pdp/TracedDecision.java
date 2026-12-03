@@ -17,10 +17,11 @@
  */
 package io.sapl.api.pdp;
 
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Occurrence;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 
 import java.util.Collection;
@@ -33,7 +34,7 @@ import java.util.Map;
  * Required surface: the {@link AuthorizationDecision} itself, the
  * structured {@link #trace()} (computed lazily by implementations), and
  * the errors observed during evaluation. Round-level inputs
- * ({@link #dependencies()}, {@link #readSnapshot()}) default to empty
+ * ({@link #attributeDependencies()}, {@link #readAttributeBindings()}) default to empty
  * for implementations that do not capture them.
  *
  * @since 4.1.0
@@ -61,19 +62,19 @@ public interface TracedDecision {
 
     /**
      * @return the attribute subscriptions touched during evaluation,
-     * keyed by subscription key. Empty when the producing evaluation
-     * was not streaming or did not capture deps.
+     * keyed by attribute finder invocation. Empty when the producing evaluation
+     * was not streaming or did not capture attribute dependencies.
      */
-    default Map<SubscriptionKey, List<Occurrence>> dependencies() {
+    default Map<AttributeFinderInvocation, List<Occurrence>> attributeDependencies() {
         return Map.of();
     }
 
     /**
-     * @return the snapshot value held for each touched subscription at
+     * @return the attribute binding held for each touched subscription at
      * evaluation time. Empty when the producing evaluation did not
-     * capture snapshots.
+     * capture attribute bindings.
      */
-    default Map<SubscriptionKey, AttributeSnapshot> readSnapshot() {
+    default Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings() {
         return Map.of();
     }
 }

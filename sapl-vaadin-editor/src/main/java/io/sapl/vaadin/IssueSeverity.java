@@ -23,27 +23,27 @@ package io.sapl.vaadin;
 public enum IssueSeverity {
 
     /**
-     * Error level - indicates a problem that prevents correct execution.
+     * Error level, which indicates a problem that prevents correct execution.
      */
     ERROR,
 
     /**
-     * Warning level - indicates a potential problem.
+     * Warning level, which indicates a potential problem.
      */
     WARNING,
 
     /**
-     * Info level - informational message.
+     * Info level for an informational message.
      */
     INFO,
 
     /**
-     * Hint level - suggestion for improvement.
+     * Hint level for a suggestion for improvement.
      */
     HINT,
 
     /**
-     * Ignored - issue that can be ignored.
+     * Ignored level for an issue that can be ignored.
      */
     IGNORE
 }

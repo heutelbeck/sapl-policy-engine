@@ -55,17 +55,18 @@ public class SecretSealing {
     private static final EncryptionMethod ENCRYPTION = EncryptionMethod.A256GCM;
     private static final Curve            CURVE      = Curve.X25519;
 
-    private static final String ERROR_CANNOT_GENERATE_KEY    = "Cannot generate a recipient key.";
-    private static final String ERROR_CANNOT_SEAL            = "Cannot seal a secret.";
-    private static final String ERROR_CANNOT_UNSEAL          = "Cannot unseal a secret.";
-    private static final String ERROR_MISSING_KEY_ID         = "Cannot unseal a secret: the sealed token declares no key id to route by.";
-    private static final String ERROR_UNEXPECTED_ALGORITHM   = "Refusing to unseal: expected %s/%s but the token declares %s/%s.";
-    private static final String ERROR_UNEXPECTED_COMPRESSION = "Refusing to unseal: the token declares compression %s but none is expected.";
-    private static final String ERROR_UNKNOWN_KEY_ID         = "Cannot unseal a secret: the keyring holds no key for key id '%s'.";
+    static final String ERROR_CANNOT_GENERATE_KEY    = "Cannot generate a recipient key.";
+    static final String ERROR_CANNOT_SEAL            = "Cannot seal a secret.";
+    static final String ERROR_CANNOT_UNSEAL          = "Cannot unseal a secret.";
+    static final String ERROR_MISSING_KEY_ID         = "Cannot unseal a secret: the sealed token declares no key id to route by.";
+    static final String ERROR_UNEXPECTED_ALGORITHM   = "Refusing to unseal: expected %s/%s but the token declares %s/%s.";
+    static final String ERROR_UNEXPECTED_COMPRESSION = "Refusing to unseal: the token declares compression %s but none is expected.";
+    static final String ERROR_UNKNOWN_KEY_ID         = "Cannot unseal a secret: the keyring holds no key for key id '%s'.";
 
     /**
-     * Generates a recipient key pair with a fresh, unique key id (the private key;
-     * its public part seals). Two calls never collide on key id, so generated keys
+     * Generates a recipient key pair with a fresh, unique key id. The returned key
+     * is the private key, and its public part seals. Two calls never collide on
+     * key id, so generated keys
      * route unambiguously through a {@link Keyring}.
      *
      * @return a new X25519 recipient key pair with a random key id
@@ -76,9 +77,9 @@ public class SecretSealing {
     }
 
     /**
-     * Generates a recipient key pair with a caller-chosen key id (the private key;
-     * its public part seals). Use this for a stable, addressable key id; use
-     * {@link #generateRecipientKey()} when any unique id will do.
+     * Generates a recipient key pair with a caller-chosen key id. The returned key
+     * is the private key, and its public part seals. Use this for a stable, addressable
+     * key id. Use {@link #generateRecipientKey()} when any unique id will do.
      *
      * @param keyId the key id to stamp on the generated key
      * @return a new X25519 recipient key pair carrying {@code keyId}

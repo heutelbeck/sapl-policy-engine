@@ -139,7 +139,7 @@ class LifecycleBeforeLeavePepBuilderTests {
         sut.build();
         // THEN
         assertThatThrownBy(() -> sut.build()).isInstanceOf(AccessDeniedException.class)
-                .hasMessage("Builder has already been build. The builder can only be used once.");
+                .hasMessage(VaadinPep.ERROR_BUILDER_HAS_ALREADY_BEEN_BUILD_THE_BUILDER_CAN_ONLY_BE_USED_ONCE);
     }
 
     @Test

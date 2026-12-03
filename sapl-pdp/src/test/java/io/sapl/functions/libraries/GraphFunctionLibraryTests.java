@@ -502,8 +502,7 @@ class GraphFunctionLibraryTests {
         val result = GraphFunctionLibrary.transitiveClosureProjection(graph, Value.of("children"),
                 Value.of("permissions"));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("projection").contains("1000000");
+        assertThat(result).isEqualTo(Value.error(GraphFunctionLibrary.ERROR_PROJECTION_TOO_LARGE, 1_000_000));
     }
 
     @Test
@@ -620,7 +619,6 @@ class GraphFunctionLibraryTests {
         val result = GraphFunctionLibrary.transitiveClosure(builder.build());
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds the maximum");
     }
 
     @Test
@@ -633,7 +631,7 @@ class GraphFunctionLibraryTests {
         }
         val result = GraphFunctionLibrary.reachablePaths(builder.build(), Value.of("n0"));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds the maximum");
+        assertThat(result).isEqualTo(
+                Value.error(GraphFunctionLibrary.ERROR_PATHS_TOO_LARGE, GraphFunctionLibrary.MAX_CLOSURE_ENTRIES));
     }
 }

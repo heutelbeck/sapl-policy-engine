@@ -32,9 +32,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.security.OAuthFlow;
@@ -46,6 +43,9 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Adds {@code components.securitySchemes} entries and a global
@@ -56,10 +56,10 @@ import lombok.val;
  * Three schemes may appear:
  * <ul>
  * <li>{@code basic} when {@code io.sapl.node.allow-basic-auth=true}.</li>
- * <li>{@code saplApiKey} when {@code io.sapl.node.allow-api-key-auth=true};
- * declared as HTTP bearer with the {@code sapl_<token>} format hint.</li>
+ * <li>{@code saplApiKey} when {@code io.sapl.node.allow-api-key-auth=true}.
+ * It is declared as HTTP bearer with the {@code sapl_<token>} format hint.</li>
  * <li>{@code oauth2} when {@code io.sapl.node.allow-oauth2-auth=true} and
- * the JWT issuer URI is set; declared as {@code oauth2} with explicit
+ * the JWT issuer URI is set. It is declared as {@code oauth2} with explicit
  * {@code authorizationCode} flow URLs resolved from the issuer's OIDC
  * discovery document. Scalar 0.6.34 does not propagate
  * {@code x-scalar-redirect-uri} into its runtime state for plain
@@ -68,9 +68,9 @@ import lombok.val;
  * </ul>
  * The OAuth2 scheme can be configured with:
  * <ul>
- * <li>{@code io.sapl.node.scalar.oauth-client-id} - client id Scalar uses
+ * <li>{@code io.sapl.node.scalar.oauth-client-id}: client id Scalar uses
  * for the auth-code flow.</li>
- * <li>{@code io.sapl.node.scalar.oauth-redirect-uri} - redirect URI
+ * <li>{@code io.sapl.node.scalar.oauth-redirect-uri}: redirect URI
  * registered at the issuer. Defaults to {@code /scalar}, which Scalar
  * resolves relative to the current page origin.</li>
  * </ul>
@@ -84,8 +84,8 @@ class OpenApiSecuritySchemesCustomizer {
     private static final String SCHEME_API_KEY = "saplApiKey";
     private static final String SCHEME_OAUTH2  = "oauth2";
 
-    private static final String       OIDC_DISCOVERY_PATH = "/.well-known/openid-configuration";
-    private static final ObjectMapper DISCOVERY_MAPPER    = new ObjectMapper();
+    private static final String     OIDC_DISCOVERY_PATH = "/.well-known/openid-configuration";
+    private static final JsonMapper DISCOVERY_MAPPER    = JsonMapper.builder().build();
 
     private final SaplNodeProperties saplNodeProperties;
 
@@ -171,8 +171,8 @@ class OpenApiSecuritySchemesCustomizer {
         if (discovery == null) {
             return null;
         }
-        val authUrl  = discovery.path("authorization_endpoint").asText(null);
-        val tokenUrl = discovery.path("token_endpoint").asText(null);
+        val authUrl  = discovery.path("authorization_endpoint").asString(null);
+        val tokenUrl = discovery.path("token_endpoint").asString(null);
         if (authUrl == null || tokenUrl == null) {
             log.warn("OIDC discovery at {} did not yield authorization_endpoint or token_endpoint", issuerUri);
             return null;
@@ -212,7 +212,7 @@ class OpenApiSecuritySchemesCustomizer {
             Thread.currentThread().interrupt();
             log.warn("OIDC discovery {} interrupted", url);
             return null;
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             log.warn("OIDC discovery {} failed: {}", url, e.getMessage());
             return null;
         }

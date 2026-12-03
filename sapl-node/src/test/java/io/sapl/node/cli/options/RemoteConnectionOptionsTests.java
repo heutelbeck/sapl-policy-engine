@@ -18,13 +18,20 @@
 package io.sapl.node.cli.options;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import lombok.val;
 import picocli.CommandLine;
+import picocli.CommandLine.MutuallyExclusiveArgsException;
 
 /**
  * Specifications for {@link RemoteConnectionOptions}.
@@ -45,6 +52,87 @@ class RemoteConnectionOptionsTests {
     }
 
     @Nested
+    @DisplayName("transport and payload format")
+    class TransportAndFormat {
+
+        @Test
+        @DisplayName("without a transport option the connection is HTTP")
+        void whenNoTransportOptionThenHttp() {
+            assertThat(parse("--remote").transport().usesRsocket()).isFalse();
+        }
+
+        @Test
+        @DisplayName("--json keeps the connection on HTTP")
+        void whenJsonThenHttp() {
+            assertThat(parse("--remote", "--json").transport()).satisfies(transport -> {
+                assertThat(transport.json).isTrue();
+                assertThat(transport.usesRsocket()).isFalse();
+            });
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "--rsocket", "--protobuf", "--binary" })
+        @DisplayName("each RSocket option selects RSocket and only its own format")
+        void whenRsocketOptionThenRsocketWithItsFormat(String option) {
+            assertThat(parse("--remote", option).transport()).satisfies(transport -> {
+                assertThat(transport.usesRsocket()).isTrue();
+                assertThat(transport.rsocket).isEqualTo("--rsocket".equals(option));
+                assertThat(transport.protobuf).isEqualTo("--protobuf".equals(option));
+                assertThat(transport.binary).isEqualTo("--binary".equals(option));
+            });
+        }
+
+        @ParameterizedTest(name = "{0} {1}")
+        @CsvSource({ "--json, --rsocket", "--json, --protobuf", "--json, --binary", "--rsocket, --protobuf",
+                "--rsocket, --binary", "--protobuf, --binary" })
+        @DisplayName("two transport options exclude each other")
+        void whenTwoTransportOptionsThenParsingFails(String first, String second) {
+            assertThatThrownBy(() -> parse("--remote", first, second))
+                    .isInstanceOf(MutuallyExclusiveArgsException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("options that depend on the transport")
+    class TransportDependentOptions {
+
+        @ParameterizedTest(name = "{0} {1}")
+        @CsvSource({ "--host, pdp.example.org", "--port, 7001" })
+        @DisplayName("an RSocket address requires an RSocket option")
+        void whenRsocketAddressWithoutRsocketOptionThenConflict(String option, String value) {
+            assertThat(parse("--remote", option, value).transportConflict())
+                    .isEqualTo(RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
+        }
+
+        @Test
+        @DisplayName("--rsocket-tls requires an RSocket option")
+        void whenRsocketTlsWithoutRsocketOptionThenConflict() {
+            assertThat(parse("--remote", "--json", "--rsocket-tls").transportConflict())
+                    .isEqualTo(RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "--rsocket", "--protobuf", "--binary" })
+        @DisplayName("--url conflicts with each RSocket option, which takes host, port and TLS")
+        void whenUrlWithRsocketOptionThenConflict(String option) {
+            assertThat(List
+                    .of(String.valueOf(parse("--remote", option, "--url", "http://localhost:8080").transportConflict()),
+                            String.valueOf(parse("--remote", option, "--host", "pdp.example.org", "--port", "7001",
+                                    "--rsocket-tls").transportConflict())))
+                    .containsExactly(RemoteConnectionOptions.ERROR_URL_WITH_RSOCKET, "null");
+        }
+
+        @Test
+        @DisplayName("the RSocket address defaults to the local server")
+        void whenNoRsocketAddressThenDefaults() {
+            assertThat(parse("--remote", "--binary")).satisfies(options -> {
+                assertThat(options.rsocketHost()).isEqualTo(RemoteConnectionOptions.DEFAULT_RSOCKET_HOST);
+                assertThat(options.rsocketPort()).isEqualTo(RemoteConnectionOptions.DEFAULT_RSOCKET_PORT);
+            });
+        }
+    }
+
+    @Nested
     @DisplayName("RSocket TLS flag wiring")
     class RsocketTlsFlag {
 
@@ -54,7 +142,7 @@ class RemoteConnectionOptionsTests {
             val opts = parse("--remote", "--rsocket");
 
             assertThat(opts).satisfies(o -> {
-                assertThat(o.rsocket).isTrue();
+                assertThat(o.transport().rsocket).isTrue();
                 assertThat(o.rsocketTls).isFalse();
                 assertThat(o.insecure).isFalse();
             });

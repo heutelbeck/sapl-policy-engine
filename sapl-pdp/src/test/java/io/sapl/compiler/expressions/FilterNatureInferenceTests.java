@@ -19,7 +19,7 @@ package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
-import io.sapl.compiler.util.Stratum;
+import io.sapl.util.Stratum;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -133,7 +133,7 @@ class FilterNatureInferenceTests {
             assertThatThrownBy(
                     () -> compileExpression("[1, 2, 3] |- { @[(subject.<test.index>)] : filter.replace(\"***\") }"))
                     .isInstanceOf(SaplCompilerException.class)
-                    .hasMessageContaining("Stream operators not allowed in filter path");
+                    .hasMessage(ExtendedFilterCompiler.ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_PATH);
         }
 
         @Test

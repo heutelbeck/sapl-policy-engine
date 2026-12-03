@@ -68,10 +68,10 @@ public class VaadinConstraintEnforcementService implements EnforceConstraintsOfD
 
     private static final int DEFAULT_PRIORITY = 0;
 
-    private static final String ERROR_PROVIDER_RETURNED_NO_HANDLER = "The Vaadin function constraint handler provider returned no handler.";
-    private static final String WARN_ADVICE_FUNCTION_FAILED        = "Vaadin function for advice {} failed and is ignored: {}";
-    private static final String WARN_ENFORCEMENT_FAILED            = "Constraint enforcement failed, access is denied: {}";
-    private static final String WARN_OBLIGATION_FUNCTION_FAILED    = "Vaadin function for obligation {} failed, access is denied: {}";
+    static final String ERROR_PROVIDER_RETURNED_NO_HANDLER = "The Vaadin function constraint handler provider returned no handler.";
+    static final String WARN_ADVICE_FUNCTION_FAILED        = "Vaadin function for advice {} failed and is ignored: {}";
+    static final String WARN_ENFORCEMENT_FAILED            = "Constraint enforcement failed, access is denied: {}";
+    static final String WARN_OBLIGATION_FUNCTION_FAILED    = "Vaadin function for obligation {} failed, access is denied: {}";
 
     private final List<ConstraintHandlerProvider>               globalConstraintHandlerProviders;
     private final List<VaadinFunctionConstraintHandlerProvider> globalVaadinFunctionProviders;

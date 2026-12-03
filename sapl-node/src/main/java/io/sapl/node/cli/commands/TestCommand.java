@@ -22,6 +22,7 @@ import io.sapl.test.coverage.CoverageWriter;
 import io.sapl.test.coverage.SonarQubeCoverageReportGenerator;
 import io.sapl.test.coverage.report.html.HtmlLineCoverageReportGenerator;
 import io.sapl.test.coverage.report.html.PolicySourcePopulator;
+import io.sapl.node.SaplExtensions;
 import io.sapl.test.plain.*;
 import lombok.val;
 import picocli.CommandLine.Command;
@@ -103,15 +104,16 @@ public class TestCommand implements Callable<Integer> {
     private static final String SAPL_EXTENSION     = ".sapl";
     private static final String SAPLTEST_EXTENSION = ".sapltest";
 
-    static final String ERROR_COVERAGE_REPORT     = "Error: Failed to generate coverage report: %s.";
-    static final String ERROR_EXECUTION_FAILED    = "Error: Test execution failed: %s.";
+    static final String ERROR_COVERAGE_REPORT     = "Error: Failed to generate coverage report: %s";
+    static final String ERROR_EXECUTION_FAILED    = "Error: Test execution failed: %s";
+    static final String ERROR_FAILED_TO_READ      = "Failed to read: %s.";
     static final String ERROR_INVALID_THRESHOLD   = "Error: %s must be between 0 and 100, got: %.2f.";
     static final String ERROR_NO_POLICIES_FOUND   = "Error: No .sapl files found in: %s.";
     static final String ERROR_NO_TESTS_FOUND      = "Error: No .sapltest files found in: %s.";
     static final String ERROR_QUALITY_GATE_FAILED = "Error: Quality gate not met. See details above.";
     static final String ERROR_READING_FILES       = "Error: Failed to read files from: %s (%s).";
 
-    static final String WARN_COVERAGE_WRITE_FAILED = "Warning: Failed to write coverage data: %s.";
+    static final String WARN_COVERAGE_WRITE_FAILED = "Warning: Failed to write coverage data: %s";
 
     // Auto-disable colour codes when stdout is not a TTY (e.g. piped to a file or
     // CI logs).
@@ -188,7 +190,7 @@ public class TestCommand implements Callable<Integer> {
         }
 
         val config = TestConfiguration.builder().withSaplDocuments(policies).withSaplTestDocuments(tests)
-                .withBasePath(dir).build();
+                .withBasePath(dir).withFunctionLibraries(SaplExtensions.functionLibraries()).build();
 
         PlainTestResults results;
         try {
@@ -245,7 +247,7 @@ public class TestCommand implements Callable<Integer> {
             val name         = extractDocumentName(stripped);
             return SaplDocument.of(name, source, path.toString());
         } catch (IOException e) {
-            throw new UncheckedIOException("Failed to read: " + path + ".", e);
+            throw new UncheckedIOException(ERROR_FAILED_TO_READ.formatted(path), e);
         }
     }
 
@@ -276,7 +278,7 @@ public class TestCommand implements Callable<Integer> {
             val name   = path.getFileName().toString();
             return SaplTestDocument.of(name, source);
         } catch (IOException e) {
-            throw new UncheckedIOException("Failed to read: " + path + ".", e);
+            throw new UncheckedIOException(ERROR_FAILED_TO_READ.formatted(path), e);
         }
     }
 

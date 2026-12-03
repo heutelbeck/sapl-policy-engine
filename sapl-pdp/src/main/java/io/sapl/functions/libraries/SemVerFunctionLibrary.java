@@ -20,6 +20,9 @@ package io.sapl.functions.libraries;
 import org.semver4j.Semver;
 import org.semver4j.SemverException;
 
+import java.math.BigInteger;
+import java.util.regex.Pattern;
+
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.ArrayValue;
@@ -171,13 +174,17 @@ public class SemVerFunctionLibrary {
     private static final String DIFF_RESULT_PATCH      = "patch";
     private static final String DIFF_RESULT_PRERELEASE = "prerelease";
 
-    private static final String ERROR_CANNOT_COERCE_EMPTY           = "Cannot coerce empty string.";
-    private static final String ERROR_CANNOT_COERCE_INVALID         = "Cannot coerce to valid semantic version.";
-    private static final String ERROR_INVALID_SEMANTIC_VERSION      = "Invalid semantic version: %s.";
-    private static final String ERROR_INVALID_VERSION               = "Invalid version: %s.";
-    private static final String ERROR_INVALID_VERSION_IN_COMPARISON = "Invalid version in comparison: %s.";
-    private static final String ERROR_INVALID_VERSION_OR_RANGE      = "Invalid version or range: %s.";
-    private static final String ERROR_INVALID_VERSIONS_OR_RANGE     = "Invalid versions or range: %s.";
+    // A caret before major version zero with omitted or wildcard parts.
+    private static final Pattern CARET_BELOW_ONE = Pattern
+            .compile("\\^0(?:\\.[xX*](?:\\.[xX*])?|\\.(\\d+)(?:\\.[xX*])?)?(?![0-9A-Za-z.+-])");
+
+    static final String ERROR_CANNOT_COERCE_EMPTY           = "Cannot coerce empty string.";
+    static final String ERROR_CANNOT_COERCE_INVALID         = "Cannot coerce to valid semantic version.";
+    static final String ERROR_INVALID_SEMANTIC_VERSION      = "Invalid semantic version: %s";
+    static final String ERROR_INVALID_VERSION               = "Invalid version: %s";
+    static final String ERROR_INVALID_VERSIONS_OR_RANGE     = "Invalid versions or range: %s";
+    static final String ERROR_INVALID_VERSION_IN_COMPARISON = "Invalid version in comparison: %s";
+    static final String ERROR_INVALID_VERSION_OR_RANGE      = "Invalid version or range: %s";
 
     private static final String FIELD_BUILD_METADATA = "buildMetadata";
     private static final String FIELD_IS_PRE_RELEASE = "isPreRelease";
@@ -206,6 +213,12 @@ public class SemVerFunctionLibrary {
             }
             """;
 
+    private static final String SCHEMA_RETURNS_TEXT_OR_NULL = """
+            {
+                "type": ["string", "null"]
+            }
+            """;
+
     /**
      * Parses a semantic version string into components.
      *
@@ -231,7 +244,7 @@ public class SemVerFunctionLibrary {
             ```sapl
             policy "require_stable_major_2"
             permit
-              var parsed = semver.parse(request.clientVersion);
+              var parsed = semver.parse(subject.clientVersion);
               parsed.major >= 2;
               parsed.isStable;
             ```
@@ -246,7 +259,7 @@ public class SemVerFunctionLibrary {
             resultBuilder.put(FIELD_MINOR, Value.of(semver.getMinor()));
             resultBuilder.put(FIELD_PATCH, Value.of(semver.getPatch()));
             resultBuilder.put(FIELD_IS_STABLE, Value.of(semver.isStable()));
-            resultBuilder.put(FIELD_IS_PRE_RELEASE, Value.of(!semver.isStable()));
+            resultBuilder.put(FIELD_IS_PRE_RELEASE, Value.of(!semver.getPreRelease().isEmpty()));
 
             val preReleaseList    = semver.getPreRelease();
             val preReleaseBuilder = ArrayValue.builder();
@@ -458,7 +471,7 @@ public class SemVerFunctionLibrary {
             policy "feature_gate"
             permit
               action.name == "advancedFeature";
-              semver.isHigherOrEqual(request.version, "2.5.0");
+              semver.isHigherOrEqual(resource.version, "2.5.0");
             ```
             """, schema = SCHEMA_RETURNS_BOOLEAN)
     public static Value isHigherOrEqual(TextValue version1, TextValue version2) {
@@ -622,7 +635,7 @@ public class SemVerFunctionLibrary {
             ```sapl
             policy "compatibility_window"
             permit
-              semver.isBetween(request.version, resource.minVersion, resource.maxVersion);
+              semver.isBetween(subject.clientVersion, resource.minVersion, resource.maxVersion);
             ```
             """, schema = SCHEMA_RETURNS_BOOLEAN)
     public static Value isBetween(TextValue version, TextValue minimum, TextValue maximum) {
@@ -661,7 +674,7 @@ public class SemVerFunctionLibrary {
     public static Value isPreRelease(TextValue version) {
         try {
             val v = new Semver(version.value());
-            return Value.of(!v.isStable());
+            return Value.of(!v.getPreRelease().isEmpty());
         } catch (SemverException exception) {
             return Value.error(ERROR_INVALID_VERSION, exception.getMessage());
         }
@@ -737,8 +750,8 @@ public class SemVerFunctionLibrary {
             ```sapl
             policy "feature_availability"
             permit
-              semver.getMajor(subject.version) == 2;
-              semver.getMinor(subject.version) >= 3;
+              semver.getMajor(resource.version) == 2;
+              semver.getMinor(resource.version) >= 3;
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value getMinor(TextValue version) {
@@ -764,9 +777,9 @@ public class SemVerFunctionLibrary {
             ```sapl
             policy "specific_patch"
             permit
-              semver.getMajor(subject.version) == 1;
-              semver.getMinor(subject.version) == 0;
-              semver.getPatch(subject.version) >= 5;
+              semver.getMajor(resource.version) == 1;
+              semver.getMinor(resource.version) == 0;
+              semver.getPatch(resource.version) >= 5;
             ```
             """, schema = SCHEMA_RETURNS_NUMBER)
     public static Value getPatch(TextValue version) {
@@ -805,7 +818,7 @@ public class SemVerFunctionLibrary {
     public static Value satisfies(TextValue version, TextValue range) {
         try {
             val v = new Semver(version.value());
-            return Value.of(v.satisfies(range.value()));
+            return Value.of(v.satisfies(withExplicitCaretBounds(range.value())));
         } catch (SemverException exception) {
             return Value.error(ERROR_INVALID_VERSION_OR_RANGE, exception.getMessage());
         }
@@ -833,10 +846,10 @@ public class SemVerFunctionLibrary {
               var compatible = semver.maxSatisfying(resource.availableVersions, "^2.0.0");
               compatible != null;
             ```
-            """, schema = SCHEMA_RETURNS_TEXT)
+            """, schema = SCHEMA_RETURNS_TEXT_OR_NULL)
     public static Value maxSatisfying(ArrayValue versions, TextValue range) {
         try {
-            val rangeExpression = range.value();
+            val rangeExpression = withExplicitCaretBounds(range.value());
 
             Semver maxVersion = null;
             for (val element : versions) {
@@ -877,10 +890,10 @@ public class SemVerFunctionLibrary {
               var minimum = semver.minSatisfying(resource.supportedVersions, ">=1.0.0");
               semver.isHigherOrEqual(subject.clientVersion, minimum);
             ```
-            """, schema = SCHEMA_RETURNS_TEXT)
+            """, schema = SCHEMA_RETURNS_TEXT_OR_NULL)
     public static Value minSatisfying(ArrayValue versions, TextValue range) {
         try {
-            val rangeExpression = range.value();
+            val rangeExpression = withExplicitCaretBounds(range.value());
 
             Semver minVersion = null;
             for (val element : versions) {
@@ -916,7 +929,7 @@ public class SemVerFunctionLibrary {
             ```sapl
             policy "normalize_version"
             permit
-              var normalized = semver.coerce(request.version);
+              var normalized = semver.coerce(resource.version);
               semver.isHigherOrEqual(normalized, "2.0.0");
             ```
             """, schema = SCHEMA_RETURNS_TEXT)
@@ -954,7 +967,7 @@ public class SemVerFunctionLibrary {
             policy "breaking_change_approval"
             permit action.name == "deploy";
               var changeType = semver.diff(resource.currentVersion, resource.newVersion);
-              changeType == "major" implies subject.role == "architect";
+              changeType != "major" || subject.role == "architect";
             ```
             """, schema = SCHEMA_RETURNS_TEXT)
     public static Value diff(TextValue version1, TextValue version2) {
@@ -991,5 +1004,15 @@ public class SemVerFunctionLibrary {
         } catch (SemverException exception) {
             return Value.error(ERROR_INVALID_VERSION, exception.getMessage());
         }
+    }
+
+    private static String withExplicitCaretBounds(String range) {
+        return CARET_BELOW_ONE.matcher(range).replaceAll(match -> {
+            val minor = match.group(1);
+            if (minor == null) {
+                return ">=0.0.0 <1.0.0";
+            }
+            return ">=0." + minor + ".0 <0." + new BigInteger(minor).add(BigInteger.ONE) + ".0";
+        });
     }
 }

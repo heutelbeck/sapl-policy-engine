@@ -103,14 +103,12 @@ import java.util.Set;
 public final class BundleSecurityPolicy {
 
     private static final Set<String> ED25519_ALGORITHM_NAMES              = Set.of("Ed25519", "EdDSA");
-    private static final String      ERROR_BUNDLE_NOT_SIGNED_REQUIRED     = "Bundle '%s' is not signed but signature verification is required.";
-    private static final String      ERROR_KEY_ID_NOT_IN_CATALOGUE        = "Key '%s' referenced by tenant '%s' is not in the key catalogue.";
-    private static final String      ERROR_KEY_ID_NOT_TRUSTED_FOR_TENANT  = "Key '%s' is not trusted for tenant '%s'. Trusted keys: %s.";
-    private static final String      ERROR_NO_PUBLIC_KEY_FOR_TENANT       = "No public key available for tenant '%s' with key id '%s'. Configure a key catalogue with tenant bindings or a global public key.";
-    private static final String      ERROR_NO_PUBLIC_KEY_FOR_VERIFICATION = "Bundle signature verification is required but no public key was provided.";
-    private static final String      ERROR_PUBLIC_KEY_MUST_BE_ED25519     = "Public key must be Ed25519, got: %s.";
-    private static final String      ERROR_PUBLIC_KEY_MUST_NOT_BE_NULL    = "Public key must not be null.";
-    private static final String      ERROR_SIGNATURE_REQUIRES_PUBLIC_KEY  = "Signature verification requires a public key or a key catalogue. Use builder(publicKey), withKeyCatalogue(), or disable signature verification.";
+    static final String              ERROR_BUNDLE_NOT_SIGNED_REQUIRED     = "Bundle '%s' is not signed but signature verification is required.";
+    static final String              ERROR_KEY_ID_NOT_IN_CATALOGUE        = "Key '%s' referenced by tenant '%s' is not in the key catalogue.";
+    static final String              ERROR_KEY_ID_NOT_TRUSTED_FOR_TENANT  = "Key '%s' is not trusted for tenant '%s'. Trusted keys: %s.";
+    static final String              ERROR_NO_PUBLIC_KEY_FOR_TENANT       = "No public key available for tenant '%s' with key id '%s'. Configure a key catalogue with tenant bindings or a global public key.";
+    static final String              ERROR_NO_PUBLIC_KEY_FOR_VERIFICATION = "Bundle signature verification is required but no public key was provided.";
+    static final String              ERROR_SIGNATURE_REQUIRES_PUBLIC_KEY  = "Signature verification requires a public key or a key catalogue. Use builder(publicKey), withKeyCatalogue(), or disable signature verification.";
 
     private final PublicKey                publicKey;
     private final boolean                  signatureRequired;
@@ -310,10 +308,11 @@ public final class BundleSecurityPolicy {
 
     private static void validatePublicKey(PublicKey publicKey) {
         if (publicKey == null) {
-            throw new IllegalArgumentException(ERROR_PUBLIC_KEY_MUST_NOT_BE_NULL);
+            throw new IllegalArgumentException(BundleSigner.ERROR_PUBLIC_KEY_NULL);
         }
         if (!ED25519_ALGORITHM_NAMES.contains(publicKey.getAlgorithm())) {
-            throw new IllegalArgumentException(ERROR_PUBLIC_KEY_MUST_BE_ED25519.formatted(publicKey.getAlgorithm()));
+            throw new IllegalArgumentException(
+                    BundleSigner.ERROR_PUBLIC_KEY_MUST_BE_ED25519.formatted(publicKey.getAlgorithm()));
         }
     }
 
@@ -407,7 +406,7 @@ public final class BundleSecurityPolicy {
          * {@code audience.sealingRecipient} before any unseal attempt.
          *
          * @param sealingKeyIds
-         * set of held sealing key ids; null or empty skips the pre-check
+         * set of held sealing key ids, where null or empty skips the pre-check
          *
          * @return this builder
          */

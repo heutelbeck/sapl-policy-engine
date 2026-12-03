@@ -50,7 +50,8 @@ public class ApiKeyService {
     static final String HEADER_PREFIX     = "Bearer ";
     static final String SAPL_TOKEN_PREFIX = "sapl_";
 
-    private static final String ERROR_API_KEY_NOT_AUTHORIZED = "ApiKey not authorized.";
+    static final String ERROR_API_KEY_NOT_AUTHORIZED = "ApiKey not authorized.";
+    static final String ERROR_SHA_256_NOT_AVAILABLE  = "SHA-256 not available.";
 
     private final UserLookupService userLookupService;
     private final CacheManager      cacheManager;
@@ -91,7 +92,7 @@ public class ApiKeyService {
             val digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(apiKey.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
+            throw new IllegalStateException(ERROR_SHA_256_NOT_AVAILABLE, e);
         }
     }
 

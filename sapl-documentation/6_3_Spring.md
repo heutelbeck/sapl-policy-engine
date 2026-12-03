@@ -23,7 +23,7 @@ This walkthrough shows how the pieces fit together end to end.
         <dependency>
             <groupId>io.sapl</groupId>
             <artifactId>sapl-bom</artifactId>
-            <version>4.2.0-SNAPSHOT</version>
+            <version>5.0.0-SNAPSHOT</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -829,7 +829,7 @@ The full schema looks like this.
 }
 ```
 
-The optional `conditions` array narrows which elements the actions apply to. Each condition has a JSONPath, a comparison type (`==`, `!=`, `>=`, `<=`, `>`, `<`, or `=~` for regex), and a value. All conditions must match (AND-joined) for the actions to apply. Action types are `delete` (remove the node), `blacken` (obfuscate text with optional partial disclosure), and `replace` (substitute the value). The provider works on `Optional`, `List`, `Set`, `Mono`, `Flux`, arrays, and single objects.
+The optional `conditions` array narrows which elements the actions apply to. Each condition has a JSONPath, a comparison type (`==`, `!=`, `>=`, `<=`, `>`, `<`, or `=~` for regex), and a value. A `=~` condition matches the whole text against a pattern in the [syntax of policies](../2_7_Expressions/#regular-expressions). A value longer than the text limit of 64 KiB, or one holding an unpaired surrogate, denies access, as neither keeping nor transforming it would be safe. A condition with an invalid or too large pattern denies access with an `AccessDeniedException` that names the reason. All conditions must match (AND-joined) for the actions to apply. Action types are `delete` (remove the node), `blacken` (obfuscate text with optional partial disclosure), and `replace` (substitute the value). The provider works on `Optional`, `List`, `Set`, `Mono`, `Flux`, arrays, and single objects.
 
 #### `jsonContentFilterPredicate`
 
@@ -845,13 +845,13 @@ obligation {
                {
                  "path":  "$.ageRating",
                  "type":  "<=",
-                 "value": timeBetween(subject.birthday, dateOf(|<now>), "years")
+                 "value": time.timeBetween(subject.birthday, time.dateOf(|<time.now>), "years")
                }
              ]
            }
 ```
 
-This example uses SAPL's built-in `timeBetween` and `dateOf` functions to calculate the user's age and filter out books with age ratings above that age. The schema accepts only `conditions`, with the same shape as in `filterJsonContent`. Elements that do not match all conditions are dropped from the collection.
+This example uses SAPL's built-in `time.timeBetween` and `time.dateOf` functions to calculate the user's age and filter out books with age ratings above that age. The schema accepts only `conditions`, with the same shape as in `filterJsonContent`. Elements that do not match all conditions are dropped from the collection.
 
 #### Query Rewriting
 
@@ -940,6 +940,8 @@ See [Query Rewriting](../6_12_QueryRewriting/) for the obligation format, the sh
 ## Configuration
 
 SAPL Spring Security is configured through `application.properties` or `application.yml`. The properties control which PDP to use and how it behaves, plus a few cross-cutting toggles for method security, JWT injection, and query rewriting.
+
+Where Spring Boot builds the JSON mapper of the application, SAPL raises two of its Jackson limits so that the mapper reads and writes every value a policy can handle: values nested 500 levels deep and numbers of up to 1010 characters. An application can replace this by its own bean named `saplValueModelJsonLimits`.
 
 ### Embedded PDP
 
@@ -1069,7 +1071,7 @@ io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp
 io.sapl.pdp.remote.token-relay=true
 ```
 
-For the RSocket transport, configure the hostname and port directly. TLS is opt-in via the `tls` property (or `ignore-certificates` for development with self-signed certificates).
+For the RSocket transport, configure the hostname and port directly. TLS is opt-in via the `tls` property (or `ignore-certificates` for development with self-signed certificates). The payloads are in the SAPL binary format, with a fallback to protobuf for a server that does not speak it. The `format` property pins the client to one format, and `connections` sets the size of its connection pool.
 
 ```properties
 io.sapl.pdp.remote.enabled=true
@@ -1129,6 +1131,8 @@ The token is cached and refreshed by Spring's `OAuth2AuthorizedClientManager`. O
 | `io.sapl.pdp.remote.port` | `7000` | TCP port. Used only when `type=rsocket`. |
 | `io.sapl.pdp.remote.socket-path` | empty | Unix domain socket path. When set, `host` and `port` are ignored. Used only when `type=rsocket`. |
 | `io.sapl.pdp.remote.tls` | `false` | Enable TLS for the connection. Used only when `type=rsocket`. The HTTP transport selects TLS via the `https://` scheme on `host`. |
+| `io.sapl.pdp.remote.connections` | `1` | Number of RSocket connections to the server, at least 1. Requests go to the connection with the fewest in flight, and a lost connection is reopened in the background while the others serve. Used only when `type=rsocket`. |
+| `io.sapl.pdp.remote.format` | `auto` | Data format of the RSocket payloads. `auto` speaks the SAPL binary format and falls back to protobuf for a server that does not speak it. `binary` speaks the SAPL binary format only, and a server that refuses it yields `INDETERMINATE` decisions. `protobuf` speaks protobuf only. Used only when `type=rsocket`. See [Data Formats](../6_1_HTTPApi/#data-formats). |
 | `io.sapl.pdp.remote.keep-alive` | `20s` | RSocket KEEPALIVE frame interval. Used only when `type=rsocket`. |
 | `io.sapl.pdp.remote.max-life-time` | `90s` | Maximum time without an inbound KEEPALIVE before the connection is considered dead. Used only when `type=rsocket`. |
 | `io.sapl.pdp.remote.key` | empty | Username for basic authentication. |
@@ -1188,8 +1192,10 @@ Policies can then validate and inspect the token through the JWT PIP.
 policy "require valid token with admin scope"
 permit
     <jwt.token>.valid;
-    "admin" in <jwt.token>.payload.scope
+    "admin" in <jwt.token>.scopeArray;
 ```
+
+`scopeArray` holds the scope names of the token as an array, whether the token carries them as a text or an array in its `scope` claim, or in its `scp` claim if it has no `scope`. It is also filled for an expired or untrusted token, so test `<jwt.token>.valid` as well.
 
 The corresponding `pdp.json` configures the JWT PIP with public key resolution.
 

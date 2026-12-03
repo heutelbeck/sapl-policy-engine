@@ -85,12 +85,12 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
     private static final long POLL_INTERVAL_MS        = 500;
     private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
 
-    private static final String ERROR_FAILED_TO_LOAD_BUNDLES       = "Failed to load bundles from directory.";
-    private static final String ERROR_FAILED_TO_START_FILE_MONITOR = "Failed to start file monitor for bundle directory.";
-    private static final String ERROR_PATH_IS_NOT_DIRECTORY        = "Bundle path is not a directory.";
-    private static final String ERROR_SECURITY_POLICY_NULL         = "Security policy must not be null.";
+    static final String ERROR_FAILED_TO_LOAD_BUNDLES       = "Failed to load bundles from directory.";
+    static final String ERROR_FAILED_TO_START_FILE_MONITOR = "Failed to start file monitor for bundle directory.";
+    static final String ERROR_PATH_IS_NOT_DIRECTORY        = "Bundle path is not a directory.";
+    static final String ERROR_SECURITY_POLICY_NULL         = "Security policy must not be null.";
 
-    private static final String WARN_NO_BUNDLES_SIGNED   = """
+    static final String WARN_NO_BUNDLES_SIGNED   = """
             No policy bundles found in '{}'. \
             The PDP is running but cannot make authorization decisions. \
             Health status: DOWN. All decisions: INDETERMINATE. \
@@ -99,7 +99,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             sapl-node bundle create -i <policy-dir> -o {}/default.saplbundle -k signing.pem \
             Then configure the public key in application.yml: \
             io.sapl.pdp.embedded.bundle-security.public-key-path=signing.pub""";
-    private static final String WARN_NO_BUNDLES_UNSIGNED = """
+    static final String WARN_NO_BUNDLES_UNSIGNED = """
             No policy bundles found in '{}'. \
             The PDP is running but cannot make authorization decisions. \
             Health status: DOWN. All decisions: INDETERMINATE. \
@@ -107,7 +107,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             sapl-node bundle create -i <policy-dir> -o {}/default.saplbundle \
             Signature verification is disabled. \
             For production, enable signing with: sapl-node bundle keygen -o signing""";
-    private static final String WARN_SUBSCRIBER_THREW    = "Configuration subscriber threw on event {}: {}.";
+    static final String WARN_SUBSCRIBER_THREW    = "Configuration subscriber threw on event {}: {}";
 
     private final Path                              directoryPath;
     private final BundleSecurityPolicy              securityPolicy;
@@ -168,8 +168,9 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
     private void activate() {
         log.info("Loading PDP configurations from bundle directory: '{}'.", directoryPath);
         validateDirectory();
+        val observer = observer();
         loadInitialBundles();
-        startFileMonitor();
+        startFileMonitor(observer);
     }
 
     private void emit(ConfigurationEvent event) {
@@ -179,7 +180,8 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
         for (val subscriber : subscribers) {
             try {
                 subscriber.accept(event);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
+                // Errors as well, an exception to the rule not to mask them: the thread must survive.
                 // One misbehaving subscriber must not abort delivery to the
                 // others or kill the file-watch thread driving hot reload.
                 log.warn(WARN_SUBSCRIBER_THREW, event, e.getMessage());
@@ -229,7 +231,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             val config = BundleParser.parse(bundlePath, pdpId, securityPolicy);
             emit(new ConfigurationEvent.NewConfiguration(config));
             log.debug("Loaded bundle '{}' with {} SAPL documents.", pdpId, config.saplDocuments().size());
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             // A present bundle that is definitively broken (bad signature, malformed).
             log.error("Failed to load bundle '{}': {}.", pdpId, e.getMessage(), e);
             emit(new ConfigurationEvent.ConfigurationError(pdpId,
@@ -254,14 +256,17 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
         }
     }
 
-    private void startFileMonitor() {
+    private FileAlterationObserver observer() {
         try {
-            val observer = FileAlterationObserver.builder().setFile(directoryPath.toFile())
-                    .setFileFilter(this::isBundleFile).get();
+            return DirectoryObservers.observe(directoryPath, this::isBundleFile, new BundleChangeListener());
+        } catch (Exception e) {
+            throw new PDPConfigurationException(ERROR_FAILED_TO_START_FILE_MONITOR, e);
+        }
+    }
 
-            observer.addListener(new BundleChangeListener());
-            monitor.addObserver(observer);
-            monitor.start();
+    private void startFileMonitor(FileAlterationObserver observer) {
+        try {
+            DirectoryObservers.start(monitor, observer);
             log.debug("Started file monitoring on bundle directory: {}.", directoryPath);
         } catch (Exception e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_START_FILE_MONITOR, e);
@@ -321,7 +326,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
             log.debug("Detected bundle change: {}.", bundlePath.getFileName());
             try {
                 loadBundle(bundlePath);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 log.error("Failed to reload bundle: {}.", bundlePath.getFileName(), e);
             }
         }

@@ -19,49 +19,33 @@ package io.sapl.compiler.index;
 
 import io.sapl.compiler.document.CompiledDocument;
 import io.sapl.compiler.expressions.CompilationContext;
-import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.index.canonical.CanonicalPolicyIndex;
 import io.sapl.compiler.index.naive.NaivePolicyIndex;
 import io.sapl.compiler.index.smtdd.SmtddPolicyIndex;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
-import lombok.val;
 
 import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Creates a {@link PolicyIndex} based on the indexing strategy name
- * from the compiler flags.
+ * Creates a {@link PolicyIndex} based on the indexing strategy of the
+ * compiler options.
  */
 @Slf4j
 @UtilityClass
 public class IndexFactory {
 
-    private static final String ERROR_UNKNOWN_STRATEGY = "Unknown indexing strategy: '%s'. Valid values: AUTO, NAIVE, CANONICAL, SMTDD.";
-
-    /**
-     * Available indexing strategies. Internal to the index factory -
-     * the public API uses a plain string in compilerOptions.
-     */
-    enum IndexingStrategy {
-        AUTO,
-        NAIVE,
-        CANONICAL,
-        SMTDD
-    }
-
     /**
      * Creates a policy index for the given documents using the strategy
-     * name from the compilation context's compiler flags.
+     * of the compilation context's compiler options.
      *
      * @param documents the compiled documents to index
      * @param ctx the compilation context containing the indexing strategy
      * @return a policy index
      */
     public static PolicyIndex createIndex(List<CompiledDocument> documents, CompilationContext ctx) {
-        val strategy = parseStrategy(ctx.indexing());
-        return switch (strategy) {
+        return switch (ctx.indexing()) {
         case NAIVE     -> NaivePolicyIndex.create(documents);
         case CANONICAL -> explicitWithNaiveFallback(() -> CanonicalPolicyIndex.create(documents, ctx.maxDnfClauses()),
                 "canonical", documents);
@@ -69,14 +53,6 @@ public class IndexFactory {
                 "SMTDD", documents);
         case AUTO      -> autoSelect(documents, ctx);
         };
-    }
-
-    private static IndexingStrategy parseStrategy(String name) {
-        try {
-            return IndexingStrategy.valueOf(name.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            throw new SaplCompilerException(ERROR_UNKNOWN_STRATEGY.formatted(name), e);
-        }
     }
 
     /**

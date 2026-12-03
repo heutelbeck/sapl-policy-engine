@@ -34,6 +34,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import lombok.val;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -49,9 +50,9 @@ class SAPLParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("validPolicyFiles")
     void whenParsingValidPolicyFile_thenNoSyntaxErrors(Path policyPath) throws IOException {
-        var policyContent = Files.readString(policyPath, StandardCharsets.UTF_8);
-        var ctxAndErrors  = parseAndCollectErrors(policyContent);
-        var errors        = ctxAndErrors.errors();
+        val policyContent = Files.readString(policyPath, StandardCharsets.UTF_8);
+        val ctxAndErrors  = parseAndCollectErrors(policyContent);
+        val errors        = ctxAndErrors.errors();
         assertThat(errors).as("Parsing '%s' should produce no syntax errors", policyPath.getFileName()).isEmpty();
     }
 
@@ -427,9 +428,9 @@ class SAPLParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("policies")
     void whenParsingPolicy_thenNoSyntaxErrors(String description, String policy) {
-        var ctxAndErrors = parseAndCollectErrors(policy);
+        val ctxAndErrors = parseAndCollectErrors(policy);
         assertThat(ctxAndErrors.saplContext).isNotNull();
-        var errors = ctxAndErrors.errors();
+        val errors = ctxAndErrors.errors();
         assertThat(errors).as("Policy '%s' should parse without errors", description).isEmpty();
     }
 
@@ -508,8 +509,8 @@ class SAPLParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("policySets")
     void whenParsingPolicySet_thenNoSyntaxErrors(String description, String policy) {
-        var ctxAndErrors = parseAndCollectErrors(policy);
-        var errors       = ctxAndErrors.errors();
+        val ctxAndErrors = parseAndCollectErrors(policy);
+        val errors       = ctxAndErrors.errors();
         assertThat(errors).as("Policy set '%s' should parse without errors", description).isEmpty();
     }
 
@@ -549,8 +550,8 @@ class SAPLParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("jwtPolicies")
     void whenParsingJwtPolicy_thenNoSyntaxErrors(String description, String policy) {
-        var ctxAndErrors = parseAndCollectErrors(policy);
-        var errors       = ctxAndErrors.errors();
+        val ctxAndErrors = parseAndCollectErrors(policy);
+        val errors       = ctxAndErrors.errors();
         assertThat(errors).as("JWT policy '%s' should parse without errors", description).isEmpty();
     }
 
@@ -617,8 +618,8 @@ class SAPLParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("xacmlStylePolicies")
     void whenParsingXacmlStylePolicy_thenNoSyntaxErrors(String description, String policy) {
-        var ctxAndErrors = parseAndCollectErrors(policy);
-        var errors       = ctxAndErrors.errors();
+        val ctxAndErrors = parseAndCollectErrors(policy);
+        val errors       = ctxAndErrors.errors();
         assertThat(errors).as("XACML-style policy '%s' should parse without errors", description).isEmpty();
     }
 
@@ -628,11 +629,9 @@ class SAPLParserTests {
                 arguments("simple import", "import simple.append policy \"test\" permit"),
                 arguments("import with alias", "import simple.append as concat policy \"test\" permit"),
                 arguments("multiple imports", "import simple.length import simple.append policy \"test\" permit"),
-                arguments("nested library imports", """
+                arguments("several imports with and without alias", """
                         import filter.blacken
                         import filter.replace as rep
-                        import some.nested.library.function
-                        import very.deeply.nested.module.function as shortName
                         policy "imports" permit
                         """),
 
@@ -723,8 +722,8 @@ class SAPLParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("languageFeatureSyntax")
     void whenParsingLanguageFeature_thenNoSyntaxErrors(String description, String policy) {
-        var ctxAndErrors = parseAndCollectErrors(policy);
-        var errors       = ctxAndErrors.errors();
+        val ctxAndErrors = parseAndCollectErrors(policy);
+        val errors       = ctxAndErrors.errors();
         assertThat(errors).as("Language feature '%s' should parse without errors", description).isEmpty();
     }
 
@@ -787,8 +786,8 @@ class SAPLParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("arraySlicingWithDoubleColon")
     void whenParsingArraySlicingWithDoubleColon_thenNoSyntaxErrors(String description, String policy) {
-        var ctxAndErrors = parseAndCollectErrors(policy);
-        var errors       = ctxAndErrors.errors();
+        val ctxAndErrors = parseAndCollectErrors(policy);
+        val errors       = ctxAndErrors.errors();
         assertThat(errors).as("Array slicing '%s' should parse without errors", description).isEmpty();
     }
 
@@ -828,8 +827,8 @@ class SAPLParserTests {
     @ParameterizedTest(name = "reject: {0}")
     @MethodSource("invalidSyntaxSnippets")
     void whenParsingInvalidSyntax_thenSyntaxErrorsAreReported(String description, String snippet) {
-        var ctxAndErrors = parseAndCollectErrors(snippet);
-        var errors       = ctxAndErrors.errors();
+        val ctxAndErrors = parseAndCollectErrors(snippet);
+        val errors       = ctxAndErrors.errors();
         assertThat(errors).as("Parsing invalid SAPL (%s) should produce syntax errors", description).isNotEmpty();
     }
 
@@ -837,8 +836,8 @@ class SAPLParserTests {
     @ValueSource(strings = { "policy \"p\" permit var subject = {};", "policy \"p\" permit var action = {};",
             "policy \"p\" permit var resource = {};", "policy \"p\" permit var environment = {};" })
     void whenUsingReservedWordAsVariableName_thenSyntaxErrorIsReported(String policy) {
-        var ctxAndErrors = parseAndCollectErrors(policy);
-        var errors       = ctxAndErrors.errors();
+        val ctxAndErrors = parseAndCollectErrors(policy);
+        val errors       = ctxAndErrors.errors();
         assertThat(errors).as("Using reserved word as variable name should produce syntax error").isNotEmpty();
     }
 
@@ -858,8 +857,8 @@ class SAPLParserTests {
     @MethodSource("syntacticallyValidButSemanticallyInvalidPolicies")
     void whenParsingSyntacticallyValidButSemanticallyInvalidPolicy_thenNoSyntaxErrors(String description,
             String policy) {
-        var ctxAndErrors = parseAndCollectErrors(policy);
-        var errors       = ctxAndErrors.errors();
+        val ctxAndErrors = parseAndCollectErrors(policy);
+        val errors       = ctxAndErrors.errors();
         assertThat(errors)
                 .as("Policy '%s' is syntactically valid (semantic errors are checked separately)", description)
                 .isEmpty();
@@ -868,13 +867,13 @@ class SAPLParserTests {
     record CtxAndErrors(SAPLParser.SaplContext saplContext, List<String> errors, SAPLParser parser) {}
 
     private CtxAndErrors parseAndCollectErrors(String input) {
-        var errors      = new ArrayList<String>();
-        var charStream  = CharStreams.fromString(input);
-        var lexer       = new SAPLLexer(charStream);
-        var tokenStream = new CommonTokenStream(lexer);
-        var parser      = new SAPLParser(tokenStream);
+        val errors      = new ArrayList<String>();
+        val charStream  = CharStreams.fromString(input);
+        val lexer       = new SAPLLexer(charStream);
+        val tokenStream = new CommonTokenStream(lexer);
+        val parser      = new SAPLParser(tokenStream);
 
-        var errorListener = new BaseErrorListener() {
+        val errorListener = new BaseErrorListener() {
             @Override
             public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line,
                     int charPositionInLine, String message, RecognitionException exception) {
@@ -887,7 +886,7 @@ class SAPLParserTests {
         parser.removeErrorListeners();
         parser.addErrorListener(errorListener);
 
-        var saplContext = parser.sapl();
+        val saplContext = parser.sapl();
 
         return new CtxAndErrors(saplContext, errors, parser);
     }

@@ -18,6 +18,7 @@
 package io.sapl.node.http.openidauthz;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.sapl.api.model.Value;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 
@@ -33,4 +34,4 @@ import java.util.Map;
 @Schema(description = "Activity for which permission is requested.")
 record OpenIdAction(
         @NotBlank @Schema(example = "can_read", requiredMode = Schema.RequiredMode.REQUIRED) String name,
-        @Schema(description = "Free-form action attributes.") Map<String, Object> properties) {}
+        @Schema(description = "Free-form action attributes.", implementation = Map.class) Map<String, Value> properties) {}

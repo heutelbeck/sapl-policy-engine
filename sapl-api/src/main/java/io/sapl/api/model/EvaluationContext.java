@@ -17,13 +17,13 @@
  */
 package io.sapl.api.model;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import java.util.Map;
 
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import lombok.NonNull;
-
-import org.jspecify.annotations.Nullable;
 
 import static io.sapl.api.model.ReservedIdentifiers.*;
 
@@ -35,13 +35,16 @@ public record EvaluationContext(
         @NonNull FunctionBroker functionBroker,
         @NonNull Value relativeValue,
         @NonNull Value relativeLocation,
-        @NonNull Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+        @NonNull Map<AttributeFinderInvocation, AttributeBinding> attributeBindings,
+        @NonNull CapturedHeadValues capturedHeadValues) {
+
+    private static final CapturedHeadValues NO_CAPTURED_HEAD_VALUES = new CapturedHeadValues();
 
     /**
-     * Convenience constructor matching the pre-snapshot field shape.
-     * The snapshot defaults to an empty map so existing callers do not
-     * need to thread snapshot state through. The trigger loop uses the
-     * canonical 8-arg constructor to bind a populated snapshot.
+     * Convenience constructor without attribute bindings.
+     * The attribute bindings default to an empty map so callers do not
+     * need to pass them. The evaluation loop uses the
+     * canonical 8-arg constructor to pass populated attribute bindings.
      */
     public EvaluationContext(@NonNull String pdpId,
             @NonNull String configurationId,
@@ -51,7 +54,7 @@ public record EvaluationContext(
             @NonNull Value relativeValue,
             @NonNull Value relativeLocation) {
         this(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker, relativeValue,
-                relativeLocation, Map.of());
+                relativeLocation, Map.of(), NO_CAPTURED_HEAD_VALUES);
     }
 
     private EvaluationContext(String pdpId,
@@ -60,7 +63,7 @@ public record EvaluationContext(
             AuthorizationSubscription authorizationSubscription,
             FunctionBroker functionBroker) {
         this(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker, Value.UNDEFINED,
-                Value.UNDEFINED, Map.of());
+                Value.UNDEFINED, Map.of(), NO_CAPTURED_HEAD_VALUES);
     }
 
     public static EvaluationContext of(String pdpId, String configurationId, String subscriptionId,
@@ -98,31 +101,51 @@ public record EvaluationContext(
 
     public EvaluationContext withRelativeValue(Value relativeValue, Value relativeLocation) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, relativeLocation, snapshot);
+                relativeValue, relativeLocation, attributeBindings, capturedHeadValues);
     }
 
     public EvaluationContext withRelativeValue(Value relativeValue) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, Value.UNDEFINED, snapshot);
+                relativeValue, Value.UNDEFINED, attributeBindings, capturedHeadValues);
     }
 
     /**
-     * Returns a new context with the given snapshot bound. Used by the
+     * Returns a new context with the given attribute bindings. Used by the
      * trigger loop between rounds: build a fresh map with the current
      * known attribute values, call this builder, hand the resulting
      * context to {@code evaluate(ctx)}.
      *
-     * @param snapshot the new attribute snapshot to bind
+     * @param attributeBindings the attribute bindings to evaluate against
      * @return a new context with the same request data and the
-     * supplied snapshot
+     * supplied attribute bindings
      */
-    public EvaluationContext withSnapshot(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+    public EvaluationContext withAttributeBindings(Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
-                relativeValue, relativeLocation, snapshot);
+                relativeValue, relativeLocation, attributeBindings, capturedHeadValues);
     }
 
-    public @Nullable Value lookup(SubscriptionKey key) {
-        var entry = snapshot.get(key);
-        return entry == null ? null : entry.value();
+    /**
+     * Returns a new context with the given captured head values. Used by the
+     * head value capture loop, which evaluates against the same attribute
+     * bindings again after it has captured a value.
+     *
+     * @param capturedHeadValues the captured head values of the authorization
+     * subscription
+     * @return a new context with the same request data and attribute bindings
+     * and the supplied captured head values
+     */
+    public EvaluationContext withCapturedHeadValues(CapturedHeadValues capturedHeadValues) {
+        return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
+                relativeValue, relativeLocation, attributeBindings, capturedHeadValues);
+    }
+
+    /**
+     * @param key an attribute read
+     * @return the value the attribute bindings hold for the read, or {@link Unbound} if
+     * it holds none yet
+     */
+    public StreamResult lookup(AttributeFinderInvocation key) {
+        var entry = attributeBindings.get(key);
+        return entry == null ? Unbound.INSTANCE : entry.value();
     }
 }

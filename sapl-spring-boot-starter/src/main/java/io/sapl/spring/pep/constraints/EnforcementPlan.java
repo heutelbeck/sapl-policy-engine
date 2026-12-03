@@ -62,11 +62,11 @@ public record EnforcementPlan(
         @Nullable ResolvableType outputType,
         Map<SignalType, List<EnforcementPlanEntry<?>>> entries) {
 
-    private static final String ERROR_ACCESS_DENIED_AT_SIGNAL = "Access Denied. An obligation handler failed during %s enforcement.";
-    private static final String ERROR_ACCESS_DENIED_OBLIGATION_FAILED = "Access Denied. An obligation handler failed during error-signal enforcement.";
-    private static final String ERROR_ACCESS_DENIED_POST_INVOCATION_OBLIGATION_FAILED = "Access Denied. A post-invocation obligation handler failed after the protected method had already executed. Side effects of the invocation may have occurred.";
-    private static final String ERROR_ACCESS_DENIED_PRE_INVOCATION_OBLIGATION_FAILED = "Access Denied. A pre-invocation obligation handler failed. The protected method was not invoked.";
-    private static final String WARN_HANDLER_FAILED = "Constraint handler failed at signal {} for {} constraint {}: {}";
+    static final String ERROR_ACCESS_DENIED_AT_SIGNAL = "Access Denied. An obligation handler failed during %s enforcement.";
+    static final String ERROR_ACCESS_DENIED_OBLIGATION_FAILED = "Access Denied. An obligation handler failed during error-signal enforcement.";
+    static final String ERROR_ACCESS_DENIED_POST_INVOCATION_OBLIGATION_FAILED = "Access Denied. A post-invocation obligation handler failed after the protected method had already executed. Side effects of the invocation may have occurred.";
+    static final String ERROR_ACCESS_DENIED_PRE_INVOCATION_OBLIGATION_FAILED = "Access Denied. A pre-invocation obligation handler failed. The protected method was not invoked.";
+    static final String WARN_HANDLER_FAILED = "Constraint handler failed at signal {} for {} constraint {}: {}";
 
     /**
      * Convenience constructor for plans without a registered OutputSignal type.
@@ -132,9 +132,9 @@ public record EnforcementPlan(
      * current value,
      * self-contained signals start with {@link Maybe.Absent}
      * @param priorFailureState
-     * failure state propagated from earlier signals; once {@code true} it remains
+     * failure state propagated from earlier signals. Once {@code true} it remains
      * {@code true} for the rest
-     * of the run
+     * of the run.
      *
      * @return the (possibly transformed) value carried through the entries together
      * with the updated failure state
@@ -207,8 +207,8 @@ public record EnforcementPlan(
      * {@link Throwable} for the caller to {@code throw}. Resolution rules: a fatal
      * Throwable is re-raised immediately.
      * A failure of the error-signal obligation itself escalates to a fresh
-     * {@link AccessDeniedException}; a Mapper that
-     * returned a Throwable replaces {@code t}; otherwise {@code t} passes through
+     * {@link AccessDeniedException}. A Mapper that
+     * returned a Throwable replaces {@code t}. Otherwise {@code t} passes through
      * unchanged.
      */
     public Throwable enforceErrorConstraintsAsThrowable(Throwable t) {

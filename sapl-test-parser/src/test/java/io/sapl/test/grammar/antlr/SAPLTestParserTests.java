@@ -23,6 +23,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import lombok.val;
 
 import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStreams;
@@ -41,21 +42,21 @@ class SAPLTestParserTests {
     @Test
     @DisplayName("minimal document parses without syntax errors")
     void whenParsingMinimalDocument_thenNoSyntaxErrors() {
-        var document = """
+        val document = """
                 requirement "Arkham Access Control" {
                     scenario "basic permit"
                         when subject "investigator" attempts action "enter" on resource "library"
                         expect permit;
                 }
                 """;
-        var errors   = parseAndCollectErrors(document);
+        val errors   = parseAndCollectErrors(document);
         assertThat(errors).isEmpty();
     }
 
     @Test
     @DisplayName("multiple requirements parse without syntax errors")
     void whenParsingMultipleRequirements_thenNoSyntaxErrors() {
-        var document = """
+        val document = """
                 requirement "R'lyeh Access" {
                     scenario "dreamer denied"
                         when subject "dreamer" attempts action "wake" on resource "cthulhu"
@@ -67,7 +68,7 @@ class SAPLTestParserTests {
                         expect permit;
                 }
                 """;
-        var errors   = parseAndCollectErrors(document);
+        val errors   = parseAndCollectErrors(document);
         assertThat(errors).isEmpty();
     }
 
@@ -103,7 +104,7 @@ class SAPLTestParserTests {
     @MethodSource("documentSpecifications")
     @DisplayName("document specifications parse without syntax errors")
     void whenParsingDocumentSpecification_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Document spec '%s' should parse without errors", description).isEmpty();
     }
 
@@ -163,7 +164,7 @@ class SAPLTestParserTests {
     @MethodSource("pdpConfigurations")
     @DisplayName("PDP configurations parse without syntax errors")
     void whenParsingPdpConfiguration_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("PDP security '%s' should parse without errors", description).isEmpty();
     }
 
@@ -226,7 +227,7 @@ class SAPLTestParserTests {
     @MethodSource("secretsDefinitions")
     @DisplayName("secrets definitions parse without syntax errors")
     void whenParsingSecretsDefinition_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Secrets '%s' should parse without errors", description).isEmpty();
     }
 
@@ -318,7 +319,7 @@ class SAPLTestParserTests {
     @MethodSource("mockDefinitions")
     @DisplayName("mock definitions parse without syntax errors")
     void whenParsingMockDefinition_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Mock '%s' should parse without errors", description).isEmpty();
     }
 
@@ -406,7 +407,7 @@ class SAPLTestParserTests {
     @MethodSource("authorizationSubscriptions")
     @DisplayName("authorization subscriptions parse without syntax errors")
     void whenParsingAuthorizationSubscription_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Subscription '%s' should parse without errors", description).isEmpty();
     }
 
@@ -469,7 +470,7 @@ class SAPLTestParserTests {
     @MethodSource("simpleExpectations")
     @DisplayName("simple expectations parse without syntax errors")
     void whenParsingSimpleExpectation_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Expectation '%s' should parse without errors", description).isEmpty();
     }
 
@@ -559,7 +560,7 @@ class SAPLTestParserTests {
     @MethodSource("matcherExpectations")
     @DisplayName("matcher expectations parse without syntax errors")
     void whenParsingMatcherExpectation_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Matcher expectation '%s' should parse without errors", description).isEmpty();
     }
 
@@ -644,7 +645,7 @@ class SAPLTestParserTests {
     @MethodSource("jsonNodeMatchers")
     @DisplayName("JSON node matchers parse without syntax errors")
     void whenParsingJsonNodeMatcher_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("JSON node matcher '%s' should parse without errors", description).isEmpty();
     }
 
@@ -768,7 +769,7 @@ class SAPLTestParserTests {
     @MethodSource("stringMatchers")
     @DisplayName("string matchers parse without syntax errors")
     void whenParsingStringMatcher_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("String matcher '%s' should parse without errors", description).isEmpty();
     }
 
@@ -817,7 +818,7 @@ class SAPLTestParserTests {
     @MethodSource("streamExpectations")
     @DisplayName("stream expectations parse without syntax errors")
     void whenParsingStreamExpectation_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Stream expectation '%s' should parse without errors", description).isEmpty();
     }
 
@@ -878,7 +879,7 @@ class SAPLTestParserTests {
     @MethodSource("thenBlockExamples")
     @DisplayName("then blocks parse without syntax errors")
     void whenParsingThenBlock_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Then block '%s' should parse without errors", description).isEmpty();
     }
 
@@ -957,14 +958,14 @@ class SAPLTestParserTests {
     @MethodSource("verifyBlockExamples")
     @DisplayName("verify blocks parse without syntax errors")
     void whenParsingVerifyBlock_thenNoSyntaxErrors(String description, String document) {
-        var errors = parseAndCollectErrors(document);
+        val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Verify block '%s' should parse without errors", description).isEmpty();
     }
 
     @Test
     @DisplayName("scenario-level given blocks parse without syntax errors")
     void whenParsingScenarioLevelGiven_thenNoSyntaxErrors() {
-        var document = """
+        val document = """
                 requirement "Test" {
                     given
                         - document "base_policy"
@@ -975,14 +976,14 @@ class SAPLTestParserTests {
                         expect permit;
                 }
                 """;
-        var errors   = parseAndCollectErrors(document);
+        val errors   = parseAndCollectErrors(document);
         assertThat(errors).isEmpty();
     }
 
     @Test
     @DisplayName("complex combined document parses without syntax errors")
     void whenParsingComplexDocument_thenNoSyntaxErrors() {
-        var document = """
+        val document = """
                 requirement "Miskatonic University Access Control" {
                     given
                         - documents "base_policy", "library_policy"
@@ -1031,14 +1032,14 @@ class SAPLTestParserTests {
                         expect decision is deny, with resource matching object where { "warning" is text and "depth" is number };
                 }
                 """;
-        var errors   = parseAndCollectErrors(document);
+        val errors   = parseAndCollectErrors(document);
         assertThat(errors).isEmpty();
     }
 
     @Test
     @DisplayName("document without given block parses without syntax errors")
     void whenParsingWithoutGivenBlock_thenNoSyntaxErrors() {
-        var document = """
+        val document = """
                 requirement "Minimal Test" {
                     scenario "uses all documents with default algorithm"
                         when "user" attempts "read" on "resource"
@@ -1049,7 +1050,7 @@ class SAPLTestParserTests {
                         expect deny;
                 }
                 """;
-        var errors   = parseAndCollectErrors(document);
+        val errors   = parseAndCollectErrors(document);
         assertThat(errors).isEmpty();
     }
 
@@ -1103,20 +1104,20 @@ class SAPLTestParserTests {
     @MethodSource("invalidSyntaxSnippets")
     @DisplayName("invalid syntax produces parse errors")
     void whenParsingInvalidSyntax_thenSyntaxErrorsAreReported(String description, String snippet) {
-        var errors = parseAndCollectErrors(snippet);
+        val errors = parseAndCollectErrors(snippet);
         assertThat(errors).as("Parsing invalid SAPLTest (%s) should produce syntax errors", description).isNotEmpty();
     }
 
     // Helper Methods
 
     private List<String> parseAndCollectErrors(String input) {
-        var errors      = new ArrayList<String>();
-        var charStream  = CharStreams.fromString(input);
-        var lexer       = new SAPLTestLexer(charStream);
-        var tokenStream = new CommonTokenStream(lexer);
-        var parser      = new SAPLTestParser(tokenStream);
+        val errors      = new ArrayList<String>();
+        val charStream  = CharStreams.fromString(input);
+        val lexer       = new SAPLTestLexer(charStream);
+        val tokenStream = new CommonTokenStream(lexer);
+        val parser      = new SAPLTestParser(tokenStream);
 
-        var errorListener = new BaseErrorListener() {
+        val errorListener = new BaseErrorListener() {
             @Override
             public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line,
                     int charPositionInLine, String message, RecognitionException exception) {

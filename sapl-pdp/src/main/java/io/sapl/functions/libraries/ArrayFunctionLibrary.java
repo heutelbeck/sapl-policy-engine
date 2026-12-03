@@ -21,6 +21,7 @@ import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import lombok.val;
@@ -64,7 +65,7 @@ public class ArrayFunctionLibrary {
                 var direct = subject.directPermissions;
                 var inherited = subject.groupPermissions;
                 var allOfSubjectsPermissions = array.union(direct, inherited);
-                allOfSubjectsPermissions contains each ["read", "write"];
+                ["read", "write"] all in allOfSubjectsPermissions;
             ```
 
             Find common capabilities between user privileges and resource requirements to
@@ -130,29 +131,27 @@ public class ArrayFunctionLibrary {
             }
             """;
 
-    private static final String ERROR_CROSS_PRODUCT_EXCEEDS_MAXIMUM = "Cross product size %d exceeds the maximum of %d pairs.";
-    private static final String ERROR_EMPTY_ARRAY_AVERAGE           = "Cannot calculate average of an empty array.";
-    private static final String ERROR_EMPTY_ARRAY_HEAD              = "Cannot get head of an empty array.";
-    private static final String ERROR_EMPTY_ARRAY_LAST              = "Cannot get last of an empty array.";
-    private static final String ERROR_EMPTY_ARRAY_MEDIAN            = "Cannot calculate median of an empty array.";
-    private static final String ERROR_MIXED_TYPE_NON_NUMERIC        = "All array elements must be numeric. Found non-numeric element: ";
-    private static final String ERROR_MIXED_TYPE_NON_TEXT           = "All array elements must be text. Found non-text element: ";
-    private static final String ERROR_PARAMETERS_MUST_BE_INTEGERS   = "All parameters must be integers.";
-    private static final String ERROR_PREFIX_ALL_ELEMENTS_MUST_BE   = "All array elements must be ";
-    private static final String ERROR_PREFIX_CANNOT_FIND            = "Cannot find ";
-    private static final String ERROR_PREFIX_ELEMENTS_MUST_BE       = "Array elements must be numeric or text. First element is: ";
-    private static final String ERROR_PREFIX_FOUND_NON              = ". Found non-";
-    private static final String ERROR_RANGE_EXCEEDS_MAXIMUM         = "Range size %s exceeds the maximum of %d.";
-    private static final String ERROR_STEP_MUST_NOT_BE_ZERO         = "Step must not be zero.";
-    private static final String ERROR_SUFFIX_ELEMENT                = " element: ";
-    private static final String ERROR_SUFFIX_EMPTY_ARRAY            = " of an empty array.";
-    private static final String ERROR_SUFFIX_PERIOD                 = ".";
+    private static final String RETURNS_NUMBER_OR_TEXT = """
+            {
+                "type": ["number", "string"]
+            }
+            """;
+
+    static final String ERROR_CANNOT_FIND_IN_EMPTY_ARRAY       = "Cannot find %s of an empty array.";
+    static final String ERROR_CROSS_PRODUCT_EXCEEDS_MAXIMUM    = "Cross product size %d exceeds the maximum of %d pairs.";
+    static final String ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT = "Array elements must be numeric or text. First element is: %s.";
+    static final String ERROR_EMPTY_ARRAY_AVERAGE              = "Cannot calculate average of an empty array.";
+    static final String ERROR_EMPTY_ARRAY_HEAD                 = "Cannot get head of an empty array.";
+    static final String ERROR_EMPTY_ARRAY_LAST                 = "Cannot get last of an empty array.";
+    static final String ERROR_EMPTY_ARRAY_MEDIAN               = "Cannot calculate median of an empty array.";
+    static final String ERROR_MIXED_TYPE_NON_NUMERIC           = "All array elements must be numeric. Found non-numeric element: %s.";
+    static final String ERROR_MIXED_TYPE_NON_TEXT              = "All array elements must be text. Found non-text element: %s.";
+    static final String ERROR_PARAMETERS_MUST_BE_INTEGERS      = "All parameters must be integers.";
+    static final String ERROR_RANGE_EXCEEDS_MAXIMUM            = "Range size %s exceeds the maximum of %d.";
+    static final String ERROR_STEP_MUST_NOT_BE_ZERO            = "Step must not be zero.";
 
     private static final int MAX_CROSS_PRODUCT_PAIRS = 65535;
     private static final int MAX_RANGE_COUNT         = 65535;
-
-    private static final String TYPE_NAME_NUMERIC = "numeric";
-    private static final String TYPE_NAME_TEXT    = "text";
 
     /**
      * Concatenates multiple arrays into a single array.
@@ -217,7 +216,7 @@ public class ArrayFunctionLibrary {
                 var granted = subject.grantedPermissions;
                 var revoked = subject.revokedPermissions;
                 var effective = array.difference(granted, revoked);
-                effective contains each resource.requiredPermissions;
+                resource.requiredPermissions all in effective;
             ```
             """, schema = RETURNS_ARRAY)
     public static Value difference(ArrayValue array1, ArrayValue array2) {
@@ -256,8 +255,8 @@ public class ArrayFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                var all = array.union(subject.directPermissions, subject.groupPermissions);
-                all contains each ["read", "write"];
+                var allPermissions = array.union(subject.directPermissions, subject.groupPermissions);
+                ["read", "write"] all in allPermissions;
             ```
             """, schema = RETURNS_ARRAY)
     public static Value union(ArrayValue... arrays) {
@@ -411,9 +410,7 @@ public class ArrayFunctionLibrary {
             numerically, string arrays are sorted lexicographically. All elements must be of the
             same type. Returns an error for mixed types, or unsupported types.
 
-            Numeric sorting uses floating-point comparison for performance, which is appropriate
-            for SAPL's authorization policy use cases. Very large integers beyond 2^53 may lose
-            precision during comparison.
+            Numeric sorting compares exact decimal quantities and preserves the original values.
 
             Parameters:
             - array: Array to sort
@@ -440,8 +437,7 @@ public class ArrayFunctionLibrary {
         } else if (firstElement instanceof TextValue) {
             return sortTextArray(array);
         } else {
-            return Value.error(
-                    ERROR_PREFIX_ELEMENTS_MUST_BE + firstElement.getClass().getSimpleName() + ERROR_SUFFIX_PERIOD);
+            return Value.error(ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT, firstElement.getClass().getSimpleName());
         }
     }
 
@@ -453,13 +449,12 @@ public class ArrayFunctionLibrary {
 
         for (val element : arrayValue) {
             if (!(element instanceof NumberValue number)) {
-                return Value.error(ERROR_PREFIX_ALL_ELEMENTS_MUST_BE + TYPE_NAME_NUMERIC + ERROR_PREFIX_FOUND_NON
-                        + TYPE_NAME_NUMERIC + ERROR_SUFFIX_ELEMENT + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
             numbers.add(number);
         }
 
-        numbers.sort(Comparator.comparingDouble(n -> n.value().doubleValue()));
+        numbers.sort(Comparator.comparing(NumberValue::value));
 
         val builder = ArrayValue.builder();
         for (val number : numbers) {
@@ -476,8 +471,7 @@ public class ArrayFunctionLibrary {
 
         for (val element : arrayValue) {
             if (!(element instanceof TextValue text)) {
-                return Value.error(ERROR_PREFIX_ALL_ELEMENTS_MUST_BE + TYPE_NAME_TEXT + ERROR_PREFIX_FOUND_NON
-                        + TYPE_NAME_TEXT + ERROR_SUFFIX_ELEMENT + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_TEXT, element);
             }
             texts.add(text);
         }
@@ -692,7 +686,7 @@ public class ArrayFunctionLibrary {
             permit
                 array.max([3, 1, 4, 1, 5, 9]) == 9;
             ```
-            """, schema = RETURNS_NUMBER)
+            """, schema = RETURNS_NUMBER_OR_TEXT)
     public static Value max(ArrayValue array) {
         return findExtremum(array, "max", true);
     }
@@ -724,7 +718,7 @@ public class ArrayFunctionLibrary {
             permit
                 array.min(subject.securityLevels) >= 3;
             ```
-            """, schema = RETURNS_NUMBER)
+            """, schema = RETURNS_NUMBER_OR_TEXT)
     public static Value min(ArrayValue array) {
         return findExtremum(array, "min", false);
     }
@@ -734,7 +728,7 @@ public class ArrayFunctionLibrary {
      */
     private static Value findExtremum(ArrayValue array, String operationName, boolean findMaximum) {
         if (array.isEmpty()) {
-            return Value.error(ERROR_PREFIX_CANNOT_FIND + operationName + ERROR_SUFFIX_EMPTY_ARRAY);
+            return Value.error(ERROR_CANNOT_FIND_IN_EMPTY_ARRAY, operationName);
         }
         val firstElement = array.getFirst();
         if (firstElement instanceof NumberValue) {
@@ -742,8 +736,7 @@ public class ArrayFunctionLibrary {
         } else if (firstElement instanceof TextValue) {
             return findTextualExtremum(array, findMaximum);
         } else {
-            return Value.error(
-                    ERROR_PREFIX_ELEMENTS_MUST_BE + firstElement.getClass().getSimpleName() + ERROR_SUFFIX_PERIOD);
+            return Value.error(ERROR_ELEMENTS_MUST_BE_NUMERIC_OR_TEXT, firstElement.getClass().getSimpleName());
         }
     }
 
@@ -755,7 +748,7 @@ public class ArrayFunctionLibrary {
         for (int i = 1; i < arrayValue.size(); i++) {
             val element = arrayValue.get(i);
             if (!(element instanceof NumberValue number)) {
-                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
             val comparison = number.value().compareTo(extremum.value());
             if (findMaximum ? comparison > 0 : comparison < 0) {
@@ -773,7 +766,7 @@ public class ArrayFunctionLibrary {
         for (int i = 1; i < arrayValue.size(); i++) {
             val element = arrayValue.get(i);
             if (!(element instanceof TextValue text)) {
-                return Value.error(ERROR_MIXED_TYPE_NON_TEXT + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_TEXT, element);
             }
             val textValue = text.value();
             if (findMaximum ? textValue.compareTo(extremumValue) > 0 : textValue.compareTo(extremumValue) < 0) {
@@ -854,9 +847,14 @@ public class ArrayFunctionLibrary {
         var result = identityValue;
         for (val element : array) {
             if (!(element instanceof NumberValue number)) {
-                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
-            result = accumulator.apply(result, number.value());
+            // Bounding every step keeps the cost of the next step bounded.
+            val step = NumberValueLimits.boundedNumber(accumulator.apply(result, number.value()));
+            if (!(step instanceof NumberValue(var bounded))) {
+                return step;
+            }
+            result = bounded;
         }
 
         return Value.of(result);
@@ -895,7 +893,7 @@ public class ArrayFunctionLibrary {
         var sum = 0.0;
         for (val element : array) {
             if (!(element instanceof NumberValue number)) {
-                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
             sum += number.value().doubleValue();
         }
@@ -939,7 +937,7 @@ public class ArrayFunctionLibrary {
         val numbers = new ArrayList<Double>();
         for (val element : array) {
             if (!(element instanceof NumberValue number)) {
-                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC + element);
+                return Value.error(ERROR_MIXED_TYPE_NON_NUMERIC, element);
             }
             numbers.add(number.value().doubleValue());
         }
@@ -1072,8 +1070,8 @@ public class ArrayFunctionLibrary {
      */
     private static boolean isNonLongValue(NumberValue number) {
         val value = number.value();
-        return value.scale() > 0 || value.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0
-                || value.compareTo(BigDecimal.valueOf(Long.MIN_VALUE)) < 0;
+        return value.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0
+                || value.compareTo(BigDecimal.valueOf(Long.MIN_VALUE)) < 0 || value.stripTrailingZeros().scale() > 0;
     }
 
     /**

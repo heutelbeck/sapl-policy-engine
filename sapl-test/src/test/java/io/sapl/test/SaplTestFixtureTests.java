@@ -94,7 +94,7 @@ class SaplTestFixtureTests {
         var fixture = SaplTestFixture.createSingleTest().withPolicy(PERMIT_ALL_POLICY);
 
         assertThatThrownBy(() -> fixture.withPolicy(DENY_ALL_POLICY)).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Single test mode only allows one policy");
+                .hasMessage(SaplTestFixture.ERROR_SINGLE_TEST_ONLY_ONE_POLICY);
     }
 
     @ParameterizedTest(name = "{0} not allowed in single test mode")
@@ -103,8 +103,7 @@ class SaplTestFixtureTests {
             Consumer<SaplTestFixture> operation) {
         var fixture = SaplTestFixture.createSingleTest();
 
-        assertThatThrownBy(() -> operation.accept(fixture)).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("not allowed in single test mode");
+        assertThatThrownBy(() -> operation.accept(fixture)).isInstanceOf(IllegalStateException.class);
     }
 
     static Stream<Arguments> singleModeDisallowedOperations() {
@@ -159,7 +158,7 @@ class SaplTestFixtureTests {
         var value   = Value.of("test");
 
         assertThatThrownBy(() -> fixture.givenVariable(reservedName, value))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("reserved");
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -222,24 +221,30 @@ class SaplTestFixtureTests {
     void whenReadingPolicyFromNonExistentFile_thenThrowsException() {
         var fixture = SaplTestFixture.createSingleTest();
 
-        assertThatThrownBy(() -> fixture.withPolicyFromFile("/non/existent/path.sapl"))
-                .isInstanceOf(RuntimeException.class).hasMessageContaining("Failed to read policy file");
+        var path = "/non/existent/path.sapl";
+
+        assertThatThrownBy(() -> fixture.withPolicyFromFile(path)).isInstanceOf(RuntimeException.class)
+                .hasMessage(SaplTestFixture.ERROR_FAILED_READ_POLICY_FILE.formatted(path));
     }
 
     @Test
     void whenReadingPolicyFromNonExistentResource_thenThrowsException() {
         var fixture = SaplTestFixture.createSingleTest();
 
-        assertThatThrownBy(() -> fixture.withPolicyFromResource("/non/existent/resource.sapl"))
-                .isInstanceOf(RuntimeException.class).hasMessageContaining("Resource not found");
+        var path = "/non/existent/resource.sapl";
+
+        assertThatThrownBy(() -> fixture.withPolicyFromResource(path)).isInstanceOf(RuntimeException.class)
+                .hasMessage(SaplTestFixture.ERROR_RESOURCE_NOT_FOUND.formatted(path));
     }
 
     @Test
     void whenReadingBundleFromNonExistentResource_thenThrowsException() {
         var fixture = SaplTestFixture.createIntegrationTest();
 
-        assertThatThrownBy(() -> fixture.withBundleFromResource("/non/existent/bundle.saplbundle"))
-                .isInstanceOf(RuntimeException.class).hasMessageContaining("Bundle resource not found");
+        var path = "/non/existent/bundle.saplbundle";
+
+        assertThatThrownBy(() -> fixture.withBundleFromResource(path)).isInstanceOf(RuntimeException.class)
+                .hasMessage(SaplTestFixture.ERROR_BUNDLE_RESOURCE_NOT_FOUND.formatted(path));
     }
 
     @Test

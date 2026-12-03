@@ -36,6 +36,7 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 
 import lombok.val;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -82,7 +83,7 @@ class PDPConfigurationRequiredExtensionsTests {
     void whenRequiredExtensionsHaveInvalidShapeThenReadingFails(String declaration) {
         val json   = configurationJsonWith("requiredExtensions", declaration);
         val decode = (ThrowingCallable) () -> MAPPER.readValue(json, PDPConfiguration.class);
-        assertThatThrownBy(decode).hasMessageContaining("requiredExtensions");
+        assertThatThrownBy(decode).isInstanceOf(JacksonException.class);
     }
 
     @Test
@@ -90,7 +91,8 @@ class PDPConfigurationRequiredExtensionsTests {
     void whenConfigurationHasUnknownFieldThenReadingFails() {
         val json   = configurationJsonWith("unknownRequirement", "[]");
         val decode = (ThrowingCallable) () -> MAPPER.readValue(json, PDPConfiguration.class);
-        assertThatThrownBy(decode).hasMessageContaining("unknownRequirement");
+        assertThatThrownBy(decode)
+                .hasMessageContaining(PDPConfigurationDeserializer.ERROR_UNKNOWN_FIELD.formatted("unknownRequirement"));
     }
 
     private static String configurationJsonWith(String fieldName, String jsonValue) {

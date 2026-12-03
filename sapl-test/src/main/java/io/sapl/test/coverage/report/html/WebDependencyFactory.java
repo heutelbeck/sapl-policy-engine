@@ -54,10 +54,10 @@ class WebDependencyFactory {
     private static final String WEBJAR_BASE       = "META-INF/resources/webjars/";
     private static final String WEBJAR_CODEMIRROR = "codemirror";
 
-    private static final String ERROR_FAILED_DISCOVER_VERSION        = "Failed to discover version for WebJar: %s";
-    private static final String ERROR_NO_VERSION_DIRECTORY_FOUND     = "No version directory found";
-    private static final String ERROR_NO_VERSION_DIRECTORY_IN_WEBJAR = "No version directory found in WebJar";
-    private static final String ERROR_WEBJAR_NOT_FOUND               = "WebJar not found on classpath: %s";
+    static final String ERROR_FAILED_DISCOVER_VERSION        = "Failed to discover version for WebJar: %s";
+    static final String ERROR_NO_VERSION_DIRECTORY_FOUND     = "No version directory found";
+    static final String ERROR_NO_VERSION_DIRECTORY_IN_WEBJAR = "No version directory found in WebJar";
+    static final String ERROR_WEBJAR_NOT_FOUND               = "WebJar not found on classpath: %s";
 
     private static final Map<String, String> WEBJAR_VERSIONS = new HashMap<>();
 

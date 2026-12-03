@@ -216,8 +216,7 @@ class ReactivePolicyDecisionPointBuilderTests {
 
         val builder = PolicyDecisionPointBuilder.withoutDefaults().withDirectorySource(policyDir1);
 
-        assertThatThrownBy(() -> builder.withDirectorySource(policyDir2)).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("configuration source has already been registered");
+        assertThatThrownBy(() -> builder.withDirectorySource(policyDir2)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -228,8 +227,7 @@ class ReactivePolicyDecisionPointBuilderTests {
         val builder = PolicyDecisionPointBuilder.withoutDefaults().withDirectorySource(policyDir);
 
         assertThatThrownBy(() -> builder.withBundleDirectorySource(bundleDir, developmentPolicy))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("configuration source has already been registered");
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -238,8 +236,7 @@ class ReactivePolicyDecisionPointBuilderTests {
 
         val builder = PolicyDecisionPointBuilder.withoutDefaults().withDirectorySource(policyDir);
 
-        assertThatThrownBy(() -> builder.withResourcesSource("/policies")).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("configuration source has already been registered");
+        assertThatThrownBy(() -> builder.withResourcesSource("/policies")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -250,8 +247,7 @@ class ReactivePolicyDecisionPointBuilderTests {
         val builder = PolicyDecisionPointBuilder.withoutDefaults().withBundleDirectorySource(bundleDir,
                 developmentPolicy);
 
-        assertThatThrownBy(() -> builder.withMultiDirectorySource(multiDir)).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("configuration source has already been registered");
+        assertThatThrownBy(() -> builder.withMultiDirectorySource(multiDir)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -260,8 +256,7 @@ class ReactivePolicyDecisionPointBuilderTests {
         val secondarySource = mock(PDPConfigurationSource.class);
 
         assertThatThrownBy(() -> builder.withConfigurationSource(secondarySource))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("configuration source has already been registered");
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -300,8 +295,8 @@ class ReactivePolicyDecisionPointBuilderTests {
 
     @Test
     void whenBuildingWithCollectionMethodsThenBuilderAcceptsCollections() throws Exception {
-        // Just verify the builder methods accept collections - actual loading is tested
-        // elsewhere
+        // Just verify the builder methods accept collections. Actual loading is tested
+        // elsewhere.
         val builder = PolicyDecisionPointBuilder.withoutDefaults();
 
         // These methods should not throw

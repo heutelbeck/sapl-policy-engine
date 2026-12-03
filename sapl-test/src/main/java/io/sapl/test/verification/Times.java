@@ -22,12 +22,12 @@ package io.sapl.test.verification;
  * <p>
  * Use the static factory methods to create verification instances:
  * <ul>
- * <li>{@link #once()} - exactly one invocation</li>
- * <li>{@link #never()} - no invocations</li>
- * <li>{@link #times(int)} - exact number of invocations</li>
- * <li>{@link #atLeast(int)} - minimum number of invocations</li>
- * <li>{@link #atMost(int)} - maximum number of invocations</li>
- * <li>{@link #between(int, int)} - invocations within range (inclusive)</li>
+ * <li>{@link #once()}: exactly one invocation</li>
+ * <li>{@link #never()}: no invocations</li>
+ * <li>{@link #times(int)}: exact number of invocations</li>
+ * <li>{@link #atLeast(int)}: minimum number of invocations</li>
+ * <li>{@link #atMost(int)}: maximum number of invocations</li>
+ * <li>{@link #between(int, int)}: invocations within range (inclusive)</li>
  * </ul>
  */
 public sealed interface Times {

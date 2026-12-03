@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.combining;
 
+import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.CompiledExpression;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.EvaluationContext;
@@ -24,7 +25,6 @@ import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.StreamOperator;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
@@ -63,7 +63,7 @@ import static io.sapl.compiler.policyset.PolicySetUtil.ERROR_UNEXPECTED_STREAM_I
  * Stream evaluation walks all matching policies sequentially per
  * snapshot round, combining each child vote into the running
  * accumulator. Returns an incomplete result when any child voter has
- * unbound dependencies in this snapshot.
+ * unbound attribute dependencies in this snapshot.
  */
 @UtilityClass
 public class PriorityVoteCompiler {
@@ -89,8 +89,7 @@ public class PriorityVoteCompiler {
     private static CoverageVoter compileCoverageVoter(PolicySet policySet, CompiledExpression isApplicable,
             List<? extends CompiledDocument> compiledPolicies, VoterMetadata voterMetadata, Decision priorityDecision,
             DefaultDecision defaultDecision, ErrorHandling errorHandling) {
-        val target         = policySet.target();
-        val targetLocation = target != null ? target.location() : null;
+        val targetLocation = policySet.targetLocation();
         return new PriorityPolicySetCoverageVoter(isApplicable, targetLocation, compiledPolicies, voterMetadata,
                 priorityDecision, defaultDecision, errorHandling);
     }
@@ -172,7 +171,7 @@ public class PriorityVoteCompiler {
      * {@link PriorityBasedVoteCombiner}. No early termination. Every
      * applicable child must vote so the highest priority can be
      * determined. Returns an incomplete result when any child voter has
-     * unbound dependencies in this snapshot.
+     * unbound attribute dependencies in this snapshot.
      */
     record StreamPriorityVoter(
             Vote accumulatorVote,
@@ -184,15 +183,15 @@ public class PriorityVoteCompiler {
 
         @Override
         public VoteResult evaluate(EvaluationContext ctx) {
-            val deps         = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(8);
-            val result       = index.matchKleene(ctx);
-            var combinedVote = accumulatorVote;
+            val attributeDependencies = new AttributeDependencies();
+            val result                = index.matchKleene(ctx);
+            var combinedVote          = accumulatorVote;
             for (val document : result.trueMatches()) {
                 val sub  = document.voter().evaluate(ctx);
                 val vote = sub.vote();
-                StreamOperator.mergeDependencies(deps, sub.dependencies());
+                StreamOperator.mergeAttributeDependencies(attributeDependencies, sub.attributeDependencies());
                 if (vote == null) {
-                    return new VoteResult(null, deps);
+                    return new VoteResult(null, attributeDependencies);
                 }
                 combinedVote = PriorityBasedVoteCombiner.combineVotes(combinedVote, vote, priorityDecision,
                         voterMetadata);
@@ -211,9 +210,9 @@ public class PriorityVoteCompiler {
                 // stands and the policy is INDETERMINATE. The pure section is not re-evaluated.
                 val sub  = document.voter().evaluate(ctx);
                 val vote = sub.vote();
-                StreamOperator.mergeDependencies(deps, sub.dependencies());
+                StreamOperator.mergeAttributeDependencies(attributeDependencies, sub.attributeDependencies());
                 if (vote == null) {
-                    return new VoteResult(null, deps);
+                    return new VoteResult(null, attributeDependencies);
                 }
                 Vote contribution;
                 if (vote.authorizationDecision().decision() == Decision.NOT_APPLICABLE) {
@@ -224,7 +223,7 @@ public class PriorityVoteCompiler {
                 combinedVote = PriorityBasedVoteCombiner.combineVotes(combinedVote, contribution, priorityDecision,
                         voterMetadata);
             }
-            return new VoteResult(combinedVote.finalizeVote(defaultDecision, errorHandling), deps);
+            return new VoteResult(combinedVote.finalizeVote(defaultDecision, errorHandling), attributeDependencies);
         }
     }
 
@@ -258,31 +257,33 @@ public class PriorityVoteCompiler {
             default             -> {
                 val coverage = new Coverage.PolicySetCoverage(voterMetadata, Coverage.NO_TARGET_HIT, List.of());
                 val vote     = Vote.error(Value.error(ERROR_UNEXPECTED_STREAM_IN_TARGET), voterMetadata);
-                return new VoteResultWithCoverage(new VoteResult(vote, Map.of()), coverage);
+                return new VoteResultWithCoverage(new VoteResult(vote, new AttributeDependencies()), coverage);
             }
             }
             val targetHit = targetLocation == null ? Coverage.BLANK_TARGET_HIT
                     : new Coverage.TargetResult(targetMatch, targetLocation);
             if (targetMatch instanceof ErrorValue err) {
                 val coverage = new Coverage.PolicySetCoverage(voterMetadata, targetHit, List.of());
-                return new VoteResultWithCoverage(new VoteResult(Vote.error(err, voterMetadata), Map.of()), coverage);
+                return new VoteResultWithCoverage(
+                        new VoteResult(Vote.error(err, voterMetadata), new AttributeDependencies()), coverage);
             }
             if (Value.FALSE.equals(targetMatch)) {
                 val coverage = new Coverage.PolicySetCoverage(voterMetadata, targetHit, List.of());
-                return new VoteResultWithCoverage(new VoteResult(Vote.abstain(voterMetadata), Map.of()), coverage);
+                return new VoteResultWithCoverage(
+                        new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies()), coverage);
             }
 
-            val deps              = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(policies.size());
-            val perPolicyCoverage = new ArrayList<Coverage.DocumentCoverage>(policies.size());
-            var combinedVote      = Vote.abstain(voterMetadata);
+            val attributeDependencies = new AttributeDependencies();
+            val perPolicyCoverage     = new ArrayList<Coverage.DocumentCoverage>(policies.size());
+            var combinedVote          = Vote.abstain(voterMetadata);
             for (val policy : policies) {
                 val sub        = policy.coverageVoter().evaluate(ctx);
                 val voteResult = sub.voteResult();
-                StreamOperator.mergeDependencies(deps, voteResult.dependencies());
+                StreamOperator.mergeAttributeDependencies(attributeDependencies, voteResult.attributeDependencies());
                 val vote = voteResult.vote();
                 if (vote == null) {
                     val partial = new Coverage.PolicySetCoverage(voterMetadata, targetHit, perPolicyCoverage);
-                    return new VoteResultWithCoverage(new VoteResult(null, deps), partial);
+                    return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
                 perPolicyCoverage.add(sub.coverage());
                 combinedVote = PriorityBasedVoteCombiner.combineVotes(combinedVote, vote, priorityDecision,
@@ -290,7 +291,7 @@ public class PriorityVoteCompiler {
             }
             val finalVote = combinedVote.finalizeVote(defaultDecision, errorHandling);
             val coverage  = new Coverage.PolicySetCoverage(voterMetadata, targetHit, perPolicyCoverage);
-            return new VoteResultWithCoverage(new VoteResult(finalVote, deps), coverage);
+            return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
         }
     }
 
@@ -312,17 +313,17 @@ public class PriorityVoteCompiler {
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
-            val deps                = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(documents.size());
-            val perDocumentCoverage = new ArrayList<Coverage.DocumentCoverage>(documents.size());
-            var combinedVote        = Vote.abstain(voterMetadata);
+            val attributeDependencies = new AttributeDependencies();
+            val perDocumentCoverage   = new ArrayList<Coverage.DocumentCoverage>(documents.size());
+            var combinedVote          = Vote.abstain(voterMetadata);
             for (val document : documents) {
                 val sub        = document.coverageVoter().evaluate(ctx);
                 val voteResult = sub.voteResult();
-                StreamOperator.mergeDependencies(deps, voteResult.dependencies());
+                StreamOperator.mergeAttributeDependencies(attributeDependencies, voteResult.attributeDependencies());
                 val vote = voteResult.vote();
                 if (vote == null) {
                     val partial = new Coverage.PdpCoverage(voterMetadata, perDocumentCoverage);
-                    return new VoteResultWithCoverage(new VoteResult(null, deps), partial);
+                    return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
                 perDocumentCoverage.add(sub.coverage());
                 combinedVote = PriorityBasedVoteCombiner.combineVotes(combinedVote, vote, priorityDecision,
@@ -330,7 +331,7 @@ public class PriorityVoteCompiler {
             }
             val finalVote = combinedVote.finalizeVote(defaultDecision, errorHandling);
             val coverage  = new Coverage.PdpCoverage(voterMetadata, perDocumentCoverage);
-            return new VoteResultWithCoverage(new VoteResult(finalVote, deps), coverage);
+            return new VoteResultWithCoverage(new VoteResult(finalVote, attributeDependencies), coverage);
         }
     }
 }

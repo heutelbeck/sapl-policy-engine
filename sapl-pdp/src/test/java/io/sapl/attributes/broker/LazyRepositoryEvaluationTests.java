@@ -17,6 +17,8 @@
  */
 package io.sapl.attributes.broker;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -32,9 +34,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.EvaluationContext;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
@@ -45,16 +46,19 @@ import io.sapl.compiler.document.VoteResult;
 import io.sapl.compiler.document.Voter;
 import lombok.val;
 
-import static io.sapl.attributes.broker.BrokerEvalLoops.openWithHead;
+import static io.sapl.util.SaplTesting.followVotes;
 import static io.sapl.compiler.policy.PolicyCompiler.compilePolicy;
 import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.evaluationContext;
 import static io.sapl.util.SaplTesting.parsePolicy;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @Timeout(20)
 @DisplayName("Lazy policy evaluation across atomic repository changes")
 class LazyRepositoryEvaluationTests {
+
+    private static final Duration LIMIT = Duration.ofSeconds(5);
 
     @Test
     @DisplayName("an atomic swap after discovering B reevaluates A and cannot grant access from old A and new B")
@@ -70,9 +74,9 @@ class LazyRepositoryEvaluationTests {
         val policy       = lazyPolicy();
         val a            = policy.a();
         val b            = policy.b();
-        val aKey         = RepositoryKey.fromInvocation(a.invocation());
-        val bKey         = RepositoryKey.fromInvocation(b.invocation());
-        val rounds       = new CopyOnWriteArrayList<EvaluationRound>();
+        val aKey         = RepositoryKey.fromInvocation(a);
+        val bKey         = RepositoryKey.fromInvocation(b);
+        val evaluations  = new CopyOnWriteArrayList<EvaluationRecord>();
         val decisions    = new CopyOnWriteArrayList<Decision>();
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
         val bDiscovered  = new CompletableFuture<Void>();
@@ -83,30 +87,29 @@ class LazyRepositoryEvaluationTests {
                 .isEqualTo(Decision.NOT_APPLICABLE);
 
         try (val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository);
+                val broker = new PolicyInformationPointAttributeBroker(repository);
                 val worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory())) {
             repository
                     .publish(List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.FALSE, null)));
-            val opening = worker.submit(() -> openWithHead(broker, "lazy-attribute-swap", Set.of(a),
-                    attributes -> policy.voter().evaluate(policy.context().withSnapshot(attributes)),
-                    (result, attributes) -> {
-                        rounds.add(new EvaluationRound(attributes, result));
+            val opening = worker.submit(() -> followVotes(broker, "lazy-attribute-swap", policy.voter()::evaluate,
+                    policy.context(), (result, attributes) -> {
+                        evaluations.add(new EvaluationRecord(attributes, result));
                         val vote = result.vote();
                         if (vote != null) {
                             decisions.add(vote.authorizationDecision().decision());
                         }
-                        if (vote == null && result.dependencies().containsKey(b) && pauseOnce.getAndSet(false)) {
+                        if (vote == null && result.attributeDependencies().contains(b) && pauseOnce.getAndSet(false)) {
                             bDiscovered.complete(null);
                             resume.orTimeout(5, TimeUnit.SECONDS).join();
                         }
-                    }, result -> result.dependencies().keySet(), terminations::add));
+                    }, terminations::add));
             try {
                 bDiscovered.get(5, TimeUnit.SECONDS);
-                assertThat(rounds).singleElement().satisfies(round -> {
-                    assertThat(round.attributes()).containsOnlyKeys(a);
-                    assertThat(round.attributes().get(a).value()).isEqualTo(Value.TRUE);
-                    assertThat(round.result().vote()).isNull();
-                    assertThat(round.result().dependencies()).containsOnlyKeys(a, b);
+                assertThat(evaluations).singleElement().satisfies(evaluation -> {
+                    assertThat(evaluation.attributes()).containsOnlyKeys(a);
+                    assertThat(evaluation.attributes().get(a).value()).isEqualTo(Value.TRUE);
+                    assertThat(evaluation.result().vote()).isNull();
+                    assertThat(evaluation.result().attributeDependencies().invocations()).containsOnly(a, b);
                 });
                 repository.publish(
                         List.of(new BoundValue(aKey, Value.FALSE, null), new BoundValue(bKey, Value.TRUE, null)));
@@ -115,17 +118,23 @@ class LazyRepositoryEvaluationTests {
             }
 
             try (val subscription = opening.get(5, TimeUnit.SECONDS)) {
+                // A is evaluated again with its new value. B is not needed any more, whether its
+                // binding has arrived by then or not.
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(evaluations).anySatisfy(evaluation -> {
+                    assertThat(evaluation.attributes().get(a).value()).isEqualTo(Value.FALSE);
+                    assertThat(evaluation.result().attributeDependencies().invocations()).containsOnly(a);
+                }));
                 assertThat(decisions).isNotEmpty().containsOnly(Decision.NOT_APPLICABLE);
-                assertThat(rounds).anySatisfy(round -> {
-                    assertThat(round.attributes()).containsOnlyKeys(a, b);
-                    assertThat(round.attributes().get(a).value()).isEqualTo(Value.FALSE);
-                    assertThat(round.attributes().get(b).value()).isEqualTo(Value.TRUE);
-                    assertThat(round.result().dependencies()).containsOnlyKeys(a);
+                assertThat(evaluations).as("the old A never stands beside the new B").noneSatisfy(evaluation -> {
+                    assertThat(evaluation.attributes().get(a).value()).isEqualTo(Value.TRUE);
+                    assertThat(evaluation.attributes()).containsKey(b);
+                    assertThat(evaluation.attributes().get(b).value()).isEqualTo(Value.TRUE);
                 });
                 repository.publish(
                         List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.TRUE, null)));
-                assertThat(decisions).contains(Decision.PERMIT).containsOnly(Decision.NOT_APPLICABLE, Decision.PERMIT)
-                        .last().isEqualTo(Decision.PERMIT);
+                // B is discovered again and subscribed at the repository. Its binding arrives after that.
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(decisions).last().isEqualTo(Decision.PERMIT));
+                assertThat(decisions).containsOnly(Decision.NOT_APPLICABLE, Decision.PERMIT);
                 assertThat(terminations).isEmpty();
             }
         }
@@ -140,22 +149,28 @@ class LazyRepositoryEvaluationTests {
         val voter   = compilePolicy(source, compilationContext()).applicabilityAndVote();
         val context = evaluationContext();
         val initial = voter.evaluate(context);
-        assertThat(initial.dependencies()).hasSize(1);
-        val a = initial.dependencies().keySet().iterator().next();
-        assertThat(a.invocation().attributeName()).isEqualTo("access.a");
-        val next = voter.evaluate(context.withSnapshot(Map.of(a, new AttributeSnapshot(Value.TRUE, Instant.EPOCH))));
-        assertThat(next.dependencies()).hasSize(2).containsKey(a);
-        val b = next.dependencies().keySet().stream().filter(key -> !key.equals(a)).findFirst().orElseThrow();
-        assertThat(b.invocation().attributeName()).isEqualTo("access.b");
+        assertThat(initial.attributeDependencies().invocations()).hasSize(1);
+        val a = initial.attributeDependencies().invocations().iterator().next();
+        assertThat(a.attributeName().full()).isEqualTo("access.a");
+        val next = voter
+                .evaluate(context.withAttributeBindings(Map.of(a, new AttributeBinding(Value.TRUE, Instant.EPOCH))));
+        assertThat(next.attributeDependencies().invocations()).hasSize(2).contains(a);
+        val b = next.attributeDependencies().invocations().stream().filter(invocation -> !invocation.equals(a))
+                .findFirst().orElseThrow();
+        assertThat(b.attributeName().full()).isEqualTo("access.b");
         return new LazyPolicy(voter, context, a, b);
     }
 
-    private record LazyPolicy(Voter voter, EvaluationContext context, SubscriptionKey a, SubscriptionKey b) {
+    private record LazyPolicy(
+            Voter voter,
+            EvaluationContext context,
+            AttributeFinderInvocation a,
+            AttributeFinderInvocation b) {
         VoteResult evaluate(Value first, Value second) {
-            return voter.evaluate(context.withSnapshot(Map.of(a, new AttributeSnapshot(first, Instant.EPOCH), b,
-                    new AttributeSnapshot(second, Instant.EPOCH))));
+            return voter.evaluate(context.withAttributeBindings(Map.of(a, new AttributeBinding(first, Instant.EPOCH), b,
+                    new AttributeBinding(second, Instant.EPOCH))));
         }
     }
 
-    private record EvaluationRound(Map<SubscriptionKey, AttributeSnapshot> attributes, VoteResult result) {}
+    private record EvaluationRecord(Map<AttributeFinderInvocation, AttributeBinding> attributes, VoteResult result) {}
 }

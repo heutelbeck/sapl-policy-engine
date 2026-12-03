@@ -69,8 +69,8 @@ class PDPAutoConfigurationTests {
                 .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies", "io.sapl.pdp.embedded.enabled=true",
                         "io.sapl.pdp.embedded.pdpConfigType=BUNDLES",
                         "io.sapl.pdp.embedded.bundle-security.keys.signing-key=not-valid-base64!!!")
-                .run(context -> assertThat(context).hasFailed().getFailure()
-                        .hasStackTraceContaining("Failed to parse public key 'signing-key' in key catalogue"));
+                .run(context -> assertThat(context).hasFailed().getFailure().hasStackTraceContaining(
+                        PDPAutoConfiguration.ERROR_FAILED_TO_PARSE_KEY_IN_CATALOGUE.formatted("signing-key")));
     }
 
     @Test
@@ -101,7 +101,7 @@ class PDPAutoConfigurationTests {
                 .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies",
                         "io.sapl.pdp.embedded.secrets.private-key-paths[0]= ")
                 .run(context -> assertThat(context).hasFailed().getFailure()
-                        .hasStackTraceContaining("must not contain null or blank entries"));
+                        .hasStackTraceContaining(PDPAutoConfiguration.ERROR_INVALID_SECRETS_KEY_ENTRY));
     }
 
     @Test

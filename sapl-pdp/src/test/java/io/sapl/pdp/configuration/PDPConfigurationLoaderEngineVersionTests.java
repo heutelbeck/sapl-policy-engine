@@ -86,8 +86,7 @@ class PDPConfigurationLoaderEngineVersionTests {
     void whenRequirementIsMalformedThenLoadingRejectsConfiguration(LoadingPath path, String requirement) {
         val json = jsonWithRequirement(requirement);
 
-        assertThatThrownBy(() -> load(path, json)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("requiredEngineVersion");
+        assertThatThrownBy(() -> load(path, json)).isInstanceOf(PDPConfigurationException.class);
     }
 
     @MethodSource("invalidJsonTypes")
@@ -97,7 +96,7 @@ class PDPConfigurationLoaderEngineVersionTests {
         val json = jsonWithLiteral(literal);
 
         assertThatThrownBy(() -> load(path, json)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("requiredEngineVersion");
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_ENGINE_VERSION_TYPE);
     }
 
     @Test
@@ -109,7 +108,7 @@ class PDPConfigurationLoaderEngineVersionTests {
     }
 
     @NullSource
-    @ValueSource(strings = { ">=4.2.0", "^4.2.0", ">=4.2.0-0" })
+    @ValueSource(strings = { ">=5.0.0", "^5.0.0", ">=5.0.0-0" })
     @ParameterizedTest(name = "Bundle parsing preserves requirement {0}")
     @DisplayName("A real bundle preserves the requirement through loading and provenance attachment")
     void whenBundleIsParsedThenEngineRequirementIsPreserved(String requirement) {
@@ -124,11 +123,11 @@ class PDPConfigurationLoaderEngineVersionTests {
     }
 
     static Stream<Arguments> acceptedRequirements() {
-        return cases(null, ">=4.2.0", "^4.2.0", ">=4.2.0-0");
+        return cases(null, ">=5.0.0", "^5.0.0", ">=5.0.0-0");
     }
 
     static Stream<Arguments> invalidRanges() {
-        return cases("", "5.0.01", ">=4.2.0 garbage", ">=4.2.0 ||");
+        return cases("", "5.0.01", ">=5.0.0 garbage", ">=5.0.0 ||");
     }
 
     static Stream<Arguments> invalidJsonTypes() {

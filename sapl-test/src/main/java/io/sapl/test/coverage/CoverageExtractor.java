@@ -77,18 +77,14 @@ public class CoverageExtractor {
             return extractFromContainedDocuments(psc.policyCoverages(), vote, policySources);
         }
 
-        val coverage = extractDocumentCoverage(docCoverage, vote, policySources);
-        return coverage != null ? List.of(coverage) : List.of();
+        return List.of(extractDocumentCoverage(docCoverage, vote, policySources));
     }
 
     private static List<PolicyCoverageData> extractFromContainedDocuments(List<DocumentCoverage> documents, Vote vote,
             Map<String, String> policySources) {
         val results = new ArrayList<PolicyCoverageData>(documents.size());
         for (val nestedCoverage : documents) {
-            val extracted = extractDocumentCoverage(nestedCoverage, vote, policySources);
-            if (extracted != null) {
-                results.add(extracted);
-            }
+            results.add(extractDocumentCoverage(nestedCoverage, vote, policySources));
         }
         return results;
     }
@@ -195,8 +191,8 @@ public class CoverageExtractor {
             coverage.recordTargetHit(matched);
         }
         case Coverage.BlankTargetHit ignored            ->
-            // Blank target (no "for" clause) - implicitly matches everything
-            // Record as a target hit since blank target = always applicable
+            // Blank target (no "for" clause) implicitly matches everything.
+            // Record as a target hit since blank target = always applicable.
             coverage.recordTargetHit(true);
         case Coverage.NoTargetHit ignored -> {
             // Target was not evaluated (policy not reached)
@@ -217,7 +213,7 @@ public class CoverageExtractor {
     private static void extractConditionHit(ConditionHit hit, PolicyCoverageData coverage) {
         val result = hit.result();
 
-        // Only record boolean results - skip errors
+        // Only record boolean results. Skip errors.
         if (!(result instanceof BooleanValue(boolean boolValue))) {
             return;
         }
@@ -232,7 +228,7 @@ public class CoverageExtractor {
             val endChar   = location.endColumn() > 0 ? location.endColumn() - 1 : 0;
             coverage.recordConditionHit(statementId, startLine, endLine, startChar, endChar, boolValue);
         } else {
-            // No location - use line 0 as fallback
+            // No location. Use line 0 as fallback.
             coverage.recordConditionHit(statementId, 0, boolValue);
         }
     }
@@ -275,7 +271,7 @@ public class CoverageExtractor {
 
     /**
      * Determines if the actual decision matches the expected outcome (effect).
-     * The outcome carries the effect set the policy was configured for; the
+     * The outcome carries the effect set the policy was configured for. The
      * decision is what actually came out. They match iff the outcome's effect
      * set contains the decision-as-effect (and the decision is concrete).
      */

@@ -111,7 +111,7 @@ class ResourcesPDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining(path);
+                .hasMessage(ResourcesPDPConfigurationSource.ERROR_NO_CONFIGURATIONS_FOUND.formatted(path));
     }
 
     @Test

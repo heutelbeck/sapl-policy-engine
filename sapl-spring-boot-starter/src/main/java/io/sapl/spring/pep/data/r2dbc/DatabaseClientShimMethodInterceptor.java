@@ -63,7 +63,7 @@ import lombok.val;
  * <p>
  * No fluent-chain wrapping required: the user's {@code .bind(...)} /
  * {@code .fetch().all()} chain proceeds on the real
- * {@code GenericExecuteSpec}; only the SQL string the chain is built around is
+ * {@code GenericExecuteSpec}. Only the SQL string the chain is built around is
  * the lazy-rewrite. JSqlParser AST
  * rewriting only adds new conditions and never reorders or removes existing
  * parameter placeholders, so the chain's
@@ -71,7 +71,7 @@ import lombok.val;
  */
 public class DatabaseClientShimMethodInterceptor implements MethodInterceptor {
 
-    private static final String ERROR_ACCESS_DENIED_OBLIGATION_FAILED = "Access Denied. A SQL query-rewriting obligation handler failed.";
+    static final String ERROR_ACCESS_DENIED_OBLIGATION_FAILED = "Access Denied. A SQL query-rewriting obligation handler failed.";
 
     private static final String METHOD_SQL = "sql";
 

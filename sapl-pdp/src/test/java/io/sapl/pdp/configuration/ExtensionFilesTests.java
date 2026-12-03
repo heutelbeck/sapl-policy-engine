@@ -82,7 +82,15 @@ class ExtensionFilesTests {
             val throwable = assertThatThrownBy(
                     () -> ExtensionFiles.validateIntegrity(Set.of("upstreams"), Set.of("branding"), Set.of("audit")));
             throwable.isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("Required extension 'upstreams'");
+                    .hasMessage(ExtensionFiles.ERROR_REQUIRED_WITHOUT_PAYLOAD.formatted("upstreams"));
         }
+    }
+
+    @Test
+    @DisplayName("the refusal of content without a JSON value names the file")
+    void whenContentIsNotJsonThenRefusalNamesFile() {
+        assertThatThrownBy(() -> ExtensionFiles.valueOf("ext-upstreams.json", "{\"apiKey\":"))
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(ExtensionFiles.ERROR_FILE_WITHOUT_VALUE.formatted("ext-upstreams.json"));
     }
 }

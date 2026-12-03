@@ -97,3 +97,34 @@ A non-compliant authorization subscription:
 ```
 
 This subscription fails schema validation (missing required field `role`), so the document is not applicable regardless of whether the policy body would match. The engine returns `NOT_APPLICABLE`.
+
+### Patterns in Schemas
+
+The `pattern` and `patternProperties` keywords use the [regular expressions](../2_7_Expressions/#regular-expressions) of SAPL in the syntax of the `regex` crate, not the ECMA-262 syntax the JSON Schema specification names, so matching stays linear in time. A pattern matches if it matches any part of the text. Anchor it with `^` and `$` to match the whole text.
+
+A rule written with look-ahead is written as several patterns under `allOf` instead. `"pattern": "^(?=.*[0-9])(?=.*[A-Z]).{12,}$"` becomes:
+
+```json
+{
+    "type": "string",
+    "minLength": 12,
+    "allOf": [{ "pattern": "[0-9]" }, { "pattern": "[A-Z]" }]
+}
+```
+
+A schema with a pattern the regex engine refuses never lets a subscription through, even if the subscription never reaches the pattern. An enforced schema statement with such a pattern is refused when the policy is compiled, and the functions of the `jsonschema` library return an error. Both name the reason.
+
+A text longer than the text limit that a pattern would search is an error of the validation, never a text that matches or does not match. A property name longer than the text limit anywhere in the validated value is an error as well, whether a pattern reaches the name or not.
+
+The Java engine and the Rust engine differ for a schema of draft 6 or draft 7 with one of these assertions in a key of `patternProperties`: an ASCII word boundary (`(?-u:\b)`, `(?-u:\B)`, `(?-u:\b{start})`, `(?-u:\b{end})`), a half word boundary (`\b{start-half}`, `\b{end-half}`) or a line anchor of the mode `(?mR)`. The Java engine reads such a key like any other pattern. The Rust engine refuses the schema: its schema validator checks the keys of these two drafts as ECMA-262 expressions, and ECMA-262 cannot state these assertions.
+
+Use Draft 2020-12 when a portable schema needs one of these assertions. For example, both engines accept the following schema and reject the instance `{"a": 1}` because the matching property has the schema `false`.
+
+```json
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "patternProperties": { "(?mR)^a$": false }
+}
+```
+
+The `format` keyword is an annotation and is not checked. `"format": "regex"` does not test whether a text is a valid pattern. Use `patterns.isValidRegex` for that.

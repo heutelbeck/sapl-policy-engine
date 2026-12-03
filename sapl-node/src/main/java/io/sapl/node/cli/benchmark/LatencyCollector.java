@@ -32,6 +32,8 @@ import lombok.val;
  */
 final class LatencyCollector {
 
+    static final String ERROR_CAPACITY_NOT_POSITIVE = "Capacity must be positive, got %d.";
+
     private final long[]     samples;
     private final AtomicLong index = new AtomicLong(0);
 
@@ -42,7 +44,7 @@ final class LatencyCollector {
      */
     LatencyCollector(int capacity) {
         if (capacity <= 0) {
-            throw new IllegalArgumentException("capacity must be positive, got " + capacity);
+            throw new IllegalArgumentException(ERROR_CAPACITY_NOT_POSITIVE.formatted(capacity));
         }
         this.samples = new long[capacity];
     }

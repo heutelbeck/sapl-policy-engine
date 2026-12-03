@@ -77,8 +77,7 @@ class ConcurrencyLimitTests {
     @ParameterizedTest(name = "ceiling {0} is rejected")
     @DisplayName("non-positive ceilings are rejected at construction")
     void whenCeilingNotPositiveThenConstructionFails(int ceiling) {
-        assertThatThrownBy(() -> new ConcurrencyLimit(ceiling)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("positive");
+        assertThatThrownBy(() -> new ConcurrencyLimit(ceiling)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

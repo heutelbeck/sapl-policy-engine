@@ -35,7 +35,7 @@ import org.springframework.context.annotation.Bean;
  * (populated by {@link PdpIdWebFilter}). The
  * default blocking resolver reads the id from {@code SecurityContextHolder} via
  * a configured
- * {@link PdpIdAuthenticationExtractorBlocking}; without one, every call
+ * {@link PdpIdAuthenticationExtractorBlocking}. Without one, every call
  * resolves to
  * {@link StreamingPolicyDecisionPoint#DEFAULT_PDP_ID}.
  */

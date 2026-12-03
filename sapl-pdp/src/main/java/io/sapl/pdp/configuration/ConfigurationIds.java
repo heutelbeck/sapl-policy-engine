@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -39,7 +40,7 @@ import lombok.val;
  * 16-hex-character prefix of a SHA-256 digest over the name-sorted,
  * length-prefixed (name, content) pairs of the source. Length prefixing makes
  * the encoding injective, so shifting bytes between names and contents always
- * changes the id. Identical content always yields the identical id; the id is
+ * changes the id. Identical content always yields the identical id. The id is
  * recomputed on every load and never persisted.
  * </p>
  * <p>
@@ -60,7 +61,8 @@ public final class ConfigurationIds {
     private static final String HASH_ALGORITHM    = "SHA-256";
     private static final int    HASH_PREFIX_CHARS = 16;
 
-    private static final String ERROR_CONFIGURATION_ID_INVALID = "Configuration id '%s' is invalid. " + VALIDITY_RULE;
+    static final String ERROR_CONFIGURATION_ID_INVALID     = "Configuration id '%s' is invalid. " + VALIDITY_RULE;
+    static final String ERROR_HASH_ALGORITHM_NOT_AVAILABLE = "%s not available.";
 
     private ConfigurationIds() {
     }
@@ -89,10 +91,10 @@ public final class ConfigurationIds {
         }
         entries.put("compilerOptions", utf8(ValueJsonMarshaller.toJsonString(configuration.compilerOptions())));
         entries.put("variables", utf8(ValueJsonMarshaller.toJsonString(configuration.data().variables())));
-        entries.put("secrets", utf8(ValueJsonMarshaller.toJsonString(configuration.data().secrets())));
+        entries.put("secrets", utf8(ValueJsonMarshaller.toJsonString(configuration.data().secrets().expose())));
         val sortedDocuments = configuration.saplDocuments().stream().sorted().toList();
         for (var i = 0; i < sortedDocuments.size(); i++) {
-            entries.put("document-%05d".formatted(i), utf8(sortedDocuments.get(i)));
+            entries.put(String.format(Locale.ROOT, "document-%05d", i), utf8(sortedDocuments.get(i)));
         }
         configuration.extensions().forEach(
                 (name, value) -> entries.put("extension:" + name, utf8(ValueJsonMarshaller.toJsonString(value))));
@@ -181,7 +183,7 @@ public final class ConfigurationIds {
         try {
             return MessageDigest.getInstance(HASH_ALGORITHM);
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(HASH_ALGORITHM + " not available.", e);
+            throw new IllegalStateException(ERROR_HASH_ALGORITHM_NOT_AVAILABLE.formatted(HASH_ALGORITHM), e);
         }
     }
 }

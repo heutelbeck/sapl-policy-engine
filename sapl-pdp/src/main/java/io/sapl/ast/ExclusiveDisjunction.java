@@ -33,7 +33,7 @@ import java.util.List;
 public record ExclusiveDisjunction(@NonNull List<Expression> operands, @NonNull SourceLocation location)
         implements Expression {
 
-    private static final String ERROR_REQUIRES_AT_LEAST_3_OPERANDS = "ExclusiveDisjunction requires at least 3 operands, use BinaryOperator for 2";
+    static final String ERROR_REQUIRES_AT_LEAST_3_OPERANDS = "ExclusiveDisjunction requires at least 3 operands, use BinaryOperator for 2.";
 
     public ExclusiveDisjunction {
         if (operands.size() < 3) {

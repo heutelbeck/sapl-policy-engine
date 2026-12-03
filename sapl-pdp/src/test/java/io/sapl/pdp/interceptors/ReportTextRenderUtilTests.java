@@ -19,11 +19,11 @@ package io.sapl.pdp.interceptors;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.SourceLocation;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
@@ -53,6 +53,8 @@ class ReportTextRenderUtilTests {
             "read", "testResource");
     private static final CombiningAlgorithm        DENY_OVERRIDES        = new CombiningAlgorithm(
             VotingMode.PRIORITY_DENY, DefaultDecision.ABSTAIN, ErrorHandling.PROPAGATE);
+    private static final AttributeOptions          OPTIONS               = new AttributeOptions(Duration.ofSeconds(10),
+            Duration.ofSeconds(30), Duration.ofSeconds(1), Duration.ZERO, 3, false);
     private static final AttributeAccessContext    EMPTY_CTX             = new AttributeAccessContext(
             Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
 
@@ -231,18 +233,15 @@ class ReportTextRenderUtilTests {
 
     private static AttributeContribution environmentAttribute(String attributeName, Value value, Instant publishedAt,
             String documentName) {
-        val invocation = new AttributeFinderInvocation("test-pdp", "test-config", attributeName, List.of(),
-                Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(1), 3, false, EMPTY_CTX);
-        val key        = new SubscriptionKey(invocation, false);
-        return new AttributeContribution(key, value, publishedAt, List.of(occurrence(documentName)));
+        val invocation = new AttributeFinderInvocation("test-pdp", attributeName, List.of(), OPTIONS, EMPTY_CTX);
+        return new AttributeContribution(invocation, value, publishedAt, List.of(occurrence(documentName)));
     }
 
     private static AttributeContribution entityAttribute(Value entity, String attributeName, Value value,
             Instant publishedAt, String documentName) {
-        val invocation = new AttributeFinderInvocation("test-pdp", "test-config", attributeName, entity, List.of(),
-                Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(1), 3, false, EMPTY_CTX);
-        val key        = new SubscriptionKey(invocation, false);
-        return new AttributeContribution(key, value, publishedAt, List.of(occurrence(documentName)));
+        val invocation = new AttributeFinderInvocation("test-pdp", attributeName, entity, List.of(), OPTIONS,
+                EMPTY_CTX);
+        return new AttributeContribution(invocation, value, publishedAt, List.of(occurrence(documentName)));
     }
 
     private static Occurrence occurrence(String documentName) {

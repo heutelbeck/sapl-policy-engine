@@ -229,8 +229,8 @@ class X509FunctionLibraryTests {
     void whenExtractFingerprintWithInvalidAlgorithmThenReturnsError() {
         val result = X509FunctionLibrary.extractFingerprint(Value.of(cthulhuCertPem), Value.of("ELDER-SIGN-HASH"));
 
-        assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message())
-                .satisfies(msg -> assertThat(msg).contains("Hash algorithm not supported"));
+        assertThat(result).isEqualTo(
+                Value.error(X509FunctionLibrary.ERROR_HASH_ALGORITHM_UNSUPPORTED.formatted("ELDER-SIGN-HASH")));
     }
 
     @Test
@@ -354,7 +354,9 @@ class X509FunctionLibraryTests {
             // RFC 9525: single leftmost-label substitution, exactly one extra label.
             "*.example.com,   a.example.com,   true",
             // RFC 9525: wildcard substitutes exactly one label, never multiple.
-            "*.example.com,   a.b.example.com, false" })
+            "*.example.com,   a.b.example.com, false",
+            // RFC 9525: the wildcard substitutes a label, which is never empty.
+            "*.example.com,   .example.com,    false" })
     void whenHasDnsNameWithWildcardThenFollowsRfc9525LabelRules(String wildcardName, String targetName,
             boolean expectedMatch) throws OperatorCreationException, CertificateException, IOException {
         val now      = REFERENCE;

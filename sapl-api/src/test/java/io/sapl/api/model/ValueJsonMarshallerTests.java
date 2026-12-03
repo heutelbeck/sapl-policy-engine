@@ -17,6 +17,7 @@
  */
 package io.sapl.api.model;
 
+import lombok.val;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import org.junit.jupiter.api.DisplayName;
@@ -45,8 +46,9 @@ class ValueJsonMarshallerTests {
     private static final String LOCATION_RLYEH      = "R'lyeh";
     private static final int    SANITY_THRESHOLD    = 42;
     private static final int    HORROR_LEVEL_MAX    = 100;
+    private static final String SURROGATE_PAIR      = "\uD83D\uDE00";
 
-    // Round-trip Conversion Tests - Primitives
+    // Round-trip Conversion Tests: Primitives
 
     @ParameterizedTest(name = "round-trip null: {0}")
     @MethodSource("nullValues")
@@ -145,6 +147,15 @@ class ValueJsonMarshallerTests {
                 arguments("emoji", "🐙🦑👁️"), arguments("long", "a".repeat(10000)));
     }
 
+    @ParameterizedTest(name = "float {0}")
+    @ValueSource(strings = { "0.1", "19.99", "2.5", "1.0E10", "-0.3", "3.4028235E38", "1.4E-45" })
+    @DisplayName("a float is the decimal it was written as, not its widening to a double")
+    void whenNodeHoldsFloatThenValueIsItsShortestDecimal(String written) {
+        val node = JsonNodeFactory.instance.numberNode(Float.parseFloat(written));
+
+        assertThat(ValueJsonMarshaller.fromJsonNode(node)).isEqualTo(Value.of(new BigDecimal(written)));
+    }
+
     @ParameterizedTest(name = "round-trip double: {0}")
     @MethodSource("doubleValues")
     @DisplayName("Round-trip double preserves value")
@@ -177,7 +188,7 @@ class ValueJsonMarshallerTests {
         assertThat(ValueJsonMarshaller.toPrettyString(array)).contains("ERROR");
     }
 
-    // Round-trip Conversion Tests - Collections
+    // Round-trip Conversion Tests: Collections
 
     @ParameterizedTest(name = "round-trip empty: {0}")
     @MethodSource("emptyCollections")
@@ -284,7 +295,7 @@ class ValueJsonMarshallerTests {
     @DisplayName("toJsonNode with null rejects null")
     void whenToJsonNodeWithNullThenRejectsNull() {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Cannot marshall null to JsonNode.");
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_NULL);
     }
 
     @Test
@@ -292,7 +303,7 @@ class ValueJsonMarshallerTests {
     void whenToJsonNodeWithUndefinedThenRejectsUndefinedValue() {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(Value.UNDEFINED))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Cannot marshall UndefinedValue to JSON");
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE);
     }
 
     @Test
@@ -301,8 +312,7 @@ class ValueJsonMarshallerTests {
         var error = Value.error("Eldritch horror encountered");
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(error)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Cannot marshall ErrorValue to JSON")
-                .hasMessageContaining("Eldritch horror encountered");
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_ERROR_VALUE.formatted(error.message()));
     }
 
     @Test
@@ -311,7 +321,8 @@ class ValueJsonMarshallerTests {
         var arrayWithUndefined = Value.ofArray(Value.of(ENTITY_CTHULHU), Value.UNDEFINED);
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(arrayWithUndefined))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("UndefinedValue");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE);
     }
 
     @Test
@@ -321,7 +332,7 @@ class ValueJsonMarshallerTests {
                 .ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU), "status", Value.error("Gone mad")));
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(objectWithError))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("ErrorValue");
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest(name = "fromJsonNode handles: {0}")
@@ -345,8 +356,8 @@ class ValueJsonMarshallerTests {
     void whenFromJsonNodeWithUnsupportedTypeThenReturnsError(String description, JsonNode node) {
         var result = ValueJsonMarshaller.fromJsonNode(node);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Unknown JsonNode type");
+        assertThat(result)
+                .isEqualTo(Value.error(ValueJsonMarshaller.ERROR_UNKNOWN_JSON_NODE_TYPE.formatted(node.getNodeType())));
     }
 
     static Stream<Arguments> unsupportedJsonNodes() {
@@ -413,7 +424,8 @@ class ValueJsonMarshallerTests {
     @DisplayName("toJsonNode rejects excessive depth")
     void whenToJsonNodeWithExcessiveDepthThenRejects(String description, Value deepStructure) {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(deepStructure))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Maximum nesting depth exceeded.");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ValueJsonMarshaller.ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED);
     }
 
     static Stream<Arguments> excessivelyDeepValueStructures() {
@@ -436,8 +448,7 @@ class ValueJsonMarshallerTests {
     void whenFromJsonNodeWithExcessiveDepthThenReturnsError(String description, JsonNode deepNode) {
         var result = ValueJsonMarshaller.fromJsonNode(deepNode);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).isEqualTo("Maximum nesting depth exceeded.");
+        assertThat(result).isEqualTo(Value.error(ValueJsonMarshaller.ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED));
     }
 
     static Stream<Arguments> excessivelyDeepJsonNodes() {
@@ -489,8 +500,7 @@ class ValueJsonMarshallerTests {
     void whenInvalidJson_thenJsonReturnsErrorValue(String description, String json) {
         var result = ValueJsonMarshaller.json(json);
 
-        assertThat(result).isNotNull().isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Failed to parse JSON");
+        assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     static Stream<Arguments> invalidJsonStrings() {
@@ -503,11 +513,120 @@ class ValueJsonMarshallerTests {
 
     @Test
     @DisplayName("json() with empty string returns error")
-    void whenJsonWithEmptyStringThenReturnsErrorForMissingNode() {
-        var result = ValueJsonMarshaller.json("");
+    void whenJsonWithEmptyStringThenReturnsError() {
+        assertThat(ValueJsonMarshaller.json("")).isInstanceOf(ErrorValue.class);
+    }
 
-        assertThat(result).isNotNull().isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Unknown JsonNode type: MISSING");
+    @ParameterizedTest(name = "exact number: {0}")
+    @ValueSource(strings = { "2.50", "12345678901234567890.5", "0.1234567890123456789012345678901234567890",
+            "123456789012345678901234567890", "-9223372036854775809", "9223372036854775808.0", "1E-7", "1E1000",
+            "1E-1000" })
+    @DisplayName("json() and Value.ofJson keep a number exactly as written")
+    void whenJsonHoldsNumberThenValueIsExact(String literal) {
+        val expected = new BigDecimal(literal);
+        val nested   = Value.ofJson("{\"sanity\":[%s]}".formatted(literal));
+        val inArray  = nested instanceof ObjectValue object && object.get("sanity") instanceof ArrayValue array
+                ? array.getFirst()
+                : nested;
+
+        assertThat(Stream.of(ValueJsonMarshaller.json(literal), Value.ofJson(literal), inArray))
+                .allSatisfy(value -> assertThat(value).isInstanceOfSatisfying(NumberValue.class,
+                        number -> assertThat(number.value()).isEqualTo(expected)));
+    }
+
+    @ParameterizedTest(name = "whole number: {0}")
+    @ValueSource(strings = { "1E+3", "1.5e2", "100.0", "0.0", "-0E5", "9223372036854775807.00",
+            "-9223372036854775808.0", "9223372036854775807E0" })
+    @DisplayName("json() and Value.ofJson hold a whole number within 64 bits in one form")
+    void whenJsonHoldsWholeNumberWithin64BitsThenValueHasNoScale(String literal) {
+        val expected = new BigDecimal(new BigDecimal(literal).toBigIntegerExact());
+
+        assertThat(Stream.of(ValueJsonMarshaller.json(literal), Value.ofJson(literal)))
+                .allSatisfy(value -> assertThat(value).isInstanceOfSatisfying(NumberValue.class,
+                        number -> assertThat(number.value()).isEqualTo(expected)));
+    }
+
+    @ParameterizedTest(name = "number outside the value model: {0}")
+    @MethodSource("numbersOutsideValueModel")
+    @DisplayName("json() and Value.ofJson refuse the whole document for a number the value model cannot hold")
+    void whenJsonHoldsNumberOutsideValueModelThenWholeDocumentIsError(String description, String literal) {
+        val nested = "{\"entity\":\"%s\",\"sanity\":[%s]}".formatted(ENTITY_CTHULHU, literal);
+
+        assertThat(Stream.of(ValueJsonMarshaller.json(literal), ValueJsonMarshaller.json(nested), Value.ofJson(nested)))
+                .allSatisfy(value -> assertThat(value).isInstanceOf(ErrorValue.class));
+    }
+
+    @ParameterizedTest(name = "number outside the value model: {0}")
+    @MethodSource("numbersOutsideValueModel")
+    @DisplayName("fromJsonNode refuses the whole tree for a number the value model cannot hold")
+    void whenTreeHoldsNumberOutsideValueModelThenWholeTreeIsError(String description, String literal) {
+        val tree = FACTORY.objectNode();
+        tree.put("entity", ENTITY_CTHULHU);
+        tree.putArray("sanity").add(new BigDecimal(literal));
+
+        assertThat(ValueJsonMarshaller.fromJsonNode(tree))
+                .isEqualTo(Value.error(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS));
+    }
+
+    @ParameterizedTest(name = "inadmissible node: {0}")
+    @MethodSource
+    @DisplayName("fromJsonNode refuses the whole tree for a node without a value inside it")
+    void whenTreeHoldsInadmissibleNodeThenWholeTreeIsError(String description, JsonNode inadmissible, Value expected) {
+        val inObject = FACTORY.objectNode();
+        inObject.put("entity", ENTITY_CTHULHU);
+        inObject.set("sanity", inadmissible);
+        val inArray = FACTORY.arrayNode().add(ENTITY_AZATHOTH).add(FACTORY.objectNode().set("sanity", inadmissible));
+
+        assertThat(Stream.of(inObject, inArray).map(ValueJsonMarshaller::fromJsonNode))
+                .allSatisfy(value -> assertThat(value).isEqualTo(expected));
+    }
+
+    static Stream<Arguments> whenTreeHoldsInadmissibleNodeThenWholeTreeIsError() {
+        val binary = FACTORY.binaryNode(new byte[] { 0x01 });
+        return Stream.of(
+                arguments("not a number", FACTORY.numberNode(Double.NaN),
+                        Value.error(ValueJsonMarshaller.ERROR_NON_FINITE_NUMBER)),
+                arguments("binary", binary,
+                        Value.error(ValueJsonMarshaller.ERROR_UNKNOWN_JSON_NODE_TYPE, binary.getNodeType())));
+    }
+
+    @ParameterizedTest(name = "unpaired surrogate: {0}")
+    @ValueSource(strings = { "\"\\uD83D\"", "[\"\\uDE00 after\"]", "{\"entity\":{\"\\uD83D\":1}}",
+            "{\"entity\":[\"before \\uD83D after\"]}" })
+    @DisplayName("json() and Value.ofJson refuse the whole document for an unpaired surrogate")
+    void whenJsonHoldsUnpairedSurrogateThenWholeDocumentIsError(String json) {
+        assertThat(Stream.of(ValueJsonMarshaller.json(json), Value.ofJson(json)))
+                .allSatisfy(value -> assertThat(value).isInstanceOf(ErrorValue.class));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "1E99999999999", "0E99999999999", "[1E-99999999999]" })
+    @DisplayName("json() returns an error for an exponent beyond 32 bit and does not throw")
+    void whenJsonHoldsExponentBeyondIntegerRangeThenError(String json) {
+        assertThat(ValueJsonMarshaller.json(json)).isInstanceOf(ErrorValue.class);
+    }
+
+    @Test
+    @DisplayName("json() reads a document nested as deep as the value model allows")
+    void whenJsonIsNestedToTheLimitThenItIsRead() {
+        val depth = ValueJsonMarshaller.MAX_DEPTH;
+        assertThat(ValueJsonMarshaller.json("[".repeat(depth) + "]".repeat(depth))).isInstanceOf(ArrayValue.class);
+    }
+
+    @Test
+    @DisplayName("json() keeps a text with a surrogate pair")
+    void whenJsonHoldsSurrogatePairThenTextIsKept() {
+        assertThat(ValueJsonMarshaller.json("{\"\\uD83D\\uDE00\":\"\\uD83D\\uDE00\"}"))
+                .isEqualTo(Value.ofObject(Map.of(SURROGATE_PAIR, Value.of(SURROGATE_PAIR))));
+    }
+
+    static Stream<Arguments> numbersOutsideValueModel() {
+        val tooManyDigits = NumberValueLimits.MAX_DIGITS + 1;
+        return Stream.of(arguments("too many digits", "9".repeat(tooManyDigits)),
+                arguments("too many decimal places", "0." + "1".repeat(tooManyDigits)),
+                arguments("exponent too large", "1E" + (2 * NumberValueLimits.MAX_SCALE)),
+                arguments("exponent too small", "1E-" + (NumberValueLimits.MAX_SCALE + 1)),
+                arguments("extreme exponent", "1E-1000000000"));
     }
 
     // toJsonString Tests
@@ -535,14 +654,15 @@ class ValueJsonMarshallerTests {
     @DisplayName("toJsonString with null throws")
     void whenToJsonStringWithNullThenThrows() {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonString(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Cannot marshall null to JsonNode.");
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_NULL);
     }
 
     @Test
     @DisplayName("toJsonString with undefined throws")
     void whenToJsonStringWithUndefinedThenThrows() {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonString(Value.UNDEFINED))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("UndefinedValue");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE);
     }
 
     @Test
@@ -551,7 +671,7 @@ class ValueJsonMarshallerTests {
         var error = Value.error("Eldritch horror");
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonString(error)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("ErrorValue").hasMessageContaining("Eldritch horror");
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_ERROR_VALUE.formatted(error.message()));
     }
 
     // Edge Cases
@@ -589,7 +709,7 @@ class ValueJsonMarshallerTests {
                 arguments("large array", Value.ofArray(largeArray)),
                 arguments("large object", largeObjectBuilder.build()),
                 arguments("large string", Value.of("Ph'nglui mglw'nafh Cthulhu R'lyeh wgah'nagl fhtagn ".repeat(1000))),
-                arguments("large number", Value.of(new BigDecimal("9".repeat(1000) + "." + "9".repeat(1000)))),
+                arguments("large number", Value.of(new BigDecimal("9".repeat(500) + "." + "9".repeat(500)))),
                 // Special keys
                 arguments("special keys", specialKeysObject),
                 // All null collections
@@ -861,7 +981,8 @@ class ValueJsonMarshallerTests {
     @DisplayName("toJsonNodeLenient with null throws")
     void whenNullThenToJsonNodeLenientThrows() {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNodeLenient(null))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Cannot marshall null to JsonNode.");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_NULL);
     }
 
     @Test

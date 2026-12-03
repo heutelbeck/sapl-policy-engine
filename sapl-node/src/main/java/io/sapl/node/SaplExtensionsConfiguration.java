@@ -17,10 +17,7 @@
  */
 package io.sapl.node;
 
-import java.net.http.HttpClient;
 import java.time.Clock;
-import java.time.Duration;
-import java.util.List;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,13 +26,9 @@ import io.sapl.api.functions.FunctionLibraryProvider;
 import io.sapl.attributes.http.BlockingWebClient;
 import io.sapl.api.stream.RealTimeScheduler;
 import io.sapl.api.stream.TimeScheduler;
-import io.sapl.extensions.mqtt.MqttFunctionLibrary;
 import io.sapl.extensions.mqtt.MqttPolicyInformationPoint;
 import io.sapl.extensions.mqtt.SaplMqttClient;
-import io.sapl.functions.geo.GeographicFunctionLibrary;
-import io.sapl.functions.geo.traccar.TraccarFunctionLibrary;
 import io.sapl.pip.geo.traccar.TraccarPolicyInformationPoint;
-import lombok.val;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -48,11 +41,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration
 class SaplExtensionsConfiguration {
 
-    // 5 second TCP connect cap so a stalled remote PIP host does not hang the
-    // calling decision indefinitely. Per-request read timeouts are applied at
-    // the HttpRequest level inside the PIPs themselves.
-    private static final Duration HTTP_CONNECT_TIMEOUT = Duration.ofSeconds(5);
-
     @Bean
     TimeScheduler timeScheduler(Clock clock) {
         return new RealTimeScheduler(clock);
@@ -60,8 +48,7 @@ class SaplExtensionsConfiguration {
 
     @Bean
     BlockingWebClient blockingWebClient(JsonMapper mapper) {
-        val httpClient = HttpClient.newBuilder().connectTimeout(HTTP_CONNECT_TIMEOUT).build();
-        return new BlockingWebClient(mapper, httpClient);
+        return SaplExtensions.webClient(mapper);
     }
 
     @Bean
@@ -76,7 +63,7 @@ class SaplExtensionsConfiguration {
 
     @Bean
     FunctionLibraryProvider extensionFunctionLibraries() {
-        return () -> List.of(new GeographicFunctionLibrary(), new TraccarFunctionLibrary(), new MqttFunctionLibrary());
+        return SaplExtensions::functionLibraries;
     }
 
 }

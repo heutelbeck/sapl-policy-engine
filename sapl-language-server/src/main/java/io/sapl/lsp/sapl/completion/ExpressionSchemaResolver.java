@@ -140,7 +140,7 @@ class ExpressionSchemaResolver {
             steps       = identifierCtx.step();
         }
         default                                                 -> {
-            // BasicValue, BasicRelative, BasicRelativeLocation - no schema
+            // BasicValue, BasicRelative, BasicRelativeLocation have no schema.
             return new ArrayList<>();
         }
         }
@@ -259,8 +259,8 @@ class ExpressionSchemaResolver {
     }
 
     private BasicExpressionContext extractBasicExpression(UnaryExpressionContext unaryExpression) {
-        // UnaryExpressionContext is a base class - only BasicExprContext has
-        // basicExpression()
+        // UnaryExpressionContext is a base class. Only BasicExprContext has
+        // basicExpression().
         if (unaryExpression instanceof BasicExprContext basicExpr) {
             return basicExpr.basicExpression();
         }

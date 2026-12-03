@@ -27,7 +27,7 @@ import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.compiler.document.TracedVote;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
 import io.sapl.pdp.plugins.StaticPluginsSource;
 import io.sapl.reactive.pdp.DelegatingReactivePolicyDecisionPoint;
@@ -72,7 +72,7 @@ public class PlaygroundPolicyDecisionPoint {
         val pluginsSource  = new StaticPluginsSource(new PluginsBundle(functionBroker));
         val pdpVoterSource = new PdpVoterSource(pluginsSource, Clock.systemUTC());
         this.configurationSource = new PlaygroundConfigurationSource(pdpVoterSource);
-        val blockingPdp = new BlockingPolicyDecisionPoint(pdpVoterSource, attributeBroker,
+        val blockingPdp = new MultiplexingBlockingPolicyDecisionPoint(pdpVoterSource, attributeBroker,
                 new ThreadLocalRandomIdFactory());
         this.policyDecisionPoint = new DelegatingReactivePolicyDecisionPoint(blockingPdp);
     }

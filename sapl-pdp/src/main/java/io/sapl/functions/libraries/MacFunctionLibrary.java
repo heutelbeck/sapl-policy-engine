@@ -118,14 +118,14 @@ public class MacFunctionLibrary {
             }
             """;
 
-    private static final String ERROR_FAILED_TO_COMPARE_MACS = "Failed to compare MACs: ";
-    private static final String ERROR_FAILED_TO_COMPUTE_HMAC = "Failed to compute HMAC: ";
-    private static final String ERROR_HMAC_ALGORITHM_UNAVAIL = "HMAC algorithm not available: ";
-    private static final String ERROR_INPUT_TOO_LARGE        = "Input exceeds the maximum length of %d characters.";
-    private static final String ERROR_INVALID_HEX_MAC_FORMAT = "Invalid hexadecimal MAC format: ";
-    private static final String ERROR_INVALID_HMAC_KEY       = "Invalid key for HMAC: ";
+    static final String ERROR_FAILED_TO_COMPARE_MACS = "Failed to compare MACs: %s";
+    static final String ERROR_FAILED_TO_COMPUTE_HMAC = "Failed to compute HMAC: %s";
+    static final String ERROR_HMAC_ALGORITHM_UNAVAIL = "HMAC algorithm not available: %s.";
+    static final String ERROR_INPUT_TOO_LARGE        = "Input exceeds the maximum length of %s characters.";
+    static final String ERROR_INVALID_HEX_MAC_FORMAT = "Invalid hexadecimal MAC format: %s";
+    static final String ERROR_INVALID_HMAC_KEY       = "Invalid key for HMAC: %s";
 
-    private static final int MAX_INPUT_LENGTH = 10_000_000;
+    static final int MAX_INPUT_LENGTH = 10_000_000;
 
     @Function(docs = """
             ```hmacSha256(TEXT message, TEXT key)```: Computes HMAC-SHA256 authentication code.
@@ -164,7 +164,7 @@ public class MacFunctionLibrary {
               var message = "hello world";
               var key = "secret";
               var mac = mac.hmacSha384(message, key);
-              mac == "0a0521b49a65e43c6991c456e5b37bcf44a3225a5e85e16b5e5a18821b41447de49d44ddcb38b3206c9c6952d5aab074";
+              mac == "2da3bb177b92aae98c3ab22727d7f60c905be1baff71fb4b00a6e410923e6558376590c1faf922ff51ec49be77409ac6";
             ```
             """, schema = RETURNS_TEXT)
     public static Value hmacSha384(TextValue message, TextValue key) {
@@ -185,7 +185,7 @@ public class MacFunctionLibrary {
               var message = "hello world";
               var key = "secret";
               var mac = mac.hmacSha512(message, key);
-              mac == "fef74d78b1e0d9180258835c7e855f0c9aa53d07d2a84088d62cef0218df0a3de20e69936a13b9ba0d36fb208aef0c6df6e00bf3a28f936f48faad8e6e8e2e39";
+              mac == "6d32239b01dd1750557211629313d95e4f4fcb8ee517e443990ac1afc7562bfd74ffa6118387efd9e168ff86d1da5cef4a55edc63cc4ba289c4c3a8b4f7bdfc2";
             ```
             """, schema = RETURNS_TEXT)
     public static Value hmacSha512(TextValue message, TextValue key) {
@@ -219,9 +219,9 @@ public class MacFunctionLibrary {
             val areEqual = MessageDigest.isEqual(bytes1, bytes2);
             return Value.of(areEqual);
         } catch (IllegalArgumentException exception) {
-            return new ErrorValue(ERROR_INVALID_HEX_MAC_FORMAT + exception.getMessage());
+            return Value.error(ERROR_INVALID_HEX_MAC_FORMAT, exception.getMessage());
         } catch (Exception exception) {
-            return new ErrorValue(ERROR_FAILED_TO_COMPARE_MACS + exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_COMPARE_MACS, exception.getMessage());
         }
     }
 
@@ -277,11 +277,11 @@ public class MacFunctionLibrary {
             val hexHmac   = HexFormat.of().formatHex(hmacBytes);
             return Value.of(hexHmac);
         } catch (NoSuchAlgorithmException exception) {
-            return new ErrorValue(ERROR_HMAC_ALGORITHM_UNAVAIL + algorithm);
+            return Value.error(ERROR_HMAC_ALGORITHM_UNAVAIL, algorithm);
         } catch (InvalidKeyException exception) {
-            return new ErrorValue(ERROR_INVALID_HMAC_KEY + exception.getMessage());
+            return Value.error(ERROR_INVALID_HMAC_KEY, exception.getMessage());
         } catch (Exception exception) {
-            return new ErrorValue(ERROR_FAILED_TO_COMPUTE_HMAC + exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_COMPUTE_HMAC, exception.getMessage());
         }
     }
 

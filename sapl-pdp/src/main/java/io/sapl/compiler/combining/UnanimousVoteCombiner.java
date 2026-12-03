@@ -52,9 +52,9 @@ import static io.sapl.compiler.combining.CombiningUtils.*;
 @UtilityClass
 public class UnanimousVoteCombiner {
 
-    private static final String ERROR_EFFECT_DISAGREEMENT        = "Policies disagree on effect during unanimous combining.";
-    private static final String ERROR_NOT_IDENTICAL              = "Policies are not identical during strict unanimous combining.";
-    private static final String ERROR_TRANSFORMATION_UNCERTAINTY = "Transformation uncertainty: multiple policies define different resource transformations.";
+    static final String ERROR_EFFECT_DISAGREEMENT        = "Policies disagree on effect during unanimous combining.";
+    static final String ERROR_NOT_IDENTICAL              = "Policies are not identical during strict unanimous combining.";
+    static final String ERROR_TRANSFORMATION_UNCERTAINTY = "Transformation uncertainty: multiple policies define different resource transformations.";
 
     /**
      * Combines multiple votes into a single vote using unanimous semantics.
@@ -172,7 +172,7 @@ public class UnanimousVoteCombiner {
             return Vote.abstain(voterMetadata, contributingVotes);
         }
 
-        // One NOT_APPLICABLE - take the other
+        // One NOT_APPLICABLE. Take the other.
         if (accDec == Decision.NOT_APPLICABLE) {
             return Vote.combinedVote(newVote.authorizationDecision(), voterMetadata, contributingVotes,
                     newVote.outcome());
@@ -204,7 +204,7 @@ public class UnanimousVoteCombiner {
             return indeterminateResult(outcome, List.of(error), contributingVotes, voterMetadata);
         }
 
-        // Same effect - check transformation uncertainty. Single-bit outcome
+        // Same effect. Check transformation uncertainty. Single-bit outcome
         // (the agreed decision) for both the concrete merge result and the
         // transformation-uncertainty INDETERMINATE result.
         val resourceA = accAuthz.resource();

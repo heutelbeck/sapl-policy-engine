@@ -27,13 +27,14 @@ import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.RequiredArgsConstructor;
 
 /**
- * This class provides functions to create different builder objects: - Single
- * builder (See overloaded "with()" for each different vaadin component, e.g.
- * Button, TextField, etc.) - Multi builder for multi subscriptions (See
- * {@link PepBuilderService#getMultiBuilder()}) - Lifecycle before enter builder
- * (See {@link PepBuilderService#getLifecycleBeforeEnterPepBuilder()}) -
- * Lifecycle before leave builder (See
- * {@link PepBuilderService#getLifecycleBeforeLeavePepBuilder()})
+ * This class provides functions to create different builder objects. These are
+ * the single builder (See overloaded "with()" for each different vaadin
+ * component, e.g. Button, TextField, etc.), the multi builder for multi
+ * subscriptions (See {@link PepBuilderService#getMultiBuilder()}), the
+ * lifecycle before enter builder (See
+ * {@link PepBuilderService#getLifecycleBeforeEnterPepBuilder()}), and the
+ * lifecycle before leave builder (See
+ * {@link PepBuilderService#getLifecycleBeforeLeavePepBuilder()}).
  */
 @RequiredArgsConstructor
 public class PepBuilderService {

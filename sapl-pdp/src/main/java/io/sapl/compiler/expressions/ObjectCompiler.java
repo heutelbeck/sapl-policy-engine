@@ -39,7 +39,7 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class ObjectCompiler {
 
-    private static final String ERROR_PURE_OBJECT_RECEIVED_STREAM_OPERATOR = "PureObject cannot contain StreamOperator. Indicates an implementation bug.";
+    static final String ERROR_PURE_OBJECT_RECEIVED_STREAM_OPERATOR = "PureObject cannot contain StreamOperator. Indicates an implementation bug.";
 
     public static CompiledExpression compile(ObjectExpression expr, CompilationContext ctx) {
         val entries = expr.entries();
@@ -181,41 +181,34 @@ public class ObjectCompiler {
      * any encountered {@link ErrorValue}. Holds the first error and returns
      * it after the full walk completes. Drops entries whose value is
      * {@link UndefinedValue} per object literal semantics. {@code null} from
-     * a child sets the incomplete flag. On a clean walk with no error,
+     * a child makes the object unbound. On a clean walk with no error,
      * returns the assembled object. Precedence at the end:
-     * error &gt; null &gt; built object.
+     * error &gt; unbound &gt; built object.
      */
     record StreamObject(String[] keys, List<CompiledExpression> entries) implements StreamOperator {
 
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val     deps       = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(entries.size());
-            boolean seenNull   = false;
-            Value   firstError = null;
-            val     builder    = ObjectValue.builder();
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val     attributeDependencies = new AttributeDependencies();
+            boolean seenUnbound           = false;
+            Value   firstError            = null;
+            val     builder               = ObjectValue.builder();
             for (int i = 0; i < entries.size(); i++) {
-                val v = evalChild(entries.get(i), ctx, deps);
-                if (v == null) {
-                    seenNull = true;
-                    continue;
-                }
-                if (v instanceof ErrorValue) {
-                    if (firstError == null) {
-                        firstError = v;
-                    }
-                    continue;
-                }
-                if (!(v instanceof UndefinedValue)) {
-                    builder.put(keys[i], v);
+                val key = keys[i];
+                switch (evalChild(entries.get(i), ctx, attributeDependencies)) {
+                case Unbound ignored        -> seenUnbound = true;
+                case ErrorValue error       -> firstError = firstError == null ? error : firstError;
+                case UndefinedValue ignored -> { /* An undefined member is left out. */ }
+                case Value value            -> builder.put(key, value);
                 }
             }
             if (firstError != null) {
-                return new ExpressionResult(firstError, deps);
+                return new StreamEvaluation(firstError, attributeDependencies);
             }
-            if (seenNull) {
-                return new ExpressionResult(null, deps);
+            if (seenUnbound) {
+                return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
-            return new ExpressionResult(builder.build(), deps);
+            return new StreamEvaluation(builder.build(), attributeDependencies);
         }
 
         @Override

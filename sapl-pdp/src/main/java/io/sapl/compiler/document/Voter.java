@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.document;
 
+import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.EvaluationContext;
 
 import java.util.Map;
@@ -32,9 +33,9 @@ import java.util.Map;
 public sealed interface Voter permits Vote, PureVoter, StreamVoter {
 
     /**
-     * Snapshot-driven evaluation entry point. Dispatches by voter variant:
-     * a {@link Vote} terminal returns itself with no dependencies; a
-     * {@link PureVoter} runs its synchronous {@code vote(ctx)}; a
+     * Snapshot-driven evaluation entry point. Dispatches by voter variant.
+     * A {@link Vote} terminal returns itself with no attribute dependencies. A
+     * {@link PureVoter} runs its synchronous {@code vote(ctx)}. A
      * {@link StreamVoter} delegates to its own {@code evaluate(ctx)}
      * default which concrete records override.
      * <p>
@@ -44,14 +45,14 @@ public sealed interface Voter permits Vote, PureVoter, StreamVoter {
      * @param ctx evaluation context bound to a snapshot version
      * @return the per-round {@link VoteResult}: a {@link Vote} (or
      * {@code null} if the underlying evaluation could not complete)
-     * plus the full dependency map this pass needed or touched
+     * plus the full attribute dependency map this pass needed or touched
      *
      * @since 4.1.0
      */
     default VoteResult evaluate(EvaluationContext ctx) {
         return switch (this) {
-        case Vote v        -> new VoteResult(v, Map.of());
-        case PureVoter p   -> new VoteResult(p.vote(ctx), Map.of());
+        case Vote v        -> new VoteResult(v, new AttributeDependencies());
+        case PureVoter p   -> new VoteResult(p.vote(ctx), new AttributeDependencies());
         case StreamVoter s -> s.evaluate(ctx);
         };
     }

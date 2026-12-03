@@ -87,7 +87,7 @@ import java.util.concurrent.Callable;
 // @formatter:on
 public class BenchmarkCommand implements Callable<Integer> {
 
-    static final String ERROR_OUTPUT_DIR_CREATION  = "Error: Could not create output directory: %s.";
+    static final String ERROR_OUTPUT_DIR_CREATION  = "Error: Could not create output directory: %s";
     static final String ERROR_RBAC_CONFLICT        = "Error: --rbac cannot be combined with --dir, --bundle, or subscription options.";
     static final String ERROR_SUBSCRIPTION_MISSING = "Error: Subscription is required. Use -s/-a/-r, -f, or --rbac.";
 

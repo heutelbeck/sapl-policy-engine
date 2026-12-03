@@ -20,7 +20,6 @@ package io.sapl.compiler.expressions;
 import io.sapl.api.model.*;
 import io.sapl.ast.*;
 import io.sapl.compiler.index.SemanticHashing;
-import io.sapl.compiler.util.BoundedRegex;
 import io.sapl.compiler.util.DummyEvaluationContextFactory;
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -37,11 +36,13 @@ public class ExtendedFilterCompiler {
 
     private static final int MAX_RECURSION_DEPTH = 500;
 
-    public static final String     ERROR_CONDITION_NON_BOOLEAN                                     = "Condition must evaluate to boolean, got %s.";
-    public static final String     ERROR_MAXIMUM_RECURSION_DEPTH_EXCEEDED                          = "Maximum recursion depth exceeded";
-    public static final ErrorValue ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS = Value
-            .error("Stream operators not allowed in filter function arguments.");
-    public static final String     ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_PATH               = "Stream operators not allowed in filter path.";
+    static final String ERROR_CONDITION_NON_BOOLEAN                                     = "Condition must evaluate to boolean, got %s.";
+    static final String ERROR_MAXIMUM_RECURSION_DEPTH_EXCEEDED                          = "Maximum recursion depth exceeded.";
+    static final String ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS = "Stream operators not allowed in filter function arguments.";
+    static final String ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_PATH               = "Stream operators not allowed in filter path.";
+
+    private static final ErrorValue STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS = Value
+            .error(ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS);
 
     public static CompiledExpression compile(ExtendedFilter ef, CompilationContext ctx) {
         val compiledBase = ExpressionCompiler.compile(ef.base(), ctx);
@@ -56,7 +57,7 @@ public class ExtendedFilterCompiler {
             return compiledFilter;
         }
         if (compiledFilter instanceof StreamOperator) {
-            return ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS;
+            return STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;
         }
 
         val path         = ef.target().elements();
@@ -105,7 +106,7 @@ public class ExtendedFilterCompiler {
 
     /**
      * Pure-stratum extended filter. Both {@code base} and {@code filter} are
-     * {@link Value} or {@link PureOperator}; the {@link StreamOperator} branch
+     * {@link Value} or {@link PureOperator}. The {@link StreamOperator} branch
      * is unreachable by construction (filter compilation rejects streams) and
      * folds to an {@link ErrorValue} defensively.
      */
@@ -122,7 +123,7 @@ public class ExtendedFilterCompiler {
             case Value v                -> v;
             case PureOperator p         -> p.evaluate(ctx);
             case StreamOperator ignored -> Value.errorAt(pathAnalysis.filterLocation(),
-                    ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS.message());
+                    ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS);
             };
             if (baseValue instanceof ErrorValue) {
                 return baseValue;
@@ -149,7 +150,7 @@ public class ExtendedFilterCompiler {
 
     /**
      * Stream-stratum extended filter. {@code base} is a {@link StreamOperator}.
-     * {@code filter} is {@link Value} or {@link PureOperator}; the
+     * {@code filter} is {@link Value} or {@link PureOperator}. The
      * {@link StreamOperator} branch is unreachable by construction (filter
      * compilation rejects streams) and folds to an {@link ErrorValue}
      * defensively.
@@ -160,15 +161,18 @@ public class ExtendedFilterCompiler {
             List<PathElement> path,
             PathAnalysis pathAnalysis) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(baseStream, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(baseStream, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      -> {
+                val initialCtx = ctx.withRelativeValue(value);
+                val result     = navigateAndApply(value, terminalFor(filter, initialCtx), path, pathAnalysis,
+                        initialCtx);
+                yield new StreamEvaluation(result, attributeDependencies);
             }
-            val initialCtx = ctx.withRelativeValue(v);
-            val result     = navigateAndApply(v, terminalFor(filter, initialCtx), path, pathAnalysis, initialCtx);
-            return new ExpressionResult(result, deps);
+            };
         }
     }
 
@@ -176,18 +180,11 @@ public class ExtendedFilterCompiler {
         return switch (filter) {
         case Value vf               -> current -> vf;
         case PureOperator pf        -> current -> pf.evaluate(initialCtx.withRelativeValue(current));
-        case StreamOperator ignored -> current -> ERROR_STREAM_OPERATORS_NOT_ALLOWED_IN_FILTER_FUNCTION_ARGUMENTS;
+        case StreamOperator ignored -> current -> STREAM_OPERATORS_IN_FILTER_FUNCTION_ARGUMENTS;
         };
     }
 
     private static Value navigateAndApply(Value current, UnaryOperator<Value> terminal, List<PathElement> path,
-            PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
-        // Shared regex budget across the whole filter so per-element matches cannot
-        // amplify cost with size.
-        return BoundedRegex.runWithSharedMatchBudget(() -> navigate(current, terminal, path, pathAnalysis, evalCtx));
-    }
-
-    private static Value navigate(Value current, UnaryOperator<Value> terminal, List<PathElement> path,
             PathAnalysis pathAnalysis, EvaluationContext evalCtx) {
         if (current instanceof ErrorValue) {
             return current;

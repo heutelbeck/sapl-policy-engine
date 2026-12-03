@@ -52,8 +52,8 @@ import java.lang.reflect.Method;
 @UtilityClass
 final class AuthorizationAnnotationUtils {
 
-    private static final String ERROR_DUPLICATE_ANNOTATION_ON_METHOD = "Found more than one annotation of type %s attributed to %s Please remove the duplicate annotations and publish a bean to handle your authorization logic.";
-    private static final String ERROR_DUPLICATE_ANNOTATION_ON_TYPE   = "Found more than one annotation of type %s attributed to %s Please remove the duplicate annotations and publish a bean to handle your authorization logic.";
+    static final String ERROR_DUPLICATE_ANNOTATION_ON_METHOD = "Found more than one annotation of type %s attributed to %s Please remove the duplicate annotations and publish a bean to handle your authorization logic.";
+    static final String ERROR_DUPLICATE_ANNOTATION_ON_TYPE   = "Found more than one annotation of type %s attributed to %s Please remove the duplicate annotations and publish a bean to handle your authorization logic.";
 
     /**
      * First lookup the annotation on the method, then on the class.

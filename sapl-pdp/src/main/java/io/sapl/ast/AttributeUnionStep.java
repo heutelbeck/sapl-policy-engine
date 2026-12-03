@@ -35,7 +35,7 @@ public record AttributeUnionStep(
         @NonNull List<String> attributes,
         @NonNull SourceLocation location) implements Step {
 
-    private static final String ERROR_REQUIRES_AT_LEAST_2_ATTRIBUTES = "Attribute union requires at least 2 attributes";
+    static final String ERROR_REQUIRES_AT_LEAST_2_ATTRIBUTES = "Attribute union requires at least 2 attributes.";
 
     public AttributeUnionStep {
         attributes = List.copyOf(attributes);

@@ -41,7 +41,7 @@ class KeyringTests {
     void whenKeyHasNoKeyIdThenThrows() {
         val nullKidKey = new OctetKeyPair.Builder(keyA).keyID(null).build();
         assertThatThrownBy(() -> Keyring.of(nullKidKey)).isInstanceOf(SecretSealingException.class)
-                .hasMessageContaining("no key id");
+                .hasMessage(Keyring.ERROR_MISSING_KEY_ID);
     }
 
     @Test
@@ -50,7 +50,7 @@ class KeyringTests {
         val keyA1 = SecretSealing.generateRecipientKey("a");
         val keyA2 = SecretSealing.generateRecipientKey("a");
         assertThatThrownBy(() -> Keyring.of(keyA1, keyA2)).isInstanceOf(SecretSealingException.class)
-                .hasMessageContaining("'a'");
+                .hasMessage(Keyring.ERROR_DUPLICATE_KEY_ID.formatted("a"));
     }
 
     @Test
@@ -59,7 +59,7 @@ class KeyringTests {
         val duplicate = new OctetKeyPair.Builder(keyA).keyID("b").build();
 
         assertThatThrownBy(() -> Keyring.of(keyA, duplicate)).isInstanceOf(SecretSealingException.class)
-                .hasMessageContaining("more than once");
+                .hasMessage(Keyring.ERROR_DUPLICATE_KEY_MATERIAL);
     }
 
     @Test
@@ -68,7 +68,7 @@ class KeyringTests {
         val publicKey = keyA.toPublicJWK();
 
         assertThatThrownBy(() -> Keyring.of(publicKey)).isInstanceOf(SecretSealingException.class)
-                .hasMessageContaining("private key material");
+                .hasMessage(Keyring.ERROR_KEY_MUST_BE_PRIVATE);
     }
 
     @Test
@@ -77,7 +77,7 @@ class KeyringTests {
         val ed25519 = new OctetKeyPairGenerator(Curve.Ed25519).keyID("signing").generate();
 
         assertThatThrownBy(() -> Keyring.of(ed25519)).isInstanceOf(SecretSealingException.class)
-                .hasMessageContaining("X25519");
+                .hasMessage(Keyring.ERROR_KEY_MUST_BE_X25519);
     }
 
     @Test
@@ -85,7 +85,7 @@ class KeyringTests {
     void whenKeyIndexedUnderForeignKeyIdThenThrows() {
         val inconsistent = Map.of("wrong-id", keyA);
         assertThatThrownBy(() -> keyring(inconsistent)).isInstanceOf(SecretSealingException.class)
-                .hasMessageContaining("wrong-id").hasMessageContaining("'a'");
+                .hasMessage(Keyring.ERROR_INCONSISTENT_KEY_ID.formatted("wrong-id", "a"));
     }
 
     @Test

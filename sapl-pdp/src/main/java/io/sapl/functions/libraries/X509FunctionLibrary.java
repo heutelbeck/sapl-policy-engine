@@ -17,12 +17,15 @@
  */
 package io.sapl.functions.libraries;
 
+import com.heutelbeck.rustregex4j.IsMatch;
+import com.heutelbeck.rustregex4j.Regex;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.compiler.util.LinearRegex;
 import io.sapl.functions.libraries.crypto.CertificateUtils;
 import io.sapl.functions.libraries.crypto.CryptoException;
 import io.sapl.functions.libraries.crypto.SubjectAlternativeName;
@@ -41,10 +44,9 @@ import java.security.cert.CertificateException;
 import java.security.cert.CertificateParsingException;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Locale;
 
 /**
  * Functions for making access control decisions based on X.509 certificate
@@ -57,14 +59,14 @@ import java.util.regex.Pattern;
  * access based on certificate subjects or
  * SANs. All functions work with both PEM and DER encoded certificates.
  * <p>
- * Example - mTLS client authorization:
+ * Example for mTLS client authorization:
  *
  * <pre>{@code
  * policy "allow known clients"
  * permit action == "api.call";
- *   var clientCert = x509.parseCertificate(request.clientCertificate);
+ *   var clientCert = x509.parseCertificate(subject.clientCertificate);
  *   clientCert.subject =~ "O=Trusted Partners";
- *   x509.hasDnsName(request.clientCertificate, resource.serviceName);
+ *   x509.hasDnsName(subject.clientCertificate, resource.serviceName);
  * }</pre>
  */
 @FunctionLibrary(name = X509FunctionLibrary.NAME, description = X509FunctionLibrary.DESCRIPTION, libraryDocumentation = X509FunctionLibrary.DOCUMENTATION)
@@ -118,8 +120,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "pin payment gateway cert"
             permit
-                action == "payment"
-            where
+                action == "payment";
                 x509.matchesFingerprint(
                     resource.serverCertificate,
                     "a4b2c8d1e5f6789012345678901234567890abcdef1234567890abcdef123456",
@@ -164,18 +165,18 @@ public class X509FunctionLibrary {
             }
             """;
 
-    private static final String ERROR_FAILED_TO_CHECK_DNS_NAMES  = "Failed to check DNS names: %s.";
-    private static final String ERROR_FAILED_TO_CHECK_IP_ADDRS   = "Failed to check IP addresses: %s.";
-    private static final String ERROR_FAILED_TO_ENCODE_CERT      = "Failed to encode certificate: %s.";
-    private static final String ERROR_FAILED_TO_EXTRACT_SANS     = "Failed to extract subject alternative names: %s.";
-    private static final String ERROR_HASH_ALGORITHM_UNSUPPORTED = "Hash algorithm not supported: %s.";
-    private static final String ERROR_INVALID_ISO8601_FORMAT     = "Invalid ISO 8601 timestamp format: %s";
-    private static final String ERROR_INVALID_TIMESTAMP          = "Invalid timestamp: %s.";
-    private static final String ERROR_NO_COMMON_NAME             = "Certificate subject does not contain a Common Name.";
+    static final String ERROR_FAILED_TO_CHECK_DNS_NAMES  = "Failed to check DNS names: %s";
+    static final String ERROR_FAILED_TO_CHECK_IP_ADDRS   = "Failed to check IP addresses: %s";
+    static final String ERROR_FAILED_TO_ENCODE_CERT      = "Failed to encode certificate: %s";
+    static final String ERROR_FAILED_TO_EXTRACT_SANS     = "Failed to extract subject alternative names: %s";
+    static final String ERROR_HASH_ALGORITHM_UNSUPPORTED = "Hash algorithm not supported: %s.";
+    static final String ERROR_INVALID_ISO8601_FORMAT     = "Invalid ISO 8601 timestamp format: %s.";
+    static final String ERROR_INVALID_TIMESTAMP          = "Invalid timestamp: %s";
+    static final String ERROR_NO_COMMON_NAME             = "Certificate subject does not contain a Common Name.";
 
-    private static final String  IPV4_OCTET   = "(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
-    private static final Pattern IPV4_LITERAL = Pattern
-            .compile(IPV4_OCTET + "\\." + IPV4_OCTET + "\\." + IPV4_OCTET + "\\." + IPV4_OCTET);
+    private static final String IPV4_OCTET   = "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])";
+    private static final Regex  IPV4_LITERAL = LinearRegex
+            .compileWholeTextOrRefuse(IPV4_OCTET + "\\." + IPV4_OCTET + "\\." + IPV4_OCTET + "\\." + IPV4_OCTET);
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
@@ -201,7 +202,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "require valid partner certificate"
             permit action == "api.call";
-              var cert = x509.parseCertificate(request.clientCertificate);
+              var cert = x509.parseCertificate(subject.clientCertificate);
               cert.subject =~ "O=Trusted Partners Inc";
               cert.issuer =~ "CN=Internal CA";
               cert.serialNumber in resource.allowedSerials;
@@ -222,8 +223,8 @@ public class X509FunctionLibrary {
             Example - Restrict access to specific department:
             ```sapl
             policy "allow hr department only"
-            permit action == "read" && resource.type == "personnel-records"
-              var subjectDn = x509.extractSubjectDn(request.clientCertificate);
+            permit action == "read" && resource.type == "personnel-records";
+              var subjectDn = x509.extractSubjectDn(subject.clientCertificate);
               subjectDn =~ "OU=Human Resources,O=Acme Corp";
             ```
             """, schema = RETURNS_TEXT)
@@ -243,7 +244,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "internal ca only"
             permit
-              var issuerDn = x509.extractIssuerDn(request.clientCertificate);
+              var issuerDn = x509.extractIssuerDn(subject.clientCertificate);
               issuerDn =~ "CN=Acme Internal CA,O=Acme Corp";
             ```
             """, schema = RETURNS_TEXT)
@@ -256,14 +257,15 @@ public class X509FunctionLibrary {
             ```extractCommonName(TEXT certPem)```: Extracts the Common Name from the subject.
 
             Returns just the CN field from the certificate subject, which typically contains
-            the hostname or entity name. This is simpler than parsing the full DN when only
-            the CN is needed.
+            the hostname or entity name. If several relative names contain a CN, the most
+            specific one is returned, last in encoding order. This is simpler than parsing
+            the full DN when only the CN is needed.
 
             Example - Verify service identity in mTLS:
             ```sapl
             policy "service-to-service auth"
             permit action == "invoke";
-              var serviceName = x509.extractCommonName(request.clientCertificate);
+              var serviceName = x509.extractCommonName(subject.clientCertificate);
               serviceName in resource.allowedServices;
             ```
             """, schema = RETURNS_TEXT)
@@ -288,7 +290,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "check revocation list"
             deny
-              var serial = x509.extractSerialNumber(request.clientCertificate);
+              var serial = x509.extractSerialNumber(subject.clientCertificate);
               serial in data.revokedSerials;
             ```
             """, schema = RETURNS_TEXT)
@@ -307,8 +309,8 @@ public class X509FunctionLibrary {
             ```sapl
             policy "new certificates only after cutover"
             permit
-              var notBefore = x509.extractNotBefore(request.clientCertificate);
-              notBefore >= "2025-01-01T00:00:00Z";
+              var notBefore = x509.extractNotBefore(subject.clientCertificate);
+              !time.before(notBefore, "2025-01-01T00:00:00Z");
             ```
             """, schema = RETURNS_TEXT)
     public static Value extractNotBefore(TextValue certificatePem) {
@@ -327,8 +329,8 @@ public class X509FunctionLibrary {
             ```sapl
             policy "certificate expiring soon"
             permit
-              var notAfter = x509.extractNotAfter(request.clientCertificate);
-              notAfter < time.plusDays(time.now(), 30);
+              var notAfter = x509.extractNotAfter(subject.clientCertificate);
+              time.before(notAfter, time.plusDays(<time.now>, 30));
             advice
               "certificate-renewal-warning"
             ```
@@ -349,9 +351,9 @@ public class X509FunctionLibrary {
             Example - Certificate pinning for critical services:
             ```sapl
             policy "pin database certificate"
-            permit action == "query" && resource.type == "production-db"
-              var fingerprint = x509.extractFingerprint(request.clientCertificate, "SHA-256");
-              x509.matchesFingerprint(request.clientCertificate, resource.expectedFingerprint, "SHA-256");
+            permit action == "query" && resource.type == "production-db";
+              var fingerprint = x509.extractFingerprint(subject.clientCertificate, "SHA-256");
+              x509.matchesFingerprint(subject.clientCertificate, resource.expectedFingerprint, "SHA-256");
             ```
             """, schema = RETURNS_TEXT)
     public static Value extractFingerprint(TextValue certificatePem, TextValue algorithm) {
@@ -369,9 +371,9 @@ public class X509FunctionLibrary {
             Example - Pin production service certificates:
             ```sapl
             policy "verify pinned certificate"
-            permit action == "connect" && resource.type == "payment-gateway"
+            permit action == "connect" && resource.type == "payment-gateway";
               x509.matchesFingerprint(
-                request.clientCertificate,
+                subject.clientCertificate,
                 "a1b2c3d4e5f6...",
                 "SHA-256"
               );
@@ -400,7 +402,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "allow san-based routing"
             permit action == "route";
-              var sans = x509.extractSubjectAltNames(request.clientCertificate);
+              var sans = x509.extractSubjectAltNames(subject.clientCertificate);
               resource.hostname in sans[*].value;
             ```
             """, schema = RETURNS_ARRAY)
@@ -436,12 +438,12 @@ public class X509FunctionLibrary {
             ```sapl
             policy "validate domain match"
             permit action == "connect";
-              x509.hasDnsName(request.serverCertificate, resource.domain);
+              x509.hasDnsName(resource.serverCertificate, resource.domain);
             ```
             """, schema = RETURNS_BOOLEAN)
     public static Value hasDnsName(TextValue certificatePem, TextValue dnsName) {
         return withCertificate(certificatePem.value(), certificate -> {
-            val targetDnsName = dnsName.value().toLowerCase();
+            val targetDnsName = dnsName.value().toLowerCase(Locale.ROOT);
 
             try {
                 val subjectAltNames = CertificateUtils.extractSubjectAlternativeNames(certificate);
@@ -468,7 +470,7 @@ public class X509FunctionLibrary {
             ```sapl
             policy "allow specific ips"
             permit action == "connect";
-              x509.hasIpAddress(request.clientCertificate, request.sourceIp);
+              x509.hasIpAddress(subject.clientCertificate, environment.sourceIp);
             ```
             """, schema = RETURNS_BOOLEAN)
     public static Value hasIpAddress(TextValue certificatePem, TextValue ipAddress) {
@@ -545,7 +547,8 @@ public class X509FunctionLibrary {
      * @return true if the text is an IPv4 or IPv6 literal
      */
     private static boolean isIpLiteral(String ip) {
-        return ip.indexOf(':') >= 0 || IPV4_LITERAL.matcher(ip).matches();
+        // A text the engine cannot search is no literal, so it is never resolved.
+        return ip.indexOf(':') >= 0 || (IPV4_LITERAL.isMatch(ip) instanceof IsMatch(var literal) && literal);
     }
 
     @Function(docs = """
@@ -553,14 +556,15 @@ public class X509FunctionLibrary {
 
             Returns true if the given timestamp falls within the certificate's validity period
             (between notBefore and notAfter). Use this for time-based access or historical
-            audit validation.
+            audit validation. The timestamp has seconds, an offset, and a year of four digits without a sign.
+            A date alone is not accepted.
 
             Example - Check validity during maintenance window:
             ```sapl
             policy "maintenance window access"
-            permit action == "admin" && resource.type == "production"
+            permit action == "admin" && resource.type == "production";
               var maintenanceStart = "2025-06-15T02:00:00Z";
-              x509.isValidAt(request.adminCertificate, maintenanceStart);
+              x509.isValidAt(subject.adminCertificate, maintenanceStart);
             ```
             """, schema = RETURNS_BOOLEAN)
     public static Value isValidAt(TextValue certificatePem, TextValue isoTimestamp) {
@@ -640,11 +644,8 @@ public class X509FunctionLibrary {
      * if the timestamp format is invalid
      */
     private static Instant parseTimestamp(String isoTimestamp) {
-        try {
-            return Instant.parse(isoTimestamp);
-        } catch (DateTimeParseException exception) {
-            throw new CryptoException(ERROR_INVALID_ISO8601_FORMAT.formatted(isoTimestamp), exception);
-        }
+        return TimestampReader.read(isoTimestamp)
+                .orElseThrow(() -> new CryptoException(ERROR_INVALID_ISO8601_FORMAT.formatted(isoTimestamp)));
     }
 
     /**
@@ -686,7 +687,7 @@ public class X509FunctionLibrary {
     private static String extractCnFromDn(String dn) {
         try {
             val ldapName = new LdapName(dn);
-            for (var rdn : ldapName.getRdns()) {
+            for (var rdn : ldapName.getRdns().reversed()) {
                 val commonName = rdn.toAttributes().get("CN");
                 if (commonName != null) {
                     return commonName.get().toString();
@@ -711,8 +712,8 @@ public class X509FunctionLibrary {
      * @return true if the names match
      */
     private static boolean matchesDnsName(String certificateDnsName, String targetDnsName) {
-        val certName = certificateDnsName.toLowerCase();
-        val target   = targetDnsName.toLowerCase();
+        val certName = certificateDnsName.toLowerCase(Locale.ROOT);
+        val target   = targetDnsName.toLowerCase(Locale.ROOT);
 
         if (certName.equals(target)) {
             return true;
@@ -734,7 +735,7 @@ public class X509FunctionLibrary {
             // RFC 9525: the wildcard substitutes exactly one leftmost label, so the
             // target must have exactly one more label than the wildcard base.
             val targetParts = target.split("\\.", 2);
-            return targetParts.length == 2 && targetParts[1].equals(certBaseDomain);
+            return targetParts.length == 2 && !targetParts[0].isEmpty() && targetParts[1].equals(certBaseDomain);
         }
 
         return false;

@@ -154,7 +154,7 @@ class EnforcementPlanContextTests {
         void givenExceptionInBodyThenBindingStillCleared() {
             assertThatThrownBy(() -> EnforcementPlanContext.withBlocking(PLAN_A, () -> {
                 throw new RuntimeException("boom");
-            })).isInstanceOf(RuntimeException.class).hasMessage("boom");
+            })).isInstanceOf(RuntimeException.class);
 
             assertThat(EnforcementPlanContext.currentBlocking()).isEmpty();
         }

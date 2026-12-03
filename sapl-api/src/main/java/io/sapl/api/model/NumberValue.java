@@ -19,6 +19,7 @@ package io.sapl.api.model;
 
 import io.sapl.api.SaplVersion;
 import lombok.NonNull;
+import lombok.val;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.Serial;
@@ -28,15 +29,63 @@ import java.math.BigDecimal;
  * Numeric value implementation. Uses numerical equality (not BigDecimal
  * scale-sensitive equality). For example,
  * Value.of(1.0) equals Value.of(1.00).
+ * <p>
+ * Every instance is within {@link NumberValueLimits}. A number held beyond
+ * them is stored as the same value within them. A whole number within 64 bits
+ * is stored without a scale, however it was written.
+ *
+ * @param value the number
  */
 public record NumberValue(@NonNull BigDecimal value) implements Value {
 
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
+    /**
+     * Creates a number value. Use {@link Value#of(BigDecimal)} where the number
+     * may have no representation in the value model.
+     *
+     * @param value the number
+     * @throws IllegalArgumentException if the number has no representation in the
+     * value model
+     */
+    public NumberValue {
+        value = NumberValueLimits.fitted(value);
+        if (value == null) {
+            throw new IllegalArgumentException(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS);
+        }
+    }
+
+    /**
+     * The number with the opposite sign. Negating changes neither the digits nor
+     * the scale of a number, so the result is always a number of the value model.
+     *
+     * @return the negated number
+     */
+    public NumberValue negated() {
+        return new NumberValue(value.negate());
+    }
+
+    /**
+     * The exact text of this number. Magnitudes from 10<sup>-6</sup> inclusive to
+     * 10<sup>21</sup> exclusive use plain decimal notation. Other nonzero values
+     * use scientific notation. Equal numbers have the same text regardless of their
+     * scale.
+     *
+     * @return the text of this number
+     */
     @Override
     public @NotNull String toString() {
-        return value.toString();
+        if (value.signum() == 0) {
+            return "0";
+        }
+        val shortest = value.stripTrailingZeros();
+        val exponent = (long) shortest.precision() - 1 - shortest.scale();
+        if (exponent >= -6 && exponent < 21) {
+            return shortest.toPlainString();
+        }
+        val significand = new BigDecimal(shortest.unscaledValue(), shortest.precision() - 1);
+        return significand.toPlainString() + (exponent > 0 ? "E+" : "E") + exponent;
     }
 
     @Override
@@ -55,15 +104,7 @@ public record NumberValue(@NonNull BigDecimal value) implements Value {
         if (value.signum() == 0) {
             return BigDecimal.ZERO.hashCode();
         }
-
-        try {
-            // Normalize for consistent hashing: 1.0 and 1.00 return same hash
-            return value.stripTrailingZeros().hashCode();
-        } catch (ArithmeticException e) {
-            // Extreme scale edge case: fallback maintains contract
-            // Two numerically equal extreme values both fail, then both use fallback and
-            // are consistent
-            return value.hashCode();
-        }
+        // Normalize for consistent hashing: 1.0 and 1.00 return same hash
+        return value.stripTrailingZeros().hashCode();
     }
 }

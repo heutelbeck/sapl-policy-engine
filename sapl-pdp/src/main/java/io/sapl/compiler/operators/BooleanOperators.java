@@ -37,7 +37,7 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class BooleanOperators {
 
-    private static final String ERROR_TYPE_MISMATCH = "Logical operation requires boolean value, but found: %s.";
+    static final String ERROR_TYPE_MISMATCH = "Logical operation requires boolean value, but found: %s.";
 
     /**
      * Logical negation.
@@ -45,6 +45,20 @@ public class BooleanOperators {
     public static Value not(Value v, SourceLocation location) {
         if (v instanceof BooleanValue(boolean val))
             return val ? Value.FALSE : Value.TRUE;
+        return Value.errorAt(location, ERROR_TYPE_MISMATCH, v);
+    }
+
+    /**
+     * The value of an even number of negations.
+     *
+     * @param v the operand
+     * @param location the location of the negations
+     * @return the operand if it is a boolean, else an error
+     */
+    public static Value checkBoolean(Value v, SourceLocation location) {
+        if (v instanceof BooleanValue) {
+            return v;
+        }
         return Value.errorAt(location, ERROR_TYPE_MISMATCH, v);
     }
 

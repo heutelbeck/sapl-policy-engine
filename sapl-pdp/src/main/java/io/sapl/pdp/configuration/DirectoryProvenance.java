@@ -31,7 +31,7 @@ import io.sapl.api.pdp.configuration.ConfigurationProvenance;
  * mapping from each policy document to the {@code .sapl} file it came from.
  * <p>
  * Lives beside the directory source that produces it ({@link PDPConfigurationLoader}),
- * mirroring how bundle provenance lives beside the bundle machinery; only the
+ * mirroring how bundle provenance lives beside the bundle machinery. Only the
  * neutral {@link ConfigurationProvenance} contract resides in the API module.
  *
  * @param rootPath the filesystem path of the directory the configuration was

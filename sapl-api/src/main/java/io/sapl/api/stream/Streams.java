@@ -68,6 +68,9 @@ import java.util.function.UnaryOperator;
 @UtilityClass
 public class Streams {
 
+    // A grid is counted in nanoseconds, which a long holds for about 292 years.
+    private static final Duration LONGEST_GRID_INTERVAL = Duration.ofNanos(Long.MAX_VALUE);
+
     /**
      * Stream that emits {@code v} once and completes.
      */
@@ -233,7 +236,7 @@ public class Streams {
      * producer typically registers async work (a WebSocket listener,
      * an MQTT subscription, a callback on a third-party SDK) that
      * persists. The cleanup {@link Runnable} returned by the
-     * producer must release that work; caller must {@code close()}
+     * producer must release that work. The caller must {@code close()}
      * the returned stream to invoke it.
      * <p>
      * A synchronous throw from {@code producer.produce(...)} is not caught
@@ -251,8 +254,8 @@ public class Streams {
 
     /**
      * Stream of values transformed by {@code mapper}. The mapper is
-     * applied on a virtual thread that pulls from {@code source};
-     * each transformed value is pushed into the latest-wins output
+     * applied on a virtual thread that pulls from {@code source}.
+     * Each transformed value is pushed into the latest-wins output
      * slot. The output stream completes when {@code source} completes
      * and is closed when either side closes. If {@code mapper}
      * throws, the exception's message is emitted as an error value
@@ -260,7 +263,7 @@ public class Streams {
      * <p>
      * Hot: spawns one virtual thread that pulls from {@code source}.
      * Caller must {@code close()} the returned stream, which also
-     * closes {@code source}; closing {@code source} directly is
+     * closes {@code source}. Closing {@code source} directly is
      * also propagated and stops the pump.
      */
     public static Stream<Value> map(Stream<Value> source, UnaryOperator<Value> mapper) {
@@ -395,7 +398,7 @@ public class Streams {
      * is first read, then runs {@code sourceFactory} once on a virtual thread
      * and forwards its values. Use when building the source performs blocking
      * or IO work (for example a key-server fetch) that must not run on the
-     * caller's thread: the {@code StreamAttributeFinder.invoke} contract
+     * caller's thread: the {@code AttributeFinder.invoke} contract
      * requires invoke() to return promptly without blocking the broker.
      * <p>
      * Lazy: {@code sourceFactory} does not run until the first
@@ -512,9 +515,15 @@ public class Streams {
      * Stream that emits {@code source.get()} immediately, then again
      * every {@code interval} until closed, scheduling each subsequent
      * emission via {@code scheduler}. Use when deterministic test
-     * advancement is required ({@code TestTimeScheduler}); the simpler
+     * advancement is required ({@code TestTimeScheduler}). The simpler
      * {@link #poll(Duration, Supplier)} uses real-time {@code sleep}
      * and is not deterministically testable.
+     * <p>
+     * The emissions keep a fixed grid: each is scheduled at the first
+     * instant after now that lies a whole number of intervals after the
+     * first emission. A tick that runs late therefore does not push the
+     * later ones back, and ticks missed during a pause are skipped, not
+     * emitted in a burst.
      * <p>
      * Hot: spawns nothing on its own but each tick reschedules itself
      * on {@code scheduler}. Caller must {@code close()} to cancel
@@ -525,6 +534,7 @@ public class Streams {
         val s            = new LatestSlotStream<Value>();
         val stopped      = new AtomicBoolean(false);
         val cancelHolder = new AtomicReference<>(Cancellable.NOOP);
+        val start        = new AtomicReference<Instant>();
         val tick         = new AtomicReference<Runnable>();
         tick.set(() -> {
             if (stopped.get()) {
@@ -541,7 +551,9 @@ public class Streams {
                 return;
             }
             try {
-                val nextInstant = clock.instant().plus(interval);
+                val now = clock.instant();
+                start.compareAndSet(null, now);
+                val nextInstant = nextOnGrid(start.get(), interval, now);
                 cancelHolder.set(scheduler.scheduleAt(nextInstant, tick.get()));
                 // A close racing this reschedule cancels the prior handle. Cancel the
                 // freshly stored one too so the scheduled tick cannot leak.
@@ -566,6 +578,27 @@ public class Streams {
             s.complete();
         });
         return s;
+    }
+
+    /**
+     * The first instant after {@code now} that lies a whole number of
+     * intervals after {@code start}. A clock that was set back to before the
+     * start still gets an instant at most one interval ahead. An interval that
+     * is not positive, or too long to count in nanoseconds, has no grid: the
+     * next instant is then one interval after now.
+     */
+    private static Instant nextOnGrid(Instant start, Duration interval, Instant now) {
+        if (interval.isZero() || interval.isNegative() || interval.compareTo(LONGEST_GRID_INTERVAL) > 0) {
+            return now.plus(interval);
+        }
+        val  intervalNanos = interval.toNanos();
+        long sinceStart;
+        try {
+            sinceStart = Duration.between(start, now).toNanos();
+        } catch (ArithmeticException tooFarFromStart) {
+            return now.plus(interval);
+        }
+        return now.plusNanos(intervalNanos - Math.floorMod(sinceStart, intervalNanos));
     }
 
     /**

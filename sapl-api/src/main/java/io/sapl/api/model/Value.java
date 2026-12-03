@@ -18,10 +18,12 @@
 package io.sapl.api.model;
 
 import lombok.NonNull;
+import lombok.val;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -82,7 +84,7 @@ import java.util.Map;
  * @see UndefinedValue
  * @see NullValue
  */
-public sealed interface Value extends Serializable, CompiledExpression
+public sealed interface Value extends Serializable, CompiledExpression, StreamResult
         permits UndefinedValue, ErrorValue, NullValue, BooleanValue, NumberValue, TextValue, ArrayValue, ObjectValue {
 
     String ERROR_CANNOT_CREATE_VALUE_FROM_INFINITE_DOUBLE = "Cannot create a number value from an infinite double: %s.";
@@ -206,23 +208,27 @@ public sealed interface Value extends Serializable, CompiledExpression
      * @param value
      * the BigDecimal (must not be null)
      *
-     * @return a NumberValue
+     * @return a NumberValue, or an ErrorValue if the number has no representation
+     * in the value model
      */
     static Value of(@NonNull BigDecimal value) {
-        if (value.compareTo(BigDecimal.ZERO) == 0)
+        val fitted = NumberValueLimits.fitted(value);
+        if (fitted == null)
+            return error(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS);
+        if (fitted.compareTo(BigDecimal.ZERO) == 0)
             return ZERO;
-        if (value.compareTo(BigDecimal.ONE) == 0)
+        if (fitted.compareTo(BigDecimal.ONE) == 0)
             return ONE;
-        if (value.compareTo(BigDecimal.TEN) == 0)
+        if (fitted.compareTo(BigDecimal.TEN) == 0)
             return TEN;
-        return new NumberValue(value);
+        return new NumberValue(fitted);
     }
 
     /**
      * Creates a text value.
      *
      * @param value
-     * the text (must not be null - use Value.NULL for null values)
+     * the text, which must not be null. Use Value.NULL for null values.
      *
      * @return a TextValue
      */
@@ -236,7 +242,7 @@ public sealed interface Value extends Serializable, CompiledExpression
      * Creates an array value from varargs.
      *
      * @param values
-     * the elements (must not contain null - use Value.NULL instead)
+     * the elements, which must not contain null. Use Value.NULL instead.
      *
      * @return an immutable ArrayValue
      */
@@ -250,7 +256,8 @@ public sealed interface Value extends Serializable, CompiledExpression
      * Creates an array value from a list.
      *
      * @param values
-     * the elements (must not be null or contain null - use Value.NULL instead)
+     * the elements, which must not be null or contain null. Use Value.NULL
+     * instead.
      *
      * @return an immutable ArrayValue
      */
@@ -299,9 +306,8 @@ public sealed interface Value extends Serializable, CompiledExpression
     /**
      * Creates an error value with a formatted message.
      * <p>
-     * Uses {@link String#format(String, Object...)} to construct the error message
-     * from the format string and
-     * arguments.
+     * Formats the message with {@link Locale#ROOT}, so numbers appear in the same
+     * digits on every host.
      * <p>
      * Example:
      *
@@ -321,7 +327,7 @@ public sealed interface Value extends Serializable, CompiledExpression
      * if the format string is invalid
      */
     static ErrorValue error(@NonNull String message, Object... args) {
-        return new ErrorValue(String.format(message, args), null);
+        return new ErrorValue(String.format(Locale.ROOT, message, args), null);
     }
 
     /**
@@ -377,7 +383,7 @@ public sealed interface Value extends Serializable, CompiledExpression
      * @return an ErrorValue with the formatted message and location
      */
     static ErrorValue errorAt(SourceLocation location, @NonNull String message, Object... args) {
-        return new ErrorValue(String.format(message, args), null, location);
+        return new ErrorValue(String.format(Locale.ROOT, message, args), null, location);
     }
 
     /**

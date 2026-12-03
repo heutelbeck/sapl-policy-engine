@@ -20,6 +20,18 @@
     "description": "PDP authentication secret. By default a PDP server uses base authentication with a key as username and a secret as password."
   },
   {
+    "name": "io.sapl.pdp.remote.connections",
+    "type": "java.lang.Integer",
+    "defaultValue": 1,
+    "description": "Number of connections the rsocket transport keeps to the PDP server. At least 1. Only used with type rsocket."
+  },
+  {
+    "name": "io.sapl.pdp.remote.format",
+    "type": "java.lang.String",
+    "defaultValue": "auto",
+    "description": "Payload format of the rsocket transport: auto (SAPL binary format with fallback to protobuf), binary (SAPL binary format only) or protobuf (protobuf only). Only used with type rsocket."
+  },
+  {
     "name": "io.sapl.policyEnforcementFilter",
     "type": "java.lang.Boolean",
     "description": "Setting this property to TRUE will activate the SaplFilterPolicyEnforcementPoint FilterBean in the application context."

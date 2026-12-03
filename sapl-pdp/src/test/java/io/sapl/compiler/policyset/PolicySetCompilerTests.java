@@ -60,7 +60,7 @@ class PolicySetCompilerTests {
                     policy "test"
                     permit
                     """)).isInstanceOf(SaplCompilerException.class)
-                    .hasMessageContaining("Redefinition of variable myVar");
+                    .hasMessage(PolicySetCompiler.ERROR_VARIABLE_REDEFINITION.formatted("myVar"));
         }
 
     }
@@ -135,7 +135,8 @@ class PolicySetCompilerTests {
 
                     policy "p"
                     permit
-                    """)).isInstanceOf(SaplCompilerException.class).hasMessageContaining("@ or #");
+                    """)).isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(TargetExpressionCompiler.ERROR_TARGET_RELATIVE_ACCESSOR);
         }
 
         @Test

@@ -217,7 +217,8 @@ class UnanimousVoteCombinerTests {
         void disagreementCreatesErrorWithMessage() {
             val acc    = UnanimousVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = UnanimousVoteCombiner.combineVotes(acc, denyVote("p2"), TEST_METADATA, false);
-            assertThat(result.errors()).hasSize(1).first().satisfies(e -> assertThat(e.message()).contains("disagree"));
+            assertThat(result.errors()).hasSize(1).first()
+                    .satisfies(e -> assertThat(e.message()).isEqualTo(UnanimousVoteCombiner.ERROR_EFFECT_DISAGREEMENT));
         }
 
         @Test
@@ -295,8 +296,8 @@ class UnanimousVoteCombinerTests {
             val result    = UnanimousVoteCombiner.combineVotes(acc, permitVoteWithResource("p2", resource2),
                     TEST_METADATA, false);
             assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-            assertThat(result.errors()).hasSize(1).first()
-                    .satisfies(e -> assertThat(e.message()).contains("Transformation uncertainty"));
+            assertThat(result.errors()).hasSize(1).first().satisfies(
+                    e -> assertThat(e.message()).isEqualTo(UnanimousVoteCombiner.ERROR_TRANSFORMATION_UNCERTAINTY));
         }
 
         @Test
@@ -386,7 +387,7 @@ class UnanimousVoteCombinerTests {
             val acc    = UnanimousVoteCombiner.accumulatorVoteFrom(permitVoteWithObligations("p1", ob1), TEST_METADATA);
             val result = UnanimousVoteCombiner.combineVotes(acc, permitVote("p2"), TEST_METADATA, true);
             assertThat(result.errors()).hasSize(1).first()
-                    .satisfies(e -> assertThat(e.message()).contains("not identical"));
+                    .satisfies(e -> assertThat(e.message()).isEqualTo(UnanimousVoteCombiner.ERROR_NOT_IDENTICAL));
         }
 
         @Test

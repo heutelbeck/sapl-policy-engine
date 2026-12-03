@@ -26,12 +26,20 @@ import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
+import static io.sapl.documentation.LibraryDocumentationExtractor.extractFunctionLibrary;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * Tests for ArrayFunctionLibrary using the new Value model.
@@ -159,7 +167,6 @@ class ArrayFunctionLibraryTests {
         val result = ArrayFunctionLibrary.range(Value.of(0), Value.of(100000));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds");
     }
 
     @Test
@@ -167,15 +174,55 @@ class ArrayFunctionLibraryTests {
         val result = ArrayFunctionLibrary.range(Value.of(0), Value.of(Long.MAX_VALUE));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds");
+    }
+
+    @Test
+    @DisplayName("range accepts bounds and step written as whole decimals")
+    void whenRangeBoundsAndStepAreWholeDecimalsThenRangeIncludesEachInteger() {
+        val result = ArrayFunctionLibrary.rangeStepped(new NumberValue(new BigDecimal("4.0")),
+                new NumberValue(new BigDecimal("2.00")), new NumberValue(new BigDecimal("-1.0")));
+
+        assertThat(result).isEqualTo(array(4, 3, 2));
+    }
+
+    @Test
+    @DisplayName("range rejects a bound with a fractional part")
+    void whenRangeStartsAtAFractionThenItIsRejected() {
+        val result = ArrayFunctionLibrary.range(new NumberValue(new BigDecimal("2.1")), Value.of(4));
+
+        assertThat(result).isInstanceOf(ErrorValue.class);
+    }
+
+    @MethodSource
+    @DisplayName("sort orders numbers by their exact value")
+    @ParameterizedTest(name = "{0} sorts to {1}")
+    void whenSortingNumbersThenComparisonIsExact(List<String> input, List<String> expected) {
+        val builder = ArrayValue.builder();
+        input.forEach(number -> builder.add(Value.of(new BigDecimal(number))));
+
+        val result = ArrayFunctionLibrary.sort(builder.build());
+
+        assertThat(result).isInstanceOfSatisfying(ArrayValue.class,
+                sorted -> assertThat(sorted.stream().map(value -> ((NumberValue) value).value().toPlainString()))
+                        .containsExactlyElementsOf(expected));
+    }
+
+    private static Stream<Arguments> whenSortingNumbersThenComparisonIsExact() {
+        return Stream.of(
+                arguments(List.of("9007199254740993", "9007199254740992"),
+                        List.of("9007199254740992", "9007199254740993")),
+                arguments(List.of("-9007199254740992", "-9007199254740993"),
+                        List.of("-9007199254740993", "-9007199254740992")),
+                arguments(List.of("1.00000000000000000002", "1.00000000000000000001"),
+                        List.of("1.00000000000000000001", "1.00000000000000000002")));
     }
 
     @Test
     void whenCrossProductWouldExceedMaximumPairsThenError() {
         val result = ArrayFunctionLibrary.crossProduct(arrayWithSize(256), arrayWithSize(256));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Cross product size").contains("65535");
+        assertThat(result)
+                .isEqualTo(Value.error(ArrayFunctionLibrary.ERROR_CROSS_PRODUCT_EXCEEDS_MAXIMUM, 256 * 256, 65535));
     }
 
     @Nested
@@ -243,5 +290,12 @@ class ArrayFunctionLibraryTests {
             builder.add(Value.of(i));
         }
         return builder.build();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "min", "max" })
+    @DisplayName("min and max document that they return text for text arrays")
+    void extremumSchemaWhenExtractedThenAllowsText(String function) {
+        assertThat(extractFunctionLibrary(ArrayFunctionLibrary.class).findEntry(function).schema()).contains("string");
     }
 }

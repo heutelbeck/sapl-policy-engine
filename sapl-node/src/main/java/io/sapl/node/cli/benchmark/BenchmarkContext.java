@@ -34,6 +34,7 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.node.cli.support.PolicySourceResolver.SourceKind;
 import io.sapl.pdp.PolicyDecisionPointBuilder;
+import io.sapl.node.SaplExtensions;
 import io.sapl.pdp.PDPComponents;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import lombok.extern.slf4j.Slf4j;
@@ -56,7 +57,7 @@ public record BenchmarkContext(
         @Nullable String policiesPath,
         String configType) {
 
-    private static final String WARN_SIGNATURE_VERIFICATION_DISABLED = "Benchmark loads bundles with signature verification disabled. Measurements reflect an unauthenticated bundle source and must not be read as a security baseline.";
+    static final String WARN_SIGNATURE_VERIFICATION_DISABLED = "Benchmark loads bundles with signature verification disabled. Measurements reflect an unauthenticated bundle source and must not be read as a security baseline.";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -94,7 +95,9 @@ public record BenchmarkContext(
         if (RBAC_CONFIG_TYPE.equals(configType)) {
             return buildRbacPdp();
         }
-        val builder    = PolicyDecisionPointBuilder.withDefaults();
+        val builder    = PolicyDecisionPointBuilder.withDefaults()
+                .withFunctionLibraries(SaplExtensions.functionLibraries())
+                .withPolicyInformationPoints(SaplExtensions.policyInformationPoints(MAPPER));
         val sourcePath = Path.of(policiesPath);
         switch (SourceKind.valueOf(configType)) {
         case DIRECTORY        -> builder.withDirectorySource(sourcePath);

@@ -19,6 +19,8 @@ package io.sapl.functions.libraries;
 
 import lombok.val;
 
+import tools.jackson.core.JacksonException;
+
 import java.io.IOException;
 import java.io.Writer;
 
@@ -28,7 +30,7 @@ import java.io.Writer;
 final class TextOutputLimits {
 
     static final int    MAX_OUTPUT_CHARS       = 10_000_000;
-    static final String ERROR_OUTPUT_TOO_LARGE = "Output exceeds the maximum length of %d characters.";
+    static final String ERROR_OUTPUT_TOO_LARGE = "Output exceeds the maximum length of %s characters.";
 
     private TextOutputLimits() {
     }
@@ -37,6 +39,14 @@ final class TextOutputLimits {
         val writer = new BoundedStringWriter(MAX_OUTPUT_CHARS);
         action.write(writer);
         return writer.toString();
+    }
+
+    // Jackson appends the source location to its message. The original message is the reason alone.
+    static String reason(Exception exception) {
+        if (exception instanceof JacksonException jacksonException) {
+            return jacksonException.getOriginalMessage();
+        }
+        return exception.getMessage();
     }
 
     @FunctionalInterface

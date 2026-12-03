@@ -40,7 +40,7 @@ public final class RejectionReporter {
     static final String METRIC_REJECTIONS = "sapl.limits.rejections";
     static final String TAG_SURFACE       = "surface";
 
-    private static final String WARN_REJECTED = "Shedding load on {}: {}. Suppressed {} identical warnings in the last 10s.";
+    static final String WARN_REJECTED = "Shedding load on {}: {}. Suppressed {} identical warnings in the last 10s.";
 
     private static final long WARN_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(10);
 

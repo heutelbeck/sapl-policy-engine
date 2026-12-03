@@ -39,8 +39,8 @@ public class MultiAuthorizationSubscriptionDeserializer extends StdDeserializer<
         super(MultiAuthorizationSubscription.class);
     }
 
-    private static final String ERROR_DUPLICATE_SUBSCRIPTION_ID = "Duplicate subscription id: %s.";
-    private static final String ERROR_EXPECTED_START_OBJECT     = "Expected START_OBJECT for MultiAuthorizationSubscription.";
+    static final String ERROR_DUPLICATE_SUBSCRIPTION_ID = "Duplicate subscription id: %s.";
+    static final String ERROR_EXPECTED_START_OBJECT     = "Expected START_OBJECT for MultiAuthorizationSubscription.";
 
     private final AuthorizationSubscriptionDeserializer subscriptionDeserializer = new AuthorizationSubscriptionDeserializer();
 

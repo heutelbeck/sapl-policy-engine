@@ -19,15 +19,39 @@ package io.sapl.functions.libraries;
 
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValueLimits;
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import lombok.RequiredArgsConstructor;
 import lombok.val;
+import org.snakeyaml.engine.v2.api.LoadSettings;
+import org.snakeyaml.engine.v2.api.lowlevel.Parse;
+import org.snakeyaml.engine.v2.events.AliasEvent;
+import org.snakeyaml.engine.v2.events.CollectionStartEvent;
+import org.snakeyaml.engine.v2.events.Event;
+import org.snakeyaml.engine.v2.events.MappingStartEvent;
+import org.snakeyaml.engine.v2.events.NodeEvent;
+import org.snakeyaml.engine.v2.events.ScalarEvent;
+import org.snakeyaml.engine.v2.events.SequenceStartEvent;
+import org.snakeyaml.engine.v2.exceptions.YamlEngineException;
+import org.snakeyaml.engine.v2.nodes.Tag;
+import org.snakeyaml.engine.v2.resolver.CoreScalarResolver;
+import org.snakeyaml.engine.v2.resolver.ScalarResolver;
 import tools.jackson.core.JacksonException;
-import tools.jackson.dataformat.yaml.YAMLFactory;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Function library providing YAML marshalling and unmarshalling operations.
@@ -46,19 +70,44 @@ public class YamlFunctionLibrary {
             evaluation, or serialize authorization decisions into YAML format for integration with
             infrastructure-as-code and configuration management systems.
 
+            ## Reading
+
+            A text must hold exactly one document. It is read by the YAML 1.2 Core schema:
+            `null`, `~` and the empty scalar are null, `true` and `false` are booleans, and
+            decimal, `0o` octal and `0x` hexadecimal integers and decimals are exact numbers.
+            Every other plain scalar, such as `yes`, `on` or `2001-12-14`, and every quoted scalar
+            is text. Infinity and NaN are errors. The tags `!!str`, `!!null`, `!!bool`, `!!int`,
+            `!!float`, `!!map` and `!!seq` are supported. Aliases resolve to their anchored values.
+            Keys are the text as read, so `1: a` has the key `"1"`, and a duplicate key keeps the
+            last value. Any failure makes the whole call an error.
+
             ## Limits
 
             To bound memory and computation on untrusted input, the following limits apply:
 
             - The input is limited to 1 MB.
             - Parsing is bounded to a maximum nesting depth of 500 and a maximum number length of 1000 characters.
+            - At most 50 aliases may refer to collections. Recursive aliases are rejected.
             - Serialization output is limited to 10000000 characters.
 
             These limits apply because this input may originate from the authorization subscription or from policy information points, which are not vetted to the same degree as the policies and variables shipped with the PDP configuration.
             """;
 
-    private static final String ERROR_FAILED_TO_CONVERT = "Failed to convert value to YAML: %s.";
-    private static final String ERROR_FAILED_TO_PARSE   = "Failed to parse YAML: %s.";
+    static final String ERROR_FAILED_TO_CONVERT = "Failed to convert value to YAML: %s";
+    static final String ERROR_FAILED_TO_PARSE   = "Failed to parse YAML: %s";
+    static final String ERROR_KEY_NOT_SCALAR    = "YAML object keys must be scalars.";
+    static final String ERROR_NESTED_TOO_DEEPLY = "YAML documents may nest at most %d levels.";
+    static final String ERROR_NO_DOCUMENT       = "The YAML text contains no document.";
+    static final String ERROR_NOT_FINITE        = "YAML infinity and NaN are not numbers.";
+    static final String ERROR_NUMBER_TOO_LONG   = "YAML numbers may have at most %d characters.";
+    static final String ERROR_SEVERAL_DOCUMENTS = "The YAML text must contain only one document.";
+    static final String ERROR_TAG_MISMATCH      = "The YAML tag '%s' does not match its node.";
+    static final String ERROR_TOO_MANY_ALIASES  = "YAML documents may use at most %d aliases to collections.";
+    static final String ERROR_UNRESOLVED_ALIAS  = "The YAML alias '%s' refers to no completed anchor.";
+
+    static final int MAX_COLLECTION_ALIASES = 50;
+    static final int MAX_NESTING_DEPTH      = 500;
+    static final int MAX_NUMBER_LENGTH      = 1000;
 
     private static final String SCHEMA_RETURNS_TEXT = """
             {
@@ -66,9 +115,9 @@ public class YamlFunctionLibrary {
             }
             """;
 
-    private static final YAMLMapper YAML_MAPPER = YAMLMapper
-            .builder(YAMLFactory.builder().streamReadConstraints(TextParseLimits.STREAM_READ_CONSTRAINTS).build())
-            .build();
+    private static final LoadSettings   LOAD_SETTINGS = LoadSettings.builder().build();
+    private static final ScalarResolver CORE_SCHEMA   = new CoreScalarResolver(false);
+    private static final YAMLMapper     YAML_MAPPER   = YAMLMapper.builder().build();
 
     /**
      * Converts a well-formed YAML document into a SAPL value.
@@ -90,8 +139,8 @@ public class YamlFunctionLibrary {
             policy "permit_resource_owner"
             permit
                var resourceConfig = "owner: alice\\nclassification: CONFIDENTIAL\\naccessLevel: 3";
-               var resource = yaml.yamlToVal(resourceConfig);
-               resource.owner == subject.name;
+               var parsedResource = yaml.yamlToVal(resourceConfig);
+               parsedResource.owner == subject.name;
             ```
             """)
     public static Value yamlToVal(TextValue yaml) {
@@ -99,9 +148,8 @@ public class YamlFunctionLibrary {
             return Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS);
         }
         try {
-            val jsonNode = YAML_MAPPER.readTree(yaml.value());
-            return ValueJsonMarshaller.fromJsonNode(jsonNode);
-        } catch (JacksonException exception) {
+            return new DocumentReader(new Parse(LOAD_SETTINGS).parseString(yaml.value()).iterator()).document();
+        } catch (YamlEngineException exception) {
             return Value.error(ERROR_FAILED_TO_PARSE, exception.getMessage());
         }
     }
@@ -132,10 +180,173 @@ public class YamlFunctionLibrary {
             val jsonNode   = ValueJsonMarshaller.toJsonNode(value);
             val yamlString = TextOutputLimits.write(writer -> YAML_MAPPER.writeValue(writer, jsonNode));
             return Value.of(yamlString);
-        } catch (TextOutputLimits.OutputLimitExceededException exception) {
-            return Value.error(exception.getMessage());
         } catch (JacksonException | IllegalArgumentException | IOException exception) {
-            return Value.error(ERROR_FAILED_TO_CONVERT, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_CONVERT, TextOutputLimits.reason(exception));
+        }
+    }
+
+    /**
+     * Reads the one document of a YAML text by the YAML 1.2 Core schema. An error
+     * value as a result means the document is rejected.
+     */
+    @RequiredArgsConstructor
+    private static final class DocumentReader {
+
+        private final Iterator<Event> events;
+
+        private final Map<String, Value>  anchors     = new HashMap<>();
+        private final Map<String, String> scalarTexts = new HashMap<>();
+
+        private int collectionAliases;
+
+        Value document() {
+            events.next();
+            if (events.next().getEventId() != Event.ID.DocumentStart) {
+                return Value.error(ERROR_NO_DOCUMENT);
+            }
+            val value = node(events.next(), 0);
+            if (value instanceof ErrorValue) {
+                return value;
+            }
+            events.next();
+            if (events.next().getEventId() != Event.ID.StreamEnd) {
+                return Value.error(ERROR_SEVERAL_DOCUMENTS);
+            }
+            return value;
+        }
+
+        private Value node(Event event, int depth) {
+            return switch (event) {
+            case AliasEvent alias         -> aliased(alias.getAlias().getValue());
+            case ScalarEvent scalar       -> {
+                scalar.getAnchor().ifPresent(anchor -> scalarTexts.put(anchor.getValue(), scalar.getValue()));
+                yield remember(scalar, scalarOf(scalar));
+            }
+            case SequenceStartEvent start -> remember(start, sequence(start, depth + 1));
+            case MappingStartEvent start  -> remember(start, mapping(start, depth + 1));
+            default                       -> Value.error(ERROR_FAILED_TO_PARSE, event);
+            };
+        }
+
+        private Value sequence(SequenceStartEvent start, int depth) {
+            val problem = collectionProblem(start, Tag.SEQ, depth);
+            if (problem != null) {
+                return problem;
+            }
+            val items = ArrayValue.builder();
+            for (var event = events.next(); event.getEventId() != Event.ID.SequenceEnd; event = events.next()) {
+                val item = node(event, depth);
+                if (item instanceof ErrorValue) {
+                    return item;
+                }
+                items.add(item);
+            }
+            return items.build();
+        }
+
+        private Value mapping(MappingStartEvent start, int depth) {
+            val problem = collectionProblem(start, Tag.MAP, depth);
+            if (problem != null) {
+                return problem;
+            }
+            val entries = new LinkedHashMap<String, Value>();
+            for (var event = events.next(); event.getEventId() != Event.ID.MappingEnd; event = events.next()) {
+                val key = keyOf(event);
+                if (key == null) {
+                    return Value.error(ERROR_KEY_NOT_SCALAR);
+                }
+                val entry = node(events.next(), depth);
+                if (entry instanceof ErrorValue) {
+                    return entry;
+                }
+                entries.put(key, entry);
+            }
+            return ObjectValue.builder().putAll(entries).build();
+        }
+
+        private static Value collectionProblem(CollectionStartEvent start, Tag kind, int depth) {
+            if (depth > MAX_NESTING_DEPTH) {
+                return Value.error(ERROR_NESTED_TOO_DEEPLY, MAX_NESTING_DEPTH);
+            }
+            val tag = start.getTag();
+            if (tag.isPresent() && !kind.getValue().equals(tag.get())) {
+                return Value.error(ERROR_TAG_MISMATCH, tag.get());
+            }
+            return null;
+        }
+
+        // The key is the text as read. A null result means the key is no scalar.
+        private String keyOf(Event event) {
+            if (event instanceof AliasEvent alias) {
+                return scalarTexts.get(alias.getAlias().getValue());
+            }
+            if (event instanceof ScalarEvent scalar) {
+                node(scalar, 0);
+                return scalar.getValue();
+            }
+            return null;
+        }
+
+        private Value aliased(String anchor) {
+            val target = anchors.get(anchor);
+            if (target == null) {
+                return Value.error(ERROR_UNRESOLVED_ALIAS, anchor);
+            }
+            if (target instanceof ArrayValue || target instanceof ObjectValue) {
+                collectionAliases++;
+                if (collectionAliases > MAX_COLLECTION_ALIASES) {
+                    return Value.error(ERROR_TOO_MANY_ALIASES, MAX_COLLECTION_ALIASES);
+                }
+            }
+            return target;
+        }
+
+        private Value remember(NodeEvent event, Value value) {
+            if (!(value instanceof ErrorValue)) {
+                event.getAnchor().ifPresent(anchor -> anchors.put(anchor.getValue(), value));
+            }
+            return value;
+        }
+
+        private static Value scalarOf(ScalarEvent scalar) {
+            val text    = scalar.getValue();
+            val content = CORE_SCHEMA.resolve(text, true);
+            var tag     = Tag.STR;
+            if (scalar.getTag().isPresent()) {
+                tag = new Tag(scalar.getTag().get());
+                if (!Tag.STR.equals(tag) && !tag.equals(content)) {
+                    return Value.error(ERROR_TAG_MISMATCH, tag);
+                }
+            } else if (scalar.isPlain()) {
+                tag = content;
+            }
+            if (Tag.NULL.equals(tag)) {
+                return Value.NULL;
+            }
+            if (Tag.BOOL.equals(tag)) {
+                return Value.of("true".equalsIgnoreCase(text));
+            }
+            if (Tag.INT.equals(tag) || Tag.FLOAT.equals(tag)) {
+                return numberOf(text);
+            }
+            return Value.of(text);
+        }
+
+        private static Value numberOf(String text) {
+            if (text.length() > MAX_NUMBER_LENGTH) {
+                return Value.error(ERROR_NUMBER_TOO_LONG, MAX_NUMBER_LENGTH);
+            }
+            val lowerCase = text.toLowerCase(Locale.ROOT);
+            if (lowerCase.endsWith(".inf") || lowerCase.endsWith(".nan")) {
+                return Value.error(ERROR_NOT_FINITE);
+            }
+            if (lowerCase.startsWith("0o")) {
+                return NumberValueLimits.boundedNumber(new BigDecimal(new BigInteger(text.substring(2), 8)));
+            }
+            if (lowerCase.startsWith("0x")) {
+                return NumberValueLimits.boundedNumber(new BigDecimal(new BigInteger(text.substring(2), 16)));
+            }
+            return NumberValueLimits.parseBoundedNumber(text);
         }
     }
 }

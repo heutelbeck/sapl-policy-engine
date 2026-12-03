@@ -46,13 +46,13 @@ class PdpVoterMetadataTests {
     @DisplayName("a null configurationId is rejected at construction")
     void whenConfigurationIdNullThenConstructionRejected() {
         assertThatThrownBy(() -> metadataWithConfigurationId(null)).isInstanceOf(NullPointerException.class)
-                .hasMessageContaining("configurationId");
+                .hasMessage(PdpVoterMetadata.ERROR_CONFIGURATION_ID_BLANK);
     }
 
     @ParameterizedTest(name = "blank configurationId \"{0}\" is rejected")
     @ValueSource(strings = { "", " ", "\t", "  \n" })
     void whenConfigurationIdBlankThenConstructionRejected(String blankConfigurationId) {
         assertThatThrownBy(() -> metadataWithConfigurationId(blankConfigurationId))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("non-blank configurationId");
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(PdpVoterMetadata.ERROR_CONFIGURATION_ID_BLANK);
     }
 }

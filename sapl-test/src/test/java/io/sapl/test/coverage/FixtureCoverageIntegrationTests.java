@@ -136,7 +136,7 @@ class FixtureCoverageIntegrationTests {
         val fixture = SaplTestFixture.createSingleTest().withPolicy(MISKATONIC_POLICY)
                 .withTestIdentifier("multi-eval-test").withCoverageOutput(tempDir);
 
-        // First evaluation - should permit
+        // First evaluation should permit.
         fixture.whenDecide(facultySubscription()).expectPermit().verify();
 
         val coverageFiles = listCoverageFiles(tempDir);

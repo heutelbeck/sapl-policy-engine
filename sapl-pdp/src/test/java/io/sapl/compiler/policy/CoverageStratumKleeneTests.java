@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
@@ -100,7 +101,8 @@ class CoverageStratumKleeneTests {
     private static VoteResultWithCoverage coverage(String policySource, boolean lowLatencyMode,
             Consumer<TestAttributeBroker> register) throws InterruptedException {
         val ctx = compilationContext();
-        ctx.setCompilerOptions(ObjectValue.builder().put("lowLatencyMode", Value.of(lowLatencyMode)).build());
+        ctx.setCompilerOptions(
+                CompilerOptions.of(ObjectValue.builder().put("lowLatencyMode", Value.of(lowLatencyMode)).build()));
         val compiled = compilePolicyFull(policySource, ctx);
         val baseCtx  = evaluationContext(parseSubscription(SUBSCRIPTION));
         try (val broker = new TestAttributeBroker()) {

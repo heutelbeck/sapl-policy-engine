@@ -17,11 +17,12 @@
  */
 package io.sapl.pdp.interceptors;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Occurrence;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
@@ -77,7 +78,7 @@ public record VoteReport(
      * The rendered configuration id when a report reaches this layer without
      * its provenance anchor. Contains whitespace, which the configuration id
      * rules forbid, so it can never collide with a real id. Reporting is
-     * observability infrastructure and never refuses to report; monitoring on
+     * observability infrastructure and never refuses to report. Monitoring on
      * this sentinel is the enforcement signal, while the fail-fast guarantees
      * live upstream at configuration load and voter compilation.
      */
@@ -107,45 +108,51 @@ public record VoteReport(
             algorithm = psm.combiningAlgorithm();
         }
 
-        val documents = collectContributingDocuments(vote, tracedVote.dependencies(), tracedVote.readSnapshot());
+        val documents = collectContributingDocuments(vote, tracedVote.attributeDependencies(),
+                tracedVote.readAttributeBindings());
         return new VoteReport(tracedVote.timestamp(), subscriptionId, authorizationSubscription, authz.decision(),
                 authz.obligations(), authz.advice(), authz.resource(), voter.name(), voter.pdpId(),
                 voter.configurationId(), algorithm, documents, vote.errors());
     }
 
     private static List<ContributingDocument> collectContributingDocuments(Vote vote,
-            Map<SubscriptionKey, List<Occurrence>> dependencies, Map<SubscriptionKey, AttributeSnapshot> readSnapshot) {
+            Map<AttributeFinderInvocation, List<Occurrence>> attributeDependencies,
+            Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings) {
         val documents   = new ArrayList<ContributingDocument>();
         val rootSetName = vote.voter() instanceof PolicySetVoterMetadata ? vote.voter().name() : null;
-        collectDocumentsRecursively(vote.contributingVotes(), rootSetName, dependencies, readSnapshot, documents);
+        collectDocumentsRecursively(vote.contributingVotes(), rootSetName, attributeDependencies, readAttributeBindings,
+                documents);
         return documents;
     }
 
     private static void collectDocumentsRecursively(List<Vote> votes, String enclosingSetName,
-            Map<SubscriptionKey, List<Occurrence>> dependencies, Map<SubscriptionKey, AttributeSnapshot> readSnapshot,
+            Map<AttributeFinderInvocation, List<Occurrence>> attributeDependencies,
+            Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings,
             List<ContributingDocument> accumulator) {
         for (val v : votes) {
             val isPolicySet = v.voter() instanceof PolicySetVoterMetadata;
             val name        = enclosingSetName == null || isPolicySet ? v.voter().name()
                     : enclosingSetName + "->" + v.voter().name();
             accumulator.add(new ContributingDocument(name, v.authorizationDecision().decision(), v.errors(),
-                    attributesFor(name, dependencies, readSnapshot)));
+                    attributesFor(name, attributeDependencies, readAttributeBindings)));
             val childSetName = isPolicySet ? v.voter().name() : enclosingSetName;
-            collectDocumentsRecursively(v.contributingVotes(), childSetName, dependencies, readSnapshot, accumulator);
+            collectDocumentsRecursively(v.contributingVotes(), childSetName, attributeDependencies,
+                    readAttributeBindings, accumulator);
         }
     }
 
     private static List<AttributeContribution> attributesFor(String documentName,
-            Map<SubscriptionKey, List<Occurrence>> dependencies, Map<SubscriptionKey, AttributeSnapshot> readSnapshot) {
+            Map<AttributeFinderInvocation, List<Occurrence>> attributeDependencies,
+            Map<AttributeFinderInvocation, AttributeBinding> readAttributeBindings) {
         val result = new ArrayList<AttributeContribution>();
-        for (val entry : dependencies.entrySet()) {
+        for (val entry : attributeDependencies.entrySet()) {
             val occurrencesInDocument = entry.getValue().stream()
                     .filter(occ -> documentName.equals(occ.location().documentName())).toList();
-            val snapshot              = readSnapshot.get(entry.getKey());
-            if (occurrencesInDocument.isEmpty() || snapshot == null) {
+            val binding               = readAttributeBindings.get(entry.getKey());
+            if (occurrencesInDocument.isEmpty() || binding == null) {
                 continue;
             }
-            result.add(new AttributeContribution(entry.getKey(), snapshot.value(), snapshot.timestamp(),
+            result.add(new AttributeContribution(entry.getKey(), binding.value(), binding.timestamp(),
                     occurrencesInDocument));
         }
         return List.copyOf(result);

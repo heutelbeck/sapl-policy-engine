@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * delivery is required and the consumer can keep up.
  * <p>
  * Single producer, single consumer. Producers signal end-of-stream
- * via {@link #complete()} or via {@link #close()}; subsequent
+ * via {@link #complete()} or via {@link #close()}. Subsequent
  * {@link #awaitNext()} calls return {@code null} and {@link #tryNext()}
  * calls return {@link Poll.Done}.
  *

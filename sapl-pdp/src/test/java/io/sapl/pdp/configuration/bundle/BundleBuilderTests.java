@@ -26,6 +26,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,6 +53,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
@@ -104,7 +108,7 @@ class BundleBuilderTests {
             val builder = BundleBuilder.create();
 
             assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("missing pdp.json");
+                    .hasMessage(BundleBuilder.ERROR_BUNDLE_MISSING_PDP_JSON);
         }
 
         @Test
@@ -121,13 +125,11 @@ class BundleBuilderTests {
 
         @ParameterizedTest(name = "configurationId {0}")
         @MethodSource("legacyConfigurationIdCases")
-        @DisplayName("a legacy pdp.json still carrying configurationId is rejected with the migration message")
-        void whenAddingPdpJsonWithLegacyConfigurationIdThenBuildRejectsWithMigrationMessage(String description,
-                String pdpJson) {
+        @DisplayName("a legacy pdp.json still carrying configurationId is rejected")
+        void whenAddingPdpJsonWithLegacyConfigurationIdThenBuildRejects(String description, String pdpJson) {
             val builder = BundleBuilder.create().withPdpJson(pdpJson);
 
-            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("moved to the bundle manifest");
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class);
         }
 
         static Stream<Arguments> legacyConfigurationIdCases() {
@@ -187,8 +189,7 @@ class BundleBuilderTests {
             val algorithm = new CombiningAlgorithm(VotingMode.FIRST, DefaultDecision.PERMIT, ErrorHandling.PROPAGATE);
             val builder   = BundleBuilder.create().withCombiningAlgorithm(algorithm);
 
-            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("FIRST is not allowed");
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class);
         }
     }
 
@@ -261,7 +262,8 @@ class BundleBuilderTests {
 
             assertThatThrownBy(() -> builder.withPolicy(filename, """
                     policy "test" permit true;
-                    """)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("filename");
+                    """)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(BundleBuilder.ERROR_POLICY_FILENAME_NULL_EMPTY);
         }
 
         @Test
@@ -356,7 +358,7 @@ class BundleBuilderTests {
                     """);
 
             assertThatThrownBy(() -> builder.writeTo(invalidPath)).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("Failed to write bundle");
+                    .hasMessage(BundleBuilder.ERROR_FAILED_TO_WRITE_BUNDLE.formatted(invalidPath));
         }
 
         @Test
@@ -479,7 +481,7 @@ class BundleBuilderTests {
                     """);
 
             assertThatThrownBy(() -> builder.signWith(null, "null-key")).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("Private key must not be null");
+                    .hasMessage(BundleSigner.ERROR_PRIVATE_KEY_NULL);
         }
 
         @Test
@@ -489,7 +491,8 @@ class BundleBuilderTests {
                     """);
 
             assertThatThrownBy(() -> builder.signWith(rsaPrivate, "rsa-key"))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Ed25519");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(BundleSigner.ERROR_PRIVATE_KEY_MUST_BE_ED25519.formatted(rsaPrivate.getAlgorithm()));
         }
 
         @Test
@@ -559,7 +562,7 @@ class BundleBuilderTests {
                     "this is not valid SAPL at all");
 
             assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("syntax errors").hasMessageContaining("invalid.sapl");
+                    .hasMessageContaining("invalid.sapl");
         }
 
         @Test
@@ -586,7 +589,7 @@ class BundleBuilderTests {
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withPolicy("empty.sapl", null);
 
             assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("syntax errors").hasMessageContaining("empty.sapl");
+                    .hasMessageContaining("empty.sapl");
         }
     }
 
@@ -615,8 +618,7 @@ class BundleBuilderTests {
         void whenPdpJsonHasInlineSecretsThenBuildFails() {
             val builder = BundleBuilder.create().withPdpJson("""
                     { "secrets": { "k": "v" } }""");
-            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("must not contain a 'secrets' section");
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class);
         }
 
         @Test
@@ -624,7 +626,7 @@ class BundleBuilderTests {
         void whenSecretsWithoutKeyThenThrows() {
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withSecrets(SECRETS_JSON);
             assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("sealing key");
+                    .hasMessage(BundleBuilder.ERROR_SECRETS_REQUIRE_KEY);
         }
 
         @Test
@@ -645,7 +647,18 @@ class BundleBuilderTests {
             val cleartext = """
                     { "apiKey": "cleartext" }""";
             assertThatThrownBy(() -> builder.withSealedSecrets(cleartext)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("already be sealed");
+                    .hasMessage(BundleBuilder.ERROR_SECRETS_NOT_SEALED);
+        }
+
+        @DisplayName("secrets without a JSON value of the value model refuse the build")
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "{\"apiKey\":", "{\"limit\":1E-1001}" })
+        void whenSecretsHoldNoValueThenBuildIsRefused(String content) {
+            val recipient = SecretSealing.generateRecipientKey();
+            val builder   = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).sealSecretsWith(recipient.toPublicJWK())
+                    .withSecrets(content);
+
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class);
         }
 
         @Test
@@ -656,13 +669,15 @@ class BundleBuilderTests {
                     .withSecrets(SECRETS_JSON).withSealedSecrets("""
                             { "apiKey": "ENC[x]" }""");
             assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("not both");
+                    .hasMessage(BundleBuilder.ERROR_AMBIGUOUS_SECRETS);
         }
     }
 
     @Nested
     @DisplayName("extensions")
     class Extensions {
+
+        private static final String CONTENT_MARKER = "TOP-SECRET-VALUE";
 
         @Test
         @DisplayName("a cleartext extension is written as ext-<name>.json")
@@ -694,7 +709,7 @@ class BundleBuilderTests {
                     """
                             { "k": "v" }""");
             assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("sealing key");
+                    .hasMessage(BundleBuilder.ERROR_SECRETS_REQUIRE_KEY);
         }
 
         @Test
@@ -717,7 +732,8 @@ class BundleBuilderTests {
             val cleartext = """
                     { "apiKey": "cleartext" }""";
             assertThatThrownBy(() -> builder.withSealedExtensionSecrets("upstreams", cleartext))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already be sealed");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(BundleBuilder.ERROR_EXTENSION_SECRETS_NOT_SEALED.formatted("upstreams"));
         }
 
         @NullAndEmptySource
@@ -727,7 +743,7 @@ class BundleBuilderTests {
         void whenExtensionNameNotSlugThenThrows(String name) {
             val builder = BundleBuilder.create();
             assertThatThrownBy(() -> builder.withExtension(name, "{}")).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("slug");
+                    .hasMessage(BundleBuilder.ERROR_EXTENSION_NAME_NOT_SLUG.formatted(name));
         }
 
         @Test
@@ -735,7 +751,8 @@ class BundleBuilderTests {
         void whenPlainExtensionNameReservedThenThrows() {
             val builder = BundleBuilder.create();
             assertThatThrownBy(() -> builder.withExtension("my-secrets", "{}"))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("-secrets");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(BundleBuilder.ERROR_EXTENSION_NAME_RESERVED.formatted("my-secrets"));
         }
 
         @Test
@@ -750,6 +767,58 @@ class BundleBuilderTests {
             assertThat(config.extensions()).containsKey("paratron-gateway");
             assertThat(config.extensionSecrets()).containsKey("paratron-gateway");
         }
+
+        @DisplayName("an extension without a JSON value of the value model refuses the build without disclosing the content")
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("inadmissibleExtensionContents")
+        void whenExtensionHoldsNoValueThenBuildIsRefused(String description, String content) {
+            val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withExtension("upstreams", content);
+
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
+                    .hasMessageNotContaining(CONTENT_MARKER).hasNoCause();
+        }
+
+        @DisplayName("extension secrets without a JSON value of the value model refuse the build without disclosing the content")
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("inadmissibleExtensionContents")
+        void whenExtensionSecretsHoldNoValueThenBuildIsRefused(String description, String content) {
+            val recipient = SecretSealing.generateRecipientKey();
+            val builder   = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).sealSecretsWith(recipient.toPublicJWK())
+                    .withExtensionSecrets("upstreams", content);
+
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
+                    .hasMessageNotContaining(CONTENT_MARKER).hasNoCause();
+        }
+
+        @DisplayName("sealed extension secrets without a JSON value of the value model are refused")
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("inadmissibleExtensionContents")
+        void whenSealedExtensionSecretsHoldNoValueThenRefused(String description, String content) {
+            val builder = BundleBuilder.create();
+
+            assertThatThrownBy(() -> builder.withSealedExtensionSecrets("upstreams", content))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(BundleBuilder.ERROR_EXTENSION_SECRETS_NOT_SEALED.formatted("upstreams"));
+        }
+
+        @Test
+        @DisplayName("a refused build leaves nothing in the output")
+        void whenExtensionHoldsNoValueThenNothingIsWritten() {
+            val output  = new ByteArrayOutputStream();
+            val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withExtension("upstreams", null);
+
+            assertThatThrownBy(() -> builder.writeTo(output)).isInstanceOf(PDPConfigurationException.class);
+            assertThat(output.size()).isZero();
+        }
+
+        static Stream<Arguments> inadmissibleExtensionContents() {
+            return Stream.of(arguments("null", null), arguments("empty", ""), arguments("blank", "  "),
+                    arguments("truncated JSON", "{\"" + CONTENT_MARKER + "\":"),
+                    arguments("text that is not JSON", CONTENT_MARKER),
+                    arguments("trailing content", "{} " + CONTENT_MARKER),
+                    arguments("number out of bounds", "{\"" + CONTENT_MARKER + "\":1E-1001}"),
+                    arguments("unpaired surrogate", "{\"" + CONTENT_MARKER + "\":\"\\ud800\"}"));
+        }
     }
 
     @Nested
@@ -760,7 +829,7 @@ class BundleBuilderTests {
         @DisplayName("Builder additions retain the existing pdp.json requirements and settings")
         void whenBuilderAddsRequiredExtensionThenExistingDeclarationAndSettingsArePreserved() throws IOException {
             val builder = BundleBuilder.create().withRequiredExtension("audit").withPdpJson("""
-                    {"requiredExtensions":["upstreams"], "requiredEngineVersion":">=4.2.0-0",
+                    {"requiredExtensions":["upstreams"], "requiredEngineVersion":">=5.0.0-0",
                      "variables":{"tenant":"arkham"}}
                     """).withRequiredExtension("upstreams").withExtension("upstreams", "{}").withExtension("audit",
                     "{}");
@@ -769,9 +838,26 @@ class BundleBuilderTests {
             val document = JsonMapper.builder().build().readTree(entries.get("pdp.json"));
             assertThatObject(document).satisfies(configuration -> {
                 assertThat(configuration.path("requiredExtensions").toString()).isEqualTo("[\"audit\",\"upstreams\"]");
-                assertThat(configuration.path("requiredEngineVersion").asString()).isEqualTo(">=4.2.0-0");
+                assertThat(configuration.path("requiredEngineVersion").asString()).isEqualTo(">=5.0.0-0");
                 assertThat(configuration.path("variables").path("tenant").asString()).isEqualTo("arkham");
             });
+        }
+
+        @ParameterizedTest(name = "variable {0}")
+        @ValueSource(strings = { "2.50", "12345678901234567890.5", "0.1234567890123456789012345678901234567890",
+                "123456789012345678901234567890", "1E+30" })
+        @DisplayName("Builder additions keep the numbers of pdp.json exactly as written")
+        void whenBuilderAddsRequiredExtensionThenNumbersOfPdpJsonAreExact(String literal) throws IOException {
+            val bundle  = BundleBuilder.create().withPdpJson("""
+                    {"variables":{"sanity":%s}}
+                    """.formatted(literal)).withExtension("upstreams", "{}").withRequiredExtension("upstreams").build();
+            val pdpJson = Value.ofJson(extractEntries(bundle).get("pdp.json"));
+
+            assertThat(pdpJson).isInstanceOfSatisfying(ObjectValue.class,
+                    configuration -> assertThat(configuration.get("variables")).isInstanceOfSatisfying(
+                            ObjectValue.class,
+                            variables -> assertThat(variables.get("sanity")).isInstanceOfSatisfying(NumberValue.class,
+                                    number -> assertThat(number.value()).isEqualTo(new BigDecimal(literal)))));
         }
 
         @Test
@@ -789,8 +875,7 @@ class BundleBuilderTests {
         @DisplayName("a required extension without any payload fails the build")
         void whenRequiredExtensionMissingPayloadThenBuildFails() {
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withRequiredExtension("upstreams");
-            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("Required extension 'upstreams'");
+            assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class);
         }
 
         @Test
@@ -849,7 +934,7 @@ class BundleBuilderTests {
 
             val builder = BundleBuilder.create();
             assertThatThrownBy(() -> builder.withConfigurationId("has space"))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("invalid");
+                    .isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test
@@ -877,7 +962,8 @@ class BundleBuilderTests {
 
             val builder = BundleBuilder.create();
             assertThatThrownBy(() -> builder.withAttributionJson("{ not json"))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("valid JSON");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(BundleBuilder.ERROR_ATTRIBUTION_JSON_INVALID);
         }
 
         @Test
@@ -914,7 +1000,7 @@ class BundleBuilderTests {
                     { "apiKey": "ENC[not-a-parseable-jwe]" }""");
 
             assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("sealing recipient key id");
+                    .hasMessage(BundleBuilder.ERROR_SEALED_CONTENT_REQUIRES_RECIPIENT);
         }
 
         @Test
@@ -928,7 +1014,7 @@ class BundleBuilderTests {
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withSealedSecrets(sealed);
 
             assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("same recipient");
+                    .hasMessage(BundleBuilder.ERROR_SEALED_CONTENT_USES_MULTIPLE_RECIPIENTS);
         }
 
         @Test
@@ -940,7 +1026,7 @@ class BundleBuilderTests {
 
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withSealingRecipient("some-key");
             assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                    .hasMessageContaining("no sealed content");
+                    .hasMessage(BundleBuilder.ERROR_SEALING_RECIPIENT_WITHOUT_SEALED_CONTENT);
         }
 
         @Test

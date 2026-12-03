@@ -38,8 +38,8 @@ public class IdentifiableAuthorizationSubscriptionDeserializer
         super(IdentifiableAuthorizationSubscription.class);
     }
 
-    private static final String ERROR_EXPECTED_START_OBJECT   = "Expected START_OBJECT for IdentifiableAuthorizationSubscription.";
-    private static final String ERROR_MISSING_REQUIRED_FIELDS = "IdentifiableAuthorizationSubscription requires subscriptionId and subscription fields.";
+    static final String ERROR_EXPECTED_START_OBJECT   = "Expected START_OBJECT for IdentifiableAuthorizationSubscription.";
+    static final String ERROR_MISSING_REQUIRED_FIELDS = "IdentifiableAuthorizationSubscription requires subscriptionId and subscription fields.";
 
     private final AuthorizationSubscriptionDeserializer subscriptionDeserializer = new AuthorizationSubscriptionDeserializer();
 

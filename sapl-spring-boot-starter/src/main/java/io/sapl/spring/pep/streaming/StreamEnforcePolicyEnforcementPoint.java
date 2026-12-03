@@ -72,9 +72,9 @@ import reactor.core.publisher.Flux;
 @RequiredArgsConstructor
 public final class StreamEnforcePolicyEnforcementPoint implements MethodInterceptor {
 
-    private static final String ERROR_UNSUPPORTED_RETURN_TYPE = "@StreamEnforce reactive PEP supports Flux only at this time. Found return type %s.";
-    private static final String ERROR_UNSUPPORTED_INVOCATION  = "@StreamEnforce requires a cloneable Spring proxy invocation.";
-    private static final String ERROR_INPUT_OBLIGATION_FAILED = "Access denied. Input enforcement failed. The protected method was not invoked.";
+    static final String ERROR_INPUT_OBLIGATION_FAILED = "Access denied. Input enforcement failed. The protected method was not invoked.";
+    static final String ERROR_UNSUPPORTED_INVOCATION  = "@StreamEnforce requires a cloneable Spring proxy invocation.";
+    static final String ERROR_UNSUPPORTED_RETURN_TYPE = "@StreamEnforce reactive PEP supports Flux only at this time. Found return type %s.";
 
     private final ObjectProvider<ReactivePolicyDecisionPoint>             policyDecisionPointProvider;
     private final ObjectProvider<ReactiveTenantResolver>                  tenantResolverProvider;

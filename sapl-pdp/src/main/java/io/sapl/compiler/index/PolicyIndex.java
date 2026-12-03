@@ -48,8 +48,8 @@ public interface PolicyIndex {
 
     /**
      * Incremental variant of {@link #matchKleene(EvaluationContext)}. After each
-     * step the newly classified matches are passed to {@code shouldContinue};
-     * returning {@code false} stops evaluation immediately.
+     * step the newly classified matches are passed to {@code shouldContinue}.
+     * Returning {@code false} stops evaluation immediately.
      *
      * @param ctx the evaluation context containing the authorization subscription
      * @param shouldContinue predicate called after each step with incremental

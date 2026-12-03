@@ -100,8 +100,8 @@ class SaplJwtAuthenticationConverterTests {
             when(properties.isRejectOnMissingPdpId()).thenReturn(true);
             val jwt = createJwt("user-1", Map.of());
 
-            assertThatThrownBy(() -> converter.convert(jwt)).isInstanceOf(InvalidBearerTokenException.class)
-                    .hasMessageContaining("sapl_pdp_id");
+            assertThatThrownBy(() -> converter.convert(jwt)).isInstanceOf(InvalidBearerTokenException.class).hasMessage(
+                    SaplJwtAuthenticationConverter.ERROR_MISSING_PDP_ID_CLAIM.formatted(oauthConfig.getPdpIdClaim()));
         }
 
         @Test

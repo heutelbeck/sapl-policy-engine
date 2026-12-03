@@ -62,28 +62,28 @@ import io.sapl.api.model.Value;
 @RequiredArgsConstructor
 public class ScenarioInterpreter {
 
-    private static final String ERROR_CONFIGURATION_PATH_OUTSIDE_BASE      = "Configuration path must stay within the configured base path: %s.";
-    private static final String ERROR_CONFIGURATION_WITH_DOCUMENTS         = "Cannot use 'configuration' together with 'document' or 'documents'. "
+    static final String ERROR_CONFIGURATION_PATH_OUTSIDE_BASE      = "Configuration path must stay within the configured base path: %s.";
+    static final String ERROR_CONFIGURATION_WITH_DOCUMENTS         = "Cannot use 'configuration' together with 'document' or 'documents'. "
             + "The 'configuration' directive loads all documents from the specified folder.";
-    private static final String ERROR_CONFIGURATION_WITH_PDP_CONFIGURATION = "Cannot use 'configuration' together with 'pdp-configuration'. "
+    static final String ERROR_CONFIGURATION_WITH_PDP_CONFIGURATION = "Cannot use 'configuration' together with 'pdp-configuration'. "
             + "The 'configuration' directive already loads the pdp.json from the specified folder.";
-    private static final String ERROR_DEFAULT_MOCK_ATTRIBUTE               = "Mock attribute error";
-    private static final String ERROR_DEFAULT_MOCK_EMIT                    = "Mock emit error";
-    private static final String ERROR_DEFAULT_MOCK_FUNCTION                = "Mock function error";
-    private static final String ERROR_DOCUMENT_NOT_FOUND                   = "Document not found: '%s'. Available documents: %s.";
-    private static final String ERROR_UNKNOWN_AMOUNT_TYPE                  = "Unknown amount type: %s.";
-    private static final String ERROR_UNKNOWN_DECISION_MATCHER             = "Unknown decision matcher type: %s.";
-    private static final String ERROR_UNKNOWN_DECISION_TYPE                = "Unknown decision type: %s.";
-    private static final String ERROR_UNKNOWN_DEFAULT_DECISION             = "Unknown default decision: %s";
-    private static final String ERROR_UNKNOWN_ERROR_HANDLING               = "Unknown error handling: %s";
-    private static final String ERROR_UNKNOWN_MATCHER_TYPE                 = "Unknown matcher type: %s.";
-    private static final String ERROR_UNKNOWN_VOTING_MODE                  = "Unknown voting mode: %s";
-    private static final String ERROR_UNIT_TEST_COMBINING_ALG              = "Unit tests (using 'document' singular) cannot specify a combining algorithm. "
+    static final String ERROR_DEFAULT_MOCK_ATTRIBUTE               = "Mock attribute error";
+    static final String ERROR_DEFAULT_MOCK_EMIT                    = "Mock emit error";
+    static final String ERROR_DEFAULT_MOCK_FUNCTION                = "Mock function error";
+    static final String ERROR_DOCUMENT_NOT_FOUND                   = "Document not found: '%s'. Available documents: %s.";
+    static final String ERROR_UNIT_TEST_COMBINING_ALG              = "Unit tests (using 'document' singular) cannot specify a combining algorithm. "
             + "Unit tests automatically use ONLY_ONE_APPLICABLE. "
             + "Use 'documents' (plural) for integration tests that need a specific algorithm.";
-    private static final String ERROR_UNIT_TEST_DOC_SPEC                   = "Document specification ('document') for unit tests must be in the requirement-level given block, "
+    static final String ERROR_UNIT_TEST_DOC_SPEC                   = "Document specification ('document') for unit tests must be in the requirement-level given block, "
             + "not in the scenario-level given block. All scenarios in a requirement test the same document. "
             + "For integration tests with different document combinations per scenario, use 'documents' instead.";
+    static final String ERROR_UNKNOWN_AMOUNT_TYPE                  = "Unknown amount type: %s.";
+    static final String ERROR_UNKNOWN_DECISION_MATCHER             = "Unknown decision matcher type: %s.";
+    static final String ERROR_UNKNOWN_DECISION_TYPE                = "Unknown decision type: %s.";
+    static final String ERROR_UNKNOWN_DEFAULT_DECISION             = "Unknown default decision: %s";
+    static final String ERROR_UNKNOWN_ERROR_HANDLING               = "Unknown error handling: %s";
+    static final String ERROR_UNKNOWN_MATCHER_TYPE                 = "Unknown matcher type: %s.";
+    static final String ERROR_UNKNOWN_VOTING_MODE                  = "Unknown voting mode: %s";
 
     private final TestConfiguration config;
 
@@ -128,7 +128,7 @@ public class ScenarioInterpreter {
             fixture.withTestIdentifier(requirementName + " > " + scenarioName);
 
             // Load configuration if specified, otherwise apply document selection
-            applyConfigurationOrDocuments(fixture, mergedGiven, documentSpec, isUnitTest);
+            applyConfigurationOrDocuments(fixture, mergedGiven, documentSpec);
 
             fixture.withLowLatencyMode(mergedGiven.lowLatencyMode);
 
@@ -154,7 +154,7 @@ public class ScenarioInterpreter {
             // Execute expectations (including then/expect sequences)
             executeExpectations(decisionResult, scenario.expectOrThenExpect());
 
-            // Verify and get result - this actually runs the reactive pipeline
+            // Verify and get result. This actually runs the reactive pipeline.
             val testResult = decisionResult.verify();
 
             // Execute verify block AFTER evaluation completes (so invocations are recorded)
@@ -243,7 +243,7 @@ public class ScenarioInterpreter {
     }
 
     private void applyConfigurationOrDocuments(SaplTestFixture fixture, MergedGiven mergedGiven,
-            @Nullable DocumentSpecificationContext documentSpec, boolean isUnitTest) {
+            @Nullable DocumentSpecificationContext documentSpec) {
         val basePath = config.basePath();
         if (mergedGiven.configurationPath != null) {
             if (basePath != null) {
@@ -253,14 +253,14 @@ public class ScenarioInterpreter {
                 fixture.withConfigurationFromResources(mergedGiven.configurationPath);
             }
         } else if (mergedGiven.pdpConfigurationPath != null) {
-            applyDocumentSelection(fixture, documentSpec, false);
+            applyDocumentSelection(fixture, documentSpec);
             if (basePath != null) {
                 fixture.withConfigFile(resolveContainedPath(basePath, mergedGiven.pdpConfigurationPath).toString());
             } else {
                 fixture.withConfigFileFromResource(mergedGiven.pdpConfigurationPath);
             }
         } else {
-            applyDocumentSelection(fixture, documentSpec, isUnitTest);
+            applyDocumentSelection(fixture, documentSpec);
         }
     }
 
@@ -285,8 +285,7 @@ public class ScenarioInterpreter {
     /**
      * Applies document selection to the fixture.
      */
-    private void applyDocumentSelection(SaplTestFixture fixture, @Nullable DocumentSpecificationContext docSpec,
-            boolean isUnitTest) {
+    private void applyDocumentSelection(SaplTestFixture fixture, @Nullable DocumentSpecificationContext docSpec) {
         switch (docSpec) {
         case null                              -> {
             // Integration test with all documents from security
@@ -354,7 +353,7 @@ public class ScenarioInterpreter {
             val algorithm = parseCombiningAlgorithm(given.combiningAlgorithm);
             fixture.withCombiningAlgorithm(algorithm);
         } else if (given.configurationPath == null && given.pdpConfigurationPath == null) {
-            // No loaded config -- use framework default
+            // No loaded config. Use framework default.
             fixture.withCombiningAlgorithm(config.defaultAlgorithm());
         }
         // else: algorithm comes from loaded pdp.json (fixture resolves it)
@@ -460,7 +459,7 @@ public class ScenarioInterpreter {
             val returnValueOrError = ValueConverter.convertValueOrError(funcMock.returnValue);
 
             if (returnValueOrError.isError()) {
-                // Return error Value - causes policy evaluation to result in indeterminate
+                // Return error Value. It causes policy evaluation to result in indeterminate.
                 val errorMessage = returnValueOrError.errorMessage() != null ? returnValueOrError.errorMessage()
                         : ERROR_DEFAULT_MOCK_FUNCTION;
                 fixture.givenFunction(functionName, parameters, Value.error(errorMessage));
@@ -704,7 +703,7 @@ public class ScenarioInterpreter {
             AuthorizationDecisionMatcherContext ctx) {
         switch (ctx) {
         case AnyDecisionMatcherContext anyDecisionMatcherContext ->
-            // any - matches any decision, use predicate for flexibility
+            // "any" matches any decision. Use predicate for flexibility.
             decisionResult.expectDecisionMatches(Objects::nonNull);
         case IsDecisionMatcherContext isCtx             -> {
             // is permit|deny|...
@@ -729,7 +728,7 @@ public class ScenarioInterpreter {
                         && !Value.UNDEFINED.equals(decision.resource())
                         && DecisionMatcherHelper.matchesResourceConstraint(decision.resource(), resCtx.defaultMatcher));
             } else {
-                // Just "with resource" - check that resource is present (not UNDEFINED)
+                // Just "with resource". Check that resource is present (not UNDEFINED).
                 decisionResult.expectDecisionMatches(
                         decision -> decision != null && !Value.UNDEFINED.equals(decision.resource()));
             }
@@ -752,11 +751,11 @@ public class ScenarioInterpreter {
             return;
         }
         if (matchers.size() == 1) {
-            // Single matcher - use existing logic
+            // Single matcher. Use existing logic.
             applyDecisionMatcherExpectation(decisionResult, matchers.get(0));
             return;
         }
-        // Multiple matchers - combine into a single predicate
+        // Multiple matchers. Combine into a single predicate.
         decisionResult.expectDecisionMatches(decision -> {
             if (decision == null) {
                 return false;
@@ -796,7 +795,7 @@ public class ScenarioInterpreter {
             if (resCtx.defaultMatcher != null) {
                 yield DecisionMatcherHelper.matchesResourceConstraint(decision.resource(), resCtx.defaultMatcher);
             }
-            // Just "with resource" - resource is present
+            // Just "with resource" means the resource is present.
             yield true;
         }
         default                                         ->
@@ -912,11 +911,10 @@ public class ScenarioInterpreter {
         void addItem(GivenItemContext item, boolean isScenarioLevel) {
             switch (item) {
             case DocumentGivenItemContext docItem              -> {
-                // Only reject single document ('document') at scenario level - unit tests
-                // should have
-                // document at requirement level. Multiple documents ('documents') are allowed
-                // at
-                // scenario level for integration tests with different document combinations.
+                // Only reject single document ('document') at scenario level. Unit tests
+                // should have document at requirement level. Multiple documents ('documents')
+                // are allowed at scenario level for integration tests with different document
+                // combinations.
                 if (isScenarioLevel && docItem.documentSpecification() instanceof SingleDocumentContext) {
                     throw new TestValidationException(ERROR_UNIT_TEST_DOC_SPEC);
                 }

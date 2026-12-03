@@ -17,243 +17,113 @@
  */
 package io.sapl.functions.libraries;
 
-import io.sapl.api.model.*;
-import io.sapl.functions.DefaultFunctionBroker;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NumberValueLimits;
+import io.sapl.api.model.TextValue;
+import io.sapl.api.model.Value;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-@DisplayName("TomlFunctionLibrary")
+@DisplayName("toml library")
 class TomlFunctionLibraryTests {
 
-    @Test
-    void whenLoadedIntoBrokerThenNoError() {
-        val functionBroker = new DefaultFunctionBroker();
-        assertThatCode(() -> functionBroker.load(new TomlFunctionLibrary())).doesNotThrowAnyException();
-    }
-
-    @Test
-    void whenSimpleKeyValuePairsThenParsesCorrectly() {
-        val toml   = """
-                cultist = "Wilbur Whateley"
-                role = "ACOLYTE"
-                securityLevel = 3
-                """;
-        val result = TomlFunctionLibrary.tomlToVal(Value.of(toml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val obj = (ObjectValue) result;
-        assertThat(obj).containsEntry("cultist", Value.of("Wilbur Whateley")).containsEntry("role", Value.of("ACOLYTE"))
-                .containsEntry("securityLevel", Value.of(3));
-    }
-
-    @Test
-    void whenTableThenParsesCorrectly() {
-        val toml   = """
-                [entity]
-                name = "Azathoth"
-                title = "Daemon Sultan"
-                threatLevel = 9
-                """;
-        val result = TomlFunctionLibrary.tomlToVal(Value.of(toml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val entity = (ObjectValue) ((ObjectValue) result).get("entity");
-        assertThat(entity).containsEntry("name", Value.of("Azathoth")).containsEntry("title", Value.of("Daemon Sultan"))
-                .containsEntry("threatLevel", Value.of(9));
-    }
-
-    @Test
-    void whenNestedTablesThenParsesCorrectly() {
-        val toml   = """
-                [ritual]
-                name = "Summoning"
-
-                [ritual.location]
-                site = "Miskatonic University"
-                dangerLevel = 5
-                """;
-        val result = TomlFunctionLibrary.tomlToVal(Value.of(toml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val ritual   = (ObjectValue) ((ObjectValue) result).get("ritual");
-        val location = (ObjectValue) ritual.get("location");
-        assertThat(ritual).containsEntry("name", Value.of("Summoning"));
-        assertThat(location).containsEntry("site", Value.of("Miskatonic University")).containsEntry("dangerLevel",
-                Value.of(5));
-    }
-
-    @Test
-    void whenArraysThenParsesCorrectly() {
-        val toml   = """
-                artifacts = ["Necronomicon", "Silver Key", "Shining Trapezohedron"]
-                threatLevels = [1, 2, 3, 4, 5]
-                """;
-        val result = TomlFunctionLibrary.tomlToVal(Value.of(toml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val obj       = (ObjectValue) result;
-        val artifacts = (ArrayValue) obj.get("artifacts");
-        assertThat(artifacts).hasSize(3);
-        assertThat(artifacts.getFirst()).isEqualTo(Value.of("Necronomicon"));
-
-        val threatLevels = (ArrayValue) obj.get("threatLevels");
-        assertThat(threatLevels).hasSize(5);
-        assertThat(threatLevels.getFirst()).isEqualTo(Value.of(1));
-    }
-
-    @Test
-    void whenArrayOfTablesThenParsesCorrectly() {
-        val toml   = """
-                [[investigators]]
-                name = "Carter"
-                sanity = 85
-
-                [[investigators]]
-                name = "Pickman"
-                sanity = 42
-                """;
-        val result = TomlFunctionLibrary.tomlToVal(Value.of(toml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val investigators = (ArrayValue) ((ObjectValue) result).get("investigators");
-        assertThat(investigators).hasSize(2);
-        assertThat((ObjectValue) investigators.getFirst()).containsEntry("name", Value.of("Carter"));
-        assertThat((ObjectValue) investigators.get(1)).containsEntry("name", Value.of("Pickman"));
+    private static Value json(String json) {
+        return JsonFunctionLibrary.jsonToVal(Value.of(json));
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "true", "false" })
-    void whenBooleansThenParsesCorrectly(String boolValue) {
-        val toml   = "sealed = " + boolValue;
-        val result = TomlFunctionLibrary.tomlToVal(Value.of(toml));
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        val expected = "true".equals(boolValue) ? Value.TRUE : Value.FALSE;
-        assertThat((ObjectValue) result).containsEntry("sealed", expected);
+    @MethodSource("documents")
+    @DisplayName("A document is read by TOML 1.0")
+    void whenDocumentIsValidThenItsValueIsRead(String rule, String toml, String expectedJson) {
+        assertThat(TomlFunctionLibrary.tomlToVal(Value.of(toml))).isEqualTo(json(expectedJson));
     }
 
-    @Test
-    void whenEmptyDocumentThenReturnsEmptyObject() {
-        val result = TomlFunctionLibrary.tomlToVal(Value.of(""));
-
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        assertThat((ObjectValue) result).isEmpty();
+    static Stream<Arguments> documents() {
+        return Stream.of(arguments("the empty document is the empty object", "", "{}"),
+                arguments("text, booleans and numbers", "a = \"text\"\nb = 'literal'\nc = true\nd = 1",
+                        "{\"a\":\"text\",\"b\":\"literal\",\"c\":true,\"d\":1}"),
+                arguments("the largest integer", "a = 9223372036854775807", "{\"a\":9223372036854775807}"),
+                arguments("integer notations", "a = 1_000\nb = 0x1F\nc = 0o17\nd = 0b11",
+                        "{\"a\":1000,\"b\":31,\"c\":15,\"d\":3}"),
+                arguments("floats keep their digits", "a = 12345678901234567.123\nb = 1e3",
+                        "{\"a\":12345678901234567.123,\"b\":1E+3}"),
+                arguments("dates and times are text",
+                        "a = 1979-05-27T07:32:00Z\nb = 1979-05-27 07:32:00z\nc = 1979-05-27\nd = 07:32:00",
+                        "{\"a\":\"1979-05-27T07:32:00Z\",\"b\":\"1979-05-27T07:32:00Z\",\"c\":\"1979-05-27\",\"d\":\"07:32:00\"}"),
+                arguments("tables", "[t]\nx = 1\n[t.u]\ny = \"z\"", "{\"t\":{\"x\":1,\"u\":{\"y\":\"z\"}}}"),
+                arguments("inline tables and arrays", "a = {b = 1, c = [1, 2]}", "{\"a\":{\"b\":1,\"c\":[1,2]}}"),
+                arguments("arrays of tables", "[[t]]\nx = 1\n[[t]]\nx = 2", "{\"t\":[{\"x\":1},{\"x\":2}]}"));
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "invalid = ", "[unclosed", "= value", "[table\nkey = value" })
-    void whenInvalidTomlThenReturnsError(String invalidToml) {
-        val result = TomlFunctionLibrary.tomlToVal(Value.of(invalidToml));
+    @MethodSource("rejectedDocuments")
+    @DisplayName("A text outside the contract is an error")
+    void whenDocumentIsRejectedThenError(String rule, String toml) {
+        assertThat(TomlFunctionLibrary.tomlToVal(Value.of(toml))).isInstanceOf(ErrorValue.class);
+    }
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to parse TOML:");
+    static Stream<Arguments> rejectedDocuments() {
+        return Stream.of(arguments("malformed", "a = "), arguments("a duplicate key", "a = 1\na = 2"),
+                arguments("an integer beyond 64 bit", "a = 9223372036854775808"), arguments("infinity", "a = inf"),
+                arguments("negative infinity", "a = -inf"), arguments("not a number", "a = nan"),
+                arguments("a float with too many decimal places",
+                        "a = 1\n[t]\nb = [1e-" + (NumberValueLimits.MAX_SCALE + 1) + "]"),
+                arguments("a float that is too large", "a = 1\nb = 1e" + (2 * NumberValueLimits.MAX_SCALE)),
+                arguments("input beyond the limit", "a = '" + "x".repeat(TextParseLimits.MAX_INPUT_CHARS) + "'"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("values")
+    @DisplayName("Written TOML reads back to the value it was written from")
+    void whenValueIsWrittenThenItReadsBack(String json) {
+        val value   = json(json);
+        val written = TomlFunctionLibrary.valToToml(value);
+
+        assertThat(TomlFunctionLibrary.tomlToVal((TextValue) written)).isEqualTo(value);
+    }
+
+    static Stream<String> values() {
+        return Stream.of("{\"a\":1,\"b\":\"text\",\"c\":true,\"d\":1.5}",
+                "{\"t\":{\"x\":1,\"u\":{\"y\":\"z\"}},\"l\":[1,2],\"lo\":[{\"k\":1},{\"k\":2}],\"e\":{},\"ea\":[]}",
+                "{\"a\":9223372036854775807}",
+                "{\"key with space\":1,\"q\":\"it's\",\"dq\":\"say \\\"hi\\\"\",\"nl\":\"l1\\nl2\"}");
     }
 
     @Test
-    void whenObjectToTomlThenConvertsCorrectly() {
-        val object = ObjectValue.builder().put("name", Value.of("Nyarlathotep"))
-                .put("title", Value.of("Crawling Chaos")).put("threatLevel", Value.of(8)).build();
+    @DisplayName("The empty object writes the empty text")
+    void whenObjectIsEmptyThenTextIsEmpty() {
+        assertThat(TomlFunctionLibrary.valToToml(Value.EMPTY_OBJECT)).isEqualTo(Value.EMPTY_TEXT);
+    }
 
-        val result = TomlFunctionLibrary.valToToml(object);
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unwritableValues")
+    @DisplayName("A value TOML cannot hold is an error")
+    void whenValueCannotBeWrittenThenError(String rule, String json) {
+        assertThat(TomlFunctionLibrary.valToToml(json(json))).isInstanceOf(ErrorValue.class);
+    }
 
-        assertThat(result).isInstanceOf(TextValue.class);
-        val tomlText = ((TextValue) result).value();
-        assertThat(tomlText).contains("name").contains("Nyarlathotep").contains("title").contains("Crawling Chaos")
-                .contains("threatLevel");
+    static Stream<Arguments> unwritableValues() {
+        return Stream.of(arguments("an array as document", "[1]"), arguments("a text as document", "\"text\""),
+                arguments("null", "{\"a\":null}"), arguments("null in an array", "{\"a\":[1,null]}"),
+                arguments("an integer beyond 64 bit", "{\"a\":9223372036854775808}"));
     }
 
     @Test
-    void whenNestedObjectToTomlThenConvertsCorrectly() {
-        val location = ObjectValue.builder().put("site", Value.of("R'lyeh")).build();
-        val ritual   = ObjectValue.builder().put("location", location).build();
+    @DisplayName("A value with an undefined or error value, or beyond the output limit, cannot be written")
+    void whenValueHoldsNoDataOrIsTooLargeThenWritingIsAnError() {
+        val oversized = Value.ofObject(Map.of("a", Value.of("a".repeat(TextOutputLimits.MAX_OUTPUT_CHARS))));
 
-        val result = TomlFunctionLibrary.valToToml(ritual);
-
-        assertThat(result).isInstanceOf(TextValue.class);
-        val tomlText = ((TextValue) result).value();
-        assertThat(tomlText).contains("location").contains("site").contains("R'lyeh");
-    }
-
-    @Test
-    void whenArrayToTomlThenConvertsCorrectly() {
-        val deities = ArrayValue.builder().add(Value.of("Dagon")).add(Value.of("Hydra")).build();
-        val object  = ObjectValue.builder().put("deities", deities).build();
-
-        val result = TomlFunctionLibrary.valToToml(object);
-
-        assertThat(result).isInstanceOf(TextValue.class);
-        val tomlText = ((TextValue) result).value();
-        assertThat(tomlText).contains("deities").contains("Dagon").contains("Hydra");
-    }
-
-    @Test
-    void whenEmptyObjectThenConvertsToEmptyToml() {
-        val result = TomlFunctionLibrary.valToToml(Value.EMPTY_OBJECT);
-
-        assertThat(result).isInstanceOf(TextValue.class);
-    }
-
-    @Test
-    void whenRoundTripThenPreservesData() {
-        val original   = """
-                [investigator]
-                name = "Carter"
-                sanity = 77
-                artifacts = ["Silver Key", "Lamp"]
-                """;
-        val parsed     = TomlFunctionLibrary.tomlToVal(Value.of(original));
-        val serialized = TomlFunctionLibrary.valToToml(parsed);
-        val reparsed   = TomlFunctionLibrary.tomlToVal((TextValue) serialized);
-
-        assertThat(reparsed).isInstanceOf(ObjectValue.class);
-        val investigator = (ObjectValue) ((ObjectValue) reparsed).get("investigator");
-        assertThat(investigator).containsEntry("name", Value.of("Carter")).containsEntry("sanity", Value.of(77));
-        assertThat((ArrayValue) investigator.get("artifacts")).hasSize(2);
-    }
-
-    @Test
-    void whenErrorValueToTomlThenReturnsErrorInsteadOfThrowing() {
-        val errorInput = Value.error("upstream computation failed");
-
-        val result = TomlFunctionLibrary.valToToml(errorInput);
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to convert value to TOML:");
-    }
-
-    @Test
-    void whenUndefinedValueToTomlThenReturnsErrorInsteadOfThrowing() {
-        val result = TomlFunctionLibrary.valToToml(Value.UNDEFINED);
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).startsWith("Failed to convert value to TOML:");
-    }
-
-    @Test
-    void whenSerializedOutputExceedsMaximumThenReturnsError() {
-        val object = ObjectValue.builder().put("payload", oversizedOutputText()).build();
-
-        val result = TomlFunctionLibrary.valToToml(object);
-
-        assertThat(result).isInstanceOfSatisfying(ErrorValue.class,
-                error -> assertThat(error.message()).contains("Output exceeds the maximum length"));
-    }
-
-    @Test
-    void whenTomlExceedsMaxInputThenError() {
-        val result = TomlFunctionLibrary.tomlToVal(Value.of("a".repeat(1024 * 1024 + 1)));
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("exceeds");
-    }
-
-    private static Value oversizedOutputText() {
-        return Value.of("a".repeat(TextOutputLimits.MAX_OUTPUT_CHARS));
+        assertThat(Stream.of(Value.UNDEFINED, Value.error("failed"), oversized).map(TomlFunctionLibrary::valToToml))
+                .hasOnlyElementsOfType(ErrorValue.class);
     }
 }

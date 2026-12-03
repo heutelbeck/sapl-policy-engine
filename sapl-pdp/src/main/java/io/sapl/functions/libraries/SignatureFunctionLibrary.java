@@ -93,8 +93,7 @@ public class SignatureFunctionLibrary {
             ```sapl
             policy "verify api signature"
             permit
-                action == "api:call"
-            where
+                action == "api:call";
                 var payload = action.requestBody;
                 var sig = action.headers.signature;
                 var pubKey = subject.registeredPublicKey;
@@ -113,8 +112,7 @@ public class SignatureFunctionLibrary {
             ```sapl
             policy "verify document"
             permit
-                action == "view"
-            where
+                action == "view";
                 signature.isValidRsaSha256(
                     resource.content,
                     resource.signature,
@@ -143,13 +141,13 @@ public class SignatureFunctionLibrary {
 
     private static final int NO_CURVE_CHECK = 0;
 
-    private static final String ERROR_ALGORITHM_NOT_SUPPORTED  = "Signature algorithm not supported: ";
-    private static final String ERROR_CURVE_MISMATCH           = "Public key is not on the expected elliptic curve. Expected %s but the key uses %s.";
-    private static final String ERROR_FAILED_TO_VERIFY         = "Failed to verify signature: ";
-    private static final String ERROR_INVALID_PUBLIC_KEY       = "Invalid public key: ";
-    private static final String ERROR_NOT_EC_KEY               = "Public key is not an elliptic curve key.";
-    private static final String ERROR_SIGNATURE_FORMAT_INVALID = "Signature must be in hexadecimal or Base64 format. Hex parsing failed: %s. Base64 parsing failed: %s";
-    private static final String ERROR_VERIFICATION_FAILED      = "Signature verification failed: ";
+    static final String ERROR_ALGORITHM_NOT_SUPPORTED  = "Signature algorithm not supported: %s.";
+    static final String ERROR_CURVE_MISMATCH           = "Public key is not on the expected elliptic curve. Expected %s but the key uses %s.";
+    static final String ERROR_FAILED_TO_VERIFY         = "Failed to verify signature: %s";
+    static final String ERROR_INVALID_PUBLIC_KEY       = "Invalid public key: %s";
+    static final String ERROR_NOT_EC_KEY               = "Public key is not an elliptic curve key.";
+    static final String ERROR_SIGNATURE_FORMAT_INVALID = "Signature must be in hexadecimal or Base64 format. Hex parsing failed: %s. Base64 parsing failed: %s.";
+    static final String ERROR_VERIFICATION_FAILED      = "Signature verification failed: %s";
 
     @Function(docs = """
             ```isValidRsaSha256(TEXT message, TEXT signature, TEXT publicKeyPem)```: Validates an RSA signature using SHA-256.
@@ -365,13 +363,13 @@ public class SignatureFunctionLibrary {
         } catch (CryptoException exception) {
             return Value.error(exception.getMessage());
         } catch (NoSuchAlgorithmException exception) {
-            return Value.error(ERROR_ALGORITHM_NOT_SUPPORTED + signatureAlgorithm);
+            return Value.error(ERROR_ALGORITHM_NOT_SUPPORTED, signatureAlgorithm);
         } catch (InvalidKeyException exception) {
-            return Value.error(ERROR_INVALID_PUBLIC_KEY + exception.getMessage());
+            return Value.error(ERROR_INVALID_PUBLIC_KEY, exception.getMessage());
         } catch (SignatureException exception) {
-            return Value.error(ERROR_VERIFICATION_FAILED + exception.getMessage());
+            return Value.error(ERROR_VERIFICATION_FAILED, exception.getMessage());
         } catch (Exception exception) {
-            return Value.error(ERROR_FAILED_TO_VERIFY + exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_VERIFY, exception.getMessage());
         }
     }
 
@@ -436,11 +434,18 @@ public class SignatureFunctionLibrary {
             return HexFormat.of().parseHex(cleanedSignature);
         } catch (IllegalArgumentException hexParsingFailed) {
             try {
-                return Base64.getDecoder().decode(cleanedSignature);
+                return parseSignatureBase64(cleanedSignature);
             } catch (IllegalArgumentException base64ParsingFailed) {
                 throw new CryptoException(ERROR_SIGNATURE_FORMAT_INVALID.formatted(hexParsingFailed.getMessage(),
                         base64ParsingFailed.getMessage()), base64ParsingFailed);
             }
         }
+    }
+
+    private static byte[] parseSignatureBase64(String text) {
+        if (text.indexOf('-') >= 0 || text.indexOf('_') >= 0) {
+            return Base64.getUrlDecoder().decode(text);
+        }
+        return Base64.getDecoder().decode(text);
     }
 }

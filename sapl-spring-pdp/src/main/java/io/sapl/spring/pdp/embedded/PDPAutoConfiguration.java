@@ -67,7 +67,7 @@ import io.sapl.attributes.broker.AttributeRepository;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.functions.libraries.crypto.PemUtils;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.CoarseClock;
 import io.sapl.pdp.IdFactory;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
@@ -141,11 +141,11 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnProperty(prefix = "io.sapl.pdp.embedded", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class PDPAutoConfiguration {
 
-    private static final String ERROR_FAILED_TO_PARSE_KEY_IN_CATALOGUE = "Failed to parse public key '%s' in key catalogue.";
-    private static final String ERROR_FAILED_TO_PARSE_PUBLIC_KEY       = "Failed to parse Ed25519 public key.";
-    private static final String ERROR_FAILED_TO_READ_PUBLIC_KEY        = "Failed to read public key from: ";
-    private static final String ERROR_FAILED_TO_READ_SECRETS_KEY       = "Failed to read a secrets decryption key.";
-    private static final String ERROR_INVALID_SECRETS_KEY_ENTRY        = "Secrets decryption key lists must not contain null or blank entries.";
+    static final String ERROR_FAILED_TO_PARSE_KEY_IN_CATALOGUE = "Failed to parse public key '%s' in key catalogue.";
+    static final String ERROR_FAILED_TO_PARSE_PUBLIC_KEY       = "Failed to parse Ed25519 public key.";
+    static final String ERROR_FAILED_TO_READ_PUBLIC_KEY        = "Failed to read public key from: ";
+    static final String ERROR_FAILED_TO_READ_SECRETS_KEY       = "Failed to read a secrets decryption key.";
+    static final String ERROR_INVALID_SECRETS_KEY_ENTRY        = "Secrets decryption key lists must not contain null or blank entries.";
 
     @Bean
     @ConditionalOnMissingBean
@@ -285,10 +285,10 @@ public class PDPAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    BlockingPolicyDecisionPoint blockingPolicyDecisionPoint(PdpVoterSource pdpVoterSource,
+    MultiplexingBlockingPolicyDecisionPoint blockingPolicyDecisionPoint(PdpVoterSource pdpVoterSource,
             AttributeBroker attributeBroker, IdFactory idFactory, InstantSource timestampSource) {
         log.debug("Deploying embedded Policy Decision Point.");
-        return new BlockingPolicyDecisionPoint(pdpVoterSource, attributeBroker, idFactory, timestampSource);
+        return new MultiplexingBlockingPolicyDecisionPoint(pdpVoterSource, attributeBroker, idFactory, timestampSource);
     }
 
     /**
@@ -305,7 +305,7 @@ public class PDPAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean
         @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-        ReactivePolicyDecisionPoint reactivePolicyDecisionPoint(BlockingPolicyDecisionPoint blockingPdp) {
+        ReactivePolicyDecisionPoint reactivePolicyDecisionPoint(MultiplexingBlockingPolicyDecisionPoint blockingPdp) {
             return new DelegatingReactivePolicyDecisionPoint(blockingPdp);
         }
     }

@@ -25,9 +25,13 @@ import com.nimbusds.jose.crypto.factories.DefaultJWSVerifierFactory;
 import com.nimbusds.jose.proc.JWSVerifierFactory;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import io.sapl.functions.libraries.crypto.EdDsaJwsVerifier;
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NullValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.stream.Stream;
@@ -38,7 +42,10 @@ import io.sapl.api.stream.Streams;
 import io.sapl.api.stream.TimeScheduler;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -48,6 +55,8 @@ import java.security.PublicKey;
 import java.text.ParseException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -97,7 +106,9 @@ public class JWTPolicyInformationPoint {
             policy "require valid jwt"
             permit
               <jwt.token>.valid;
+            ```
 
+            ```sapl
             policy "role check"
             permit action == "admin:action";
               "admin" in <jwt.token>.payload.roles;
@@ -107,8 +118,23 @@ public class JWTPolicyInformationPoint {
             The attribute returns an object with:
             * `header`: Decoded JWT header (algorithm, key ID, etc.)
             * `payload`: Decoded JWT payload with time claims converted to ISO-8601
+            * `scopeArray`: Array of the scope names in the claim `scope`, or in `scp` if `scope` is missing or null
             * `valid`: Boolean indicating current validity
             * `validity`: Detailed validity state string
+
+            **Scopes**
+
+            ```sapl
+            policy "admin scope"
+            permit
+              <jwt.token>.valid;
+              "admin" in <jwt.token>.scopeArray;
+            ```
+
+            A text claim is split at spaces, an array claim is taken as it is, and without either claim `scopeArray`
+            is empty. Like `payload`, it is also filled for an expired, untrusted or otherwise invalid token that can
+            be read. A negated test such as `!("blocked" in <jwt.token>.scopeArray)` is true when the claim is missing
+            or malformed.
 
             **Signature Verification**
 
@@ -202,11 +228,13 @@ public class JWTPolicyInformationPoint {
               directly in policy conditions.
             """;
 
-    private static final String ERROR_JWT_CONFIG_MISSING       = "The key 'jwt' with the configuration of public key server and key whitelist is missing from variables. All JWT tokens will be treated as if the signatures could not be validated.";
-    private static final String ERROR_KEY_PROVIDER_CONFIG_FAIL = "Key provider rejected the key-server configuration: {}";
+    static final String ERROR_JWT_CONFIG_MISSING       = "The key 'jwt' with the configuration of public key server and key whitelist is missing from variables. All JWT tokens will be treated as if the signatures could not be validated.";
+    static final String ERROR_KEY_PROVIDER_CONFIG_FAIL = "Key provider rejected the key-server configuration: {}";
 
     private static final JsonNodeFactory JSON   = JsonNodeFactory.instance;
-    private static final JsonMapper      MAPPER = JsonMapper.builder().build();
+    private static final JsonMapper      MAPPER = JsonMapper
+            .builder(JsonFactory.builder().streamReadConstraints(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS).build())
+            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
     private static final JWSVerifierFactory VERIFIER_FACTORY = new DefaultJWSVerifierFactory();
 
@@ -270,7 +298,8 @@ public class JWTPolicyInformationPoint {
             ```json
             {
               "header": { "kid": "key-1", "alg": "RS256" },
-              "payload": { "sub": "user123", "roles": ["admin"], "exp": "2026-02-15T..." },
+              "payload": { "sub": "user123", "roles": ["admin"], "scope": "read write", "exp": "2026-02-15T..." },
+              "scopeArray": ["read", "write"],
               "valid": true,
               "validity": "VALID"
             }
@@ -360,7 +389,7 @@ public class JWTPolicyInformationPoint {
     }
 
     private Stream<Value> tokenFromSecrets(String secretsKey, AttributeAccessContext ctx) {
-        val tokenValue = ctx.subscriptionSecrets().get(secretsKey);
+        val tokenValue = ctx.subscriptionSecrets().expose().get(secretsKey);
 
         if (!(tokenValue instanceof TextValue(String value))) {
             return Streams.just(buildTokenValue(null, ValidityState.MISSING_TOKEN));
@@ -397,25 +426,65 @@ public class JWTPolicyInformationPoint {
             builder.put("payload", Value.EMPTY_OBJECT);
         }
 
+        builder.put("scopeArray", parsedToken != null ? scopeArray(parsedToken.payload()) : Value.EMPTY_ARRAY);
         builder.put("valid", Value.of(ValidityState.VALID == state));
         builder.put("validity", Value.of(state.toString()));
 
         return builder.build();
     }
 
+    /** The scope names of a payload. The claim {@code scp} counts only if there is no claim {@code scope}. */
+    private static Value scopeArray(Value payload) {
+        if (!(payload instanceof ObjectValue claims)) {
+            return Value.EMPTY_ARRAY;
+        }
+        var scope = claims.getOrDefault("scope", Value.NULL);
+        if (scope instanceof NullValue) {
+            scope = claims.getOrDefault("scp", Value.NULL);
+        }
+        return switch (scope) {
+        case NullValue ignored   -> Value.EMPTY_ARRAY;
+        case ArrayValue names    -> names;
+        case TextValue(var text) -> Value.ofArray(
+                Arrays.stream(text.split(" ")).filter(name -> !name.isEmpty()).map(Value::of).toArray(Value[]::new));
+        default                  -> Value.ofArray(scope);
+        };
+    }
+
     private record ParsedToken(Value header, Value payload) {}
 
     private ParsedToken extractParsedToken(SignedJWT signedJwt) {
-        val payload = MAPPER.convertValue(signedJwt.getPayload().toJSONObject(), JsonNode.class);
+        val payload = exactTree(signedJwt.getPayload().toJSONObject(), signedJwt.getPayload().toString());
 
         ifPresentReplaceEpochFieldWithIsoTime(payload, "nbf");
         ifPresentReplaceEpochFieldWithIsoTime(payload, "exp");
         ifPresentReplaceEpochFieldWithIsoTime(payload, "iat");
 
-        val headerValue  = ValueJsonMarshaller
-                .fromJsonNode(MAPPER.convertValue(signedJwt.getHeader().toJSONObject(), JsonNode.class));
-        val payloadValue = ValueJsonMarshaller.fromJsonNode(payload);
-        return new ParsedToken(headerValue, payloadValue);
+        val header = signedJwt.getHeader();
+        return new ParsedToken(admitted(exactTree(header.toJSONObject(), header.getParsedBase64URL().decodeToString())),
+                admitted(payload));
+    }
+
+    // A tree the value model does not admit is not exposed, as JSON that is no object.
+    private static Value admitted(JsonNode tree) {
+        val value = ValueJsonMarshaller.fromJsonNode(tree);
+        if (value instanceof ErrorValue) {
+            return Value.NULL;
+        }
+        return value;
+    }
+
+    // The JOSE library reads numbers as double. Only JSON it accepted as an
+    // object is read again, as a tree that keeps the numbers as written.
+    private static JsonNode exactTree(Map<String, Object> accepted, String json) {
+        if (accepted == null) {
+            return JSON.nullNode();
+        }
+        try {
+            return MAPPER.readTree(json);
+        } catch (JacksonException e) {
+            return JSON.nullNode();
+        }
     }
 
     private void ifPresentReplaceEpochFieldWithIsoTime(JsonNode payload, String key) {
@@ -527,7 +596,7 @@ public class JWTPolicyInformationPoint {
 
     /**
      * Builds the JWS verifier for the token's algorithm. RSA, EC, and HMAC are
-     * delegated to Nimbus' {@link DefaultJWSVerifierFactory}; EdDSA is handled by
+     * delegated to Nimbus' {@link DefaultJWSVerifierFactory}. EdDSA is handled by
      * {@link EdDsaJwsVerifier} (JDK-native, Ed25519 and Ed448), which Nimbus'
      * default factory does not cover without Google Tink.
      */

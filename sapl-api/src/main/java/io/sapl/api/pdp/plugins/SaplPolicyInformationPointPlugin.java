@@ -27,7 +27,7 @@ import io.sapl.api.attributes.PolicyInformationPoint;
  * PF4J extension point through which a plugin contributes Policy Information
  * Points to the PDP.
  * <p>
- * A plugin implements this interface; to be loaded from a plugin JAR by the
+ * A plugin implements this interface. To be loaded from a plugin JAR by the
  * SAPL plugin engine the implementation is
  * additionally annotated with {@code org.pf4j.Extension}. The engine discovers
  * all such extensions, collects their

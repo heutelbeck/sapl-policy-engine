@@ -1,0 +1,194 @@
+# SAPL 5.0.0
+
+This release adds bundle carried extensions, sealed secrets, signed realm indexes, and optional admission limits on the SAPL Node transports.
+
+- PDP configuration bundles can carry extension data that the host runtime deploys transactionally with each configuration update. The capability is host specific and intentionally not covered in detail in the reference documentation.
+- Secrets in PDP configurations can be sealed as JWE tokens (ECDH-ES on X25519 with A256GCM) and are unsealed by the PDP at configuration load, so bundles at rest never contain cleartext secrets.
+- Realm indexes sign the set of bundles a consumer tracks (EdDSA JWS) and carry a monotonic sequence that rejects rollback and replay of older configurations.
+- The PDP configuration and bundle sources were reworked for robustness, with hardened parsing and consistent error handling across all source types.
+- SAPL Node gained optional global admission limits, caps on concurrent SSE streams, RSocket connections and streams per connection, and request rate limits on the unary endpoints. All default to unbounded, rejections fail closed with retriable errors and are observable through the `sapl.limits.rejections` metric. See the configuration reference for the `io.sapl.node.limits` properties.
+- SAPL Node JWT access can now be gated by scope via `io.sapl.node.oauth.required-scopes`, complementing the audience gate, and `oauth.pdp-id-claim` accepts dot-separated paths into nested claims, validated at startup.
+- The HTTP policy information point now binds credentials to destinations. A credential is a named `secrets.http.<key>` entry carrying its headers and an `allowedBaseUrls` allowlist; policies can no longer supply credential headers, and a secret is sent only to a URL matching its allowlist by scheme, host, port, and path prefix. Fail closed, no unnamed default credential.
+- The `units` functions recognize unit suffixes independently of the JVM default locale.
+- `time.timeBetween` resolves the unit name independently of the JVM default locale.
+- `x509.hasDnsName` compares DNS names independently of the JVM default locale.
+- The size limit messages of the text format functions (JSON, CSV, XML, YAML, TOML, sanitization) name the limit in ASCII digits under every JVM default locale.
+- `array.range` and `array.rangeStepped` accept bounds and steps written as whole decimals such as `4.0`.
+- The `bitwise` functions accept operands and positions written as whole decimals such as `4.0`.
+- Error messages created with `Value.error(format, args)` and `Value.errorAt(location, format, args)` are formatted with the root locale, so numbers appear in ASCII digits under every JVM default locale.
+- The `permissions` functions accept permission values written as whole decimals such as `6.00`.
+- `array.sort` orders numbers by their exact value. Integers beyond 2^53 and decimals that differ past double precision no longer end up in the wrong order.
+- `math.clamp` compares exact values and returns the selected number unchanged. Numbers beyond double precision are no longer rounded, and reversed bounds that are equal as doubles are rejected.
+- `string.join` keeps empty elements as fields. `string.join(["", "a"], ",")` returns `",a"` instead of `"a"`.
+- Breaking: `string.length`, `indexOf`, `lastIndexOf`, `substring`, `substringRange`, `leftPad`, `rightPad` and `standard.length` on text count Unicode code points instead of UTF-16 code units. Characters outside the Basic Multilingual Plane count once and are never split.
+- `filter.blacken` counts the disclosed prefix and suffix and the automatic number of replacements in Unicode code points. Characters outside the Basic Multilingual Plane are masked once and never split.
+- Breaking: `compilerOptions` are validated when a configuration is loaded. A configuration is rejected if it sets an unknown option, a value of the wrong type, or a number that is not a whole number in range. Limits must be at least 1, `minPoliciesForIndexing` at least 0. `CompilationContext` holds a typed `CompilerOptions` record, and its `OPTION_`, `DEFAULT_` constants and option reader methods are removed.
+- An error found while folding constants at compile time reports the source location of its own expression. Two equal expressions that fail the same way no longer both report the location of the first one.
+- `keys.jwkFromPublicKey` writes EC coordinates at the full field width of the curve, including leading zero bytes, as RFC 7518 requires.
+- The `signature` functions accept signatures in URL-safe Base64 as documented. Before, only the standard alphabet was decoded.
+- Breaking: `x509.extractCommonName` returns the CN of the most specific relative name when a subject contains several common names. Before, it returned the most general one.
+- `x509.hasDnsName` no longer matches a name with an empty leftmost label such as `.example.com` against a wildcard name such as `*.example.com`.
+- Breaking: `cidr.getUsableHostCount`, `getFirstUsableAddress` and `getLastUsableAddress` treat blocks of one or two addresses as fully usable. IPv4 `/31` has 2 usable hosts and `/32` has 1 instead of 0, IPv6 `/127` has 2 and `/128` has 1, and the first and last usable address stay inside the block.
+- Breaking: the `cidr` functions accept only IPv4 dotted quads without leading zeros and the IPv6 text forms of RFC 4291, each with an optional decimal prefix. Empty text, single numbers, hexadecimal or binary parts, zones, masks, ranges, wildcards and surrounding whitespace are invalid. Functions return an error for them and `cidr.isValid` returns false.
+- `cidr.merge` no longer loses blocks. `cidr.merge(["192.168.0.0/16", "10.0.0.0/8"])` returned only the first block, and an input with the highest address of a family failed. Results are sorted by address family with IPv4 first, then by lowest address.
+- Breaking: `cidr.anonymizeIp` returns the CIDR block including its prefix, for example `192.168.1.0/24` instead of `192.168.1.0`. An input block with a shorter prefix keeps that prefix. `cidr.hashIpPrefix` hashes this block, so its results change and differ between prefix lengths.
+- Breaking: `cidr.contains`, `containsMatches` and `intersects` compare across address families by mapping IPv4 into `::ffff:0:0/96`. `cidr.contains("10.0.0.0/8", "::ffff:10.0.0.5")` is true instead of false.
+- Breaking: the Base64 and Base64 URL functions in `encoding` require zero unused pad bits, so `Zh==` is invalid and `Zg==` encodes `f`. Strict and lenient functions accept the empty string. Only the lenient functions accept omitted padding. The error texts for invalid Base64 changed.
+- Breaking: `csv.csvToVal` rejects duplicate headers. Before, the later column silently replaced the earlier one.
+- Breaking: `csv.valToCsv` rejects the export when two field names of one object become the same header after formula escaping. Before, one cell was lost.
+- Breaking: `csv.valToCsv` accepts only text, numbers, booleans and null as cells. Arrays and objects are rejected, and error and undefined cells return an error instead of throwing.
+- Breaking: `time.timeBetween` compares dates in UTC for `WEEKS` and larger units. Before, it used the default time zone of the host.
+- Breaking: `semver.isPreRelease` and the `isPreRelease` field of `semver.parse` are true only for versions with pre-release identifiers. `semver.isPreRelease("0.1.0")` is false instead of true.
+- The return schemas of `semver.maxSatisfying` and `semver.minSatisfying` include `null`.
+- The return schemas of `array.min` and `array.max` include `string`.
+- `graph.reachable_paths` reports "The paths exceed the maximum of 1000000 steps." when its step limit is exceeded. Before, it named the transitive closure limit.
+- Breaking: glob character classes keep an escaped hyphen literal, so `[a\-c]` matches `a`, `-` and `c` but not `b`. Commas and braces inside a class within an alternative group belong to the class, as in `{[a,b],x}`.
+- Breaking: `geo.isWithinDistance` and `geo.distance` return an error when a geometry is empty. Before, the distance was 0 and `isWithinDistance` was true.
+- The `geo` functions report an exceeded size, vertex, member or comparison limit with its own message instead of "Invalid GeoJSON geometry.".
+- Jackson 3 is managed at 3.3.0 for the core and all data formats.
+- `xml.xmlToVal` reads an element marked with `xsi:nil="true"` as `null` in any attribute position. Before, the marker only applied as the first attribute.
+- `time.durationFromISO` reads durations that combine calendar and clock parts or use weeks, such as `P1Y2M3DT4H5M6S`, `P1MT1M` and `P2W`. Before, these were errors.
+- `time.durationFromISO` and `time.durationToISOVerbose` count a year as exactly 31556952000 ms. Before, a year was 1 ms short, so `P1Y` was 31556951999.
+- Breaking: caret ranges below major version one with omitted or wildcard parts follow node-semver in `semver.satisfies`, `semver.maxSatisfying` and `semver.minSatisfying`. `^0.0.x` and `^0.0` mean `>=0.0.0 <0.1.0`, `^0.x` and `^0` mean `>=0.0.0 <1.0.0`, `^0.1.x` and `^0.1` mean `>=0.1.0 <0.2.0`.
+- Breaking: EC public keys must use P-256, P-384 or P-521. A key on another curve is an error in the `keys`, `signature` and `jwt` functions. Before, `keys` produced a JWK without a valid curve name.
+- `jsonschema.isCompliantWithExternalSchemas` and `jsonschema.validateWithExternalSchemas` compare numbers in external schemas exactly. Before, numbers beyond the range of doubles such as `1e1000` were not read exactly.
+- Breaking: `cidr.isPublicRoutable` follows the IANA special-purpose registries and is true only if every address of the input is globally reachable. IPv6 outside `2000::/3`, such as `4000::1`, and blocks that contain special ranges, such as `0.0.0.0/0`, are no longer public.
+- Breaking: `xml.valToXml` returns an error for a field name that is not an XML element name, such as `a b` or `<y>`. Before, it wrote markup that was not well formed.
+- An error returned by a function carries the source location of the function call. Before, it had no location.
+- Breaking: `yaml.yamlToVal` reads by the YAML 1.2 Core schema. `~` and the empty scalar are null, `True` and `FALSE` are booleans, `0o17` and `0x1F` are numbers. Before, these were text.
+- `yaml.yamlToVal` resolves aliases and keeps the digits of decimals. Before, an alias such as `*x` was read as the text `x`, and `12345678901234567890.123` lost digits.
+- Breaking: `yaml.yamlToVal` returns an error for a text with no or several documents, for `.inf` and `.nan`, for unknown tags and for more than 50 aliases to collections. Before, only the first document was read and `.inf` was an error value inside the result.
+- Breaking: `csv.csvToVal` skips empty lines, removes a leading byte order mark and keeps header names as written. Before, an empty line was a record, the mark stayed in the first name and names were trimmed.
+- Breaking: `csv.valToCsv` ends records with CRLF. Before, it wrote LF.
+- Breaking: `toml.tomlToVal` returns an error for `inf`, `nan` and integers outside signed 64 bit. Before, infinity was an error value inside the result and larger integers were read.
+- Breaking: `toml.valToToml` returns an error for a value that is not an object, for null and for whole numbers outside signed 64 bit. The empty object writes the empty text.
+- Breaking: an even number of negations checks that its operand is a boolean. `!!5`, `!!"text"` and `!!{}` are errors. Before, they evaluated to the operand.
+- Breaking: the FlatBuffers codec `io.sapl.api.flatbuffers` and the schema `sapl_types.fbs` are removed. No transport used them.
+- Breaking: a JSON document with a number that the value model cannot hold is rejected as a whole, in authorization subscriptions, in `pdp.json` and wherever values are read from JSON. The value model holds numbers of at most 1000 digits with a scale of at most 1000. Before, such a number became an error value in its place, and numbers of more than 1000 digits were accepted by some readers.
+- Breaking: a JSON text with a surrogate escape without its pair, such as `"\ud83d"`, is rejected. Before, it was read into a text that cannot be written as UTF-8.
+- Breaking: `json.jsonToVal` returns an error for a text with a number or text outside the value model. Before, the result held an error value at that position.
+- Whole numbers within 64 bits are written plainly in JSON, `1000` instead of `1E+3`.
+- Values nest at most 500 levels in every wire format. The SAPL Node reads and writes JSON values of that depth. Before, the limit differed by format, 499 in JSON and 1000 in protobuf.
+- Breaking: the protobuf codec encodes the secrets of a subscription as `ObjectValue`, as `sapl_types.proto` states. Before, it encoded them as a `Value` that holds an object, which other implementations of the schema reject. A 4.x client that sends secrets over protobuf is not understood by a 5.0 server.
+- Breaking: a protobuf subscription whose secrets are not an object is rejected. Before, the secrets were silently dropped.
+- Breaking: a protobuf text that is not valid UTF-8 is rejected. Before, the invalid bytes were replaced.
+- The protobuf codec leaves out fields that hold their default. A decision without obligations, advice and resource is two bytes.
+- New: `SaplBinaryCodec` in `sapl-api-codecs` reads and writes authorization subscriptions and decisions in the SAPL binary format, MIME type `application/vnd.sapl.binary`.
+- New: the RSocket transport speaks the SAPL binary format. A connection selects it with the data MIME type `application/vnd.sapl.binary` in its SETUP.
+- Breaking: the RSocket client sends the SAPL binary format by default. If the node refuses it, the client speaks protobuf for as long as it lives. `binaryFormat()` and `protobufFormat()` on the builder pin one format.
+- Breaking: the node refuses an RSocket SETUP whose data MIME type is not `application/vnd.sapl.binary`, `application/binary` or `application/x-protobuf` with `UNSUPPORTED_SETUP`. Before, any MIME type was read as protobuf.
+- Breaking: the RSocket client `ProtobufRemoteReactivePolicyDecisionPoint` is renamed to `RSocketRemotePolicyDecisionPoint`. The server bean `protobufRSocketServer` is named `rsocketPdpServer`.
+- Breaking: in the node CLI `--rsocket` selects the SAPL binary format with fallback to protobuf. `--json`, `--protobuf` and `--binary` pin a format, and the four exclude each other. `--host`, `--port` and `--rsocket-tls` need an RSocket option, `--url` excludes them.
+- Breaking: `sapl loadtest --rsocket` sends the SAPL binary format and ends with an error if the server refuses it. `--protobuf` selects protobuf.
+- The RSocket client keeps a pool of connections, set with `connections(int)` on the builder. It sends a request again on another connection when its connection has ended, at most once per connection of the pool.
+- New properties `io.sapl.pdp.remote.connections` (default 1) and `io.sapl.pdp.remote.format` (`auto`, `binary` or `protobuf`, default `auto`) for the RSocket client of the starter.
+- The starter raises the read and write limits of the application's `JsonMapper` to those of the SAPL value model: values nested 500 deep and numbers of up to 1010 characters.
+- An application with an embedded PDP gets the raised Jackson limits of the SAPL value model from `sapl-spring-pdp`, with or without the starter. A bean named `saplValueModelJsonLimits` replaces them.
+- In the SAPL binary format a decision without obligations, advice and resource is one byte, its verdict with the highest bit set, and indeterminate on its own is the empty payload.
+- New: the documentation specifies the SAPL binary format.
+- Breaking: regular expressions in `=~`, the `patterns` library, JSON Schema `pattern` and `patternProperties`, the Spring content filter and the test language use the syntax of the Rust `regex` crate through rustregex4j and match in linear time.
+- Breaking: look-ahead, look-behind, backreferences, atomic groups, possessive quantifiers and `\Q..\E` are not valid in regular expressions.
+- Breaking: `\d`, `\w`, `\s`, `\b` and `(?i)` follow Unicode. `(?-u:...)` or explicit classes such as `[0-9]` restrict them to ASCII.
+- Breaking: `patterns.isValidRegex` agrees with the matching functions. Patterns such as `(a+)+` are valid and usable, patterns beyond the size limits are invalid.
+- Breaking: errors of regular expressions name the pattern and the reason.
+- Breaking: `patterns.replaceAll` uses the replacement syntax of the regex crate. `$$` is a dollar sign, a backslash is literal, a missing group inserts nothing, `$10` is group 10.
+- Breaking: `patterns.split` keeps empty parts, also at both ends and for empty matches.
+- Breaking: a text matched by a regular expression is limited to 64 KiB of UTF-8, a pattern to 1024 bytes and 256 KiB compiled, the result of `replaceAll` to 64 KiB.
+- Breaking: a text the engine cannot search, because it is too long or holds an unpaired surrogate, is an error and never a non-match. `=~` and schema validation return an error, `sanitize.assertNoSqlInjection` reports an injection, a condition of the content filter denies access.
+- Breaking: a JSON schema with a pattern the engine refuses is an error, at compile time for enforced schemas and in every `jsonschema` function, also if the subject never reaches the pattern.
+- Breaking: schema validation is an error if a property name of the subject exceeds the text limit.
+- Breaking: character classes of globs treat `&` and `~` as literals.
+- Breaking: `Matchers.textMatching` and `text with regex` in the test language match the whole text in the syntax of the regex crate.
+- Breaking: the engine needs the native library of rustregex4j, for now available for Linux x86_64 with glibc and musl.
+- New: the compiler options `regexMaxPatternBytes`, `regexNestLimit`, `regexSizeLimitKilobytes`, `regexDfaSizeLimitKilobytes` and `regexMaxTextBytes` set the limits for `=~` and for enforced schemas.
+- The patterns library no longer logs refused patterns.
+- Breaking: `permissions.all()` and `permissions.none()` are renamed to `permissions.allPermissions()` and `permissions.noPermissions()`.
+- New: a function can declare `@Function(acceptsErrors = true)` to receive errors as arguments. Every other function is not called when an argument is an error, and that error is the result of the call.
+- `standard.onErrorMap`, `reflect.isError`, `reflect.isDefined` and `reflect.typeOf` receive the error they are meant to handle. `standard.onErrorMap(1/0, 999)` is `999` and `reflect.typeOf(1/0)` is `"ERROR"`.
+- New: `FunctionBroker.acceptsErrors(functionName, argumentCount)` and the `acceptsErrors` component of `FunctionSpecification`.
+- Breaking: loading a function library or policy information point fails if its name or the name of a function or attribute is a keyword that a policy can only write with backticks, such as `all` or `in`. Reserved identifiers such as `first` or `subject` stay allowed.
+- `Value.ofJson` and `ValueJsonMarshaller.json` keep numbers exactly as written. Decimals were read through `double` and lost digits beyond 17 and trailing zeros.
+- Breaking: `Value.ofJson` puts an error value in the place of a number beyond 1000 digits or a scale beyond 1000. Such decimals were rounded, and `1E-1001` was read as `0`.
+- `Value.ofJson` reads numbers with large exponents such as `1E1000`. They were refused as not finite.
+- The HTTP, JWT and MQTT policy information points keep the numbers of responses, tokens and payloads exactly.
+- Variables and compiler options in `pdp.json` keep their numbers exactly, also when the bundle builder rewrites `pdp.json`.
+- Breaking: a `pdp.json` variable that the value model cannot hold refuses the configuration.
+- Breaking: the `sapl` command line keeps numbers in `-s`, `-a`, `-r`, environment and secrets exactly and refuses an empty JSON argument and a number the value model cannot hold.
+- Breaking: the module `sapl-api-proto` is renamed to `sapl-api-codecs`. The packages `io.sapl.api.proto` and `io.sapl.api.binary` are unchanged.
+- Breaking: `ValueJsonMarshaller.fromJsonNode`, `ValueJsonMarshaller.json` and `Value.ofJson` return an error value for the whole document if it holds a number outside the value model. Before, the error stood in the place of the number.
+- Breaking: `ValueJsonMarshaller.json` and `Value.ofJson` return an error value for JSON text with an unpaired surrogate. They no longer throw on a number with an exponent beyond 32 bit.
+- Breaking: `yaml.yamlToVal` and `toml.tomlToVal` are an error for a number outside the value model. `yaml.yamlToVal` no longer throws on an exponent beyond 32 bit.
+- Breaking: the `<jwt.token>` attribute exposes `null` for a header or payload with a number outside the value model.
+- Breaking: an arithmetic result outside the value model (at most 1000 digits, scale magnitude at most 1000) is an error at the operator. The same holds for `array.sum`, `array.multiply`, `math.ceil`, `math.floor`, `math.round`, `units.parse` and `units.parseBytes`.
+- The OpenID Authorization API endpoint keeps the numbers in `properties` and `context` exactly. They were read as doubles.
+- Breaking: the OpenID Authorization API endpoint answers 400 for an attribute the value model does not admit.
+- The playground keeps the digits of variables and the spelling of numbers when it formats JSON.
+- `geo.geodesicDistance` and `geo.isWithinGeodesicDistance` overstated the distance to lines and polygons away from the equator, about 10 percent at latitude 50. Proximity checks could be wrongly false.
+- Breaking: the planar distance functions of the geo library return an error for more than 1,000,000 comparisons, the geodesic ones for more than 500,000 measurements.
+- Breaking: `geo` takes and returns geometries in WGS 84 with the longitude first. A `crs` member is accepted only for `EPSG:4326` and CRS84, and results have no `crs` member.
+- Breaking: `geo` is two-dimensional. Further ordinates are accepted and dropped from results. Altitudes of Traccar positions are kept.
+- Breaking: Longitude must be in -180 to 180 and latitude in -90 to 90 in all inputs and results of `geo` and `traccar`. Positions are rounded to eight decimals when they are read and written.
+- Breaking: A `Point` without a position, an empty member of a multi geometry and a ring of fewer than four positions are errors.
+- Breaking: `geo.geoDistance` and `geo.isSimple` are removed.
+- Breaking: `geo.union` and `geo.symDifference` take areas. `geo.intersection` takes two areas or a line and an area, and `geo.difference` an area or a line and an area. Everything else is an error.
+- Breaking: Overlays return only what has the dimension of the result. Areas that meet in an edge have an empty intersection.
+- Breaking: `geo.geodesicDistance` and `geo.isWithinGeodesicDistance` require a `Point` as one of the geometries.
+- Breaking: Relations, distances, overlays, comparisons of members, `area`, `centroid`, `buffer` and `convexHull` refuse geometries that are not valid. Nothing is repaired, also not by a buffer of width 0.
+- Breaking: Members of a `GeometryCollection` count on their own in `intersects`, `disjoint`, `within`, `contains`, `covers` and `coveredBy`. `touches`, `crosses`, `overlaps` and `boundary` refuse a `GeometryCollection`.
+- Breaking: `geo.milesToMeter` and `geo.yardToMeter` use the exact factors 1609.344 and 0.9144.
+- Breaking: KML and GML documents are errors if they hold a geometry that cannot be read, such as arcs, solids, tracks, models or references. Before, such geometries were skipped. A document type is an error.
+- Breaking: KML and GML rings must be closed and numbers must be decimal numbers.
+- Breaking: The reference system of GML is taken from `srsName`. `urn:ogc:def:crs:EPSG::4326` and `http://www.opengis.net/def/crs/EPSG/0/4326` mean latitude first. `EPSG:4326` states no order and is an error without `swapAxes`. Unknown reference systems are errors.
+- `geo.covers` and `geo.coveredBy` decide whether a geometry is in another one, edges included.
+- Breaking: `geo.gmlToGeoJSON` reads GML 2 and 3 and replaces `geo.gml2ToGeoJSON` and `geo.gml3ToGeoJSON`. It reads ETRS89, web Mercator and UTM on WGS 84 and ETRS89, with features, curves, surfaces and rings of curves. A surface of several patches is their area.
+- All geometries of all placemarks and features are read, several as a `GeometryCollection`. Polygons of a KML `MultiGeometry` that are no valid `MultiPolygon` are a `GeometryCollection`.
+- `geo.wktToGeoJSON` and `geo.gmlToGeoJSON` take `swapAxes`.
+- Geodesic distances run to the true nearest position of lines and areas, also across the antimeridian and the poles.
+- `geo.isValid` returns an error for areas with more than 1,000,000 pairs of close edges or 100,000,000 positions in pairs of close rings.
+- `traccar.traccarGeofenceToGeoJson` reads `CIRCLE` as a polygon with a radius in meters.
+- `traccar.traccarGeofenceDistance` returns the distance of a geofence that is a line.
+- GeoTools, spatial4j and jts-io-common are no longer dependencies, and the OSGeo repository is not needed.
+- Breaking: Empty geometries and empty members are errors in all relations but `geo.equalsExact`, in distances and in `geo.subset`. `geo.isEmpty` tells whether a geometry is empty.
+- Breaking: Relations, overlays and buffers have limits on the work they cause and return an error beyond. A buffer takes at most 21,000 edges and points.
+- Relations that depend on less than 0.00000001 degrees, such as lines along each other, are not reliable. The library documents its accuracy.
+- Breaking: `NumberValue` refuses a number outside the value model, `Value.of(BigDecimal)` returns an error value for it.
+- Breaking: a number literal in policies and in the test language is an error exactly if the value model cannot hold it. `1E1500` is accepted.
+- Protobuf carries every number of the value model.
+- Breaking: an extension file or extension secrets file that holds no JSON value of the value model rejects the configuration.
+- New: `<jwt.token>.scopeArray` holds the scope names of a token as an array.
+- `graphql.analyzeQuery` and `graphql.validateQuery` return an error when a number of the query has no representation in the value model, instead of a result with a nested error.
+- `graphql.analyzeQuery` and `graphql.validateQuery` keep the exact value of floats. They were read as doubles.
+- Breaking: building a bundle, also with `sapl bundle create`, fails for extensions, extension secrets or `secrets.json` that hold no JSON value of the value model.
+- Numbers in error messages of function libraries and function argument checks use ASCII digits under every JVM locale.
+- Breaking: timestamps in the `time` library and `x509.isValidAt` need seconds and an offset of `Z` or `+HH:MM` up to 18:00. Hour 24, `+01`, `+0100` and years beyond 9999 are refused, also for dates alone.
+- A leap second is accepted at any offset in the last second of a UTC day and reads as second 59 with the same fraction.
+- `time.validRFC3339` accepts lower-case `t` and `z` and refuses years with a sign and timestamps without seconds.
+- Breaking: `x509.isValidAt` refuses negative years.
+- A configuration has the same derived id under every JVM locale.
+- The node and its command line format numbers independently of the JVM locale.
+- Breaking: equal numbers have the same text. `"n=" + 1E2` is `"n=100"` instead of `"n=1E+2"`, and `"n=" + 2.50` is `"n=2.5"`. Magnitudes below `1e-6` or of at least `1e21` use scientific notation.
+- A constant of a policy keeps its key order and number notation when another policy has an equal constant in another form. Such constants could change the decision of a policy.
+- Breaking: the `configurationId` of a bundle manifest must be a JSON string.
+- A policy that is nested too deeply for its transformation is refused as invalid. Before, a `StackOverflowError` escaped.
+- A configuration whose indexing overflows the stack is refused like any other that does not compile, and the last good one is kept.
+- An error while a configuration is loaded, for example from too little memory, no longer ends the monitoring of its directory or bundle source. The PDP fails closed until the next configuration loads.
+- A decision whose evaluation overflows the stack is `INDETERMINATE`. Before, `decideOnce` threw a `StackOverflowError` and a stream of decisions hung.
+- Breaking: brackets in policies and test definitions nest at most 32 deep, and expressions are at most 256 deep. A variable counts with the depth of the expression that defines it. Before, the limit depended on the stack.
+- The local commands of the `sapl` CLI load the same function libraries and policy information points as the server, `geo`, `traccar` and `mqtt` included. Before, policies that use them were `INDETERMINATE` there.
+- Native executables are built with GraalVM Community.
+- A policy file or bundle that changes while a directory or bundle source loads for the first time is loaded again. Before, the change could be missed until the next one.
+- Breaking: a whole number within 64 bits has one form only. `1E2` and `100.0` are `100`, also where values are written as JSON, and `2.50 * 2` is `5` instead of `5.00`.
+- Breaking: the Docker image of SAPL Node no longer contains Spring Cloud Bindings. Service bindings of Kubernetes are not translated to Spring properties.
+- A PIP that cannot be attached is an error value of its attribute, and the decision stream stays open.
+- A PIP that takes over an attribute keeps the value the attribute had, from the repository or from a previous PIP, until it delivers its first value. Before, the attribute had no value in between.
+- The time of an attribute observation serves the audit of a decision only. If the clock of the attribute broker cannot be read, values are observed all the same and recorded at the epoch, and the failure is logged. Before, decisions became `INDETERMINATE` and their streams ended.
+- A PIP or an attribute repository that throws an `Error`, such as a `NoClassDefFoundError`, is an error value of its attributes. Before, opening a subscription could wait forever.
+- A PIP that opens a subscription of its own, for example by calling a service behind a PEP, waits for an attribute another thread is attaching instead of failing. Only a cyclic attribute dependency is an error.
+- Breaking: `BlockingPolicyDecisionPoint` is renamed to `MultiplexingBlockingPolicyDecisionPoint`. For decision interceptors, `TracedDecision.readSnapshot` is `readAttributeBindings`, `AttributeSnapshot` is `AttributeBinding`, and the attributes of a trace are keyed by `AttributeFinderInvocation`.
+- A PIP connection stays open across a change of the PDP configuration if the attribute, its arguments and its options are unchanged and its grace period has not ended. Before, every change of the configuration reconnected all PIPs.
+- Breaking: attributes have the option `gracePeriodMs` with a default of 2000. A PIP connection stays open for that time after its last reader is gone. Before, the embedded PDP closed it at once.
+- A head attribute finder `|<...>` keeps its first value for as long as its authorization subscription lasts. Before, it captured a new first value whenever it became an attribute dependency again, and an attribute given as its argument stayed subscribed.
+- A decision that depends on captured head values only releases its PIP connections. Before, they stayed open and every new value was evaluated again without changing the decision.
+- A streaming decision recovers after an evaluation that fails unexpectedly. It is INDETERMINATE for the attribute values that made the evaluation fail and follows the next values again. Before, it stayed INDETERMINATE until the PDP configuration changed. The same holds for multi-subscriptions.
+- `decideOnce` that has to wait for an attribute follows a change of the PDP configuration. Before, it answered with the configuration of the time of the request.
+- The wording of 20 error and log messages changed. Each is now made of whole sentences. Tools that match on these texts need an update.

@@ -77,7 +77,7 @@ public class JsonGraphVisualization extends Component implements HasSize, HasSty
     private static final String VALUE_MODE_PROPERTY        = "valueMode";
     public static final String  JSON_DATA                  = "jsonData";
 
-    private static final String ERROR_JSON_DATA_NULL = "JSON data cannot be null";
+    static final String ERROR_JSON_DATA_NULL = "JSON data cannot be null";
 
     private Dialog                 maximizeDialog;
     private JsonGraphVisualization maximizedVisualization;
@@ -161,8 +161,8 @@ public class JsonGraphVisualization extends Component implements HasSize, HasSty
      * <p>
      * When value mode is enabled, the component interprets special marker objects:
      * <ul>
-     * <li>{@code {"$undefined": true}} - rendered as an undefined node</li>
-     * <li>{@code {"$error": true, "message": "...", "location": "..."}} - rendered
+     * <li>{@code {"$undefined": true}}: rendered as an undefined node</li>
+     * <li>{@code {"$error": true, "message": "...", "location": "..."}}: rendered
      * as an error node</li>
      * </ul>
      *

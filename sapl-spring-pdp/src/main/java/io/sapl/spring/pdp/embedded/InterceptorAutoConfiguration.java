@@ -35,16 +35,16 @@ import org.springframework.context.annotation.Role;
  * This interceptor logs authorization decisions in various formats based on
  * configuration properties:
  * <ul>
- * <li>{@code io.sapl.pdp.embedded.print-trace} - Log the full JSON trace</li>
- * <li>{@code io.sapl.pdp.embedded.print-json-report} - Log a condensed JSON
+ * <li>{@code io.sapl.pdp.embedded.print-trace}: Log the full JSON trace</li>
+ * <li>{@code io.sapl.pdp.embedded.print-json-report}: Log a condensed JSON
  * report</li>
- * <li>{@code io.sapl.pdp.embedded.print-text-report} - Log a human-readable
+ * <li>{@code io.sapl.pdp.embedded.print-text-report}: Log a human-readable
  * text report</li>
- * <li>{@code io.sapl.pdp.embedded.pretty-print-reports} - Pretty-print JSON
+ * <li>{@code io.sapl.pdp.embedded.pretty-print-reports}: Pretty-print JSON
  * output</li>
- * <li>{@code io.sapl.pdp.embedded.print-subscription-events} - Log subscription
+ * <li>{@code io.sapl.pdp.embedded.print-subscription-events}: Log subscription
  * lifecycle events</li>
- * <li>{@code io.sapl.pdp.embedded.print-unsubscription-events} - Log
+ * <li>{@code io.sapl.pdp.embedded.print-unsubscription-events}: Log
  * unsubscription lifecycle events</li>
  * </ul>
  * <p>

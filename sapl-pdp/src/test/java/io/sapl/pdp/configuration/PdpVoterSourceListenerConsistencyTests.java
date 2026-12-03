@@ -52,7 +52,7 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.functions.DefaultFunctionBroker;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
 import io.sapl.pdp.configuration.PreparationResult.Accepted;
 import io.sapl.pdp.plugins.MutablePluginsSource;
@@ -166,7 +166,8 @@ class PdpVoterSourceListenerConsistencyTests {
                         of(ORIGINAL_ENDPOINT));
                 softly.assertThat(status).returns(PdpState.STALE, PdpStatus::state).returns("original",
                         PdpStatus::configurationId);
-                softly.assertThat(status.lastError()).contains("Configuration 'rejected'", PDP_ID);
+                softly.assertThat(status.lastError())
+                        .startsWith(PdpVoterSource.ERROR_CONFIGURATION_REJECTED.formatted("rejected", PDP_ID, ""));
                 softly.assertThat(served.metadata().configurationId()).isEqualTo("original");
                 softly.assertThat(actualDecision).isEqualTo(Decision.PERMIT);
             });
@@ -184,7 +185,8 @@ class PdpVoterSourceListenerConsistencyTests {
     }
 
     private Decision decision(PdpVoterSource source) {
-        val pdp          = new BlockingPolicyDecisionPoint(source, attributeBroker, new ThreadLocalRandomIdFactory());
+        val pdp          = new MultiplexingBlockingPolicyDecisionPoint(source, attributeBroker,
+                new ThreadLocalRandomIdFactory());
         val subscription = AuthorizationSubscription.of("alice", "read", "archive");
         return pdp.decideOnce(subscription, PDP_ID).decision();
     }

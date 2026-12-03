@@ -50,7 +50,7 @@ import java.util.function.Predicate;
  */
 public class CanonicalPolicyIndex implements PolicyIndex {
 
-    private static final String ERROR_NON_BOOLEAN_APPLICABILITY = "Document applicability is a non-boolean constant value: %s. This violates the compilation contract.";
+    static final String ERROR_NON_BOOLEAN_APPLICABILITY = "Document applicability is a non-boolean constant value: %s. This violates the compilation contract.";
 
     private final CanonicalIndexData             indexData;
     private final List<CompiledDocument>         alwaysApplicable;

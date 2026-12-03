@@ -19,15 +19,16 @@ package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Poll;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import lombok.val;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
@@ -43,7 +44,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,18 +51,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Validates the {@code PolicyInformationPointAttributeBroker} on:
  *
  * <ul>
- * <li>dispatch coalescing on a slow consumer,</li>
- * <li>absence-versus-error semantics at the broker boundary,</li>
+ * <li>coalescing of notifications on a slow subscriber,</li>
+ * <li>the first value placeholder versus an error at the broker boundary,</li>
  * <li>list-of-candidates freshness across {@code fresh=true} and
- * {@code fresh=false} consumers,</li>
+ * {@code fresh=false} subscribers,</li>
  * <li>grace period and the skip-when-alternatives optimization,</li>
- * <li>hot-swap UNDEFINED-jitter suppression.</li>
+ * <li>no transient UNDEFINED at a swap.</li>
  * </ul>
  *
  * The pre-existing
  * {@link PolicyInformationPointAttributeBrokerTests} still covers
- * catalog management, the gate, refcount lifecycle, and hot-swap
- * mailbox preservation. This class extends those with domain-driven
+ * catalog management, the gate, refcount lifecycle, and that a swap
+ * keeps the attribute binding. This class extends those with domain-driven
  * scenarios for the new semantics.
  */
 @DisplayName("PolicyInformationPointAttributeBroker spec coverage")
@@ -80,47 +80,43 @@ class PipBrokerSpecTests {
     }
 
     private static AttributeFinderInvocation invocation(String fqn, boolean fresh) {
-        return new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(), Duration.ofSeconds(1),
-                Duration.ofMillis(100), Duration.ofMillis(100), 0L, fresh, EMPTY_CONTEXT);
+        return invocation(fqn, fresh, Duration.ZERO);
+    }
+
+    private static AttributeFinderInvocation invocation(String fqn, boolean fresh, Duration gracePeriod) {
+        return new AttributeFinderInvocation("test-pdp", fqn, List.of(), new AttributeOptions(Duration.ofSeconds(1),
+                Duration.ofMillis(100), Duration.ofMillis(100), gracePeriod, 0L, fresh), EMPTY_CONTEXT);
     }
 
     private static AttributeFinderInvocation invocation(String fqn, boolean fresh, Duration initialTimeOut,
             long retries) {
-        return new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(), initialTimeOut,
-                Duration.ofMillis(50), Duration.ofMillis(30), retries, fresh, EMPTY_CONTEXT);
+        return new AttributeFinderInvocation("test-pdp", fqn, List.of(), new AttributeOptions(initialTimeOut,
+                Duration.ofMillis(50), Duration.ofMillis(30), Duration.ZERO, retries, fresh), EMPTY_CONTEXT);
     }
 
-    private static SubscriptionKey key(String fqn) {
-        return new SubscriptionKey(invocation(fqn, false), false);
-    }
-
-    private static SubscriptionKey key(String fqn, boolean fresh) {
-        return new SubscriptionKey(invocation(fqn, fresh), false);
-    }
-
-    private static SubscriptionKey key(String fqn, boolean fresh, Duration initialTimeOut, long retries) {
-        return new SubscriptionKey(invocation(fqn, fresh, initialTimeOut, retries), false);
+    private static AttributeFinderInvocation invocation(String fqn) {
+        return invocation(fqn, false);
     }
 
     private static final class Recorder {
-        final List<Map<SubscriptionKey, AttributeSnapshot>> snapshots = new CopyOnWriteArrayList<>();
-        private final Set<SubscriptionKey>                  deps;
+        final List<Map<AttributeFinderInvocation, AttributeBinding>> notifications = new CopyOnWriteArrayList<>();
+        private final Set<AttributeFinderInvocation>                 attributeDependencies;
 
-        Recorder(Set<SubscriptionKey> deps) {
-            this.deps = deps;
+        Recorder(Set<AttributeFinderInvocation> attributeDependencies) {
+            this.attributeDependencies = attributeDependencies;
         }
 
-        Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> asCallback() {
-            return snapshot -> {
-                snapshots.add(snapshot);
-                return deps;
+        AttributeBindingsListener asListener() {
+            return bindings -> {
+                notifications.add(bindings);
+                return attributeDependencies;
             };
         }
     }
 
     private static void sleepUninterruptibly(Duration duration) {
         try {
-            // No condition to await: coalescing and absence-over-a-window checks only hold
+            // No condition to await: coalescing and checks that nothing arrives during a window only hold
             // if real time elapses.
             Thread.sleep(duration.toMillis());
         } catch (InterruptedException e) {
@@ -129,31 +125,31 @@ class PipBrokerSpecTests {
         }
     }
 
-    private static Value lastValue(Recorder r, SubscriptionKey k) {
-        return r.snapshots.get(r.snapshots.size() - 1).get(k).value();
+    private static Value lastValue(Recorder r, AttributeFinderInvocation k) {
+        return r.notifications.get(r.notifications.size() - 1).get(k).value();
     }
 
     @Nested
-    @DisplayName("dispatch coalescing")
-    class DispatchCoalescing {
+    @DisplayName("coalescing of notifications")
+    class NotificationCoalescing {
 
         @Test
-        @DisplayName("rapid PIP emissions during a slow onUpdate yield far fewer fires than emissions; "
-                + "the last fire reflects the last published value")
-        void whenRapidPipEmissionsAndSlowConsumerThenFiresCoalesce() {
+        @DisplayName("rapid PIP emissions during a slow listener yield far fewer notifications than emissions. "
+                + "The last notification reflects the last published value.")
+        void whenRapidPipEmissionsAndSlowListenerThenNotificationsCoalesce() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val k          = key("instrumented.tracked");
-                val recorder   = new Recorder(Set.of(k));
-                val fireCount  = new AtomicInteger();
-                val countingCb = (Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>>) snapshot -> {
-                                   fireCount.incrementAndGet();
-                                   recorder.snapshots.add(snapshot);
-                                   sleepUninterruptibly(Duration.ofMillis(40));
-                                   return Set.of(k);
-                               };
-                try (val ignored = broker.open("s1", Set.of(k), countingCb)) {
+                val k                 = invocation("instrumented.tracked");
+                val recorder          = new Recorder(Set.of(k));
+                val notificationCount = new AtomicInteger();
+                val countingListener  = (AttributeBindingsListener) bindings -> {
+                                          notificationCount.incrementAndGet();
+                                          recorder.notifications.add(bindings);
+                                          sleepUninterruptibly(Duration.ofMillis(40));
+                                          return Set.of(k);
+                                      };
+                try (val ignored = broker.open("s1", Set.of(k), countingListener)) {
                     val emissions = 200;
                     for (int i = 0; i < emissions; i++) {
                         InstrumentedPip.emitToAll(Value.of(i));
@@ -161,12 +157,12 @@ class PipBrokerSpecTests {
                     Awaitility.await().atMost(AWAIT)
                             .until(() -> Value.of(emissions - 1).equals(lastObservedValue(recorder, k)));
 
-                    // Coalescing: the consumer must NOT have been fired once per emission.
-                    // With a 40ms onUpdate and 200 emissions, an uncoalesced run would
+                    // Coalescing: the subscriber must NOT have been notified once per emission.
+                    // With a 40ms listener and 200 emissions, an uncoalesced run would
                     // need ~8s just to drain the queue. We bound by half the emission
-                    // count to leave generous slack while still proving the coalescer
+                    // count to leave generous slack while still proving the coalescing runner
                     // collapsed the storm.
-                    assertThat(fireCount.get()).isLessThan(emissions / 2);
+                    assertThat(notificationCount.get()).isLessThan(emissions / 2);
                     assertThat(lastObservedValue(recorder, k)).isEqualTo(Value.of(emissions - 1));
                 }
             } finally {
@@ -174,34 +170,35 @@ class PipBrokerSpecTests {
             }
         }
 
-        private Value lastObservedValue(Recorder r, SubscriptionKey k) {
-            if (r.snapshots.isEmpty()) {
+        private Value lastObservedValue(Recorder r, AttributeFinderInvocation k) {
+            if (r.notifications.isEmpty()) {
                 return null;
             }
-            return r.snapshots.get(r.snapshots.size() - 1).get(k).value();
+            return r.notifications.get(r.notifications.size() - 1).get(k).value();
         }
     }
 
     @Nested
-    @DisplayName("absence vs error at the broker boundary")
-    class AbsenceVsError {
+    @DisplayName("first value placeholder versus error at the broker boundary")
+    class FirstValuePlaceholderVersusError {
 
         @Test
-        @DisplayName("PIP slower than initialTimeOut on first emission publishes UNDEFINED (absence), "
+        @DisplayName("PIP slower than initialTimeOut on first emission publishes UNDEFINED (the first value placeholder), "
                 + "not ErrorValue, even though the attempt counts as failed for retry purposes")
-        void whenPipSlowerThanInitialTimeOutThenUndefinedAbsence() {
+        void whenPipSlowerThanInitialTimeOutThenFirstValuePlaceholder() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new SlowFirstEmitPip());
-                // One retry separates the initial-timeout absence (UNDEFINED) from the
+                // One retry separates the first value placeholder (UNDEFINED) from the
                 // eventual retries-exhausted error by a backoff gap, so the boundary
-                // delivers the absence as a distinct first snapshot instead of coalescing
+                // delivers the placeholder as a distinct first attribute binding instead of coalescing
                 // it with the trailing error.
-                val k        = key("slow.first", false, Duration.ofMillis(60), 1L);
+                val k        = invocation("slow.first", false, Duration.ofMillis(60), 1L);
                 val recorder = new Recorder(Set.of(k));
-                try (val ignored = broker.open("s1", Set.of(k), recorder.asCallback())) {
-                    Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(recorder.snapshots).isNotEmpty());
-                    val firstSeen = recorder.snapshots.get(0).get(k).value();
+                try (val ignored = broker.open("s1", Set.of(k), recorder.asListener())) {
+                    Awaitility.await().atMost(AWAIT)
+                            .untilAsserted(() -> assertThat(recorder.notifications).isNotEmpty());
+                    val firstSeen = recorder.notifications.get(0).get(k).value();
                     assertThat(firstSeen).isEqualTo(Value.UNDEFINED);
                     assertThat(firstSeen).isNotInstanceOf(ErrorValue.class);
                 }
@@ -212,16 +209,17 @@ class PipBrokerSpecTests {
 
         @Test
         @DisplayName("PIP whose attribute method returns an empty-completion Stream publishes UNDEFINED "
-                + "at the broker boundary (absence, not error)")
+                + "at the broker boundary (the placeholder, not an error)")
         void whenPipReturnsEmptyStreamThenUndefinedAtBrokerBoundary() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new EmptyCompletionPip());
-                val k        = key("empty.never");
+                val k        = invocation("empty.never");
                 val recorder = new Recorder(Set.of(k));
-                try (val ignored = broker.open("s1", Set.of(k), recorder.asCallback())) {
-                    Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(recorder.snapshots).isNotEmpty());
-                    val firstSeen = recorder.snapshots.get(0).get(k).value();
+                try (val ignored = broker.open("s1", Set.of(k), recorder.asListener())) {
+                    Awaitility.await().atMost(AWAIT)
+                            .untilAsserted(() -> assertThat(recorder.notifications).isNotEmpty());
+                    val firstSeen = recorder.notifications.get(0).get(k).value();
                     assertThat(firstSeen).isEqualTo(Value.UNDEFINED);
                     assertThat(firstSeen).isNotInstanceOf(ErrorValue.class);
                 }
@@ -238,19 +236,19 @@ class PipBrokerSpecTests {
         @Test
         @DisplayName("PIP whose attribute method throws on every invoke until the Nth attempt recovers "
                 + "via the retry burst within backoff time, not pollInterval time")
-        void whenPipInvokeThrowsThenRecoversThenConsumerSeesRecoveredValue() {
+        void whenPipInvokeThrowsThenRecoversThenSubscriberSeesRecoveredValue() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
                 ThrowingThenSucceedingPip.recoverOnInvocation = 3;
                 broker.load(new ThrowingThenSucceedingPip());
                 // Three attempts (initial + 2 retries) covers the prep + recovery
-                // within one cycle so the test does not depend on the outer
+                // within one poll so the test does not depend on the polling
                 // pollInterval kicking in.
-                val k = key("throwing.tracked", false, Duration.ofSeconds(1), 5L);
+                val k = invocation("throwing.tracked", false, Duration.ofSeconds(1), 5L);
                 val r = new Recorder(Set.of(k));
-                try (val ignored = broker.open("s1", Set.of(k), r.asCallback())) {
+                try (val ignored = broker.open("s1", Set.of(k), r.asListener())) {
                     Awaitility.await().atMost(AWAIT).untilAsserted(() -> {
-                        assertThat(r.snapshots).isNotEmpty();
+                        assertThat(r.notifications).isNotEmpty();
                         assertThat(lastValue(r, k)).isEqualTo(Value.of("recovered"));
                     });
                 }
@@ -260,36 +258,36 @@ class PipBrokerSpecTests {
         }
 
         @Test
-        @DisplayName("hot-swap to a PIP whose first invoke throws: the consumer keeps observing the prior "
+        @DisplayName("swap to a PIP whose first call throws: the subscriber keeps observing the prior "
                 + "value during the rebind-transition gate, no transient ErrorValue surfaces, "
                 + "and a recovery emission lands eventually")
         void whenSwapToThrowingPipThenPriorValuePreservedAndRecoveryEventuallyLands() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
                 val v1Handle = broker.load(new InstrumentedPip());
-                val k        = key("instrumented.tracked", false, Duration.ofSeconds(1), 5L);
+                val k        = invocation("instrumented.tracked", false, Duration.ofSeconds(1), 5L);
                 val r        = new Recorder(Set.of(k));
-                try (val ignored = broker.open("s1", Set.of(k), r.asCallback())) {
+                try (val ignored = broker.open("s1", Set.of(k), r.asListener())) {
                     InstrumentedPip.emitToAll(Value.of("v1"));
-                    Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r.snapshots).isNotEmpty());
+                    Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r.notifications).isNotEmpty());
                     Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(lastValue(r, k))
                             .as("baseline v1 must land before swap").isEqualTo(Value.of("v1")));
 
                     // Swap-to-throwing: the new PIP's first few invokes throw,
                     // then it recovers. The rebind-transition gate must mask the
-                    // failure window from consumers. The cumulative recovery
-                    // must surface once the retry burst opens a working inner.
+                    // failure window from subscribers. The cumulative recovery
+                    // must surface once a retry opens a working raw stream.
                     ThrowingThenSucceedingPipForRebind.recoverOnInvocation = 3;
                     broker.swap(v1Handle, new ThrowingThenSucceedingPipForRebind());
 
-                    // The transitional snapshots before recovery must not include
+                    // The transitional notifications before recovery must not include
                     // a transient ErrorValue or UNDEFINED for k. The gate hides
-                    // those. The next real value the consumer observes after the
+                    // those. The next real value the subscriber observes after the
                     // swap is the recovered value.
                     Awaitility.await().atMost(AWAIT).untilAsserted(() -> {
                         assertThat(lastValue(r, k)).isEqualTo(Value.of("rebind-recovered"));
                     });
-                    for (val snap : r.snapshots) {
+                    for (val snap : r.notifications) {
                         val v = snap.get(k).value();
                         assertThat(v).as("transient values during rebind must not be ErrorValue")
                                 .isNotInstanceOf(ErrorValue.class);
@@ -309,28 +307,28 @@ class PipBrokerSpecTests {
         @Test
         @DisplayName("a fresh=true subscriber followed by a fresh=false subscriber for the same "
                 + "invocation: the fresh=true stream is the head, the fresh=false attaches to it; "
-                + "only one backing exists")
-        void whenFreshTrueThenFreshFalseShareTheFreshTrueBacking() {
+                + "only one attribute subscription exists")
+        void whenFreshTrueThenFreshFalseShareTheFreshTrueAttributeSubscription() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val freshKey  = key("instrumented.tracked", true);
-                val sharedKey = key("instrumented.tracked", false);
+                val freshInvocation  = invocation("instrumented.tracked", true);
+                val sharedInvocation = invocation("instrumented.tracked", false);
 
-                val r1 = new Recorder(Set.of(freshKey));
-                val r2 = new Recorder(Set.of(sharedKey));
-                try (val ignored1 = broker.open("s1", Set.of(freshKey), r1.asCallback());
-                        val ignored2 = broker.open("s2", Set.of(sharedKey), r2.asCallback())) {
+                val r1 = new Recorder(Set.of(freshInvocation));
+                val r2 = new Recorder(Set.of(sharedInvocation));
+                try (val ignored1 = broker.open("s1", Set.of(freshInvocation), r1.asListener());
+                        val ignored2 = broker.open("s2", Set.of(sharedInvocation), r2.asListener())) {
 
                     InstrumentedPip.emitToAll(Value.of("v1"));
                     Awaitility.await().atMost(AWAIT).untilAsserted(() -> {
-                        assertThat(r1.snapshots).isNotEmpty();
-                        assertThat(r2.snapshots).isNotEmpty();
+                        assertThat(r1.notifications).isNotEmpty();
+                        assertThat(r2.notifications).isNotEmpty();
                     });
 
                     assertThat(InstrumentedPip.openCount.get()).isEqualTo(1);
-                    assertThat(lastValue(r1, freshKey)).isEqualTo(Value.of("v1"));
-                    assertThat(lastValue(r2, sharedKey)).isEqualTo(Value.of("v1"));
+                    assertThat(lastValue(r1, freshInvocation)).isEqualTo(Value.of("v1"));
+                    assertThat(lastValue(r2, sharedInvocation)).isEqualTo(Value.of("v1"));
                 }
             } finally {
                 broker.close();
@@ -338,21 +336,21 @@ class PipBrokerSpecTests {
         }
 
         @Test
-        @DisplayName("a fresh=true HARD requirement: every fresh=true subscriber gets its own backing "
+        @DisplayName("a fresh=true HARD requirement: every fresh=true subscriber gets its own attribute subscription "
                 + "regardless of existing live streams for the same invocation")
-        void whenMultipleFreshTrueThenEachGetsItsOwnBacking() {
+        void whenMultipleFreshTrueThenEachGetsItsOwnAttributeSubscription() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val sharedKey = key("instrumented.tracked", false);
-                val freshKey  = key("instrumented.tracked", true);
+                val sharedInvocation = invocation("instrumented.tracked", false);
+                val freshInvocation  = invocation("instrumented.tracked", true);
 
-                val r1 = new Recorder(Set.of(sharedKey));
-                val r2 = new Recorder(Set.of(freshKey));
-                val r3 = new Recorder(Set.of(freshKey));
-                try (val ignored1 = broker.open("s1", Set.of(sharedKey), r1.asCallback());
-                        val ignored2 = broker.open("s2", Set.of(freshKey), r2.asCallback());
-                        val ignored3 = broker.open("s3", Set.of(freshKey), r3.asCallback())) {
+                val r1 = new Recorder(Set.of(sharedInvocation));
+                val r2 = new Recorder(Set.of(freshInvocation));
+                val r3 = new Recorder(Set.of(freshInvocation));
+                try (val ignored1 = broker.open("s1", Set.of(sharedInvocation), r1.asListener());
+                        val ignored2 = broker.open("s2", Set.of(freshInvocation), r2.asListener());
+                        val ignored3 = broker.open("s3", Set.of(freshInvocation), r3.asListener())) {
 
                     assertThat(InstrumentedPip.openCount.get()).isEqualTo(3);
                 }
@@ -362,36 +360,36 @@ class PipBrokerSpecTests {
         }
 
         @Test
-        @DisplayName("when the head backing is torn down, the next live backing in the list becomes "
-                + "the attachable head: a fresh=true-originated stream serves a later fresh=false consumer")
-        void whenHeadTornDownThenSurvivingFreshTrueBackingBecomesHead() {
+        @DisplayName("when the head attribute subscription is closed, the next live one in the list becomes "
+                + "the attachable head: a fresh=true-originated stream serves a later fresh=false subscriber")
+        void whenHeadIsClosedThenSurvivingFreshTrueAttributeSubscriptionBecomesHead() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val sharedKey = key("instrumented.tracked", false);
-                val freshKey  = key("instrumented.tracked", true);
+                val sharedInvocation = invocation("instrumented.tracked", false);
+                val freshInvocation  = invocation("instrumented.tracked", true);
 
-                val r1   = new Recorder(Set.of(sharedKey));
-                val r2   = new Recorder(Set.of(freshKey));
-                val sub1 = broker.open("s1", Set.of(sharedKey), r1.asCallback());
-                val sub2 = broker.open("s2", Set.of(freshKey), r2.asCallback());
+                val r1   = new Recorder(Set.of(sharedInvocation));
+                val r2   = new Recorder(Set.of(freshInvocation));
+                val sub1 = broker.open("s1", Set.of(sharedInvocation), r1.asListener());
+                val sub2 = broker.open("s2", Set.of(freshInvocation), r2.asListener());
 
                 InstrumentedPip.emitToAll(Value.of("v1"));
                 Awaitility.await().atMost(AWAIT).untilAsserted(() -> {
-                    assertThat(r1.snapshots).isNotEmpty();
-                    assertThat(r2.snapshots).isNotEmpty();
+                    assertThat(r1.notifications).isNotEmpty();
+                    assertThat(r2.notifications).isNotEmpty();
                 });
                 assertThat(InstrumentedPip.openCount.get()).isEqualTo(2);
 
                 sub1.close();
-                // After head teardown, opening another fresh=false consumer should attach
-                // to the surviving fresh=true-created backing instead of opening a third.
-                val r3 = new Recorder(Set.of(sharedKey));
-                try (val sub3 = broker.open("s3", Set.of(sharedKey), r3.asCallback())) {
-                    // No new backing was opened.
+                // After the head is closed, opening another fresh=false subscriber should attach
+                // to the surviving fresh=true-created attribute subscription instead of opening a third.
+                val r3 = new Recorder(Set.of(sharedInvocation));
+                try (val sub3 = broker.open("s3", Set.of(sharedInvocation), r3.asListener())) {
+                    // No new attribute subscription was opened.
                     assertThat(InstrumentedPip.openCount.get()).isEqualTo(2);
-                    Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r3.snapshots).isNotEmpty());
-                    assertThat(lastValue(r3, sharedKey)).isEqualTo(Value.of("v1"));
+                    Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r3.notifications).isNotEmpty());
+                    assertThat(lastValue(r3, sharedInvocation)).isEqualTo(Value.of("v1"));
                 }
                 sub2.close();
             } finally {
@@ -405,16 +403,16 @@ class PipBrokerSpecTests {
     class GracePeriod {
 
         @Test
-        @DisplayName("zero grace (default): refcount-zero tears down the backing immediately")
-        void whenZeroGraceThenRefcountZeroTearsDownImmediately() {
+        @DisplayName("zero grace period (default): refcount-zero closes the attribute subscription immediately")
+        void whenZeroGracePeriodThenRefcountZeroClosesImmediately() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val k   = key("instrumented.tracked");
+                val k   = invocation("instrumented.tracked");
                 val r   = new Recorder(Set.of(k));
-                val sub = broker.open("s1", Set.of(k), r.asCallback());
+                val sub = broker.open("s1", Set.of(k), r.asListener());
                 InstrumentedPip.emitToAll(Value.of("v1"));
-                Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r.snapshots).isNotEmpty());
+                Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r.notifications).isNotEmpty());
                 assertThat(InstrumentedPip.openCount.get()).isEqualTo(1);
 
                 sub.close();
@@ -426,27 +424,27 @@ class PipBrokerSpecTests {
         }
 
         @Test
-        @DisplayName("with grace, refcount-zero keeps the backing alive; a new fresh=false consumer "
-                + "in the window re-attaches without opening a new inner stream")
-        void whenReattachWithinGraceThenBackingReused() {
-            val broker = new PolicyInformationPointAttributeBroker(Duration.ofMillis(400));
+        @DisplayName("with a grace period, refcount-zero keeps the attribute subscription alive. A new fresh=false subscriber "
+                + "within the grace period re-attaches without opening a new raw stream.")
+        void whenReattachWithinGracePeriodThenAttributeSubscriptionReused() {
+            val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val k    = key("instrumented.tracked");
+                val k    = invocation("instrumented.tracked", false, Duration.ofMillis(400));
                 val r1   = new Recorder(Set.of(k));
-                val sub1 = broker.open("s1", Set.of(k), r1.asCallback());
+                val sub1 = broker.open("s1", Set.of(k), r1.asListener());
                 InstrumentedPip.emitToAll(Value.of("v1"));
-                Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r1.snapshots).isNotEmpty());
+                Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r1.notifications).isNotEmpty());
                 assertThat(InstrumentedPip.openCount.get()).isEqualTo(1);
 
                 sub1.close();
-                // Re-attach inside the grace window: same backing.
+                // Re-attach within the grace period: same attribute subscription.
                 val r2 = new Recorder(Set.of(k));
-                try (val sub2 = broker.open("s2", Set.of(k), r2.asCallback())) {
+                try (val sub2 = broker.open("s2", Set.of(k), r2.asListener())) {
                     assertThat(InstrumentedPip.openCount.get()).isEqualTo(1);
                     assertThat(InstrumentedPip.closeCount.get()).isZero();
-                    // The cached value is delivered immediately to the re-attaching consumer.
-                    assertThat(r2.snapshots).isNotEmpty();
+                    // The cached value is delivered immediately to the re-attaching subscriber.
+                    assertThat(r2.notifications).isNotEmpty();
                     assertThat(lastValue(r2, k)).isEqualTo(Value.of("v1"));
                 }
             } finally {
@@ -455,20 +453,20 @@ class PipBrokerSpecTests {
         }
 
         @Test
-        @DisplayName("with grace, no re-attach within the window: the backing tears down after grace expires")
-        void whenGraceExpiresWithoutReattachThenTeardown() {
-            val grace  = Duration.ofMillis(150);
-            val broker = new PolicyInformationPointAttributeBroker(grace);
+        @DisplayName("with a grace period and no re-attach within it: the attribute subscription is closed when the grace period elapses")
+        void whenGracePeriodElapsesWithoutReattachThenAttributeSubscriptionIsClosed() {
+            val gracePeriod = Duration.ofMillis(150);
+            val broker      = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val k    = key("instrumented.tracked");
+                val k    = invocation("instrumented.tracked", false, gracePeriod);
                 val r1   = new Recorder(Set.of(k));
-                val sub1 = broker.open("s1", Set.of(k), r1.asCallback());
+                val sub1 = broker.open("s1", Set.of(k), r1.asListener());
                 InstrumentedPip.emitToAll(Value.of("v1"));
-                Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r1.snapshots).isNotEmpty());
+                Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r1.notifications).isNotEmpty());
 
                 sub1.close();
-                // After grace expires, the scheduled teardown closes the inner.
+                // When the grace period elapses, the raw stream is closed.
                 Awaitility.await().atMost(AWAIT)
                         .untilAsserted(() -> assertThat(InstrumentedPip.closeCount.get()).isEqualTo(1));
             } finally {
@@ -477,24 +475,24 @@ class PipBrokerSpecTests {
         }
 
         @Test
-        @DisplayName("grace is skipped when the per-invocation list has another live backing: "
-                + "the surplus stream is torn down immediately on refcount-zero")
-        void whenAlternativesExistThenGraceSkipped() {
-            val broker = new PolicyInformationPointAttributeBroker(Duration.ofSeconds(30));
+        @DisplayName("the grace period is skipped when the per-invocation list has another live attribute subscription: "
+                + "the surplus stream is closed immediately on refcount-zero")
+        void whenAlternativesExistThenGracePeriodSkipped() {
+            val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new InstrumentedPip());
-                val sharedKey = key("instrumented.tracked", false);
-                val freshKey  = key("instrumented.tracked", true);
+                val sharedInvocation = invocation("instrumented.tracked", false, Duration.ofSeconds(30));
+                val freshInvocation  = invocation("instrumented.tracked", true, Duration.ofSeconds(30));
 
-                val r1   = new Recorder(Set.of(sharedKey));
-                val r2   = new Recorder(Set.of(freshKey));
-                val sub1 = broker.open("s1", Set.of(sharedKey), r1.asCallback());
-                val sub2 = broker.open("s2", Set.of(freshKey), r2.asCallback());
+                val r1   = new Recorder(Set.of(sharedInvocation));
+                val r2   = new Recorder(Set.of(freshInvocation));
+                val sub1 = broker.open("s1", Set.of(sharedInvocation), r1.asListener());
+                val sub2 = broker.open("s2", Set.of(freshInvocation), r2.asListener());
                 assertThat(InstrumentedPip.openCount.get()).isEqualTo(2);
 
                 sub1.close();
-                // List had size 2 at refcount-zero of sub1's backing -> skip grace -> immediate
-                // close.
+                // The list had size 2 at refcount-zero of the attribute subscription of sub1.
+                // The grace period is skipped and it is closed immediately.
                 Awaitility.await().atMost(AWAIT)
                         .untilAsserted(() -> assertThat(InstrumentedPip.closeCount.get()).isEqualTo(1));
                 sub2.close();
@@ -505,12 +503,12 @@ class PipBrokerSpecTests {
     }
 
     @Nested
-    @DisplayName("hot-swap stability")
+    @DisplayName("swap stability")
     class HotSwapJitter {
 
         @Test
-        @DisplayName("hot-swap to a replacement PIP whose first emission is slower than initialTimeOut: "
-                + "the consumer never observes a transient UNDEFINED; the prior real value persists "
+        @DisplayName("swap to a PIP whose first emission is slower than initialTimeOut: "
+                + "the subscriber never observes a transient UNDEFINED. The prior real value persists "
                 + "until the new stream emits a real value")
         void whenSwappingToSlowPipThenNoTransientUndefinedJitter() {
             val broker = new PolicyInformationPointAttributeBroker();
@@ -520,38 +518,38 @@ class PipBrokerSpecTests {
                 // long enough for the test to deliver v2. With retries=0 a
                 // retries-exhausted ErrorValue would propagate (real signal,
                 // not jitter, but not the path under test here).
-                val k = key("instrumented.tracked", false, Duration.ofMillis(60), 50L);
+                val k = invocation("instrumented.tracked", false, Duration.ofMillis(60), 50L);
                 val r = new Recorder(Set.of(k));
-                try (val ignored = broker.open("s1", Set.of(k), r.asCallback())) {
+                try (val ignored = broker.open("s1", Set.of(k), r.asListener())) {
                     InstrumentedPip.emitToAll(Value.of("v1"));
-                    Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r.snapshots).isNotEmpty());
+                    Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r.notifications).isNotEmpty());
 
                     // Replace with a fresh InstrumentedPip instance. Its first
-                    // inner stream will NOT emit before initialTimeOut --
-                    // forcing AttributeStream to publish UNDEFINED, which the
-                    // backing's rebind-transition gate must suppress.
+                    // raw stream will NOT emit before initialTimeOut. That
+                    // forces the resilient wrapped attribute finder to publish UNDEFINED, which the
+                    // rebind-transition gate of the attribute subscription must suppress.
                     broker.swap(v1Handle, new InstrumentedPip());
 
-                    // Give the new AttributeStream time to fire at least one
-                    // initial-timeout cycle (and have it suppressed).
+                    // Give the new resilient wrapped attribute finder time to run at least one
+                    // attempt that times out (and have its placeholder withheld).
                     sleepUninterruptibly(Duration.ofMillis(150));
 
-                    // During this window the mailbox must still show v1. The
+                    // During this window the attribute binding must still be v1. The
                     // suppressed UNDEFINEDs must not have surfaced.
-                    for (val snap : r.snapshots) {
+                    for (val snap : r.notifications) {
                         assertThat(snap.get(k).value()).isEqualTo(Value.of("v1"));
                     }
 
-                    // The retry-burst keeps creating new inner streams. Poll
-                    // and re-emit until v2 lands in a live inner.
+                    // The retries keep opening new raw streams. Poll
+                    // and re-emit until v2 lands in an open raw stream.
                     Awaitility.await().atMost(AWAIT).pollInterval(Duration.ofMillis(20)).untilAsserted(() -> {
                         InstrumentedPip.emitToAll(Value.of("v2"));
                         assertThat(lastValue(r, k)).isEqualTo(Value.of("v2"));
                     });
 
-                    // Across the whole subscription the consumer never observed
-                    // UNDEFINED: every snapshot was either v1 or v2.
-                    for (val snap : r.snapshots) {
+                    // Across the whole subscription the subscriber never observed
+                    // UNDEFINED: every attribute binding was either v1 or v2.
+                    for (val snap : r.notifications) {
                         assertThat(snap.get(k).value()).isNotEqualTo(Value.UNDEFINED);
                     }
                 }
@@ -562,20 +560,20 @@ class PipBrokerSpecTests {
     }
 
     /**
-     * Test PIP that records every open and every close of an inner
+     * Test PIP that records every open and every close of a raw
      * stream. Each invocation returns a fresh tracked stream so the
-     * broker's per-backing inner-stream open/close lifecycle is
+     * open and close lifecycle of the raw stream of each attribute subscription is
      * directly observable.
      */
     @PolicyInformationPoint(name = "instrumented")
     static final class InstrumentedPip {
 
-        static final AtomicInteger                 openCount  = new AtomicInteger();
-        static final AtomicInteger                 closeCount = new AtomicInteger();
-        static final List<LatestSlotStream<Value>> backings   = new CopyOnWriteArrayList<>();
+        static final AtomicInteger                 openCount    = new AtomicInteger();
+        static final AtomicInteger                 closeCount   = new AtomicInteger();
+        static final List<LatestSlotStream<Value>> innerStreams = new CopyOnWriteArrayList<>();
 
         static void reset() {
-            for (val s : new ArrayList<>(backings)) {
+            for (val s : new ArrayList<>(innerStreams)) {
                 try {
                     s.close();
                 } catch (RuntimeException ignored) {
@@ -584,11 +582,11 @@ class PipBrokerSpecTests {
             }
             openCount.set(0);
             closeCount.set(0);
-            backings.clear();
+            innerStreams.clear();
         }
 
         static void emitToAll(Value v) {
-            for (val b : backings) {
+            for (val b : innerStreams) {
                 b.put(v);
             }
         }
@@ -596,9 +594,9 @@ class PipBrokerSpecTests {
         @EnvironmentAttribute
         public Stream<Value> tracked() {
             openCount.incrementAndGet();
-            val backing = new LatestSlotStream<Value>();
-            backings.add(backing);
-            return new TrackedStream(backing);
+            val innerStream = new LatestSlotStream<Value>();
+            innerStreams.add(innerStream);
+            return new TrackedStream(innerStream);
         }
 
         static final class TrackedStream implements Stream<Value> {
@@ -627,9 +625,9 @@ class PipBrokerSpecTests {
     }
 
     /**
-     * Test PIP whose first inner stream never emits, so every
+     * Test PIP whose first raw stream never emits, so every
      * subscription experiences an initial-timeout. Used to drive the
-     * UNDEFINED-as-absence path without depending on real network or
+     * first value placeholder path without depending on real network or
      * clock primitives.
      */
     @PolicyInformationPoint(name = "slow")
@@ -641,15 +639,15 @@ class PipBrokerSpecTests {
 
         @EnvironmentAttribute(name = "first")
         public Stream<Value> first() {
-            // Never emits. AttributeStream's initialTimeOut watchdog drives the cycle.
+            // Never emits. The initialTimeOut watchdog of the resilient wrapped attribute finder ends the attempt.
             return new LatestSlotStream<>();
         }
     }
 
     /**
      * PIP whose attribute method returns a completed empty stream.
-     * Drives the broker-level § 4.2 path: no value emitted, the cycle
-     * closes cleanly, the broker mailbox publishes UNDEFINED.
+     * Drives the broker-level § 4.2 path: no value emitted, the attempt
+     * ends cleanly, the attribute subscription binds UNDEFINED.
      */
     @PolicyInformationPoint(name = "empty")
     static final class EmptyCompletionPip {
@@ -688,7 +686,7 @@ class PipBrokerSpecTests {
 
     /**
      * Same as {@link ThrowingThenSucceedingPip} but with a distinct
-     * namespace and recovered-value tag so a hot-swap test can tell
+     * namespace and recovered-value tag so a swap test can tell
      * the post-swap fleet apart from the pre-swap one. The swap path
      * requires the replacement PIP to expose an attribute method
      * with the same fully-qualified shape as the original. Named

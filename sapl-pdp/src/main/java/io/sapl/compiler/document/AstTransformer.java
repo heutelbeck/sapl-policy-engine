@@ -17,7 +17,8 @@
  */
 package io.sapl.compiler.document;
 
-import io.sapl.api.model.NumberValueLimits;
+import io.sapl.api.model.BooleanValue;
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.SourceLocation;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
@@ -31,45 +32,49 @@ import io.sapl.grammar.antlr.SAPLParser.*;
 import io.sapl.grammar.antlr.SAPLParserBaseVisitor;
 import lombok.val;
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.RuleContext;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static io.sapl.compiler.util.SourceLocationUtil.fromContext;
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
+import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_INVALID_IMPORT;
 
 /**
  * Transforms ANTLR parse tree contexts into AST nodes.
  * <p>
- * This transformer is intentionally "dumb" - it performs only structural
+ * This transformer is intentionally "dumb". It performs only structural
  * mapping without optimization or semantic analysis. All interesting logic
  * (constant folding, validation, etc.) happens on the resulting AST.
  */
 public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
-    private static final String ERROR_UNHANDLED_CONTEXT            = "Unhandled parse context: %s - visitor method not implemented";
-    private static final String ERROR_ATTRIBUTE_IN_FILTER_TARGET   = "Attribute finder steps not allowed in filter targets";
-    private static final String ERROR_IMPORT_CONFLICT              = "Import conflict: '%s' already imported as '%s' from '%s'.";
-    private static final String ERROR_INDEX_NOT_REPRESENTABLE      = "Array subscript '%s' is not a valid integer index.";
-    private static final String ERROR_INVALID_QUALIFIED_NAME       = "Invalid qualified name '%s': too many segments (max: library.function).";
-    private static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Numeric literal is too long (%d characters, max %d).";
-    private static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Numeric literal '%s' is out of range and cannot be represented.";
-    private static final String ERROR_UNKNOWN_DEFAULT_VOTE         = "Unknown default vote.";
-    private static final String ERROR_UNKNOWN_EFFECT               = "Unknown effect.";
-    private static final String ERROR_UNKNOWN_ERROR_HANDLING       = "Unknown error handling.";
-    private static final String ERROR_UNKNOWN_FILTER_TYPE          = "Unknown filter type: %s";
-    private static final String ERROR_UNKNOWN_VOTING_MODE          = "Unknown voting mode.";
-    private static final String ERROR_UNKNOWN_PAIR_KEY_TYPE        = "Unknown pair key type.";
-    private static final String ERROR_UNKNOWN_PATH_ELEMENT         = "Unknown step type in filter path: %s";
-    private static final String ERROR_UNKNOWN_PATH_SUBSCRIPT       = "Unknown subscript type in filter path: %s";
-    private static final String ERROR_UNKNOWN_RECURSIVE_KEY_STEP   = "Unknown recursive key step type";
-    private static final String ERROR_UNKNOWN_STEP_TYPE            = "Unknown step type: %s";
-    private static final String ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT = "Unknown subscription element.";
-    private static final String ERROR_UNKNOWN_SUBSCRIPT_TYPE       = "Unknown subscript type: %s";
-    private static final String ERROR_UNRESOLVED_REFERENCE         = "Unresolved reference '%s': not imported and not fully qualified.";
+    static final String ERROR_ATTRIBUTE_IN_FILTER_TARGET   = "Attribute finder steps not allowed in filter targets.";
+    static final String ERROR_IMPORT_CONFLICT              = "Import conflict: '%s' already imported as '%s' from '%s'.";
+    static final String ERROR_INDEX_NOT_REPRESENTABLE      = "Array subscript '%s' is not a valid integer index.";
+    static final String ERROR_INVALID_QUALIFIED_NAME       = "Invalid qualified name '%s': too many segments (max: library.function).";
+    static final String ERROR_NUMBER_LITERAL_TOO_LONG      = "Numeric literal is too long (%d characters, max %d).";
+    static final String ERROR_NUMBER_NOT_REPRESENTABLE     = "Numeric literal '%s' is out of range and cannot be represented.";
+    static final String ERROR_UNHANDLED_CONTEXT            = "Unhandled parse context %s. The visitor method is not implemented.";
+    static final String ERROR_UNKNOWN_DEFAULT_VOTE         = "Unknown default vote.";
+    static final String ERROR_UNKNOWN_EFFECT               = "Unknown effect.";
+    static final String ERROR_UNKNOWN_ERROR_HANDLING       = "Unknown error handling.";
+    static final String ERROR_UNKNOWN_FILTER_TYPE          = "Unknown filter type: %s.";
+    static final String ERROR_UNKNOWN_PAIR_KEY_TYPE        = "Unknown pair key type.";
+    static final String ERROR_UNKNOWN_PATH_ELEMENT         = "Unknown step type in filter path: %s.";
+    static final String ERROR_UNKNOWN_PATH_SUBSCRIPT       = "Unknown subscript type in filter path: %s.";
+    static final String ERROR_UNKNOWN_RECURSIVE_KEY_STEP   = "Unknown recursive key step type.";
+    static final String ERROR_UNKNOWN_STEP_TYPE            = "Unknown step type: %s.";
+    static final String ERROR_UNKNOWN_SUBSCRIPTION_ELEMENT = "Unknown subscription element.";
+    static final String ERROR_UNKNOWN_SUBSCRIPT_TYPE       = "Unknown subscript type: %s.";
+    static final String ERROR_UNKNOWN_VOTING_MODE          = "Unknown voting mode.";
+    static final String ERROR_UNRESOLVED_REFERENCE         = "Unresolved reference '%s': not imported and not fully qualified.";
 
     /** Caps numeric literal length to bound BigDecimal construction cost. */
     private static final int MAX_NUMBER_LITERAL_LENGTH = 1000;
@@ -192,9 +197,7 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
                         ERROR_IMPORT_CONFLICT.formatted(shortName, existing.fullName(), imp.fullName()),
                         imp.location());
             }
-            val fullPath = new ArrayList<>(imp.libraryPath());
-            fullPath.add(imp.functionName());
-            map.put(shortName, fullPath);
+            map.put(shortName, List.of(imp.libraryName(), imp.functionName()));
             importedBy.put(shortName, imp);
         }
         return map;
@@ -202,10 +205,17 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
     @Override
     public Import visitImportStatement(ImportStatementContext ctx) {
-        val libraryPath  = ctx.libSteps.stream().map(this::idText).toList();
+        // SAPLValidator refuses these imports when a document is parsed. This guard
+        // keeps a transformer run without the validator from dropping segments.
+        if (ctx.libSteps.size() != 1) {
+            val importedName = Stream.concat(ctx.libSteps.stream(), Stream.of(ctx.functionName))
+                    .map(RuleContext::getText).collect(Collectors.joining("."));
+            throw new SaplCompilerException(ERROR_INVALID_IMPORT.formatted(importedName), fromContext(ctx));
+        }
+        val libraryName  = idText(ctx.libSteps.getFirst());
         val functionName = idText(ctx.functionName);
         val alias        = ctx.functionAlias != null ? idText(ctx.functionAlias) : null;
-        return new Import(libraryPath, functionName, alias, fromContext(ctx));
+        return new Import(libraryName, functionName, alias, fromContext(ctx));
     }
 
     @Override
@@ -228,11 +238,12 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
 
     @Override
     public PolicySet visitPolicySet(PolicySetContext ctx) {
-        val name       = unquoteString(ctx.saplName.getText());
-        val documentId = toDocumentId(name);
-        val algorithm  = toCombiningAlgorithm(ctx.combiningAlgorithm());
-        val target     = ctx.target != null ? expr(ctx.target) : null;
-        val variables  = ctx.valueDefinition().stream().map(this::visitValueDefinition).toList();
+        val name           = unquoteString(ctx.saplName.getText());
+        val documentId     = toDocumentId(name);
+        val algorithm      = toCombiningAlgorithm(ctx.combiningAlgorithm());
+        val target         = ctx.target != null ? expr(ctx.target) : null;
+        val targetLocation = ctx.target != null ? fromContext(ctx.target) : null;
+        val variables      = ctx.valueDefinition().stream().map(this::visitValueDefinition).toList();
 
         // Save document-level imports for the PolicySet
         val policySetImports = currentImports;
@@ -256,7 +267,8 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
                 ? new SchemaCondition(currentSchemas, schemaBlockLocation)
                 : null;
 
-        return new PolicySet(policySetImports, metadata, target, match, variables, policies, fromContext(ctx));
+        return new PolicySet(policySetImports, metadata, target, targetLocation, match, variables, policies,
+                fromContext(ctx));
     }
 
     @Override
@@ -465,9 +477,9 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
                         : BinaryOperatorType.SUB);
             }
         }
-        // Note: We do NOT use Sum for addition chains because + is overloaded
-        // for string concatenation, which is not commutative. Always use
-        // left-associative binary operators to preserve evaluation order.
+        // The operator + is overloaded for string concatenation, which is not
+        // commutative. Always use left-associative binary operators to preserve
+        // evaluation order.
         return buildLeftAssociativeBinaryWithOps(operands, operators, ctx);
     }
 
@@ -500,6 +512,9 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return BinaryOperatorType.MOD;
     }
 
+    // What remains of a chain of negations keeps the location of the operand it
+    // replaces, so that an error is reported where it arises, however many
+    // negations stand before it.
     @Override
     public AstNode visitNotExpression(NotExpressionContext ctx) {
         val operand  = expr(ctx.unaryExpression());
@@ -507,16 +522,42 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
         return switch (operand) {
         case
 
-                BinaryOperator(var op, var l, var r, var ignored) when NEGATION_MAP.containsKey(op) ->
-            new BinaryOperator(NEGATION_MAP.get(op), l, r, location);
+                BinaryOperator(var op, var l, var r, var ignored) when NEGATION_MAP.containsKey(
+                        op)                                                                                            ->
+            new BinaryOperator(NEGATION_MAP.get(op), l, r, operand.location());
         case
 
-                UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.NOT   ->
+                UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.NOT && hasBooleanResult(
+                        inner)                                                                                         ->
             inner;
-        default                                                                                  ->
+        case
+
+                UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.NOT                         ->
+            new UnaryOperator(UnaryOperatorType.CHECK_BOOLEAN, inner, operand.location());
+        case
+
+                UnaryOperator(var op, var inner, var ignored) when op == UnaryOperatorType.CHECK_BOOLEAN               ->
+            new UnaryOperator(UnaryOperatorType.NOT, inner, operand.location());
+        default                                                                                                        ->
             new UnaryOperator(UnaryOperatorType.NOT, operand, location);
         };
 
+    }
+
+    // These expressions produce a boolean or their own error, so a pair of
+    // negations around them needs no check.
+    private static boolean hasBooleanResult(Expression expression) {
+        return switch (expression) {
+        case Literal literal              -> literal.value() instanceof BooleanValue;
+        case BinaryOperator binary        ->
+            !binary.op().isArithmetic() && binary.op() != BinaryOperatorType.SUBTEMPLATE;
+        case UnaryOperator unary          ->
+            unary.op() == UnaryOperatorType.NOT || unary.op() == UnaryOperatorType.CHECK_BOOLEAN;
+        case Conjunction ignored          -> true;
+        case Disjunction ignored          -> true;
+        case ExclusiveDisjunction ignored -> true;
+        default                           -> false;
+        };
     }
 
     @Override
@@ -702,11 +743,11 @@ public class AstTransformer extends SAPLParserBaseVisitor<AstNode> {
                     fromContext(ctx));
         }
         try {
-            val value = new BigDecimal(text);
-            if (Math.abs((long) value.scale()) > NumberValueLimits.MAX_SCALE) {
+            val value = Value.of(new BigDecimal(text));
+            if (value instanceof ErrorValue) {
                 throw new SaplCompilerException(ERROR_NUMBER_NOT_REPRESENTABLE.formatted(text), fromContext(ctx));
             }
-            return new Literal(Value.of(value), fromContext(ctx));
+            return new Literal(value, fromContext(ctx));
         } catch (NumberFormatException e) {
             throw new SaplCompilerException(ERROR_NUMBER_NOT_REPRESENTABLE.formatted(text), e, fromContext(ctx));
         }

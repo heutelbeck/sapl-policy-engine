@@ -63,16 +63,16 @@ public final class ObjectValue implements Value, Map<String, Value> {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
-    private static final String ERROR_BUILDER_ALREADY_USED      = "Builder has already been used.";
-    private static final String ERROR_INVALID_KEY_TYPE          = "Invalid key type: expected String, got %s.";
-    private static final String ERROR_KEYS_MUST_BE_TEXT_VALUE   = "Keys must be TextValue.";
-    private static final String ERROR_KEYS_VALUES_MUST_BE_PAIRS = "Keys and values must be provided in pairs.";
-    private static final String ERROR_OBJECT_KEY_CANNOT_BE_NULL = "Object key cannot be null.";
+    static final String ERROR_BUILDER_ALREADY_USED      = "Builder has already been used.";
+    static final String ERROR_INVALID_KEY_TYPE          = "Invalid key type: expected String, got %s.";
+    static final String ERROR_KEYS_MUST_BE_TEXT_VALUE   = "Keys must be TextValue.";
+    static final String ERROR_KEYS_VALUES_MUST_BE_PAIRS = "Keys and values must be provided in pairs.";
+    static final String ERROR_OBJECT_KEY_CANNOT_BE_NULL = "Object key cannot be null.";
 
     @Delegate(excludes = ExcludedMethods.class)
     private final Map<String, Value> value;
 
-    // Lazily cached hashCode. Safe because the backing map is immutable; mirrors String's cache pattern.
+    // Lazily cached hashCode. Safe because the backing map is immutable. Mirrors String's cache pattern.
     private int hash;
 
     ObjectValue(@NonNull Map<String, Value> properties) {

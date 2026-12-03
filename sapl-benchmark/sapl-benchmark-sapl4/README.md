@@ -9,13 +9,13 @@ JMH-based benchmark for the embedded SAPL 4.0 Policy Decision Point. Measures la
 mvn package -pl sapl-benchmark/sapl-benchmark-sapl4 -DskipTests
 
 # Run a quick latency measurement
-java -jar target/sapl-benchmark-sapl4-4.2.0-SNAPSHOT.jar \
+java -jar target/sapl-benchmark-sapl4-5.0.0-SNAPSHOT.jar \
     --scenario=hospital-10 --latency-only \
     --warmup-iterations=1 --warmup-time=10 --measurement-time=10 \
     --max-forks=2 -t 1
 
 # Export a scenario for inspection
-java -jar target/sapl-benchmark-sapl4-4.2.0-SNAPSHOT.jar \
+java -jar target/sapl-benchmark-sapl4-5.0.0-SNAPSHOT.jar \
     --scenario=hospital-5 --export=/tmp/hospital-5
 ```
 
@@ -150,16 +150,14 @@ The benchmark exercises the compiler flags from `pdp.json`:
   "compilerOptions": {
     "indexing": "AUTO",
     "unrollInOperator": false,
-    "minPoliciesForCanonical": 10,
-    "minSharingForCanonical": 1.5
+    "minPoliciesForIndexing": 10
   }
 }
 ```
 
 - **indexing**: `NAIVE` (linear scan), `CANONICAL` (SACMAT '21 count-and-eliminate), `AUTO` (heuristic selection based on policy count and predicate sharing)
 - **unrollInOperator**: Transforms `EXPR in [a, b, c]` into `EXPR == a || EXPR == b || EXPR == c` for improved index matching
-- **minPoliciesForCanonical**: AUTO mode threshold - use NAIVE below this count
-- **minSharingForCanonical**: AUTO mode threshold - use NAIVE if predicate sharing ratio is below this
+- **minPoliciesForIndexing**: AUTO mode threshold - use NAIVE below this count
 
 ## Smoke Tests
 

@@ -17,6 +17,8 @@
  */
 package io.sapl.ast;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Binary operator ordered by precedence (lowest to highest).
  * <p>
@@ -93,7 +95,22 @@ public enum BinaryOperatorType {
      * the result)
      */
     public boolean isCommutative() {
-        return this == EQ || this == NE || this == ADD || this == MUL || this == EAGER_AND || this == LAZY_AND
-                || this == EAGER_OR || this == LAZY_OR || this == XOR;
+        // ADD concatenates texts, so the order of its operands counts.
+        return this == EQ || this == NE || this == MUL || this == EAGER_AND || this == LAZY_AND || this == EAGER_OR
+                || this == LAZY_OR || this == XOR;
+    }
+
+    /**
+     * @return the operator that computes the same with swapped operands, or null if
+     * there is none
+     */
+    public @Nullable BinaryOperatorType swapped() {
+        return switch (this) {
+        case LT -> GT;
+        case LE -> GE;
+        case GT -> LT;
+        case GE -> LE;
+        default -> isCommutative() ? this : null;
+        };
     }
 }

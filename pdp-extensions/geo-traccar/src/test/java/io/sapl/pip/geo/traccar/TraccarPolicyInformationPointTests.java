@@ -17,23 +17,27 @@
  */
 package io.sapl.pip.geo.traccar;
 
-import io.sapl.api.model.ErrorValue;
+import io.sapl.api.attributes.Attribute;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.Streams;
 import io.sapl.api.test.stream.StreamAssertions;
 import io.sapl.attributes.http.BlockingWebClient;
+import io.sapl.functions.libraries.SchemaValidationLibrary;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Arrays;
+
 import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -65,10 +69,40 @@ class TraccarPolicyInformationPointTests {
         val secrets = secretsWithToken("my-api-token");
 
         try (val stream = pip.traccarPosition((TextValue) Value.of("12345"), BASE_CONFIG, secrets)) {
-            StreamAssertions.assertThat(stream)
-                    .awaitsNext(value -> assertThat(value).asInstanceOf(type(ErrorValue.class))
-                            .extracting(ErrorValue::message)
-                            .isEqualTo("Connection refused: Traccar server unreachable."));
+            StreamAssertions.assertThat(stream).awaitsNext(value -> assertThat(value).isEqualTo(upstreamError));
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "CIRCLE (51.36 7.48, 100)", "POINT (51 7)", "LINESTRING (51 7, 52 8)", "LINESTRING EMPTY",
+            "POLYGON ((51 7, 51 8, 52 8, 51 7))", "POLYGON EMPTY", "MULTIPOINT ((51 7), (52 8))",
+            "MULTILINESTRING ((51 7, 52 8))", "MULTIPOLYGON (((51 7, 51 8, 52 8, 51 7)))",
+            "GEOMETRYCOLLECTION (POINT (51 7), GEOMETRYCOLLECTION (LINESTRING (51 7, 52 8)))",
+            "GEOMETRYCOLLECTION EMPTY" })
+    @DisplayName("the geometry of a geofence complies with the schemas of its attributes")
+    void whenGeofenceIsReadThenItsGeometryCompliesWithTheSchemas(String area) {
+        val geofence = ObjectValue.builder().put("area", Value.of(area)).build();
+        when(mockWebClient.httpRequest(any(), any())).thenReturn(Streams.just(geofence));
+        val pip     = new TraccarPolicyInformationPoint(mockWebClient);
+        val secrets = secretsWithToken("my-api-token");
+        val schemas = Arrays.stream(TraccarPolicyInformationPoint.class.getDeclaredMethods())
+                .filter(method -> "geofenceGeometry".equals(method.getName()))
+                .filter(method -> method.isAnnotationPresent(Attribute.class))
+                .map(method -> (ObjectValue) json(method.getAnnotation(Attribute.class).schema())).toList();
+
+        try (val stream = pip.geofenceGeometry((TextValue) Value.of("1"), BASE_CONFIG, secrets)) {
+            StreamAssertions.assertThat(stream).awaitsNext(geometry -> assertThat(schemas).hasSize(2).allSatisfy(
+                    schema -> assertThat(SchemaValidationLibrary.isCompliant(geometry, schema)).isEqualTo(Value.TRUE)));
+        }
+    }
+
+    @Test
+    @DisplayName("what is no geometry does not comply with the schema of the geometry of a geofence")
+    void whenValueIsNoGeometryThenItDoesNotComplyWithTheSchema() {
+        val schema  = (ObjectValue) json(TraccarSchemata.GEOFENCE_GEOMETRY_SCHEMA);
+        val feature = json("""
+                { "type": "Feature", "geometry": null, "properties": {} }
+                """);
+        assertThat(SchemaValidationLibrary.isCompliant(feature, schema)).isEqualTo(Value.FALSE);
     }
 }

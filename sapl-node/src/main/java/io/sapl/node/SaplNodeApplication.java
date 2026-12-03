@@ -21,14 +21,17 @@ import static org.slf4j.Logger.ROOT_LOGGER_NAME;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.List;
 import java.util.Set;
 
 import org.slf4j.LoggerFactory;
 import org.springframework.aot.hint.BindingReflectionHintsRegistrar;
+import org.springframework.aot.hint.ExecutableMode;
 import org.springframework.aot.hint.MemberCategory;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
+import org.springframework.aot.hint.TypeReference;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -47,6 +50,8 @@ import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.ConsoleAppender;
 import picocli.CommandLine;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 @EnableCaching
 @ComponentScan({ "io.sapl.node", "io.sapl.server" })
@@ -68,6 +73,8 @@ public class SaplNodeApplication {
     private static final Set<String> HELP_FLAGS = Set.of("--help", "-h", "--version", "-V");
 
     public static void main(String[] args) {
+        // Numbers in messages and reports look the same on every host.
+        Locale.setDefault(Locale.Category.FORMAT, Locale.ROOT);
         val exitCode = run(args);
         if (exitCode != 0 || !isServerMode(args)) {
             System.exit(exitCode);
@@ -191,6 +198,29 @@ public class SaplNodeApplication {
      */
     static class NativeResourceHints implements RuntimeHintsRegistrar {
 
+        static final List<String> SCALAR_TYPES = List.of("com.scalar.maven.core.internal.ScalarConfiguration",
+                "com.scalar.maven.core.ScalarProperties", "com.scalar.maven.webmvc.SpringBootScalarProperties",
+                "com.scalar.maven.core.config.ScalarSource", "com.scalar.maven.core.config.ScalarServer",
+                "com.scalar.maven.core.config.ScalarServer$ServerVariable",
+                "com.scalar.maven.core.config.ScalarAgentOptions", "com.scalar.maven.core.config.DefaultHttpClient",
+                "com.scalar.maven.core.authentication.ScalarAuthenticationOptions",
+                "com.scalar.maven.core.authentication.schemes.ScalarSecurityScheme",
+                "com.scalar.maven.core.authentication.schemes.ScalarApiKeySecurityScheme",
+                "com.scalar.maven.core.authentication.schemes.ScalarHttpSecurityScheme",
+                "com.scalar.maven.core.authentication.schemes.ScalarOAuth2SecurityScheme",
+                "com.scalar.maven.core.authentication.flows.ScalarFlows",
+                "com.scalar.maven.core.authentication.flows.OAuthFlow",
+                "com.scalar.maven.core.authentication.flows.AuthorizationCodeFlow",
+                "com.scalar.maven.core.authentication.flows.ClientCredentialsFlow",
+                "com.scalar.maven.core.authentication.flows.ImplicitFlow",
+                "com.scalar.maven.core.authentication.flows.PasswordFlow", "com.scalar.maven.core.enums.ScalarTheme",
+                "com.scalar.maven.core.enums.ThemeMode", "com.scalar.maven.core.enums.Pkce",
+                "com.scalar.maven.core.enums.CredentialsLocation",
+                "com.scalar.maven.core.enums.DeveloperToolsVisibility",
+                "com.scalar.maven.core.enums.DocumentDownloadType", "com.scalar.maven.core.enums.ScalarLayout",
+                "com.scalar.maven.core.enums.OperationSorter", "com.scalar.maven.core.enums.OperationTitleSource",
+                "com.scalar.maven.core.enums.PropertyOrder", "com.scalar.maven.core.enums.TagSorter");
+
         @Override
         public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
             hints.resources().registerPattern("banner-color.txt");
@@ -208,29 +238,17 @@ public class SaplNodeApplication {
         }
 
         private static void registerScalarReflection(RuntimeHints hints, ClassLoader classLoader) {
+            // Scalar looks up and calls the methods of Jackson by name to write its
+            // configuration.
+            hints.reflection()
+                    .registerType(JsonMapper.class,
+                            type -> type.withMethod("builder", List.of(), ExecutableMode.INVOKE))
+                    .registerType(JsonMapper.Builder.class,
+                            type -> type.withMethod("build", List.of(), ExecutableMode.INVOKE))
+                    .registerType(ObjectMapper.class, type -> type.withMethod("writeValueAsString",
+                            TypeReference.listOf(Object.class), ExecutableMode.INVOKE));
             val binder = new BindingReflectionHintsRegistrar();
-            for (val className : List.of("com.scalar.maven.core.internal.ScalarConfiguration",
-                    "com.scalar.maven.core.ScalarProperties", "com.scalar.maven.webmvc.SpringBootScalarProperties",
-                    "com.scalar.maven.core.config.ScalarSource", "com.scalar.maven.core.config.ScalarServer",
-                    "com.scalar.maven.core.config.ScalarServerVariable",
-                    "com.scalar.maven.core.config.ScalarAgentOptions", "com.scalar.maven.core.config.DefaultHttpClient",
-                    "com.scalar.maven.core.authentication.ScalarAuthenticationOptions",
-                    "com.scalar.maven.core.authentication.schemes.ScalarSecurityScheme",
-                    "com.scalar.maven.core.authentication.schemes.ScalarApiKeySecurityScheme",
-                    "com.scalar.maven.core.authentication.schemes.ScalarHttpSecurityScheme",
-                    "com.scalar.maven.core.authentication.schemes.ScalarOAuth2SecurityScheme",
-                    "com.scalar.maven.core.authentication.flows.ScalarFlows",
-                    "com.scalar.maven.core.authentication.flows.OAuthFlow",
-                    "com.scalar.maven.core.authentication.flows.AuthorizationCodeFlow",
-                    "com.scalar.maven.core.authentication.flows.ClientCredentialsFlow",
-                    "com.scalar.maven.core.authentication.flows.ImplicitFlow",
-                    "com.scalar.maven.core.authentication.flows.PasswordFlow",
-                    "com.scalar.maven.core.enums.ScalarTheme", "com.scalar.maven.core.enums.ThemeMode",
-                    "com.scalar.maven.core.enums.Pkce", "com.scalar.maven.core.enums.CredentialsLocation",
-                    "com.scalar.maven.core.enums.DeveloperToolsVisibility",
-                    "com.scalar.maven.core.enums.DocumentDownloadType", "com.scalar.maven.core.enums.Layout",
-                    "com.scalar.maven.core.enums.OperationSorter", "com.scalar.maven.core.enums.OperationTitleSource",
-                    "com.scalar.maven.core.enums.SchemaPropertyOrder", "com.scalar.maven.core.enums.TagSorter")) {
+            for (val className : SCALAR_TYPES) {
                 try {
                     binder.registerReflectionHints(hints.reflection(), Class.forName(className, false, classLoader));
                 } catch (ClassNotFoundException ignored) {

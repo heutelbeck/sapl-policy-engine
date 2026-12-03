@@ -32,7 +32,7 @@ public sealed interface PreparationResult {
      */
     record Rejected(String reason) implements PreparationResult {
 
-        private static final String ERROR_REJECTION_REASON_REQUIRED = "An extension preparation rejection requires a nonblank reason.";
+        static final String ERROR_REJECTION_REASON_REQUIRED = "An extension preparation rejection requires a nonblank reason.";
 
         /**
          * Creates a rejection with a reason the host can report.

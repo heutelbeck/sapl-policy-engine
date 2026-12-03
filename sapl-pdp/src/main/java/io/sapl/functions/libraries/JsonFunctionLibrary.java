@@ -19,6 +19,7 @@ package io.sapl.functions.libraries;
 
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
+import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
@@ -88,7 +89,7 @@ public class JsonFunctionLibrary {
                   "userId": subject.id,
                   "resourceId": resource.id,
                   "action": action.method,
-                  "timestamp": time.now()
+                  "timestamp": |<time.now>
                 })
               }
             ```
@@ -104,8 +105,8 @@ public class JsonFunctionLibrary {
             These limits apply because this input may originate from the authorization subscription or from policy information points, which are not vetted to the same degree as the policies and variables shipped with the PDP configuration.
             """;
 
-    private static final String ERROR_FAILED_TO_PARSE     = "Failed to parse JSON: %s.";
-    private static final String ERROR_FAILED_TO_SERIALIZE = "Failed to serialize to JSON: %s.";
+    static final String ERROR_FAILED_TO_PARSE     = "Failed to parse JSON: %s";
+    static final String ERROR_FAILED_TO_SERIALIZE = "Failed to serialize to JSON: %s";
 
     private static final String SCHEMA_RETURNS_TEXT = """
             {
@@ -115,7 +116,7 @@ public class JsonFunctionLibrary {
 
     private static final JsonMapper JSON_MAPPER = JsonMapper
             .builder(JsonFactory.builder().streamReadConstraints(TextParseLimits.STREAM_READ_CONSTRAINTS).build())
-            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
+            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).addModule(new SaplJacksonModule()).build();
 
     /**
      * Converts a well-formed JSON document into a SAPL value.
@@ -145,10 +146,9 @@ public class JsonFunctionLibrary {
             return Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS);
         }
         try {
-            val jsonNode = JSON_MAPPER.readTree(json.value());
-            return ValueJsonMarshaller.fromJsonNode(jsonNode);
+            return JSON_MAPPER.readValue(json.value(), Value.class);
         } catch (JacksonException exception) {
-            return Value.error(ERROR_FAILED_TO_PARSE, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_PARSE, exception.getOriginalMessage());
         }
     }
 
@@ -181,10 +181,8 @@ public class JsonFunctionLibrary {
             val jsonNode   = ValueJsonMarshaller.toJsonNode(value);
             val jsonString = TextOutputLimits.write(writer -> JSON_MAPPER.writeValue(writer, jsonNode));
             return Value.of(jsonString);
-        } catch (TextOutputLimits.OutputLimitExceededException exception) {
-            return Value.error(exception.getMessage());
         } catch (JacksonException | IllegalArgumentException | IOException exception) {
-            return Value.error(ERROR_FAILED_TO_SERIALIZE, exception.getMessage());
+            return Value.error(ERROR_FAILED_TO_SERIALIZE, TextOutputLimits.reason(exception));
         }
     }
 }

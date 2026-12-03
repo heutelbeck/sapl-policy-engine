@@ -59,7 +59,7 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.functions.DefaultFunctionBroker;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.ThreadLocalRandomIdFactory;
 import io.sapl.pdp.configuration.PreparationResult.Accepted;
 import io.sapl.pdp.plugins.MutablePluginsSource;
@@ -197,7 +197,7 @@ class PdpVoterSourceThreadIsolationTests {
             val pdpId        = target.get();
             val served       = source.getCurrentConfiguration(pdpId).orElseThrow();
             val status       = source.getPdpStatus(pdpId).orElseThrow();
-            val pdp          = new BlockingPolicyDecisionPoint(source, attributeBroker,
+            val pdp          = new MultiplexingBlockingPolicyDecisionPoint(source, attributeBroker,
                     new ThreadLocalRandomIdFactory());
             val subscription = AuthorizationSubscription.of("alice", "read", "archive");
             val decision     = pdp.decideOnce(subscription, pdpId).decision();

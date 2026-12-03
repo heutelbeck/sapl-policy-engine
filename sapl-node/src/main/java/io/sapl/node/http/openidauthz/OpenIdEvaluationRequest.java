@@ -18,6 +18,7 @@
 package io.sapl.node.http.openidauthz;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.sapl.api.model.Value;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -38,4 +39,4 @@ record OpenIdEvaluationRequest(
         @Valid @NotNull OpenIdSubject subject,
         @Valid @NotNull OpenIdAction action,
         @Valid @NotNull OpenIdResource resource,
-        @Schema(description = "Free-form environmental attributes.") Map<String, Object> context) {}
+        @Schema(description = "Free-form environmental attributes.", implementation = Map.class) Map<String, Value> context) {}

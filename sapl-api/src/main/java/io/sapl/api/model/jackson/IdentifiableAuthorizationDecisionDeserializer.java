@@ -37,8 +37,8 @@ public class IdentifiableAuthorizationDecisionDeserializer extends StdDeserializ
         super(IdentifiableAuthorizationDecision.class);
     }
 
-    private static final String ERROR_EXPECTED_START_OBJECT   = "Expected START_OBJECT for IdentifiableAuthorizationDecision.";
-    private static final String ERROR_MISSING_REQUIRED_FIELDS = "IdentifiableAuthorizationDecision requires subscriptionId and decision fields.";
+    static final String ERROR_EXPECTED_START_OBJECT   = "Expected START_OBJECT for IdentifiableAuthorizationDecision.";
+    static final String ERROR_MISSING_REQUIRED_FIELDS = "IdentifiableAuthorizationDecision requires subscriptionId and decision fields.";
 
     private final AuthorizationDecisionDeserializer decisionDeserializer = new AuthorizationDecisionDeserializer();
 

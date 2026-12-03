@@ -7,7 +7,7 @@
 #   yay -S sapl
 
 pkgname=sapl
-pkgver=4.2.0
+pkgver=5.0.0
 pkgrel=1
 pkgdesc='SAPL Node PDP server and policy management CLI'
 arch=('x86_64' 'aarch64')
@@ -33,6 +33,7 @@ sha256sums_aarch64=('SKIP')
 
 package() {
     install -Dm755 sapl "${pkgdir}/usr/bin/sapl"
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/sapl/LICENSE"
     install -Dm644 "${srcdir}/../sapl.service" "${pkgdir}/usr/lib/systemd/system/sapl.service"
     install -Dm644 "${srcdir}/../default-config.yml" "${pkgdir}/etc/sapl/application.yml"
     install -dm750 "${pkgdir}/var/lib/sapl"

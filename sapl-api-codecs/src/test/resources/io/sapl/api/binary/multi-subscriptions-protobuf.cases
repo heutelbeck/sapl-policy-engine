@@ -1,0 +1,66 @@
+Multi-subscriptions in protobuf, as the RSocket API receives them.
+
+The message is MultiAuthorizationSubscription of sapl_types.proto: a list of entries, each with an
+id and a subscription. A missing id is empty, and an entry without a subscription has all parts
+undefined. An id is neither empty nor blank, and no id occurs twice. At most 256 entries are
+allowed. Each subscription follows the rules of subscriptions-protobuf.cases.
+
+A number is valid if and only if the value model can represent it: at most 1000 digits in the
+coefficient and a scale of at most 1000 in magnitude, after the scale is fitted exactly. A number
+that cannot be represented refuses the whole payload (invalid number).
+
+The document is the payload in hexadecimal bytes. A '//' starts a comment to the end of the line.
+The expectation is either the ids in their order, as a JSON array, or 'refused' with the reason.
+
+=== two subscriptions
+0a 0e 0a 01 61 12 09 0a 07 22 05 61 6c 69 63 65   // "a": subject "alice"
+0a 0e 0a 01 62 12 09 0a 07 22 05 61 6c 69 63 65   // "b": subject "alice"
+---
+ids: ["a","b"]
+
+=== the empty payload
+---
+ids: []
+
+=== an entry without a subscription
+0a 03 0a 01 61
+---
+ids: ["a"]
+
+=== an unknown field between the entries
+0a 03 0a 01 61
+10 01
+0a 03 0a 01 62
+---
+ids: ["a","b"]
+
+=== an entry without an id
+0a 02 12 00
+---
+refused: blank id
+
+=== an id of a space
+0a 03 0a 01 20
+---
+refused: blank id
+
+=== an id given twice
+0a 03 0a 01 61
+0a 03 0a 01 61
+---
+refused: duplicate id
+
+=== an entry whose subscription is malformed
+0a 07 0a 01 61 12 02 08 01
+---
+refused: malformed
+
+=== an entry that is cut off
+0a 09 0a 01 61
+---
+refused: malformed
+
+=== 257 entries
+<257 times 0a 03 0a 01 61 >
+---
+refused: too many subscriptions

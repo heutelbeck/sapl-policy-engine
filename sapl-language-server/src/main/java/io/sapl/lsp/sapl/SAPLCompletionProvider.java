@@ -79,13 +79,13 @@ public class SAPLCompletionProvider {
     // After combining algorithm in policy set
     private static final Set<String> POLICY_SET_BODY_KEYWORDS = Set.of("for", "var", "policy");
 
-    // After "policy name" - effect
+    // Effect keywords after "policy name".
     private static final Set<String> EFFECT_KEYWORDS = Set.of("permit", "deny", "suspend");
 
-    // After effect - policy structure keywords
+    // Policy structure keywords after the effect.
     private static final Set<String> POLICY_STRUCTURE_KEYWORDS = Set.of("obligation", "advice", "transform");
 
-    // Inside policy body - statement-level
+    // Statement-level keywords inside the policy body.
     private static final Set<String> BODY_STATEMENT_KEYWORDS = Set.of("var");
 
     // Expression-only keywords (inside any expression context)
@@ -124,19 +124,19 @@ public class SAPLCompletionProvider {
         case EFFECT -> addKeywordCompletions(items, EFFECT_KEYWORDS);
 
         case POLICY_AFTER_EFFECT -> {
-            // After permit/deny/suspend - can have target expression or structure keywords
+            // After permit/deny/suspend, there can be a target expression or structure keywords.
             addKeywordCompletions(items, POLICY_STRUCTURE_KEYWORDS);
             addExpressionCompletions(items, document, position, config);
         }
 
         case POLICY_BODY_START -> {
-            // Start of where clause - var or expression
+            // At the start of the where clause, var or an expression can follow.
             addKeywordCompletions(items, BODY_STATEMENT_KEYWORDS);
             addExpressionCompletions(items, document, position, config);
         }
 
         case POLICY_BODY_AFTER_STATEMENT -> {
-            // After a statement in body - can continue with var, expression, or end body
+            // After a statement in the body, it can continue with var, expression, or end body.
             addKeywordCompletions(items, BODY_STATEMENT_KEYWORDS);
             addKeywordCompletions(items, Set.of("obligation", "advice", "transform"));
             addExpressionCompletions(items, document, position, config);
@@ -151,7 +151,7 @@ public class SAPLCompletionProvider {
         case FUNCTION_CALL -> addFunctionCompletions(items, config);
 
         case UNKNOWN ->
-            // Fallback - provide expression completions only (safe default)
+            // Fallback. Provide expression completions only (safe default).
             addExpressionCompletions(items, document, position, config);
         }
 
@@ -330,12 +330,12 @@ public class SAPLCompletionProvider {
             }
         }
 
-        // No tokens yet - document start
+        // No tokens yet means document start.
         if (tokenContext.tokenAtCursor() == null) {
             return CompletionContext.DOCUMENT_START;
         }
 
-        // Default to expression context (safe - no structural keywords)
+        // Default to expression context, which is safe because it has no structural keywords.
         return CompletionContext.EXPRESSION;
     }
 
@@ -472,17 +472,17 @@ public class SAPLCompletionProvider {
         var previousToken = ctx.previousToken();
         var tokenType     = tokenAtCursor.getType();
 
-        // After set keyword - need combining algorithm
+        // After set keyword, a combining algorithm is needed.
         if (tokenType == SAPLLexer.SET) {
             return CompletionContext.COMBINING_ALGORITHM;
         }
 
-        // After policy keyword followed by string - need effect
+        // After policy keyword followed by string, an effect is needed.
         if (tokenType == SAPLLexer.STRING && previousToken != null && previousToken.getType() == SAPLLexer.POLICY) {
             return CompletionContext.EFFECT;
         }
 
-        // After set keyword followed by string - need combining algorithm
+        // After set keyword followed by string, a combining algorithm is needed.
         if (tokenType == SAPLLexer.STRING && previousToken != null && previousToken.getType() == SAPLLexer.SET) {
             return CompletionContext.COMBINING_ALGORITHM;
         }
@@ -497,7 +497,7 @@ public class SAPLCompletionProvider {
             return CompletionContext.POLICY_BODY_AFTER_STATEMENT;
         }
 
-        // After obligation, advice, or transform keyword - expression context
+        // After obligation, advice, or transform keyword, the context is an expression.
         if (tokenType == SAPLLexer.OBLIGATION || tokenType == SAPLLexer.ADVICE || tokenType == SAPLLexer.TRANSFORM) {
             return CompletionContext.EXPRESSION;
         }
@@ -511,7 +511,7 @@ public class SAPLCompletionProvider {
     private ParseTree findDeepestContextAtPosition(ParseTree tree, int line, int column) {
         if (tree instanceof TerminalNode terminal) {
             var token = terminal.getSymbol();
-            // Skip EOF token - we want the actual content token before EOF
+            // Skip EOF token. We want the actual content token before EOF.
             if (token.getType() == Token.EOF) {
                 return null;
             }
@@ -603,12 +603,12 @@ public class SAPLCompletionProvider {
                 return CompletionContext.FUNCTION_CALL;
             }
 
-            // Inside any expression - only expression completions
+            // Inside any expression, offer only expression completions.
             case ExpressionContext expressionContext -> {
                 return CompletionContext.EXPRESSION;
             }
 
-            // Inside value definition (var x = ...) - expression context for the value
+            // Inside value definition (var x = ...), use expression context for the value.
             case ValueDefinitionContext valueDefinitionContext -> {
                 return CompletionContext.EXPRESSION;
             }
@@ -618,19 +618,19 @@ public class SAPLCompletionProvider {
                 return CompletionContext.EXPRESSION;
             }
 
-            // Policy body context - check if at start or after statement
+            // Policy body context. Check if at start or after statement.
             case PolicyBodyContext policyBodyContext -> {
                 return CompletionContext.POLICY_BODY_AFTER_STATEMENT;
             }
 
-            // Policy context - determine where in the policy
+            // Policy context. Determine where in the policy.
             case PolicyContext policyContext -> {
                 return analyzePolicyContext(policyContext, line, column);
             }
 
             // Policy set context
             case PolicySetContext policySetContext -> {
-                return analyzePolicySetContext(policySetContext, line, column);
+                return analyzePolicySetContext(policySetContext);
             }
 
             // Combining algorithm context
@@ -686,7 +686,7 @@ public class SAPLCompletionProvider {
     /**
      * Determines context within a policy set.
      */
-    private CompletionContext analyzePolicySetContext(PolicySetContext policySet, int line, int column) {
+    private CompletionContext analyzePolicySetContext(PolicySetContext policySet) {
         // Check if we have a combining algorithm yet
         if (policySet.combiningAlgorithm() == null) {
             return CompletionContext.COMBINING_ALGORITHM;
@@ -968,7 +968,7 @@ public class SAPLCompletionProvider {
     }
 
     /**
-     * Completion context types - fine-grained for proper keyword scoping.
+     * Completion context types, fine-grained for proper keyword scoping.
      */
     private enum CompletionContext {
         /** Empty document or before any content */
@@ -977,19 +977,19 @@ public class SAPLCompletionProvider {
         AFTER_IMPORTS,
         /** Inside import statement path */
         IMPORT_PATH,
-        /** After 'set' keyword - need combining algorithm */
+        /** After 'set' keyword, a combining algorithm is needed. */
         COMBINING_ALGORITHM,
         /** Inside policy set body */
         POLICY_SET_BODY,
-        /** After 'policy "name"' - need permit/deny/suspend */
+        /** After 'policy "name"', permit/deny/suspend is needed. */
         EFFECT,
-        /** After effect - target expression or structure keywords */
+        /** After effect, a target expression or structure keywords follow. */
         POLICY_AFTER_EFFECT,
-        /** After 'where' - start of body */
+        /** After 'where', the body starts. */
         POLICY_BODY_START,
-        /** After semicolon in body - next statement */
+        /** After semicolon in body, the next statement follows. */
         POLICY_BODY_AFTER_STATEMENT,
-        /** Inside any expression - only expression elements */
+        /** Inside any expression, only expression elements apply. */
         EXPRESSION,
         /** Inside environment attribute <...> */
         ENVIRONMENT_ATTRIBUTE,

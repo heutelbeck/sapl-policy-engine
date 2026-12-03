@@ -38,7 +38,7 @@ import lombok.val;
 @UtilityClass
 public class JwtClaimPaths {
 
-    private static final String ERROR_INVALID_PATH = "Claim path must be a non-blank claim name or dot-separated path without empty segments, got '%s'.";
+    static final String ERROR_INVALID_PATH = "Claim path must be a non-blank claim name or dot-separated path without empty segments, got '%s'.";
 
     /**
      * Validates a configured claim name or path so a malformed value fails at

@@ -17,6 +17,8 @@
  */
 package io.sapl.attributes.broker;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -36,9 +38,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Poll;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
@@ -54,7 +55,7 @@ import lombok.val;
 
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
-import static io.sapl.attributes.broker.BrokerEvalLoops.openWithHead;
+import static io.sapl.util.SaplTesting.followVotes;
 import static io.sapl.compiler.policy.PolicyCompiler.compilePolicy;
 import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.evaluationContext;
@@ -79,31 +80,31 @@ class PendingAttributeReevaluationTests {
                 """.formatted(PENDING_B)), compilationContext()).applicabilityAndVote();
         val context = evaluationContext();
         val initial = voter.evaluate(context);
-        val a       = initial.dependencies().keySet().iterator().next();
-        assertThat(a.head()).isTrue();
-        val aKey         = RepositoryKey.fromInvocation(a.invocation());
-        val rounds       = new CopyOnWriteArrayList<EvaluationRound>();
-        val result       = new CompletableFuture<EvaluationRound>();
+        val a       = initial.attributeDependencies().invocations().iterator().next();
+        assertThat(initial.attributeDependencies().headDependencies().values()).containsExactly(a);
+        val aKey         = RepositoryKey.fromInvocation(a);
+        val evaluations  = new CopyOnWriteArrayList<EvaluationRecord>();
+        val result       = new CompletableFuture<EvaluationRecord>();
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
         try (val pip = new PendingPip();
                 val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(pip);
             repository.publish(List.of(new BoundValue(aKey, Value.TRUE, null)));
-            try (val subscription = openWithHead(broker, "head-with-pending-b", Set.of(a),
-                    inputs -> voter.evaluate(context.withSnapshot(inputs)), (vote, inputs) -> {
-                        val round = new EvaluationRound(inputs, vote);
-                        rounds.add(round);
+            try (val subscription = followVotes(broker, "head-with-pending-b", voter::evaluate, context,
+                    (vote, inputs) -> {
+                        val evaluation = new EvaluationRecord(inputs, vote);
+                        evaluations.add(evaluation);
                         if (vote.vote() != null) {
-                            result.complete(round);
+                            result.complete(evaluation);
                         }
-                    }, vote -> vote.dependencies().keySet(), terminations::add)) {
-                // Discovery can return while the finder enrolls. Change A once B is enrolled and still has no value.
+                    }, terminations::add)) {
+                // Discovery can return while the finder connects. Change A once B is connected and still has no value.
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
                 repository.publish(List.of(new BoundValue(aKey, Value.FALSE, null)));
-                assertThat(rounds).singleElement().satisfies(round -> {
-                    assertThat(round.inputs().get(a).value()).isEqualTo(Value.TRUE);
-                    assertThat(round.result().vote()).isNull();
+                assertThat(evaluations).singleElement().satisfies(evaluation -> {
+                    assertThat(evaluation.inputs().get(a).value()).isEqualTo(Value.TRUE);
+                    assertThat(evaluation.result().vote()).isNull();
                 });
                 pip.emit(Value.FALSE);
                 val completed = result.get(5, TimeUnit.SECONDS);
@@ -167,55 +168,57 @@ class PendingAttributeReevaluationTests {
         val voter   = compilePolicy(source, compilationContext()).applicabilityAndVote();
         val context = evaluationContext();
         val initial = voter.evaluate(context);
-        assertThat(initial.dependencies()).hasSize(1);
-        val a = initial.dependencies().keySet().iterator().next();
-        assertThat(a.invocation().attributeName()).isEqualTo("access.a");
-        val aKey         = RepositoryKey.fromInvocation(a.invocation());
+        assertThat(initial.attributeDependencies().invocations()).hasSize(1);
+        val a = initial.attributeDependencies().invocations().iterator().next();
+        assertThat(a.attributeName().full()).isEqualTo("access.a");
+        val aKey         = RepositoryKey.fromInvocation(a);
         val cKey         = new RepositoryKey(null, "access.c", List.of(), context.pdpId());
-        val rounds       = new CopyOnWriteArrayList<EvaluationRound>();
+        val evaluations  = new CopyOnWriteArrayList<EvaluationRecord>();
         val decisions    = new CopyOnWriteArrayList<Decision>();
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
-        val beforeB      = new CompletableFuture<EvaluationRound>();
-        val completed    = new CompletableFuture<EvaluationRound>();
+        val beforeB      = new CompletableFuture<EvaluationRecord>();
+        val completed    = new CompletableFuture<EvaluationRecord>();
 
         // The compiled policy itself can finish from the changed A without any B value.
         val independent = voter
-                .evaluate(context.withSnapshot(Map.of(a, new AttributeSnapshot(changedA, Instant.EPOCH))));
-        assertThat(independent.dependencies()).containsOnlyKeys(a);
+                .evaluate(context.withAttributeBindings(Map.of(a, new AttributeBinding(changedA, Instant.EPOCH))));
+        assertThat(independent.attributeDependencies().invocations()).containsOnly(a);
         assertThat(independent.vote().authorizationDecision().decision()).isEqualTo(expected);
 
         try (val pip = new PendingPip();
                 val repository = new InMemoryAttributeRepository();
-                val broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository)) {
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(pip);
             repository.publish(List.of(new BoundValue(aKey, initialA, null), new BoundValue(cKey, Value.TRUE, null)));
-            try (val subscription = openWithHead(broker, "pending-b", Set.of(a),
-                    inputs -> voter.evaluate(context.withSnapshot(inputs)), (result, inputs) -> {
-                        val round = new EvaluationRound(inputs, result);
-                        rounds.add(round);
-                        if (result.vote() != null) {
-                            decisions.add(result.vote().authorizationDecision().decision());
-                            if (result.dependencies().keySet().equals(Set.of(a))
-                                    && changedA.equals(inputs.get(a).value())) {
-                                completed.complete(round);
-                                if (pip.delivered.get() == 0) {
-                                    beforeB.complete(round);
-                                }
-                            }
+            try (val subscription = followVotes(broker, "pending-b", voter::evaluate, context, (result, inputs) -> {
+                val evaluation = new EvaluationRecord(inputs, result);
+                evaluations.add(evaluation);
+                if (result.vote() != null) {
+                    decisions.add(result.vote().authorizationDecision().decision());
+                    if (result.attributeDependencies().invocations().equals(Set.of(a))
+                            && changedA.equals(inputs.get(a).value())) {
+                        completed.complete(evaluation);
+                        if (pip.delivered.get() == 0) {
+                            beforeB.complete(evaluation);
                         }
-                    }, result -> result.dependencies().keySet(), terminations::add)) {
+                    }
+                }
+            }, terminations::add)) {
                 if (establishPermit) {
-                    assertThat(decisions).containsExactly(Decision.PERMIT);
+                    // An attribute that is discovered by an evaluation is subscribed at the repository afterwards.
+                    await().atMost(Duration.ofSeconds(5))
+                            .untilAsserted(() -> assertThat(decisions).containsExactly(Decision.PERMIT));
                     repository.publish(List.of(new BoundValue(cKey, Value.FALSE, null)));
                 }
-                // Discovery can return while the finder enrolls. Change A once B is enrolled and still has no value.
+                // Discovery can return while the finder connects. Change A once B is connected and still has no value.
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
                 assertThat(pip.delivered).hasValue(0);
-                assertThat(rounds).last().satisfies(round -> {
-                    assertThat(round.result().vote()).isNull();
-                    assertThat(round.result().dependencies().keySet())
-                            .extracting(key -> key.invocation().attributeName()).contains("access.a", "access.b");
-                    assertThat(round.inputs().keySet()).extracting(key -> key.invocation().attributeName())
+                assertThat(evaluations).last().satisfies(evaluation -> {
+                    assertThat(evaluation.result().vote()).isNull();
+                    assertThat(evaluation.result().attributeDependencies().invocations())
+                            .extracting(invocation -> invocation.attributeName().full())
+                            .contains("access.a", "access.b");
+                    assertThat(evaluation.inputs().keySet()).extracting(invocation -> invocation.attributeName().full())
                             .doesNotContain("access.b");
                 });
 
@@ -226,17 +229,18 @@ class PendingAttributeReevaluationTests {
                     // Deliver B only after observing the gap, to prove the same policy still progresses.
                     pip.emit(releasedB);
                 }
-                val finalRound = completed.get(5, TimeUnit.SECONDS);
-                assertThat(finalRound.result().dependencies()).containsOnlyKeys(a);
-                assertThat(finalRound.result().vote().authorizationDecision().decision()).isEqualTo(expected);
+                val finalEvaluation = completed.get(5, TimeUnit.SECONDS);
+                assertThat(finalEvaluation.result().attributeDependencies().invocations()).containsOnly(a);
+                assertThat(finalEvaluation.result().vote().authorizationDecision().decision()).isEqualTo(expected);
                 assertThat(terminations).isEmpty();
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.closed).hasValue(1));
                 assertThat(withoutB)
                         .as("A must make pending B unnecessary. Decisions before B: %s. After releasing B: %s.",
-                                decisionsBeforeB, finalRound.result().vote().authorizationDecision().decision())
-                        .isNotNull().satisfies(round -> {
-                            assertThat(round.inputs().get(a).value()).isEqualTo(changedA);
-                            assertThat(round.inputs().keySet()).extracting(key -> key.invocation().attributeName())
+                                decisionsBeforeB, finalEvaluation.result().vote().authorizationDecision().decision())
+                        .isNotNull().satisfies(evaluation -> {
+                            assertThat(evaluation.inputs().get(a).value()).isEqualTo(changedA);
+                            assertThat(evaluation.inputs().keySet())
+                                    .extracting(invocation -> invocation.attributeName().full())
                                     .doesNotContain("access.b");
                         });
             }
@@ -254,7 +258,7 @@ class PendingAttributeReevaluationTests {
                         Decision.NOT_APPLICABLE));
     }
 
-    private record EvaluationRound(Map<SubscriptionKey, AttributeSnapshot> inputs, VoteResult result) {}
+    private record EvaluationRecord(Map<AttributeFinderInvocation, AttributeBinding> inputs, VoteResult result) {}
 
     @PolicyInformationPoint(name = "access")
     public static final class PendingPip implements AutoCloseable {

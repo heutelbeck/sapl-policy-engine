@@ -25,7 +25,8 @@ import io.sapl.pdp.PolicyDecisionPointBuilder;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import io.sapl.pdp.interceptors.ReportingDecisionInterceptor;
 import io.sapl.pdp.remote.DelegatingBlockingPolicyDecisionPoint;
-import io.sapl.pdp.remote.ProtobufRemoteReactivePolicyDecisionPoint;
+import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
+import io.sapl.node.SaplExtensions;
 import io.sapl.node.cli.options.PdpOptions;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PolicySourceResolver.ResolvedPolicy;
@@ -87,6 +88,10 @@ public record PdpSetup(
             err.println(ERROR_REMOTE_WITH_VERIFICATION);
             return null;
         }
+        if (remote && options.remoteConnection.transportConflict() != null) {
+            err.println(options.remoteConnection.transportConflict());
+            return null;
+        }
         return remote ? openRemote(options.remoteConnection) : openLocal(options, err);
     }
 
@@ -101,7 +106,7 @@ public record PdpSetup(
     }
 
     private static PdpSetup openRemote(RemoteConnectionOptions remote) throws SSLException {
-        if (remote.rsocket) {
+        if (remote.transport().usesRsocket()) {
             return openRsocket(remote);
         }
         return openHttp(remote);
@@ -123,8 +128,7 @@ public record PdpSetup(
     }
 
     private static PdpSetup openRsocket(RemoteConnectionOptions remote) throws SSLException {
-        val builder = ProtobufRemoteReactivePolicyDecisionPoint.builder().host(remote.rsocketHost)
-                .port(remote.rsocketPort);
+        val builder = RSocketRemotePolicyDecisionPoint.builder().host(remote.rsocketHost()).port(remote.rsocketPort());
         if (remote.rsocketTls && remote.insecure) {
             builder.withUnsecureSSL();
         } else if (remote.rsocketTls) {
@@ -134,6 +138,11 @@ public record PdpSetup(
             // --insecure also accepts sending credentials over a plaintext rsocket
             // connection.
             builder.allowInsecureTransport();
+        }
+        if (remote.transport().binary) {
+            builder.binaryFormat();
+        } else if (remote.transport().protobuf) {
+            builder.protobufFormat();
         }
         configureRsocketAuth(builder, remote.auth);
         val reactive = builder.build();
@@ -149,7 +158,9 @@ public record PdpSetup(
             return null;
         }
         val mapper  = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
-        val builder = PolicyDecisionPointBuilder.withDefaults(mapper);
+        val builder = PolicyDecisionPointBuilder.withDefaults(mapper)
+                .withFunctionLibraries(SaplExtensions.functionLibraries())
+                .withPolicyInformationPoints(SaplExtensions.policyInformationPoints(mapper));
         switch (resolved.kind()) {
         case DIRECTORY        -> builder.withDirectorySource(resolved.path());
         case SINGLE_BUNDLE    -> builder.withBundle(resolved.path(), StreamingPolicyDecisionPoint.DEFAULT_PDP_ID,
@@ -178,7 +189,7 @@ public record PdpSetup(
         throw new IllegalStateException(ERROR_BUNDLE_VERIFICATION_NOT_CONFIGURED);
     }
 
-    private static void configureRsocketAuth(ProtobufRemoteReactivePolicyDecisionPoint.Builder builder,
+    private static void configureRsocketAuth(RSocketRemotePolicyDecisionPoint.Builder builder,
             RemoteConnectionOptions.AuthOptions auth) {
         val resolved = resolveCredentials(auth);
         if (resolved.basicAuth != null) {

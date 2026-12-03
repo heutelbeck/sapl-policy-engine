@@ -19,7 +19,6 @@ package io.sapl.playground.ui;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.MissingNode;
 import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.ClientCallable;
 import com.vaadin.flow.component.Component;
@@ -80,6 +79,7 @@ import io.sapl.pdp.interceptors.ReportBuilderUtil;
 import io.sapl.pdp.interceptors.ReportTextRenderUtil;
 import io.sapl.playground.config.PermalinkConfiguration;
 import io.sapl.playground.domain.PermalinkService;
+import io.sapl.playground.domain.PlaygroundJson;
 import io.sapl.playground.domain.PlaygroundPolicyDecisionPoint;
 import io.sapl.playground.domain.PlaygroundValidator;
 import io.sapl.playground.examples.Example;
@@ -102,6 +102,7 @@ import lombok.val;
 import reactor.core.Disposable;
 
 import java.io.Serial;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -135,11 +136,10 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     /*
      * Maximum length of URL fragment for permalink generation. Conservative limit
      * providing excellent cross-browser
-     * compatibility. Modern browsers support much larger fragments: - Edge/Chrome:
-     * 2MB total URL, 40M+ fragment tested
-     * - Firefox: 65KB total, 1M+ fragment - Safari: 80KB total Current 64KB limit
-     * ensures compatibility across all
-     * browsers.
+     * compatibility. Modern browsers support much larger fragments. Edge and
+     * Chrome allow 2MB total URL, with 40M+ fragments tested. Firefox allows 65KB
+     * total with 1M+ fragments. Safari allows 80KB total. The current 64KB limit
+     * ensures compatibility across all browsers.
      */
     private static final int MAX_FRAGMENT_LENGTH     = 64_000;
     private static final int MAX_POLICY_TABS         = 20;
@@ -207,7 +207,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     private static final String FRAGMENT_PREFIX_EXAMPLE   = "example/";
     private static final String FRAGMENT_PREFIX_PERMALINK = "permalink/";
 
-    private static final String ERROR_SUBSCRIPTION = "Subscription error: ";
+    static final String ERROR_SUBSCRIPTION = "Subscription error: ";
 
     private static final String JS_COPY_TO_CLIPBOARD     = "window.copyToClipboard($0)";
     private static final String JS_GET_URL_FRAGMENT      = "return window.getUrlFragment()";
@@ -373,7 +373,11 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      * each policy tab. Used to coordinate updates between the editor, validation
      * display, and tab title.
      */
-    private static class PolicyTabContext {
+    private static class PolicyTabContext implements Serializable {
+
+        @Serial
+        private static final long serialVersionUID = SaplVersion.VERSION_UID;
+
         SaplEditorLsp           editor;
         ValidationStatusDisplay validationDisplay;
         Icon                    statusIcon;
@@ -750,18 +754,8 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      * Formats JSON content in an editor.
      */
     private void formatJsonEditorLsp(JsonEditor editor) {
-        val jsonString = editor.getDocument();
-        try {
-            val json = mapper.readTree(jsonString);
-            if (json instanceof MissingNode) {
-                showNotification(MESSAGE_CANNOT_FORMAT_JSON);
-                return;
-            }
-            val formattedJson = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(json);
-            editor.setDocument(formattedJson);
-        } catch (JacksonException exception) {
-            showNotification(MESSAGE_CANNOT_FORMAT_JSON);
-        }
+        PlaygroundJson.formatted(editor.getDocument()).ifPresentOrElse(editor::setDocument,
+                () -> showNotification(MESSAGE_CANNOT_FORMAT_JSON));
     }
 
     /*
@@ -1408,7 +1402,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         updateVariablesValidation(validationResult);
 
         if (validationResult.isValid()) {
-            this.policyDecisionPoint.setVariables(parseVariablesFromJson(event.getNewValue()));
+            this.policyDecisionPoint.setVariables(PlaygroundJson.variablesOf(event.getNewValue()));
             updatePdpStatusDisplay();
         }
     }
@@ -1422,29 +1416,6 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         } else {
             val issue = new Issue(result.message(), IssueSeverity.ERROR, null, null, null, null);
             variablesValidationDisplay.setIssues(List.of(issue));
-        }
-    }
-
-    /*
-     * Parses variables from JSON string.
-     */
-    private Map<String, Value> parseVariablesFromJson(String variablesJson) {
-        try {
-            val variablesObject = mapper.readTree(variablesJson);
-            val variables       = HashMap.<String, Value>newHashMap(variablesObject.size());
-
-            variablesObject.forEachEntry((name, value) -> {
-                if (!PlaygroundValidator.isValidVariableName(name)) {
-                    log.warn("Invalid variable name, skipping: {}", name);
-                    return;
-                }
-                variables.put(name, ValueJsonMarshaller.fromJsonNode(value));
-            });
-
-            return variables;
-        } catch (JacksonException exception) {
-            log.error("Unexpected invalid JSON in variables after validation", exception);
-            return Map.of();
         }
     }
 

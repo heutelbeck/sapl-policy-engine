@@ -48,11 +48,15 @@ import lombok.val;
  */
 public final class RequestBodySizeLimitFilter extends OncePerRequestFilter {
 
+    static final String ERROR_MAX_REQUEST_BODY_BYTES_NOT_POSITIVE = "The maxRequestBodyBytes must be positive, got %d.";
+    static final String ERROR_REQUEST_BODY_TOO_LARGE              = "Request body exceeds the configured limit of %d bytes.";
+
     private final long maxRequestBodyBytes;
 
     public RequestBodySizeLimitFilter(long maxRequestBodyBytes) {
         if (maxRequestBodyBytes <= 0L) {
-            throw new IllegalArgumentException("maxRequestBodyBytes must be positive, got " + maxRequestBodyBytes);
+            throw new IllegalArgumentException(
+                    ERROR_MAX_REQUEST_BODY_BYTES_NOT_POSITIVE.formatted(maxRequestBodyBytes));
         }
         this.maxRequestBodyBytes = maxRequestBodyBytes;
     }
@@ -63,7 +67,7 @@ public final class RequestBodySizeLimitFilter extends OncePerRequestFilter {
         val declaredLength = request.getContentLengthLong();
         if (declaredLength > maxRequestBodyBytes) {
             response.sendError(HttpStatus.CONTENT_TOO_LARGE.value(),
-                    "Request body exceeds the configured limit of " + maxRequestBodyBytes + " bytes.");
+                    ERROR_REQUEST_BODY_TOO_LARGE.formatted(maxRequestBodyBytes));
             return;
         }
         chain.doFilter(new LimitingRequest(request, maxRequestBodyBytes), response);
@@ -139,8 +143,7 @@ public final class RequestBodySizeLimitFilter extends OncePerRequestFilter {
         }
 
         private static RequestBodyTooLargeException tooLarge(long maxRequestBodyBytes) {
-            return new RequestBodyTooLargeException(
-                    "Request body exceeds the configured limit of " + maxRequestBodyBytes + " bytes.");
+            return new RequestBodyTooLargeException(ERROR_REQUEST_BODY_TOO_LARGE.formatted(maxRequestBodyBytes));
         }
     }
 }

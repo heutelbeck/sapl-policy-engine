@@ -25,7 +25,7 @@
 	<parent>
 		<groupId>io.sapl</groupId>
 		<artifactId>sapl-policy-engine</artifactId>
-		<version>4.2.0-SNAPSHOT</version>
+		<version>5.0.0-SNAPSHOT</version>
 	</parent>
 
 	<artifactId>sapl-node</artifactId>
@@ -117,7 +117,7 @@
 		</dependency>
 		<dependency>
 			<groupId>io.sapl</groupId>
-			<artifactId>sapl-api-proto</artifactId>
+			<artifactId>sapl-api-codecs</artifactId>
 			<version>${project.version}</version>
 		</dependency>
 		<dependency>
@@ -282,7 +282,7 @@
 		<dependency>
 			<groupId>com.github.dasniko</groupId>
 			<artifactId>testcontainers-keycloak</artifactId>
-			<version>4.4.0</version>
+			<version>4.4.1</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -333,11 +333,8 @@
 							<buildArg>-H:+SharedArenaSupport</buildArg>
 							<buildArg>-march=compatibility</buildArg>
 							<buildArg>-O3</buildArg>
-							<buildArg>--enable-native-access=ALL-UNNAMED</buildArg>
-							<!-- Initialise the GeoTools/ImageN AWT bootstrap at build time
-							     to avoid loading libawt.so through JNI at runtime. -->
-							<buildArg>--initialize-at-build-time=org.geotools.xsd.Parser,org.geotools.util.logging.Logging,org.geotools.util.logging.Logging$LogLevel,org.eclipse.imagen.ImageN,java.awt.Dimension,java.awt.Toolkit</buildArg>
-							<buildArg>--initialize-at-run-time=io.sapl.functions.geo.GeographicFunctionLibrary,com.scalar.maven.core.ScalarHtmlRenderer</buildArg>
+							<buildArg>${jvm.access.args}</buildArg>
+							<buildArg>--initialize-at-run-time=com.scalar.maven.core.ScalarHtmlRenderer</buildArg>
 							<!-- NIO installs this ClassGraph provider into the image heap at build time. -->
 							<buildArg>--initialize-at-build-time=io.github.classgraph.vfs.VfsFileSystemProvider</buildArg>
 						</buildArgs>
@@ -356,19 +353,6 @@
 		</pluginManagement>
 		<plugins>
 			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-compiler-plugin</artifactId>
-				<configuration>
-					<annotationProcessorPaths>
-						<path>
-							<groupId>org.projectlombok</groupId>
-							<artifactId>lombok</artifactId>
-							<version>${lombok.version}</version>
-						</path>
-					</annotationProcessorPaths>
-				</configuration>
-			</plugin>
-			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 				<executions>
@@ -379,7 +363,7 @@
 					</execution>
 				</executions>
 				<configuration>
-					<jvmArguments>--enable-native-access=ALL-UNNAMED</jvmArguments>
+					<jvmArguments>${jvm.access.args}</jvmArguments>
 					<layout>ZIP</layout>
 					<layers>
 						<enabled>true</enabled>
@@ -420,13 +404,15 @@
 						<env>
 							<BP_JVM_JLINK_ENABLED>false</BP_JVM_JLINK_ENABLED>
 							<BP_OCI_EXPOSED_PORTS>8080,7000</BP_OCI_EXPOSED_PORTS>
+							<!-- The Spring Cloud Bindings of the buildpack are not used. -->
+							<BP_SPRING_CLOUD_BINDINGS_DISABLED>true</BP_SPRING_CLOUD_BINDINGS_DISABLED>
 							<BPE_SPRING_PROFILES_ACTIVE>docker</BPE_SPRING_PROFILES_ACTIVE>
 							<BPE_SPRING_CONFIG_ADDITIONAL_LOCATION>
 								optional:file:/pdp/data/</BPE_SPRING_CONFIG_ADDITIONAL_LOCATION>
 							<BPE_LOADER_PATH>file:/pdp/data/lib/</BPE_LOADER_PATH>
 							<BPE_JAVA_SECURITY_EGD>file:/dev/./urandom/</BPE_JAVA_SECURITY_EGD>
 							<BPE_DELIM_JAVA_TOOL_OPTIONS xml:space="preserve"> </BPE_DELIM_JAVA_TOOL_OPTIONS>
-							<BPE_APPEND_JAVA_TOOL_OPTIONS>--enable-native-access=ALL-UNNAMED -XX:+UseZGC</BPE_APPEND_JAVA_TOOL_OPTIONS>
+							<BPE_APPEND_JAVA_TOOL_OPTIONS>${jvm.access.args} -XX:+UseZGC</BPE_APPEND_JAVA_TOOL_OPTIONS>
 						</env>
 					</image>
 				</configuration>
@@ -663,6 +649,9 @@
 							<buildArgs combine.children="append">
 								<buildArg>--static</buildArg>
 								<buildArg>--libc=musl</buildArg>
+								<!-- A fully static image cannot load the regex engine library;
+								     link the static musl build of rustregex4j into the executable. -->
+								<buildArg>--features=com.heutelbeck.rustregex4j.StaticEngineFeature</buildArg>
 								<buildArg>-J-Xmx14g</buildArg>
 							</buildArgs>
 						</configuration>

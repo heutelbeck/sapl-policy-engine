@@ -32,21 +32,21 @@ import java.util.List;
 import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
-import static io.sapl.api.model.StreamOperator.mergeDependencies;
+import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;
 
 /**
  * Compiles SAPL policies into executable vote makers.
  * <p>
  * A {@link CompiledPolicy} provides four entry points:
  * <ul>
- * <li>{@code applicabilityCondition} - Evaluates only the policy body for
+ * <li>{@code applicabilityCondition}: Evaluates only the policy body for
  * applicability
  * checking.</li>
- * <li>{@code voter} - Evaluates constraints assuming applicability
+ * <li>{@code voter}: Evaluates constraints assuming applicability
  * (e.g., the PDP after determining applicability).</li>
- * <li>{@code applicabilityAndVote} - Combined applicability and constraint
+ * <li>{@code applicabilityAndVote}: Combined applicability and constraint
  * evaluation (e.g., in policy sets walking the contained polices).</li>
- * <li>{@code coverageVoter} - Snapshot-driven coverage-instrumented evaluator.
+ * <li>{@code coverageVoter}: Snapshot-driven coverage-instrumented evaluator.
  * {@link CoverageVoter.Lazy} or {@link CoverageVoter.Eager} based on
  * {@link CompilationContext#lowLatencyMode()}.</li>
  * </ul>
@@ -54,14 +54,14 @@ import static io.sapl.api.model.StreamOperator.mergeDependencies;
 @UtilityClass
 public class PolicyCompiler {
 
-    private static final String ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s.";
-    private static final String ERROR_CONSTRAINT_RELATIVE_ACCESSOR                = "%s contains @ or # outside of proper context.";
-    private static final String ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "Streaming part of conditions must be TRUE or a StreamOperator, but was: %s. This indicates an implementation bug.";
-    private static final String ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s.";
-    private static final String ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "StreamVoter in pure applicability context";
-    private static final String ERROR_TRANSFORMATION_RELATIVE_ACCESSOR            = "Transformation contains @ or # outside of proper context.";
-    private static final String ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s.";
-    private static final String ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "Unexpected applicabilityCondition type. Indicates implementation bug.";
+    static final String ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s.";
+    static final String ERROR_CONSTRAINT_RELATIVE_ACCESSOR                = "%s contains @ or # outside of proper context.";
+    static final String ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "Streaming part of conditions must be TRUE or a StreamOperator, but was: %s. This indicates an implementation bug.";
+    static final String ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s.";
+    static final String ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "StreamVoter in pure applicability context.";
+    static final String ERROR_TRANSFORMATION_RELATIVE_ACCESSOR            = "Transformation contains @ or # outside of proper context.";
+    static final String ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s.";
+    static final String ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "Unexpected applicabilityCondition type. Indicates implementation bug.";
 
     /**
      * Compiles a policy AST into an executable compiled policy.
@@ -260,30 +260,30 @@ public class PolicyCompiler {
 
         @Override
         public VoteResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(3);
+            val attributeDependencies = new AttributeDependencies();
 
-            val obligationsValue = evalChild(obligations, ctx, deps);
-            val adviceValue      = evalChild(advice, ctx, deps);
-            val resourceValue    = evalChild(resource, ctx, deps);
+            val obligationsOutcome = evalChild(obligations, ctx, attributeDependencies);
+            val adviceOutcome      = evalChild(advice, ctx, attributeDependencies);
+            val resourceOutcome    = evalChild(resource, ctx, attributeDependencies);
 
-            Value firstError = null;
-            if (obligationsValue instanceof ErrorValue) {
-                firstError = obligationsValue;
-            } else if (adviceValue instanceof ErrorValue) {
-                firstError = adviceValue;
-            } else if (resourceValue instanceof ErrorValue) {
-                firstError = resourceValue;
+            ErrorValue firstError = null;
+            if (obligationsOutcome instanceof ErrorValue error) {
+                firstError = error;
+            } else if (adviceOutcome instanceof ErrorValue error) {
+                firstError = error;
+            } else if (resourceOutcome instanceof ErrorValue error) {
+                firstError = error;
             }
             if (firstError != null) {
-                return new VoteResult(Vote.error((ErrorValue) firstError, voterMetadata), deps);
+                return new VoteResult(Vote.error(firstError, voterMetadata), attributeDependencies);
             }
 
-            if (obligationsValue == null || adviceValue == null || resourceValue == null) {
-                return new VoteResult(null, deps);
+            if (obligationsOutcome instanceof Value obligationsValue && adviceOutcome instanceof Value adviceValue
+                    && resourceOutcome instanceof Value resourceValue) {
+                return new VoteResult(Vote.of(decision, (ArrayValue) obligationsValue, (ArrayValue) adviceValue,
+                        resourceValue, voterMetadata), attributeDependencies);
             }
-
-            return new VoteResult(Vote.of(decision, (ArrayValue) obligationsValue, (ArrayValue) adviceValue,
-                    resourceValue, voterMetadata), deps);
+            return new VoteResult(null, attributeDependencies);
         }
     }
 
@@ -319,7 +319,7 @@ public class PolicyCompiler {
      * of the pure applicability section and the streaming section, dispatching
      * to the constraints voter when the body is TRUE. The applicability is
      * always pure (a constant {@link Value} or a {@link PureOperator}, never a
-     * stream); the streaming section is a constant {@link Value#TRUE} when the
+     * stream). The streaming section is a constant {@link Value#TRUE} when the
      * body has no streaming conditions, otherwise a {@link StreamOperator}.
      * <p>
      * The strata combine order-independently: a FALSE in either section
@@ -348,32 +348,31 @@ public class PolicyCompiler {
                     : (Value) applicability;
             if (applicabilityValue instanceof BooleanValue(var applicable) && !applicable) {
                 // If now known to be false -> short circuit to abstain
-                return new VoteResult(Vote.abstain(voterMetadata), Map.of());
+                return new VoteResult(Vote.abstain(voterMetadata), new AttributeDependencies());
             }
             // Here applicability is either true, or error. All expressions guaranteed to
             // only return that.
             // Eval streaming section
-            val deps        = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-            var streamValue = evalChild(streamingSection, ctx, deps);
-            if (streamValue == null) {
+            val attributeDependencies = new AttributeDependencies();
+            if (!(evalChild(streamingSection, ctx, attributeDependencies) instanceof Value streamValue)) {
                 // Needs more attributes
-                return new VoteResult(null, deps);
+                return new VoteResult(null, attributeDependencies);
             }
             if (streamValue instanceof BooleanValue(var streamApplicable) && !streamApplicable) {
                 // If now known to be false -> short circuit to abstain
-                return new VoteResult(Vote.abstain(voterMetadata), deps);
+                return new VoteResult(Vote.abstain(voterMetadata), attributeDependencies);
             }
             // Here we either have all true or some error in the history. Errors beat true.
             if (applicabilityValue instanceof ErrorValue applicabilityError) {
-                return new VoteResult(Vote.error(applicabilityError, voterMetadata), deps);
+                return new VoteResult(Vote.error(applicabilityError, voterMetadata), attributeDependencies);
             }
             if (streamValue instanceof ErrorValue streamError) {
-                return new VoteResult(Vote.error(streamError, voterMetadata), deps);
+                return new VoteResult(Vote.error(streamError, voterMetadata), attributeDependencies);
             }
             // Body was true. Now the policy is allowed to cast a vote!
             val constraintsResult = constraints.evaluate(ctx);
-            mergeDependencies(deps, constraintsResult.dependencies());
-            return new VoteResult(constraintsResult.vote(), deps);
+            mergeAttributeDependencies(attributeDependencies, constraintsResult.attributeDependencies());
+            return new VoteResult(constraintsResult.vote(), attributeDependencies);
         }
     }
 

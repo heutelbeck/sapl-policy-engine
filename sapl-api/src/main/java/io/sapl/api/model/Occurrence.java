@@ -17,20 +17,20 @@
  */
 package io.sapl.api.model;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
+
 import lombok.NonNull;
 
 /**
- * Per-call-site annotation of an attribute read. Lives in the value
- * position of the {@code dependencies} map carried by
- * {@link ExpressionResult}; the map's key is the
- * {@link SubscriptionKey} that identifies the actual subscription.
- * One subscription key may have many occurrences when the same
- * attribute is read at multiple call sites in a policy. The
- * {@code head} flag has moved to {@link SubscriptionKey} (where it
- * affects subscription identity). Occurrences carry only the source
- * position for trace and coverage reporting.
+ * A place in a document that reads an attribute. The attribute dependencies
+ * of a {@link StreamEvaluation} list the occurrences of each attribute read
+ * under its {@link AttributeFinderInvocation}. One attribute read has several
+ * occurrences when a document reads the same attribute more than once. An
+ * occurrence carries only the source position, which serves traces and
+ * coverage reports. Whether a read follows the attribute or takes only its
+ * first value is part of the {@link AttributeFinderInvocation}.
  *
- * @param location source position of this read site
+ * @param location where the attribute is read
  *
  * @since 4.1.0
  */

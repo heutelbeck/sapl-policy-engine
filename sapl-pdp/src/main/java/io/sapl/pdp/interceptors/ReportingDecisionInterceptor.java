@@ -37,14 +37,14 @@ import java.time.Instant;
  * <p>
  * Output formats are independently toggleable:
  * <ul>
- * <li>Full trace - the complete trace structure as JSON via
+ * <li>Full trace: the complete trace structure as JSON via
  * {@link Vote#toTrace()}</li>
- * <li>JSON report - a condensed JSON report with essential information</li>
- * <li>Text report - human-readable formatted output for console/logs</li>
+ * <li>JSON report: a condensed JSON report with essential information</li>
+ * <li>Text report: human-readable formatted output for console/logs</li>
  * </ul>
  * <p>
- * The rich JSON / text reports require dependency and snapshot data only
- * present on engine-internal {@link TracedVote}; for non-engine
+ * The rich JSON / text reports require attribute dependency and snapshot data only
+ * present on engine-internal {@link TracedVote}. For non-engine
  * {@link TracedDecision} implementations the rich render is skipped and only
  * the trace is logged when enabled.
  */

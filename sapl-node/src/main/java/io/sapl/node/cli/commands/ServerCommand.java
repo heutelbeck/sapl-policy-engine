@@ -39,7 +39,7 @@ import java.util.concurrent.Callable;
         send authorization subscriptions via the HTTP API and receive
         decisions as JSON responses or Server-Sent Event streams.
 
-        A high-performance RSocket endpoint with protobuf serialization is
+        A high-performance RSocket endpoint with binary payloads is
         enabled by default on port 7000 for lower-latency authorization.
         Disable it explicitly with --sapl.pdp.rsocket.enabled=false when
         only the HTTP transport is needed.

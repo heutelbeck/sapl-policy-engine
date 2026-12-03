@@ -36,20 +36,24 @@ import lombok.val;
  * is a neutral key lookup, with no knowledge of where the keys come from or what
  * they protect.
  *
- * @param privateKeysByKeyId the private keys, keyed by their key id; copied on
+ * @param privateKeysByKeyId the private keys, keyed by their key id, copied on
  * construction so the keyring stays immutable
  */
 public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
 
-    private static final String ERROR_DUPLICATE_KEY_ID = "Cannot build a keyring: two keys share the key id '%s'.";
-    private static final String ERROR_DUPLICATE_KEY_MATERIAL = "Cannot build a keyring: the same X25519 private key is configured more than once.";
-    private static final String ERROR_INCONSISTENT_KEY_ID = "Cannot build a keyring: the key indexed under '%s' declares key id '%s'.";
-    private static final String ERROR_KEY_MUST_BE_PRIVATE = "Cannot build a keyring: every key must contain private key material.";
-    private static final String ERROR_KEY_MUST_BE_X25519 = "Cannot build a keyring: every key must use the X25519 curve.";
-    private static final String ERROR_MISSING_KEY_ID = "Cannot build a keyring: a key names no key id or a blank key id.";
+    static final String ERROR_DUPLICATE_KEY_ID = "Cannot build a keyring: two keys share the key id '%s'.";
+    static final String ERROR_DUPLICATE_KEY_MATERIAL = "Cannot build a keyring: the same X25519 private key is configured more than once.";
+    static final String ERROR_INCONSISTENT_KEY_ID = "Cannot build a keyring: the key indexed under '%s' declares key id '%s'.";
+    static final String ERROR_KEY_MUST_BE_PRIVATE = "Cannot build a keyring: every key must contain private key material.";
+    static final String ERROR_KEY_MUST_BE_X25519 = "Cannot build a keyring: every key must use the X25519 curve.";
+    static final String ERROR_MISSING_KEY_ID = "Cannot build a keyring: a key names no key id or a blank key id.";
+    static final String ERROR_PRIVATE_KEYS_BY_KEY_ID_CONTAINS_NULL_KEY = "The privateKeysByKeyId contains a null key.";
+    static final String ERROR_PRIVATE_KEYS_BY_KEY_ID_NULL = "The privateKeysByKeyId must not be null.";
+    static final String ERROR_PRIVATE_KEYS_CONTAINS_NULL_KEY = "The privateKeys contains a null key.";
+    static final String ERROR_PRIVATE_KEYS_NULL = "The privateKeys must not be null.";
 
     /**
-     * Canonical constructor; validates that every key is indexed under its own
+     * Canonical constructor. It validates that every key is indexed under its own
      * key id, then defensively copies the map so the keyring is immutable and
      * self-consistent however it is built, not only through {@link #of}.
      *
@@ -58,10 +62,10 @@ public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
      * no private material, is indexed under another id, or duplicates key material
      */
     public Keyring {
-        Objects.requireNonNull(privateKeysByKeyId, "privateKeysByKeyId");
+        Objects.requireNonNull(privateKeysByKeyId, ERROR_PRIVATE_KEYS_BY_KEY_ID_NULL);
         val publicCoordinates = new HashSet<String>();
         for (val entry : privateKeysByKeyId.entrySet()) {
-            val key         = Objects.requireNonNull(entry.getValue(), "privateKeysByKeyId contains a null key");
+            val key         = Objects.requireNonNull(entry.getValue(), ERROR_PRIVATE_KEYS_BY_KEY_ID_CONTAINS_NULL_KEY);
             val actualKeyId = entry.getValue().getKeyID();
             if (actualKeyId == null || actualKeyId.isBlank()) {
                 throw new SecretSealingException(ERROR_MISSING_KEY_ID);
@@ -92,10 +96,10 @@ public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
      * key material
      */
     public static Keyring of(OctetKeyPair... privateKeys) {
-        Objects.requireNonNull(privateKeys, "privateKeys");
+        Objects.requireNonNull(privateKeys, ERROR_PRIVATE_KEYS_NULL);
         val index = new LinkedHashMap<String, OctetKeyPair>();
         for (val key : privateKeys) {
-            Objects.requireNonNull(key, "privateKeys contains a null key");
+            Objects.requireNonNull(key, ERROR_PRIVATE_KEYS_CONTAINS_NULL_KEY);
             if (index.putIfAbsent(key.getKeyID(), key) != null) {
                 throw new SecretSealingException(ERROR_DUPLICATE_KEY_ID.formatted(key.getKeyID()));
             }
@@ -113,7 +117,7 @@ public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
      * key material
      */
     public static Keyring of(Collection<OctetKeyPair> privateKeys) {
-        Objects.requireNonNull(privateKeys, "privateKeys");
+        Objects.requireNonNull(privateKeys, ERROR_PRIVATE_KEYS_NULL);
         return of(privateKeys.toArray(OctetKeyPair[]::new));
     }
 

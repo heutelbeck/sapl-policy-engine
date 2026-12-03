@@ -28,8 +28,8 @@ public sealed interface Maybe<T> {
     record Absent<T>() implements Maybe<T> {}
 
     /**
-     * Wraps {@code value} as {@link Present}; {@code null} is a legal payload
-     * distinct from {@link Absent}.
+     * Wraps {@code value} as {@link Present}. A {@code null} value is a legal
+     * payload distinct from {@link Absent}.
      */
     static <T> Maybe<T> of(T value) {
         return new Present<>(value);

@@ -40,7 +40,7 @@ import org.HdrHistogram.Histogram;
 
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -56,9 +56,9 @@ import tools.jackson.databind.json.JsonMapper;
 @UtilityClass
 public class EmbeddedBenchmarkRunner {
 
-    static final String ERROR_BENCHMARK_FAILED = "Error: Benchmark failed: %s.";
+    static final String ERROR_BENCHMARK_FAILED = "Error: Benchmark failed: %s";
     static final String WARN_BENCHMARK_THREADS = "Benchmark threads did not complete within timeout.";
-    static final String WARN_JSON_WRITE_FAILED = "Warning: Failed to write JSON results: %s.";
+    static final String WARN_JSON_WRITE_FAILED = "Warning: Failed to write JSON results: %s";
 
     private static final PrintWriter SILENT_OUT = new PrintWriter(OutputStream.nullOutputStream(), false,
             StandardCharsets.UTF_8);
@@ -256,7 +256,7 @@ public class EmbeddedBenchmarkRunner {
                 mapper.readValue(ctx.subscriptionJson(), AuthorizationSubscription.class) };
     }
 
-    private static Map<String, BenchmarkMethod> resolveMethods(BlockingPolicyDecisionPoint pdp,
+    private static Map<String, BenchmarkMethod> resolveMethods(MultiplexingBlockingPolicyDecisionPoint pdp,
             AuthorizationSubscription[] subscriptions, List<String> filter) {
         val                                 index   = new AtomicInteger(0);
         Supplier<AuthorizationSubscription> nextSub = () -> subscriptions[Integer

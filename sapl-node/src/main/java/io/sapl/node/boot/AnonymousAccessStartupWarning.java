@@ -46,7 +46,7 @@ class AnonymousAccessStartupWarning {
     private static final String TRANSPORT_HTTP    = "HTTP server";
     private static final String TRANSPORT_RSOCKET = "RSocket server";
 
-    private static final String WARN_ANONYMOUS_NETWORK_EXPOSURE = "{} is bound to a non-loopback address ({}) while "
+    static final String WARN_ANONYMOUS_NETWORK_EXPOSURE = "{} is bound to a non-loopback address ({}) while "
             + "anonymous access is enabled (allow-no-auth). Unauthenticated clients that can reach this address may "
             + "request authorization decisions. Enable an authentication mode, or restrict the bind address to "
             + "loopback if this exposure is unintended.";

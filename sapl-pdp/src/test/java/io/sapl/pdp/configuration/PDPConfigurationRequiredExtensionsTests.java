@@ -74,7 +74,7 @@ class PDPConfigurationRequiredExtensionsTests {
                 {"requiredExtensions":["upstreams"]}
                 """);
         assertThatThrownBy(builder::build).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("upstreams");
+                .hasMessage(ExtensionFiles.ERROR_REQUIRED_WITHOUT_PAYLOAD.formatted("upstreams"));
     }
 
     @Test
@@ -85,7 +85,8 @@ class PDPConfigurationRequiredExtensionsTests {
                 """;
         val load = (ThrowingCallable) () -> PDPConfigurationLoader.loadFromContent(json, Map.of(), "arkham",
                 "policies");
-        assertThatThrownBy(load).isInstanceOf(PDPConfigurationException.class).hasMessageContaining("upstreams");
+        assertThatThrownBy(load).isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(ExtensionFiles.ERROR_REQUIRED_WITHOUT_PAYLOAD.formatted("upstreams"));
     }
 
     @ParameterizedTest(name = "Invalid requiredExtensions value {0}")
@@ -96,7 +97,7 @@ class PDPConfigurationRequiredExtensionsTests {
         val load = (ThrowingCallable) () -> PDPConfigurationLoader.loadFromContent(json, Map.of(), "arkham",
                 "policies");
         assertThatThrownBy(load).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("requiredExtensions");
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_REQUIRED_EXTENSIONS_TYPE);
     }
 
     @Test
@@ -108,6 +109,6 @@ class PDPConfigurationRequiredExtensionsTests {
         val load = (ThrowingCallable) () -> PDPConfigurationLoader.loadFromContent(json, Map.of(), "arkham",
                 "policies");
         assertThatThrownBy(load).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("unknownRequirement");
+                .hasMessage(PDPConfigurationLoader.ERROR_PDP_JSON_UNKNOWN_FIELD.formatted("unknownRequirement"));
     }
 }

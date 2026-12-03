@@ -1,0 +1,96 @@
+Multi-subscriptions in JSON, as the HTTP API receives them.
+
+A multi-subscription is an object from subscription id to subscription. An id is neither empty nor
+blank, and no id occurs twice. Each subscription follows the rules of subscriptions-json.cases.
+
+A number is valid if and only if the value model can represent it: at most 1000 digits in the
+coefficient and a scale of at most 1000 in magnitude, after the scale is fitted exactly. A number
+that cannot be represented refuses the whole payload (invalid number). A number token of more than
+1010 characters is refused unread (number too long).
+
+The expectation is either the ids in their order, as a JSON array, or 'refused' with the reason.
+
+=== two subscriptions
+{"read":{"subject":"alice","action":"read","resource":"doc"},"write":{"subject":"alice","action":"write","resource":"doc"}}
+---
+ids: ["read","write"]
+
+=== no subscription
+{}
+---
+ids: []
+
+=== ids with characters outside ASCII and inner spaces
+{"<U+00E9>t<U+00E9>":{"subject":1,"action":2,"resource":3}," a b ":{"subject":1,"action":2,"resource":3}}
+---
+ids: ["<U+00E9>t<U+00E9>"," a b "]
+
+=== an empty id
+{"":{"subject":1,"action":2,"resource":3}}
+---
+refused: blank id
+
+=== an id of spaces
+{"  ":{"subject":1,"action":2,"resource":3}}
+---
+refused: blank id
+
+=== an id of a tab and a line feed
+{"\t\n":{"subject":1,"action":2,"resource":3}}
+---
+refused: blank id
+
+=== an id of control characters that Java counts as whitespace
+{"\u001c\u001f":{"subject":1,"action":2,"resource":3}}
+---
+refused: blank id
+
+=== an id of a non-breaking space, which Java does not count as whitespace
+{"\u00a0":{"subject":1,"action":2,"resource":3}}
+---
+ids: ["<U+00A0>"]
+
+=== an id given twice
+{"a":{"subject":1,"action":2,"resource":3},"a":{"subject":4,"action":5,"resource":6}}
+---
+refused: duplicate id
+
+=== a subscription that is a number
+{"a":1}
+---
+refused: not an object
+
+=== a subscription that is null
+{"a":null}
+---
+refused: not an object
+
+=== a subscription without resource
+{"a":{"subject":1,"action":2}}
+---
+refused: missing part
+
+=== a subscription with secrets that are no object
+{"a":{"subject":1,"action":2,"resource":3,"secrets":"token"}}
+---
+refused: secrets not an object
+
+=== a subscription with a number whose exponent is beyond the limit
+{"a":{"subject":1,"action":2,"resource":3},"b":{"subject":1e2000,"action":2,"resource":3}}
+---
+refused: invalid number
+
+=== the literal null
+null
+---
+refused: null
+
+=== an array of subscriptions
+[{"subject":1,"action":2,"resource":3}]
+---
+refused: not an object
+
+=== a multi-subscription that is not closed
+{"a":{"subject":1,"action":2,"resource":3}
+---
+refused: not JSON

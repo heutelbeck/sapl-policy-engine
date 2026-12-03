@@ -71,7 +71,7 @@ public record PDPConfiguration(
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
-    private static final String ERROR_INVALID_ENGINE_VERSION_RANGE = "Invalid requiredEngineVersion range: '%s'.";
+    static final String ERROR_INVALID_ENGINE_VERSION_RANGE = "Invalid requiredEngineVersion range: '%s'.";
     private static final HyphenProcessor ENGINE_VERSION_RANGE_PROCESSOR = new HyphenProcessor();
 
     /**

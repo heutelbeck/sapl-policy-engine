@@ -29,7 +29,7 @@ import org.springframework.security.oauth2.client.registration.InMemoryReactiveC
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 
-import io.sapl.pdp.remote.ProtobufRemoteReactivePolicyDecisionPoint;
+import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
 import io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint;
 import lombok.val;
 
@@ -91,7 +91,7 @@ class RemotePDPAutoConfigurationTests {
                         "io.sapl.pdp.remote.bearerToken=anApiKey", "io.sapl.pdp.remote.allow-insecure-http=true")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(ProtobufRemoteReactivePolicyDecisionPoint.class);
+                    assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
                 });
     }
 
@@ -101,7 +101,7 @@ class RemotePDPAutoConfigurationTests {
                 "io.sapl.pdp.remote.host=localhost", "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.key=aKey",
                 "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.allow-insecure-http=true").run(context -> {
                     assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(ProtobufRemoteReactivePolicyDecisionPoint.class);
+                    assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
                 });
     }
 
@@ -111,7 +111,7 @@ class RemotePDPAutoConfigurationTests {
                 "io.sapl.pdp.remote.host=localhost", "io.sapl.pdp.remote.port=7000",
                 "io.sapl.pdp.remote.bearerToken=anApiKey", "io.sapl.pdp.remote.tls=true").run(context -> {
                     assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(ProtobufRemoteReactivePolicyDecisionPoint.class);
+                    assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
                 });
     }
 
@@ -123,7 +123,7 @@ class RemotePDPAutoConfigurationTests {
                         "io.sapl.pdp.remote.bearerToken=anApiKey", "io.sapl.pdp.remote.ignoreCertificates=true")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(ProtobufRemoteReactivePolicyDecisionPoint.class);
+                    assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
                 });
     }
 
@@ -148,7 +148,7 @@ class RemotePDPAutoConfigurationTests {
                         "io.sapl.pdp.remote.allow-insecure-http=true")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(ProtobufRemoteReactivePolicyDecisionPoint.class);
+                    assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
                 });
     }
 

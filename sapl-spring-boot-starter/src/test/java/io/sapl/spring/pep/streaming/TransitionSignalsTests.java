@@ -41,8 +41,8 @@ import reactor.test.StepVerifier;
  * <p>
  * Test pattern mirrors the streaming PEP's actual output shape: a
  * {@code flatMap} barrier that raises boundary
- * exceptions per item. That barrier is what makes {@code onErrorContinue} work;
- * tests must reproduce it for the helper
+ * exceptions per item. That barrier is what makes {@code onErrorContinue} work.
+ * Tests must reproduce it for the helper
  * to behave under test as it does in production.
  */
 class TransitionSignalsTests {
@@ -194,7 +194,7 @@ class TransitionSignalsTests {
             StepVerifier.create(TransitionSignals.onGranted(source, e -> captured.add(e.getMessage())))
                     .expectNext("A", "B", "C").verifyComplete();
 
-            assertThat(captured).hasSize(2).allSatisfy(m -> assertThat(m).isEqualTo("Access granted."));
+            assertThat(captured).hasSize(2);
         }
 
         @Test

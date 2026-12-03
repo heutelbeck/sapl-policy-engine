@@ -56,7 +56,8 @@ class RemoteHttpBuilderSecurityTests {
             UnaryOperator<RemoteHttpPolicyDecisionPointBuilder> credential) {
         val builder = credential.apply(RemotePolicyDecisionPoint.builder().http().baseUrl("http://localhost"));
 
-        assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class).hasMessageContaining("plaintext");
+        assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
+                .hasMessage(RemoteHttpReactivePolicyDecisionPoint.ERROR_INSECURE_CREDENTIAL_TRANSPORT);
     }
 
     @ParameterizedTest(name = "{0} over https builds")
@@ -94,7 +95,8 @@ class RemoteHttpBuilderSecurityTests {
         ThrowingCallable constructorCall = () -> new RemoteHttpReactivePolicyDecisionPoint("http://localhost", "user",
                 "secret");
 
-        assertThatThrownBy(constructorCall).isInstanceOf(IllegalStateException.class).hasMessageContaining("plaintext");
+        assertThatThrownBy(constructorCall).isInstanceOf(IllegalStateException.class)
+                .hasMessage(RemoteHttpReactivePolicyDecisionPoint.ERROR_INSECURE_CREDENTIAL_TRANSPORT);
     }
 
     @Test
@@ -103,7 +105,8 @@ class RemoteHttpBuilderSecurityTests {
         ThrowingCallable constructorCall = () -> new RemoteHttpReactivePolicyDecisionPoint("http://localhost", "user",
                 "secret", HttpClient.create());
 
-        assertThatThrownBy(constructorCall).isInstanceOf(IllegalStateException.class).hasMessageContaining("plaintext");
+        assertThatThrownBy(constructorCall).isInstanceOf(IllegalStateException.class)
+                .hasMessage(RemoteHttpReactivePolicyDecisionPoint.ERROR_INSECURE_CREDENTIAL_TRANSPORT);
     }
 
     @Test
@@ -114,6 +117,7 @@ class RemoteHttpBuilderSecurityTests {
         ThrowingCallable constructorCall = () -> new RemoteHttpReactivePolicyDecisionPoint("http://localhost", "user",
                 "secret", sslContext);
 
-        assertThatThrownBy(constructorCall).isInstanceOf(IllegalStateException.class).hasMessageContaining("plaintext");
+        assertThatThrownBy(constructorCall).isInstanceOf(IllegalStateException.class)
+                .hasMessage(RemoteHttpReactivePolicyDecisionPoint.ERROR_INSECURE_CREDENTIAL_TRANSPORT);
     }
 }

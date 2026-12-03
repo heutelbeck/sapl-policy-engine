@@ -92,7 +92,7 @@ The `emits` clause sets the initial value. Omit it to create a mock without an i
 ```sapltest
 - attribute "failMock" <service.status> emits error("Connection refused")
 - attribute "failMock" <service.status> emits error
-- attribute "missingMock" <data.value> emits undefined
+- attribute "missingMock" <data.entry> emits undefined
 ```
 
 ### Entity Attribute Mocking

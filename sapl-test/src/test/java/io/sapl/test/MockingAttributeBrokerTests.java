@@ -19,10 +19,11 @@ package io.sapl.test;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
-import io.sapl.api.model.AttributeSnapshot;
-import io.sapl.api.model.SubscriptionKey;
+import io.sapl.api.attributes.AttributeOptions;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.test.verification.MockVerificationError;
 import io.sapl.test.verification.Times;
 import lombok.val;
@@ -51,12 +52,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class MockingAttributeBrokerTests {
 
     private static final Instant                REFERENCE       = Instant.parse("2025-01-01T00:00:00Z");
-    private static final String                 CONFIG_ID       = "test-config";
-    private static final Duration               DEFAULT_TIMEOUT = Duration.ofSeconds(10);
-    private static final Duration               DEFAULT_POLL    = Duration.ofSeconds(1);
-    private static final Duration               DEFAULT_BACKOFF = Duration.ofMillis(100);
-    private static final long                   DEFAULT_RETRIES = 3;
-    private static final boolean                DEFAULT_FRESH   = false;
+    private static final AttributeOptions       DEFAULT_OPTIONS = new AttributeOptions(Duration.ofSeconds(10),
+            Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ZERO, 3, false);
     private static final AttributeAccessContext EMPTY_CTX       = new AttributeAccessContext(Value.EMPTY_OBJECT,
             Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
 
@@ -72,36 +69,32 @@ class MockingAttributeBrokerTests {
         broker.close();
     }
 
-    private static SubscriptionKey envKey(String name, Value... arguments) {
-        return new SubscriptionKey(new AttributeFinderInvocation("test-pdp", CONFIG_ID, name, List.of(arguments),
-                DEFAULT_TIMEOUT, DEFAULT_POLL, DEFAULT_BACKOFF, DEFAULT_RETRIES, DEFAULT_FRESH, EMPTY_CTX), false);
+    private static AttributeFinderInvocation envInvocation(String name, Value... arguments) {
+        return new AttributeFinderInvocation("test-pdp", name, List.of(arguments), DEFAULT_OPTIONS, EMPTY_CTX);
     }
 
-    private static SubscriptionKey entityKey(String name, Value entity, Value... arguments) {
-        return new SubscriptionKey(
-                new AttributeFinderInvocation("test-pdp", CONFIG_ID, name, entity, List.of(arguments), DEFAULT_TIMEOUT,
-                        DEFAULT_POLL, DEFAULT_BACKOFF, DEFAULT_RETRIES, DEFAULT_FRESH, EMPTY_CTX),
-                false);
+    private static AttributeFinderInvocation entityInvocation(String name, Value entity, Value... arguments) {
+        return new AttributeFinderInvocation("test-pdp", name, entity, List.of(arguments), DEFAULT_OPTIONS, EMPTY_CTX);
     }
 
     /**
-     * Records callback invocations and the snapshots passed. Returns the same
-     * dependency set across all calls so the gate stays open for subsequent
+     * Records the notifications and the attribute bindings passed. Returns the same
+     * attribute dependency set across all calls so the gate stays open for subsequent
      * publishes.
      */
-    private static final class RecordingCallback {
-        final AtomicInteger                                            count = new AtomicInteger(0);
-        final AtomicReference<Map<SubscriptionKey, AttributeSnapshot>> last  = new AtomicReference<>();
-        final Set<SubscriptionKey>                                     deps;
+    private static final class RecordingListener {
+        final AtomicInteger                                                     count = new AtomicInteger(0);
+        final AtomicReference<Map<AttributeFinderInvocation, AttributeBinding>> last  = new AtomicReference<>();
+        final Set<AttributeFinderInvocation>                                    attributeDependencies;
 
-        RecordingCallback(Set<SubscriptionKey> deps) {
-            this.deps = deps;
+        RecordingListener(Set<AttributeFinderInvocation> attributeDependencies) {
+            this.attributeDependencies = attributeDependencies;
         }
 
-        Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
+        Set<AttributeFinderInvocation> apply(Map<AttributeFinderInvocation, AttributeBinding> bindings) {
             count.incrementAndGet();
-            last.set(snapshot);
-            return deps;
+            last.set(bindings);
+            return attributeDependencies;
         }
     }
 
@@ -115,7 +108,8 @@ class MockingAttributeBrokerTests {
             val params = args();
 
             assertThatThrownBy(() -> broker.mockEnvironmentAttribute("", "time.now", params))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("blank");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_MOCK_ID_BLANK);
         }
 
         @Test
@@ -125,7 +119,8 @@ class MockingAttributeBrokerTests {
             val params = args();
 
             assertThatThrownBy(() -> broker.mockEnvironmentAttribute("mock1", "other.attr", params))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("already registered");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_MOCK_ID_ALREADY_REGISTERED.formatted("mock1"));
         }
 
         @Test
@@ -133,7 +128,8 @@ class MockingAttributeBrokerTests {
         void nonArgsArgumentsRejected() {
             val badParams = (SaplTestFixture.Parameters) new SaplTestFixture.Parameters() {};
             assertThatThrownBy(() -> broker.mockEnvironmentAttribute("mock1", "time.now", badParams))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("args()");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_ARGUMENTS_MUST_USE_ARGS);
         }
 
         @Test
@@ -160,49 +156,52 @@ class MockingAttributeBrokerTests {
     class SubscribeValidation {
 
         @Test
-        @DisplayName("blank subscriptionId rejected")
+        @DisplayName("blank authorizationSubscriptionId rejected")
         void blankSubscriptionIdRejected() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("x"));
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            assertThatThrownBy(() -> broker.open("", deps, cb::apply)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("subscriptionId");
+            val attributeDependencies = Set.of(envInvocation("time.now"));
+            val listener              = new RecordingListener(attributeDependencies);
+            assertThatThrownBy(() -> broker.open("", attributeDependencies, listener::apply))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_AUTHORIZATION_SUBSCRIPTION_ID_BLANK);
         }
 
         @Test
-        @DisplayName("duplicate subscriptionId rejected")
-        void duplicateSubscriptionIdRejected() {
+        @DisplayName("two subscriptions with the same authorizationSubscriptionId are both open and notified")
+        void whenTwoSubscriptionsCarryTheSameIdThenBothAreNotified() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("x"));
-            val deps = Set.of(envKey("time.now"));
-            broker.open("sub-1", deps, snap -> deps);
-            val cb = new RecordingCallback(deps);
-            assertThatThrownBy(() -> broker.open("sub-1", deps, cb::apply)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("already open");
+            val attributeDependencies = Set.of(envInvocation("time.now"));
+            val first                 = new RecordingListener(attributeDependencies);
+            val second                = new RecordingListener(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, first::apply);
+            broker.open("sub-1", attributeDependencies, second::apply);
+            assertThat(List.of(first.count, second.count)).allSatisfy(count -> assertThat(count).hasValue(1));
         }
 
         @Test
-        @DisplayName("empty initialDependencies rejected")
-        void emptyInitialDepsRejected() {
-            val empty = Set.<SubscriptionKey>of();
-            val cb    = new RecordingCallback(empty);
-            assertThatThrownBy(() -> broker.open("sub-1", empty, cb::apply))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("initialDependencies");
+        @DisplayName("empty initialAttributeDependencies rejected")
+        void emptyInitialAttributeDependenciesRejected() {
+            val empty    = Set.<AttributeFinderInvocation>of();
+            val listener = new RecordingListener(empty);
+            assertThatThrownBy(() -> broker.open("sub-1", empty, listener::apply))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
         }
     }
 
     @Nested
-    @DisplayName("Dispatch and gate")
-    class DispatchAndGate {
+    @DisplayName("Notification and gate")
+    class NotificationAndGate {
 
         @Test
-        @DisplayName("matched mock with initial value fires callback synchronously on subscribe")
-        void initialValueFiresImmediately() {
+        @DisplayName("matched mock with initial value notifies the listener synchronously on subscribe")
+        void initialValueNotifiesImmediately() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("initial"));
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
-            assertThat(cb.count).hasValue(1);
-            assertThat(cb.last.get()).hasSize(1)
+            val attributeDependencies = Set.of(envInvocation("time.now"));
+            val listener              = new RecordingListener(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, listener::apply);
+            assertThat(listener.count).hasValue(1);
+            assertThat(listener.last.get()).hasSize(1)
                     .allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("initial")));
         }
 
@@ -210,35 +209,35 @@ class MockingAttributeBrokerTests {
         @DisplayName("matched mock without initial value waits for emit")
         void noInitialValueWaitsForEmit() {
             broker.mockEnvironmentAttribute("m1", "time.now", args());
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
-            assertThat(cb.count).hasValue(0);
+            val attributeDependencies = Set.of(envInvocation("time.now"));
+            val listener              = new RecordingListener(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, listener::apply);
+            assertThat(listener.count).hasValue(0);
 
             broker.emit("m1", Value.of("emitted"));
-            assertThat(cb.count).hasValue(1);
-            assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("emitted")));
+            assertThat(listener.count).hasValue(1);
+            assertThat(listener.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("emitted")));
         }
 
         @Test
-        @DisplayName("unregistered key materialises UNDEFINED and fires callback immediately")
+        @DisplayName("unregistered invocation materialises UNDEFINED and notifies the listener immediately")
         void unmatchedKeyAutoUndefined() {
-            val deps = Set.of(envKey("never.mocked"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
-            assertThat(cb.count).hasValue(1);
-            assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.UNDEFINED));
+            val attributeDependencies = Set.of(envInvocation("never.mocked"));
+            val listener              = new RecordingListener(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, listener::apply);
+            assertThat(listener.count).hasValue(1);
+            assertThat(listener.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.UNDEFINED));
         }
 
         @Test
-        @DisplayName("mixed deps: matched + unmatched both populate snapshot, gate opens immediately")
+        @DisplayName("mixed attribute dependencies: matched + unmatched both populate the attribute bindings, gate opens immediately")
         void mixedMatchedAndUnmatched() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v1"));
-            val deps = Set.of(envKey("time.now"), envKey("never.mocked"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
-            assertThat(cb.count).hasValue(1);
-            assertThat(cb.last.get()).hasSize(2);
+            val attributeDependencies = Set.of(envInvocation("time.now"), envInvocation("never.mocked"));
+            val listener              = new RecordingListener(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, listener::apply);
+            assertThat(listener.count).hasValue(1);
+            assertThat(listener.last.get()).hasSize(2);
         }
 
         @Test
@@ -248,11 +247,11 @@ class MockingAttributeBrokerTests {
             broker.emit("m1", Value.of("pre1"));
             broker.emit("m1", Value.of("pre2"));
 
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
-            assertThat(cb.count).hasValue(1);
-            assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("pre2")));
+            val attributeDependencies = Set.of(envInvocation("time.now"));
+            val listener              = new RecordingListener(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, listener::apply);
+            assertThat(listener.count).hasValue(1);
+            assertThat(listener.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("pre2")));
         }
     }
 
@@ -266,27 +265,27 @@ class MockingAttributeBrokerTests {
             val payload = Value.of("x");
 
             assertThatThrownBy(() -> broker.emit("nope", payload)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("nope");
+                    .hasMessage(MockingAttributeBroker.ERROR_NO_MOCK_FOR_ID.formatted("nope"));
         }
 
         @Test
-        @DisplayName("emit fires callback for all subscribed keys bound to mockId")
-        void emitFiresForAllBound() {
+        @DisplayName("emit notifies the listener for all subscribed invocations bound to mockId")
+        void emitNotifiesForAllBound() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("init"));
-            val deps1 = Set.of(envKey("time.now"));
-            val deps2 = Set.of(envKey("time.now"));
-            val cb1   = new RecordingCallback(deps1);
-            val cb2   = new RecordingCallback(deps2);
-            broker.open("sub-1", deps1, cb1::apply);
-            broker.open("sub-2", deps2, cb2::apply);
-            assertThat(cb1.count).hasValue(1);
-            assertThat(cb2.count).hasValue(1);
+            val attributeDependencies1 = Set.of(envInvocation("time.now"));
+            val attributeDependencies2 = Set.of(envInvocation("time.now"));
+            val listener1              = new RecordingListener(attributeDependencies1);
+            val listener2              = new RecordingListener(attributeDependencies2);
+            broker.open("sub-1", attributeDependencies1, listener1::apply);
+            broker.open("sub-2", attributeDependencies2, listener2::apply);
+            assertThat(listener1.count).hasValue(1);
+            assertThat(listener2.count).hasValue(1);
 
             broker.emit("m1", Value.of("update"));
-            assertThat(cb1.count).hasValue(2);
-            assertThat(cb2.count).hasValue(2);
-            assertThat(cb1.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("update")));
-            assertThat(cb2.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("update")));
+            assertThat(listener1.count).hasValue(2);
+            assertThat(listener2.count).hasValue(2);
+            assertThat(listener1.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("update")));
+            assertThat(listener2.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("update")));
         }
 
         @Test
@@ -296,10 +295,10 @@ class MockingAttributeBrokerTests {
             broker.emit("m1", Value.of("v1"));
             broker.emit("m1", Value.of("v2"));
             broker.emit("m1", Value.of("v3"));
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
-            assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("v3")));
+            val attributeDependencies = Set.of(envInvocation("time.now"));
+            val listener              = new RecordingListener(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, listener::apply);
+            assertThat(listener.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("v3")));
         }
     }
 
@@ -313,10 +312,11 @@ class MockingAttributeBrokerTests {
             broker.mockEnvironmentAttribute("anyMock", "time.day", args(any()), Value.of("any-result"));
             broker.mockEnvironmentAttribute("exactMock", "time.day", args(eq(Value.of("monday"))),
                     Value.of("exact-result"));
-            val deps = Set.of(envKey("time.day", Value.of("monday")));
-            val cb   = new RecordingCallback(deps);
-            broker.open("sub-1", deps, cb::apply);
-            assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("exact-result")));
+            val attributeDependencies = Set.of(envInvocation("time.day", Value.of("monday")));
+            val listener              = new RecordingListener(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, listener::apply);
+            assertThat(listener.last.get())
+                    .allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("exact-result")));
         }
 
         @Test
@@ -324,15 +324,15 @@ class MockingAttributeBrokerTests {
         void environmentVsEntityDispatch() {
             broker.mockEnvironmentAttribute("envMock", "shared.attr", args(), Value.of("env"));
             broker.mockAttribute("entMock", "shared.attr", any(), args(), Value.of("ent"));
-            val envDeps = Set.of(envKey("shared.attr"));
-            val cbEnv   = new RecordingCallback(envDeps);
-            broker.open("env-sub", envDeps, cbEnv::apply);
-            assertThat(cbEnv.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("env")));
+            val envAttributeDependencies = Set.of(envInvocation("shared.attr"));
+            val listenerEnv              = new RecordingListener(envAttributeDependencies);
+            broker.open("env-sub", envAttributeDependencies, listenerEnv::apply);
+            assertThat(listenerEnv.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("env")));
 
-            val entDeps = Set.of(entityKey("shared.attr", Value.of("alice")));
-            val cbEnt   = new RecordingCallback(entDeps);
-            broker.open("ent-sub", entDeps, cbEnt::apply);
-            assertThat(cbEnt.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("ent")));
+            val entAttributeDependencies = Set.of(entityInvocation("shared.attr", Value.of("alice")));
+            val listenerEnt              = new RecordingListener(entAttributeDependencies);
+            broker.open("ent-sub", entAttributeDependencies, listenerEnt::apply);
+            assertThat(listenerEnt.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("ent")));
         }
     }
 
@@ -341,11 +341,11 @@ class MockingAttributeBrokerTests {
     class InvocationRecording {
 
         @Test
-        @DisplayName("subscribe records one invocation per key")
+        @DisplayName("subscribe records one invocation per attribute dependency")
         void subscribeRecordsInvocations() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            val deps = Set.of(envKey("time.now"));
-            broker.open("sub-1", deps, snap -> deps);
+            val attributeDependencies = Set.of(envInvocation("time.now"));
+            broker.open("sub-1", attributeDependencies, bindings -> attributeDependencies);
             assertThat(broker.getInvocations()).hasSize(1);
             assertThat(broker.getInvocations("time.now")).hasSize(1);
             assertThat(broker.getInvocations("other")).isEmpty();
@@ -356,8 +356,8 @@ class MockingAttributeBrokerTests {
         void sequenceNumbersIncreasing() {
             broker.mockEnvironmentAttribute("m1", "a.attr", args(), Value.of("x"));
             broker.mockEnvironmentAttribute("m2", "b.attr", args(), Value.of("y"));
-            broker.open("sub-1", Set.of(envKey("a.attr")), snap -> Set.of(envKey("a.attr")));
-            broker.open("sub-2", Set.of(envKey("b.attr")), snap -> Set.of(envKey("b.attr")));
+            broker.open("sub-1", Set.of(envInvocation("a.attr")), bindings -> Set.of(envInvocation("a.attr")));
+            broker.open("sub-2", Set.of(envInvocation("b.attr")), bindings -> Set.of(envInvocation("b.attr")));
             val seqs = broker.getInvocations().stream().mapToLong(r -> r.sequenceNumber()).toArray();
             assertThat(seqs[1]).isGreaterThan(seqs[0]);
         }
@@ -366,7 +366,7 @@ class MockingAttributeBrokerTests {
         @DisplayName("clearInvocations resets records but keeps mocks")
         void clearInvocationsKeepsMocks() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            broker.open("sub-1", Set.of(envKey("time.now")), snap -> Set.of(envKey("time.now")));
+            broker.open("sub-1", Set.of(envInvocation("time.now")), bindings -> Set.of(envInvocation("time.now")));
             assertThat(broker.getInvocations()).hasSize(1);
 
             broker.clearInvocations();
@@ -378,7 +378,7 @@ class MockingAttributeBrokerTests {
         @DisplayName("clearAllMocks resets mocks and invocations")
         void clearAllMocksResetsBoth() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            broker.open("sub-1", Set.of(envKey("time.now")), snap -> Set.of(envKey("time.now")));
+            broker.open("sub-1", Set.of(envInvocation("time.now")), bindings -> Set.of(envInvocation("time.now")));
             broker.clearAllMocks();
             assertThat(broker.hasMock("m1")).isFalse();
             assertThat(broker.getInvocations()).isEmpty();
@@ -393,7 +393,7 @@ class MockingAttributeBrokerTests {
         @DisplayName("verifyEnvironmentAttributeCalled passes when invoked")
         void verifyCalledPasses() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            broker.open("sub-1", Set.of(envKey("time.now")), snap -> Set.of(envKey("time.now")));
+            broker.open("sub-1", Set.of(envInvocation("time.now")), bindings -> Set.of(envInvocation("time.now")));
             broker.verifyEnvironmentAttributeCalled("time.now", args());
         }
 
@@ -407,7 +407,7 @@ class MockingAttributeBrokerTests {
         @DisplayName("verifyEnvironmentAttribute Times.never fails when invoked, with message")
         void verifyNeverFailsWhenInvoked() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            broker.open("sub-1", Set.of(envKey("time.now")), snap -> Set.of(envKey("time.now")));
+            broker.open("sub-1", Set.of(envInvocation("time.now")), bindings -> Set.of(envInvocation("time.now")));
             val params = args();
             val never  = Times.never();
 
@@ -419,8 +419,8 @@ class MockingAttributeBrokerTests {
         @DisplayName("verifyAttribute matches entity matcher")
         void verifyAttributeWithEntityMatcher() {
             broker.mockAttribute("m1", "user.role", any(), args(), Value.of("admin"));
-            broker.open("sub-1", Set.of(entityKey("user.role", Value.of("alice"))),
-                    snap -> Set.of(entityKey("user.role", Value.of("alice"))));
+            broker.open("sub-1", Set.of(entityInvocation("user.role", Value.of("alice"))),
+                    bindings -> Set.of(entityInvocation("user.role", Value.of("alice"))));
             broker.verifyAttribute("user.role", eq(Value.of("alice")), args(), Times.once());
         }
 
@@ -428,7 +428,7 @@ class MockingAttributeBrokerTests {
         @DisplayName("verification error message includes recorded invocations")
         void verificationErrorIncludesRecorded() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            broker.open("sub-1", Set.of(envKey("time.now")), snap -> Set.of(envKey("time.now")));
+            broker.open("sub-1", Set.of(envInvocation("time.now")), bindings -> Set.of(envInvocation("time.now")));
             val params = args();
             val twice  = Times.times(2);
 
@@ -442,36 +442,37 @@ class MockingAttributeBrokerTests {
     class SubscriptionContract {
 
         @Test
-        @DisplayName("callback returning empty set throws IllegalStateException")
-        void emptyReturnedDepsThrows() {
+        @DisplayName("listener returning empty set throws IllegalStateException")
+        void emptyReturnedAttributeDependenciesThrows() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            val initialDeps = Set.of(envKey("time.now"));
-            assertThatThrownBy(() -> broker.open("sub-1", initialDeps, snap -> Set.<SubscriptionKey>of()))
-                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("sub-1");
+            val initialAttributeDependencies = Set.of(envInvocation("time.now"));
+            assertThatThrownBy(() -> broker.open("sub-1", initialAttributeDependencies,
+                    bindings -> Set.<AttributeFinderInvocation>of())).isInstanceOf(IllegalStateException.class)
+                    .hasMessage(MockingAttributeBroker.ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY.formatted("sub-1"));
         }
 
         @Test
-        @DisplayName("callback returning null throws IllegalStateException")
-        void nullReturnedDepsThrows() {
+        @DisplayName("listener returning null throws IllegalStateException")
+        void nullReturnedAttributeDependenciesThrows() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            val initialDeps = Set.of(envKey("time.now"));
-            assertThatThrownBy(() -> broker.open("sub-1", initialDeps, snap -> null))
+            val initialAttributeDependencies = Set.of(envInvocation("time.now"));
+            assertThatThrownBy(() -> broker.open("sub-1", initialAttributeDependencies, bindings -> null))
                     .isInstanceOf(IllegalStateException.class);
         }
 
         @Test
-        @DisplayName("callback returning new key (mocked) re-evaluates and includes it on next emit")
-        void newKeyAddedViaCallback() {
+        @DisplayName("listener returning a new invocation (mocked) re-evaluates and includes it on next emit")
+        void newInvocationAddedViaListener() {
             broker.mockEnvironmentAttribute("m1", "first.attr", args(), Value.of("v1"));
             broker.mockEnvironmentAttribute("m2", "second.attr", args(), Value.of("v2"));
-            val initialDeps   = Set.of(envKey("first.attr"));
-            val expandedDeps  = Set.of(envKey("first.attr"), envKey("second.attr"));
-            val firstCallSeen = new AtomicReference<Set<SubscriptionKey>>();
-            broker.open("sub-1", initialDeps, snap -> {
-                if (firstCallSeen.compareAndSet(null, snap.keySet())) {
-                    return expandedDeps;
+            val initialAttributeDependencies  = Set.of(envInvocation("first.attr"));
+            val expandedAttributeDependencies = Set.of(envInvocation("first.attr"), envInvocation("second.attr"));
+            val firstCallSeen                 = new AtomicReference<Set<AttributeFinderInvocation>>();
+            broker.open("sub-1", initialAttributeDependencies, bindings -> {
+                if (firstCallSeen.compareAndSet(null, bindings.keySet())) {
+                    return expandedAttributeDependencies;
                 }
-                return expandedDeps;
+                return expandedAttributeDependencies;
             });
             assertThat(firstCallSeen.get()).hasSize(1);
         }
@@ -482,60 +483,61 @@ class MockingAttributeBrokerTests {
     class Lifecycle {
 
         @Test
-        @DisplayName("Subscription.close stops further callbacks for that subscription")
-        void subscriptionCloseStopsCallbacks() {
+        @DisplayName("Subscription.close stops further notifications for that subscription")
+        void subscriptionCloseStopsNotifications() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            val deps = Set.of(envKey("time.now"));
-            val cb   = new RecordingCallback(deps);
-            val sub  = broker.open("sub-1", deps, cb::apply);
-            assertThat(cb.count).hasValue(1);
+            val attributeDependencies = Set.of(envInvocation("time.now"));
+            val listener              = new RecordingListener(attributeDependencies);
+            val sub                   = broker.open("sub-1", attributeDependencies, listener::apply);
+            assertThat(listener.count).hasValue(1);
 
             sub.close();
             broker.emit("m1", Value.of("after-close"));
-            assertThat(cb.count).hasValue(1);
+            assertThat(listener.count).hasValue(1);
         }
 
         @Test
-        @DisplayName("Broker.close drops all subscriptions and prevents callbacks")
+        @DisplayName("Broker.close drops all subscriptions and prevents notifications")
         void storeCloseDropsAllSubs() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            val cb1 = new RecordingCallback(Set.of(envKey("time.now")));
-            val cb2 = new RecordingCallback(Set.of(envKey("time.now")));
-            broker.open("sub-1", Set.of(envKey("time.now")), cb1::apply);
-            broker.open("sub-2", Set.of(envKey("time.now")), cb2::apply);
+            val listener1 = new RecordingListener(Set.of(envInvocation("time.now")));
+            val listener2 = new RecordingListener(Set.of(envInvocation("time.now")));
+            broker.open("sub-1", Set.of(envInvocation("time.now")), listener1::apply);
+            broker.open("sub-2", Set.of(envInvocation("time.now")), listener2::apply);
 
             broker.close();
             broker = new MockingAttributeBroker();
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("v"));
-            val initial1 = cb1.count.get();
-            val initial2 = cb2.count.get();
+            val initial1 = listener1.count.get();
+            val initial2 = listener2.count.get();
             broker.emit("m1", Value.of("post-close-emit"));
-            assertThat(cb1.count.get()).isEqualTo(initial1);
-            assertThat(cb2.count.get()).isEqualTo(initial2);
+            assertThat(listener1.count.get()).isEqualTo(initial1);
+            assertThat(listener2.count.get()).isEqualTo(initial2);
         }
     }
 
     /**
      * Minimal in-memory {@link AttributeBroker} test fake for delegate
      * forwarding tests. Tracks subscriptions, exposes a publish hook,
-     * fires the appropriate callback when the published key is in the
-     * subscription's deps.
+     * notifies the appropriate listener when the published invocation is in the
+     * subscription's attribute dependencies.
      */
     private static final class FakeDelegateBroker implements AttributeBroker {
 
-        private final Map<SubscriptionKey, AttributeSnapshot> mailbox    = new java.util.HashMap<>();
-        private final Map<String, FakeSubscription>           subs       = new java.util.HashMap<>();
-        final AtomicInteger                                   openCount  = new AtomicInteger(0);
-        final AtomicInteger                                   closeCount = new AtomicInteger(0);
+        private final Map<AttributeFinderInvocation, AttributeBinding> mailbox    = new java.util.HashMap<>();
+        private final Map<String, FakeSubscription>                    subs       = new java.util.HashMap<>();
+        final AtomicInteger                                            openCount  = new AtomicInteger(0);
+        final AtomicInteger                                            closeCount = new AtomicInteger(0);
 
         @Override
-        public synchronized Subscription open(String subscriptionId, Set<SubscriptionKey> initialDependencies,
-                java.util.function.Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
+        public synchronized AttributeDependenciesSubscription open(String authorizationSubscriptionId,
+                Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
             openCount.incrementAndGet();
-            val sub = new FakeSubscription(subscriptionId, new HashSet<>(initialDependencies), onUpdate);
-            subs.put(subscriptionId, sub);
-            if (initialDependencies.stream().allMatch(mailbox::containsKey)) {
-                fireSync(sub);
+            val sub = new FakeSubscription(authorizationSubscriptionId, new HashSet<>(initialAttributeDependencies),
+                    listener);
+            subs.put(authorizationSubscriptionId, sub);
+            if (initialAttributeDependencies.stream().allMatch(mailbox::containsKey)) {
+                notifySync(sub);
             }
             return sub;
         }
@@ -546,37 +548,38 @@ class MockingAttributeBrokerTests {
             mailbox.clear();
         }
 
-        synchronized void publish(SubscriptionKey key, Value value) {
-            mailbox.put(key, new AttributeSnapshot(value, REFERENCE));
+        synchronized void publish(AttributeFinderInvocation invocation, Value value) {
+            mailbox.put(invocation, new AttributeBinding(value, REFERENCE));
             for (val sub : subs.values()) {
-                if (sub.deps.contains(key) && sub.deps.stream().allMatch(mailbox::containsKey)) {
-                    fireSync(sub);
+                if (sub.attributeDependencies.contains(invocation)
+                        && sub.attributeDependencies.stream().allMatch(mailbox::containsKey)) {
+                    notifySync(sub);
                 }
             }
         }
 
-        private void fireSync(FakeSubscription sub) {
-            val snap = new java.util.HashMap<SubscriptionKey, AttributeSnapshot>();
-            for (val k : sub.deps) {
+        private void notifySync(FakeSubscription sub) {
+            val bindings = new java.util.HashMap<AttributeFinderInvocation, AttributeBinding>();
+            for (val k : sub.attributeDependencies) {
                 val v = mailbox.get(k);
                 if (v != null) {
-                    snap.put(k, v);
+                    bindings.put(k, v);
                 }
             }
-            sub.onUpdate.apply(Map.copyOf(snap));
+            sub.listener.onAttributeBindings(Map.copyOf(bindings));
         }
 
-        private final class FakeSubscription implements Subscription {
-            final String                                                                                     id;
-            final Set<SubscriptionKey>                                                                       deps;
-            final java.util.function.Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate;
+        private final class FakeSubscription implements AttributeDependenciesSubscription {
+            final String                         id;
+            final Set<AttributeFinderInvocation> attributeDependencies;
+            final AttributeBindingsListener      listener;
 
             FakeSubscription(String id,
-                    Set<SubscriptionKey> deps,
-                    java.util.function.Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> onUpdate) {
-                this.id       = id;
-                this.deps     = deps;
-                this.onUpdate = onUpdate;
+                    Set<AttributeFinderInvocation> attributeDependencies,
+                    AttributeBindingsListener listener) {
+                this.id                    = id;
+                this.attributeDependencies = attributeDependencies;
+                this.listener              = listener;
             }
 
             @Override
@@ -594,75 +597,76 @@ class MockingAttributeBrokerTests {
     class DelegateForwarding {
 
         @Test
-        @DisplayName("with delegate set, unmatched key opens a forwarding subscription against delegate")
+        @DisplayName("with delegate set, unmatched invocation opens a forwarding subscription against delegate")
         void unmatchedRoutesToDelegate() {
             val delegate = new FakeDelegateBroker();
             broker.setDelegate(delegate);
-            val key = envKey("other.attr");
-            delegate.publish(key, Value.of("from-delegate"));
+            val invocation = envInvocation("other.attr");
+            delegate.publish(invocation, Value.of("from-delegate"));
 
-            val cb = new RecordingCallback(Set.of(key));
-            broker.open("sub-1", Set.of(key), cb::apply);
+            val listener = new RecordingListener(Set.of(invocation));
+            broker.open("sub-1", Set.of(invocation), listener::apply);
             assertThat(delegate.openCount).hasValue(1);
-            assertThat(cb.count).hasValue(1);
-            assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("from-delegate")));
+            assertThat(listener.count).hasValue(1);
+            assertThat(listener.last.get())
+                    .allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("from-delegate")));
         }
 
         @Test
-        @DisplayName("delegate publish after subscribe propagates to consumer callback")
+        @DisplayName("delegate publish after subscribe propagates to the listener of the subscriber")
         void delegatePublishPropagatesAsync() {
             val delegate = new FakeDelegateBroker();
             broker.setDelegate(delegate);
-            val key = envKey("other.attr");
+            val invocation = envInvocation("other.attr");
             // Pre-publish so the gate opens immediately on subscribe
-            delegate.publish(key, Value.of("first"));
+            delegate.publish(invocation, Value.of("first"));
 
-            val cb = new RecordingCallback(Set.of(key));
-            broker.open("sub-1", Set.of(key), cb::apply);
-            assertThat(cb.count).hasValue(1);
+            val listener = new RecordingListener(Set.of(invocation));
+            broker.open("sub-1", Set.of(invocation), listener::apply);
+            assertThat(listener.count).hasValue(1);
 
-            delegate.publish(key, Value.of("second"));
-            assertThat(cb.count).hasValue(2);
-            assertThat(cb.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("second")));
+            delegate.publish(invocation, Value.of("second"));
+            assertThat(listener.count).hasValue(2);
+            assertThat(listener.last.get()).allSatisfy((k, v) -> assertThat(v.value()).isEqualTo(Value.of("second")));
         }
 
         @Test
-        @DisplayName("multiple consumers sharing a delegated key share one delegate subscription")
+        @DisplayName("multiple subscribers sharing a delegated invocation share one delegate subscription")
         void sharedDelegateSubscription() {
             val delegate = new FakeDelegateBroker();
             broker.setDelegate(delegate);
-            val key = envKey("other.attr");
-            delegate.publish(key, Value.of("v"));
+            val invocation = envInvocation("other.attr");
+            delegate.publish(invocation, Value.of("v"));
 
-            broker.open("sub-1", Set.of(key), snap -> Set.of(key));
-            broker.open("sub-2", Set.of(key), snap -> Set.of(key));
+            broker.open("sub-1", Set.of(invocation), bindings -> Set.of(invocation));
+            broker.open("sub-2", Set.of(invocation), bindings -> Set.of(invocation));
             assertThat(delegate.openCount).hasValue(1);
         }
 
         @Test
-        @DisplayName("closing one consumer keeps the delegate sub open while others still need it")
+        @DisplayName("closing one subscriber keeps the delegate sub open while others still need it")
         void delegateSubKeptAliveByRefcount() {
             val delegate = new FakeDelegateBroker();
             broker.setDelegate(delegate);
-            val key = envKey("other.attr");
-            delegate.publish(key, Value.of("v"));
+            val invocation = envInvocation("other.attr");
+            delegate.publish(invocation, Value.of("v"));
 
-            val sub1 = broker.open("sub-1", Set.of(key), snap -> Set.of(key));
-            broker.open("sub-2", Set.of(key), snap -> Set.of(key));
+            val sub1 = broker.open("sub-1", Set.of(invocation), bindings -> Set.of(invocation));
+            broker.open("sub-2", Set.of(invocation), bindings -> Set.of(invocation));
             sub1.close();
             assertThat(delegate.closeCount).hasValue(0);
         }
 
         @Test
-        @DisplayName("closing all consumers releases the delegate sub")
-        void delegateSubReleasedWhenLastConsumerCloses() {
+        @DisplayName("closing all subscribers releases the delegate sub")
+        void delegateSubReleasedWhenLastSubscriberCloses() {
             val delegate = new FakeDelegateBroker();
             broker.setDelegate(delegate);
-            val key = envKey("other.attr");
-            delegate.publish(key, Value.of("v"));
+            val invocation = envInvocation("other.attr");
+            delegate.publish(invocation, Value.of("v"));
 
-            val sub1 = broker.open("sub-1", Set.of(key), snap -> Set.of(key));
-            val sub2 = broker.open("sub-2", Set.of(key), snap -> Set.of(key));
+            val sub1 = broker.open("sub-1", Set.of(invocation), bindings -> Set.of(invocation));
+            val sub2 = broker.open("sub-2", Set.of(invocation), bindings -> Set.of(invocation));
             sub1.close();
             sub2.close();
             assertThat(delegate.closeCount).hasValue(1);
@@ -673,9 +677,9 @@ class MockingAttributeBrokerTests {
         void storeCloseCascadesToDelegate() {
             val delegate = new FakeDelegateBroker();
             broker.setDelegate(delegate);
-            val key = envKey("other.attr");
-            delegate.publish(key, Value.of("v"));
-            broker.open("sub-1", Set.of(key), snap -> Set.of(key));
+            val invocation = envInvocation("other.attr");
+            delegate.publish(invocation, Value.of("v"));
+            broker.open("sub-1", Set.of(invocation), bindings -> Set.of(invocation));
 
             broker.close();
             assertThat(delegate.closeCount).hasValue(1);

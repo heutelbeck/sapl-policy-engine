@@ -22,6 +22,7 @@ import static io.sapl.node.SaplNodeBuildInfo.version;
 import static io.sapl.pdp.configuration.PDPConfigurationLoader.loadFromBundle;
 import static java.util.Objects.requireNonNull;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
@@ -126,30 +127,33 @@ public class BundleCommand {
     private static final String PDP_JSON                     = "pdp.json";
     private static final String SAPL_EXTENSION               = ".sapl";
 
-    private static final String ERROR_ALREADY_SEALED             = "Error: The input folder is already sealed. Omit --seal-to to bundle it verbatim.";
+    static final String         ERROR_ALREADY_SEALED             = "Error: The input folder is already sealed. Omit --seal-to to bundle it verbatim.";
     public static final String  ERROR_BUNDLE_NOT_FOUND           = "Error: Bundle file not found: %s.";
-    private static final String ERROR_BUNDLE_NOT_SIGNED          = "Error: Bundle is not signed (no manifest found).";
-    private static final String ERROR_CREATING_BUNDLE            = "Error creating bundle: %s.";
-    private static final String ERROR_FILE_ALREADY_EXISTS        = "Error: File already exists: %s.";
-    private static final String ERROR_GENERATING_KEYPAIR         = "Error generating keypair: %s.";
-    private static final String ERROR_INSPECTING_BUNDLE          = "Error inspecting bundle: %s.";
-    private static final String ERROR_KEY_NOT_FOUND              = "Error: Key file not found: %s.";
-    private static final String ERROR_MIXED_SEALING              = "Error: The input folder mixes sealed and plaintext secrets. Seal all secrets or none.";
-    private static final String ERROR_NOT_A_BUNDLE               = "Error: Not a valid SAPL bundle: %s.";
-    private static final String ERROR_NOT_A_DIRECTORY            = "Error: Input path is not a directory: %s.";
-    private static final String ERROR_NO_POLICIES_FOUND          = "Error: No .sapl files found in: %s.";
-    private static final String ERROR_PLAINTEXT_SECRETS_UNSEALED = "Error: The input folder has plaintext secrets. Provide --seal-to to seal them, or pre-seal the folder.";
-    private static final String ERROR_RESEALING_DIRECTORY        = "Error resealing directory: %s.";
-    private static final String ERROR_RESEAL_PLAINTEXT_SECRETS   = "Error: The input folder has plaintext secrets. Reseal rekeys only sealed secrets. Seal the folder first.";
-    private static final String ERROR_RESEAL_UNSEALED_LEAVES     = "Error: The sealed secrets file %s contains unsealed cleartext leaves. Reseal rekeys only sealed leaves. Seal the folder first.";
-    private static final String ERROR_SEALING_DIRECTORY          = "Error sealing directory: %s.";
-    private static final String ERROR_SIGNING_BUNDLE             = "Error signing bundle: %s.";
-    private static final String ERROR_SIGN_PLAINTEXT_SECRETS     = "Error: The bundle contains plaintext secrets. Unpack, seal the directory, and re-create before signing.";
-    private static final String ERROR_TARGET_EXISTS              = "Target file already exists: %s.";
-    private static final String ERROR_UNPACKING_BUNDLE           = "Error unpacking bundle: %s.";
-    private static final String ERROR_UNSEALING_DIRECTORY        = "Error unsealing directory: %s.";
-    private static final String ERROR_VERIFICATION_FAILED        = "Verification FAILED: %s.";
-    private static final String ERROR_VERIFYING_BUNDLE           = "Error verifying bundle: %s.";
+    static final String         ERROR_BUNDLE_NOT_SIGNED          = "Error: Bundle is not signed (no manifest found).";
+    static final String         ERROR_BUNDLE_TOO_LARGE           = "Bundle exceeds total size cap of %d bytes.";
+    static final String         ERROR_CREATING_BUNDLE            = "Error creating bundle: %s";
+    static final String         ERROR_ENTRY_TOO_LARGE            = "Bundle entry %s exceeds per-entry size cap of %d bytes.";
+    static final String         ERROR_FILE_ALREADY_EXISTS        = "Error: File already exists: %s.";
+    static final String         ERROR_GENERATING_KEYPAIR         = "Error generating keypair: %s";
+    static final String         ERROR_INSPECTING_BUNDLE          = "Error inspecting bundle: %s";
+    static final String         ERROR_KEY_NOT_FOUND              = "Error: Key file not found: %s.";
+    static final String         ERROR_MIXED_SEALING              = "Error: The input folder mixes sealed and plaintext secrets. Seal all secrets or none.";
+    static final String         ERROR_NOT_A_BUNDLE               = "Error: Not a valid SAPL bundle: %s.";
+    static final String         ERROR_NOT_A_DIRECTORY            = "Error: Input path is not a directory: %s.";
+    static final String         ERROR_NO_POLICIES_FOUND          = "Error: No .sapl files found in: %s.";
+    static final String         ERROR_PLAINTEXT_SECRETS_UNSEALED = "Error: The input folder has plaintext secrets. Provide --seal-to to seal them, or pre-seal the folder.";
+    static final String         ERROR_RESEALING_DIRECTORY        = "Error resealing directory: %s";
+    static final String         ERROR_RESEAL_PLAINTEXT_SECRETS   = "Error: The input folder has plaintext secrets. Reseal rekeys only sealed secrets. Seal the folder first.";
+    static final String         ERROR_RESEAL_UNSEALED_LEAVES     = "Error: The sealed secrets file %s contains unsealed cleartext leaves. Reseal rekeys only sealed leaves. Seal the folder first.";
+    static final String         ERROR_SEALING_DIRECTORY          = "Error sealing directory: %s";
+    static final String         ERROR_SIGNING_BUNDLE             = "Error signing bundle: %s";
+    static final String         ERROR_SIGN_PLAINTEXT_SECRETS     = "Error: The bundle contains plaintext secrets. Unpack, seal the directory, and re-create before signing.";
+    static final String         ERROR_TARGET_EXISTS              = "Target file already exists: %s.";
+    static final String         ERROR_UNPACKING_BUNDLE           = "Error unpacking bundle: %s";
+    static final String         ERROR_UNSAFE_ENTRY_NAME          = "Refusing to write unsafe bundle entry name: %s.";
+    static final String         ERROR_UNSEALING_DIRECTORY        = "Error unsealing directory: %s";
+    static final String         ERROR_VERIFICATION_FAILED        = "Verification FAILED: %s";
+    static final String         ERROR_VERIFYING_BUNDLE           = "Error verifying bundle: %s";
     private static final String HINT_USE_FORCE                   = "Use --force to overwrite.";
 
     // @formatter:off
@@ -512,11 +516,11 @@ public class BundleCommand {
 
         private static Path safeResolve(Path base, String entryName) throws IOException {
             if (entryName.contains("/") || entryName.contains("\\") || entryName.contains("..")) {
-                throw new IOException("Refusing to write unsafe bundle entry name: " + entryName);
+                throw new IOException(ERROR_UNSAFE_ENTRY_NAME.formatted(entryName));
             }
             val target = base.resolve(entryName).normalize();
             if (!target.startsWith(base) || !base.equals(target.getParent())) {
-                throw new IOException("Refusing to write unsafe bundle entry name: " + entryName);
+                throw new IOException(ERROR_UNSAFE_ENTRY_NAME.formatted(entryName));
             }
             return target;
         }
@@ -1143,7 +1147,7 @@ public class BundleCommand {
                 out.printf("  Key ID: %s%n", manifest.signature().keyId());
                 out.printf("  Created: %s%n", manifest.created());
             } else if (reading.unreadable()) {
-                out.printf("  Status: UNKNOWN (manifest predates SAPL 4.2.0 or is malformed)%n");
+                out.printf("  Status: UNKNOWN (manifest predates SAPL 5.0.0 or is malformed)%n");
             } else {
                 out.printf("  Status: UNSIGNED%n");
             }
@@ -1181,7 +1185,7 @@ public class BundleCommand {
         private boolean printIntegrity(PrintWriter out, Map<String, String> contents, @Nullable BundleManifest manifest,
                 boolean manifestUnreadable) {
             val signed         = manifest != null && manifest.signature() != null;
-            val unsignedReason = manifestUnreadable ? "manifest predates SAPL 4.2.0 or is malformed"
+            val unsignedReason = manifestUnreadable ? "manifest predates SAPL 5.0.0 or is malformed"
                     : "bundle is not signed";
             if (keyFile == null) {
                 val reason = signed ? "no key provided" : unsignedReason;
@@ -1430,7 +1434,7 @@ public class BundleCommand {
                 val bytes = readBoundedEntry(zipStream, entry.getName(), MAX_BUNDLE_ENTRY_BYTES);
                 totalBytes += bytes.length;
                 if (totalBytes > MAX_BUNDLE_TOTAL_BYTES) {
-                    throw new IOException("Bundle exceeds total size cap of " + MAX_BUNDLE_TOTAL_BYTES + " bytes");
+                    throw new IOException(ERROR_BUNDLE_TOO_LARGE.formatted(MAX_BUNDLE_TOTAL_BYTES));
                 }
                 contents.put(entry.getName(), new String(bytes, StandardCharsets.UTF_8));
             }
@@ -1439,15 +1443,14 @@ public class BundleCommand {
     }
 
     private static byte[] readBoundedEntry(ZipInputStream in, String entryName, long maxBytes) throws IOException {
-        val  out    = new java.io.ByteArrayOutputStream();
+        val  out    = new ByteArrayOutputStream();
         val  buffer = new byte[8192];
         long total  = 0;
         int  read;
         while ((read = in.read(buffer)) != -1) {
             total += read;
             if (total > maxBytes) {
-                throw new IOException(
-                        "Bundle entry " + entryName + " exceeds per-entry size cap of " + maxBytes + " bytes");
+                throw new IOException(ERROR_ENTRY_TOO_LARGE.formatted(entryName, maxBytes));
             }
             out.write(buffer, 0, read);
         }
@@ -1474,7 +1477,7 @@ public class BundleCommand {
                 && manifest.get("configurationId") instanceof TextValue(var configurationId)) {
             return configurationId;
         }
-        return "(none recorded; manifest predates SAPL 4.2.0)";
+        return "(none recorded; manifest predates SAPL 5.0.0)";
     }
 
     private static String sealDocument(String jsonContent, OctetKeyPair recipientPublicKey) {
@@ -1501,7 +1504,7 @@ public class BundleCommand {
         }
     }
 
-    // A null key means the option was not given; only a named key must exist.
+    // A null key means the option was not given. Only a named key must exist.
     private static void requireKeyFile(@Nullable Path keyFile) throws CommandFailedException {
         if (keyFile != null && !Files.exists(keyFile)) {
             throw new CommandFailedException(ERROR_KEY_NOT_FOUND.formatted(keyFile));

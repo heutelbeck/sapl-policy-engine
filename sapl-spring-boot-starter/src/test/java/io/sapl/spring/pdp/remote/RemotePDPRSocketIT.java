@@ -37,7 +37,7 @@ import org.testcontainers.utility.DockerImageName;
 
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.pdp.remote.ProtobufRemoteReactivePolicyDecisionPoint;
+import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.val;
 import reactor.test.StepVerifier;
@@ -58,7 +58,7 @@ class RemotePDPRSocketIT {
     private static final int             RSOCKET_PORT      = 7000;
     private static final int             HTTP_PORT         = 8080;
     private static final String          SAPL_SERVER_IMAGE = System.getProperty("sapl.node.image",
-            "ghcr.io/heutelbeck/sapl-node:4.2.0-SNAPSHOT");
+            "ghcr.io/heutelbeck/sapl-node:5.0.0-SNAPSHOT");
     private static final ImagePullPolicy NEVER_PULL        = imageName -> false;
     private static final Duration        STARTUP           = Duration.ofMinutes(2);
     private static final String          STARTUP_LOG       = ".*SAPL Node ready.*\\n";
@@ -102,7 +102,7 @@ class RemotePDPRSocketIT {
     private void runWithPdp(String[] properties, AuthorizationDecision expected) {
         contextRunner.withPropertyValues(properties).run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).hasSingleBean(ProtobufRemoteReactivePolicyDecisionPoint.class);
+            assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
             val pdp = context.getBean(ReactivePolicyDecisionPoint.class);
             StepVerifier.create(pdp.decide(PERMIT_SUBSCRIPTION)).expectNext(expected).thenCancel().verify(STEP_TIMEOUT);
         });

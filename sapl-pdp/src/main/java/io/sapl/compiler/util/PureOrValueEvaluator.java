@@ -36,7 +36,7 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class PureOrValueEvaluator {
 
-    private static final String ERROR_STREAM_REACHED_PURE_PATH = "Stream argument reached the pure-or-value evaluator path";
+    static final String ERROR_STREAM_REACHED_PURE_PATH = "Stream argument reached the pure-or-value evaluator path.";
 
     /**
      * Evaluates the given expression assuming it is a {@link Value} or a

@@ -23,7 +23,7 @@ import lombok.NonNull;
 /**
  * Relative reference: {@code @} (value) or {@code #} (location).
  * <p>
- * Relative references are pure and not subscription-dependent - they refer to
+ * Relative references are pure and not subscription-dependent. They refer to
  * the current context in filters/conditions, not the authorization
  * subscription.
  *

@@ -33,8 +33,8 @@ import tools.jackson.databind.deser.std.StdDeserializer;
  */
 public class MultiAuthorizationDecisionDeserializer extends StdDeserializer<MultiAuthorizationDecision> {
 
-    private static final String ERROR_DUPLICATE_SUBSCRIPTION_ID = "Duplicate subscription id in multi-decision payload: %s.";
-    private static final String ERROR_EXPECTED_START_OBJECT     = "Expected START_OBJECT for MultiAuthorizationDecision.";
+    static final String ERROR_DUPLICATE_SUBSCRIPTION_ID = "Duplicate subscription id in multi-decision payload: %s.";
+    static final String ERROR_EXPECTED_START_OBJECT     = "Expected START_OBJECT for MultiAuthorizationDecision.";
 
     private final AuthorizationDecisionDeserializer decisionDeserializer = new AuthorizationDecisionDeserializer();
 

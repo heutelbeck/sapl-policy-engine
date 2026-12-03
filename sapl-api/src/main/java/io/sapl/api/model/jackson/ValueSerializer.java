@@ -44,8 +44,10 @@ import tools.jackson.databind.ser.std.StdSerializer;
  */
 public class ValueSerializer extends StdSerializer<Value> {
 
-    private static final String ERROR_CANNOT_SERIALIZE           = "Cannot serialize ErrorValue to JSON: ";
-    private static final String ERROR_CANNOT_SERIALIZE_UNDEFINED = "Cannot serialize UndefinedValue to JSON.";
+    private static final int BITS_OF_LONG = 64;
+
+    static final String ERROR_CANNOT_SERIALIZE           = "Cannot serialize ErrorValue to JSON: %s";
+    static final String ERROR_CANNOT_SERIALIZE_UNDEFINED = "Cannot serialize UndefinedValue to JSON.";
 
     public ValueSerializer() {
         super(Value.class);
@@ -60,14 +62,24 @@ public class ValueSerializer extends StdSerializer<Value> {
         switch (value) {
         case NullValue ignored                   -> generator.writeNull();
         case BooleanValue(boolean booleanValue)  -> generator.writeBoolean(booleanValue);
-        case NumberValue(BigDecimal numberValue) -> generator.writeNumber(numberValue);
+        case NumberValue(BigDecimal numberValue) -> writeNumber(numberValue, generator);
         case TextValue(String textValue)         -> generator.writeString(textValue);
         case ArrayValue arrayValue               -> serializeArray(arrayValue, generator);
         case ObjectValue objectValue             -> serializeObject(objectValue, generator);
         case UndefinedValue ignored              ->
             throw new IllegalArgumentException(ERROR_CANNOT_SERIALIZE_UNDEFINED);
         case ErrorValue errorValue               ->
-            throw new IllegalArgumentException(ERROR_CANNOT_SERIALIZE + errorValue.message());
+            throw new IllegalArgumentException(ERROR_CANNOT_SERIALIZE.formatted(errorValue.message()));
+        }
+    }
+
+    // A whole number within 64 bits is written plainly. A NumberValue holds it
+    // without a scale, whatever notation it came in.
+    private static void writeNumber(BigDecimal number, JsonGenerator generator) {
+        if (number.scale() == 0 && number.unscaledValue().bitLength() < BITS_OF_LONG) {
+            generator.writeNumber(number.longValue());
+        } else {
+            generator.writeNumber(number);
         }
     }
 

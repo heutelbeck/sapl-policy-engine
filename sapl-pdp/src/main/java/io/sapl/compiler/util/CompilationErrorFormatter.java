@@ -33,8 +33,8 @@ public class CompilationErrorFormatter {
     private static final int CONTEXT_LINES_AFTER  = 2;
     private static final int CONTEXT_LINES_BEFORE = 2;
 
-    private static final String ERROR_UNKNOWN_HTML = "<div class=\"error\">Unknown compilation error (null exception)</div>";
-    private static final String ERROR_UNKNOWN_TEXT = "Unknown compilation error (null exception)";
+    static final String ERROR_UNKNOWN_HTML = "<div class=\"error\">Unknown compilation error (null exception).</div>";
+    static final String ERROR_UNKNOWN_TEXT = "Unknown compilation error (null exception).";
 
     private static final String LINE_MARKER = "> ";
     private static final String NO_MARKER   = "  ";

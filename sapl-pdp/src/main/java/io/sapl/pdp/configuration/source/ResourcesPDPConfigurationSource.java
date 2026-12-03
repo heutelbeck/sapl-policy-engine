@@ -82,8 +82,8 @@ public final class ResourcesPDPConfigurationSource implements PDPConfigurationSo
 
     private static final String DEFAULT_RESOURCE_PATH = "/policies";
 
-    private static final String ERROR_FAILED_TO_READ_RESOURCE = "Failed to read resource: %s.";
-    private static final String ERROR_NO_CONFIGURATIONS_FOUND = "No PDP configurations found at resource path '%s'. Ensure SAPL documents exist at this classpath location.";
+    static final String ERROR_FAILED_TO_READ_RESOURCE = "Failed to read resource: %s.";
+    static final String ERROR_NO_CONFIGURATIONS_FOUND = "No PDP configurations found at resource path '%s'. Ensure SAPL documents exist at this classpath location.";
 
     private final String                            resourcePath;
     private final Set<Consumer<ConfigurationEvent>> subscribers = ConcurrentHashMap.newKeySet();

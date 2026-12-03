@@ -64,12 +64,12 @@ import java.util.stream.Collectors;
 @Command(name = "sapl-benchmark-sapl4", mixinStandardHelpOptions = true, description = "SAPL 4.0 embedded PDP benchmark.")
 class Sapl4Benchmark implements Callable<Integer> {
 
-    private static final String ERROR_CONVERGENCE_FAILED = "FAILED: did not converge after %d forks (CoV %.2f%%, threshold %.1f%%).";
-    private static final String ERROR_SANITY_CHECK       = "Sanity check failed: scenario '%s' produced %s but expected %s.";
-    private static final String ERROR_UNKNOWN_INDEXING   = "Unknown indexing strategy: %s. Valid strategies: %s.";
-    private static final String ERROR_UNKNOWN_METHOD     = "Unknown method: %s. Valid methods: %s.";
+    static final String         ERROR_CONVERGENCE_FAILED = "FAILED: did not converge after %d forks (CoV %.2f%%, threshold %.1f%%).";
+    static final String         ERROR_SANITY_CHECK       = "Sanity check failed: scenario '%s' produced %s but expected %s.";
+    static final String         ERROR_UNKNOWN_INDEXING   = "Unknown indexing strategy: %s. Valid strategies: %s.";
+    static final String         ERROR_UNKNOWN_METHOD     = "Unknown method: %s. Valid methods: %s.";
     private static final String PROPERTY_UNKNOWN         = "unknown";
-    private static final String WARN_WRITE_FAILED        = "Warning: failed to write results: %s.";
+    static final String         WARN_WRITE_FAILED        = "Warning: failed to write results: %s";
 
     private static final String      FLAG_UNROLL_IN_OPERATOR = "unrollInOperator";
     private static final Set<String> VALID_INDEXING          = Set.of("AUTO", "NAIVE", "CANONICAL", "SMTDD");

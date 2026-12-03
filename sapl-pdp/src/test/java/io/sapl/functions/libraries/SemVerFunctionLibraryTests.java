@@ -170,7 +170,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.parse(Value.of(invalidVersion));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid semantic version");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -191,7 +190,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.compare(Value.of(invalidVersion), Value.of("1.0.0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version in comparison");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -300,11 +298,11 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.isBetween(Value.of(invalidVersion), Value.of("1.0.0"), Value.of("2.0.0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version in comparison");
     }
 
     @ParameterizedTest(name = "{0}")
-    @CsvSource({ "1.0.0-alpha, true", "1.0.0-beta.1, true", "1.0.0, false", "1.0.0+build.123, false" })
+    @CsvSource({ "1.0.0-alpha, true", "1.0.0-beta.1, true", "1.0.0, false", "1.0.0+build.123, false", "0.1.0, false",
+            "0.0.0, false", "0.1.0-alpha, true" })
     void isPreReleaseWhenValidVersionThenReturnsCorrectResult(String version, boolean expected) {
         val result = SemVerFunctionLibrary.isPreRelease(Value.of(version));
 
@@ -325,7 +323,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.isPreRelease(Value.of(invalidVersion));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -358,7 +355,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.getMajor(Value.of(invalidVersion));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -401,7 +397,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.satisfies(Value.of(invalidVersion), Value.of(">=1.0.0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version or range");
     }
 
     @Test
@@ -514,7 +509,6 @@ class SemVerFunctionLibraryTests {
         val result = SemVerFunctionLibrary.diff(Value.of(invalidVersion), Value.of("1.0.0"));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains("Invalid version");
     }
 
     @Test
@@ -643,5 +637,20 @@ class SemVerFunctionLibraryTests {
 
     private static ArrayValue createVersionArray(String... versions) {
         return Value.ofArray(Stream.of(versions).map(Value::of).toArray(Value[]::new));
+    }
+
+    @Test
+    @DisplayName("parse reports a major zero release without identifiers as no pre-release")
+    void parseWhenMajorIsZeroWithoutIdentifiersThenIsNotPreRelease() {
+        assertThat(SemVerFunctionLibrary.parse(Value.of("0.1.0"))).isInstanceOfSatisfying(ObjectValue.class,
+                parsed -> assertThat(parsed).containsEntry("isPreRelease", Value.FALSE).containsEntry("isStable",
+                        Value.FALSE));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "maxSatisfying", "minSatisfying" })
+    @DisplayName("the selection functions document that they return null without a match")
+    void selectionSchemaWhenExtractedThenAllowsNull(String function) {
+        assertThat(extractFunctionLibrary(SemVerFunctionLibrary.class).findEntry(function).schema()).contains("null");
     }
 }

@@ -17,23 +17,29 @@
  */
 package io.sapl.compiler.expressions;
 
+import com.heutelbeck.rustregex4j.IsMatch;
+import com.heutelbeck.rustregex4j.Regex;
+import com.heutelbeck.rustregex4j.RegexError;
+import com.heutelbeck.rustregex4j.RegexLimits;
 import io.sapl.api.model.*;
 import io.sapl.ast.BinaryOperator;
 import io.sapl.compiler.index.SemanticHashing;
+import io.sapl.compiler.util.LinearRegex;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
 import java.util.HashMap;
 import java.util.List;
-import io.sapl.compiler.util.BoundedRegex;
-import io.sapl.compiler.util.BoundedRegex.RegexBudgetExceededException;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
 
 /**
  * Compiler for REGEX binary operations with pre-compilation optimization.
+ * <p>
+ * The pattern must match the whole text. Patterns are compiled by
+ * {@link LinearRegex#compileWholeText(String, RegexLimits)} and matched in
+ * linear time without backtracking. A text the engine cannot search, because
+ * it exceeds the text limit or holds an unpaired surrogate, yields an error.
  * <p>
  * When the regex pattern is a compile-time constant (literal string), the
  * pattern is pre-compiled for better runtime performance. When the pattern
@@ -43,10 +49,9 @@ import static io.sapl.api.model.StreamOperator.evalChild;
 @UtilityClass
 public class RegexCompiler {
 
-    private static final String          ERROR_REGEX_INVALID        = "Invalid regular expression '%s': %s.";
-    private static final String          ERROR_REGEX_MUST_BE_STRING = "Regular expression must be a string, but got: %s.";
-    private static final String          ERROR_REGEX_TIMEOUT        = "Regular expression evaluation exceeded its time budget.";
-    private static final BinaryOperation MATCHER                    = RegexCompiler::matchRegex;
+    static final String ERROR_REGEX_INVALID        = "Invalid regular expression '%s': %s";
+    static final String ERROR_REGEX_MATCH_FAILED   = "Matching the regular expression '%s' failed: %s";
+    static final String ERROR_REGEX_MUST_BE_STRING = "Regular expression must be a string, but got: %s.";
 
     public static CompiledExpression compile(BinaryOperator binaryOperation, CompilationContext ctx) {
         val left  = ExpressionCompiler.compile(binaryOperation.left(), ctx);
@@ -62,13 +67,11 @@ public class RegexCompiler {
 
         // Pre-compile regex when pattern is a literal string.
         if (right instanceof TextValue(String value)) {
-            final Pattern compiled;
-            try {
-                compiled = Pattern.compile(value);
-            } catch (PatternSyntaxException e) {
-                throw new SaplCompilerException(ERROR_REGEX_INVALID.formatted(value, e.getMessage()), e,
-                        binaryOperation);
-            }
+            val compiled = switch (LinearRegex.compileWholeText(value, ctx.regexLimits())) {
+            case Regex regex      -> regex;
+            case RegexError error -> throw new SaplCompilerException(
+                    ERROR_REGEX_INVALID.formatted(value, LinearRegex.describe(error)), binaryOperation);
+            };
             if (left instanceof Value lv) {
                 return matchRegex(lv, compiled, loc);
             }
@@ -83,48 +86,41 @@ public class RegexCompiler {
             return Value.errorAt(loc, ERROR_REGEX_MUST_BE_STRING, right);
         }
         if (left instanceof StreamOperator || right instanceof StreamOperator) {
-            return new RegexStream(left, right, loc);
+            return new RegexStream(left, right, ctx.regexLimits(), loc);
         }
-        return new RegexPure(left, right, loc);
+        return new RegexPure(left, right, ctx.regexLimits(), loc);
     }
 
-    static Value matchRegex(Value input, Pattern pattern, SourceLocation loc) {
+    static Value matchRegex(Value input, Regex pattern, SourceLocation loc) {
         if (!(input instanceof TextValue(String value))) {
             return Value.FALSE; // Non-text doesn't match
         }
-        try {
-            return BoundedRegex.matches(pattern, value) ? Value.TRUE : Value.FALSE;
-        } catch (RegexBudgetExceededException | StackOverflowError e) {
-            return Value.errorAt(loc, ERROR_REGEX_TIMEOUT);
-        }
+        return switch (pattern.isMatch(value)) {
+        case IsMatch(var matches) -> matches ? Value.TRUE : Value.FALSE;
+        case RegexError error     ->
+            Value.errorAt(loc, ERROR_REGEX_MATCH_FAILED, pattern.pattern(), LinearRegex.describe(error));
+        };
     }
 
-    static Value matchRegex(Value input, Value pattern, SourceLocation loc) {
+    static Value matchRegex(Value input, Value pattern, RegexLimits limits, SourceLocation loc) {
         if (!(pattern instanceof TextValue(String patternText))) {
             return Value.errorAt(loc, ERROR_REGEX_MUST_BE_STRING, pattern);
         }
-        if (!(input instanceof TextValue(String inputText))) {
+        if (!(input instanceof TextValue)) {
             return Value.FALSE; // Non-text doesn't match
         }
-        final Pattern compiled;
-        try {
-            compiled = Pattern.compile(patternText);
-        } catch (PatternSyntaxException e) {
-            return Value.errorAt(loc, ERROR_REGEX_INVALID, patternText, e.getMessage());
-        }
-        try {
-            return BoundedRegex.matches(compiled, inputText) ? Value.TRUE : Value.FALSE;
-        } catch (RegexBudgetExceededException | StackOverflowError e) {
-            return Value.errorAt(loc, ERROR_REGEX_TIMEOUT);
-        }
+        return switch (LinearRegex.compileWholeText(patternText, limits)) {
+        case Regex regex      -> matchRegex(input, regex, loc);
+        case RegexError error -> Value.errorAt(loc, ERROR_REGEX_INVALID, patternText, LinearRegex.describe(error));
+        };
     }
 
     /**
      * Pre-compiled regex against a {@link PureOperator} input. The
-     * {@link Predicate} cached at compile time bypasses per-evaluation
+     * {@link Regex} cached at compile time bypasses per-evaluation
      * pattern compilation.
      */
-    record RegexPrecompiledPure(PureOperator input, String patternSource, Pattern pattern, SourceLocation location)
+    record RegexPrecompiledPure(PureOperator input, String patternSource, Regex pattern, SourceLocation location)
             implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(RegexPrecompiledPure.class);
 
@@ -156,26 +152,26 @@ public class RegexCompiler {
     /**
      * Pre-compiled regex against a {@link StreamOperator} input.
      */
-    record RegexPrecompiledStream(StreamOperator input, Pattern pattern, SourceLocation location)
+    record RegexPrecompiledStream(StreamOperator input, Regex pattern, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(input, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(matchRegex(v, pattern, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(input, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value text       -> new StreamEvaluation(matchRegex(text, pattern, location), attributeDependencies);
+            };
         }
     }
 
     /**
-     * Runtime-compiled regex; both {@code input} and {@code pattern} are
+     * Runtime-compiled regex. Both {@code input} and {@code pattern} are
      * {@link Value} or {@link PureOperator}. The {@link StreamOperator}
      * branch is unreachable by construction and folds to an
      * {@link ErrorValue} defensively.
      */
-    record RegexPure(CompiledExpression input, CompiledExpression pattern, SourceLocation location)
+    record RegexPure(CompiledExpression input, CompiledExpression pattern, RegexLimits limits, SourceLocation location)
             implements PureOperator {
         private static final long KIND = SemanticHashing.kindHash(RegexPure.class);
 
@@ -197,7 +193,7 @@ public class RegexCompiler {
             if (p instanceof ErrorValue) {
                 return p;
             }
-            return matchRegex(i, p, location);
+            return matchRegex(i, p, limits, location);
         }
 
         @Override
@@ -227,11 +223,15 @@ public class RegexCompiler {
      * binary-op eager evaluator which walks both children to accumulate
      * the maximum subscription set.
      */
-    record RegexStream(CompiledExpression input, CompiledExpression pattern, SourceLocation location)
-            implements StreamOperator {
+    record RegexStream(
+            CompiledExpression input,
+            CompiledExpression pattern,
+            RegexLimits limits,
+            SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            return MATCHER.evalEager(input, pattern, location, ctx);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            final BinaryOperation matcher = (text, regex, loc) -> matchRegex(text, regex, limits, loc);
+            return matcher.evalEager(input, pattern, location, ctx);
         }
     }
 

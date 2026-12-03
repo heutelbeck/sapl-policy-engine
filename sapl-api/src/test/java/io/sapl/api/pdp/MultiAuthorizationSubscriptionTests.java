@@ -37,6 +37,7 @@ class MultiAuthorizationSubscriptionTests {
         val              multi           = new MultiAuthorizationSubscription();
         ThrowingCallable addSubscription = () -> multi.addSubscription("", subscription);
 
-        assertThatThrownBy(addSubscription).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("empty");
+        assertThatThrownBy(addSubscription).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(MultiAuthorizationSubscription.ERROR_SUBSCRIPTION_ID_BLANK);
     }
 }

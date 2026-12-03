@@ -22,10 +22,12 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
+import com.heutelbeck.rustregex4j.RegexLimits;
+
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.model.*;
 import io.sapl.api.pdp.configuration.PdpData;
-import io.sapl.compiler.document.Document;
+import io.sapl.compiler.expressions.CompilerOptions.IndexingStrategy;
 import io.sapl.compiler.util.DummyEvaluationContextFactory;
 
 import lombok.Getter;
@@ -35,51 +37,28 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 /**
- * Mutable context for SAPL compilation. Tracks imports, variable scopes, and
- * constant deduplication during document compilation.
+ * Mutable context for SAPL compilation. Tracks variable scopes and constant
+ * deduplication during document compilation.
  * <p>
  * Variable scopes: Document-level variables persist across policies in a policy
  * set. Local policy variables are cleared between policies via
  * {@link #resetForNextPolicy()}. The context is reused across documents via
  * {@link #resetForNextDocument()}.
- * <p>
- * Trace level: Controls granularity of trace information gathered during
- * evaluation. This is a compile-time vote affecting generated expressions.
  */
 @Slf4j
 @Getter
 @Setter
 @ToString
 public class CompilationContext {
-    public static final String OPTION_INDEXING                  = "indexing";
-    public static final String OPTION_LOW_LATENCY_MODE          = "lowLatencyMode";
-    public static final String OPTION_MAX_DNF_CLAUSES           = "maxDnfClauses";
-    public static final String OPTION_MAX_INDEX_NODES           = "maxIndexNodes";
-    public static final String OPTION_MAX_POLICY_DOCUMENTS      = "maxPolicyDocuments";
-    public static final String OPTION_MAX_TOTAL_SIZE_MEGABYTES  = "maxTotalSizeMegabytes";
-    public static final String OPTION_MIN_POLICIES_FOR_INDEXING = "minPoliciesForIndexing";
-    public static final String OPTION_UNROLL_IN_OPERATOR        = "unrollInOperator";
-
-    public static final String  DEFAULT_INDEXING                  = "AUTO";
-    public static final boolean DEFAULT_LOW_LATENCY_MODE          = true;
-    public static final boolean DEFAULT_UNROLL_IN_OPERATOR        = false;
-    public static final int     DEFAULT_MAX_TOTAL_SIZE_MEGABYTES  = 1024;
-    public static final int     DEFAULT_MAX_DNF_CLAUSES           = 10_000;
-    public static final int     DEFAULT_MAX_INDEX_NODES           = 500_000;
-    public static final int     DEFAULT_MAX_POLICY_DOCUMENTS      = 10_000;
-    public static final int     DEFAULT_MIN_POLICIES_FOR_INDEXING = 10;
-
-    private String                          pdpId                    = "defaultPdp";
-    private String                          configurationId          = "defaultConfiguration";
-    private Document                        document;
-    private String                          documentSource;
-    final FunctionBroker                    functionBroker;
-    final PdpData                           data;
-    private Map<String, CompiledExpression> documentVariablesInScope = new HashMap<>();
-    private Set<String>                     localVariableNames       = new HashSet<>();
-    private final Map<Value, Value>         valueDedup               = new HashMap<>();
-    private ObjectValue                     compilerOptions          = Value.EMPTY_OBJECT;
-    private Map<IndexPredicate, Value>      foldingCache             = new HashMap<>();
+    private String                              pdpId                    = "defaultPdp";
+    private String                              configurationId          = "defaultConfiguration";
+    final FunctionBroker                        functionBroker;
+    final PdpData                               data;
+    private Map<String, CompiledExpression>     documentVariablesInScope = new HashMap<>();
+    private Set<String>                         localVariableNames       = new HashSet<>();
+    private final Map<ValueIdentity.Key, Value> valueDedup               = new HashMap<>();
+    private CompilerOptions                     compilerOptions          = CompilerOptions.DEFAULTS;
+    private Map<IndexPredicate, Value>          foldingCache             = new HashMap<>();
 
     public CompilationContext(String pdpId, String configurationId, PdpData data, FunctionBroker functionBroker) {
         this.pdpId           = pdpId;
@@ -157,12 +136,14 @@ public class CompilationContext {
     /**
      * Central compile-time optimization: folds, caches, and deduplicates.
      * <ul>
-     * <li>Value: deduplicates via identity map</li>
+     * <li>Value: deduplicates by {@link ValueIdentity}. An error is returned as-is,
+     * because equal errors differ in their source location.</li>
      * <li>StreamOperator: returns as-is</li>
      * <li>PureOperator depending on subscription or relative context:
      * returns as-is (cannot fold outside its context)</li>
      * <li>PureOperator that is foldable: checks semantic hash cache,
-     * evaluates on miss, caches and deduplicates result</li>
+     * evaluates on miss, caches and deduplicates result. A result that is an
+     * error is not cached, so each operator reports its own source location.</li>
      * </ul>
      *
      * @param expression the compiled expression
@@ -181,7 +162,11 @@ public class CompilationContext {
     }
 
     private Value dedupeValue(Value value) {
-        val existing = valueDedup.putIfAbsent(value, value);
+        if (value instanceof ErrorValue) {
+            // Equal errors differ in their source location.
+            return value;
+        }
+        val existing = valueDedup.putIfAbsent(new ValueIdentity.Key(value), value);
         return existing != null ? existing : value;
     }
 
@@ -206,94 +191,10 @@ public class CompilationContext {
         }
         val foldingContext = DummyEvaluationContextFactory.dummyContext(this);
         val result         = dedupeValue(po.evaluate(foldingContext));
-        foldingCache.put(key, result);
+        if (!(result instanceof ErrorValue)) {
+            foldingCache.put(key, result);
+        }
         return result;
-    }
-
-    /**
-     * Reads a boolean-valued option from any {@link ObjectValue}, returning the
-     * supplied default when the key is absent or the stored value is not a
-     * {@link BooleanValue}. Forgiving by design: a misconfigured non-boolean
-     * value behaves as if the option were not set.
-     *
-     * @param options the options object to read from
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's boolean value, or {@code defaultValue}
-     */
-    public static boolean booleanOption(ObjectValue options, String key, boolean defaultValue) {
-        return options.getOrDefault(key, Value.of(defaultValue)) instanceof BooleanValue(var v) ? v : defaultValue;
-    }
-
-    /**
-     * Reads an integer-valued option from any {@link ObjectValue}, returning the
-     * supplied default when the key is absent or the stored value is not a
-     * {@link NumberValue}.
-     *
-     * @param options the options object to read from
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's integer value, or {@code defaultValue}
-     */
-    public static int intOption(ObjectValue options, String key, int defaultValue) {
-        return options.get(key) instanceof NumberValue(var n) ? n.intValue() : defaultValue;
-    }
-
-    /**
-     * Reads a string-valued option from any {@link ObjectValue}, returning the
-     * supplied default when the key is absent or the stored value is not a
-     * {@link TextValue}.
-     *
-     * @param options the options object to read from
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's string value, or {@code defaultValue}
-     */
-    public static String stringOption(ObjectValue options, String key, String defaultValue) {
-        return options.get(key) instanceof TextValue(var t) ? t : defaultValue;
-    }
-
-    /**
-     * Instance shortcut for {@link #booleanOption(ObjectValue, String, boolean)}
-     * bound to this context's {@code compilerOptions}.
-     *
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's boolean value, or {@code defaultValue}
-     */
-    public boolean booleanCompilerOption(String key, boolean defaultValue) {
-        return booleanOption(compilerOptions, key, defaultValue);
-    }
-
-    /**
-     * Instance shortcut for {@link #intOption(ObjectValue, String, int)} bound
-     * to this context's {@code compilerOptions}.
-     *
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's integer value, or {@code defaultValue}
-     */
-    public int intCompilerOption(String key, int defaultValue) {
-        return intOption(compilerOptions, key, defaultValue);
-    }
-
-    /**
-     * Instance shortcut for
-     * {@link #stringOption(ObjectValue, String, String)} bound to this context's
-     * {@code compilerOptions}.
-     *
-     * @param key the option key
-     * @param defaultValue the value returned when the option is absent or
-     * malformed
-     * @return the option's string value, or {@code defaultValue}
-     */
-    public String stringCompilerOption(String key, String defaultValue) {
-        return stringOption(compilerOptions, key, defaultValue);
     }
 
     /**
@@ -308,10 +209,10 @@ public class CompilationContext {
      * parallel and converge in a single round.
      * <p>
      * When {@code false}: operators emit lazy variants. Per evaluation pass
-     * they short-circuit on the first {@code null} (incomplete) or
+     * they short-circuit on the first unbound or
      * {@link io.sapl.api.model.ErrorValue} child without subscribing later
      * children. Smaller subscription set per round. Convergence may take
-     * multiple rounds for independent missing dependencies but never
+     * multiple rounds for independent missing attribute dependencies but never
      * subscribes to children whose values turn out to be unneeded.
      * <p>
      * Observable result is identical across both modes. The difference is
@@ -322,7 +223,7 @@ public class CompilationContext {
      * {@code false} for lazy subscription (minimal subscription cost)
      */
     public boolean lowLatencyMode() {
-        return booleanCompilerOption(OPTION_LOW_LATENCY_MODE, DEFAULT_LOW_LATENCY_MODE);
+        return compilerOptions.lowLatencyMode();
     }
 
     /**
@@ -332,7 +233,7 @@ public class CompilationContext {
      * @return {@code true} to enable in-array unrolling, {@code false} otherwise
      */
     public boolean unrollInOperator() {
-        return booleanCompilerOption(OPTION_UNROLL_IN_OPERATOR, DEFAULT_UNROLL_IN_OPERATOR);
+        return compilerOptions.unrollInOperator();
     }
 
     /**
@@ -341,8 +242,8 @@ public class CompilationContext {
      *
      * @return the indexing strategy name
      */
-    public String indexing() {
-        return stringCompilerOption(OPTION_INDEXING, DEFAULT_INDEXING);
+    public IndexingStrategy indexing() {
+        return compilerOptions.indexing();
     }
 
     /**
@@ -352,19 +253,19 @@ public class CompilationContext {
      * @return the minimum-policy threshold
      */
     public int minPoliciesForIndexing() {
-        return intCompilerOption(OPTION_MIN_POLICIES_FOR_INDEXING, DEFAULT_MIN_POLICIES_FOR_INDEXING);
+        return compilerOptions.minPoliciesForIndexing();
     }
 
     /**
      * Maximum number of DNF conjunctive clauses permitted while normalizing a
-     * policy applicability for the canonical index; exceeding this triggers
+     * policy applicability for the canonical index. Exceeding this triggers
      * fallback to the naive index (AUTO) or a logged degrade (explicit CANONICAL).
      * Bounds the exponential AND-of-ORs blow-up.
      *
      * @return the DNF clause budget
      */
     public int maxDnfClauses() {
-        return intCompilerOption(OPTION_MAX_DNF_CLAUSES, DEFAULT_MAX_DNF_CLAUSES);
+        return compilerOptions.maxDnfClauses();
     }
 
     /**
@@ -374,7 +275,17 @@ public class CompilationContext {
      * @return the SMTDD node budget
      */
     public int maxIndexNodes() {
-        return intCompilerOption(OPTION_MAX_INDEX_NODES, DEFAULT_MAX_INDEX_NODES);
+        return compilerOptions.maxIndexNodes();
+    }
+
+    /**
+     * The limits for the operator {@code =~} and the patterns of enforced
+     * schemas.
+     *
+     * @return the limits of the compiler options
+     */
+    public RegexLimits regexLimits() {
+        return compilerOptions.regexLimits();
     }
 
     /**

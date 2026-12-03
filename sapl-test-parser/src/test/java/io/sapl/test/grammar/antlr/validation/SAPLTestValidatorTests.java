@@ -19,17 +19,26 @@ package io.sapl.test.grammar.antlr.validation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import com.heutelbeck.rustregex4j.RegexError;
+
+import io.sapl.compiler.util.LinearRegex;
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
 import io.sapl.test.grammar.antlr.SAPLTestParser.SaplTestContext;
+import lombok.val;
 
 @DisplayName("SAPLTest validator tests")
 class SAPLTestValidatorTests {
@@ -39,7 +48,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("valid document produces no errors")
     void whenValidDocument_thenNoErrors() {
-        var document = """
+        val document = """
                 requirement "Cthulhu Access Control" {
                     scenario "tentacle access granted"
                         when subject "cultist" attempts action "summon" on resource "elder_god"
@@ -47,7 +56,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -55,7 +64,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("duplicate requirement names produce error")
     void whenDuplicateRequirementNames_thenError() {
-        var document = """
+        val document = """
                 requirement "Arkham Horror" {
                     scenario "first scenario"
                         when subject "investigator" attempts action "investigate" on resource "mansion"
@@ -68,7 +77,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).hasSize(1).first()
                 .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_DUPLICATE_REQUIREMENT_NAME));
@@ -77,7 +86,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("duplicate scenario names produce error")
     void whenDuplicateScenarioNames_thenError() {
-        var document = """
+        val document = """
                 requirement "Miskatonic University" {
                     scenario "library access"
                         when subject "student" attempts action "read" on resource "necronomicon"
@@ -88,7 +97,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).hasSize(1).first()
                 .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_DUPLICATE_SCENARIO_NAME));
@@ -97,7 +106,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("verification count of one produces no error")
     void whenVerificationCountIsOne_thenNoError() {
-        var document = """
+        val document = """
                 requirement "Function Call Count" {
                     given
                         - function eldritch.horror() maps to true
@@ -109,7 +118,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -117,7 +126,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("multiple amount of two produces no error")
     void whenMultipleAmountIsTwo_thenNoError() {
-        var document = """
+        val document = """
                 requirement "Function Call Count" {
                     given
                         - function eldritch.horror() maps to true
@@ -129,7 +138,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -137,7 +146,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("invalid regex produces error")
     void whenInvalidRegex_thenError() {
-        var document = """
+        val document = """
                 requirement "Pattern Matching" {
                     scenario "bad regex"
                         when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
@@ -145,16 +154,16 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
-        assertThat(errors).hasSize(1).first().satisfies(
-                e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX));
+        assertThat(errors).hasSize(1).first()
+                .satisfies(e -> assertThat(e.message()).isEqualTo(invalidRegexMessage("[invalid(")));
     }
 
     @Test
     @DisplayName("valid regex produces no error")
     void whenValidRegex_thenNoError() {
-        var document = """
+        val document = """
                 requirement "Pattern Matching" {
                     scenario "good regex"
                         when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
@@ -162,33 +171,66 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
 
-    @Test
-    @DisplayName("an over-long regex is rejected without compiling, guarding the LSP validation thread")
-    void whenRegexExceedsLengthCapThenError() {
-        var document = """
+    private static String invalidRegexMessage(String regex) {
+        val reason = LinearRegex.compileWholeText(regex) instanceof RegexError error ? LinearRegex.describe(error)
+                : null;
+        return SAPLTestValidator.MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX.formatted(regex, reason);
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a regex that policies refuse is refused in tests with the reason, as policies and tests share the syntax of the regex crate")
+    void whenRegexRefusedByPoliciesThenError(String description, String regexInDocument, String regex) {
+        val errors = validate(documentWithRegex(regexInDocument));
+
+        assertThat(errors).hasSize(1).first()
+                .satisfies(e -> assertThat(e.message()).isEqualTo(invalidRegexMessage(regex)));
+    }
+
+    static Stream<Arguments> whenRegexRefusedByPoliciesThenError() {
+        val tooLong = "a".repeat(20_000);
+        return Stream.of(arguments("a look-ahead", "^(?=.*[0-9]).{8,}$", "^(?=.*[0-9]).{8,}$"),
+                arguments("a backreference", "(a)\\\\1", "(a)\\1"), arguments("an atomic group", "(?>a)", "(?>a)"),
+                arguments("a class only Java knows", "\\\\h+", "\\h+"),
+                arguments("a quoted section of java.util.regex", "\\\\Qa\\\\E", "\\Qa\\E"),
+                arguments("a program too large to compile", "(?:a{1000}){1000}", "(?:a{1000}){1000}"),
+                arguments("a pattern longer than the pattern limit", tooLong, tooLong));
+    }
+
+    @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a regex that policies accept is accepted in tests, as policies and tests share the syntax of the regex crate")
+    void whenRegexAcceptedByPoliciesThenNoError(String description, String regex) {
+        val errors = validate(documentWithRegex(regex));
+
+        assertThat(errors).isEmpty();
+    }
+
+    static Stream<Arguments> whenRegexAcceptedByPoliciesThenNoError() {
+        return Stream.of(arguments("a named group in Python syntax", "(?P<word>[a-z]+)"),
+                arguments("a literal as long as the pattern limit", "a".repeat(1_024)));
+    }
+
+    private static String documentWithRegex(String regex) {
+        return """
                 requirement "Pattern Matching" {
-                    scenario "huge regex"
+                    scenario "regex"
                         when subject "mi-go" attempts action "communicate" on resource "brain_cylinder"
                         expect decision is permit, with obligation matching object where { "pattern" is text with regex "%s" };
                 }
                 """
-                .formatted("a".repeat(10_000));
-
-        var errors = validate(document);
-
-        assertThat(errors).hasSize(1).first().satisfies(
-                e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX));
+                .formatted(regex);
     }
 
     @Test
     @DisplayName("string length of zero produces error")
     void whenStringLengthZero_thenError() {
-        var document = """
+        val document = """
                 requirement "String Length" {
                     scenario "zero length"
                         when subject "hastur" attempts action "speak" on resource "name"
@@ -196,7 +238,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).hasSize(1).first()
                 .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_INVALID_STRING_WITH_LENGTH));
@@ -205,7 +247,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("positive string length produces no error")
     void whenStringLengthPositive_thenNoError() {
-        var document = """
+        val document = """
                 requirement "String Length" {
                     scenario "positive length"
                         when subject "hastur" attempts action "speak" on resource "name"
@@ -213,7 +255,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -221,7 +263,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("null context produces empty errors")
     void whenNullContext_thenEmptyErrors() {
-        var errors = validator.validate(null);
+        val errors = validator.validate(null);
 
         assertThat(errors).isEmpty();
     }
@@ -229,7 +271,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("multiple errors in document are all reported")
     void whenMultipleErrorsInDocument_thenAllErrorsReported() {
-        var document = """
+        val document = """
                 requirement "Eldritch Chaos" {
                     scenario "chaos scenario"
                         when subject "cultist" attempts action "summon" on resource "void"
@@ -239,7 +281,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).hasSize(2);
     }
@@ -247,7 +289,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("duplicate scenario names across different requirements produce no error")
     void whenDuplicateScenarioNamesAcrossDifferentRequirements_thenNoError() {
-        var document = """
+        val document = """
                 requirement "First Requirement" {
                     scenario "common name"
                         when "cultist" attempts "enter" on "temple"
@@ -260,7 +302,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -268,7 +310,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("verification count of zero produces no error")
     void whenVerificationCountIsZero_thenNoError() {
-        var document = """
+        val document = """
                 requirement "Zero Amount" {
                     given
                         - function void.call() maps to true
@@ -280,7 +322,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -288,7 +330,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("large valid amount produces no error")
     void whenLargeValidAmount_thenNoError() {
-        var document = """
+        val document = """
                 requirement "Large Amount" {
                     given
                         - function infinite.call() maps to true
@@ -300,7 +342,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -308,7 +350,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("zero repetition count in expect block produces error")
     void whenZeroRepetitionInExpectBlock_thenError() {
-        var document = """
+        val document = """
                 requirement "Expect Amount" {
                     scenario "invalid expect count"
                         when "subject" attempts "action" on "resource"
@@ -317,7 +359,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).hasSize(1).first()
                 .satisfies(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_INVALID_MULTIPLE_AMOUNT));
@@ -326,7 +368,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("regex whose unescaped form is an invalid pattern produces error")
     void whenRegexUnescapesToInvalidPattern_thenError() {
-        var document = """
+        val document = """
                 requirement "Pattern Matching" {
                     scenario "unicode escape to bracket"
                         when "mi-go" attempts "communicate" on "brain_cylinder"
@@ -334,16 +376,16 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
-        assertThat(errors).hasSize(1).first().satisfies(
-                e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_STRING_MATCHES_REGEX_WITH_INVALID_REGEX));
+        assertThat(errors).hasSize(1).first()
+                .satisfies(e -> assertThat(e.message()).isEqualTo(invalidRegexMessage("[")));
     }
 
     @Test
     @DisplayName("regex with backslash escape that unescapes to a valid pattern produces no error")
     void whenRegexUnescapesToValidPattern_thenNoError() {
-        var document = """
+        val document = """
                 requirement "Pattern Matching" {
                     scenario "escaped digit class"
                         when "mi-go" attempts "communicate" on "brain_cylinder"
@@ -351,7 +393,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -359,7 +401,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("empty regex produces no error")
     void whenEmptyRegex_thenNoError() {
-        var document = """
+        val document = """
                 requirement "Empty Regex" {
                     scenario "empty pattern"
                         when "matcher" attempts "match" on "string"
@@ -367,7 +409,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -375,7 +417,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("complex document with multiple requirements and scenarios runs all validations")
     void whenComplexDocumentWithMultipleRequirementsAndScenarios_thenAllValidationsRun() {
-        var document = """
+        val document = """
                 requirement "Arkham Access" {
                     given
                         - document "arkham_policy"
@@ -405,7 +447,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -413,7 +455,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("triple duplicate requirement names produce two errors")
     void whenTripleDuplicateRequirementNames_thenTwoErrors() {
-        var document = """
+        val document = """
                 requirement "Duplicate" {
                     scenario "first"
                         when "a" attempts "b" on "c"
@@ -431,7 +473,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).hasSize(2)
                 .allSatisfy(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_DUPLICATE_REQUIREMENT_NAME));
@@ -440,7 +482,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("triple duplicate scenario names produce two errors")
     void whenTripleDuplicateScenarioNames_thenTwoErrors() {
-        var document = """
+        val document = """
                 requirement "Triple Duplicate Scenarios" {
                     scenario "same name"
                         when "a" attempts "b" on "c"
@@ -454,7 +496,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).hasSize(2)
                 .allSatisfy(e -> assertThat(e.message()).isEqualTo(SAPLTestValidator.MSG_DUPLICATE_SCENARIO_NAME));
@@ -463,7 +505,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("document with all new syntax produces no errors")
     void whenDocumentWithAllNewSyntax_thenNoErrors() {
-        var document = """
+        val document = """
                 requirement "New Syntax Test" {
                     given
                         - document "unit_test_policy"
@@ -492,7 +534,7 @@ class SAPLTestValidatorTests {
                 }
                 """;
 
-        var errors = validate(document);
+        val errors = validate(document);
 
         assertThat(errors).isEmpty();
     }
@@ -500,7 +542,7 @@ class SAPLTestValidatorTests {
     @Test
     @DisplayName("a requirement with no name (partial document) does not crash validation")
     void whenRequirementHasNoNameThenValidationDoesNotThrow() {
-        var document = """
+        val document = """
                 requirement {
                     scenario "s"
                         when subject "u" attempts action "a" on resource "r"
@@ -512,14 +554,16 @@ class SAPLTestValidatorTests {
     }
 
     private List<ValidationError> validate(String document) {
-        var parseTree = parse(document);
+        val parseTree = parse(document);
         return validator.validate(parseTree);
     }
 
     private SaplTestContext parse(String document) {
-        var lexer  = new SAPLTestLexer(CharStreams.fromString(document));
-        var tokens = new CommonTokenStream(lexer);
-        var parser = new SAPLTestParser(tokens);
+        val lexer  = new SAPLTestLexer(CharStreams.fromString(document));
+        val tokens = new CommonTokenStream(lexer);
+        val parser = new SAPLTestParser(tokens);
+        lexer.removeErrorListeners();
+        parser.removeErrorListeners();
         return parser.saplTest();
     }
 

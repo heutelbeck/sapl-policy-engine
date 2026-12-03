@@ -22,58 +22,11 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class TraccarSchemata {
 
-    public static final String ACCURACY          = "accuracy";
-    public static final String ADDRESS           = "address";
-    public static final String ADMINISTRATOR     = "administrator";
-    public static final String ALTITUDE          = "altitude";
-    public static final String AREA              = "area";
-    public static final String ATTRIBUTES        = "attributes";
-    public static final String BING_KEY          = "bingKey";
-    public static final String CALENDAR_ID       = "calendarId";
-    public static final String CATEGORY          = "category";
-    public static final String CONTACT           = "contact";
-    public static final String COORDINATE_FORMAT = "coordinateFormat";
-    public static final String COURSE            = "course";
-    public static final String DESCRIPTION       = "description";
-    public static final String DEVICE_ID         = "deviceId";
-    public static final String DEVICE_LIMIT      = "deviceLimit";
-    public static final String DEVICE_READONLY   = "deviceReadonly";
-    public static final String DISABLED          = "disabled";
-    public static final String EMAIL             = "email";
-    public static final String EXPIRATION_TIME   = "expirationTime";
-    public static final String FIX_TIME          = "fixTime";
-    public static final String FIXED_EMAIL       = "fixedEmail";
-    public static final String FORCE_SETTINGS    = "forceSettings";
-    public static final String GEOFENCE_IDS      = "geofenceIds";
-    public static final String GROUP_ID          = "groupId";
-    public static final String ID                = "id";
-    public static final String LAST_UPDATED      = "lastUpdated";
-    public static final String LATITUDE          = "latitude";
-    public static final String LIMIT_COMMANDS    = "limitCommands";
-    public static final String LONGITUDE         = "longitude";
-    public static final String MAP               = "map";
-    public static final String MAP_URL           = "mapUrl";
-    public static final String MODEL             = "model";
-    public static final String NAME              = "name";
-    public static final String NETWORK           = "network";
-    public static final String OPEN_ID_ENABLED   = "openIdEnabled";
-    public static final String OPEN_ID_FORCE     = "openIdForce";
-    public static final String OUTDATED          = "outdated";
-    public static final String PASSWORD          = "password";
-    public static final String PHONE             = "phone";
-    public static final String POI_LAYER         = "poiLayer";
-    public static final String POSITION_ID       = "positionId";
-    public static final String PROTOCOL          = "protocol";
-    public static final String READONLY          = "readonly";
-    public static final String REGISTRATION      = "registration";
-    public static final String SERVER_TIME       = "serverTime";
-    public static final String SPEED             = "speed";
-    public static final String STATUS            = "status";
-    public static final String UNIQUE_ID         = "uniqueId";
-    public static final String USER_LIMIT        = "userLimit";
-    public static final String VALID             = "valid";
-    public static final String VERSION           = "version";
-    public static final String ZOOM              = "zoom";
+    public static final String ALTITUDE   = "altitude";
+    public static final String AREA       = "area";
+    public static final String ATTRIBUTES = "attributes";
+    public static final String LATITUDE   = "latitude";
+    public static final String LONGITUDE  = "longitude";
 
     public static final String SERVER_SCHEMA = """
             {
@@ -118,7 +71,7 @@ public class TraccarSchemata {
                      "uniqueId":    { "type": "string" },
                      "status":      { "type": "string" },
                      "disabled":    { "type": "boolean" },
-                     "lastUpdated": { "type": "string", "format": "date-time" },
+                     "lastUpdate":  { "type": "string", "format": "date-time" },
                      "positionId":  { "type": "integer" },
                      "groupId":     { "type": "integer" },
                      "phone":       { "type": "string" },
@@ -143,7 +96,7 @@ public class TraccarSchemata {
                  "uniqueId":    { "type": "string" },
                  "status":      { "type": "string" },
                  "disabled":    { "type": "boolean" },
-                 "lastUpdated": { "type": "string", "format": "date-time" },
+                 "lastUpdate":  { "type": "string", "format": "date-time" },
                  "positionId":  { "type": "integer" },
                  "groupId":     { "type": "integer" },
                  "phone":       { "type": "string" },
@@ -200,34 +153,63 @@ public class TraccarSchemata {
             }
             """;
 
-    public static final String USER_SCHEMA = """
+    public static final String POINT_SCHEMA = """
             {
-              "$id": "https://traccar.org/user.schema.json",
               "$schema": "http://json-schema.org/draft-07/schema#",
+              "$id": "https://geojson.org/schema/GeoJSON.json",
+              "title": "GeoJSON Point",
               "type": "object",
+              "required": [
+                "type",
+                "coordinates"
+              ],
               "properties": {
-                "id":                { "type": "integer" },
-                "name":              { "type": "string" },
-                "email":             { "type": "string" },
-                "phone":             { "type": "string" },
-                "readonly":          { "type": "boolean" },
-                "administrator":     { "type": "boolean" },
-                "map":               { "type": "string" },
-                "latitude":          { "type": "number" },
-                "longitude":         { "type": "number" },
-                "zoom":              { "type": "integer" },
-                "password":          { "type": "string" },
-                "coordinateFormat":  { "type": "string" },
-                "disabled":          { "type": "boolean" },
-                "expirationTime":    { "type": "string", "format": "date-time" },
-                "deviceLimit":       { "type": "integer" },
-                "userLimit":         { "type": "integer" },
-                "deviceReadonly":    { "type": "boolean" },
-                "limitCommands":     { "type": "boolean" },
-                "fixedEmail":        { "type": "boolean" },
-                "poiLayer":          { "type": "string" },
-                "attributes":        { "type": "object" }
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "Point"
+                  ]
+                },
+                "coordinates": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "bbox": {
+                  "type": "array",
+                  "minItems": 4,
+                  "items": {
+                    "type": "number"
+                  }
+                }
               }
+            }
+            """;
+
+    public static final String GEOFENCE_GEOMETRY_SCHEMA = """
+            {
+              "$id": "https://traccar.org/geofence-geometry.schema.json",
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "oneOf": [
+                {
+                  "type": "object",
+                  "required": ["type", "coordinates"],
+                  "properties": {
+                    "type":        { "enum": ["Point", "LineString", "Polygon", "MultiPoint", "MultiLineString", "MultiPolygon"] },
+                    "coordinates": { "type": "array" }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": ["type", "geometries"],
+                  "properties": {
+                    "type":        { "enum": ["GeometryCollection"] },
+                    "geometries":  { "type": "array", "items": { "type": "object" } }
+                  }
+                }
+              ]
             }
             """;
 

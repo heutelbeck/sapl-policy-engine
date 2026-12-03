@@ -81,9 +81,9 @@ public class EnforcementPlanner {
 
     private static final int SUBSTITUTE_PRIORITY = 0;
 
-    private static final String ERROR_CANNOT_MAP_RESOURCE  = "Cannot map resource %s to %s";
-    private static final String ERROR_UNHANDLED_OBLIGATION = "Unhandled obligation (%s): %s";
-    private static final String WARN_UNHANDLED_CONSTRAINT  = "Unhandled {} constraint ({}): {}";
+    static final String ERROR_CANNOT_MAP_RESOURCE  = "Cannot map resource %s to %s.";
+    static final String ERROR_UNHANDLED_OBLIGATION = "Unhandled obligation (%s): %s.";
+    static final String WARN_UNHANDLED_CONSTRAINT  = "Unhandled {} constraint ({}): {}";
 
     private final List<ConstraintHandlerProvider> providers;
     private final ObjectMapper                    objectMapper;
@@ -263,7 +263,7 @@ public class EnforcementPlanner {
     /**
      * Returns true when {@code (a, s, p)} is well-formed for
      * {@code constraintType}, per the type-signal admissibility
-     * invariant: the signal is in {@code supportedSignals}; advice constraints
+     * invariant. The signal is in {@code supportedSignals}, and advice constraints
      * carry no mapper. Mappers and consumers
      * attach only to data-carrying (value) signals while runners are admissible at
      * any signal.
@@ -342,7 +342,7 @@ public class EnforcementPlanner {
      * the offending constraint. If
      * {@code constraintType} is obligation it additionally throws an
      * {@link AccessDeniedException} to signal failure to
-     * the execution algorithm; if {@code constraintType} is advice it completes
+     * the execution algorithm. If {@code constraintType} is advice it completes
      * successfully, recording the
      * non-enforcement without blocking the decision.
      */

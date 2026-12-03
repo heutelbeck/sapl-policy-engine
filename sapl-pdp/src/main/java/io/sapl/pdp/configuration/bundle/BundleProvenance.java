@@ -34,8 +34,8 @@ import io.sapl.api.pdp.configuration.ConfigurationProvenance;
  * omitted.
  * <p>
  * Lives beside the bundle machinery that produces it ({@link Bundle}),
- * mirroring how {@code DirectoryProvenance} lives beside the directory source;
- * only the neutral {@link ConfigurationProvenance} contract resides in the API
+ * mirroring how {@code DirectoryProvenance} lives beside the directory source.
+ * Only the neutral {@link ConfigurationProvenance} contract resides in the API
  * module.
  *
  * @param source the identifier the bundle was loaded under, that is the target

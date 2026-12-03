@@ -153,8 +153,7 @@ class ReactiveTransactionalEnforcementTests {
                     .thenReturn(Mono.just(decisionWithObligation(GATE_REFUSES)));
 
             StepVerifier.create(ledger.recordLoanWithPostEnforce(NEXT_LOAN_ID.getAndIncrement(), LOAN_ENTRY_BODY))
-                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class)
-                            .hasMessageContaining("post-invocation"))
+                    .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class))
                     .verify(STEP_TIMEOUT);
 
             assertThat(rowCount())

@@ -54,7 +54,8 @@ class SubscriptionUtilityTests {
         val topics = Value.ofArray(Value.of("sensors/temperature"), Value.of("sensors/humidity"));
 
         assertThatThrownBy(() -> SubscriptionUtility.topicFilters(topics, 1, 1024L))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("count");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(SubscriptionUtility.ERROR_TOPIC_FILTER_LIMIT_EXCEEDED.formatted(2, 1));
     }
 
     @Test
@@ -63,7 +64,8 @@ class SubscriptionUtilityTests {
         val topic = Value.of("sensors/temperature");
 
         assertThatThrownBy(() -> SubscriptionUtility.topicFilters(topic, 1, 4L))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("bytes");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(SubscriptionUtility.ERROR_TOPIC_FILTERS_TOO_LARGE.formatted(4L));
     }
 
     @Test
@@ -72,9 +74,11 @@ class SubscriptionUtilityTests {
         val topic = Value.of("sensors/temperature");
 
         assertThatThrownBy(() -> SubscriptionUtility.topicFilters(topic, 0, 1024L))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("maxTopicFilters");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(SubscriptionUtility.ERROR_MAX_TOPIC_FILTERS_NOT_POSITIVE);
         assertThatThrownBy(() -> SubscriptionUtility.topicFilters(topic, 1, 0L))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("maxTopicFilterBytes");
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(SubscriptionUtility.ERROR_MAX_TOPIC_FILTER_BYTES_NOT_POSITIVE);
     }
 
     @Test

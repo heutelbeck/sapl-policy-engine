@@ -25,7 +25,7 @@ import io.sapl.node.auth.SaplAuthenticationToken;
 /**
  * Authentication manager that accepts an already-validated API key
  * authentication. The actual API key check happens in {@link ApiKeyService}
- * and produces a {@link SaplAuthenticationToken}; the manager marks only
+ * and produces a {@link SaplAuthenticationToken}. The manager marks only
  * tokens of that exact shape as authenticated. Any other Authentication
  * type reaching this manager indicates a misrouted filter chain and is
  * returned untrusted.

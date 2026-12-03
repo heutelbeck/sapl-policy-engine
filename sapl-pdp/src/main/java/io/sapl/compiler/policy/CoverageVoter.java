@@ -34,12 +34,12 @@ import java.util.List;
 import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
-import static io.sapl.api.model.StreamOperator.mergeDependencies;
+import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;
 
 /**
  * Snapshot-driven coverage-instrumented evaluator for a single policy.
  * Walks the body conditions once per round in stratum order (constants, then
- * pure operators, then streams), accumulates dependencies and per-condition
+ * pure operators, then streams), accumulates attribute dependencies and per-condition
  * hits, and dispatches to the constraints voter when the body resolves to
  * {@link Value#TRUE}. The body is the Kleene strong three-valued AND of its
  * conditions: a {@link Value#FALSE} dominates and short-circuits regardless of
@@ -51,7 +51,7 @@ import static io.sapl.api.model.StreamOperator.mergeDependencies;
  * <ul>
  * <li>{@link Lazy} subscribes lazily, stopping at the first {@link Value#FALSE}
  * or incomplete child. Minimal subscription set. Convergence may take multiple
- * trigger-loop rounds when independent dependencies are missing.</li>
+ * trigger-loop rounds when independent attribute dependencies are missing.</li>
  * <li>{@link Eager} walks every condition unconditionally to gather the full
  * subscription set, then resolves the body value. Larger subscription set.
  * Single-round convergence once the snapshot is sufficient.</li>
@@ -67,25 +67,28 @@ public interface CoverageVoter {
 
     /**
      * Body value resolved to {@link Value#TRUE}: dispatch to
-     * {@code constraintsVoter}, merge its dependencies, wrap as
+     * {@code constraintsVoter}, merge its attribute dependencies, wrap as
      * {@link VoteResultWithCoverage}. Body value resolved to
      * {@link ErrorValue}: emit error vote with the accumulated body
      * coverage. Body value resolved to {@link Value#FALSE}: emit abstain
      * vote with the accumulated body coverage.
      */
-    static VoteResultWithCoverage finishWithVote(Value bodyValue, Map<SubscriptionKey, List<Occurrence>> deps,
+    static VoteResultWithCoverage finishWithVote(Value bodyValue, AttributeDependencies attributeDependencies,
             List<Coverage.ConditionHit> hits, long totalConditions, Voter constraintsVoter, VoterMetadata metadata,
             EvaluationContext ctx) {
         val policyCoverage = new Coverage.PolicyCoverage(metadata, new Coverage.BodyCoverage(hits, totalConditions));
         if (bodyValue instanceof ErrorValue err) {
-            return new VoteResultWithCoverage(new VoteResult(Vote.error(err, metadata), deps), policyCoverage);
+            return new VoteResultWithCoverage(new VoteResult(Vote.error(err, metadata), attributeDependencies),
+                    policyCoverage);
         }
         if (Value.FALSE.equals(bodyValue)) {
-            return new VoteResultWithCoverage(new VoteResult(Vote.abstain(metadata), deps), policyCoverage);
+            return new VoteResultWithCoverage(new VoteResult(Vote.abstain(metadata), attributeDependencies),
+                    policyCoverage);
         }
         val constraintsResult = constraintsVoter.evaluate(ctx);
-        mergeDependencies(deps, constraintsResult.dependencies());
-        return new VoteResultWithCoverage(new VoteResult(constraintsResult.vote(), deps), policyCoverage);
+        mergeAttributeDependencies(attributeDependencies, constraintsResult.attributeDependencies());
+        return new VoteResultWithCoverage(new VoteResult(constraintsResult.vote(), attributeDependencies),
+                policyCoverage);
     }
 
     /**
@@ -125,29 +128,30 @@ public interface CoverageVoter {
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
-            val   deps            = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(bodyConditions.size());
-            val   hits            = new ArrayList<Coverage.ConditionHit>(bodyConditions.size());
-            val   totalConditions = (long) bodyConditions.size();
-            Value firstError      = null;
+            val   attributeDependencies = new AttributeDependencies();
+            val   hits                  = new ArrayList<Coverage.ConditionHit>(bodyConditions.size());
+            val   totalConditions       = (long) bodyConditions.size();
+            Value firstError            = null;
 
             for (val condition : bodyConditions) {
-                val raw = evalChild(condition.expression(), ctx, deps);
-                if (raw == null) {
+                if (!(evalChild(condition.expression(), ctx, attributeDependencies) instanceof Value raw)) {
                     val partial = new Coverage.PolicyCoverage(metadata,
                             new Coverage.BodyCoverage(hits, totalConditions));
-                    return new VoteResultWithCoverage(new VoteResult(null, deps), partial);
+                    return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
                 val v = StratifiedBooleanOperationCompiler.asBoolean(raw, condition.location());
                 hits.add(new Coverage.ConditionHit(v, condition.location(), condition.statementId()));
                 if (Value.FALSE.equals(v)) {
-                    return finishWithVote(Value.FALSE, deps, hits, totalConditions, constraintsVoter, metadata, ctx);
+                    return finishWithVote(Value.FALSE, attributeDependencies, hits, totalConditions, constraintsVoter,
+                            metadata, ctx);
                 }
                 if (v instanceof ErrorValue && firstError == null) {
                     firstError = v;
                 }
             }
             val bodyValue = firstError != null ? firstError : Value.TRUE;
-            return finishWithVote(bodyValue, deps, hits, totalConditions, constraintsVoter, metadata, ctx);
+            return finishWithVote(bodyValue, attributeDependencies, hits, totalConditions, constraintsVoter, metadata,
+                    ctx);
         }
     }
 
@@ -160,10 +164,10 @@ public interface CoverageVoter {
 
         @Override
         public VoteResultWithCoverage evaluate(EvaluationContext ctx) {
-            val   deps            = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(bodyConditions.size());
-            val   hits            = new ArrayList<Coverage.ConditionHit>(bodyConditions.size());
-            val   totalConditions = (long) bodyConditions.size();
-            Value firstError      = null;
+            val   attributeDependencies = new AttributeDependencies();
+            val   hits                  = new ArrayList<Coverage.ConditionHit>(bodyConditions.size());
+            val   totalConditions       = (long) bodyConditions.size();
+            Value firstError            = null;
 
             // Constants and pures are synchronous and come first. A FALSE here decides the
             // body before any stream is gathered, so an unused stream is never subscribed.
@@ -174,42 +178,47 @@ public interface CoverageVoter {
                     firstStream = i;
                     break;
                 }
-                val v = StratifiedBooleanOperationCompiler.asBoolean(evalChild(condition.expression(), ctx, deps),
-                        condition.location());
+                if (!(evalChild(condition.expression(), ctx, attributeDependencies) instanceof Value raw)) {
+                    // Only a condition that reads attributes can be unbound, and those follow below.
+                    continue;
+                }
+                val v = StratifiedBooleanOperationCompiler.asBoolean(raw, condition.location());
                 hits.add(new Coverage.ConditionHit(v, condition.location(), condition.statementId()));
                 if (Value.FALSE.equals(v)) {
-                    return finishWithVote(Value.FALSE, deps, hits, totalConditions, constraintsVoter, metadata, ctx);
+                    return finishWithVote(Value.FALSE, attributeDependencies, hits, totalConditions, constraintsVoter,
+                            metadata, ctx);
                 }
                 if (v instanceof ErrorValue && firstError == null) {
                     firstError = v;
                 }
             }
 
-            // Gather every stream dependency up front, then resolve in order. Only FALSE
+            // Gather every stream attribute dependency up front, then resolve in order. Only FALSE
             // short circuits. A carried error still loses to a later FALSE.
-            val streamValues = new ArrayList<Value>(bodyConditions.size() - firstStream);
+            val streamValues = new ArrayList<StreamResult>(bodyConditions.size() - firstStream);
             for (int i = firstStream; i < bodyConditions.size(); i++) {
-                streamValues.add(evalChild(bodyConditions.get(i).expression(), ctx, deps));
+                streamValues.add(evalChild(bodyConditions.get(i).expression(), ctx, attributeDependencies));
             }
             for (int i = 0; i < streamValues.size(); i++) {
-                val v = streamValues.get(i);
-                if (v == null) {
+                if (!(streamValues.get(i) instanceof Value v)) {
                     val partial = new Coverage.PolicyCoverage(metadata,
                             new Coverage.BodyCoverage(hits, totalConditions));
-                    return new VoteResultWithCoverage(new VoteResult(null, deps), partial);
+                    return new VoteResultWithCoverage(new VoteResult(null, attributeDependencies), partial);
                 }
                 val condition = bodyConditions.get(firstStream + i);
                 val coerced   = StratifiedBooleanOperationCompiler.asBoolean(v, condition.location());
                 hits.add(new Coverage.ConditionHit(coerced, condition.location(), condition.statementId()));
                 if (Value.FALSE.equals(coerced)) {
-                    return finishWithVote(Value.FALSE, deps, hits, totalConditions, constraintsVoter, metadata, ctx);
+                    return finishWithVote(Value.FALSE, attributeDependencies, hits, totalConditions, constraintsVoter,
+                            metadata, ctx);
                 }
                 if (coerced instanceof ErrorValue && firstError == null) {
                     firstError = coerced;
                 }
             }
             val bodyValue = firstError != null ? firstError : Value.TRUE;
-            return finishWithVote(bodyValue, deps, hits, totalConditions, constraintsVoter, metadata, ctx);
+            return finishWithVote(bodyValue, attributeDependencies, hits, totalConditions, constraintsVoter, metadata,
+                    ctx);
         }
     }
 

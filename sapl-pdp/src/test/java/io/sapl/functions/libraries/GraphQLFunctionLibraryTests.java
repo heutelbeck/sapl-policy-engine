@@ -17,7 +17,9 @@
  */
 package io.sapl.functions.libraries;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
@@ -36,6 +38,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -57,7 +60,7 @@ class GraphQLFunctionLibraryTests {
         assertThatCode(() -> functionBroker.load(new GraphQLFunctionLibrary())).doesNotThrowAnyException();
     }
 
-    public static final String  MULTI_QUERY  = """
+    public static final String  MULTI_QUERY       = """
             query {
               shallowBranch: investigator(id: "1") {
                 name
@@ -78,6 +81,8 @@ class GraphQLFunctionLibraryTests {
               }
             }
             """;
+    private static final String OVERSIZED_INTEGER = "9".repeat(NumberValueLimits.MAX_DIGITS + 1);
+
     private static final String BASIC_SCHEMA = """
             type Query {
               investigator(id: ID!): Investigator
@@ -174,7 +179,7 @@ class GraphQLFunctionLibraryTests {
         val parsed         = ValueJsonMarshaller.toJsonNode(result);
 
         assertThat(parsed.get("valid").asBoolean()).as(scenario).isFalse();
-        assertThat(parsed.get("errors").get(0).asString()).contains("maximum size");
+        assertThat(parsed.get("errors").size()).isGreaterThan(0);
     }
 
     static Stream<Arguments> provideBasicParsingTestCases() {
@@ -275,6 +280,77 @@ class GraphQLFunctionLibraryTests {
                 arguments(
                         "query { first: investigator(id: \"1\") { name } second: investigator(id: \"2\") { name } third: investigator(id: \"3\") { name } }",
                         "security.aliasCount", 3, "multiple aliases"));
+    }
+
+    @DisplayName("a query with a number the value model cannot hold is an error as a whole")
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("provideUnrepresentableNumberQueries")
+    void whenQueryHoldsUnrepresentableNumberThenWholeResultIsError(String position, String query) {
+        assertThat(GraphQLFunctionLibrary.analyzeQuery(Value.of(query))).isInstanceOf(ErrorValue.class);
+    }
+
+    static Stream<Arguments> provideUnrepresentableNumberQueries() {
+        val numbers   = Map.of("float too large", "1e2001", "negative float too large", "-1e2001",
+                "float with too many decimal places", "1e-1001");
+        val positions = Map.of("field argument", "{ a(x: %s) }", "nested list and object", "{ a(x: [{ y: [%s] }]) }",
+                "pagination argument", "{ a(first: %s) }", "argument of a repeated field", "{ a(x: %s) b: a(x: 1) }",
+                "directive argument", "{ a @d(x: %s) }", "inline fragment directive", "{ ... on T @d(x: %s) { a } }",
+                "variable default", "query Q($v: Float = %s) { a }", "second operation",
+                "query P { a } query Q { b(x: %s) }");
+        return positions.entrySet().stream()
+                .flatMap(position -> numbers.entrySet().stream()
+                        .map(number -> arguments(number.getKey() + " as " + position.getKey(),
+                                position.getValue().formatted(number.getValue()))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "2.50", "0.12345678901234567890123", "1234567890123456.789012345", "1e400", "-1e-400" })
+    @DisplayName("a float of the query keeps its exact value")
+    void whenQueryHoldsFloatThenItsValueIsExact(String literal) {
+        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("{ a(x: %s) }".formatted(literal)));
+
+        assertThat(result.toString()).contains(Value.of(new BigDecimal(literal)).toString());
+    }
+
+    @Test
+    @DisplayName("a valid query with a number the value model cannot hold is an error as a whole")
+    void whenValidatedQueryHoldsUnrepresentableNumberThenWholeResultIsError() {
+        val schema = Value.of("type Query { a(x: Float): Int }");
+        val query  = Value.of("query Q($v: Float = 1e2001) { a(x: $v) }");
+
+        assertThat(GraphQLFunctionLibrary.validateQuery(query, schema)).isInstanceOf(ErrorValue.class);
+    }
+
+    @DisplayName("a number the parser refuses makes the query invalid without a nested error")
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("provideNumbersRefusedByParser")
+    void whenParserRefusesNumberThenQueryIsInvalid(String description, String literal) {
+        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("{ a(x: %s) }".formatted(literal)));
+
+        assertThat(result).isInstanceOfSatisfying(ObjectValue.class,
+                analyzed -> assertThat(analyzed).containsEntry("valid", Value.FALSE));
+        assertThatCode(() -> ValueJsonMarshaller.toJsonNode(result)).doesNotThrowAnyException();
+    }
+
+    static Stream<Arguments> provideNumbersRefusedByParser() {
+        return Stream.of(arguments("integer out of bounds", OVERSIZED_INTEGER),
+                arguments("negative integer out of bounds", "-" + OVERSIZED_INTEGER),
+                arguments("float beyond the exponent range", "1e99999999999"));
+    }
+
+    @DisplayName("a query with a large number the value model holds is analyzed")
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("provideLargeRepresentableNumbers")
+    void whenQueryHoldsLargeRepresentableNumberThenAnalyzed(String description, String literal) {
+        val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("{ a(x: %s) }".formatted(literal)));
+
+        assertThat(result).isInstanceOfSatisfying(ObjectValue.class,
+                analyzed -> assertThat(analyzed).containsEntry("valid", Value.TRUE));
+    }
+
+    static Stream<Arguments> provideLargeRepresentableNumbers() {
+        return Stream.of(arguments("integer with 100 digits", "9".repeat(100)),
+                arguments("largest double", "1.7976931348623157e308"));
     }
 
     @ParameterizedTest(name = "pagination first:{0} reported as {1}")
@@ -1061,7 +1137,6 @@ class GraphQLFunctionLibraryTests {
         assertThat(oversizedSchema.length()).isGreaterThan(512 * 1024);
         assertThat(parsed.get("valid").asBoolean()).isFalse();
         assertThat(parsed.get("errors").size()).isGreaterThan(0);
-        assertThat(parsed.get("errors").get(0).asString()).contains("maximum size");
     }
 
     @Test

@@ -1,0 +1,301 @@
+Authorization subscriptions in protobuf, as the RSocket API receives them.
+
+The message is AuthorizationSubscription of sapl_types.proto. Every part may be missing: a missing
+subject, action, resource or environment is undefined, missing secrets are empty. A value without
+any field set is undefined, and of several fields of a value the last one counts. Unknown fields
+are skipped, except in the secrets, which must hold object entries and nothing else. A number is
+a decimal text.
+
+A number is valid if and only if the value model can represent it: at most 1000 digits in the
+coefficient and a scale of at most 1000 in magnitude, after the scale is fitted exactly. A number
+that cannot be represented refuses the whole payload (invalid number). A text of more than 1010
+characters is refused unread, with the same reason.
+
+The document is the payload in hexadecimal bytes. A '//' starts a comment to the end of the line.
+The expectation is either the five parts, each as JSON or as the word 'undefined' or 'error', or
+'refused' with the reason.
+
+=== the empty payload
+---
+subject: undefined
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== a text subject and nothing else
+0a 07                   // subject
+   22 05 61 6c 69 63 65 //   text "alice"
+---
+subject: "alice"
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== a subscription with all five parts
+0a 07 22 05 61 6c 69 63 65                          // subject "alice"
+12 06 22 04 72 65 61 64                             // action "read"
+1a 0d 32 0b 0a 09 0a 02 69 64 12 03 1a 01 37        // resource {"id":7}
+22 02 0a 00                                         // environment null
+2a 13 0a 11 0a 05 74 6f 6b 65 6e                    // secrets, entry with key "token"
+         12 08 22 06 73 33 63 72 33 74              //   and value "s3cr3t"
+---
+subject: "alice"
+action: "read"
+resource: {"id":7}
+environment: null
+secrets: {"token":"s3cr3t"}
+
+=== values of every kind that JSON has
+0a 23 2a 21                         // subject, an array of
+   0a 02 0a 00                      //   null
+   0a 02 10 01                      //   true
+   0a 02 10 00                      //   false
+   0a 06 1a 04 31 32 2e 35          //   the number "12.5"
+   0a 03 22 01 78                   //   the text "x"
+   0a 02 2a 00                      //   an empty array
+   0a 02 32 00                      //   an empty object
+12 06 22 04 72 65 61 64             // action "read"
+1a 1a 32 18                         // resource, an object of
+   0a 08 0a 01 61 12 03 22 01 62    //   "a": "b"
+   0a 0c 0a 01 63 12 07             //   "c":
+      2a 05 0a 03 1a 01 31          //     [1]
+---
+subject: [null,true,false,12.5,"x",[],{}]
+action: "read"
+resource: {"a":"b","c":[1]}
+environment: undefined
+secrets: {}
+
+=== a value marked undefined
+0a 02 38 01
+---
+subject: undefined
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== a value marked undefined with false
+0a 02 38 00
+---
+subject: undefined
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== a value without any field
+0a 00
+---
+subject: undefined
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== an error value
+0a 09 42 07 0a 05 42 6f 6f 6d 2e    // subject, error "Boom."
+---
+subject: error
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== a value with two fields
+0a 05 22 01 61 10 01                // subject, text "a", then true
+---
+subject: true
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== a part given twice
+0a 03 22 01 61                      // subject "a"
+0a 00                               // subject without any field
+---
+subject: undefined
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== unknown fields of every wire type
+0a 05 22 01 61 48 01                // subject "a" with an unknown varint field
+48 05                               // field 9, varint
+52 02 01 02                         // field 10, length-delimited
+5d 00 00 00 00                      // field 11, 32 bits
+61 00 00 00 00 00 00 00 00          // field 12, 64 bits
+---
+subject: "a"
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== an object entry without a key
+0a 09 32 07 0a 05 12 03 1a 01 31    // subject, object with one entry: value 1, no key
+---
+subject: {"":1}
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== an object entry with an unknown field
+0a 0e 32 0c 0a 0a 0a 01 61 18 01 12 03 1a 01 31
+---
+subject: {"a":1}
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== a key given twice in an object
+0a 24 32 22
+   0a 0f 0a 04 72 6f 6c 65 12 07 22 05 67 75 65 73 74   // "role": "guest"
+   0a 0f 0a 04 72 6f 6c 65 12 07 22 05 61 64 6d 69 6e   // "role": "admin"
+---
+subject: {"role":"admin"}
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== a boolean written as 2
+0a 02 10 02
+---
+subject: true
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== an empty text
+0a 02 22 00
+---
+subject: ""
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== numbers with a sign or without leading digit
+0a 04 1a 02 2d 30                   // "-0"
+12 06 1a 04 2b 31 2e 35             // "+1.5"
+1a 04 1a 02 2e 35                   // ".5"
+---
+subject: 0
+action: 1.5
+resource: 0.5
+environment: undefined
+secrets: {}
+
+=== a number of 1000 digits
+0a eb 07 1a e8 07 <1000 times 37 >
+---
+subject: <1000 times 7>
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== a number of 1001 digits
+0a ec 07 1a e9 07 <1001 times 37 >
+---
+refused: invalid number
+
+=== a number that is no number
+0a 05 1a 03 61 62 63                // "abc"
+---
+refused: invalid number
+
+=== a number whose exponent is beyond the limit
+0a 08 1a 06 31 65 32 30 30 30       // "1e2000"
+---
+refused: invalid number
+
+=== empty secrets
+0a 03 22 01 61
+2a 00
+---
+subject: "a"
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {}
+
+=== a key given twice in the secrets
+2a 14
+   0a 08 0a 01 6b 12 03 22 01 78    // "k": "x"
+   0a 08 0a 01 6b 12 03 22 01 79    // "k": "y"
+---
+subject: undefined
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {"k":"y"}
+
+=== a secrets entry whose length takes a byte more than it needs
+2a 0b
+   0a 88 00                         // an entry of 8 bytes, the length written in two
+      0a 01 6b 12 03 22 01 78       //   "k": "x"
+---
+subject: undefined
+action: undefined
+resource: undefined
+environment: undefined
+secrets: {"k":"x"}
+
+=== secrets written as a value that holds an object
+2a 02 32 00
+---
+refused: secrets not an object
+
+=== secrets with a varint field
+2a 02 08 01
+---
+refused: secrets not an object
+
+=== secrets with an unknown field
+2a 02 12 00
+---
+refused: secrets not an object
+
+=== a payload that is cut off
+0a 05 22 03 61
+---
+refused: malformed
+
+=== a length beyond the payload
+0a ff ff ff ff 0f
+---
+refused: malformed
+
+=== a varint of eleven bytes
+48 ff ff ff ff ff ff ff ff ff ff 01
+---
+refused: malformed
+
+=== a text that is not UTF-8
+0a 03 22 01 ff
+---
+refused: malformed
+
+=== a subject of the wrong wire type
+08 01
+---
+refused: malformed
+
+=== a field of the group wire type
+0b
+---
+refused: malformed
+
+=== the field number 0
+02 00
+---
+refused: malformed

@@ -55,7 +55,10 @@ import lombok.val;
 @Slf4j
 public final class SecretsUnsealingSource implements PDPConfigurationSource {
 
-    private static final String WARN_UNSEAL_REJECTED = "Rejected a configuration for pdpId '{}' (configurationId '{}') because {}. The previously loaded configuration for this pdpId, if any, remains active.";
+    static final String ERROR_DELEGATE_NULL = "The delegate must not be null.";
+    static final String ERROR_KEYRING_NULL  = "The keyring must not be null.";
+
+    static final String WARN_UNSEAL_REJECTED = "Rejected a configuration for pdpId '{}' (configurationId '{}') because {}. The previously loaded configuration for this pdpId, if any, remains active.";
 
     private final PDPConfigurationSource delegate;
     private final Keyring                keyring;
@@ -87,8 +90,8 @@ public final class SecretsUnsealingSource implements PDPConfigurationSource {
      * @throws NullPointerException if the delegate or keyring is null
      */
     public SecretsUnsealingSource(PDPConfigurationSource delegate, Keyring keyring, boolean acceptUnencryptedSecrets) {
-        this.delegate                 = Objects.requireNonNull(delegate, "delegate");
-        this.keyring                  = Objects.requireNonNull(keyring, "keyring");
+        this.delegate                 = Objects.requireNonNull(delegate, ERROR_DELEGATE_NULL);
+        this.keyring                  = Objects.requireNonNull(keyring, ERROR_KEYRING_NULL);
         this.acceptUnencryptedSecrets = acceptUnencryptedSecrets;
     }
 

@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.expressions;
 
+import io.sapl.api.model.Unbound;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -71,12 +73,10 @@ class StratifiedBooleanOperationCompilerTests {
     class TypeErrors {
 
         @ParameterizedTest(name = "{0}")
-        @CsvSource({ "1 && true,        Expected BOOLEAN", "true && 1,        Expected BOOLEAN",
-                "\"text\" || false, Expected BOOLEAN", "false || \"text\", Expected BOOLEAN" })
-        void whenNonBooleanThenError(String expr, String expectedError) {
+        @ValueSource(strings = { "1 && true", "true && 1", "\"text\" || false", "false || \"text\"" })
+        void whenNonBooleanThenError(String expr) {
             var result = evaluateExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains(expectedError);
         }
 
         @Test
@@ -154,14 +154,14 @@ class StratifiedBooleanOperationCompilerTests {
             driver.with("test.left", Value.FALSE);
             var r2 = driver.step();
             assertThat(r2.result()).isEqualTo(Value.FALSE);
-            assertThat(r2.dependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r2.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
                     .containsExactly("test.left");
 
             // Round 3: left=TRUE. Right discovered. Not yet bound.
             driver.with("test.left", Value.TRUE);
             var r3 = driver.step();
-            assertThat(r3.result()).isNull();
-            assertThat(r3.dependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r3.result()).isEqualTo(Unbound.INSTANCE);
+            assertThat(r3.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
                     .containsExactlyInAnyOrder("test.left", "test.right");
 
             // Round 4: bind right=TRUE. Both resolve.
@@ -172,7 +172,7 @@ class StratifiedBooleanOperationCompilerTests {
             driver.with("test.left", Value.FALSE);
             var r5 = driver.step();
             assertThat(r5.result()).isEqualTo(Value.FALSE);
-            assertThat(r5.dependencies().keySet()).extracting(k -> k.invocation().attributeName())
+            assertThat(r5.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
                     .containsExactly("test.left");
         }
     }

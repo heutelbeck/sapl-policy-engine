@@ -23,30 +23,50 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
- * Validates fully qualified names of attributes and functions. Each segment uses
- * the SAPL lexer identifier characters: ASCII letters, underscores, or dollar
- * signs, followed by those characters or digits.
+ * Validates fully qualified names of attributes and functions and the names of
+ * the libraries that declare them. A fully qualified name has exactly two
+ * segments, {@code library.name}. Each segment uses the SAPL lexer identifier
+ * characters: ASCII letters, underscores, or dollar signs, followed by those
+ * characters or digits.
  */
 @UtilityClass
 public class NameValidator {
 
-    private static final String ERROR_INVALID_NAME = """
-            The fully qualified name of an attribute or function must consist of \
-            two to ten segments separated by '.'. Each segment must start with an \
-            ASCII letter, '_' or '$', followed by ASCII letters, digits, '_' or '$'. \
-            Name was: '%s'.""";
+    static final String ERROR_INVALID_LIBRARY_NAME = """
+            The name of a function library or policy information point must be a single \
+            segment that starts with an ASCII letter, '_' or '$', followed by ASCII letters, \
+            digits, '_' or '$'. Name was: '%s'.""";
+    static final String ERROR_INVALID_NAME         = """
+            The fully qualified name of an attribute or function must consist of two \
+            segments separated by '.': the library name and the name of the function or \
+            attribute. Each segment must start with an ASCII letter, '_' or '$', followed \
+            by ASCII letters, digits, '_' or '$'. Name was: '%s'.""";
 
-    private static final String            REGEX   = "[a-zA-Z_$][a-zA-Z_$0-9]*(\\.[a-zA-Z_$][a-zA-Z_$0-9]*){1,9}";
-    private static final Predicate<String> PATTERN = Pattern.compile(REGEX).asMatchPredicate();
+    private static final String            SEGMENT              = "[a-zA-Z_$][a-zA-Z_$0-9]*";
+    private static final Predicate<String> LIBRARY_NAME_PATTERN = Pattern.compile(SEGMENT).asMatchPredicate();
+    private static final Predicate<String> NAME_PATTERN         = Pattern.compile(SEGMENT + "\\." + SEGMENT)
+            .asMatchPredicate();
 
     /**
      * @param stringUnderTest a String for validation.
-     * @throws IllegalArgumentException if the stringUnderTest does not match the
-     * pattern for fully qualified names.
+     * @throws IllegalArgumentException if the stringUnderTest is not a fully
+     * qualified name of two segments, {@code library.name}.
      */
     public static void requireValidName(String stringUnderTest) {
-        if (stringUnderTest == null || !PATTERN.test(stringUnderTest)) {
+        if (stringUnderTest == null || !NAME_PATTERN.test(stringUnderTest)) {
             throw new IllegalArgumentException(ERROR_INVALID_NAME.formatted(stringUnderTest));
+        }
+    }
+
+    /**
+     * @param stringUnderTest the declared name of a function library or policy
+     * information point.
+     * @throws IllegalArgumentException if the stringUnderTest is not a single
+     * identifier segment.
+     */
+    public static void requireValidLibraryName(String stringUnderTest) {
+        if (stringUnderTest == null || !LIBRARY_NAME_PATTERN.test(stringUnderTest)) {
+            throw new IllegalArgumentException(ERROR_INVALID_LIBRARY_NAME.formatted(stringUnderTest));
         }
     }
 }

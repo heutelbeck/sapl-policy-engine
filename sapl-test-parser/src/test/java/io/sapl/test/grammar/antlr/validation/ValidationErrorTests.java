@@ -26,16 +26,19 @@ import org.junit.jupiter.api.Test;
 
 import io.sapl.test.grammar.antlr.SAPLTestLexer;
 import io.sapl.test.grammar.antlr.SAPLTestParser;
+import lombok.val;
 
 @DisplayName("Validation error tests")
 class ValidationErrorTests {
 
+    private static final String MESSAGE = "The stars are not aligned.";
+
     @Test
     @DisplayName("all fields are accessible when creating validation error")
     void whenCreatingValidationError_thenAllFieldsAreAccessible() {
-        var error = new ValidationError("The stars are not aligned.", 13, 42, "Cthulhu");
+        val error = new ValidationError(MESSAGE, 13, 42, "Cthulhu");
 
-        assertThat(error.message()).isEqualTo("The stars are not aligned.");
+        assertThat(error.message()).isEqualTo(MESSAGE);
         assertThat(error.line()).isEqualTo(13);
         assertThat(error.charPositionInLine()).isEqualTo(42);
         assertThat(error.offendingText()).isEqualTo("Cthulhu");
@@ -44,7 +47,7 @@ class ValidationErrorTests {
     @Test
     @DisplayName("toString formats correctly")
     void whenCallingToString_thenFormatsCorrectly() {
-        var error = new ValidationError("Forbidden knowledge detected.", 7, 23, "necronomicon");
+        val error = new ValidationError("Forbidden knowledge detected.", 7, 23, "necronomicon");
 
         assertThat(error).hasToString("line 7:23 Forbidden knowledge detected.");
     }
@@ -52,23 +55,23 @@ class ValidationErrorTests {
     @Test
     @DisplayName("creating from token extracts token information")
     void whenCreatingFromToken_thenExtractsTokenInformation() {
-        var document = """
+        val document = """
                 requirement "Arkham" {
                     scenario "test"
                         when "cultist" attempts "summon" on "shoggoth"
                         expect permit;
                 }
                 """;
-        var lexer    = new SAPLTestLexer(CharStreams.fromString(document));
-        var tokens   = new CommonTokenStream(lexer);
-        var parser   = new SAPLTestParser(tokens);
-        var context  = parser.saplTest();
+        val lexer    = new SAPLTestLexer(CharStreams.fromString(document));
+        val tokens   = new CommonTokenStream(lexer);
+        val parser   = new SAPLTestParser(tokens);
+        val context  = parser.saplTest();
 
-        var requirementNameToken = context.requirement(0).name;
+        val requirementNameToken = context.requirement(0).name;
 
-        var error = ValidationError.fromToken("Duplicate requirement name.", requirementNameToken);
+        val error = ValidationError.fromToken(MESSAGE, requirementNameToken);
 
-        assertThat(error.message()).isEqualTo("Duplicate requirement name.");
+        assertThat(error.message()).isEqualTo(MESSAGE);
         assertThat(error.line()).isEqualTo(1);
         assertThat(error.charPositionInLine()).isEqualTo(12);
         assertThat(error.offendingText()).isEqualTo("\"Arkham\"");
@@ -77,23 +80,23 @@ class ValidationErrorTests {
     @Test
     @DisplayName("creating from context extracts context information")
     void whenCreatingFromContext_thenExtractsContextInformation() {
-        var document = """
+        val document = """
                 requirement "Miskatonic" {
                     scenario "library access"
                         when "student" attempts "read" on "tome"
                         expect permit;
                 }
                 """;
-        var lexer    = new SAPLTestLexer(CharStreams.fromString(document));
-        var tokens   = new CommonTokenStream(lexer);
-        var parser   = new SAPLTestParser(tokens);
-        var context  = parser.saplTest();
+        val lexer    = new SAPLTestLexer(CharStreams.fromString(document));
+        val tokens   = new CommonTokenStream(lexer);
+        val parser   = new SAPLTestParser(tokens);
+        val context  = parser.saplTest();
 
-        var scenarioContext = context.requirement(0).scenario(0);
+        val scenarioContext = context.requirement(0).scenario(0);
 
-        var error = ValidationError.fromContext("Scenario validation failed.", scenarioContext);
+        val error = ValidationError.fromContext(MESSAGE, scenarioContext);
 
-        assertThat(error.message()).isEqualTo("Scenario validation failed.");
+        assertThat(error.message()).isEqualTo(MESSAGE);
         assertThat(error.line()).isEqualTo(2);
         assertThat(error.charPositionInLine()).isEqualTo(4);
         assertThat(error.offendingText()).isNotEmpty();
@@ -102,9 +105,9 @@ class ValidationErrorTests {
     @Test
     @DisplayName("creating from context with null start token returns default values")
     void whenCreatingFromContextWithNullStartToken_thenReturnsDefaultValues() {
-        var error = ValidationError.fromContext("Error with null context.", null);
+        val error = ValidationError.fromContext(MESSAGE, null);
 
-        assertThat(error.message()).isEqualTo("Error with null context.");
+        assertThat(error.message()).isEqualTo(MESSAGE);
         assertThat(error.line()).isZero();
         assertThat(error.charPositionInLine()).isZero();
         assertThat(error.offendingText()).isEmpty();
@@ -113,8 +116,8 @@ class ValidationErrorTests {
     @Test
     @DisplayName("two errors with same values are equal")
     void whenTwoErrorsHaveSameValues_thenTheyAreEqual() {
-        var error1 = new ValidationError("Eldritch error.", 5, 10, "dagon");
-        var error2 = new ValidationError("Eldritch error.", 5, 10, "dagon");
+        val error1 = new ValidationError("Eldritch error.", 5, 10, "dagon");
+        val error2 = new ValidationError("Eldritch error.", 5, 10, "dagon");
 
         assertThat(error1).isEqualTo(error2).hasSameHashCodeAs(error2);
     }
@@ -122,11 +125,11 @@ class ValidationErrorTests {
     @Test
     @DisplayName("two errors with different values are not equal")
     void whenTwoErrorsHaveDifferentValues_thenTheyAreNotEqual() {
-        var error1 = new ValidationError("Eldritch error.", 5, 10, "dagon");
-        var error2 = new ValidationError("Cosmic error.", 5, 10, "dagon");
-        var error3 = new ValidationError("Eldritch error.", 6, 10, "dagon");
-        var error4 = new ValidationError("Eldritch error.", 5, 11, "dagon");
-        var error5 = new ValidationError("Eldritch error.", 5, 10, "cthulhu");
+        val error1 = new ValidationError("Eldritch error.", 5, 10, "dagon");
+        val error2 = new ValidationError("Cosmic error.", 5, 10, "dagon");
+        val error3 = new ValidationError("Eldritch error.", 6, 10, "dagon");
+        val error4 = new ValidationError("Eldritch error.", 5, 11, "dagon");
+        val error5 = new ValidationError("Eldritch error.", 5, 10, "cthulhu");
 
         assertThat(error1).isNotEqualTo(error2).isNotEqualTo(error3).isNotEqualTo(error4).isNotEqualTo(error5);
     }

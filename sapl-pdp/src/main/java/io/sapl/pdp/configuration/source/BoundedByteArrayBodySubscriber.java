@@ -39,7 +39,7 @@ import java.util.concurrent.Flow;
  */
 final class BoundedByteArrayBodySubscriber implements BodySubscriber<byte[]> {
 
-    private static final String ERROR_BODY_TOO_LARGE = "Response body exceeds maximum allowed size of %d bytes.";
+    static final String ERROR_BODY_TOO_LARGE = "Response body exceeds maximum allowed size of %d bytes.";
 
     private final int                       maxBytes;
     private final ByteArrayOutputStream     buffer = new ByteArrayOutputStream();

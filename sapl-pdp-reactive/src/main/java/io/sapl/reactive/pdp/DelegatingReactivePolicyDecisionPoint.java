@@ -24,7 +24,7 @@ import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.stream.Stream;
 import io.sapl.compiler.document.TracedVote;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
@@ -36,10 +36,10 @@ import java.util.LinkedHashMap;
 import java.util.function.Supplier;
 
 /**
- * Adapter that exposes a {@link BlockingPolicyDecisionPoint} through the
+ * Adapter that exposes a {@link MultiplexingBlockingPolicyDecisionPoint} through the
  * Reactor-flavoured {@link ReactivePolicyDecisionPoint} contract. Every
  * decision flow runs on the blocking PDP using the SAPL
- * {@link Stream} primitive; this class only bridges those streams to
+ * {@link Stream} primitive. This class only bridges those streams to
  * {@link Flux}/{@link Mono} via a virtual-thread pump, with no
  * evaluation logic of its own.
  * <p>
@@ -51,7 +51,7 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public final class DelegatingReactivePolicyDecisionPoint implements ReactivePolicyDecisionPoint {
 
-    private final BlockingPolicyDecisionPoint blocking;
+    private final MultiplexingBlockingPolicyDecisionPoint blocking;
 
     @Override
     public Flux<AuthorizationDecision> decide(AuthorizationSubscription authorizationSubscription, String pdpId) {
@@ -85,8 +85,8 @@ public final class DelegatingReactivePolicyDecisionPoint implements ReactivePoli
 
     /**
      * Engine-internal flux of {@link TracedVote}s for a subscription:
-     * vote, emit timestamp, dependency map, and per-key snapshot read.
-     * Mirrors {@link BlockingPolicyDecisionPoint#gatherVotes}
+     * vote, emit timestamp, attribute dependency map, and per-key snapshot read.
+     * Mirrors {@link MultiplexingBlockingPolicyDecisionPoint#gatherVotes}
      * for tooling that consumes the trace through Reactor (the SAPL
      * playground).
      */

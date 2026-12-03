@@ -17,10 +17,13 @@
  */
 package io.sapl.node.cli.commands;
 
+import io.sapl.api.binary.SaplBinaryCodec;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.api.proto.SaplProtobufCodec;
 import io.sapl.node.cli.benchmark.*;
+import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.options.SubscriptionInputOptions;
+import io.sapl.node.cli.options.TransportOptions;
 import io.sapl.node.cli.support.SubscriptionResolver;
 import lombok.val;
 import picocli.CommandLine.ArgGroup;
@@ -64,6 +67,12 @@ import java.util.concurrent.Callable;
         pre-serialize the request payload to eliminate client-side
         overhead from the measurement.
 
+        HTTP sends JSON (--json, the default). RSocket sends the SAPL
+        binary format (--rsocket or --binary) or protobuf (--protobuf).
+        The load test does not fall back to the other format. If the
+        server refuses the chosen format, the load test ends with an
+        error.
+
         For embedded PDP benchmarking, use 'sapl benchmark' instead.
         """ },
     exitCodeListHeading = "%nExit Codes:%n",
@@ -91,7 +100,7 @@ import java.util.concurrent.Callable;
 // @formatter:on
 public class LoadtestCommand implements Callable<Integer> {
 
-    static final String ERROR_OUTPUT_DIR_CREATION  = "Error: Could not create output directory: %s.";
+    static final String ERROR_OUTPUT_DIR_CREATION  = "Error: Could not create output directory: %s";
     static final String ERROR_SUBSCRIPTION_MISSING = "Error: Subscription is required. Use -s/-a/-r or -f.";
 
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
@@ -99,17 +108,21 @@ public class LoadtestCommand implements Callable<Integer> {
     @Spec
     CommandSpec spec;
 
-    @Option(names = "--url", defaultValue = "http://localhost:8080", description = "HTTP server URL (default: ${DEFAULT-VALUE})")
+    static final String DEFAULT_URL          = "http://localhost:8080";
+    static final String DEFAULT_RSOCKET_HOST = "localhost";
+    static final int    DEFAULT_RSOCKET_PORT = 7000;
+
+    @Option(names = "--url", description = "HTTP server URL (default: http://localhost:8080). Not with --rsocket, --protobuf or --binary")
     String url;
 
-    @Option(names = "--rsocket", description = "Use RSocket/protobuf transport instead of HTTP")
-    boolean rsocket;
+    @ArgGroup(exclusive = true)
+    TransportOptions transport;
 
-    @Option(names = "--host", defaultValue = "localhost", description = "RSocket server host (default: ${DEFAULT-VALUE})")
-    String rsocketHost;
+    @Option(names = "--host", description = "RSocket server host (default: localhost). Requires --rsocket, --protobuf or --binary")
+    String host;
 
-    @Option(names = "--port", defaultValue = "7000", description = "RSocket server port (default: ${DEFAULT-VALUE})")
-    int rsocketPort;
+    @Option(names = "--port", description = "RSocket server port (default: 7000). Requires --rsocket, --protobuf or --binary")
+    Integer port;
 
     @Option(names = "--socket-path", description = "Unix domain socket path for RSocket (alternative to host/port)")
     String socketPath;
@@ -162,6 +175,19 @@ public class LoadtestCommand implements Callable<Integer> {
                 return 1;
             }
 
+            val selected = transport != null ? transport : new TransportOptions();
+            if (selected.usesRsocket() && url != null) {
+                err.println(RemoteConnectionOptions.ERROR_URL_WITH_RSOCKET);
+                return 1;
+            }
+            if (!selected.usesRsocket() && (host != null || port != null)) {
+                err.println(RemoteConnectionOptions.ERROR_RSOCKET_OPTION_WITHOUT_RSOCKET);
+                return 1;
+            }
+            val httpUrl     = url != null ? url : DEFAULT_URL;
+            val rsocketHost = host != null ? host : DEFAULT_RSOCKET_HOST;
+            val rsocketPort = port != null ? port : DEFAULT_RSOCKET_PORT;
+
             val mapper       = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
             val subscription = SubscriptionResolver.resolve(subscriptionInput, mapper);
             val timestamp    = LocalDateTime.now(ZoneId.systemDefault()).format(TIMESTAMP_FORMAT);
@@ -178,8 +204,8 @@ public class LoadtestCommand implements Callable<Integer> {
                     : null) {
                 val progressOut = silent != null ? silent : out;
 
-                if (rsocket) {
-                    val protoPayload = SaplProtobufCodec.writeAuthorizationSubscription(subscription);
+                if (selected.usesRsocket()) {
+                    val binary = !selected.protobuf;
                     ctx = rsocketContext(rsocketHost, rsocketPort, socketPath, connections, vtPerConnection,
                             warmupSeconds, measureSeconds, timestamp, label);
                     if (!machineReadable) {
@@ -189,15 +215,25 @@ public class LoadtestCommand implements Callable<Integer> {
                             out.println("RSocket load test: rsocket://%s:%d".formatted(rsocketHost, rsocketPort));
                         }
                     }
-                    outcome = RSocketLoadGenerator.run(rsocketHost, rsocketPort, socketPath, protoPayload, connections,
-                            vtPerConnection, warmupSeconds, measureSeconds, rate, progressOut);
+                    if (!machineReadable) {
+                        out.println("Payload format: %s".formatted(binary ? "SAPL binary" : "protobuf"));
+                    }
+                    if (binary) {
+                        outcome = RSocketLoadGenerator.run(rsocketHost, rsocketPort, socketPath,
+                                SaplBinaryCodec.MIME_TYPE, SaplBinaryCodec.writeAuthorizationSubscription(subscription),
+                                connections, vtPerConnection, warmupSeconds, measureSeconds, rate, progressOut);
+                    } else {
+                        outcome = RSocketLoadGenerator.run(rsocketHost, rsocketPort, socketPath, null,
+                                SaplProtobufCodec.writeAuthorizationSubscription(subscription), connections,
+                                vtPerConnection, warmupSeconds, measureSeconds, rate, progressOut);
+                    }
                 } else {
                     val body = mapper.writeValueAsString(subscription).getBytes(StandardCharsets.UTF_8);
-                    ctx = LoadtestContext.http(url, concurrency, warmupSeconds, measureSeconds, timestamp, label);
+                    ctx = LoadtestContext.http(httpUrl, concurrency, warmupSeconds, measureSeconds, timestamp, label);
                     if (!machineReadable) {
-                        out.println("HTTP load test: %s".formatted(url));
+                        out.println("HTTP load test: %s".formatted(httpUrl));
                     }
-                    outcome = HttpLoadGenerator.run(url, body, concurrency, warmupSeconds, measureSeconds, rate,
+                    outcome = HttpLoadGenerator.run(httpUrl, body, concurrency, warmupSeconds, measureSeconds, rate,
                             insecure, progressOut);
                 }
             }

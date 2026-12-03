@@ -21,6 +21,7 @@ import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.spring.serialization.SaplReactiveJacksonModule;
 import io.sapl.spring.serialization.SaplServletJacksonModule;
 import org.junit.jupiter.api.Test;
+
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;

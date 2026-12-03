@@ -368,7 +368,7 @@ class KeysFunctionLibraryRoundtripTests {
         assertThat(xBytes.length).as("x coordinate").isLessThanOrEqualTo(32);
         assertThat(yBytes.length).as("y coordinate").isLessThanOrEqualTo(32);
 
-        // Should not have sign bytes - coordinates must be positive
+        // Should not have sign bytes. Coordinates must be positive.
         assertThat(new BigInteger(1, xBytes)).as("x as BigInteger").isPositive();
         assertThat(new BigInteger(1, yBytes)).as("y as BigInteger").isPositive();
     }

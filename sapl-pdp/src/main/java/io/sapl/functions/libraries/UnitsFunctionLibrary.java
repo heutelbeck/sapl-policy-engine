@@ -19,11 +19,13 @@ package io.sapl.functions.libraries;
 
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
+import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import lombok.val;
 
 import java.math.BigDecimal;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -61,8 +63,7 @@ public class UnitsFunctionLibrary {
             ```sapl
             policy "enforce upload limit"
             permit
-                action == "upload"
-            where
+                action == "upload";
                 units.parseBytes(resource.size) <= units.parseBytes(subject.quota);
             ```
 
@@ -76,7 +77,6 @@ public class UnitsFunctionLibrary {
             ```sapl
             policy "bandwidth check"
             permit
-            where
                 var limit = units.parse(environment.rateLimit);
                 var usage = units.parse(subject.currentUsage);
                 usage < limit;
@@ -122,10 +122,10 @@ public class UnitsFunctionLibrary {
      */
     private static final Set<String> UNSUPPORTED_FOR_BYTES = Set.of("P", "E", "PI", "EI");
 
-    private static final String ERROR_CANNOT_PARSE_NUMERIC = "Cannot parse numeric value: '%s'.";
-    private static final String ERROR_INPUT_TOO_LONG       = "Input too long (max %d characters): '%s...'.";
-    private static final String ERROR_INVALID_FORMAT       = "Invalid %sformat: '%s'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').";
-    private static final String ERROR_UNKNOWN_UNIT         = "Unknown %sunit: '%s'. Supported units: %s.";
+    static final String ERROR_CANNOT_PARSE_NUMERIC = "Cannot parse numeric value: '%s'.";
+    static final String ERROR_INPUT_TOO_LONG       = "Input too long (max %d characters): '%s...'.";
+    static final String ERROR_INVALID_FORMAT       = "Invalid %sformat: '%s'. Expected format: number followed by optional unit (e.g., '10K', '5.5M', '1e3G').";
+    static final String ERROR_UNKNOWN_UNIT         = "Unknown %sunit: '%s'. Supported units: %s.";
 
     private static final String FORMAT_TYPE_BYTE = "byte ";
     private static final String FORMAT_TYPE_UNIT = "unit ";
@@ -317,7 +317,7 @@ public class UnitsFunctionLibrary {
         val normalizedUnit = isByteContext ? normalizeByteUnit(unitPart) : normalizeUnit(unitPart);
 
         if (normalizedUnit.isEmpty() && !isByteContext) {
-            return Value.of(numericValue);
+            return NumberValueLimits.boundedNumber(numericValue);
         }
 
         val multiplier = MULTIPLIERS.get(normalizedUnit);
@@ -328,7 +328,7 @@ public class UnitsFunctionLibrary {
         }
 
         val result = numericValue.multiply(multiplier);
-        return Value.of(result);
+        return NumberValueLimits.boundedNumber(result);
     }
 
     /**
@@ -367,12 +367,12 @@ public class UnitsFunctionLibrary {
             return unit;
         }
 
-        val lower = unit.toLowerCase();
+        val lower = unit.toLowerCase(Locale.ROOT);
         if (lower.endsWith("i")) {
-            return unit.substring(0, unit.length() - 1).toUpperCase() + "I";
+            return unit.substring(0, unit.length() - 1).toUpperCase(Locale.ROOT) + "I";
         }
 
-        return unit.toUpperCase();
+        return unit.toUpperCase(Locale.ROOT);
     }
 
     /**
@@ -392,12 +392,12 @@ public class UnitsFunctionLibrary {
             return normalizedUnit;
         }
 
-        val lower = normalizedUnit.toLowerCase();
+        val lower = normalizedUnit.toLowerCase(Locale.ROOT);
         if (lower.endsWith("i")) {
-            return normalizedUnit.substring(0, normalizedUnit.length() - 1).toUpperCase() + "I";
+            return normalizedUnit.substring(0, normalizedUnit.length() - 1).toUpperCase(Locale.ROOT) + "I";
         }
 
-        return normalizedUnit.toUpperCase();
+        return normalizedUnit.toUpperCase(Locale.ROOT);
     }
 
     /**

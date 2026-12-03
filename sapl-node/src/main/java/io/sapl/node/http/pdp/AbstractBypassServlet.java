@@ -38,6 +38,8 @@ import lombok.val;
  */
 public abstract class AbstractBypassServlet implements Servlet {
 
+    static final String ERROR_REQUEST_BODY_TOO_LARGE = "Request body exceeds the configured limit.";
+
     private static final String METHOD_POST = "POST";
 
     private @Nullable ServletConfig config;

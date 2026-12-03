@@ -74,9 +74,9 @@ class PemUtilsTests {
     @Test
     @DisplayName("oversized PEM input is rejected before decoding")
     void whenPemInputExceedsMaxLengthThenThrows() {
-        val oversized = "x".repeat(256 * 1024 + 1);
+        val oversized = "x".repeat(PemUtils.MAX_INPUT_CHARS + 1);
 
         assertThatThrownBy(() -> PemUtils.decodePem(oversized)).isInstanceOf(CryptoException.class)
-                .hasMessageContaining("exceeds the maximum length");
+                .hasMessage(PemUtils.ERROR_INPUT_TOO_LARGE.formatted(PemUtils.MAX_INPUT_CHARS));
     }
 }

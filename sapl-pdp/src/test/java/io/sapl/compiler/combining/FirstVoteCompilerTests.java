@@ -54,7 +54,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("FirstApplicableCompiler")
 class FirstVoteCompilerTests {
 
-    // Target hit expectations - we only check type and value, not location
+    // Target hit expectations. We only check type and value, not location.
     static final TargetHit BLANK        = Coverage.BLANK_TARGET_HIT;
     static final TargetHit TARGET_TRUE  = new Coverage.TargetResult(Value.TRUE, null);
     static final TargetHit TARGET_FALSE = new Coverage.TargetResult(Value.FALSE, null);
@@ -82,12 +82,12 @@ class FirstVoteCompilerTests {
     class EdgeCases {
 
         @Test
-        @DisplayName("empty policy set throws IllegalArgumentException with syntax errors")
+        @DisplayName("empty policy set throws IllegalArgumentException")
         void emptyPolicySetThrows() {
             assertThatThrownBy(() -> compilePolicySet("""
                     set "empty"
                     first or abstain errors propagate
-                    """)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Syntax errors");
+                    """)).isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test

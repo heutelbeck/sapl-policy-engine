@@ -46,18 +46,18 @@ import java.util.function.Supplier;
  * <li>Any matchers have lowest priority (specificity: 0)</li>
  * </ol>
  * <p>
- * Argument count must match exactly - a mock with 2 argument matchers will
+ * Argument count must match exactly. A mock with 2 argument matchers will
  * never match an invocation with 1 or 3 arguments.
  */
 public final class MockingFunctionBroker implements FunctionBroker {
 
-    private static final String ERROR_ARGUMENTS_MUST_USE_ARGS     = "Arguments must be created via args().";
-    private static final String ERROR_NO_MOCK_MATCHED_NO_DELEGATE = "No mock matched function '%s' and no delegate broker configured.";
-    private static final String ERROR_NO_RETURN_VALUES            = "At least one return value must be specified.";
-    private static final String ERROR_NULL_RETURN_VALUE           = "Return value at index %d must not be null.";
-    private static final String ERROR_VERIFICATION_FAILED         = "Function verification failed for '%s'.%n";
-    private static final String ERROR_VERIFICATION_NO_INVOCATIONS = "%nNo invocations of '%s' were recorded.";
-    private static final String ERROR_VERIFICATION_RECORDED       = "%nRecorded invocations of '%s':";
+    static final String ERROR_ARGUMENTS_MUST_USE_ARGS     = "Arguments must be created via args().";
+    static final String ERROR_NO_MOCK_MATCHED_NO_DELEGATE = "No mock matched function '%s' and no delegate broker configured.";
+    static final String ERROR_NO_RETURN_VALUES            = "At least one return value must be specified.";
+    static final String ERROR_NULL_RETURN_VALUE           = "Return value at index %d must not be null.";
+    static final String ERROR_VERIFICATION_FAILED         = "Function verification failed for '%s'.%n";
+    static final String ERROR_VERIFICATION_NO_INVOCATIONS = "%nNo invocations of '%s' were recorded.";
+    static final String ERROR_VERIFICATION_RECORDED       = "%nRecorded invocations of '%s':";
 
     private FunctionBroker                        delegate;
     private final Map<String, List<FunctionMock>> mocks           = new HashMap<>();
@@ -98,14 +98,28 @@ public final class MockingFunctionBroker implements FunctionBroker {
         recordInvocation(invocation);
         return findMostSpecificMatch(invocation).map(FunctionMock::getReturnValue).orElseGet(() -> {
             if (delegate == null) {
-                return Value.error(ERROR_NO_MOCK_MATCHED_NO_DELEGATE, invocation.functionName());
+                return Value.error(ERROR_NO_MOCK_MATCHED_NO_DELEGATE, invocation.functionName().full());
             }
             return delegate.evaluateFunction(invocation);
         });
     }
 
+    /**
+     * A mock stands in for the function of the delegate, so the delegate
+     * decides.
+     *
+     * @param functionName the fully qualified name of the called function
+     * @param argumentCount the number of arguments of the call
+     * @return true if the delegate resolves the call to a function that accepts
+     * errors, false if it does not or if there is no delegate
+     */
+    @Override
+    public boolean acceptsErrors(String functionName, int argumentCount) {
+        return delegate != null && delegate.acceptsErrors(functionName, argumentCount);
+    }
+
     private void recordInvocation(FunctionInvocation invocation) {
-        var invocationRecord = new FunctionInvocationRecord(invocation.functionName(), invocation.arguments(),
+        var invocationRecord = new FunctionInvocationRecord(invocation.functionName().full(), invocation.arguments(),
                 sequenceCounter.getAndIncrement());
         invocations.add(invocationRecord);
     }
@@ -272,7 +286,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
 
         var matchingCount = countMatchingInvocations(functionName, matchers);
         if (!times.verify(matchingCount)) {
-            throw new MockVerificationError(buildVerificationMessage(functionName, matchers, times, matchingCount));
+            throw new MockVerificationError(buildVerificationMessage(functionName, times, matchingCount));
         }
     }
 
@@ -321,8 +335,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
         return true;
     }
 
-    private String buildVerificationMessage(String functionName, List<ArgumentMatcher> matchers, Times times,
-            int actualCount) {
+    private String buildVerificationMessage(String functionName, Times times, int actualCount) {
         var sb = new StringBuilder();
         sb.append(ERROR_VERIFICATION_FAILED.formatted(functionName));
         sb.append(times.failureMessage(actualCount));
@@ -344,7 +357,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
     }
 
     private Optional<FunctionMock> findMostSpecificMatch(FunctionInvocation invocation) {
-        var functionMocks = mocks.get(invocation.functionName());
+        var functionMocks = mocks.get(invocation.functionName().full());
         if (functionMocks == null || functionMocks.isEmpty()) {
             return Optional.empty();
         }

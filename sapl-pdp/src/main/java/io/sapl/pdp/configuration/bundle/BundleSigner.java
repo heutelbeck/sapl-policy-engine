@@ -60,26 +60,26 @@ public class BundleSigner {
 
     private static final Set<String> ED25519_ALGORITHM_NAMES = Set.of(BundleManifest.SIGNATURE_ALGORITHM, "EdDSA");
 
-    private static final String ERROR_ED25519_NOT_AVAILABLE           = "Ed25519 algorithm not available.";
-    private static final String ERROR_FILE_INTEGRITY_CHECK_FAILED     = "File integrity check failed for: %s. Expected hash: %s, actual: %s.";
-    private static final String ERROR_INVALID_PRIVATE_KEY             = "Invalid private key: %s";
-    private static final String ERROR_INVALID_PUBLIC_KEY              = "Invalid public key: %s";
-    private static final String ERROR_INVALID_SIGNATURE_ENCODING      = "Invalid signature encoding: %s";
-    private static final String ERROR_MANIFEST_IS_NOT_SIGNED          = "Manifest is not signed.";
-    private static final String ERROR_MANIFEST_IS_NULL                = "Manifest is null.";
-    private static final String ERROR_MANIFEST_NO_FILE_ENTRIES        = "Manifest contains no file entries.";
-    private static final String ERROR_MANIFEST_SIGNATURE_VALUE_EMPTY  = "Manifest signature value is empty.";
-    private static final String ERROR_MISSING_FILE_IN_BUNDLE          = "Missing file in bundle: %s.";
-    private static final String ERROR_PRIVATE_KEY_MUST_BE_ED25519     = "Private key must be Ed25519, got: %s.";
-    private static final String ERROR_PRIVATE_KEY_NULL                = "Private key must not be null.";
-    private static final String ERROR_PUBLIC_KEY_MUST_BE_ED25519      = "Public key must be Ed25519, got: %s.";
-    private static final String ERROR_PUBLIC_KEY_NULL                 = "Public key must not be null.";
-    private static final String ERROR_SIGNATURE_DOES_NOT_MATCH        = "Signature verification failed: signature does not match manifest.";
-    private static final String ERROR_SIGNATURE_VERIFICATION          = "Signature verification error: %s";
-    private static final String ERROR_SIGNING_FAILED                  = "Signing failed: %s";
-    private static final String ERROR_UNEXPECTED_FILE_IN_BUNDLE       = "Unexpected file in bundle not covered by signature: %s.";
-    private static final String ERROR_UNSUPPORTED_HASH_ALGORITHM      = "Unsupported hash algorithm: %s.";
-    private static final String ERROR_UNSUPPORTED_SIGNATURE_ALGORITHM = "Unsupported signature algorithm: %s.";
+    static final String ERROR_ED25519_NOT_AVAILABLE           = "Ed25519 algorithm not available.";
+    static final String ERROR_FILE_INTEGRITY_CHECK_FAILED     = "File integrity check failed for: %s. Expected hash: %s, actual: %s.";
+    static final String ERROR_INVALID_PRIVATE_KEY             = "Invalid private key: %s";
+    static final String ERROR_INVALID_PUBLIC_KEY              = "Invalid public key: %s";
+    static final String ERROR_INVALID_SIGNATURE_ENCODING      = "Invalid signature encoding: %s";
+    static final String ERROR_MANIFEST_IS_NOT_SIGNED          = "Manifest is not signed.";
+    static final String ERROR_MANIFEST_IS_NULL                = "Manifest is null.";
+    static final String ERROR_MANIFEST_NO_FILE_ENTRIES        = "Manifest contains no file entries.";
+    static final String ERROR_MANIFEST_SIGNATURE_VALUE_EMPTY  = "Manifest signature value is empty.";
+    static final String ERROR_MISSING_FILE_IN_BUNDLE          = "Missing file in bundle: %s.";
+    static final String ERROR_PRIVATE_KEY_MUST_BE_ED25519     = "Private key must be Ed25519, got: %s.";
+    static final String ERROR_PRIVATE_KEY_NULL                = "Private key must not be null.";
+    static final String ERROR_PUBLIC_KEY_MUST_BE_ED25519      = "Public key must be Ed25519, got: %s.";
+    static final String ERROR_PUBLIC_KEY_NULL                 = "Public key must not be null.";
+    static final String ERROR_SIGNATURE_DOES_NOT_MATCH        = "Signature verification failed: signature does not match manifest.";
+    static final String ERROR_SIGNATURE_VERIFICATION          = "Signature verification error: %s";
+    static final String ERROR_SIGNING_FAILED                  = "Signing failed: %s";
+    static final String ERROR_UNEXPECTED_FILE_IN_BUNDLE       = "Unexpected file in bundle not covered by signature: %s.";
+    static final String ERROR_UNSUPPORTED_HASH_ALGORITHM      = "Unsupported hash algorithm: %s.";
+    static final String ERROR_UNSUPPORTED_SIGNATURE_ALGORITHM = "Unsupported signature algorithm: %s.";
 
     /**
      * Signs a caller-built manifest and returns a copy with the embedded

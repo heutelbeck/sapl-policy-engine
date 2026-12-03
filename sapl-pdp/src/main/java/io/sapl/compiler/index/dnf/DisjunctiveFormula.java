@@ -30,8 +30,8 @@ import java.util.Set;
  * <p>
  * Constants:
  * <ul>
- * <li>{@link #TRUE} - always satisfied (single empty conjunction)</li>
- * <li>{@link #FALSE} - never satisfied (no clauses)</li>
+ * <li>{@link #TRUE}: always satisfied (single empty conjunction)</li>
+ * <li>{@link #FALSE}: never satisfied (no clauses)</li>
  * </ul>
  *
  * @param clauses the disjuncts of this formula

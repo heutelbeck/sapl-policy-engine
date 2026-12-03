@@ -36,10 +36,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
-import io.sapl.api.model.SubscriptionKey;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
@@ -51,20 +51,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 @Timeout(20)
-@DisplayName("Broker shutdown during dependency discovery")
+@DisplayName("Broker shutdown during attribute dependency discovery")
 class BrokerShutdownTests {
 
     @ValueSource(longs = { 0L, 1000L })
-    @ParameterizedTest(name = "shutdown while discovering B with {0} ms source grace")
-    @DisplayName("a returning evaluation cannot open a source after shutdown has claimed the active sources")
-    void whenShutdownOverlapsDependencyDiscoveryThenEverySourceIsReleased(long graceMillis) throws Exception {
-        val a       = key("shutdown.a");
-        val b       = key("shutdown.b");
+    @ParameterizedTest(name = "shutdown while discovering B with {0} ms grace period")
+    @DisplayName("a returning evaluation cannot open a source after shutdown has claimed the attribute subscriptions")
+    void whenShutdownOverlapsDependencyDiscoveryThenEverySourceIsReleased(long gracePeriodMillis) throws Exception {
+        val a       = invocation("shutdown.a", gracePeriodMillis);
+        val b       = invocation("shutdown.b", gracePeriodMillis);
         val entered = new CompletableFuture<PausedEvaluation>();
         val resume  = new CompletableFuture<Void>();
 
-        try (val pip = new ShutdownPip();
-                val broker = new PolicyInformationPointAttributeBroker(Duration.ofMillis(graceMillis), null)) {
+        try (val pip = new ShutdownPip(); val broker = new PolicyInformationPointAttributeBroker()) {
             broker.load(pip);
             val closing = new FutureTask<Void>(() -> {
                             broker.close();
@@ -84,17 +83,17 @@ class BrokerShutdownTests {
                 assertThat(pip.aOpened).hasValue(1);
                 assertThat(pip.bOpened).hasValue(0);
 
-                val routingLock = routingLock(broker);
-                assertThat(routingLock.isFair()).isTrue();
-                routingLock.lock();
+                val brokerLock = brokerLock(broker);
+                assertThat(brokerLock.isFair()).isTrue();
+                brokerLock.lock();
                 try {
-                    // Queue shutdown before the returning evaluation; the fair lock fixes the order.
+                    // Queue shutdown before the returning evaluation. The fair lock fixes the order.
                     closer.start();
-                    await().atMost(Duration.ofSeconds(5)).until(() -> routingLock.hasQueuedThread(closer));
+                    await().atMost(Duration.ofSeconds(5)).until(() -> brokerLock.hasQueuedThread(closer));
                     resume.complete(null);
-                    await().atMost(Duration.ofSeconds(5)).until(() -> routingLock.hasQueuedThread(evaluation.thread()));
+                    await().atMost(Duration.ofSeconds(5)).until(() -> brokerLock.hasQueuedThread(evaluation.thread()));
                 } finally {
-                    routingLock.unlock();
+                    brokerLock.unlock();
                     resume.complete(null);
                 }
 
@@ -115,21 +114,23 @@ class BrokerShutdownTests {
         }
     }
 
-    private static SubscriptionKey key(String name) {
+    private static AttributeFinderInvocation invocation(String name, long gracePeriodMillis) {
         val context    = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        val invocation = new AttributeFinderInvocation("test-pdp", "default", name, List.of(), Duration.ofSeconds(30),
-                Duration.ofSeconds(30), Duration.ofMillis(100), 0L, false, context);
-        return new SubscriptionKey(invocation, false);
+        val invocation = new AttributeFinderInvocation("test-pdp", name, List.of(),
+                new AttributeOptions(Duration.ofSeconds(30), Duration.ofSeconds(30), Duration.ofMillis(100),
+                        Duration.ofMillis(gracePeriodMillis), 0L, false),
+                context);
+        return invocation;
     }
 
-    private static ReentrantLock routingLock(PolicyInformationPointAttributeBroker broker)
+    private static ReentrantLock brokerLock(PolicyInformationPointAttributeBroker broker)
             throws ReflectiveOperationException {
         val field = privateLookupIn(PolicyInformationPointAttributeBroker.class, lookup())
                 .findVarHandle(PolicyInformationPointAttributeBroker.class, "lock", ReentrantLock.class);
         return (ReentrantLock) field.get(broker);
     }
 
-    private record PausedEvaluation(Thread thread, Map<SubscriptionKey, AttributeSnapshot> inputs) {}
+    private record PausedEvaluation(Thread thread, Map<AttributeFinderInvocation, AttributeBinding> inputs) {}
 
     @PolicyInformationPoint(name = "shutdown")
     static class ShutdownPip implements AutoCloseable {

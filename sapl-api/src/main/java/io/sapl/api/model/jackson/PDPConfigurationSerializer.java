@@ -39,7 +39,7 @@ import tools.jackson.databind.ser.std.StdSerializer;
  * {
  *   "pdpId": "production",
  *   "configurationId": "v1.0",
- *   "requiredEngineVersion": ">=4.2.0",
+ *   "requiredEngineVersion": ">=5.0.0",
  *   "combiningAlgorithm": {
  *     "votingMode": "PRIORITY_DENY",
  *     "defaultDecision": "ABSTAIN",
@@ -97,7 +97,7 @@ public class PDPConfigurationSerializer extends StdSerializer<PDPConfiguration> 
         serializeValueMap(configuration.data().variables(), generator, serializers);
 
         generator.writeName("secrets");
-        serializeValueMap(configuration.data().secrets(), generator, serializers);
+        serializeValueMap(configuration.data().secrets().expose(), generator, serializers);
 
         if (!configuration.extensions().isEmpty()) {
             generator.writeName("extensions");

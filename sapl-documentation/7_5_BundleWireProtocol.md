@@ -255,7 +255,7 @@ root-level files. Subdirectories and unknown file names are rejected.
 
 | File | Required | Purpose |
 |------|----------|---------|
-| `pdp.json` | Yes | PDP configuration: combining algorithm, variables, compiler options, engine version requirement and required extensions. Never contains secrets. Since SAPL 4.2.0 it must not contain a `configurationId` field. A bundle carrying one is rejected with a migration message. |
+| `pdp.json` | Yes | PDP configuration: combining algorithm, variables, compiler options, engine version requirement and required extensions. Never contains secrets. Since SAPL 5.0.0 it must not contain a `configurationId` field. A bundle carrying one is rejected with a migration message. |
 | `*.sapl` | Yes | SAPL policy documents. |
 | `secrets.sealed.json` | No | Sealed PDP-level secrets. Scalar leaves are `ENC[...]` tokens encrypted to an X25519 recipient key, structure and key names stay readable. |
 | `ext-<name>.json` | No | Cleartext extension data. Named JSON for consumers other than the PDP, for example gateway upstream configuration. |
@@ -301,11 +301,11 @@ a migration message on new engines).
 
 ```json
 {
-  "version": "4.2.0",
+  "version": "5.0.0",
   "hashAlgorithm": "SHA-256",
   "created": "2026-07-15T10:30:00Z",
   "configurationId": "release-77",
-  "attribution": "sapl-node/4.2.0",
+  "attribution": "sapl-node/5.0.0",
   "audience": {
     "sealingRecipient": "recipient-key-2026"
   },
@@ -326,7 +326,7 @@ a migration message on new engines).
 | `version` | Yes | Recorded provenance: the actual `sapl-pdp` build version that wrote the manifest, including prerelease identifiers. Publishers cannot set it, and it is not validated on load. Engine compatibility is declared separately through [`requiredEngineVersion`](../2_2_PDPConfiguration/#requiredEngineVersion). |
 | `hashAlgorithm` | Yes | Always `SHA-256`. |
 | `created` | Yes | Build timestamp. |
-| `configurationId` | Yes | The publication identity of this bundle: explicit (set at build time) or content-derived (`bundle@<hash16>`). 1 to 256 printable ASCII characters without whitespace, `/` or `\`. Signed and tamper-evident. |
+| `configurationId` | Yes | JSON string. The publication identity of this bundle: explicit (set at build time) or content-derived (`bundle@<hash16>`). 1 to 256 printable ASCII characters without whitespace, `/` or `\`. Signed and tamper-evident. |
 | `attribution` | Yes | An arbitrary JSON string or object (at most 16 KiB serialized), signed, never interpreted by the engine. The single opaque metadata slot: a builder tags a plain string, a publisher can nest a full trust chain. |
 | `audience.sealingRecipient` | Iff sealed content present | The single X25519 recipient key id every sealed leaf in the bundle is sealed to. Consumers reject mixed recipients and fail fast before unsealing when they do not hold this key. One PDP in N realms means N publications, each re-sealed and re-signed. |
 | `files` | Yes | SHA-256 hash per bundle file (the manifest itself excluded). |

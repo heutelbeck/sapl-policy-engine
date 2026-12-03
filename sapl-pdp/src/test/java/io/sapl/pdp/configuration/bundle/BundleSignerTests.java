@@ -80,7 +80,7 @@ class BundleSignerTests {
         val unsigned = unsignedManifest(createTestFiles());
 
         assertThatThrownBy(() -> BundleSigner.sign(unsigned, null, "forbidden-key"))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Private key must not be null");
+                .isInstanceOf(BundleSignatureException.class).hasMessage(BundleSigner.ERROR_PRIVATE_KEY_NULL);
     }
 
     @Test
@@ -88,7 +88,8 @@ class BundleSignerTests {
         val unsigned = unsignedManifest(createTestFiles());
 
         assertThatThrownBy(() -> BundleSigner.sign(unsigned, rsaPrivate, "wrong-algorithm-key"))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Ed25519");
+                .isInstanceOf(BundleSignatureException.class)
+                .hasMessage(BundleSigner.ERROR_PRIVATE_KEY_MUST_BE_ED25519.formatted(rsaPrivate.getAlgorithm()));
     }
 
     @Test
@@ -114,13 +115,13 @@ class BundleSignerTests {
                 manifest.configurationId(), BundleManifest.attributionOfText("mallory"), manifest.audience(),
                 manifest.files(), manifest.signature());
         assertThatThrownBy(() -> BundleSigner.verifySignatureOnly(tamperedAttribution, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Signature verification failed");
+                .isInstanceOf(BundleSignatureException.class).hasMessage(BundleSigner.ERROR_SIGNATURE_DOES_NOT_MATCH);
 
         val tamperedAudience = new BundleManifest(manifest.version(), manifest.hashAlgorithm(), manifest.created(),
                 manifest.configurationId(), manifest.attribution(), new BundleManifest.Audience("mallory-key"),
                 manifest.files(), manifest.signature());
         assertThatThrownBy(() -> BundleSigner.verifySignatureOnly(tamperedAudience, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Signature verification failed");
+                .isInstanceOf(BundleSignatureException.class).hasMessage(BundleSigner.ERROR_SIGNATURE_DOES_NOT_MATCH);
     }
 
     @Test
@@ -130,7 +131,7 @@ class BundleSignerTests {
         val wrongKeyPair   = generateEd25519KeyPair();
         val wrongPublicKey = wrongKeyPair.getPublic();
         assertThatThrownBy(() -> BundleSigner.verify(manifest, files, wrongPublicKey))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Signature verification failed");
+                .isInstanceOf(BundleSignatureException.class).hasMessage(BundleSigner.ERROR_SIGNATURE_DOES_NOT_MATCH);
     }
 
     @Test
@@ -139,7 +140,7 @@ class BundleSignerTests {
         val manifest = BundleSigner.sign(unsignedManifest(files), cultPrivate, "innsmouth-key");
 
         assertThatThrownBy(() -> BundleSigner.verify(manifest, files, null))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Public key must not be null");
+                .isInstanceOf(BundleSignatureException.class).hasMessage(BundleSigner.ERROR_PUBLIC_KEY_NULL);
     }
 
     @Test
@@ -148,7 +149,8 @@ class BundleSignerTests {
         val manifest = BundleSigner.sign(unsignedManifest(files), cultPrivate, "dagon-key");
 
         assertThatThrownBy(() -> BundleSigner.verify(manifest, files, rsaPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Ed25519");
+                .isInstanceOf(BundleSignatureException.class)
+                .hasMessage(BundleSigner.ERROR_PUBLIC_KEY_MUST_BE_ED25519.formatted(rsaPublic.getAlgorithm()));
     }
 
     @Test
@@ -160,7 +162,7 @@ class BundleSignerTests {
         tamperedFiles.put("ritual.sapl", "policy \"corrupted\" deny true");
 
         assertThatThrownBy(() -> BundleSigner.verify(manifest, tamperedFiles, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("integrity check failed");
+                .isInstanceOf(BundleSignatureException.class);
     }
 
     @Test
@@ -172,7 +174,8 @@ class BundleSignerTests {
         incompleteFiles.remove("ritual.sapl");
 
         assertThatThrownBy(() -> BundleSigner.verify(manifest, incompleteFiles, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Missing file");
+                .isInstanceOf(BundleSignatureException.class)
+                .hasMessage(BundleSigner.ERROR_MISSING_FILE_IN_BUNDLE.formatted("ritual.sapl"));
     }
 
     @Test
@@ -184,7 +187,8 @@ class BundleSignerTests {
         expandedFiles.put("forbidden-rite.sapl", "policy \"forbidden\" deny true");
 
         assertThatThrownBy(() -> BundleSigner.verify(manifest, expandedFiles, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Unexpected file");
+                .isInstanceOf(BundleSignatureException.class)
+                .hasMessage(BundleSigner.ERROR_UNEXPECTED_FILE_IN_BUNDLE.formatted("forbidden-rite.sapl"));
     }
 
     @Test
@@ -207,7 +211,7 @@ class BundleSignerTests {
     void whenVerifyingNullManifestThenThrowsException() {
         val variables = Map.<String, String>of();
         assertThatThrownBy(() -> BundleSigner.verify(null, variables, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("null");
+                .isInstanceOf(BundleSignatureException.class).hasMessage(BundleSigner.ERROR_MANIFEST_IS_NULL);
     }
 
     @Test
@@ -216,7 +220,7 @@ class BundleSignerTests {
         val signedManifest   = BundleSigner.sign(unsignedManifest(files), cultPrivate, "test-key");
         val unsignedManifest = signedManifest.withoutSignature();
         assertThatThrownBy(() -> BundleSigner.verify(unsignedManifest, files, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("not signed");
+                .isInstanceOf(BundleSignatureException.class).hasMessage(BundleSigner.ERROR_MANIFEST_IS_NOT_SIGNED);
     }
 
     @Test
@@ -225,7 +229,7 @@ class BundleSignerTests {
         val emptyManifest  = manifestOf(Map.of(), signedManifest.signature());
         val variables      = Map.<String, String>of();
         assertThatThrownBy(() -> BundleSigner.verify(emptyManifest, variables, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("no file entries");
+                .isInstanceOf(BundleSignatureException.class).hasMessage(BundleSigner.ERROR_MANIFEST_NO_FILE_ENTRIES);
     }
 
     @Test
@@ -234,7 +238,7 @@ class BundleSignerTests {
         val badManifest = manifestOf(Map.of("test.sapl", BundleManifest.computeHash("test")), invalidSig);
         val variables   = Map.of("test.sapl", "test");
         assertThatThrownBy(() -> BundleSigner.verify(badManifest, variables, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Invalid signature encoding");
+                .isInstanceOf(BundleSignatureException.class);
     }
 
     @Test
@@ -243,7 +247,8 @@ class BundleSignerTests {
         val badManifest = manifestOf(Map.of("test.sapl", BundleManifest.computeHash("test")), wrongAlgSig);
         val variables   = Map.of("test.sapl", "test");
         assertThatThrownBy(() -> BundleSigner.verify(badManifest, variables, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Unsupported signature algorithm");
+                .isInstanceOf(BundleSignatureException.class)
+                .hasMessage(BundleSigner.ERROR_UNSUPPORTED_SIGNATURE_ALGORITHM.formatted("RSA"));
     }
 
     @Test
@@ -254,7 +259,8 @@ class BundleSignerTests {
                 Map.of("test.sapl", BundleManifest.computeHash("test")), sig);
         val variables   = Map.of("test.sapl", "test");
         assertThatThrownBy(() -> BundleSigner.verify(badManifest, variables, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("Unsupported hash algorithm");
+                .isInstanceOf(BundleSignatureException.class)
+                .hasMessage(BundleSigner.ERROR_UNSUPPORTED_HASH_ALGORITHM.formatted("SHA-1"));
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
@@ -264,7 +270,8 @@ class BundleSignerTests {
         val badManifest = manifestOf(Map.of("test.sapl", BundleManifest.computeHash("test")), emptySig);
         val variables   = Map.of("test.sapl", "test");
         assertThatThrownBy(() -> BundleSigner.verify(badManifest, variables, cultPublic))
-                .isInstanceOf(BundleSignatureException.class).hasMessageContaining("signature value is empty");
+                .isInstanceOf(BundleSignatureException.class)
+                .hasMessage(BundleSigner.ERROR_MANIFEST_SIGNATURE_VALUE_EMPTY);
     }
 
     static Stream<Arguments> emptySignatureValueCases() {

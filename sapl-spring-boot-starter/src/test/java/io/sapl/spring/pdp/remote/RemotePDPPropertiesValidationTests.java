@@ -19,7 +19,10 @@ package io.sapl.spring.pdp.remote;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -193,5 +196,37 @@ class RemotePDPPropertiesValidationTests {
         contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=localhost",
                 "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.bearerToken=aApiKey",
                 "io.sapl.pdp.remote.allowInsecureHttp=true").run(context -> assertThat(context).hasNotFailed());
+    }
+
+    @Test
+    @DisplayName("the rsocket transport keeps one connection and chooses the payload format itself unless configured")
+    void whenRSocketPoolAndFormatAreNotConfiguredThenOneConnectionAndAutomaticFormat() {
+        rsocket().run(context -> assertThat(context.getBean(RemotePDPProperties.class)).satisfies(properties -> {
+            assertThat(properties.getConnections()).isEqualTo(1);
+            assertThat(properties.getFormat()).isEqualTo(RemotePDPProperties.FORMAT_AUTO);
+        }));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { RemotePDPProperties.FORMAT_AUTO, RemotePDPProperties.FORMAT_BINARY,
+            RemotePDPProperties.FORMAT_PROTOBUF })
+    @DisplayName("the rsocket transport accepts each payload format and a pool of connections")
+    void whenRSocketFormatIsKnownThenConfigurationIsAccepted(String format) {
+        rsocket("io.sapl.pdp.remote.format=" + format, "io.sapl.pdp.remote.connections=4")
+                .run(context -> assertThat(context).hasNotFailed());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "io.sapl.pdp.remote.format=json", "io.sapl.pdp.remote.format=BINARY",
+            "io.sapl.pdp.remote.format=", "io.sapl.pdp.remote.connections=0", "io.sapl.pdp.remote.connections=-1" })
+    @DisplayName("the rsocket transport refuses an unknown payload format and a pool without connections")
+    void whenRSocketFormatOrPoolIsInvalidThenConfigurationFails(String property) {
+        rsocket(property).run(context -> assertThat(context).hasFailed());
+    }
+
+    private ApplicationContextRunner rsocket(String... properties) {
+        return contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=localhost",
+                "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.bearerToken=aApiKey", "io.sapl.pdp.remote.tls=true")
+                .withPropertyValues(properties);
     }
 }

@@ -50,7 +50,7 @@ import org.springframework.security.core.Authentication;
 @ConditionalOnClass(name = "org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken")
 public class JwtSecretsAutoConfiguration {
 
-    private static final String WARN_JWT_EXTRACTION_FAILED = "Could not extract JWT from authentication.";
+    static final String WARN_JWT_EXTRACTION_FAILED = "Could not extract JWT from authentication.";
 
     /**
      * Creates a SubscriptionSecretsInjector that extracts the bearer token from

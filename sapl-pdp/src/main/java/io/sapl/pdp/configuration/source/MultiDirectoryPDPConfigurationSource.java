@@ -78,11 +78,11 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     private static final long POLL_INTERVAL_MS        = 500;
     private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
 
-    private static final String ERROR_FAILED_TO_LOAD_CONFIGURATIONS = "Failed to load configurations from directory.";
-    private static final String ERROR_FAILED_TO_START_MONITOR       = "Failed to start directory monitor.";
-    private static final String ERROR_PATH_IS_NOT_DIRECTORY         = "Configuration path is not a directory.";
+    static final String ERROR_FAILED_TO_LOAD_CONFIGURATIONS = "Failed to load configurations from directory.";
+    static final String ERROR_FAILED_TO_START_MONITOR       = "Failed to start directory monitor.";
+    static final String ERROR_PATH_IS_NOT_DIRECTORY         = "Configuration path is not a directory.";
 
-    private static final String WARN_SUBSCRIBER_THREW = "Configuration subscriber threw on event {}: {}.";
+    static final String WARN_SUBSCRIBER_THREW = "Configuration subscriber threw on event {}: {}";
 
     private final Path                                         directoryPath;
     private final boolean                                      includeRootFiles;
@@ -149,8 +149,9 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     private void activate() {
         log.info("Loading PDP configurations from multi-directory source: '{}'.", directoryPath);
         validateDirectory();
+        val observer = observer();
         loadInitialSources();
-        startDirectoryMonitor();
+        startDirectoryMonitor(observer);
     }
 
     private void emit(ConfigurationEvent event) {
@@ -160,7 +161,8 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
         for (val subscriber : subscribers) {
             try {
                 subscriber.accept(event);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
+                // Errors as well, an exception to the rule not to mask them: the thread must survive.
                 // Isolate a failing subscriber so delivery to others continues.
                 log.warn(WARN_SUBSCRIBER_THREW, event, e.getMessage());
             }
@@ -221,12 +223,12 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             childSources.put(pdpId, source);
             try {
                 source.subscribe(this::emit);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 childSources.remove(pdpId, source);
                 throw e;
             }
             log.debug("Created child source for PDP '{}'.", pdpId);
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             log.error("Failed to create child source for PDP '{}': {}.", pdpId, e.getMessage(), e);
         }
     }
@@ -243,19 +245,22 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             source.subscribe(this::emit);
             childSources.put(StreamingPolicyDecisionPoint.DEFAULT_PDP_ID, source);
             log.debug("Created root source for default PDP.");
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             log.error("Failed to create root source for default PDP: {}.", e.getMessage(), e);
         }
     }
 
-    private void startDirectoryMonitor() {
+    private FileAlterationObserver observer() {
         try {
-            val observer = FileAlterationObserver.builder().setFile(directoryPath.toFile())
-                    .setFileFilter(File::isDirectory).get();
+            return DirectoryObservers.observe(directoryPath, File::isDirectory, new SubdirectoryChangeListener());
+        } catch (Exception e) {
+            throw new PDPConfigurationException(ERROR_FAILED_TO_START_MONITOR, e);
+        }
+    }
 
-            observer.addListener(new SubdirectoryChangeListener());
-            monitor.addObserver(observer);
-            monitor.start();
+    private void startDirectoryMonitor(FileAlterationObserver observer) {
+        try {
+            DirectoryObservers.start(monitor, observer);
             log.debug("Started directory monitoring on: {}.", directoryPath);
         } catch (Exception e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_START_MONITOR, e);

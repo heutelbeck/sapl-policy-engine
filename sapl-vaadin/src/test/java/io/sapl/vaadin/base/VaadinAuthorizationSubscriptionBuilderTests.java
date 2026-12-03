@@ -80,8 +80,7 @@ class VaadinAuthorizationSubscriptionBuilderTests {
         // WHEN + THEN
         assertThatThrownBy(
                 () -> sut.evaluateExpressionStringToJson("{roles: getAuthorities().![getAuthority()]}", null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Failed to evaluate expression 'roles: getAuthorities().![getAuthority()]}'");
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

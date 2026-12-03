@@ -59,8 +59,8 @@ import java.util.TreeMap;
  */
 public class SonarQubeCoverageReportGenerator {
 
-    private static final String ERROR_FAILED_TO_GENERATE_COVERAGE_XML       = "Failed to generate coverage XML";
-    private static final String ERROR_FAILED_TO_GENERATE_EMPTY_COVERAGE_XML = "Failed to generate empty coverage XML";
+    static final String ERROR_FAILED_TO_GENERATE_COVERAGE_XML       = "Failed to generate coverage XML";
+    static final String ERROR_FAILED_TO_GENERATE_EMPTY_COVERAGE_XML = "Failed to generate empty coverage XML";
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -237,7 +237,7 @@ public class SonarQubeCoverageReportGenerator {
     private void writeFileCoverage(XMLStreamWriter xml, PolicyCoverageData coverage) throws XMLStreamException {
         val filePath = coverage.getFilePath();
         if (filePath == null || filePath.isBlank()) {
-            // Skip policies without file path - SonarQube requires file paths
+            // Skip policies without file path because SonarQube requires file paths.
             return;
         }
 

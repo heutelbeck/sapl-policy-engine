@@ -25,6 +25,7 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.JWSObject;
 
+import io.sapl.functions.libraries.crypto.EdDsaJwsVerifier;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import io.sapl.pdp.configuration.bundle.BundleSignatureException;
 
@@ -49,14 +50,14 @@ public class RealmIndexVerifier {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    private static final String ERROR_MALFORMED_INDEX      = "Realm index is not a valid JWS.";
-    private static final String ERROR_MALFORMED_PAYLOAD    = "Realm index payload is not a valid index document.";
-    private static final String ERROR_SIGNATURE_INVALID    = "Realm index signature verification failed.";
-    private static final String ERROR_STALE_SEQUENCE       = "Refusing realm index with sequence %d; not newer than the last accepted %d.";
-    private static final String ERROR_UNEXPECTED_ALGORITHM = "Refusing realm index: expected EdDSA but the token declares %s.";
-    private static final String ERROR_UNEXPECTED_TYPE      = "Refusing realm index: expected type %s but the token declares %s.";
-    private static final String ERROR_UNRESOLVED_KEY       = "Realm index signing key could not be resolved: %s";
-    private static final String ERROR_WRONG_REALM          = "Realm index is for realm '%s' but '%s' was expected.";
+    static final String ERROR_MALFORMED_INDEX      = "Realm index is not a valid JWS.";
+    static final String ERROR_MALFORMED_PAYLOAD    = "Realm index payload is not a valid index document.";
+    static final String ERROR_SIGNATURE_INVALID    = "Realm index signature verification failed.";
+    static final String ERROR_STALE_SEQUENCE       = "Refusing realm index with sequence %d. It is not newer than the last accepted %d.";
+    static final String ERROR_UNEXPECTED_ALGORITHM = "Refusing realm index: expected EdDSA but the token declares %s.";
+    static final String ERROR_UNEXPECTED_TYPE      = "Refusing realm index: expected type %s but the token declares %s.";
+    static final String ERROR_UNRESOLVED_KEY       = "Realm index signing key could not be resolved: %s";
+    static final String ERROR_WRONG_REALM          = "Realm index is for realm '%s' but '%s' was expected.";
 
     /**
      * Verifies a realm index and returns it.
@@ -64,8 +65,8 @@ public class RealmIndexVerifier {
      * @param compactJws the compact-JWS realm index
      * @param securityPolicy the policy resolving the trusted signing key
      * @param expectedRealm the realm the consumer expects
-     * @param lastAcceptedSequence the sequence of the last accepted index; the new
-     * one must be strictly greater
+     * @param lastAcceptedSequence the sequence of the last accepted index. The new
+     * one must be strictly greater.
      *
      * @return the verified realm index
      *

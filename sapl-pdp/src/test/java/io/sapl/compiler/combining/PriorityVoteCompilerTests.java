@@ -180,7 +180,7 @@ class PriorityVoteCompilerTests {
                     { "subject": "alice", "action": "read", "resource": "data" }
                     """);
             val result   = evaluatePolicySet(compiled, ctx);
-            // alice matches p1 (permit), not p2 (deny) - permit wins
+            // alice matches p1 (permit), not p2 (deny), so permit wins.
             assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
         }
 

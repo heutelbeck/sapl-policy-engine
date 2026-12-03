@@ -47,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Deploys the SAPL HTTP enforcement infrastructure. Servlet runtime gets the
  * blocking authorization manager,
- * access-denied handler, and HTTP PEP filter via {@link Servlet}; reactive
+ * access-denied handler, and HTTP PEP filter via {@link Servlet}. Reactive
  * runtime gets the non-blocking equivalents
  * via {@link Reactive}. Each inner configuration is gated at class level by
  * {@link ConditionalOnWebApplication} so that

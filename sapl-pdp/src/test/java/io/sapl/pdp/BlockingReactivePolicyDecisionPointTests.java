@@ -51,12 +51,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * End-to-end tests for {@link BlockingPolicyDecisionPoint}. Mirrors
+ * End-to-end tests for {@link MultiplexingBlockingPolicyDecisionPoint}. Mirrors
  * {@link DelegatingReactivePolicyDecisionPointTests} scenario shape so
  * behavioural
  * parity between the two PDPs is observable from the test inputs.
  */
-@DisplayName("BlockingPolicyDecisionPoint")
+@DisplayName("MultiplexingBlockingPolicyDecisionPoint")
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
 class BlockingReactivePolicyDecisionPointTests {
 
@@ -71,16 +71,16 @@ class BlockingReactivePolicyDecisionPointTests {
     private static final CombiningAlgorithm ONLY_ONE_APPLICABLE = new CombiningAlgorithm(VotingMode.UNIQUE,
             DefaultDecision.DENY, ErrorHandling.PROPAGATE);
 
-    private PdpVoterSource              pdpVoterSource;
-    private BlockingPolicyDecisionPoint pdp;
-    private InMemoryAttributeRepository repository;
+    private PdpVoterSource                          pdpVoterSource;
+    private MultiplexingBlockingPolicyDecisionPoint pdp;
+    private InMemoryAttributeRepository             repository;
 
     @BeforeEach
     void setUp() {
         repository = new InMemoryAttributeRepository();
         val components = PolicyDecisionPointBuilder.withoutDefaults().withRepository(repository).build();
         pdpVoterSource = components.pdpVoterSource();
-        pdp            = new BlockingPolicyDecisionPoint(pdpVoterSource, components.attributeBroker(),
+        pdp            = new MultiplexingBlockingPolicyDecisionPoint(pdpVoterSource, components.attributeBroker(),
                 new ThreadLocalRandomIdFactory());
     }
 

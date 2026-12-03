@@ -18,25 +18,33 @@
 package io.sapl.node.cli.benchmark;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.time.Duration;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.rsocket.Payload;
 import io.rsocket.RSocket;
 import io.rsocket.core.RSocketServer;
+import io.rsocket.exceptions.InvalidException;
 import io.rsocket.transport.netty.server.CloseableChannel;
 import io.rsocket.transport.netty.server.TcpServerTransport;
 import io.rsocket.util.DefaultPayload;
+import io.sapl.api.binary.SaplBinaryCodec;
 import lombok.val;
 import reactor.core.publisher.Mono;
 import reactor.netty.tcp.TcpServer;
@@ -62,7 +70,7 @@ class RSocketLoadGeneratorTests {
         val sw   = new StringWriter();
         val out  = new PrintWriter(sw);
 
-        val outcome = RSocketLoadGenerator.run("127.0.0.1", port, null, new byte[] { 1 }, 1, 1, 0, 1, 0, out);
+        val outcome = RSocketLoadGenerator.run("127.0.0.1", port, null, null, new byte[] { 1 }, 1, 1, 0, 1, 0, out);
         out.flush();
 
         assertThat(outcome.result()).isNull();
@@ -84,11 +92,38 @@ class RSocketLoadGeneratorTests {
         assertThat(server).isNotNull();
 
         val output  = new StringWriter();
-        val outcome = RSocketLoadGenerator.run("127.0.0.1", server.address().getPort(), null, new byte[] { 1 }, 8, 2, 0,
-                1, 0, new PrintWriter(output));
+        val outcome = RSocketLoadGenerator.run("127.0.0.1", server.address().getPort(), null, null, new byte[] { 1 }, 8,
+                2, 0, 1, 0, new PrintWriter(output));
 
         assertThat(outcome.result()).isNotNull().satisfies(result -> assertThat(result.mean()).isPositive());
         assertThat(outcome.failures()).isZero();
+    }
+
+    static Stream<Arguments> refusedFormats() {
+        return Stream.of(arguments(SaplBinaryCodec.MIME_TYPE, "SAPL binary", "--protobuf"),
+                arguments(null, "protobuf", "--binary"));
+    }
+
+    @Timeout(30)
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("refusedFormats")
+    @DisplayName("ends with an error naming the other format when the server refuses the payload format")
+    void whenServerRefusesThePayloadFormatThenTheLoadTestEndsWithAnError(String dataMimeType, String format,
+            String otherOption) {
+        server = RSocketServer.create((setup, sending) -> Mono.just(new RSocket() {
+            @Override
+            public Mono<Payload> requestResponse(Payload payload) {
+                payload.release();
+                return Mono.error(new InvalidException("The server of the test does not read the payload."));
+            }
+        })).bind(TcpServerTransport.create(TcpServer.create().host("127.0.0.1").port(0))).block(Duration.ofSeconds(5));
+        assertThat(server).isNotNull();
+        val port = server.address().getPort();
+        val out  = new PrintWriter(new StringWriter());
+
+        assertThatThrownBy(() -> RSocketLoadGenerator.run("127.0.0.1", port, null, dataMimeType, new byte[] { 1 }, 1, 1,
+                0, 1, 0, out)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(RSocketLoadGenerator.ERROR_FORMAT_REFUSED.formatted(format, otherOption));
     }
 
     private static int freePort() throws Exception {

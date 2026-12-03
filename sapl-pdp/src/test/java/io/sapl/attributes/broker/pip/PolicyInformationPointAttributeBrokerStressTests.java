@@ -19,11 +19,12 @@ package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.PolicyInformationPoint;
-import io.sapl.api.model.AttributeSnapshot;
-import io.sapl.api.model.SubscriptionKey;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.broker.repository.RepositoryKey;
 import lombok.val;
@@ -49,7 +50,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,10 +62,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <ul>
  * <li>10 PIPs, each contributing 10 attributes (100 attributes total)</li>
  * <li>thousands of concurrent broker subscriptions</li>
- * <li>each subscription holds many dependencies spread across PIPs</li>
+ * <li>each subscription holds many attribute dependencies spread across PIPs</li>
  * <li>real PIP emissions driven by background virtual threads</li>
  * <li>hot swaps mid-flight</li>
- * <li>dep-set churn (consumer callbacks rotate their dep set)</li>
+ * <li>dep-set churn (listeners rotate their dep set)</li>
  * </ul>
  * <p>
  * Each test verifies a domain invariant under load rather than a specific
@@ -75,11 +75,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("PolicyInformationPointAttributeBroker stress")
 class PolicyInformationPointAttributeBrokerStressTests {
 
-    private static final int NUMBER_OF_PIPS     = 10;
-    private static final int CONSUMERS_BASELINE = 2_000;
-    private static final int CONSUMERS_LARGE    = 10_000;
-    private static final int DEPS_PER_CONSUMER  = 8;
-    private static final int EMITTER_THREADS    = 8;
+    private static final int NUMBER_OF_PIPS       = 10;
+    private static final int SUBSCRIBERS_BASELINE = 2_000;
+    private static final int SUBSCRIBERS_LARGE    = 10_000;
+    private static final int DEPS_PER_SUBSCRIBER  = 8;
+    private static final int EMITTER_THREADS      = 8;
 
     private static final Duration TEST_BUDGET    = Duration.ofSeconds(30);
     private static final Duration CHURN_DURATION = Duration.ofSeconds(5);
@@ -111,64 +111,64 @@ class PolicyInformationPointAttributeBrokerStressTests {
     }
 
     @Test
-    @DisplayName("baseline: thousands of subscriptions with many deps each receive emissions from every PIP")
+    @DisplayName("baseline: thousands of subscriptions with many attribute dependencies each receive emissions from every PIP")
     void baselineThroughput() {
-        val recorders = openConsumers(CONSUMERS_BASELINE);
+        val recorders = openSubscribers(SUBSCRIBERS_BASELINE);
 
         emitOneRoundFromEveryPipAttribute();
 
         Awaitility.await().atMost(TEST_BUDGET)
                 .untilAsserted(() -> assertThat(recorders)
-                        .as("every consumer should fire at least once after the emission round")
-                        .allMatch(r -> r.callbacks() >= 1));
+                        .as("every subscriber should be notified at least once after the emission round")
+                        .allMatch(r -> r.notifications() >= 1));
 
         closeAll(recorders);
-        assertEveryPipReachedZeroBackings();
+        assertEveryPipReachedZeroLiveStreams();
     }
 
     @Test
     @DisplayName("scale: 10000 subscriptions tolerate concurrent emitter threads without deadlock")
     void highVolumeWithConcurrentEmitters() throws Exception {
-        val recorders = openConsumers(CONSUMERS_LARGE);
+        val recorders = openSubscribers(SUBSCRIBERS_LARGE);
 
         // Run the chaos storm for a fixed wall-clock window. The number of emissions
         // that fit inside this window is platform-dependent and irrelevant to the
         // contract. What the test verifies is (a) no deadlock under heavy concurrent
-        // dispatch, (b) graceful drain when the emitters are signalled to stop, and
-        // (c) the deterministic coverage round below reaches every consumer.
+        // notifications, (b) graceful drain when the emitters are signalled to stop, and
+        // (c) the deterministic coverage round below reaches every subscriber.
         val emitters = runEmittersFor(EMITTER_THREADS, CHURN_DURATION);
         assertThat(emitters.await(TEST_BUDGET.toSeconds(), TimeUnit.SECONDS))
                 .as("emitter threads must drain after the storm window closes").isTrue();
 
         // The concurrent emitters chose attributes at random and may have missed some.
         // A deterministic coverage round after the storm guarantees every attribute
-        // has at least one value so every consumer (which gates on all deps fulfilled)
-        // fires at least once.
+        // has at least one value so every subscriber (which gates on all attribute dependencies fulfilled)
+        // is notified at least once.
         emitOneRoundFromEveryPipAttribute();
 
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> assertThat(recorders)
-                .as("every consumer should have fired at least once").allMatch(r -> r.callbacks() >= 1));
+                .as("every subscriber should have been notified at least once").allMatch(r -> r.notifications() >= 1));
 
         closeAll(recorders);
     }
 
     @Test
-    @DisplayName("hot-swap under load: subscriptions survive replacing every PIP with a fresh instance")
+    @DisplayName("swap under load: subscriptions survive replacing every PIP with a fresh instance")
     void hotSwapUnderLoad() throws Exception {
-        val recorders = openConsumers(CONSUMERS_BASELINE);
+        val recorders = openSubscribers(SUBSCRIBERS_BASELINE);
 
-        // Establish a baseline emission so every consumer has fired at least once.
+        // Establish a baseline emission so every subscriber has been notified at least once.
         emitOneRoundFromEveryPipAttribute();
         Awaitility.await().atMost(TEST_BUDGET)
-                .untilAsserted(() -> assertThat(recorders.stream().mapToLong(Recorder::callbacks).sum())
-                        .isGreaterThanOrEqualTo(CONSUMERS_BASELINE));
+                .untilAsserted(() -> assertThat(recorders.stream().mapToLong(Recorder::notifications).sum())
+                        .isGreaterThanOrEqualTo(SUBSCRIBERS_BASELINE));
 
-        val firesBefore = new HashMap<Recorder, Long>();
+        val notificationsBefore = new HashMap<Recorder, Long>();
         for (val rec : recorders) {
-            firesBefore.put(rec, rec.callbacks());
+            notificationsBefore.put(rec, rec.notifications());
         }
 
-        // Swap every PIP. Active invocations rebind to the new instance. Pair
+        // Swap every PIP. Attribute subscriptions rebind to the new instance. Pair
         // old handle to fresh instance by namespace because broker.catalog()
         // returns an unordered Set.
         val byNamespace = new HashMap<String, PipHandle>();
@@ -183,12 +183,12 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
         pips = new ArrayList<>(freshFleet);
 
-        // Emit from the fresh fleet. Every consumer should fire again.
+        // Emit from the fresh fleet. Every subscriber should be notified again.
         emitOneRoundFromEveryPipAttribute();
 
-        Awaitility.await().atMost(TEST_BUDGET)
-                .untilAsserted(() -> assertThat(recorders).as("every consumer should fire again after the hot swap")
-                        .allMatch(r -> r.callbacks() > firesBefore.get(r)));
+        Awaitility.await().atMost(TEST_BUDGET).untilAsserted(
+                () -> assertThat(recorders).as("every subscriber should be notified again after the hot swap")
+                        .allMatch(r -> r.notifications() > notificationsBefore.get(r)));
 
         closeAll(recorders);
     }
@@ -197,11 +197,11 @@ class PolicyInformationPointAttributeBrokerStressTests {
     @DisplayName("swap under load: PIPs swapped while emissions and dep-churn run leak nothing on evicted instances")
     void swapUnderConcurrentEmissionsAndChurn() throws Exception {
         // Track every instance the broker has ever served from, including the initial
-        // fleet and every fresh one introduced by a swap. After all consumers close,
+        // fleet and every fresh one introduced by a swap. After all subscribers close,
         // each instance must have opens == closes (every slot it handed out got
         // released).
         val allInstances = new CopyOnWriteArrayList<StressPip>(pips);
-        val recorders    = openChurningConsumers(CONSUMERS_BASELINE);
+        val recorders    = openChurningSubscribers(SUBSCRIBERS_BASELINE);
 
         val stop           = new AtomicBoolean();
         val swapFailures   = new AtomicLong();
@@ -291,17 +291,17 @@ class PolicyInformationPointAttributeBrokerStressTests {
     }
 
     @Test
-    @DisplayName("load/unload under load: routing flips cleanly between repository fallback and PIPs")
+    @DisplayName("load/unload under load: the source flips cleanly between the attribute repository and PIPs")
     void loadUnloadFlipsBetweenRepositoryAndPipUnderLoad() throws Exception {
-        // Swap to a broker that has a repository fallback so unmatched invocations
-        // route to it. Start with no PIPs loaded so every initial dep is
+        // Swap to a broker that has an attribute repository so unmatched invocations
+        // are served by it. Start with no PIPs loaded so every initial dep is
         // repository-backed.
         broker.close();
         val repository = new InMemoryAttributeRepository();
-        broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, repository);
+        broker = new PolicyInformationPointAttributeBroker(repository);
         pips.clear();
 
-        val recorders = openRoutingConsumers(CONSUMERS_BASELINE);
+        val recorders = openSourceTrackingSubscribers(SUBSCRIBERS_BASELINE);
 
         val stop         = new AtomicBoolean();
         val loadFailures = new AtomicLong();
@@ -336,8 +336,8 @@ class PolicyInformationPointAttributeBrokerStressTests {
             }
         });
 
-        // Background: keep repository entries fresh for every key consumers depend on.
-        // Until a PIP is loaded for that key, this is the only value the consumer sees.
+        // Background: keep repository entries fresh for every invocation subscribers depend on.
+        // Until a PIP is loaded for that invocation, this is the only value the subscriber sees.
         val repoPublisher = Thread.ofVirtual().name("stress-repo-pub").start(() -> {
             long n = 0;
             while (!stop.get()) {
@@ -391,9 +391,9 @@ class PolicyInformationPointAttributeBrokerStressTests {
 
         // Stress duration: drive load/unload churn for a fixed wall-clock window.
         // The cycle count is platform-dependent. What the test pins is the final
-        // correctness state: after unloading every PIP, all consumers must observe
+        // correctness state: after unloading every PIP, all subscribers must observe
         // the repository sentinel for every dep. After reloading every PIP, all
-        // consumers must observe the PIP sentinel. No PIP instance leaks slots.
+        // subscribers must observe the PIP sentinel. No PIP instance leaks slots.
         Thread.sleep(CHURN_DURATION.toMillis());
         stop.set(true);
         loader.join(TEST_BUDGET.toMillis());
@@ -401,16 +401,16 @@ class PolicyInformationPointAttributeBrokerStressTests {
         assertThat(emitterDone.await(TEST_BUDGET.toSeconds(), TimeUnit.SECONDS))
                 .as("emitter threads must drain inside the budget").isTrue();
 
-        // Force terminal state: unload every PIP. Every active invocation should now
+        // Force terminal state: unload every PIP. Every attribute subscription should now
         // be repository-backed.
         for (val handle : loaded.values()) {
             handle.unload();
         }
         loaded.clear();
 
-        // Publish a sentinel value to every key. Every consumer must observe it for
-        // every dep, proving the broker routed the unload-migrated active invocations
-        // back to the repository.
+        // Publish a sentinel value to every repository key. Every subscriber must observe it for
+        // every dep, proving the broker handed the unload-migrated attribute subscriptions
+        // back to the attribute repository.
         val sentinelRepo = Value.of("FINAL-REPO");
         for (int pipIndex = 0; pipIndex < NUMBER_OF_PIPS; pipIndex++) {
             for (val attr : StressPip.ATTRIBUTES) {
@@ -419,17 +419,17 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
             for (val rec : recorders) {
-                for (val key : rec.deps) {
-                    assertThat(rec.latestValues.get(key))
-                            .as("after unload every consumer dep must observe the repository sentinel")
+                for (val invocation : rec.attributeDependencies) {
+                    assertThat(rec.latestValues.get(invocation))
+                            .as("after unload every dep of a subscriber must observe the repository sentinel")
                             .isEqualTo(sentinelRepo);
                 }
             }
         });
 
-        // Now load every PIP and emit a distinctive value from each. Consumers should
+        // Now load every PIP and emit a distinctive value from each. Subscribers should
         // observe the PIP value, proving the broker promoted the repository-backed
-        // active invocations to PIP-backed ones.
+        // attribute subscriptions to PIP-backed ones.
         val freshFleet = newFleet();
         allInstances.addAll(freshFleet);
         val finalHandles = new ArrayList<PipHandle>();
@@ -442,9 +442,10 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
             for (val rec : recorders) {
-                for (val key : rec.deps) {
-                    assertThat(rec.latestValues.get(key))
-                            .as("after load every consumer dep must observe the PIP sentinel").isEqualTo(sentinelPip);
+                for (val invocation : rec.attributeDependencies) {
+                    assertThat(rec.latestValues.get(invocation))
+                            .as("after load every dep of a subscriber must observe the PIP sentinel")
+                            .isEqualTo(sentinelPip);
                 }
             }
         });
@@ -465,20 +466,20 @@ class PolicyInformationPointAttributeBrokerStressTests {
     }
 
     @Test
-    @DisplayName("dep-set churn: consumers that rotate their deps never stall, refcounts settle to zero on close")
+    @DisplayName("dep-set churn: subscribers that rotate their attribute dependencies never stall, refcounts settle to zero on close")
     void dependencySetChurn() {
-        val recorders = new ArrayList<ChurningRecorder>(CONSUMERS_BASELINE);
-        val handles   = new ArrayList<AttributeBroker.Subscription>(CONSUMERS_BASELINE);
+        val recorders = new ArrayList<ChurningRecorder>(SUBSCRIBERS_BASELINE);
+        val handles   = new ArrayList<AttributeBroker.AttributeDependenciesSubscription>(SUBSCRIBERS_BASELINE);
         val rng       = new Random(42);
 
-        for (int i = 0; i < CONSUMERS_BASELINE; i++) {
-            val initial = randomDeps(rng, DEPS_PER_CONSUMER);
+        for (int i = 0; i < SUBSCRIBERS_BASELINE; i++) {
+            val initial = randomAttributeDependencies(rng, DEPS_PER_SUBSCRIBER);
             val rec     = new ChurningRecorder(initial, rng);
             recorders.add(rec);
             handles.add(broker.open("churn-" + i, initial, rec));
         }
 
-        // Drive churn by emitting. Each consumer callback returns a freshly rotated dep
+        // Drive churn by emitting. Each listener returns a freshly rotated dep
         // set,
         // forcing the broker to repeatedly diff and apply changes.
         for (int round = 0; round < 5; round++) {
@@ -486,57 +487,58 @@ class PolicyInformationPointAttributeBrokerStressTests {
             for (val pip : pips) {
                 pip.emitAll(Value.of("round-" + currentRound));
             }
-            Awaitility.await().atMost(TEST_BUDGET).until(() -> recorders.stream().mapToLong(ChurningRecorder::callbacks)
-                    .sum() >= (currentRound + 1L) * CONSUMERS_BASELINE);
+            Awaitility.await().atMost(TEST_BUDGET).until(() -> recorders.stream()
+                    .mapToLong(ChurningRecorder::notifications).sum() >= (currentRound + 1L) * SUBSCRIBERS_BASELINE);
         }
 
         for (val h : handles) {
             h.close();
         }
 
-        // After every consumer has released its deps, no PIP should have lingering
-        // active invocations.
+        // After every subscriber has released its attribute dependencies, no PIP should have lingering
+        // attribute subscriptions.
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
             for (val pip : pips) {
-                assertThat(pip.liveBackingsTotal())
-                        .as("PIP %s should have no live active invocations after close", pip.instanceTag()).isZero();
+                assertThat(pip.liveStreamsTotal())
+                        .as("PIP %s should have no live attribute subscriptions after close", pip.instanceTag())
+                        .isZero();
             }
         });
     }
 
     // helpers ---------------------------------------------------------------
 
-    private List<Recorder> openConsumers(int count) {
+    private List<Recorder> openSubscribers(int count) {
         val rng       = new Random(7);
         val recorders = new ArrayList<Recorder>(count);
         for (int i = 0; i < count; i++) {
-            val deps = randomDeps(rng, DEPS_PER_CONSUMER);
-            val rec  = new Recorder(deps);
-            rec.subscription = broker.open("c-" + i, deps, rec);
+            val attributeDependencies = randomAttributeDependencies(rng, DEPS_PER_SUBSCRIBER);
+            val rec                   = new Recorder(attributeDependencies);
+            rec.subscription = broker.open("c-" + i, attributeDependencies, rec);
             recorders.add(rec);
         }
         return recorders;
     }
 
-    private List<ChurningRecorder> openChurningConsumers(int count) {
+    private List<ChurningRecorder> openChurningSubscribers(int count) {
         val rng       = new Random(11);
         val recorders = new ArrayList<ChurningRecorder>(count);
         for (int i = 0; i < count; i++) {
-            val deps = randomDeps(rng, DEPS_PER_CONSUMER);
-            val rec  = new ChurningRecorder(deps, rng);
-            rec.subscription = broker.open("cc-" + i, deps, rec);
+            val attributeDependencies = randomAttributeDependencies(rng, DEPS_PER_SUBSCRIBER);
+            val rec                   = new ChurningRecorder(attributeDependencies, rng);
+            rec.subscription = broker.open("cc-" + i, attributeDependencies, rec);
             recorders.add(rec);
         }
         return recorders;
     }
 
-    private List<RoutingRecorder> openRoutingConsumers(int count) {
+    private List<SourceTrackingRecorder> openSourceTrackingSubscribers(int count) {
         val rng       = new Random(23);
-        val recorders = new ArrayList<RoutingRecorder>(count);
+        val recorders = new ArrayList<SourceTrackingRecorder>(count);
         for (int i = 0; i < count; i++) {
-            val deps = randomDeps(rng, DEPS_PER_CONSUMER);
-            val rec  = new RoutingRecorder(deps);
-            rec.subscription = broker.open("rc-" + i, deps, rec);
+            val attributeDependencies = randomAttributeDependencies(rng, DEPS_PER_SUBSCRIBER);
+            val rec                   = new SourceTrackingRecorder(attributeDependencies);
+            rec.subscription = broker.open("rc-" + i, attributeDependencies, rec);
             recorders.add(rec);
         }
         return recorders;
@@ -594,15 +596,15 @@ class PolicyInformationPointAttributeBrokerStressTests {
         PIP_FACTORIES = Map.copyOf(factories);
     }
 
-    private Set<SubscriptionKey> randomDeps(Random rng, int count) {
-        val keys = new HashSet<SubscriptionKey>(count);
-        while (keys.size() < count) {
+    private Set<AttributeFinderInvocation> randomAttributeDependencies(Random rng, int count) {
+        val invocations = new HashSet<AttributeFinderInvocation>(count);
+        while (invocations.size() < count) {
             val pipIndex = rng.nextInt(NUMBER_OF_PIPS);
             val attrName = StressPip.ATTRIBUTES.get(rng.nextInt(StressPip.ATTRIBUTES.size()));
             val fqn      = "p" + (pipIndex < 10 ? "0" + pipIndex : pipIndex) + "." + attrName;
-            keys.add(new SubscriptionKey(invocation(fqn), false));
+            invocations.add(invocation(fqn));
         }
-        return keys;
+        return invocations;
     }
 
     private void emitOneRoundFromEveryPipAttribute() {
@@ -650,78 +652,82 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
     }
 
-    private void assertEveryPipReachedZeroBackings() {
+    private void assertEveryPipReachedZeroLiveStreams() {
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
             for (val pip : pips) {
-                assertThat(pip.liveBackingsTotal())
-                        .as("PIP %s should have no live active invocations", pip.instanceTag()).isZero();
+                assertThat(pip.liveStreamsTotal())
+                        .as("PIP %s should have no live attribute subscriptions", pip.instanceTag()).isZero();
             }
         });
     }
 
     private static AttributeFinderInvocation invocation(String fqn) {
-        return new AttributeFinderInvocation("test-pdp", "default", fqn, List.of(), Duration.ofSeconds(10),
-                Duration.ofSeconds(30), Duration.ofMillis(50), 1L, false, EMPTY_CTX);
+        return new AttributeFinderInvocation("test-pdp", fqn, List.of(), new AttributeOptions(Duration.ofSeconds(10),
+                Duration.ofSeconds(30), Duration.ofMillis(50), Duration.ZERO, 1L, false), EMPTY_CTX);
     }
 
     // recorder types --------------------------------------------------------
 
-    private class Recorder implements Function<Map<SubscriptionKey, AttributeSnapshot>, Set<SubscriptionKey>> {
-        final Set<SubscriptionKey>            deps;
-        final AtomicInteger                   fires = new AtomicInteger();
-        volatile AttributeBroker.Subscription subscription;
+    private class Recorder implements AttributeBindingsListener {
+        final Set<AttributeFinderInvocation>                       attributeDependencies;
+        final AtomicInteger                                        notifications = new AtomicInteger();
+        volatile AttributeBroker.AttributeDependenciesSubscription subscription;
 
-        Recorder(Set<SubscriptionKey> deps) {
-            this.deps = deps;
+        Recorder(Set<AttributeFinderInvocation> attributeDependencies) {
+            this.attributeDependencies = attributeDependencies;
         }
 
-        long callbacks() {
-            return fires.get();
+        long notifications() {
+            return notifications.get();
         }
 
         @Override
-        public Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
-            fires.incrementAndGet();
-            return deps;
+        public Set<AttributeFinderInvocation> onAttributeBindings(
+                Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
+            notifications.incrementAndGet();
+            return attributeDependencies;
         }
     }
 
     private class ChurningRecorder extends Recorder {
-        private final Random         rng;
-        private Set<SubscriptionKey> nextDeps;
+        private final Random                   rng;
+        private Set<AttributeFinderInvocation> nextAttributeDependencies;
 
-        ChurningRecorder(Set<SubscriptionKey> initial, Random rng) {
+        ChurningRecorder(Set<AttributeFinderInvocation> initial, Random rng) {
             super(initial);
-            this.rng      = rng;
-            this.nextDeps = initial;
+            this.rng                       = rng;
+            this.nextAttributeDependencies = initial;
         }
 
         @Override
-        public synchronized Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
-            fires.incrementAndGet();
-            val deps = nextDeps;
-            // Prepare the next round's deps so the broker has to apply a non-trivial diff.
-            nextDeps = randomDeps(rng, DEPS_PER_CONSUMER);
-            return deps;
+        public synchronized Set<AttributeFinderInvocation> onAttributeBindings(
+                Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
+            notifications.incrementAndGet();
+            val attributeDependencies = nextAttributeDependencies;
+            // Prepare the attribute dependencies of the next notification so the broker has to apply a non-trivial
+            // diff.
+            nextAttributeDependencies = randomAttributeDependencies(rng, DEPS_PER_SUBSCRIBER);
+            return attributeDependencies;
         }
     }
 
     /**
-     * Recorder that captures the most recent value seen per dep key. Used by the
-     * routing test to assert which source (PIP or repository fallback) is feeding
-     * each consumer after a load/unload transition.
+     * Recorder that captures the most recent value seen per dep. Used by the
+     * load and unload test to assert which source (PIP or attribute repository) is feeding
+     * each subscriber after a load/unload transition.
      */
-    private class RoutingRecorder extends Recorder {
-        final Map<SubscriptionKey, Value> latestValues = new ConcurrentHashMap<>();
+    private class SourceTrackingRecorder extends Recorder {
+        final Map<AttributeFinderInvocation, Value> latestValues = new ConcurrentHashMap<>();
 
-        RoutingRecorder(Set<SubscriptionKey> deps) {
-            super(deps);
+        SourceTrackingRecorder(Set<AttributeFinderInvocation> attributeDependencies) {
+            super(attributeDependencies);
         }
 
         @Override
-        public Set<SubscriptionKey> apply(Map<SubscriptionKey, AttributeSnapshot> snapshot) {
-            snapshot.forEach((key, snap) -> latestValues.put(key, snap.value()));
-            return super.apply(snapshot);
+        public Set<AttributeFinderInvocation> onAttributeBindings(
+                Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
+            attributeBindings.forEach((invocation, binding) -> latestValues.put(invocation, binding.value()));
+            return super.onAttributeBindings(attributeBindings);
         }
     }
 

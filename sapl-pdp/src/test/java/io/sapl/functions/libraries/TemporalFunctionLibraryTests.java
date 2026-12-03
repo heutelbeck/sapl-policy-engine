@@ -25,6 +25,11 @@ import io.sapl.functions.DefaultFunctionBroker;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -34,6 +39,7 @@ import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -144,6 +150,21 @@ class TemporalFunctionLibraryTests {
         assertThat(TemporalFunctionLibrary.between(today, today, today)).isEqualTo(Value.TRUE);
         assertThat(TemporalFunctionLibrary.between(yesterday, yesterday, tomorrow)).isEqualTo(Value.TRUE);
         assertThat(TemporalFunctionLibrary.between(tomorrow, today, tomorrow)).isEqualTo(Value.TRUE);
+    }
+
+    @Test
+    @ResourceLock(Resources.LOCALE)
+    @DisplayName("Time unit names are resolved independently of the JVM default locale")
+    void whenTimeUnitIsLowercaseThenUsesSameUnitInTurkishLocale() {
+        val previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            val start = timeValOf("2021-11-08T13:00:00Z");
+            val end   = timeValOf("2021-11-08T15:00:00Z");
+            assertThat(TemporalFunctionLibrary.timeBetween(start, end, Value.of("minutes"))).isEqualTo(Value.of(120));
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 
     @Test
@@ -305,10 +326,10 @@ class TemporalFunctionLibraryTests {
 
     @Test
     void whenDurationFromIsoWithPeriodThenParsesCorrectly() {
-        val oneYear = (long) (365.2425 * 24 * 60 * 60 * 1000);
+        val oneYear = 31_556_952_000L;
         assertThat(TemporalFunctionLibrary.durationFromISO(Value.of("P1Y"))).isEqualTo(Value.of(oneYear));
 
-        val oneMonth = (long) (30.436875 * 24 * 60 * 60 * 1000);
+        val oneMonth = 2_629_746_000L;
         assertThat(TemporalFunctionLibrary.durationFromISO(Value.of("P1M"))).isEqualTo(Value.of(oneMonth));
     }
 
@@ -318,12 +339,30 @@ class TemporalFunctionLibraryTests {
         assertThat(TemporalFunctionLibrary.durationFromISO(Value.of(""))).isInstanceOf(ErrorValue.class);
     }
 
+    @ParameterizedTest(name = "{0} ms")
+    @ValueSource(longs = { 0L, 1L, 999L, 1_500L, 9_000_000L, 86_400_000L, 90_061_000L, 31_556_952_000L, -1_500L,
+            -90_061_000L })
+    @DisplayName("A compact ISO duration reads back to the same milliseconds")
+    void whenDurationIsWrittenCompactThenItReadsBackToTheSameMilliseconds(long milliseconds) {
+        val compact = TemporalFunctionLibrary.durationToISOCompact(Value.of(milliseconds));
+
+        assertThat(compact).isInstanceOfSatisfying(TextValue.class,
+                text -> assertThat(TemporalFunctionLibrary.durationFromISO(text)).isEqualTo(Value.of(milliseconds)));
+    }
+
+    @ParameterizedTest(name = "{0} ms is {1}")
+    @CsvSource({ "86400000, PT24H", "9000000, PT2H30M", "90061000, PT25H1M1S" })
+    @DisplayName("A compact ISO duration uses hours, minutes and seconds and no days")
+    void whenDurationIsWrittenCompactThenItUsesNoDays(long milliseconds, String expected) {
+        assertThat(TemporalFunctionLibrary.durationToISOCompact(Value.of(milliseconds))).isEqualTo(Value.of(expected));
+    }
+
     @Test
     void whenDurationToIsoThenFormatsCorrectly() {
         assertThat(TemporalFunctionLibrary.durationToISOCompact(Value.of(7200000L))).isEqualTo(Value.of("PT2H"));
         assertThat(TemporalFunctionLibrary.durationToISOCompact(Value.of(9015000L))).isEqualTo(Value.of("PT2H30M15S"));
 
-        val oneYear = (long) (365.2425 * 24 * 60 * 60 * 1000);
+        val oneYear = 31_556_952_000L;
         assertThat(TemporalFunctionLibrary.durationToISOVerbose(Value.of(oneYear))).isEqualTo(Value.of("P1Y"));
         assertThat(TemporalFunctionLibrary.durationToISOVerbose(Value.of(0L))).isEqualTo(Value.of("PT0S"));
     }
@@ -392,6 +431,17 @@ class TemporalFunctionLibraryTests {
         assertThat(TemporalFunctionLibrary.timeInZone(Value.of("13:12:35"), Value.of("2022-01-14"),
                 Value.of("US/Pacific"))).isEqualTo(Value.of("21:12:35"));
         assertThat(TemporalFunctionLibrary.timeAMPM(Value.of("08:12:35 PM"))).isEqualTo(Value.of("20:12:35"));
+    }
+
+    @Test
+    @DisplayName("timeBetween compares calendar units in UTC under any default time zone")
+    void whenDefaultZoneDiffersThenTimeBetweenComparesCalendarUnitsInUtc() {
+        val defaultZoneId = ZoneId.of("Asia/Tokyo");
+        try (MockedStatic<ZoneId> zoneIdMock = Mockito.mockStatic(ZoneId.class, Mockito.CALLS_REAL_METHODS)) {
+            zoneIdMock.when(ZoneId::systemDefault).thenReturn(defaultZoneId);
+            assertThat(TemporalFunctionLibrary.timeBetween(Value.of("2021-01-01T23:30:00Z"),
+                    Value.of("2021-01-08T00:30:00Z"), Value.of("WEEKS"))).isEqualTo(Value.of(1L));
+        }
     }
 
     @Test

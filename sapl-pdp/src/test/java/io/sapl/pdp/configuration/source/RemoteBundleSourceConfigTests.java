@@ -55,7 +55,7 @@ class RemoteBundleSourceConfigTests {
     void whenCredentialsOverPlainHttpWithoutOptInThenConfigFailsClosed() {
         assertThatExceptionOfType(PDPConfigurationException.class)
                 .isThrownBy(() -> config("http://192.0.2.10/bundles", "Authorization", "Bearer secret"))
-                .withMessageContaining("plaintext");
+                .withMessage(RemoteBundleSourceConfig.ERROR_INSECURE_CREDENTIAL_TRANSPORT);
     }
 
     @Test
@@ -78,8 +78,7 @@ class RemoteBundleSourceConfigTests {
     void whenBaseUrlContainsUserInfoThenConfigFailsClosed() {
         assertThatExceptionOfType(PDPConfigurationException.class)
                 .isThrownBy(() -> config("https://user:secret@bundles.example.com/bundles", null, null))
-                .withMessageContaining("userinfo")
-                .satisfies(error -> assertThat(error.getMessage()).doesNotContain("secret"));
+                .withMessage(RemoteBundleSourceConfig.ERROR_BASE_URL_USERINFO);
     }
 
     @ParameterizedTest(name = "longPollTimeout={0}s")
@@ -96,7 +95,7 @@ class RemoteBundleSourceConfigTests {
                 .isThrownBy(() -> new RemoteBundleSourceConfig("https://bundles.example.com/bundles", pdpIds,
                         RemoteBundleSourceConfig.FetchMode.LONG_POLL, pollInterval, longPollTimeout, null, null, true,
                         POLICY, pollIntervals, connectTimeout, readTimeout))
-                .withMessageContaining("longPollTimeout");
+                .withMessage(RemoteBundleSourceConfig.ERROR_LONG_POLL_TIMEOUT_NON_POSITIVE);
     }
 
     @ParameterizedTest(name = "invalid pdpId: {0}")
@@ -113,7 +112,7 @@ class RemoteBundleSourceConfigTests {
                 .isThrownBy(() -> new RemoteBundleSourceConfig("https://bundles.example.com/bundles", invalid,
                         RemoteBundleSourceConfig.FetchMode.POLLING, pollInterval, longPollTimeout, null, null, true,
                         POLICY, pollIntervals, connectTimeout, readTimeout))
-                .withMessageContaining("PDP identifier");
+                .withMessage(PdpIdValidator.ERROR_PDP_ID_INVALID_CHARACTERS);
     }
 
     @ParameterizedTest(name = "override={0}ms")
@@ -131,21 +130,21 @@ class RemoteBundleSourceConfigTests {
                 .isThrownBy(() -> new RemoteBundleSourceConfig("https://bundles.example.com/bundles", pdpIds,
                         RemoteBundleSourceConfig.FetchMode.POLLING, firstBackoff, maxBackoff, null, null, true, POLICY,
                         pollIntervals, connectTimeout, readTimeout))
-                .withMessageContaining("pdpIdPollIntervals");
+                .withMessage(RemoteBundleSourceConfig.ERROR_PDP_ID_POLL_INTERVAL_NON_POSITIVE.formatted("default"));
     }
 
     @Test
     @DisplayName("MULTI mode requires a realm")
     void whenMultiWithoutRealmThenConstructionFails() {
         assertThatExceptionOfType(PDPConfigurationException.class).isThrownBy(() -> multiConfig(null, "index"))
-                .withMessageContaining("realm");
+                .withMessage(RemoteBundleSourceConfig.ERROR_REALM_BLANK);
     }
 
     @Test
     @DisplayName("MULTI mode requires an index path")
     void whenMultiWithoutIndexPathThenConstructionFails() {
         assertThatExceptionOfType(PDPConfigurationException.class).isThrownBy(() -> multiConfig("acme", null))
-                .withMessageContaining("indexPath");
+                .withMessage(RemoteBundleSourceConfig.ERROR_INDEX_PATH_BLANK);
     }
 
     @Test
@@ -171,7 +170,7 @@ class RemoteBundleSourceConfigTests {
                 .isThrownBy(() -> new RemoteBundleSourceConfig("https://bundles.example.com/bundles", noPdpIds,
                         RemoteBundleSourceConfig.FetchMode.POLLING, pollInterval, longPollTimeout, null, null, false,
                         true, POLICY, pollIntervals, firstBackoff, maxBackoff))
-                .withMessageContaining("pdpIds");
+                .withMessage(RemoteBundleSourceConfig.ERROR_PDP_IDS_EMPTY);
     }
 
     private static RemoteBundleSourceConfig multiConfig(String realm, String indexPath) {
@@ -194,7 +193,7 @@ class RemoteBundleSourceConfigTests {
                 .isThrownBy(() -> new RemoteBundleSourceConfig("https://bundles.example.com/bundles", pdpIds,
                         RemoteBundleSourceConfig.FetchMode.POLLING, firstBackoff, maxBackoff, null, null, true, POLICY,
                         pollIntervals, connectTimeout, readTimeout))
-                .withMessageContaining("unknown pdpId");
+                .withMessage(RemoteBundleSourceConfig.ERROR_PDP_ID_POLL_INTERVAL_UNKNOWN_ID.formatted("staging"));
     }
 
     @Test

@@ -20,14 +20,19 @@ package io.sapl.grammar.antlr.validation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.RuleContext;
+import org.antlr.v4.runtime.misc.Interval;
 import org.antlr.v4.runtime.tree.ParseTreeWalker;
 
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderStepContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.BasicEnvironmentHeadAttributeContext;
 import io.sapl.grammar.antlr.SAPLParser.HeadAttributeFinderStepContext;
+import io.sapl.grammar.antlr.SAPLParser.ImportStatementContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicyContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicySetContext;
@@ -36,6 +41,7 @@ import io.sapl.grammar.antlr.SAPLParser.SaplContext;
 import io.sapl.grammar.antlr.SAPLParser.ValueDefinitionContext;
 import io.sapl.grammar.antlr.SAPLParser.ValueDefinitionStatementContext;
 import io.sapl.grammar.antlr.SAPLParserBaseListener;
+import lombok.val;
 
 /**
  * Semantic validator for SAPL documents.
@@ -44,6 +50,7 @@ import io.sapl.grammar.antlr.SAPLParserBaseListener;
 public class SAPLValidator {
 
     public static final String ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA = "Attribute access is forbidden in schema expressions.";
+    public static final String ERROR_INVALID_IMPORT                  = "Invalid import '%s': an import names a library and a function or attribute, separated by '.'.";
 
     /**
      * Validates a SAPL document parse tree.
@@ -56,9 +63,13 @@ public class SAPLValidator {
             return List.of();
         }
 
-        var errors = new ArrayList<ValidationError>();
+        val errors = new ArrayList<ValidationError>();
 
-        for (var schema : sapl.schemaStatement()) {
+        for (val importStatement : sapl.importStatement()) {
+            validateImport(importStatement, errors::add);
+        }
+
+        for (val schema : sapl.schemaStatement()) {
             validateNoAttributes(schema.schemaExpression, ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA, errors::add);
         }
 
@@ -71,10 +82,25 @@ public class SAPLValidator {
         return errors;
     }
 
+    // The grammar accepts any number of library segments so that a longer import
+    // is reported here with the imported name instead of as a syntax error.
+    private void validateImport(ImportStatementContext importStatement, Consumer<ValidationError> errorConsumer) {
+        if (importStatement.libSteps.size() <= 1 || importStatement.functionName == null) {
+            return;
+        }
+        val importedName = Stream.concat(importStatement.libSteps.stream(), Stream.of(importStatement.functionName))
+                .map(RuleContext::getText).collect(Collectors.joining("."));
+        val firstSegment = importStatement.libSteps.getFirst().getStart();
+        val nameInSource = firstSegment.getInputStream().getText(
+                Interval.of(firstSegment.getStartIndex(), importStatement.functionName.getStop().getStopIndex()));
+        errorConsumer.accept(new ValidationError(ERROR_INVALID_IMPORT.formatted(importedName), firstSegment.getLine(),
+                firstSegment.getCharPositionInLine(), nameInSource));
+    }
+
     private void validatePolicy(PolicyContext policy, Consumer<ValidationError> errorConsumer) {
-        var body = policy.policyBody();
+        val body = policy.policyBody();
         if (body != null) {
-            for (var statement : body.statements) {
+            for (val statement : body.statements) {
                 if (statement instanceof ValueDefinitionStatementContext valueStatement) {
                     validateValueDefinition(valueStatement.valueDefinition(), errorConsumer);
                 }
@@ -89,7 +115,7 @@ public class SAPLValidator {
 
     private void validateValueDefinition(ValueDefinitionContext valueDefinition,
             Consumer<ValidationError> errorConsumer) {
-        for (var schemaExpression : valueDefinition.schemaVarExpression) {
+        for (val schemaExpression : valueDefinition.schemaVarExpression) {
             validateNoAttributes(schemaExpression, ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA, errorConsumer);
         }
     }

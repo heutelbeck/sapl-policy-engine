@@ -31,12 +31,12 @@ import lombok.val;
 @UtilityClass
 public class HasOperators {
 
-    private static final String ERROR_HAS_KEY_MUST_BE_STRING        = "has: key must be a string, but got: %s.";
-    private static final String ERROR_HAS_KEYS_MUST_BE_ARRAY        = "has any/all: keys must be an array, but got: %s.";
-    private static final String ERROR_HAS_KEYS_MUST_BE_STRING_ARRAY = "has any/all: array elements must be strings, but got: %s at index %d.";
+    static final String ERROR_HAS_KEYS_MUST_BE_ARRAY        = "Operator has any/all: keys must be an array, but got: %s.";
+    static final String ERROR_HAS_KEYS_MUST_BE_STRING_ARRAY = "Operator has any/all: array elements must be strings, but got: %s at index %d.";
+    static final String ERROR_HAS_KEY_MUST_BE_STRING        = "Operator has: key must be a string, but got: %s.";
 
     /**
-     * {@code obj has "key"} - checks if a single key exists in the object.
+     * {@code obj has "key"} checks if a single key exists in the object.
      */
     public static Value hasOne(Value base, Value key, SourceLocation location) {
         if (key instanceof UndefinedValue || base instanceof UndefinedValue) {
@@ -52,7 +52,7 @@ public class HasOperators {
     }
 
     /**
-     * {@code obj has any ["a", "b"]} - checks if at least one key exists.
+     * {@code obj has any ["a", "b"]} checks if at least one key exists.
      */
     public static Value hasAny(Value base, Value keys, SourceLocation location) {
         if (keys instanceof UndefinedValue || base instanceof UndefinedValue) {
@@ -77,7 +77,7 @@ public class HasOperators {
     }
 
     /**
-     * {@code obj has all ["a", "b"]} - checks if all keys exist.
+     * {@code obj has all ["a", "b"]} checks if all keys exist.
      */
     public static Value hasAll(Value base, Value keys, SourceLocation location) {
         if (keys instanceof UndefinedValue || base instanceof UndefinedValue) {

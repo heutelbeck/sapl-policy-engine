@@ -108,7 +108,7 @@ class SaplNodePropertiesTests {
             properties.setUsers(List.of(createUserEntry("user-1", null)));
 
             assertThatThrownBy(properties::afterPropertiesSet).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("user-1").hasMessageContaining("no pdp-id configured");
+                    .hasMessage(SaplNodeProperties.ERROR_MISSING_PDP_ID.formatted("user-1"));
         }
 
         @Test
@@ -119,7 +119,7 @@ class SaplNodePropertiesTests {
             properties.setUsers(List.of(createUserEntry("user-1", "   ")));
 
             assertThatThrownBy(properties::afterPropertiesSet).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("user-1");
+                    .hasMessage(SaplNodeProperties.ERROR_MISSING_PDP_ID.formatted("user-1"));
         }
 
         @Test
@@ -130,7 +130,7 @@ class SaplNodePropertiesTests {
             properties.setRejectOnMissingPdpId(true);
 
             assertThatThrownBy(properties::afterPropertiesSet).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("user-1").hasMessageContaining("no pdp-id configured");
+                    .hasMessage(SaplNodeProperties.ERROR_MISSING_PDP_ID.formatted("user-1"));
         }
 
     }
@@ -153,7 +153,7 @@ class SaplNodePropertiesTests {
             properties.setUsers(List.of(user));
 
             assertThatThrownBy(properties::afterPropertiesSet).isInstanceOf(SaplStartupConfigurationException.class)
-                    .hasMessageContaining("api-user").hasMessageContaining("api-key-id");
+                    .hasMessage(SaplNodeProperties.ERROR_MISSING_API_KEY_ID.formatted("api-user"));
         }
 
         @Test

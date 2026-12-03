@@ -33,10 +33,11 @@ import static io.sapl.ast.UnaryOperatorType.*;
 @UtilityClass
 public class UnaryOperatorCompiler {
 
-    private static final String ERROR_UNIMPLEMENTED_UNARY_OPERATOR = "Unimplemented unary operator: %s";
+    static final String ERROR_UNIMPLEMENTED_UNARY_OPERATOR = "Unimplemented unary operator: %s.";
 
     static final Map<UnaryOperatorType, UnaryOperation> UNARY_OPERATIONS = Map.of(NOT, BooleanOperators::not, NEGATE,
-            ArithmeticOperators::unaryMinus, PLUS, ArithmeticOperators::unaryPlus);
+            ArithmeticOperators::unaryMinus, PLUS, ArithmeticOperators::unaryPlus, CHECK_BOOLEAN,
+            BooleanOperators::checkBoolean);
 
     public CompiledExpression compile(UnaryOperator unaryOp, CompilationContext ctx) {
         val op = UNARY_OPERATIONS.get(unaryOp.op());
@@ -90,13 +91,14 @@ public class UnaryOperatorCompiler {
     public record UnaryStream(UnaryOperation op, StreamOperator operand, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val r = operand.evaluate(ctx);
-            val v = r.result();
-            if (v == null || v instanceof ErrorValue) {
-                return r;
-            }
-            return new ExpressionResult(op.apply(v, location), r.dependencies());
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val evaluation = operand.evaluate(ctx);
+            return switch (evaluation.result()) {
+            case Unbound ignored    -> evaluation;
+            case ErrorValue ignored -> evaluation;
+            case Value value        ->
+                new StreamEvaluation(op.apply(value, location), evaluation.attributeDependencies());
+            };
         }
     }
 

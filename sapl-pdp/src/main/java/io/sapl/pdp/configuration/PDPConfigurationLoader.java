@@ -37,7 +37,8 @@ import io.sapl.api.pdp.configuration.ConfigurationProvenance;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.api.pdp.configuration.UnknownProvenance;
-import io.sapl.compiler.expressions.CompilationContext;
+import io.sapl.compiler.expressions.CompilerOptions;
+import io.sapl.compiler.expressions.SaplCompilerException;
 import io.sapl.secrets.ValueSealer;
 
 import lombok.experimental.UtilityClass;
@@ -47,6 +48,7 @@ import lombok.val;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -61,7 +63,7 @@ import tools.jackson.databind.json.JsonMapper;
  * The configuration ID uniquely identifies a specific publication of a PDP
  * configuration. This ID is available during policy evaluation and enables
  * correlation of authorization decisions with the exact policy set that
- * produced them. Explicit IDs exist only in bundle manifests; pdp.json never
+ * produced them. Explicit IDs exist only in bundle manifests. The pdp.json never
  * carries a configuration ID, and a pdp.json still containing one is rejected.
  * </p>
  * <ul>
@@ -75,7 +77,7 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code res:<name>@<hash16>}.</li>
  * </ul>
  * <p>
- * Derived IDs are recomputed on every load and never persisted; identical
+ * Derived IDs are recomputed on every load and never persisted. Identical
  * content always yields the identical ID.
  * </p>
  * <h2>Security: TOCTOU Mitigation</h2>
@@ -97,41 +99,42 @@ public class PDPConfigurationLoader {
     private static final String      SAPL_EXTENSION         = ".sapl";
     private static final String      SECRETS_SECTION        = "secrets";
 
-    private static final int  MAX_PDP_JSON_SIZE_MEBIBYTES = 1024;
+    static final int          MAX_PDP_JSON_SIZE_MEBIBYTES = 1024;
     private static final long MAX_PDP_JSON_BYTES          = MAX_PDP_JSON_SIZE_MEBIBYTES * 1024L * 1024L;
     private static final int  READ_BUFFER_SIZE            = 8192;
 
-    private static final String ERROR_BUNDLE_CONFIGURATION_ID_REQUIRED  = "Bundle '%s' requires a non-blank configurationId from the bundle manifest.";
-    private static final String ERROR_BUNDLE_MISSING_PDP_JSON           = "Bundle '%s' is missing pdp.json. Bundles require a pdp.json configuration file.";
-    private static final String ERROR_CONFIG_FILE_SIZE_EXCEEDS_MAXIMUM  = "%s exceeds maximum size of %d MiB.";
-    private static final String ERROR_FAILED_TO_LIST_EXTENSION_FILES    = "Failed to list extension files in directory.";
-    private static final String ERROR_FAILED_TO_LIST_SAPL_FILES         = "Failed to list SAPL files in directory.";
-    private static final String ERROR_FAILED_TO_PARSE_PDP_JSON          = "Failed to parse pdp.json content.";
-    private static final String ERROR_FAILED_TO_READ_EXTENSION_FILE     = "Failed to read extension file '%s'.";
-    private static final String ERROR_FAILED_TO_READ_PDP_JSON           = "Failed to read pdp.json from '%s'.";
-    private static final String ERROR_FAILED_TO_READ_SAPL_DOCUMENT      = "Failed to read SAPL document '%s'.";
-    private static final String ERROR_FILE_COUNT_EXCEEDS_MAXIMUM        = "File count exceeds maximum of %d files.";
-    private static final String ERROR_MIXED_SEALING_IN_DIRECTORY        = "The directory mixes sealed and plaintext secrets files. Seal all secrets or none.";
-    private static final String ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED = "pdp.json must not contain a 'configurationId' field. The configurationId moved to the bundle manifest and is derived from content for directory and resource sources. Remove the field.";
-    private static final String ERROR_PDP_JSON_CONTENT_REQUIRED         = "pdp.json content must not be empty.";
-    private static final String ERROR_PDP_JSON_ENGINE_VERSION_TYPE      = "pdp.json field 'requiredEngineVersion' must be a string or null.";
-    private static final String ERROR_PDP_JSON_EXPECTED_OBJECT          = "pdp.json must contain a JSON object.";
-    private static final String ERROR_PDP_JSON_FIRST_NOT_ALLOWED        = "FIRST is not allowed as combining algorithm at PDP level. It implies an ordering not present here.";
-    private static final String ERROR_PDP_JSON_REQUIRED_EXTENSIONS_TYPE = "pdp.json field 'requiredExtensions' must be an array of extension name strings.";
-    private static final String ERROR_PDP_JSON_SECRETS_NOT_ALLOWED      = "pdp.json must not contain a 'secrets' section. Move the secrets object to 'secrets.json' (sealed: 'secrets.sealed.json').";
-    private static final String ERROR_PDP_JSON_UNKNOWN_FIELD            = "Unknown pdp.json field '%s'.";
-    private static final String ERROR_SEALED_CONTENT_NOT_SEALED         = "File '%s' is named sealed but its content is not sealed.";
-    private static final String ERROR_SECRETS_FILE_NOT_OBJECT           = "Secrets file '%s' must contain a JSON object.";
-    private static final String ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM        = "Total size of SAPL documents exceeds maximum of %d MB.";
+    static final String ERROR_BUNDLE_CONFIGURATION_ID_REQUIRED  = "Bundle '%s' requires a non-blank configurationId from the bundle manifest.";
+    static final String ERROR_BUNDLE_MISSING_PDP_JSON           = "Bundle '%s' is missing pdp.json. Bundles require a pdp.json configuration file.";
+    static final String ERROR_CONFIG_FILE_SIZE_EXCEEDS_MAXIMUM  = "%s exceeds maximum size of %d MiB.";
+    static final String ERROR_FAILED_TO_LIST_EXTENSION_FILES    = "Failed to list extension files in directory.";
+    static final String ERROR_FAILED_TO_LIST_SAPL_FILES         = "Failed to list SAPL files in directory.";
+    static final String ERROR_FAILED_TO_PARSE_PDP_JSON          = "Failed to parse pdp.json content.";
+    static final String ERROR_FAILED_TO_READ_EXTENSION_FILE     = "Failed to read extension file '%s'.";
+    static final String ERROR_FAILED_TO_READ_PDP_JSON           = "Failed to read pdp.json from '%s'.";
+    static final String ERROR_FAILED_TO_READ_SAPL_DOCUMENT      = "Failed to read SAPL document '%s'.";
+    static final String ERROR_FILE_COUNT_EXCEEDS_MAXIMUM        = "File count exceeds maximum of %d files.";
+    static final String ERROR_MIXED_SEALING_IN_DIRECTORY        = "The directory mixes sealed and plaintext secrets files. Seal all secrets or none.";
+    static final String ERROR_PDP_JSON_COMPILER_OPTIONS_TYPE    = "The pdp.json field 'compilerOptions' must be an object.";
+    static final String ERROR_PDP_JSON_CONFIGURATION_ID_REMOVED = "The pdp.json must not contain a 'configurationId' field. The configurationId moved to the bundle manifest and is derived from content for directory and resource sources. Remove the field.";
+    static final String ERROR_PDP_JSON_CONTENT_REQUIRED         = "The pdp.json content must not be empty.";
+    static final String ERROR_PDP_JSON_ENGINE_VERSION_TYPE      = "The pdp.json field 'requiredEngineVersion' must be a string or null.";
+    static final String ERROR_PDP_JSON_EXPECTED_OBJECT          = "The pdp.json must contain a JSON object.";
+    static final String ERROR_PDP_JSON_FIRST_NOT_ALLOWED        = "FIRST is not allowed as combining algorithm at PDP level. It implies an ordering not present here.";
+    static final String ERROR_PDP_JSON_REQUIRED_EXTENSIONS_TYPE = "The pdp.json field 'requiredExtensions' must be an array of extension name strings.";
+    static final String ERROR_PDP_JSON_SECRETS_NOT_ALLOWED      = "The pdp.json must not contain a 'secrets' section. Move the secrets object to 'secrets.json' (sealed: 'secrets.sealed.json').";
+    static final String ERROR_PDP_JSON_UNKNOWN_FIELD            = "Unknown pdp.json field '%s'.";
+    static final String ERROR_SEALED_CONTENT_NOT_SEALED         = "File '%s' is named sealed but its content is not sealed.";
+    static final String ERROR_SECRETS_FILE_NOT_OBJECT           = "Secrets file '%s' must contain a JSON object.";
+    static final String ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM        = "Total size of SAPL documents exceeds maximum of %d MB.";
 
-    private static final String WARN_PDP_JSON_MISSING_ALGORITHM = "pdp.json does not contain an 'algorithm' field. Using default: {}.";
-    private static final String WARN_PDP_JSON_NOT_FOUND         = "pdp.json not found at '{}'. Using default algorithm: {}.";
+    static final String WARN_PDP_JSON_MISSING_ALGORITHM = "The pdp.json does not contain an 'algorithm' field. Using default: {}.";
+    static final String WARN_PDP_JSON_NOT_FOUND         = "The pdp.json was not found at '{}'. Using default algorithm: {}.";
 
     private static final JsonMapper MAPPER = createMapper();
 
     private static JsonMapper createMapper() {
         return JsonMapper.builder().enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS)
-                .addModule(new SaplJacksonModule()).build();
+                .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).addModule(new SaplJacksonModule()).build();
     }
 
     /**
@@ -159,17 +162,13 @@ public class PDPConfigurationLoader {
      * if loading fails
      */
     public static PDPConfiguration loadFromDirectory(Path path, String pdpId) {
-        val pdpJsonPath           = path.resolve(PDP_JSON);
-        val pdpJsonFile           = loadPdpJson(pdpJsonPath);
-        val pdpJson               = pdpJsonFile.parsed();
-        val maxDocuments          = CompilationContext.intOption(pdpJson.compilerOptions(),
-                CompilationContext.OPTION_MAX_POLICY_DOCUMENTS, CompilationContext.DEFAULT_MAX_POLICY_DOCUMENTS);
-        val maxTotalSizeMegabytes = CompilationContext.intOption(pdpJson.compilerOptions(),
-                CompilationContext.OPTION_MAX_TOTAL_SIZE_MEGABYTES,
-                CompilationContext.DEFAULT_MAX_TOTAL_SIZE_MEGABYTES);
-        val saplContents          = loadSaplDocumentsAsMap(path, maxDocuments, maxTotalSizeMegabytes);
-        val documents             = new ArrayList<>(saplContents.values());
-        val supplements           = loadSupplementsFromDirectory(path);
+        val pdpJsonPath  = path.resolve(PDP_JSON);
+        val pdpJsonFile  = loadPdpJson(pdpJsonPath);
+        val pdpJson      = pdpJsonFile.parsed();
+        val limits       = pdpJson.validatedCompilerOptions();
+        val saplContents = loadSaplDocumentsAsMap(path, limits.maxPolicyDocuments(), limits.maxTotalSizeMegabytes());
+        val documents    = new ArrayList<>(saplContents.values());
+        val supplements  = loadSupplementsFromDirectory(path);
         validateIntegrity(pdpJson.requiredExtensions(), supplements.extensions().keySet(),
                 supplements.extensionSecrets().keySet());
 
@@ -184,7 +183,7 @@ public class PDPConfigurationLoader {
         // Key the provenance map by the document source string so a consumer holding a
         // saplDocuments() entry can recover its .sapl filename by direct lookup. The
         // loader assembles saplContents as filename to source, but only the source
-        // strings survive into PDPConfiguration.saplDocuments(); inverting to
+        // strings survive into PDPConfiguration.saplDocuments(). Inverting to
         // source to filename is the unambiguous join back to the originating file. Only
         // policy filenames enter here, never the content of any secrets file.
         val documentFiles = new HashMap<String, String>();
@@ -249,11 +248,11 @@ public class PDPConfigurationLoader {
                 hasPlaintext = true;
                 val raw = readExtensionFileContent(path);
                 rawFiles.put(name, raw);
-                extensionSecrets.put(ExtensionFiles.extensionSecretsNameOf(name), Value.ofJson(raw));
+                extensionSecrets.put(ExtensionFiles.extensionSecretsNameOf(name), ExtensionFiles.valueOf(name, raw));
             } else if (ExtensionFiles.isExtensionFile(name)) {
                 val raw = readExtensionFileContent(path);
                 rawFiles.put(name, raw);
-                extensions.put(ExtensionFiles.extensionNameOf(name), Value.ofJson(raw));
+                extensions.put(ExtensionFiles.extensionNameOf(name), ExtensionFiles.valueOf(name, raw));
             }
         }
 
@@ -359,9 +358,7 @@ public class PDPConfigurationLoader {
         val secrets = secretsJsonContent != null ? parseSecretsObject(ExtensionFiles.SECRETS_FILE, secretsJsonContent)
                 : Value.EMPTY_OBJECT;
 
-        val maxDocuments = CompilationContext.intOption(pdpJson.compilerOptions(),
-                CompilationContext.OPTION_MAX_POLICY_DOCUMENTS, CompilationContext.DEFAULT_MAX_POLICY_DOCUMENTS);
-        enforceDocumentCount(saplDocuments.size(), maxDocuments);
+        enforceDocumentCount(saplDocuments.size(), pdpJson.validatedCompilerOptions().maxPolicyDocuments());
         val documents = new ArrayList<>(saplDocuments.values());
         return createConfiguration(pdpId, configurationId, pdpJson, documents, supplementsWithSecrets(secrets),
                 UnknownProvenance.INSTANCE);
@@ -387,7 +384,7 @@ public class PDPConfigurationLoader {
         if (!Files.exists(pdpJsonPath)) {
             log.warn(WARN_PDP_JSON_NOT_FOUND, pdpJsonPath, CombiningAlgorithm.DEFAULT.toCanonicalString());
             return new PdpJsonFile(null, new PdpJsonContent(CombiningAlgorithm.DEFAULT, Value.EMPTY_OBJECT,
-                    Value.EMPTY_OBJECT, null, Set.of()));
+                    CompilerOptions.DEFAULTS, Value.EMPTY_OBJECT, null, Set.of()));
         }
         try {
             val content = readCappedText(pdpJsonPath);
@@ -425,14 +422,25 @@ public class PDPConfigurationLoader {
                 throw new PDPConfigurationException(ERROR_PDP_JSON_SECRETS_NOT_ALLOWED);
             }
 
+            if (node.has(FIELD_COMPILER_OPTIONS) && !node.get(FIELD_COMPILER_OPTIONS).isObject()) {
+                throw new PDPConfigurationException(ERROR_PDP_JSON_COMPILER_OPTIONS_TYPE);
+            }
             val compilerOptions = parseValueSection(node, FIELD_COMPILER_OPTIONS);
 
             val variables = parseValueSection(node, "variables");
 
-            return new PdpJsonContent(algorithm, compilerOptions, variables, parseRequiredEngineVersion(node),
-                    parseRequiredExtensions(node));
+            return new PdpJsonContent(algorithm, compilerOptions, validate(compilerOptions), variables,
+                    parseRequiredEngineVersion(node), parseRequiredExtensions(node));
         } catch (JacksonException e) {
             throw new PDPConfigurationException(ERROR_FAILED_TO_PARSE_PDP_JSON, e);
+        }
+    }
+
+    private static CompilerOptions validate(ObjectValue compilerOptions) {
+        try {
+            return CompilerOptions.of(compilerOptions);
+        } catch (SaplCompilerException invalid) {
+            throw new PDPConfigurationException(invalid.getMessage(), invalid);
         }
     }
 
@@ -569,6 +577,7 @@ public class PDPConfigurationLoader {
     private record PdpJsonContent(
             CombiningAlgorithm algorithm,
             ObjectValue compilerOptions,
+            CompilerOptions validatedCompilerOptions,
             ObjectValue variables,
             @Nullable String requiredEngineVersion,
             Set<String> requiredExtensions) {}

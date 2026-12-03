@@ -44,7 +44,7 @@ class PdpIdValidatorTests {
     @NullAndEmptySource
     void whenValidatePdpIdWithNullOrEmptyThenThrowsException(String pdpId) {
         assertThatThrownBy(() -> validatePdpId(pdpId)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("must not be null or empty");
+                .hasMessage(ERROR_PDP_ID_NULL_OR_EMPTY);
     }
 
     @Test
@@ -52,7 +52,7 @@ class PdpIdValidatorTests {
         var longId = "a".repeat(PdpIdValidator.MAX_PDP_ID_LENGTH + 1);
 
         assertThatThrownBy(() -> validatePdpId(longId)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("exceeds maximum length");
+                .hasMessage(ERROR_PDP_ID_EXCEEDS_MAX_LENGTH.formatted(MAX_PDP_ID_LENGTH));
     }
 
     @Test
@@ -70,7 +70,7 @@ class PdpIdValidatorTests {
             "invalid`id", "invalid~id", "invalid!id" })
     void whenValidatePdpIdWithInvalidCharactersThenThrowsException(String pdpId) {
         assertThatThrownBy(() -> validatePdpId(pdpId)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("invalid characters");
+                .hasMessage(ERROR_PDP_ID_INVALID_CHARACTERS);
     }
 
     @ParameterizedTest(name = "{0}")

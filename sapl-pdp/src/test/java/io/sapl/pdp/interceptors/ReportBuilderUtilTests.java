@@ -19,12 +19,12 @@ package io.sapl.pdp.interceptors;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.AttributeSnapshot;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.SourceLocation;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
@@ -207,7 +207,7 @@ class ReportBuilderUtilTests {
         val publishedAt = Instant.parse("2024-01-23T10:30:05.123Z");
         val tracedVote  = new TracedVote(vote, DUMMY_TIMESTAMP,
                 Map.of(key, List.of(occurrence("test-set->time-policy"))),
-                Map.of(key, new AttributeSnapshot(Value.of("now"), publishedAt)));
+                Map.of(key, new AttributeBinding(Value.of("now"), publishedAt)));
 
         val report = ReportBuilderUtil.extractReport(tracedVote, DUMMY_SUBSCRIPTION_ID, DUMMY_SUBSCRIPTION);
 
@@ -234,7 +234,7 @@ class ReportBuilderUtilTests {
         val key         = environmentKey("time.now");
         val publishedAt = Instant.parse("2024-01-23T10:30:05.123Z");
         val tracedVote  = new TracedVote(vote, DUMMY_TIMESTAMP, Map.of(key, List.of(occurrence("policy-B"))),
-                Map.of(key, new AttributeSnapshot(Value.of("now"), publishedAt)));
+                Map.of(key, new AttributeBinding(Value.of("now"), publishedAt)));
 
         val report = ReportBuilderUtil.extractReport(tracedVote, DUMMY_SUBSCRIPTION_ID, DUMMY_SUBSCRIPTION);
 
@@ -255,7 +255,7 @@ class ReportBuilderUtilTests {
         val key        = environmentKey("time.now");
         val tracedVote = new TracedVote(vote, DUMMY_TIMESTAMP,
                 Map.of(key, List.of(occurrence("test-set->time-policy"))),
-                Map.of(key, new AttributeSnapshot(Value.of("now"), Instant.parse("2024-01-23T10:30:05Z"))));
+                Map.of(key, new AttributeBinding(Value.of("now"), Instant.parse("2024-01-23T10:30:05Z"))));
 
         val objectValue = ReportBuilderUtil.extractReportAsValue(tracedVote, DUMMY_SUBSCRIPTION_ID, DUMMY_SUBSCRIPTION);
 
@@ -279,7 +279,7 @@ class ReportBuilderUtilTests {
         val key         = environmentKey("time.now");
         val publishedAt = Instant.parse("2024-01-23T10:30:05.123Z");
         val tracedVote  = new TracedVote(vote, DUMMY_TIMESTAMP, Map.of(key, List.of(occurrence("s1->p1"))),
-                Map.of(key, new AttributeSnapshot(Value.of("now"), publishedAt)));
+                Map.of(key, new AttributeBinding(Value.of("now"), publishedAt)));
 
         val report = ReportBuilderUtil.extractReport(tracedVote, DUMMY_SUBSCRIPTION_ID, DUMMY_SUBSCRIPTION);
 
@@ -301,10 +301,12 @@ class ReportBuilderUtilTests {
         return new Vote(AuthorizationDecision.PERMIT, List.of(), List.of(), voter, Outcome.PERMIT);
     }
 
-    private static SubscriptionKey environmentKey(String attributeName) {
-        val invocation = new AttributeFinderInvocation("test-pdp", "test-config", attributeName, List.of(),
-                Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(1), 3, false, EMPTY_CTX);
-        return new SubscriptionKey(invocation, false);
+    private static AttributeFinderInvocation environmentKey(String attributeName) {
+        val invocation = new AttributeFinderInvocation("test-pdp", attributeName, List.of(),
+                new AttributeOptions(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(1),
+                        Duration.ZERO, 3, false),
+                EMPTY_CTX);
+        return invocation;
     }
 
     private static Occurrence occurrence(String documentName) {

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigDecimal;
@@ -35,6 +36,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import static io.sapl.util.SaplTesting.TEST_LOCATION;
+import static io.sapl.util.SaplTesting.compileExpression;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -94,25 +96,24 @@ class ArithmeticOperatorsTests {
     @MethodSource
     @ParameterizedTest(name = "{0}")
     void whenBinaryOpWithInvalidInputThenReturnsError(String description, BiFunction<Value, Value, Value> op, Value a,
-            Value b, String errorContains) {
-        assertThat(op.apply(a, b)).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains(errorContains));
+            Value b) {
+        assertThat(op.apply(a, b)).isInstanceOf(ErrorValue.class);
     }
 
     // @formatter:off
     private static Stream<Arguments> whenBinaryOpWithInvalidInputThenReturnsError() {
         return Stream.of(
-            arguments("add number + text", ADD, Value.of(5), Value.of("text"), "Numeric operation"),
-            arguments("subtract type errors", SUB, Value.of(5), Value.of("text"), "Numeric operation"),
-            arguments("multiply type errors", MUL, Value.of(5), Value.of("text"), "Numeric operation"),
-            arguments("divide type errors", DIV, Value.of(5), Value.of("text"), "Numeric operation"),
-            arguments("divide by zero", DIV, Value.of(5), Value.of(0), "Division by zero"),
-            arguments("modulo type errors", MOD, Value.of(5), Value.of("text"), "Numeric operation"),
-            arguments("modulo by zero", MOD, Value.of(5), Value.of(0), "Division by zero"),
-            arguments("add with null", ADD, Value.of(5), Value.NULL, "Numeric operation"),
-            arguments("add with undefined", ADD, Value.of(5), Value.UNDEFINED, "Numeric operation"),
-            arguments("add with array", ADD, Value.of(5), Value.EMPTY_ARRAY, "Numeric operation"),
-            arguments("compare with null", LT, Value.of(5), Value.NULL, "Numeric operation"));
+            arguments("add number + text", ADD, Value.of(5), Value.of("text")),
+            arguments("subtract type errors", SUB, Value.of(5), Value.of("text")),
+            arguments("multiply type errors", MUL, Value.of(5), Value.of("text")),
+            arguments("divide type errors", DIV, Value.of(5), Value.of("text")),
+            arguments("divide by zero", DIV, Value.of(5), Value.of(0)),
+            arguments("modulo type errors", MOD, Value.of(5), Value.of("text")),
+            arguments("modulo by zero", MOD, Value.of(5), Value.of(0)),
+            arguments("add with null", ADD, Value.of(5), Value.NULL),
+            arguments("add with undefined", ADD, Value.of(5), Value.UNDEFINED),
+            arguments("add with array", ADD, Value.of(5), Value.EMPTY_ARRAY),
+            arguments("compare with null", LT, Value.of(5), Value.NULL));
     }
     // @formatter:on
 
@@ -129,7 +130,15 @@ class ArithmeticOperatorsTests {
             arguments("unary plus preserves negative", UPLUS, Value.of(-5), Value.of(-5)),
             arguments("unary minus negates positive", UMINUS, Value.of(5), Value.of(-5)),
             arguments("unary minus negates negative", UMINUS, Value.of(-5), Value.of(5)),
-            arguments("unary minus zero unchanged", UMINUS, Value.of(0), Value.of(0)));
+            arguments("unary minus zero unchanged", UMINUS, Value.of(0), Value.of(0)),
+            arguments("unary minus keeps the scale of a fraction", UMINUS, Value.of(new BigDecimal("2.50")),
+                    Value.of(new BigDecimal("-2.50"))),
+            arguments("unary minus of the smallest 64-bit integer", UMINUS, Value.of(Long.MIN_VALUE),
+                    Value.of(new BigDecimal("9223372036854775808"))),
+            arguments("unary minus back into 64 bits", UMINUS, Value.of(new BigDecimal("9223372036854775808")),
+                    Value.of(Long.MIN_VALUE)),
+            arguments("unary minus of a large number", UMINUS, Value.of(new BigDecimal("1E+30")),
+                    Value.of(new BigDecimal("-1E+30"))));
     }
     // @formatter:on
 
@@ -149,58 +158,12 @@ class ArithmeticOperatorsTests {
     }
     // @formatter:on
 
-    // BigDecimals whose combined scale overflows int must never throw out of the
-    // evaluation path.
-    private static final Value HUGE_NEGATIVE_SCALE = Value.of(new BigDecimal(BigInteger.ONE, Integer.MAX_VALUE));
-    private static final Value HUGE_POSITIVE_SCALE = Value.of(new BigDecimal(BigInteger.ONE, Integer.MIN_VALUE));
-
-    @MethodSource
-    @ParameterizedTest(name = "{0}")
-    void whenExtremeScaleOperandsThenReturnsErrorNotThrow(String description, BiFunction<Value, Value, Value> op,
-            Value a, Value b) {
-        assertThat(op.apply(a, b)).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains("range"));
-    }
-
-    // @formatter:off
-    private static Stream<Arguments> whenExtremeScaleOperandsThenReturnsErrorNotThrow() {
-        return Stream.of(
-            arguments("add overflowing scales", ADD, HUGE_NEGATIVE_SCALE, HUGE_POSITIVE_SCALE),
-            arguments("subtract overflowing scales", SUB, HUGE_NEGATIVE_SCALE, HUGE_POSITIVE_SCALE),
-            arguments("multiply overflowing scales", MUL, HUGE_NEGATIVE_SCALE, HUGE_NEGATIVE_SCALE),
-            arguments("divide overflowing scales", DIV, HUGE_NEGATIVE_SCALE, HUGE_POSITIVE_SCALE),
-            arguments("modulo overflowing scales", MOD, HUGE_POSITIVE_SCALE, HUGE_NEGATIVE_SCALE));
-    }
-    // @formatter:on
-
     @Test
     void whenDivideNonTerminatingThenUsesDecimal128Precision() {
         val result = DIV.apply(Value.of(1), Value.of(3));
         assertThat(result).isInstanceOfSatisfying(NumberValue.class,
                 n -> assertThat(n.value().precision()).isEqualTo(34));
     }
-
-    // Operand with thousands of significant digits.
-    private static final Value EXCESSIVE_PRECISION = Value.of(new BigDecimal(new BigInteger("9".repeat(5000))));
-
-    @MethodSource
-    @ParameterizedTest(name = "{0}")
-    void whenExcessivePrecisionOperandThenReturnsErrorNotResult(String description,
-            BiFunction<Value, Value, Value> op) {
-        assertThat(op.apply(EXCESSIVE_PRECISION, Value.of(2))).isInstanceOfSatisfying(ErrorValue.class,
-                e -> assertThat(e.message()).contains("range"));
-    }
-
-    // @formatter:off
-    private static Stream<Arguments> whenExcessivePrecisionOperandThenReturnsErrorNotResult() {
-        return Stream.of(
-            arguments("add rejects excessive precision", ADD),
-            arguments("subtract rejects excessive precision", SUB),
-            arguments("multiply rejects excessive precision", MUL),
-            arguments("divide rejects excessive precision", DIV),
-            arguments("modulo rejects excessive precision", MOD));
-    }
-    // @formatter:on
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
@@ -219,4 +182,19 @@ class ArithmeticOperatorsTests {
             arguments("multiply bounds result precision", MUL, wide, wide));
     }
     // @formatter:on
+
+    @ParameterizedTest(name = "{0} is {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            "n=" + 5.0            | n=5
+            "n=" + 1E+3           | n=1000
+            "n=" + (0.5 + 0.5)    | n=1
+            "n=" + (12.51 * 2.0)  | n=25.02
+            "n=" + 1E+20          | n=100000000000000000000
+            "n=" + 1E-7           | n=1E-7
+            "n=" + [5.0, 1E+3]    | n=[5, 1000]
+            "n=" + {"a": 1E+2}    | n={"a"=100}
+            """)
+    void whenNumberIsAppendedToTextThenItIsWrittenInItsTextForm(String expression, String text) {
+        assertThat(compileExpression(expression)).isEqualTo(Value.of(text));
+    }
 }

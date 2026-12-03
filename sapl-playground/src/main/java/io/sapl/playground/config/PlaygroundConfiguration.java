@@ -56,14 +56,13 @@ import org.springframework.context.annotation.Primary;
 import java.net.http.HttpClient;
 import java.security.Key;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Optional;
 
 @Configuration
 public class PlaygroundConfiguration {
 
-    private static final String ERROR_EXTERNAL_DATA_SOURCE_BLOCKED = "The call to an external data source has been blocked by the playground application.";
+    static final String ERROR_EXTERNAL_DATA_SOURCE_BLOCKED = "The call to an external data source has been blocked by the playground application.";
 
     private static final Value PIP_CALL_BLOCKED = Value.error(ERROR_EXTERNAL_DATA_SOURCE_BLOCKED);
 
@@ -93,7 +92,7 @@ public class PlaygroundConfiguration {
         var mqtt      = new DummySaplMqttClient(clock, scheduler);
         var keys      = new DummyJWTKeyProvider(clock);
 
-        var broker = new PolicyInformationPointAttributeBroker(Duration.ZERO, inMemoryAttributeRepository);
+        var broker = new PolicyInformationPointAttributeBroker(inMemoryAttributeRepository);
         broker.load(new TimePolicyInformationPoint(clock, scheduler));
         broker.load(new HttpPolicyInformationPoint(webClient));
         broker.load(new TraccarPolicyInformationPoint(webClient));

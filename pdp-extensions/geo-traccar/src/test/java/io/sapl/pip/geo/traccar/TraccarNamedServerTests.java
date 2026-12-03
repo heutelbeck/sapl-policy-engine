@@ -34,7 +34,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
@@ -118,8 +117,10 @@ class TraccarNamedServerTests {
         val ctx = ctx(variablesWith(NAMED_SERVERS_CONFIG), secretsForServers());
 
         try (val stream = pip.server(ctx, (TextValue) Value.of("staging"))) {
-            StreamAssertions.assertThat(stream).awaitsNext(v -> assertThat(v).asInstanceOf(type(ErrorValue.class))
-                    .extracting(ErrorValue::message).asString().contains("staging")).awaitsCompletion();
+            StreamAssertions.assertThat(stream)
+                    .awaitsNext(v -> assertThat(v)
+                            .isEqualTo(Value.error(TraccarPolicyInformationPoint.ERROR_SERVER_NOT_FOUND, "staging")))
+                    .awaitsCompletion();
         }
     }
 

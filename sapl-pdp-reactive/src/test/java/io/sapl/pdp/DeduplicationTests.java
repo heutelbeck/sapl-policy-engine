@@ -68,7 +68,7 @@ class DeduplicationTests {
 
     /**
      * Simplified version of the NestJS demo streaming heartbeat policy.
-     * Removes {@code <jwt.token>} dependency but keeps the {@code <time.now>}
+     * Removes {@code <jwt.token>} attribute dependency but keeps the {@code <time.now>}
      * streaming attribute and obligation that trigger re-evaluation.
      * <p>
      * With a fixed clock at second=10, the condition

@@ -25,16 +25,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import io.sapl.api.model.StreamResult;
+import io.sapl.api.model.Unbound;
 import io.sapl.api.model.Value;
 import io.sapl.util.SaplTesting.Evaluation;
 import lombok.val;
 
 /**
  * Kleene strong 3-valued semantics for {@code &&}/{@code ||}: the dominator
- * ({@code FALSE} for AND, {@code TRUE} for OR) wins regardless of position; an
+ * ({@code FALSE} for AND, {@code TRUE} for OR) wins regardless of position. An
  * error never short-circuits and is only the result when no dominator is
  * present. This must hold uniformly across constant folding, the pure tier, and
- * the stratified pure-then-stream evaluation - in particular a pure-tier error
+ * the stratified pure-then-stream evaluation. In particular a pure-tier error
  * must NOT skip the stream tier, because a stream may yet yield the dominator.
  */
 @DisplayName("NaryBoolean Kleene semantics")
@@ -121,12 +123,12 @@ class NaryBooleanKleeneTests {
         }
     }
 
-    private static Value driveToStableValue(Evaluation eval) {
-        Value value = null;
-        for (var round = 0; round < 5 && value == null; round++) {
-            value = eval.step().result();
+    private static StreamResult driveToStableValue(Evaluation eval) {
+        StreamResult result = Unbound.INSTANCE;
+        for (var round = 0; round < 5 && result instanceof Unbound; round++) {
+            result = eval.step().result();
         }
-        return value;
+        return result;
     }
 
     @Nested

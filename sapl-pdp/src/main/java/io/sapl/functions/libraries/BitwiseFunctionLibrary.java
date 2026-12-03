@@ -108,9 +108,9 @@ public class BitwiseFunctionLibrary {
             ```sapl
             policy "revoke_permission"
             permit
-            transform
                 var WRITE_BIT = 1;
-                subject.permissions = bitwise.clearBit(subject.permissions, WRITE_BIT);
+            transform
+                { "permissions": bitwise.clearBit(subject.permissions, WRITE_BIT) }
             ```
 
             Count active permissions or enabled features using bit counting. This enforces
@@ -128,9 +128,9 @@ public class BitwiseFunctionLibrary {
             ```sapl
             policy "toggle_debug_mode"
             permit action == "toggle_debug";
-            transform
                 var DEBUG_BIT = 7;
-                subject.flags = bitwise.toggleBit(subject.flags, DEBUG_BIT);
+            transform
+                { "flags": bitwise.toggleBit(subject.flags, DEBUG_BIT) }
             ```
             """;
 
@@ -149,8 +149,8 @@ public class BitwiseFunctionLibrary {
     private static final String CONTEXT_BIT   = "Bit";
     private static final String CONTEXT_SHIFT = "Shift";
 
-    private static final String ERROR_POSITION_MUST_BE_BETWEEN_0_AND_63 = " position must be between 0 and 63.";
-    private static final String ERROR_VALUE_OUT_OF_LONG_RANGE           = "Value out of long range.";
+    static final String ERROR_POSITION_MUST_BE_BETWEEN_0_AND_63 = "%s position must be between 0 and 63.";
+    static final String ERROR_VALUE_OUT_OF_LONG_RANGE           = "Value out of long range.";
 
     /**
      * Safely converts NumberValue to long, checking for overflow.
@@ -162,7 +162,7 @@ public class BitwiseFunctionLibrary {
      */
     private static Long toLongSafe(NumberValue number) {
         val value = number.value();
-        if (value.scale() > 0) {
+        if (value.stripTrailingZeros().scale() > 0) {
             return null;
         }
         if (value.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0
@@ -238,8 +238,8 @@ public class BitwiseFunctionLibrary {
             ```sapl
             policy "example"
             permit
-                var all = bitwise.bitwiseOr(subject.directPermissions, subject.inheritedPermissions);
-                bitwise.testBit(all, 5);
+                var allPermissions = bitwise.bitwiseOr(subject.directPermissions, subject.inheritedPermissions);
+                bitwise.testBit(allPermissions, 5);
             ```
             """, schema = RETURNS_NUMBER)
     public static Value bitwiseOr(NumberValue left, NumberValue right) {
@@ -398,9 +398,9 @@ public class BitwiseFunctionLibrary {
             ```sapl
             policy "example"
             permit action == "grant_read";
-            transform
                 var READ_BIT = 0;
-                subject.permissions = bitwise.setBit(subject.permissions, READ_BIT);
+            transform
+                { "permissions": bitwise.setBit(subject.permissions, READ_BIT) }
             ```
             """, schema = RETURNS_NUMBER)
     public static Value setBit(NumberValue value, NumberValue position) {
@@ -445,9 +445,9 @@ public class BitwiseFunctionLibrary {
             ```sapl
             policy "example"
             permit action == "revoke_write";
-            transform
                 var WRITE_BIT = 1;
-                subject.permissions = bitwise.clearBit(subject.permissions, WRITE_BIT);
+            transform
+                { "permissions": bitwise.clearBit(subject.permissions, WRITE_BIT) }
             ```
             """, schema = RETURNS_NUMBER)
     public static Value clearBit(NumberValue value, NumberValue position) {
@@ -493,9 +493,9 @@ public class BitwiseFunctionLibrary {
             ```sapl
             policy "example"
             permit action == "toggle_feature";
-            transform
                 var FEATURE_BIT = 5;
-                subject.flags = bitwise.toggleBit(subject.flags, FEATURE_BIT);
+            transform
+                { "flags": bitwise.toggleBit(subject.flags, FEATURE_BIT) }
             ```
             """, schema = RETURNS_NUMBER)
     public static Value toggleBit(NumberValue value, NumberValue position) {
@@ -937,7 +937,7 @@ public class BitwiseFunctionLibrary {
     private static Value validatePosition(NumberValue position, String context) {
         val value = position.value();
         if (value.compareTo(BigDecimal.valueOf(64)) >= 0 || value.compareTo(BigDecimal.ZERO) < 0) {
-            return Value.error(context + ERROR_POSITION_MUST_BE_BETWEEN_0_AND_63);
+            return Value.error(ERROR_POSITION_MUST_BE_BETWEEN_0_AND_63, context);
         }
         return null;
     }

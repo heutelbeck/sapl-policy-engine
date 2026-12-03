@@ -19,6 +19,7 @@ package io.sapl.pdp.configuration.bundle;
 
 import static io.sapl.pdp.SaplBuildInfo.version;
 import static io.sapl.pdp.configuration.ExtensionFiles.validateIntegrity;
+import static io.sapl.pdp.configuration.ExtensionFiles.valueOf;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -53,6 +54,7 @@ import lombok.val;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -155,26 +157,25 @@ public final class BundleBuilder {
     // engine and can overflow the stack on large inputs.
     private static final Pattern SLUG = Pattern.compile("^(?!-)(?!.*--)[a-z0-9-]+(?<!-)$");
 
-    private static final String ERROR_AMBIGUOUS_SECRETS                        = "Both cleartext and sealed PDP-level secrets were set. Use withSecrets or withSealedSecrets, not both.";
-    private static final String ERROR_ATTRIBUTION_JSON_INVALID                 = "Attribution must be valid JSON text.";
-    private static final String ERROR_BUNDLE_MISSING_PDP_JSON                  = "Bundle is missing pdp.json. Bundles require a pdp.json configuration file.";
-    private static final String ERROR_EXTENSION_NAME_NOT_SLUG                  = "Extension name '%s' must be a slug (lowercase letters, digits, and single hyphens).";
-    private static final String ERROR_EXTENSION_NAME_RESERVED                  = "Extension name '%s' must not end with '-secrets'. Use withExtensionSecrets for sealed data.";
-    private static final String ERROR_EXTENSION_SECRETS_NOT_SEALED             = "Extension secrets '%s' must already be sealed. Use withExtensionSecrets to seal cleartext.";
-    private static final String ERROR_FAILED_TO_CREATE_BUNDLE                  = "Failed to create bundle.";
-    private static final String ERROR_FAILED_TO_WRITE_BUNDLE                   = "Failed to write bundle to path: %s.";
-    private static final String ERROR_POLICY_FILENAME_NULL_EMPTY               = "Policy filename must not be null or empty.";
-    private static final String ERROR_POLICY_SYNTAX_ERRORS                     = "Bundle contains policies with syntax errors:%n%s";
-    private static final String ERROR_PRIVATE_KEY_MUST_BE_ED25519              = "Private key must be Ed25519, got: %s.";
-    private static final String ERROR_PRIVATE_KEY_NULL                         = "Private key must not be null.";
-    private static final String ERROR_SEALED_CONTENT_REQUIRES_RECIPIENT        = "Sealed content requires a sealing recipient key id. Use sealSecretsWith with a keyed recipient or withSealingRecipient.";
-    private static final String ERROR_SEALED_CONTENT_USES_MULTIPLE_RECIPIENTS  = "All sealed bundle leaves must use the same recipient named by the manifest audience.";
-    private static final String ERROR_SEALING_RECIPIENT_WITHOUT_SEALED_CONTENT = "A sealing recipient is set but the bundle carries no sealed content. Remove withSealingRecipient or add sealed secrets.";
-    private static final String ERROR_SECRETS_NOT_SEALED                       = "Secrets must already be sealed. Use withSecrets to seal cleartext.";
-    private static final String ERROR_SECRETS_REQUIRE_KEY                      = "Secrets require a sealing key. Call sealSecretsWith before building.";
+    static final String ERROR_AMBIGUOUS_SECRETS                        = "Both cleartext and sealed PDP-level secrets were set. Use withSecrets or withSealedSecrets, not both.";
+    static final String ERROR_ATTRIBUTION_JSON_INVALID                 = "Attribution must be valid JSON text.";
+    static final String ERROR_BUNDLE_MISSING_PDP_JSON                  = "Bundle is missing pdp.json. Bundles require a pdp.json configuration file.";
+    static final String ERROR_EXTENSION_NAME_NOT_SLUG                  = "Extension name '%s' must be a slug (lowercase letters, digits, and single hyphens).";
+    static final String ERROR_EXTENSION_NAME_RESERVED                  = "Extension name '%s' must not end with '-secrets'. Use withExtensionSecrets for sealed data.";
+    static final String ERROR_EXTENSION_SECRETS_NOT_SEALED             = "Extension secrets '%s' must already be sealed. Use withExtensionSecrets to seal cleartext.";
+    static final String ERROR_FAILED_TO_CREATE_BUNDLE                  = "Failed to create bundle.";
+    static final String ERROR_FAILED_TO_WRITE_BUNDLE                   = "Failed to write bundle to path: %s.";
+    static final String ERROR_POLICY_FILENAME_NULL_EMPTY               = "Policy filename must not be null or empty.";
+    static final String ERROR_POLICY_SYNTAX_ERRORS                     = "Bundle contains policies with syntax errors:%n%s";
+    static final String ERROR_SEALED_CONTENT_REQUIRES_RECIPIENT        = "Sealed content requires a sealing recipient key id. Use sealSecretsWith with a keyed recipient or withSealingRecipient.";
+    static final String ERROR_SEALED_CONTENT_USES_MULTIPLE_RECIPIENTS  = "All sealed bundle leaves must use the same recipient named by the manifest audience.";
+    static final String ERROR_SEALING_RECIPIENT_WITHOUT_SEALED_CONTENT = "A sealing recipient is set but the bundle carries no sealed content. Remove withSealingRecipient or add sealed secrets.";
+    static final String ERROR_SECRETS_NOT_SEALED                       = "Secrets must already be sealed. Use withSecrets to seal cleartext.";
+    static final String ERROR_SECRETS_REQUIRE_KEY                      = "Secrets require a sealing key. Call sealSecretsWith before building.";
 
     private static final JsonMapper MAPPER = JsonMapper.builder()
-            .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS).build();
+            .enable(JsonReadFeature.ALLOW_JAVA_COMMENTS, JsonReadFeature.ALLOW_YAML_COMMENTS)
+            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
     private String                    pdpJson;
     private String                    configurationId;
@@ -319,7 +320,7 @@ public final class BundleBuilder {
     /**
      * Sets the manifest attribution from arbitrary JSON text. The value must be a
      * JSON string or object no larger than
-     * {@link BundleManifest#MAX_ATTRIBUTION_BYTES} bytes when serialized; this is
+     * {@link BundleManifest#MAX_ATTRIBUTION_BYTES} bytes when serialized. This is
      * enforced at build time.
      *
      * @param attributionJson
@@ -424,10 +425,11 @@ public final class BundleBuilder {
      */
     public BundleBuilder signWith(PrivateKey privateKey, String keyId) {
         if (privateKey == null) {
-            throw new IllegalArgumentException(ERROR_PRIVATE_KEY_NULL);
+            throw new IllegalArgumentException(BundleSigner.ERROR_PRIVATE_KEY_NULL);
         }
         if (!Set.of("Ed25519", "EdDSA").contains(privateKey.getAlgorithm())) {
-            throw new IllegalArgumentException(ERROR_PRIVATE_KEY_MUST_BE_ED25519.formatted(privateKey.getAlgorithm()));
+            throw new IllegalArgumentException(
+                    BundleSigner.ERROR_PRIVATE_KEY_MUST_BE_ED25519.formatted(privateKey.getAlgorithm()));
         }
         this.signingKey   = privateKey;
         this.signingKeyId = keyId != null ? keyId : "default";
@@ -507,7 +509,8 @@ public final class BundleBuilder {
      * @param name
      * the extension name (a slug, e.g. {@code paratron-gateway})
      * @param jsonContent
-     * the extension's JSON content
+     * the extension's JSON content, the build fails if it is null or not JSON of
+     * the value model
      *
      * @return this builder for method chaining
      *
@@ -535,7 +538,8 @@ public final class BundleBuilder {
      * @param name
      * the extension name (a slug, e.g. {@code paratron-gateway})
      * @param jsonContent
-     * the extension's secret JSON content
+     * the extension's secret JSON content, the build fails if it is null or not
+     * JSON of the value model
      *
      * @return this builder for method chaining
      *
@@ -713,8 +717,8 @@ public final class BundleBuilder {
         val allSecretNames = new LinkedHashSet<>(extensionSecrets.keySet());
         allSecretNames.addAll(sealedExtensionSecrets.keySet());
         validateIntegrity(requiredExtensions, extensions.keySet(), allSecretNames);
+        val allFiles = assembleFiles(resolvePdpJson(requiredExtensions));
         try (val zipStream = new ZipOutputStream(outputStream)) {
-            val allFiles = assembleFiles(resolvePdpJson(requiredExtensions));
             val manifest = buildManifest(allFiles);
 
             for (val entry : allFiles.entrySet()) {
@@ -735,19 +739,21 @@ public final class BundleBuilder {
         allFiles.putAll(policies);
 
         if (secrets != null) {
-            allFiles.put(ExtensionFiles.SEALED_SECRETS_FILE, sealDocument(secrets));
+            allFiles.put(ExtensionFiles.SEALED_SECRETS_FILE, sealDocument(ExtensionFiles.SECRETS_FILE, secrets));
         }
         if (sealedSecrets != null) {
             allFiles.put(ExtensionFiles.SEALED_SECRETS_FILE, sealedSecrets);
         }
         for (val entry : extensions.entrySet()) {
-            allFiles.put(ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.EXTENSION_SUFFIX,
-                    entry.getValue());
+            val fileName = ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.EXTENSION_SUFFIX;
+            valueOf(fileName, entry.getValue());
+            allFiles.put(fileName, entry.getValue());
         }
         for (val entry : extensionSecrets.entrySet()) {
+            val fileName = ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.EXTENSION_SECRETS_SUFFIX;
             allFiles.put(
                     ExtensionFiles.EXTENSION_PREFIX + entry.getKey() + ExtensionFiles.SEALED_EXTENSION_SECRETS_SUFFIX,
-                    sealDocument(entry.getValue()));
+                    sealDocument(fileName, entry.getValue()));
         }
         for (val entry : sealedExtensionSecrets.entrySet()) {
             allFiles.put(
@@ -879,8 +885,8 @@ public final class BundleBuilder {
         }
     }
 
-    private String sealDocument(String jsonContent) {
-        return ValueJsonMarshaller.toJsonString(ValueSealer.seal(secretsSealingKey, Value.ofJson(jsonContent)));
+    private String sealDocument(String fileName, String jsonContent) {
+        return ValueJsonMarshaller.toJsonString(ValueSealer.seal(secretsSealingKey, valueOf(fileName, jsonContent)));
     }
 
     private static String algorithmToJson(CombiningAlgorithm algorithm) {

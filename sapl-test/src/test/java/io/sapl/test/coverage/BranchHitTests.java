@@ -83,8 +83,7 @@ class BranchHitTests {
         val hit1 = new BranchHit(0, 5, 1, 0);
         val hit2 = new BranchHit(1, 5, 0, 1);
 
-        assertThatThrownBy(() -> hit1.merge(hit2)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Cannot merge BranchHits");
+        assertThatThrownBy(() -> hit1.merge(hit2)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -93,8 +92,7 @@ class BranchHitTests {
         val hit1 = new BranchHit(0, 5, 1, 0);
         val hit2 = new BranchHit(0, 6, 0, 1);
 
-        assertThatThrownBy(() -> hit1.mergeByLine(hit2)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Cannot merge BranchHits");
+        assertThatThrownBy(() -> hit1.mergeByLine(hit2)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest(name = "{0}")

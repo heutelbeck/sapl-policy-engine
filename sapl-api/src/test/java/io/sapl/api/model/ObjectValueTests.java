@@ -70,7 +70,7 @@ class ObjectValueTests {
             assertThat(first).hasSize(1);
             val secondValue = Value.of(2);
             assertThatThrownBy(() -> builder.put("k2", secondValue)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("already been used");
+                    .hasMessage(ObjectValue.ERROR_BUILDER_ALREADY_USED);
         }
 
         @Test
@@ -81,7 +81,7 @@ class ObjectValueTests {
 
             val newValue = Value.of("new");
             assertThatThrownBy(() -> builder.put("newKey", newValue)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("already been used");
+                    .hasMessage(ObjectValue.ERROR_BUILDER_ALREADY_USED);
         }
 
         @Test
@@ -92,7 +92,7 @@ class ObjectValueTests {
 
             var moreEntries = Map.<String, Value>of("key2", Value.of("value2"));
             assertThatThrownBy(() -> builder.putAll(moreEntries)).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("already been used");
+                    .hasMessage(ObjectValue.ERROR_BUILDER_ALREADY_USED);
         }
 
         @Test
@@ -102,7 +102,7 @@ class ObjectValueTests {
             builder.build();
 
             assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("already been used");
+                    .hasMessage(ObjectValue.ERROR_BUILDER_ALREADY_USED);
         }
 
         @Test
@@ -148,10 +148,7 @@ class ObjectValueTests {
             var obj    = ObjectValue.builder().put("key", Value.of(1)).build();
             var result = obj.get(null);
 
-            assertThat(result).isInstanceOf(ErrorValue.class);
-            if (result instanceof ErrorValue error) {
-                assertThat(error.message()).contains("Object key cannot be null");
-            }
+            assertThat(result).isEqualTo(Value.error(ObjectValue.ERROR_OBJECT_KEY_CANNOT_BE_NULL));
         }
 
         @Test
@@ -161,10 +158,8 @@ class ObjectValueTests {
             var obj    = ObjectValue.builder().put("key", Value.of(1)).build();
             var result = obj.get(123);
 
-            assertThat(result).isInstanceOf(ErrorValue.class);
-            if (result instanceof ErrorValue error) {
-                assertThat(error.message()).contains("Invalid key type", "String", "Integer");
-            }
+            assertThat(result)
+                    .isEqualTo(Value.error(ObjectValue.ERROR_INVALID_KEY_TYPE, Integer.class.getSimpleName()));
         }
 
         @Test

@@ -256,37 +256,67 @@ class MathFunctionLibraryTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("errorCases")
     void whenInvalidInputThenReturnsError(String description, Value result, String expectedMessage) {
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains(expectedMessage);
+        assertThat(result).isEqualTo(Value.error(expectedMessage));
     }
 
     private static Stream<Arguments> errorCases() {
         return Stream.of(
                 // pow errors
                 arguments("pow(-1, 0.5) - NaN result", MathFunctionLibrary.pow(num(-1.0), num(0.5)),
-                        "Power operation resulted in NaN"),
+                        MathFunctionLibrary.ERROR_POWER_RESULTED_IN_NAN),
                 // sqrt errors
                 arguments("sqrt(-1) - negative value", MathFunctionLibrary.sqrt(num(-1.0)),
-                        "Cannot calculate square root of a negative number"),
+                        MathFunctionLibrary.ERROR_SQRT_NEGATIVE),
                 // clamp errors
                 arguments("clamp with min > max", MathFunctionLibrary.clamp(num(5.0), num(10.0), num(0.0)),
-                        "Minimum must be less than or equal to maximum"),
+                        MathFunctionLibrary.ERROR_MIN_GREATER_THAN_MAX),
                 // log errors
                 arguments("log(0) - zero value", MathFunctionLibrary.log(num(0.0)),
-                        "Logarithm requires a positive value"),
+                        MathFunctionLibrary.ERROR_LOG_REQUIRES_POSITIVE),
                 arguments("log(-1) - negative value", MathFunctionLibrary.log(num(-1.0)),
-                        "Logarithm requires a positive value"),
+                        MathFunctionLibrary.ERROR_LOG_REQUIRES_POSITIVE),
                 arguments("log10(0) - zero value", MathFunctionLibrary.log10(num(0.0)),
-                        "Logarithm requires a positive value"),
+                        MathFunctionLibrary.ERROR_LOG_REQUIRES_POSITIVE),
                 arguments("log10(-1) - negative value", MathFunctionLibrary.log10(num(-1.0)),
-                        "Logarithm requires a positive value"),
+                        MathFunctionLibrary.ERROR_LOG_REQUIRES_POSITIVE),
                 arguments("logb(-1, 10) - negative value", MathFunctionLibrary.logb(num(-1.0), num(10.0)),
-                        "Logarithm requires a positive value"),
+                        MathFunctionLibrary.ERROR_LOG_REQUIRES_POSITIVE),
                 arguments("logb(10, 1) - base 1", MathFunctionLibrary.logb(num(10.0), num(1.0)),
-                        "Logarithm base must be positive and not equal to 1"),
+                        MathFunctionLibrary.ERROR_BASE_INVALID),
                 arguments("logb(10, -2) - negative base", MathFunctionLibrary.logb(num(10.0), num(-2.0)),
-                        "Logarithm base must be positive and not equal to 1"),
+                        MathFunctionLibrary.ERROR_BASE_INVALID),
                 arguments("logb(10, 0) - zero base", MathFunctionLibrary.logb(num(10.0), num(0.0)),
-                        "Logarithm base must be positive and not equal to 1"));
+                        MathFunctionLibrary.ERROR_BASE_INVALID));
+    }
+
+    private static NumberValue exact(String number) {
+        return (NumberValue) Value.of(new BigDecimal(number));
+    }
+
+    @MethodSource
+    @DisplayName("clamp compares exactly and returns the selected number unchanged")
+    @ParameterizedTest(name = "clamp({0}, {1}, {2}) = {3}")
+    void whenClampingNumbersBeyondDoublePrecisionThenResultIsExact(String value, String minimum, String maximum,
+            String expected) {
+        val actual = MathFunctionLibrary.clamp(exact(value), exact(minimum), exact(maximum));
+
+        assertThat(actual).isInstanceOfSatisfying(NumberValue.class,
+                number -> assertThat(number.value().toPlainString()).isEqualTo(expected));
+    }
+
+    private static Stream<Arguments> whenClampingNumbersBeyondDoublePrecisionThenResultIsExact() {
+        return Stream.of(arguments("9007199254740993", "0", "9007199254740999", "9007199254740993"),
+                arguments("1.23456789012345678901", "0", "10", "1.23456789012345678901"),
+                arguments("9007199254740992", "9007199254740993", "9007199254740995", "9007199254740993"),
+                arguments("9007199254740997", "9007199254740993", "9007199254740995", "9007199254740995"));
+    }
+
+    @Test
+    @DisplayName("clamp rejects reversed bounds that are equal as doubles")
+    void whenClampBoundsDifferBeyondDoublePrecisionThenTheirOrderIsStillValidated() {
+        val actual = MathFunctionLibrary.clamp(exact("9007199254740992"), exact("9007199254740993"),
+                exact("9007199254740992"));
+
+        assertThat(actual).isInstanceOf(ErrorValue.class);
     }
 }

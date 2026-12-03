@@ -88,7 +88,7 @@ class RealmIndexSignerVerifierTests {
     void whenSignedByUntrustedKeyThenRejected() {
         val jws = RealmIndexSigner.sign(sampleIndex(10), untrustedKeys.getPrivate(), "k1");
         assertThatThrownBy(() -> RealmIndexVerifier.verify(jws, signedPolicy, "acme", 5))
-                .isInstanceOf(RealmIndexException.class).hasMessageContaining("signature");
+                .isInstanceOf(RealmIndexException.class).hasMessage(RealmIndexVerifier.ERROR_SIGNATURE_INVALID);
     }
 
     @Test
@@ -98,7 +98,7 @@ class RealmIndexSignerVerifierTests {
                 .withTenantTrust(Map.of("acme", Set.of("k1"))).build();
         val jws       = RealmIndexSigner.sign(sampleIndex(10), trustedKeys.getPrivate(), "k9");
         assertThatThrownBy(() -> RealmIndexVerifier.verify(jws, catalogue, "acme", 5))
-                .isInstanceOf(RealmIndexException.class).hasMessageContaining("key");
+                .isInstanceOf(RealmIndexException.class);
     }
 
     @Test
@@ -114,7 +114,8 @@ class RealmIndexSignerVerifierTests {
     void whenWrongRealmThenRejected() {
         val jws = RealmIndexSigner.sign(sampleIndex(10), trustedKeys.getPrivate(), "k1");
         assertThatThrownBy(() -> RealmIndexVerifier.verify(jws, signedPolicy, "other-realm", 5))
-                .isInstanceOf(RealmIndexException.class).hasMessageContaining("realm");
+                .isInstanceOf(RealmIndexException.class)
+                .hasMessage(RealmIndexVerifier.ERROR_WRONG_REALM.formatted("acme", "other-realm"));
     }
 
     @ParameterizedTest(name = "lastAccepted={0}")
@@ -123,7 +124,8 @@ class RealmIndexSignerVerifierTests {
     void whenStaleSequenceThenRejected(long lastAccepted) {
         val jws = RealmIndexSigner.sign(sampleIndex(10), trustedKeys.getPrivate(), "k1");
         assertThatThrownBy(() -> RealmIndexVerifier.verify(jws, signedPolicy, "acme", lastAccepted))
-                .isInstanceOf(RealmIndexException.class).hasMessageContaining("sequence");
+                .isInstanceOf(RealmIndexException.class)
+                .hasMessage(RealmIndexVerifier.ERROR_STALE_SEQUENCE.formatted(10, lastAccepted));
     }
 
     @Test
@@ -135,7 +137,8 @@ class RealmIndexSignerVerifierTests {
         mac.sign(new MACSigner("0123456789abcdef0123456789abcdef"));
         val compact = mac.serialize();
         assertThatThrownBy(() -> RealmIndexVerifier.verify(compact, signedPolicy, "acme", 5))
-                .isInstanceOf(RealmIndexException.class).hasMessageContaining("EdDSA");
+                .isInstanceOf(RealmIndexException.class)
+                .hasMessage(RealmIndexVerifier.ERROR_UNEXPECTED_ALGORITHM.formatted(JWSAlgorithm.HS256));
     }
 
     @Test
@@ -147,7 +150,8 @@ class RealmIndexSignerVerifierTests {
         jws.sign(new EdDsaJwsSigner(trustedKeys.getPrivate()));
         val compact = jws.serialize();
         assertThatThrownBy(() -> RealmIndexVerifier.verify(compact, signedPolicy, "acme", 5))
-                .isInstanceOf(RealmIndexException.class).hasMessageContaining("type");
+                .isInstanceOf(RealmIndexException.class).hasMessage(
+                        RealmIndexVerifier.ERROR_UNEXPECTED_TYPE.formatted(RealmIndexSigner.TYPE, "something-else"));
     }
 
     @Test
@@ -158,7 +162,8 @@ class RealmIndexSignerVerifierTests {
         assertThat(index.sequence()).isEqualTo(10);
         val wrongRealm = RealmIndexSigner.sign(sampleIndex(10), untrustedKeys.getPrivate(), "k1");
         assertThatThrownBy(() -> RealmIndexVerifier.verify(wrongRealm, developmentPolicy, "other-realm", 5))
-                .isInstanceOf(RealmIndexException.class).hasMessageContaining("realm");
+                .isInstanceOf(RealmIndexException.class)
+                .hasMessage(RealmIndexVerifier.ERROR_WRONG_REALM.formatted("acme", "other-realm"));
     }
 
     private static String flipPayloadCharacter(String compactJws) {

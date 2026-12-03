@@ -17,13 +17,14 @@
  */
 package io.sapl.node.cli.support;
 
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.node.cli.options.NamedSubscriptionOptions;
 import io.sapl.node.cli.options.SubscriptionInputOptions;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -36,13 +37,13 @@ public class SubscriptionResolver {
 
     private static final Path STDIN_MARKER = Path.of("-");
 
-    private static final String ERROR_INVALID_JSON_VALUE          = "Error: Invalid JSON value: %s.";
-    private static final String ERROR_READING_STDIN               = "Error: Failed to read subscription from stdin: %s.";
-    private static final String ERROR_READING_SUBSCRIPTION_FILE   = "Error: Failed to read subscription file: %s.";
-    private static final String ERROR_SECRETS_NOT_OBJECT          = "Error: --secrets value must be a JSON object.";
-    private static final String ERROR_SUBSCRIPTION_FILE_NOT_FOUND = "Error: Subscription file not found: %s.";
-    private static final String ERROR_SUBSCRIPTION_INVALID_JSON   = "Error: Invalid JSON in subscription: %s.";
-    private static final String ERROR_SUBSCRIPTION_REQUIRED       = "Error: No subscription provided. Use -s/-a/-r flags or -f <file> (-f - for stdin).";
+    static final String ERROR_INVALID_JSON_VALUE          = "Error: Invalid JSON value: %s.";
+    static final String ERROR_READING_STDIN               = "Error: Failed to read subscription from stdin: %s";
+    static final String ERROR_READING_SUBSCRIPTION_FILE   = "Error: Failed to read subscription file: %s";
+    static final String ERROR_SECRETS_NOT_OBJECT          = "Error: --secrets value must be a JSON object.";
+    static final String ERROR_SUBSCRIPTION_FILE_NOT_FOUND = "Error: Subscription file not found: %s.";
+    static final String ERROR_SUBSCRIPTION_INVALID_JSON   = "Error: Invalid JSON in subscription: %s";
+    static final String ERROR_SUBSCRIPTION_REQUIRED       = "Error: No subscription provided. Use -s/-a/-r flags or -f <file> (-f - for stdin).";
 
     public static AuthorizationSubscription resolve(SubscriptionInputOptions subscriptionInput, JsonMapper mapper) {
         if (subscriptionInput != null) {
@@ -92,20 +93,20 @@ public class SubscriptionResolver {
         }
     }
 
-    private static JsonNode parseJson(JsonMapper mapper, String value) {
+    private static Value parseJson(JsonMapper mapper, String value) {
         try {
-            return mapper.readTree(value);
+            return mapper.readValue(value, Value.class);
         } catch (JacksonException e) {
             throw new IllegalArgumentException(ERROR_INVALID_JSON_VALUE.formatted(value), e);
         }
     }
 
-    private static JsonNode parseSecretsJson(JsonMapper mapper, String value) {
-        val node = parseJson(mapper, value);
-        if (!node.isObject()) {
+    private static Value parseSecretsJson(JsonMapper mapper, String value) {
+        val secrets = parseJson(mapper, value);
+        if (!(secrets instanceof ObjectValue)) {
             throw new IllegalArgumentException(ERROR_SECRETS_NOT_OBJECT);
         }
-        return node;
+        return secrets;
     }
 
     private static AuthorizationSubscription deserializeSubscription(JsonMapper mapper, String json) {

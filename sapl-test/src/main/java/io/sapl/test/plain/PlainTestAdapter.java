@@ -79,13 +79,13 @@ public class PlainTestAdapter {
     /**
      * Executes tests and streams events as they progress, for interactive
      * progress reporting. The run executes on a virtual thread so the caller
-     * pulls events live via {@link Stream#awaitNext()}; close the stream to
+     * pulls events live via {@link Stream#awaitNext()}. Close the stream to
      * stop consuming early.
      * <p>
      * Events emitted:
      * <ul>
-     * <li>{@link ScenarioCompleted} - after each scenario completes</li>
-     * <li>{@link ExecutionCompleted} - once at the end with aggregated results</li>
+     * <li>{@link ScenarioCompleted}: after each scenario completes</li>
+     * <li>{@link ExecutionCompleted}: once at the end with aggregated results</li>
      * </ul>
      *
      * @param config the test configuration
@@ -144,7 +144,7 @@ public class PlainTestAdapter {
             var parseTree = SaplTestParser.parse(testDoc.sourceCode());
             results.addAll(executeParseTree(testDoc, parseTree, config));
         } catch (RuntimeException e) {
-            // Parse error - create error result for the whole document so that a
+            // Parse error. Create an error result for the whole document so that a
             // single malformed document cannot abort the aggregated execution.
             results.add(ScenarioResult.error(testDoc.id(), testDoc.name(), "Parse Error", Duration.ZERO, e, null));
         }

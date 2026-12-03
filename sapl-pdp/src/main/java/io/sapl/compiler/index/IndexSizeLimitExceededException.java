@@ -31,7 +31,7 @@ public class IndexSizeLimitExceededException extends RuntimeException {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
-    private static final String ERROR_INDEX_SIZE_LIMIT = "Index node count %d exceeds limit %d";
+    static final String ERROR_INDEX_SIZE_LIMIT = "Index node count %d exceeds limit %d.";
 
     public IndexSizeLimitExceededException(int actualSize, int limit) {
         super(ERROR_INDEX_SIZE_LIMIT.formatted(actualSize, limit));

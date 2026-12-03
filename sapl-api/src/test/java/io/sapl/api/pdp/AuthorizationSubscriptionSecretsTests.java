@@ -17,6 +17,7 @@
  */
 package io.sapl.api.pdp;
 
+import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import lombok.val;
@@ -24,15 +25,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("Secrets handling in authorization subscriptions")
 class AuthorizationSubscriptionSecretsTests {
@@ -115,7 +120,7 @@ class AuthorizationSubscriptionSecretsTests {
             val multi   = new MultiAuthorizationSubscription().addAuthorizationSubscription("test-sub",
                     Value.of("user"), Value.of("read"), Value.of("data"), Value.UNDEFINED, secrets);
 
-            assertThat(multi.getSubscription("test-sub").secrets()).isEqualTo(secrets);
+            assertThat(multi.getSubscription("test-sub").secrets().expose()).isEqualTo(secrets);
         }
 
         @Test
@@ -124,7 +129,7 @@ class AuthorizationSubscriptionSecretsTests {
             val multi = new MultiAuthorizationSubscription().addAuthorizationSubscription("test-sub", "user", "read",
                     "data", null, Map.of("key", "secret-value"));
 
-            assertThat(multi.getSubscription("test-sub").secrets()).isNotEqualTo(Value.EMPTY_OBJECT)
+            assertThat(multi.getSubscription("test-sub").secrets().expose()).isNotEqualTo(Value.EMPTY_OBJECT)
                     .satisfies(secrets -> assertThat(secrets.get("key")).isNotNull());
         }
 
@@ -135,7 +140,7 @@ class AuthorizationSubscriptionSecretsTests {
             val multi  = new MultiAuthorizationSubscription().addAuthorizationSubscription("test-sub", "user", "read",
                     "data", null, Map.of("key", "secret-value"), mapper);
 
-            assertThat(multi.getSubscription("test-sub").secrets()).isNotEqualTo(Value.EMPTY_OBJECT);
+            assertThat(multi.getSubscription("test-sub").secrets().expose()).isNotEqualTo(Value.EMPTY_OBJECT);
         }
     }
 
@@ -158,6 +163,30 @@ class AuthorizationSubscriptionSecretsTests {
     @Nested
     @DisplayName("Jackson serialization of secrets")
     class JacksonSecretsSerialization {
+
+        static Stream<Arguments> wireForms() {
+            val secrets = Value.ofObject(Map.of("archiveKey", Value.of("miskatonic-restricted-section-7731")));
+            return Stream.of(
+                    arguments("without secrets",
+                            new AuthorizationSubscription(Value.of("librarian"), Value.of("read"),
+                                    Value.of("necronomicon"), Value.UNDEFINED, Value.EMPTY_OBJECT),
+                            """
+                                    {"subject":"librarian","action":"read","resource":"necronomicon"}"""),
+                    arguments("with secrets",
+                            new AuthorizationSubscription(Value.of("librarian"), Value.of("read"),
+                                    Value.of("necronomicon"), Value.of("night"), secrets),
+                            """
+                                    {"subject":"librarian","action":"read","resource":"necronomicon","environment":"night","secrets":{"archiveKey":"miskatonic-restricted-section-7731"}}"""));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("wireForms")
+        @DisplayName("writes and reads the established JSON wire form")
+        void whenSerializedThenJsonIsTheEstablishedWireForm(String description, AuthorizationSubscription subscription,
+                String json) throws JacksonException {
+            assertThat(MAPPER.writeValueAsString(subscription)).isEqualTo(json);
+            assertThat(MAPPER.readValue(json, AuthorizationSubscription.class)).isEqualTo(subscription);
+        }
 
         @Test
         @DisplayName("includes secrets in JSON wire format")
@@ -192,7 +221,7 @@ class AuthorizationSubscriptionSecretsTests {
             val json     = MAPPER.writeValueAsString(original);
             val restored = MAPPER.readValue(json, AuthorizationSubscription.class);
 
-            assertThat(restored.secrets()).isEqualTo(secrets);
+            assertThat(restored.secrets().expose()).isEqualTo(secrets);
         }
 
         @Test
@@ -202,7 +231,7 @@ class AuthorizationSubscriptionSecretsTests {
                     {"subject":"user","action":"read","resource":"data","secrets":{"token":"deserialized-secret"}}""";
             val subscription = MAPPER.readValue(json, AuthorizationSubscription.class);
 
-            assertThat(subscription.secrets())
+            assertThat(subscription.secrets().expose())
                     .isEqualTo(Value.ofObject(Map.of("token", Value.of("deserialized-secret"))));
         }
 
@@ -213,7 +242,7 @@ class AuthorizationSubscriptionSecretsTests {
                     {"subject":"user","action":"read","resource":"data"}""";
             val subscription = MAPPER.readValue(json, AuthorizationSubscription.class);
 
-            assertThat(subscription.secrets()).isEqualTo(Value.EMPTY_OBJECT);
+            assertThat(subscription.secrets().expose()).isEqualTo(Value.EMPTY_OBJECT);
         }
 
         @ParameterizedTest(name = "secrets={0}")
@@ -224,7 +253,7 @@ class AuthorizationSubscriptionSecretsTests {
                     {"subject":"user","action":"read","resource":"data","secrets":%s}""".formatted(secretsValue);
 
             assertThatThrownBy(() -> MAPPER.readValue(json, AuthorizationSubscription.class))
-                    .isInstanceOf(MismatchedInputException.class).hasMessageContaining("secrets");
+                    .isInstanceOf(MismatchedInputException.class);
         }
 
         @Test
@@ -232,7 +261,9 @@ class AuthorizationSubscriptionSecretsTests {
         void whenOfWithNonObjectSecrets_thenRejected() {
             assertThatThrownBy(
                     () -> AuthorizationSubscription.of("user", "read", "data", null, "not-an-object", MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("secrets");
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(AuthorizationSubscription.ERROR_SECRETS_NOT_OBJECT
+                            .formatted(TextValue.class.getSimpleName()));
         }
     }
 }

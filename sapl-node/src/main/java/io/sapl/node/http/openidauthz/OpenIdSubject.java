@@ -18,6 +18,7 @@
 package io.sapl.node.http.openidauthz;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.sapl.api.model.Value;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 
@@ -35,4 +36,4 @@ import java.util.Map;
 record OpenIdSubject(
         @NotBlank @Schema(example = "user", requiredMode = Schema.RequiredMode.REQUIRED) String type,
         @NotBlank @Schema(example = "alice@acmecorp.com", requiredMode = Schema.RequiredMode.REQUIRED) String id,
-        @Schema(description = "Free-form attributes such as department, ip_address, or device_id.") Map<String, Object> properties) {}
+        @Schema(description = "Free-form attributes such as department, ip_address, or device_id.", implementation = Map.class) Map<String, Value> properties) {}

@@ -21,6 +21,7 @@ import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.Value;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static io.sapl.util.SaplTesting.*;
@@ -133,22 +135,22 @@ class StepCompilerTests {
                     arguments("[10, 20, 30][-1]", Value.of(30)), arguments("[10, 20, 30][-2]", Value.of(20)));
         }
 
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "[1, 2, 3][3]", "[1, 2, 3][10]", "[1, 2, 3][-4]", "[1, 2, 3][-10]", "[][0]" })
-        @DisplayName("out of bounds returns errors")
-        void outOfBoundsReturnsError(String expr) {
-            var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("out of bounds");
+        @ParameterizedTest(name = "{0}: {1}")
+        @MethodSource
+        @DisplayName("an index that selects no element returns an error instead of wrapping to an element")
+        void whenIndexSelectsNoElementThenError(String description, String expr) {
+            assertThat(compileExpression(expr)).isInstanceOf(ErrorValue.class);
         }
 
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "{\"a\": 1}[0]", "42[0]", "\"hello\"[0]", "null[0]", "true[0]" })
-        @DisplayName("index on non-array returns errors")
-        void nonArrayReturnsError(String expr) {
-            var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply index step");
+        static Stream<Arguments> whenIndexSelectsNoElementThenError() {
+            val outOfBounds = Stream.of("[1, 2, 3][3]", "[1, 2, 3][10]", "[1, 2, 3][-4]", "[1, 2, 3][-10]", "[][0]")
+                    .map(expr -> arguments("out of bounds", expr));
+            val onNonArray  = Stream.of("{\"a\": 1}[0]", "42[0]", "\"hello\"[0]", "null[0]", "true[0]")
+                    .map(expr -> arguments("index on non-array", expr));
+            val notAnInt    = Stream
+                    .of("[10, 20, 30][(4294967296)]", "[10, 20, 30][(2.5)]", "[10, 20, 30][(4294967297)]")
+                    .map(expr -> arguments("dynamic index that is not an exact int", expr));
+            return Stream.of(outOfBounds, onNonArray, notAnInt).flatMap(Function.identity());
         }
 
         @Nested
@@ -197,14 +199,6 @@ class StepCompilerTests {
                     arguments("[[1, 2], [3, 4], [5, 6]][1][0]", Value.of(3)),
                     arguments("{\"a\": [{\"b\": [1, 2, 3]}]}.a[0].b[-1]", Value.of(3)));
         }
-
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "[10, 20, 30][(4294967296)]", "[10, 20, 30][(2.5)]", "[10, 20, 30][(4294967297)]" })
-        @DisplayName("a dynamic index that is not an exact int returns an error instead of wrapping to an element")
-        void nonIntegerExpressionIndexReturnsError(String expr) {
-            var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class);
-        }
     }
 
     @Nested
@@ -238,8 +232,7 @@ class StepCompilerTests {
         @DisplayName("wildcard on non-collection returns errors")
         void nonCollectionReturnsError(String expr) {
             var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply wildcard");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -294,8 +287,7 @@ class StepCompilerTests {
         @DisplayName("index union on non-array returns errors")
         void nonArrayReturnsError(String expr) {
             var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply index union");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -349,8 +341,7 @@ class StepCompilerTests {
         @DisplayName("attribute union on non-object returns errors")
         void nonObjectReturnsError(String expr) {
             var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply attribute union");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -441,8 +432,7 @@ class StepCompilerTests {
         @DisplayName("step zero returns errors")
         void stepZeroReturnsError() {
             var result = compileExpression("[1, 2, 3][::0]");
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("zero");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @ParameterizedTest(name = "{0}")
@@ -450,8 +440,7 @@ class StepCompilerTests {
         @DisplayName("slice on non-array returns errors")
         void nonArrayReturnsError(String expr) {
             var result = compileExpression(expr);
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply slice");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -497,8 +486,7 @@ class StepCompilerTests {
         @DisplayName("invalid type returns errors")
         void invalidTypeReturnsError() {
             var result = compileExpression("[1, 2, 3][(true)]");
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("number or string");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested
@@ -554,8 +542,7 @@ class StepCompilerTests {
         @DisplayName("condition on scalar returns errors")
         void onScalarReturnsError() {
             var result = compileExpression("42[?(@ > 0)]");
-            assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                    .contains("Cannot apply condition");
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Nested

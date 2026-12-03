@@ -22,12 +22,16 @@ import com.networknt.schema.Error;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.*;
-import io.sapl.compiler.util.BoundedRegex;
-import io.sapl.compiler.util.BoundedRegularExpressionFactory;
+import io.sapl.compiler.util.LinearRegex;
+import io.sapl.compiler.util.LinearRegularExpressionFactory;
+import io.sapl.compiler.util.SchemaErrors;
 import lombok.val;
+import tools.jackson.databind.cfg.JsonNodeFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 
 @FunctionLibrary(name = SchemaValidationLibrary.NAME, description = SchemaValidationLibrary.DESCRIPTION, libraryDocumentation = SchemaValidationLibrary.DOCUMENTATION)
 public class SchemaValidationLibrary {
@@ -56,9 +60,8 @@ public class SchemaValidationLibrary {
             ```sapl
             policy "validate request body"
             permit
-                action == "api:create"
-            where
-                var schema = {
+                action == "api:create";
+                var bodySchema = {
                     "type": "object",
                     "properties": {
                         "name": { "type": "string", "minLength": 1 },
@@ -66,7 +69,7 @@ public class SchemaValidationLibrary {
                     },
                     "required": ["name"]
                 };
-                jsonschema.isCompliant(resource.body, schema);
+                jsonschema.isCompliant(resource.body, bodySchema);
             ```
 
             Example: `resource.body = {"name": "Alice", "age": 30}`. Schema requires
@@ -82,7 +85,6 @@ public class SchemaValidationLibrary {
             ```sapl
             policy "validate with shared schemas"
             permit
-            where
                 var addressSchema = {
                     "$id": "https://example.com/address",
                     "type": "object",
@@ -114,8 +116,7 @@ public class SchemaValidationLibrary {
             ```sapl
             policy "reject with details"
             deny
-                action == "submit"
-            where
+                action == "submit";
                 var result = jsonschema.validate(resource.form, resource.formSchema);
                 !result.valid;
             obligation
@@ -125,10 +126,39 @@ public class SchemaValidationLibrary {
             Example: If `resource.form = {"zip": "ABC"}` fails pattern validation,
             `result.errors` contains: `[{"path": "/zip", "message": "does not match
             pattern ^[0-9]{5}$", "type": "pattern", "schemaPath": "/properties/zip"}]`.
+
+            ## Patterns
+
+            The `pattern` and `patternProperties` keywords use the syntax of the Rust
+            regex crate (https://docs.rs/regex/1.13.2/regex/#syntax), the same syntax as
+            the `=~` operator, and are matched in time linear in the length of the text. A
+            pattern matches if it matches any part of the text, and `$` matches at
+            the end of the text only. Look-around, backreferences and atomic groups do
+            not exist in this syntax. A schema with a pattern the regex engine refuses is
+            an error, even if the subject never reaches the pattern. A rule written with
+            look-ahead is written as several `pattern` keywords under `allOf` instead:
+            `{"type": "string", "minLength": 12, "allOf": [{"pattern": "[0-9]"}, {"pattern": "[A-Z]"}]}`.
+
+            A text longer than the text limit that a pattern would search makes the
+            validation an error, and so does a property name longer than the text limit
+            anywhere in the subject.
+
+            The Java engine and the Rust engine differ for a schema of draft 6 or draft 7
+            with one of these assertions in a key of `patternProperties`: an ASCII word
+            boundary (`(?-u:\\b)`, `(?-u:\\B)`, `(?-u:\\b{start})`, `(?-u:\\b{end})`), a half
+            word boundary (`\\b{start-half}`, `\\b{end-half}`) or a line anchor of the mode
+            `(?mR)`. The Java engine reads such a key like any other pattern. The Rust
+            engine refuses the schema: its schema validator checks the keys of these two
+            drafts as ECMA-262 expressions, and ECMA-262 cannot state these assertions.
             """;
 
     // JSON Schema field names
     private static final String SCHEMA_ID_FIELD = "$id";
+
+    // The names of the meta-schemas of JSON Schema, which the validator holds
+    // itself.
+    private static final List<String> META_SCHEMA_PREFIXES = List.of("https://json-schema.org/draft/",
+            "http://json-schema.org/draft-");
 
     // JSON result field names
     private static final String FIELD_VALID  = "valid";
@@ -141,9 +171,9 @@ public class SchemaValidationLibrary {
     private static final String FIELD_TYPE        = "type";
 
     // Error messages
-    private static final String ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON = "Failed to convert value to JSON: %s.";
-    private static final String ERROR_SCHEMA_VALIDATION_FAILED        = "Schema validation failed: %s.";
-    private static final String ERROR_UNEXPECTED_VALIDATION_RESULT    = "Unexpected validation result data.";
+    static final String ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON = "Failed to convert value to JSON: %s.";
+    static final String ERROR_SCHEMA_VALIDATION_FAILED        = "Schema validation failed: %s";
+    static final String ERROR_UNEXPECTED_VALIDATION_RESULT    = "Unexpected validation result data.";
 
     // Return type schemas for IDE support
     private static final String RETURNS_BOOLEAN = """
@@ -191,8 +221,15 @@ public class SchemaValidationLibrary {
             }
             """;
 
+    // External schemas are serialized and read again, so numbers must stay exact.
+    private static final JsonMapper SCHEMA_MAPPER = JsonMapper.builder()
+            .enable(JsonNodeFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
+
     private static final SchemaRegistry SCHEMA_REGISTRY = SchemaRegistry
-            .withDefaultDialect(SpecificationVersion.DRAFT_2020_12, BoundedRegularExpressionFactory::applyTo);
+            .withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
+                builder.schemaLoader(loader -> loader.allow(resource -> isLoadable(resource, Set.of())));
+                LinearRegularExpressionFactory.applyTo(builder);
+            });
 
     @Function(docs = """
             ```isCompliant(validationSubject, OBJECT schema)```:
@@ -258,7 +295,7 @@ public class SchemaValidationLibrary {
                         "z": { "type": "integer" }
                     }
                 };
-              var schema = {
+              var triangleSchema = {
                     "$id": "https://example.com/triangle.schema.json",
                     "$schema": "https://json-schema.org/draft/2020-12/schema",
                     "title": "Triangle",
@@ -267,19 +304,20 @@ public class SchemaValidationLibrary {
                         "A": { "$ref": "https://example.com/coordinates" },
                         "B": { "$ref": "https://example.com/coordinates" },
                         "C": { "$ref": "https://example.com/coordinates" }
-                  };
+                    }
+                };
               var valid = {
                        "A" : { "x" : 1, "y" : 2, "z" : 3 },
                        "B" : { "x" : 1, "y" : 2, "z" : 3 },
                        "C" : { "x" : 1, "y" : 2, "z" : 3 }
                     };
-              isCompliantWithExternalSchemas(valid, schema, [externals]) == true;
+              jsonschema.isCompliantWithExternalSchemas(valid, triangleSchema, [externals]) == true;
               var invalid = {
                        "A" : { "x" : "I AM NOT A NUMBER I AM A FREE MAN", "y" : 2, "z" : 3 },
                        "B" : { "x" : 1, "y" : 2, "z" : 3 },
                        "C" : { "x" : 1, "y" : 2, "z" : 3 }
                     };
-              isCompliantWithExternalSchemas(invalid, schema, [externals]) == false;
+              jsonschema.isCompliantWithExternalSchemas(invalid, triangleSchema, [externals]) == false;
             ```
             """, schema = RETURNS_BOOLEAN)
     public static Value isCompliantWithExternalSchemas(Value validationSubject, ObjectValue jsonSchema,
@@ -397,18 +435,31 @@ public class SchemaValidationLibrary {
             val schemaNode  = ValueJsonMarshaller.toJsonNode(jsonSchema);
             val validator   = registry.getSchema(SchemaLocation.of("mem://inline"), schemaNode);
             val subjectNode = ValueJsonMarshaller.toJsonNode(validationSubject);
-            val errors      = BoundedRegex.runWithSharedMatchBudget(() -> validator.validate(subjectNode));
+            LinearRegularExpressionFactory.requireSearchablePropertyNames(subjectNode,
+                    LinearRegex.LIMITS.maxTextBytes());
+            val errors = validator.validate(subjectNode);
             return createValidationResult(errors.isEmpty(), errors);
         } catch (SchemaException e) {
             // An uncompilable schema (malformed, bad or unresolvable $ref) is an author
             // error, not a non-compliant subject. Surface it as an error.
-            return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, e.getMessage());
+            return Value.error(SchemaErrors.describe(e, ERROR_SCHEMA_VALIDATION_FAILED));
         } catch (IllegalArgumentException e) {
             return Value.error(ERROR_FAILED_TO_CONVERT_VALUE_TO_JSON, e);
         } catch (Throwable t) {
             // Third-party validation on hostile input must not crash evaluation.
-            return Value.error(ERROR_SCHEMA_VALIDATION_FAILED, t.getMessage());
+            return Value.error(SchemaErrors.describe(t, ERROR_SCHEMA_VALIDATION_FAILED));
         }
+    }
+
+    /**
+     * A schema comes from a policy or from a subscription. Whatever it references
+     * must be a schema that was handed to the function or a built-in meta-schema.
+     * Nothing else is loaded: no file, no resource of the classpath and nothing
+     * from the network.
+     */
+    private static boolean isLoadable(AbsoluteIri resource, Set<String> providedSchemaIds) {
+        val name = resource.toString();
+        return providedSchemaIds.contains(name) || META_SCHEMA_PREFIXES.stream().anyMatch(name::startsWith);
     }
 
     private static HashMap<String, String> buildSchemaMap(Value externalSchemas) {
@@ -432,8 +483,10 @@ public class SchemaValidationLibrary {
             return SCHEMA_REGISTRY;
         }
         return SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12, builder -> {
+            builder.nodeReader(reader -> reader.jsonMapper(SCHEMA_MAPPER));
             builder.schemas(schemaMap);
-            BoundedRegularExpressionFactory.applyTo(builder);
+            builder.schemaLoader(loader -> loader.allow(resource -> isLoadable(resource, schemaMap.keySet())));
+            LinearRegularExpressionFactory.applyTo(builder);
         });
     }
 

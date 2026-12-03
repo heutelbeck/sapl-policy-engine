@@ -36,7 +36,7 @@ import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.node.auth.http.HttpAuthHandler;
 import io.sapl.node.auth.http.HttpAuthHandler.HttpAuthResult;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.val;
@@ -47,7 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
 class MultiDecideAllOnceServletTests {
 
     @Mock
-    private BlockingPolicyDecisionPoint pdp;
+    private MultiplexingBlockingPolicyDecisionPoint pdp;
 
     @Mock
     private HttpAuthHandler authHandler;

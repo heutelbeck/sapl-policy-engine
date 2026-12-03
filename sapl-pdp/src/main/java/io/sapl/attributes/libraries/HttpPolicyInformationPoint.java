@@ -205,8 +205,8 @@ public class HttpPolicyInformationPoint {
     // secrets channels. Compared case-insensitively.
     private static final Set<String> CREDENTIAL_HEADER_NAMES = Set.of("authorization", "proxy-authorization");
 
-    private static final String ERROR_POLICY_CREDENTIAL_HEADER         = "Policy-supplied requestSettings must not carry the credential header '%s'. Configure credentials in the secrets section and select them with 'secretsKey'.";
-    private static final String ERROR_SECRET_DESTINATION_NOT_PERMITTED = "The secret '%s' does not permit the destination '%s'. Add a matching prefix to that secret's allowedBaseUrls, or correct the request URL.";
+    static final String ERROR_POLICY_CREDENTIAL_HEADER         = "Policy-supplied requestSettings must not carry the credential header '%s'. Configure credentials in the secrets section and select them with 'secretsKey'.";
+    static final String ERROR_SECRET_DESTINATION_NOT_PERMITTED = "The secret '%s' does not permit the destination '%s'. Add a matching prefix to that secret's allowedBaseUrls, or correct the request URL.";
 
     /**
      * The credential selection requested by {@code requestSettings.secretsKey}.
@@ -720,7 +720,7 @@ public class HttpPolicyInformationPoint {
             return null;
         }
         val baseUrl = baseUrlOf(requestSettings);
-        for (val secrets : List.of(ctx.pdpSecrets(), ctx.subscriptionSecrets())) {
+        for (val secrets : List.of(ctx.pdpSecrets().expose(), ctx.subscriptionSecrets().expose())) {
             if (!resolveHttpHeaders(secrets, secretsKey).isEmpty() && !destinationPermitted(secrets, name, baseUrl)) {
                 return Value.error(ERROR_SECRET_DESTINATION_NOT_PERMITTED, name, String.valueOf(baseUrl));
             }
@@ -813,9 +813,9 @@ public class HttpPolicyInformationPoint {
 
     static ObjectValue mergeHeaders(AttributeAccessContext ctx, ObjectValue requestSettings) {
         val secretsKey          = extractSecretsKey(requestSettings);
-        val subscriptionHeaders = resolveHttpHeaders(ctx.subscriptionSecrets(), secretsKey);
+        val subscriptionHeaders = resolveHttpHeaders(ctx.subscriptionSecrets().expose(), secretsKey);
         val policyHeaders       = extractPolicyHeaders(requestSettings);
-        val pdpHeaders          = resolveHttpHeaders(ctx.pdpSecrets(), secretsKey);
+        val pdpHeaders          = resolveHttpHeaders(ctx.pdpSecrets().expose(), secretsKey);
 
         if (subscriptionHeaders.isEmpty() && policyHeaders.isEmpty() && pdpHeaders.isEmpty()) {
             return stripSecretsKey(requestSettings);

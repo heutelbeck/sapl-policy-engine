@@ -20,7 +20,6 @@ package io.sapl.compiler.expressions;
 import io.sapl.api.model.*;
 import io.sapl.ast.*;
 import io.sapl.compiler.index.SemanticHashing;
-import io.sapl.compiler.util.BoundedRegex;
 import io.sapl.compiler.util.DummyEvaluationContextFactory;
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -37,34 +36,34 @@ import static io.sapl.api.model.StreamOperator.evalChild;
  * Steps navigate into their base expression's value. The compiler handles
  * three strata:
  * <ul>
- * <li>{@link Value} - Apply step at compile time (constant folding)</li>
- * <li>{@link PureOperator} - Wrap in PureOperator that applies step at
+ * <li>{@link Value}: Apply step at compile time (constant folding)</li>
+ * <li>{@link PureOperator}: Wrap in PureOperator that applies step at
  * runtime</li>
- * <li>{@link StreamOperator} - Wrap in StreamOperator that applies step to each
+ * <li>{@link StreamOperator}: Wrap in StreamOperator that applies step to each
  * emission</li>
  * </ul>
  */
 @UtilityClass
 public class StepCompiler {
 
-    private static final int    MAX_RECURSION_DEPTH                   = 500;
-    private static final String ERROR_ATTR_UNION_ON_INVALID           = "Cannot apply attribute union to %s.";
-    private static final String ERROR_CONDITION_NON_BOOLEAN           = "Condition must evaluate to boolean, got %s.";
-    private static final String ERROR_CONDITION_ON_INVALID            = "Cannot apply condition step to %s.";
-    private static final String ERROR_CONDITION_STREAMING_UNSUPPORTED = "Condition step with streaming condition not yet supported";
-    private static final String ERROR_EXPR_STEP_INVALID_TYPE          = "Expression step requires number or string, got %s.";
-    private static final String ERROR_EXPR_STEP_STREAMING_UNSUPPORTED = "Expression step with streaming expression not yet supported";
-    private static final String ERROR_HANDLED_ABOVE                   = "Handled above";
-    private static final String ERROR_INDEX_NOT_REPRESENTABLE         = "Array subscript '%s' is not a valid integer index.";
-    private static final String ERROR_INDEX_ON_NON_ARRAY              = "Cannot apply index step to %s.";
-    private static final String ERROR_INDEX_OUT_OF_BOUNDS             = "Array index out of bounds: %d (size: %d).";
-    private static final String ERROR_INDEX_UNION_ON_INVALID          = "Cannot apply index union to %s.";
-    private static final String ERROR_MAX_RECURSION_DEPTH_INDEX       = "Maximum nesting depth exceeded during recursive index step.";
-    private static final String ERROR_MAX_RECURSION_DEPTH_KEY         = "Maximum nesting depth exceeded during recursive key step.";
-    private static final String ERROR_MAX_RECURSION_DEPTH_WILDCARD    = "Maximum nesting depth exceeded during recursive wildcard step.";
-    private static final String ERROR_SLICE_ON_NON_ARRAY              = "Cannot apply slice to %s.";
-    private static final String ERROR_SLICE_STEP_ZERO                 = "Slice step cannot be zero.";
-    private static final String ERROR_WILDCARD_ON_INVALID             = "Cannot apply wildcard step to %s.";
+    private static final int MAX_RECURSION_DEPTH                   = 500;
+    static final String      ERROR_ATTR_UNION_ON_INVALID           = "Cannot apply attribute union to %s.";
+    static final String      ERROR_CONDITION_NON_BOOLEAN           = "Condition must evaluate to boolean, got %s.";
+    static final String      ERROR_CONDITION_ON_INVALID            = "Cannot apply condition step to %s.";
+    static final String      ERROR_CONDITION_STREAMING_UNSUPPORTED = "Condition step with streaming condition not yet supported.";
+    static final String      ERROR_EXPR_STEP_INVALID_TYPE          = "Expression step requires number or string, got %s.";
+    static final String      ERROR_EXPR_STEP_STREAMING_UNSUPPORTED = "Expression step with streaming expression not yet supported.";
+    static final String      ERROR_HANDLED_ABOVE                   = "Handled above.";
+    static final String      ERROR_INDEX_NOT_REPRESENTABLE         = "Array subscript '%s' is not a valid integer index.";
+    static final String      ERROR_INDEX_ON_NON_ARRAY              = "Cannot apply index step to %s.";
+    static final String      ERROR_INDEX_OUT_OF_BOUNDS             = "Array index out of bounds: %d (size: %d).";
+    static final String      ERROR_INDEX_UNION_ON_INVALID          = "Cannot apply index union to %s.";
+    static final String      ERROR_MAX_RECURSION_DEPTH_INDEX       = "Maximum nesting depth exceeded during recursive index step.";
+    static final String      ERROR_MAX_RECURSION_DEPTH_KEY         = "Maximum nesting depth exceeded during recursive key step.";
+    static final String      ERROR_MAX_RECURSION_DEPTH_WILDCARD    = "Maximum nesting depth exceeded during recursive wildcard step.";
+    static final String      ERROR_SLICE_ON_NON_ARRAY              = "Cannot apply slice to %s.";
+    static final String      ERROR_SLICE_STEP_ZERO                 = "Slice step cannot be zero.";
+    static final String      ERROR_WILDCARD_ON_INVALID             = "Cannot apply wildcard step to %s.";
 
     public CompiledExpression compile(Step step, CompilationContext ctx) {
         return switch (step) {
@@ -148,13 +147,13 @@ public class StepCompiler {
 
     record KeyStepStream(StreamOperator base, String key, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyKeyStep(v, key), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      -> new StreamEvaluation(applyKeyStep(value, key), attributeDependencies);
+            };
         }
     }
 
@@ -212,13 +211,14 @@ public class StepCompiler {
 
     record IndexStepStream(StreamOperator base, int index, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyIndexStep(v, index, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyIndexStep(value, index, location), attributeDependencies);
+            };
         }
     }
 
@@ -270,13 +270,13 @@ public class StepCompiler {
 
     record WildcardStepStream(StreamOperator base, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyWildcardStep(v, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      -> new StreamEvaluation(applyWildcardStep(value, location), attributeDependencies);
+            };
         }
     }
 
@@ -352,13 +352,14 @@ public class StepCompiler {
     record IndexUnionStepStream(StreamOperator base, List<Integer> indices, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyIndexUnionStep(v, indices, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyIndexUnionStep(value, indices, location), attributeDependencies);
+            };
         }
     }
 
@@ -421,13 +422,14 @@ public class StepCompiler {
     record AttributeUnionStepStream(StreamOperator base, List<String> attributes, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyAttributeUnionStep(v, attributes, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyAttributeUnionStep(value, attributes, location), attributeDependencies);
+            };
         }
     }
 
@@ -521,13 +523,14 @@ public class StepCompiler {
     record SliceStepStream(StreamOperator base, Integer from, Integer to, Integer step, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applySliceStep(v, from, to, step, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applySliceStep(value, from, to, step, location), attributeDependencies);
+            };
         }
     }
 
@@ -584,7 +587,7 @@ public class StepCompiler {
             try {
                 index = num.intValueExact();
             } catch (ArithmeticException ignored) {
-                yield Value.errorAt(loc, ERROR_INDEX_NOT_REPRESENTABLE, num);
+                yield Value.errorAt(loc, ERROR_INDEX_NOT_REPRESENTABLE, expr);
             }
             yield applyIndexStep(base, index, loc);
         }
@@ -656,27 +659,30 @@ public class StepCompiler {
 
     record ExpressionStepStream(StreamOperator base, Value expr, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyExpressionStep(v, expr, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyExpressionStep(value, expr, location), attributeDependencies);
+            };
         }
     }
 
     record ExpressionStepStreamPure(StreamOperator base, PureOperator expr, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      -> {
+                val exprVal = expr.evaluate(ctx);
+                yield new StreamEvaluation(applyExpressionStep(value, exprVal, location), attributeDependencies);
             }
-            val exprVal = expr.evaluate(ctx);
-            return new ExpressionResult(applyExpressionStep(v, exprVal, location), deps);
+            };
         }
     }
 
@@ -752,25 +758,21 @@ public class StepCompiler {
 
     private static Value filterElements(int size, IntFunction<Value> elementAt, IntFunction<Value> keyAt,
             Value constantCond, PureOperator condOp, EvaluationContext ctx, SourceLocation loc) {
-        // Shared regex budget across all elements so a per-element =~ cannot amplify
-        // cost with array size.
-        return BoundedRegex.runWithSharedMatchBudget(() -> {
-            val builder = ArrayValue.builder();
-            for (int i = 0; i < size; i++) {
-                val element = elementAt.apply(i);
-                val elemCtx = ctx != null ? ctx.withRelativeValue(element, keyAt.apply(i)) : null;
-                val result  = evaluateCondition(constantCond, condOp, elemCtx);
-                if (result instanceof BooleanValue(boolean val)) {
-                    if (val)
-                        builder.add(element);
-                } else if (result instanceof ErrorValue) {
-                    return result;
-                } else {
-                    return Value.errorAt(loc, ERROR_CONDITION_NON_BOOLEAN, result.getClass().getSimpleName());
-                }
+        val builder = ArrayValue.builder();
+        for (int i = 0; i < size; i++) {
+            val element = elementAt.apply(i);
+            val elemCtx = ctx != null ? ctx.withRelativeValue(element, keyAt.apply(i)) : null;
+            val result  = evaluateCondition(constantCond, condOp, elemCtx);
+            if (result instanceof BooleanValue(boolean val)) {
+                if (val)
+                    builder.add(element);
+            } else if (result instanceof ErrorValue) {
+                return result;
+            } else {
+                return Value.errorAt(loc, ERROR_CONDITION_NON_BOOLEAN, result.getClass().getSimpleName());
             }
-            return builder.build();
-        });
+        }
+        return builder.build();
     }
 
     private static Value evaluateCondition(Value constantCond, PureOperator condOp, EvaluationContext elemCtx) {
@@ -864,26 +866,28 @@ public class StepCompiler {
     record ConditionStepStreamConstCond(StreamOperator base, Value condition, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyConditionStep(v, condition, null, ctx, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyConditionStep(value, condition, null, ctx, location), attributeDependencies);
+            };
         }
     }
 
     record ConditionStepStreamPure(StreamOperator base, PureOperator condition, SourceLocation location)
             implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyConditionStep(v, null, condition, ctx, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyConditionStep(value, null, condition, ctx, location), attributeDependencies);
+            };
         }
     }
 
@@ -965,13 +969,14 @@ public class StepCompiler {
 
     record RecursiveKeyStepStream(StreamOperator base, String key, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyRecursiveKeyStep(v, key, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyRecursiveKeyStep(value, key, location), attributeDependencies);
+            };
         }
     }
 
@@ -1054,13 +1059,14 @@ public class StepCompiler {
 
     record RecursiveIndexStepStream(StreamOperator base, int index, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyRecursiveIndexStep(v, index, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyRecursiveIndexStep(value, index, location), attributeDependencies);
+            };
         }
     }
 
@@ -1140,13 +1146,14 @@ public class StepCompiler {
 
     record RecursiveWildcardStepStream(StreamOperator base, SourceLocation location) implements StreamOperator {
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(1);
-            val v    = evalChild(base, ctx, deps);
-            if (v == null || v instanceof ErrorValue) {
-                return new ExpressionResult(v, deps);
-            }
-            return new ExpressionResult(applyRecursiveWildcardStep(v, location), deps);
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
+            return switch (evalChild(base, ctx, attributeDependencies)) {
+            case Unbound unbound  -> new StreamEvaluation(unbound, attributeDependencies);
+            case ErrorValue error -> new StreamEvaluation(error, attributeDependencies);
+            case Value value      ->
+                new StreamEvaluation(applyRecursiveWildcardStep(value, location), attributeDependencies);
+            };
         }
     }
 

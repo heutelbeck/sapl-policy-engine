@@ -17,6 +17,7 @@
  */
 package io.sapl.functions;
 
+import static io.sapl.util.SaplTesting.evaluateExpression;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -25,6 +26,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -63,13 +65,13 @@ class DefaultFunctionBrokerTests {
     @Test
     void whenLoadWithNullThenThrowsException() {
         assertThatThrownBy(() -> broker.load(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Library instance must not be null.");
+                .hasMessage(DefaultFunctionBroker.ERROR_LIBRARY_INSTANCE_NULL);
     }
 
     @Test
     void whenEvaluateFunctionWithNullThenThrowsException() {
         assertThatThrownBy(() -> broker.evaluateFunction(null)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Function invocation must not be null.");
+                .hasMessage(DefaultFunctionBroker.ERROR_INVOCATION_NULL);
     }
 
     @Test
@@ -83,7 +85,7 @@ class DefaultFunctionBrokerTests {
         val unannotated = new NotAnnotated();
 
         assertThatThrownBy(() -> broker.load(unannotated)).isInstanceOf(IllegalStateException.class)
-                .hasMessage("Provided class has no @FunctionLibrary annotation.");
+                .hasMessage(DefaultFunctionBroker.ERROR_NO_FUNCTION_LIBRARY_ANNOTATION);
     }
 
     @Test
@@ -112,7 +114,7 @@ class DefaultFunctionBrokerTests {
         assertThat(instanceResult).isInstanceOf(TextValue.class).extracting(v -> ((TextValue) v).value())
                 .isEqualTo("Haunter of the Dark");
 
-        val transformInvocation = new FunctionInvocation("nyarlathotep.transform", List.of(Value.of("Faceless God")));
+        val transformInvocation = new FunctionInvocation("nyarlathotep.transmute", List.of(Value.of("Faceless God")));
         val transformResult     = broker.evaluateFunction(transformInvocation);
 
         assertThat(transformResult).isInstanceOf(TextValue.class).extracting(v -> ((TextValue) v).value())
@@ -137,7 +139,35 @@ class DefaultFunctionBrokerTests {
         val duplicate = new DuplicateCthulhuLibrary();
 
         assertThatThrownBy(() -> broker.load(duplicate)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Function collision error for 'cthulhu.summonEntity'");
+                .hasMessage(DefaultFunctionBroker.ERROR_FUNCTION_COLLISION.formatted("cthulhu.summonEntity"));
+    }
+
+    static Stream<Arguments> librariesWithRefusedFunction() {
+        return Stream.of(arguments("dotted library name", new DottedNameLibrary(), "a.b"),
+                arguments("dotted library name without functions", new EmptyDottedNameLibrary(), "a.b"),
+                arguments("dotted function name", new DottedFunctionNameLibrary(), "partial.nested.refused"),
+                arguments("function colliding within the library", new SelfCollidingLibrary(), "partial.f1"),
+                arguments("function with an invalid parameter type", new BadSignatureLibrary(), "String"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("librariesWithRefusedFunction")
+    @DisplayName("A library with a refused name or function is refused as a whole")
+    void whenLibraryHasRefusedNameOrFunctionThenNothingOfItIsRegistered(String description, Object library,
+            String offendingName) {
+        broker.load(new AzathothLibrary());
+        val registeredBefore = List.copyOf(broker.getRegisteredLibraries());
+
+        assertThatThrownBy(() -> broker.load(library))
+                .isInstanceOfAny(IllegalArgumentException.class, IllegalStateException.class)
+                .hasMessageContaining(offendingName);
+        assertThat(broker.getRegisteredLibraries()).isEqualTo(registeredBefore);
+        assertThat(broker.evaluateFunction(new FunctionInvocation("partial.f1", List.of())))
+                .isInstanceOf(ErrorValue.class);
+        assertThat(broker.evaluateFunction(new FunctionInvocation("partial.f2", List.of())))
+                .isInstanceOf(ErrorValue.class);
+        assertThat(broker.evaluateFunction(new FunctionInvocation("azathoth.chaos", List.of())))
+                .isEqualTo(Value.of("The daemon sultan stirs"));
     }
 
     @Test
@@ -165,16 +195,15 @@ class DefaultFunctionBrokerTests {
         val invocation = new FunctionInvocation("nonexistent.function", List.of());
         val result     = broker.evaluateFunction(invocation);
 
-        assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                .contains("No matching function found");
+        assertThat(result).isEqualTo(Value.error(DefaultFunctionBroker.ERROR_NO_MATCHING_FUNCTION_FOUND, invocation));
     }
 
     @Test
     void whenBestMatchingFunctionThenSelected() {
         broker.load(new ShubNiggurathLibrary());
 
-        val stringInvocation = new FunctionInvocation("shub.transform", List.of(Value.of("goat")));
-        val numberInvocation = new FunctionInvocation("shub.transform", List.of(Value.of(1000)));
+        val stringInvocation = new FunctionInvocation("shub.transmute", List.of(Value.of("goat")));
+        val numberInvocation = new FunctionInvocation("shub.transmute", List.of(Value.of(1000)));
 
         val stringResult = broker.evaluateFunction(stringInvocation);
         val numberResult = broker.evaluateFunction(numberInvocation);
@@ -251,10 +280,8 @@ class DefaultFunctionBrokerTests {
                         } else {
                             broker.load(new AzathothLibrary());
                         }
-                    } catch (IllegalStateException | IllegalArgumentException exception) {
-                        if (!exception.getMessage().contains("collision")) {
-                            errors.add(exception);
-                        }
+                    } catch (IllegalArgumentException expectedCollision) {
+                        // A library that is already loaded is rejected.
                     } catch (Throwable throwable) {
                         errors.add(throwable);
                     } finally {
@@ -290,10 +317,8 @@ class DefaultFunctionBrokerTests {
                                 errors.add(new AssertionError("Evaluation failed: " + error.message()));
                             }
                         }
-                    } catch (IllegalStateException | IllegalArgumentException exception) {
-                        if (!exception.getMessage().contains("collision")) {
-                            errors.add(exception);
-                        }
+                    } catch (IllegalArgumentException expectedCollision) {
+                        // A library that is already loaded is rejected.
                     } catch (Throwable throwable) {
                         errors.add(throwable);
                     } finally {
@@ -363,8 +388,7 @@ class DefaultFunctionBrokerTests {
         val invocation = new FunctionInvocation("ambiguous.fn", List.of(Value.of("argument")));
         val result     = broker.evaluateFunction(invocation);
 
-        assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
-                .contains("ambiguous.fn");
+        assertThat(result).isEqualTo(Value.error(DefaultFunctionBroker.ERROR_AMBIGUOUS_FUNCTION_MATCH, invocation));
     }
 
     private static FunctionSpecification overload(String fullName, int arity) {
@@ -414,6 +438,152 @@ class DefaultFunctionBrokerTests {
         return Stream.of(arguments("nonexistent.function", List.of()),
                 arguments("cthulhu.summonEntity", List.of(Value.of("unexpected"))),
                 arguments("cthulhu.awakeDreamer", List.of()), arguments("wrong.library", List.of()));
+    }
+
+    static Stream<Arguments> librariesWithKeywordNames() {
+        return Stream.of(arguments("library named like a keyword", new KeywordNameLibrary()),
+                arguments("library named like a keyword without functions", new EmptyKeywordNameLibrary()),
+                arguments("function whose method is named like a keyword", new KeywordMethodLibrary()),
+                arguments("function whose declared name is a keyword", new KeywordFunctionNameLibrary()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("librariesWithKeywordNames")
+    @DisplayName("A library is refused as a whole if its name or the name of a function is a keyword of the language")
+    void whenLibraryOrFunctionIsNamedLikeAKeywordThenNothingOfItIsRegistered(String description, Object library) {
+        assertThatThrownBy(() -> broker.load(library)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(broker.getRegisteredLibraries()).isEmpty();
+        assertThat(broker.evaluateFunction(new FunctionInvocation("keywords.fine", List.of())))
+                .isInstanceOf(ErrorValue.class);
+    }
+
+    @FunctionLibrary(name = "all")
+    public static class KeywordNameLibrary {
+
+        @Function
+        public static Value fine() {
+            return Value.TRUE;
+        }
+    }
+
+    @FunctionLibrary(name = "import")
+    public static class EmptyKeywordNameLibrary {
+    }
+
+    @FunctionLibrary(name = "keywords")
+    public static class KeywordMethodLibrary {
+
+        @Function
+        public static Value fine() {
+            return Value.TRUE;
+        }
+
+        @Function
+        public static Value all() {
+            return Value.TRUE;
+        }
+    }
+
+    @Test
+    @DisplayName("A name that the grammar accepts without backticks loads and is called as it is written")
+    void whenNameIsAReservedIdentifierThenItLoadsAndIsCalledWithoutBackticks() {
+        broker.load(new ReservedIdentifierLibrary());
+
+        assertThat(evaluateExpression("priority.first()", broker, Map.of())).isEqualTo(Value.of("first"));
+    }
+
+    @FunctionLibrary(name = "priority")
+    public static class ReservedIdentifierLibrary {
+
+        @Function
+        public static Value first() {
+            return Value.of("first");
+        }
+    }
+
+    @FunctionLibrary(name = "keywords")
+    public static class KeywordFunctionNameLibrary {
+
+        @Function
+        public static Value fine() {
+            return Value.TRUE;
+        }
+
+        @Function(name = "in")
+        public static Value contained() {
+            return Value.TRUE;
+        }
+    }
+
+    static Stream<Arguments> callsAndWhetherTheyAcceptErrors() {
+        return Stream.of(arguments("overload that accepts errors", "inspecting.inspect", 1, true),
+                arguments("overload that does not accept errors", "inspecting.inspect", 2, false),
+                arguments("variable arguments of a function that accepts errors", "inspecting.inspect", 5, true),
+                arguments("fixed arguments only of a function with variable arguments", "inspecting.count", 0, true),
+                arguments("function that does not accept errors", "inspecting.plain", 1, false),
+                arguments("number of arguments that no function takes", "inspecting.plain", 2, false),
+                arguments("unknown function", "inspecting.unknown", 1, false),
+                arguments("unknown library", "unknown.inspect", 1, false));
+    }
+
+    @ParameterizedTest(name = "{0}: {1} with {2} arguments")
+    @MethodSource("callsAndWhetherTheyAcceptErrors")
+    @DisplayName("A call accepts errors if the function that would be invoked declares it")
+    void whenCallIsResolvedThenTheResolvedFunctionDecidesOnAcceptingErrors(String description, String functionName,
+            int argumentCount, boolean expected) {
+        broker.load(new ErrorAcceptingLibrary());
+
+        assertThat(broker.acceptsErrors(functionName, argumentCount)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("An ambiguous call does not accept errors")
+    void whenCallIsAmbiguousThenItDoesNotAcceptErrors() {
+        broker.loadFunction(new FunctionSpecification("ambiguous", "fn", List.of(), TextValue.class,
+                invocation -> Value.UNDEFINED, true));
+        broker.loadFunction(new FunctionSpecification("ambiguous", "fn", List.of(TextValue.class), TextValue.class,
+                invocation -> Value.UNDEFINED, true));
+
+        assertThat(broker.acceptsErrors("ambiguous.fn", 2)).isFalse();
+    }
+
+    @Test
+    @DisplayName("A function that accepts errors is invoked with the error")
+    void whenFunctionAcceptsErrorsThenInvocationPassesTheError() {
+        broker.load(new ErrorAcceptingLibrary());
+        val error = Value.error("The argument failed.");
+
+        assertThat(broker.evaluateFunction(new FunctionInvocation("inspecting.inspect", List.of(error))))
+                .isEqualTo(Value.TRUE);
+    }
+
+    @FunctionLibrary(name = "inspecting")
+    public static class ErrorAcceptingLibrary {
+
+        @Function(acceptsErrors = true)
+        public static Value inspect(Value value) {
+            return Value.of(value instanceof ErrorValue);
+        }
+
+        @Function
+        public static Value inspect(Value first, Value second) {
+            return Value.FALSE;
+        }
+
+        @Function(acceptsErrors = true)
+        public static Value inspect(Value first, Value second, Value third, Value... more) {
+            return Value.TRUE;
+        }
+
+        @Function(acceptsErrors = true)
+        public static Value count(Value... values) {
+            return Value.of(values.length);
+        }
+
+        @Function
+        public static Value plain(Value value) {
+            return value;
+        }
     }
 
     @FunctionLibrary(name = "cthulhu", description = "Functions for summoning Great Old Ones from Rlyeh")
@@ -470,7 +640,7 @@ class DefaultFunctionBrokerTests {
     public static class ShubNiggurathLibrary {
 
         @Function(docs = "Transforms string entities")
-        public static Value transform(Value entity) {
+        public static Value transmute(Value entity) {
             if (entity instanceof TextValue) {
                 return Value.of("string transform");
             }
@@ -484,6 +654,76 @@ class DefaultFunctionBrokerTests {
         @Function(docs = "Duplicate function for testing collision detection")
         public static Value summonEntity() {
             return Value.of("This should never execute");
+        }
+    }
+
+    @FunctionLibrary(name = "a.b")
+    public static class DottedNameLibrary {
+
+        @Function
+        public static Value f1() {
+            return Value.TRUE;
+        }
+    }
+
+    @FunctionLibrary(name = "a.b")
+    public static class EmptyDottedNameLibrary {
+    }
+
+    @FunctionLibrary(name = "partial")
+    public static class DottedFunctionNameLibrary {
+
+        @Function
+        public static Value f1() {
+            return Value.TRUE;
+        }
+
+        @Function
+        public static Value f2() {
+            return Value.TRUE;
+        }
+
+        @Function(name = "nested.refused")
+        public static Value refused() {
+            return Value.TRUE;
+        }
+    }
+
+    @FunctionLibrary(name = "partial")
+    public static class SelfCollidingLibrary {
+
+        @Function
+        public static Value f1() {
+            return Value.TRUE;
+        }
+
+        @Function
+        public static Value f2() {
+            return Value.TRUE;
+        }
+
+        @Function(name = "f1")
+        public static Value secondF1() {
+            return Value.FALSE;
+        }
+    }
+
+    @FunctionLibrary(name = "partial")
+    public static class BadSignatureLibrary {
+
+        @Function
+        public static Value f1() {
+            return Value.TRUE;
+        }
+
+        @Function
+        public static Value f2() {
+            return Value.TRUE;
+        }
+
+        @Function
+        public static Value refused(String notAValue) {
+            return Value.of(notAValue);
         }
     }
 
@@ -516,7 +756,7 @@ class DefaultFunctionBrokerTests {
         }
 
         @Function(docs = "Instance method - transforms with given name")
-        public Value transform(Value newForm) {
+        public Value transmute(Value newForm) {
             if (newForm instanceof TextValue text) {
                 return Value.of("Transformed to " + text.value());
             }

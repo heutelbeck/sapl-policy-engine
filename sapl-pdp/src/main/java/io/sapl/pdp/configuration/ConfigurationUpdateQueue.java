@@ -30,8 +30,8 @@ import lombok.val;
 @Slf4j
 final class ConfigurationUpdateQueue {
 
-    private static final String ERROR_UPDATE_ABORTED        = "PDP configuration update aborted while attempting to {}. Discarding {} queued changes.";
-    private static final String WARN_DEFERRED_UPDATE_FAILED = "Deferred PDP configuration update failed while attempting to {}.";
+    static final String ERROR_UPDATE_ABORTED        = "PDP configuration update aborted while attempting to {}. Discarding {} queued changes.";
+    static final String WARN_DEFERRED_UPDATE_FAILED = "Deferred PDP configuration update failed while attempting to {}.";
 
     private final ReentrantLock                 stateLock;
     private @Nullable ArrayDeque<PendingUpdate> active;

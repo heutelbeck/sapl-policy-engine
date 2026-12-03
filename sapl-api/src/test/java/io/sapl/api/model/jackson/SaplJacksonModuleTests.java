@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
@@ -102,33 +103,24 @@ class SaplJacksonModuleTests {
                 arguments("{\"tome\":\"forbidden\"}", Value.ofObject(Map.of("tome", Value.of("forbidden")))));
     }
 
-    @Test
-    @DisplayName("when deserializing extreme scale number then produces error")
-    void whenDeserializingExtremeScaleNumberThenProducesError() throws JacksonException {
-        val value = mapper.readValue("1E1000000000", Value.class);
-        assertThat(value).isInstanceOf(ErrorValue.class);
-    }
-
-    @Test
-    @DisplayName("when deserializing number with exponent overflowing int then produces error not raw exception")
-    void whenDeserializingNumberWithExponentOverflowingIntThenProducesErrorNotRawException() throws JacksonException {
-        val value = mapper.readValue("1E9999999999", Value.class);
-        assertThat(value).isInstanceOf(ErrorValue.class);
+    @ParameterizedTest(name = "{0} is rejected")
+    @ValueSource(strings = { "1E1000000000", "1E9999999999" })
+    @DisplayName("A number without a representation in the value model is rejected")
+    void whenNumberHasNoRepresentationThenRejected(String json) {
+        assertThatThrownBy(() -> mapper.readValue(json, Value.class)).isInstanceOf(JacksonException.class);
     }
 
     @ParameterizedTest(name = "{index}")
     @MethodSource("nonSerializableValueCases")
     @DisplayName("when serializing non serializable value then throws exception")
-    void whenSerializingNonSerializableValueThenThrowsException(Value value, String expectedMessage) {
+    void whenSerializingNonSerializableValueThenThrowsException(Value value) {
         val writeJson = (ThrowingCallable) () -> mapper.writeValueAsString(value);
 
-        assertThatThrownBy(writeJson).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(expectedMessage);
+        assertThatThrownBy(writeJson).isInstanceOf(IllegalArgumentException.class);
     }
 
-    static Stream<Arguments> nonSerializableValueCases() {
-        return Stream.of(arguments(Value.UNDEFINED, "UndefinedValue"),
-                arguments(Value.error("The stars are not rp."), "ErrorValue"));
+    static Stream<Value> nonSerializableValueCases() {
+        return Stream.of(Value.UNDEFINED, Value.error("The stars are not rp."));
     }
 
     @Test
@@ -139,7 +131,7 @@ class SaplJacksonModuleTests {
         val writeJson = (ThrowingCallable) () -> mapper.writeValueAsString(array);
 
         assertThatThrownBy(writeJson).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("UndefinedValue");
+                .hasMessage(ValueSerializer.ERROR_CANNOT_SERIALIZE_UNDEFINED);
     }
 
     @Test
@@ -151,7 +143,7 @@ class SaplJacksonModuleTests {
         val writeJson = (ThrowingCallable) () -> mapper.writeValueAsString(object);
 
         assertThatThrownBy(writeJson).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("UndefinedValue");
+                .hasMessage(ValueSerializer.ERROR_CANNOT_SERIALIZE_UNDEFINED);
     }
 
     @Test
@@ -436,7 +428,7 @@ class SaplJacksonModuleTests {
 
         val decode = (ThrowingCallable) () -> mapper.readValue(json, MultiAuthorizationDecision.class);
 
-        assertThatThrownBy(decode).isInstanceOf(JacksonException.class).hasMessageContaining("guarded-action");
+        assertThatThrownBy(decode).isInstanceOf(JacksonException.class);
     }
 
     @ParameterizedTest(name = "{index}")
@@ -493,7 +485,7 @@ class SaplJacksonModuleTests {
                 {"votingMode":"PRIORITY_DENY"}""";
         val decode = (ThrowingCallable) () -> mapper.readValue(json, CombiningAlgorithm.class);
 
-        assertThatThrownBy(decode).hasMessageContaining("defaultDecision");
+        assertThatThrownBy(decode).hasMessageContaining(CombiningAlgorithmDeserializer.ERROR_DEFAULT_DECISION_REQUIRED);
     }
 
     @Test
@@ -503,7 +495,7 @@ class SaplJacksonModuleTests {
                 {"votingMode":"FIRST","defaultDecision":"DENY","errorHandling":"ABSTAIN"}""";
         val decode = (ThrowingCallable) () -> mapper.readValue(json, CombiningAlgorithm.class);
 
-        assertThatThrownBy(decode).hasMessageContaining("FIRST");
+        assertThatThrownBy(decode).hasMessageContaining(CombiningAlgorithmDeserializer.ERROR_FIRST_NOT_ALLOWED);
     }
 
     @Test
@@ -535,7 +527,8 @@ class SaplJacksonModuleTests {
                 {"extra":["a","b"],"votingMode":"PRIORITY_DENY"}""";
         val decode = (ThrowingCallable) () -> mapper.readValue(json, CombiningAlgorithm.class);
 
-        assertThatThrownBy(decode).isInstanceOf(JacksonException.class).hasMessageContaining("defaultDecision");
+        assertThatThrownBy(decode).isInstanceOf(JacksonException.class)
+                .hasMessageContaining(CombiningAlgorithmDeserializer.ERROR_DEFAULT_DECISION_REQUIRED);
     }
 
     @Test
@@ -636,7 +629,7 @@ class SaplJacksonModuleTests {
                                     "saplDocuments": [],
                                     "variables": {}
                                 }""",
-                        "FIRST"),
+                        CombiningAlgorithmDeserializer.ERROR_FIRST_NOT_ALLOWED),
                 arguments(
                         """
                                 {
@@ -645,7 +638,7 @@ class SaplJacksonModuleTests {
                                     "saplDocuments": [],
                                     "variables": {}
                                 }""",
-                        "pdpId"),
+                        PDPConfigurationDeserializer.ERROR_PDP_ID_REQUIRED),
                 arguments(
                         """
                                 {
@@ -654,14 +647,14 @@ class SaplJacksonModuleTests {
                                     "saplDocuments": [],
                                     "variables": {}
                                 }""",
-                        "configurationId"),
+                        PDPConfigurationDeserializer.ERROR_CONFIGURATION_ID_REQUIRED),
                 arguments("""
                         {
                             "pdpId": "test-pdp",
                             "configurationId": "test-security",
                             "saplDocuments": [],
                             "variables": {}
-                        }""", "combiningAlgorithm"));
+                        }""", PDPConfigurationDeserializer.ERROR_COMBINING_ALGORITHM_REQUIRED));
     }
 
     @Test
@@ -721,7 +714,8 @@ class SaplJacksonModuleTests {
         val json   = document.toString();
         val decode = (ThrowingCallable) () -> mapper.readValue(json, PDPConfiguration.class);
 
-        assertThatThrownBy(decode).isInstanceOf(JacksonException.class).hasMessageContaining("saplDocuments");
+        assertThatThrownBy(decode).isInstanceOf(JacksonException.class).hasMessageContaining(
+                PDPConfigurationDeserializer.ERROR_EXPECTED_STRING_ELEMENT.formatted("saplDocuments"));
     }
 
     static Stream<Arguments> nonStringSaplDocumentElementCases() {

@@ -27,6 +27,7 @@ import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.Streams;
 import io.sapl.api.stream.TimeScheduler;
+import io.sapl.functions.libraries.TimestampReader;
 import lombok.RequiredArgsConstructor;
 import lombok.val;
 
@@ -39,9 +40,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.Month;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
 import java.util.function.Supplier;
 
@@ -49,26 +48,26 @@ import java.util.function.Supplier;
 @PolicyInformationPoint(name = TimePolicyInformationPoint.NAME, description = TimePolicyInformationPoint.DESCRIPTION)
 public class TimePolicyInformationPoint {
 
-    public static final String  NAME                      = "time";
-    public static final String  DESCRIPTION               = """
+    public static final String NAME                      = "time";
+    public static final String DESCRIPTION               = """
             Policy Information Point and attributes for retrieving current date and time information and
             basic temporal logic.""";
-    private static final String ERROR_CLOCK_RETURNED_NULL = "Clock returned null. The time PIP is misconfigured: a Clock bean must be supplied that always returns a valid Instant.";
-    private static final String ERROR_DAY_NAME_INVALID    = "Invalid day of week name: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
-    private static final String ERROR_DAYS_ARRAY_EMPTY    = "The days array must not be empty.";
-    private static final String ERROR_END_DAY_INVALID     = "Invalid end day of week: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
-    private static final String ERROR_END_MONTH_INVALID   = "Invalid end month number: %d. Expected a value between 1 and 12.";
-    private static final String ERROR_INTERVAL_NEGATIVE   = "Time update interval must not be negative.";
-    private static final String ERROR_INTERVAL_ZERO       = "Time update interval must not be zero.";
-    private static final String ERROR_MONTH_NAME_INVALID  = "Invalid month: '%s'. Expected a month name (e.g., JANUARY) or number (1-12).";
-    private static final String ERROR_MONTHS_ARRAY_EMPTY  = "The months array must not be empty.";
-    private static final String ERROR_START_DAY_INVALID   = "Invalid start day of week: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
-    private static final String ERROR_START_MONTH_INVALID = "Invalid start month number: %d. Expected a value between 1 and 12.";
-    private static final String ERROR_TIMEZONE_INVALID    = "Invalid timezone: '%s'.";
+    static final String        ERROR_CLOCK_RETURNED_NULL = "Clock returned null. The time PIP is misconfigured: a Clock bean must be supplied that always returns a valid Instant.";
+    static final String        ERROR_DAYS_ARRAY_EMPTY    = "The days array must not be empty.";
+    static final String        ERROR_DAY_NAME_INVALID    = "Invalid day of week name: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
+    static final String        ERROR_END_DAY_INVALID     = "Invalid end day of week: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
+    static final String        ERROR_END_MONTH_INVALID   = "Invalid end month number: %d. Expected a value between 1 and 12.";
+    static final String        ERROR_INTERVAL_NEGATIVE   = "Time update interval must not be negative.";
+    static final String        ERROR_INTERVAL_ZERO       = "Time update interval must not be zero.";
+    static final String        ERROR_MONTHS_ARRAY_EMPTY  = "The months array must not be empty.";
+    static final String        ERROR_MONTH_NAME_INVALID  = "Invalid month: '%s'. Expected a month name (e.g., JANUARY) or number (1-12).";
+    static final String        ERROR_START_DAY_INVALID   = "Invalid start day of week: '%s'. Expected one of MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY.";
+    static final String        ERROR_START_MONTH_INVALID = "Invalid start month number: %d. Expected a value between 1 and 12.";
+    static final String        ERROR_TIMESTAMP_INVALID   = "Invalid timestamp: %s.";
+    static final String        ERROR_TIMEZONE_INVALID    = "Invalid timezone: '%s'.";
+    static final String        ERROR_TIME_OUT_OF_RANGE   = "The time is outside the supported range.";
 
-    private static final NumberValue       DEFAULT_UPDATE_INTERVAL_IN_MS = Value.of(1000L);
-    private static final DateTimeFormatter ISO_FORMATTER                 = DateTimeFormatter.ISO_DATE_TIME
-            .withZone(ZoneId.from(ZoneOffset.UTC));
+    private static final NumberValue DEFAULT_UPDATE_INTERVAL_IN_MS = Value.of(1000L);
 
     private final Clock         clock;
     private final TimeScheduler scheduler;
@@ -106,16 +105,16 @@ public class TimePolicyInformationPoint {
      * interval is invalid
      */
     @EnvironmentAttribute(docs = """
-            ```<time.now(INTEGER>0 updateIntervalInMillis>``` is an environment attribute stream and takes no left-hand arguments.
-            ```<time.now(updateIntervalInMillis>``` emits the current date and time as an ISO 8601 String at UTC.
+            ```<time.now(INTEGER>0 updateIntervalInMillis)>``` is an environment attribute stream and takes no left-hand arguments.
+            ```<time.now(updateIntervalInMillis)>``` emits the current date and time as an ISO 8601 String at UTC.
             The first time is emitted instantly.
-            After that the time is emitted once every ```updateIntervalInMillis`` milliseconds.
+            After that the time is emitted once every ```updateIntervalInMillis``` milliseconds.
 
             Example:
             ```sapl
             policy "time example"
             permit
-               time.dayOfWeek(<time.now(time.durationOfMinutes(5)>) == "MONDAY";
+               time.dayOfWeek(<time.now(time.durationOfMinutes(5))>) == "MONDAY";
             ```
             """)
     public Stream<Value> now(NumberValue updateIntervalInMillis) {
@@ -923,7 +922,8 @@ public class TimePolicyInformationPoint {
             if (instant == null) {
                 throw new IllegalStateException(ERROR_CLOCK_RETURNED_NULL);
             }
-            return Value.of(ISO_FORMATTER.format(instant));
+            return TimestampReader.write(instant).<Value>map(Value::of)
+                    .orElseGet(() -> Value.error(ERROR_TIME_OUT_OF_RANGE));
         };
     }
 
@@ -946,7 +946,8 @@ public class TimePolicyInformationPoint {
     }
 
     private static Instant textValueToInstant(TextValue value) {
-        return Instant.parse(value.value());
+        return TimestampReader.read(value.value())
+                .orElseThrow(() -> new IllegalArgumentException(ERROR_TIMESTAMP_INVALID.formatted(value.value())));
     }
 
     private ZoneId defaultZone() {

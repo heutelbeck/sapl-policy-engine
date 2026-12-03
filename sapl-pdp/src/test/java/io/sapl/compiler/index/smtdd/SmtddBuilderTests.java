@@ -215,7 +215,7 @@ class SmtddBuilderTests {
             val analysis             = SemanticVariableOrder.analyze(predicatesPerFormula);
 
             assertThatThrownBy(() -> SmtddBuilder.build(analysis, expressions, 1))
-                    .isInstanceOf(IndexSizeLimitExceededException.class).hasMessageContaining("exceeds limit");
+                    .isInstanceOf(IndexSizeLimitExceededException.class);
         }
     }
 

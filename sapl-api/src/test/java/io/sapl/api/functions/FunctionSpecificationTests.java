@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -48,24 +49,28 @@ class FunctionSpecificationTests {
     @ParameterizedTest(name = "namespace='{0}', function='{1}'")
     @DisplayName("invalid names are rejected during construction")
     void whenNameInvalidThenConstructionRejectsIt(String namespace, String functionName) {
-        assertThatThrownBy(() -> specification(namespace, functionName)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(namespace + "." + functionName);
+        assertThatThrownBy(() -> specification(namespace, functionName)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("a function does not accept errors unless it is declared to")
+    void whenAcceptingErrorsIsNotDeclaredThenTheFunctionDoesNotAcceptErrors() {
+        assertThat(specification("reflect", "isText").acceptsErrors()).isFalse();
     }
 
     static Stream<Arguments> validNames() {
         return Stream.of(arguments("time", "dayOfWeek", "time.dayOfWeek"),
-                arguments("geo.traccar", "distance2", "geo.traccar.distance2"),
                 arguments("digest", "sha3_256", "digest.sha3_256"),
                 arguments("graph", "reachable_paths", "graph.reachable_paths"),
-                arguments("_library", "$function2", "_library.$function2"),
-                arguments("a.b.c.d.e.f.g.h.i", "j", "a.b.c.d.e.f.g.h.i.j"));
+                arguments("_library", "$function2", "_library.$function2"));
     }
 
     static Stream<Arguments> invalidNames() {
         return Stream.of(arguments("bad namespace!", "bad function!"), arguments("", "read"), arguments("library", ""),
                 arguments("", ""), arguments("1library", "read"), arguments("library", "1function"),
                 arguments("library..nested", "read"), arguments("library", "read!"),
-                arguments("a.b.c.d.e.f.g.h.i", "j.k"));
+                arguments("geo.traccar", "distance2"), arguments("library", "nested.read"),
+                arguments("a.b.c.d.e.f.g.h.i", "j"), arguments("a.b.c.d.e.f.g.h.i", "j.k"));
     }
 
     private static FunctionSpecification specification(String namespace, String functionName) {

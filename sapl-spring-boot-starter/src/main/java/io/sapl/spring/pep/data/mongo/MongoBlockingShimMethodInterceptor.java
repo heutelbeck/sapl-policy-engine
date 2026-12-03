@@ -77,6 +77,8 @@ import lombok.val;
  */
 public class MongoBlockingShimMethodInterceptor implements MethodInterceptor {
 
+    static final String ERROR_AOP_TARGET_NULL = "AOP target must not be null.";
+
     @Override
     public Object invoke(MethodInvocation invocation) throws Throwable {
         val method = invocation.getMethod();
@@ -127,7 +129,7 @@ public class MongoBlockingShimMethodInterceptor implements MethodInterceptor {
         case Denied(Throwable cause)    -> throw cause;
         case Rewritten(Query rewritten) -> query = rewritten;
         }
-        val target = (MongoOperations) Objects.requireNonNull(invocation.getThis(), "AOP target must not be null");
+        val target = (MongoOperations) Objects.requireNonNull(invocation.getThis(), ERROR_AOP_TARGET_NULL);
         val args   = invocation.getArguments();
         val type   = (Class<?>) args[0];
         if (args.length >= 2 && args[1] instanceof String collection) {

@@ -19,7 +19,7 @@ package io.sapl.node.http.openidauthz;
 
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -58,9 +58,9 @@ public class OpenIdAuthorizationApiController {
 
     private static final String X_REQUEST_ID = "X-Request-ID";
 
-    private final BlockingPolicyDecisionPoint pdp;
-    private final BlockingTenantResolver      tenantResolver;
-    private final ObjectMapper                objectMapper;
+    private final MultiplexingBlockingPolicyDecisionPoint pdp;
+    private final BlockingTenantResolver                  tenantResolver;
+    private final ObjectMapper                            objectMapper;
 
     /**
      * Evaluates an access request and returns a binary decision per OpenID

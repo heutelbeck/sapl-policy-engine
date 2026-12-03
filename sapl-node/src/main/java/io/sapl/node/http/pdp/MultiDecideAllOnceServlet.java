@@ -32,7 +32,7 @@ import io.sapl.api.stream.Stream;
 import io.sapl.node.auth.http.HttpAuthHandler;
 import io.sapl.node.auth.http.HttpAuthenticationException;
 import io.sapl.node.http.RequestBodyTooLargeException;
-import io.sapl.pdp.BlockingPolicyDecisionPoint;
+import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -53,10 +53,12 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
 
     private static final String CONTENT_TYPE_JSON = "application/json";
 
-    private final BlockingPolicyDecisionPoint pdp;
-    private final HttpAuthHandler             authHandler;
-    private final JsonMapper                  mapper;
-    private final int                         maxMultiSubscriptionCount;
+    static final String ERROR_MALFORMED_MULTI_SUBSCRIPTION = "Malformed multi-subscription.";
+
+    private final MultiplexingBlockingPolicyDecisionPoint pdp;
+    private final HttpAuthHandler                         authHandler;
+    private final JsonMapper                              mapper;
+    private final int                                     maxMultiSubscriptionCount;
 
     /**
      * Creates a servlet with the default multi-subscription entry limit.
@@ -65,7 +67,9 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
      * @param authHandler the HTTP authentication handler
      * @param mapper the JSON mapper
      */
-    public MultiDecideAllOnceServlet(BlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper) {
+    public MultiDecideAllOnceServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
+            HttpAuthHandler authHandler,
+            JsonMapper mapper) {
         this(pdp, authHandler, mapper, DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT);
     }
 
@@ -78,7 +82,7 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
      * @param maxMultiSubscriptionCount maximum entries accepted per
      * multi-subscription
      */
-    public MultiDecideAllOnceServlet(BlockingPolicyDecisionPoint pdp,
+    public MultiDecideAllOnceServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
             JsonMapper mapper,
             int maxMultiSubscriptionCount) {
@@ -96,7 +100,8 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
             pdpId = authHandler.authenticate(request).pdpId();
         } catch (HttpAuthenticationException e) {
             log.debug("HTTP authentication failed: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Authentication failed.");
+            response.sendError(HttpServletResponse.SC_UNAUTHORIZED,
+                    HttpAuthenticationException.ERROR_AUTHENTICATION_FAILED);
             return;
         }
 
@@ -106,17 +111,16 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
         } catch (IOException | JacksonException e) {
             if (RequestBodyTooLargeException.isCausedBy(e)) {
                 log.debug("Rejected oversized multi-subscription: {}", e.getMessage());
-                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
-                        "Request body exceeds the configured limit.");
+                response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, ERROR_REQUEST_BODY_TOO_LARGE);
                 return;
             }
             log.debug("Failed to parse multi-subscription: {}", e.getMessage());
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Malformed multi-subscription.");
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_MULTI_SUBSCRIPTION);
             return;
         }
         if (subscription == null) {
             log.debug("Rejected null multi-subscription.");
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Malformed multi-subscription.");
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_MULTI_SUBSCRIPTION);
             return;
         }
         if (exceedsMaxCount(subscription, maxMultiSubscriptionCount)) {

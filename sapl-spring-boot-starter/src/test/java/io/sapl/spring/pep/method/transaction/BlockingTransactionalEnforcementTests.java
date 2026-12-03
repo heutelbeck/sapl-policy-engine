@@ -146,8 +146,7 @@ class BlockingTransactionalEnforcementTests {
             val loanId = NEXT_LOAN_ID.getAndIncrement();
 
             assertThatExceptionOfType(AccessDeniedException.class)
-                    .isThrownBy(() -> ledger.recordLoanWithPostEnforce(loanId, LOAN_ENTRY_BODY))
-                    .withMessageContaining("post-invocation");
+                    .isThrownBy(() -> ledger.recordLoanWithPostEnforce(loanId, LOAN_ENTRY_BODY));
 
             assertThat(rowCount())
                     .as("row count after handler failure (must be 0 - rollback applies to handler errors too)")

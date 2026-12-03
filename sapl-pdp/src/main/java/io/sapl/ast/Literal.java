@@ -22,7 +22,7 @@ import io.sapl.api.model.Value;
 import lombok.NonNull;
 
 /**
- * Literal value - holds a Value directly for unified type handling.
+ * Literal value. It holds a Value directly for unified type handling.
  *
  * @param value the literal value
  * @param location source location

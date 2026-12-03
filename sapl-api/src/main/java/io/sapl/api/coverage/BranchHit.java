@@ -56,8 +56,8 @@ public record BranchHit(
         int trueHits,
         int falseHits) {
 
-    private static final String ERROR_CANNOT_MERGE_DIFFERENT_LINES = "Cannot merge BranchHits with different lines: %d vs %d.";
-    private static final String ERROR_CANNOT_MERGE_DIFFERENT_STATEMENT_IDS = "Cannot merge BranchHits with different statementId: %d vs %d.";
+    static final String ERROR_CANNOT_MERGE_DIFFERENT_LINES = "Cannot merge BranchHits with different lines: %d vs %d.";
+    static final String ERROR_CANNOT_MERGE_DIFFERENT_STATEMENT_IDS = "Cannot merge BranchHits with different statementId: %d vs %d.";
 
     /**
      * StatementId for policy outcome tracking when policy has no conditions.

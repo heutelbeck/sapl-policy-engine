@@ -17,21 +17,20 @@
  */
 package io.sapl.util;
 
+import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.CompiledExpression;
-import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.PureOperator;
 import io.sapl.api.model.StreamOperator;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.BrokerEvalLoops;
+import io.sapl.attributes.broker.EvaluationLoop;
 import lombok.experimental.UtilityClass;
+import io.sapl.api.model.CapturedHeadValues;
+import io.sapl.api.model.StreamEvaluation;
 import lombok.val;
 
-import java.util.HashMap;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -73,24 +72,19 @@ public class ExpressionEvaluator {
             return stream;
         }
 
-        val initialDeps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(2);
-        StreamOperator.evalChild(streamOp, baseCtx, initialDeps);
-        if (initialDeps.isEmpty()) {
-            val r = streamOp.evaluate(baseCtx);
-            if (r.result() != null) {
-                stream.put(r.result());
-            }
-            stream.complete();
-            return stream;
-        }
-
-        val sub = BrokerEvalLoops.openWithHead(broker, "vt-eval-" + UUID.randomUUID(), initialDeps.keySet(),
-                snap -> streamOp.evaluate(baseCtx.withSnapshot(snap)), (r, snap) -> {
-                    if (r.result() != null) {
-                        stream.put(r.result());
-                    }
-                }, r -> r.dependencies().keySet(), e -> stream.complete());
-        stream.onClose(sub::close);
+        val capturedHeadValues = new CapturedHeadValues();
+        val loop               = EvaluationLoop.start(broker, "vt-eval-" + UUID.randomUUID(),
+                bindings -> EvaluationLoop.captureHeadValues(capturedHeadValues, bindings,
+                        () -> streamOp.evaluate(
+                                baseCtx.withAttributeBindings(bindings).withCapturedHeadValues(capturedHeadValues)),
+                        StreamEvaluation::attributeDependencies),
+                StreamEvaluation::attributeDependencies, (evaluation, bindings) -> {
+                                           if (evaluation.result() instanceof Value value) {
+                                               stream.put(value);
+                                           }
+                                       },
+                failure -> stream.complete(), stream::complete);
+        stream.onClose(loop::close);
         return stream;
     }
 }

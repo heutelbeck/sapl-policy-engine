@@ -13,4 +13,9 @@
 
 	<logger name="io.sapl" level="OFF" />
 	<logger name="com.networknt" level="OFF" />
+
+	<!-- A test deliberately starts the auto configuration without a required
+	     bean and asserts that the context fails. Spring reports that expected
+	     failure here at WARN. -->
+	<logger name="org.springframework.context.annotation.AnnotationConfigApplicationContext" level="ERROR" />
 </configuration>

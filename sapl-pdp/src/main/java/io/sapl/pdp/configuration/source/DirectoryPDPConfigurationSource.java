@@ -90,11 +90,11 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
     private static final long POLL_INTERVAL_MS        = 500;
     private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
 
-    private static final String ERROR_DIRECTORY_MISSING                    = "Policy directory for PDP '{}' is missing: '{}'. Every decision is INDETERMINATE until the directory exists with a valid configuration. Decisions resume automatically once it is created.";
-    private static final String ERROR_FAILED_TO_LOAD_INITIAL_CONFIGURATION = "The configuration for PDP '{}' could not be loaded: {}. Every decision is INDETERMINATE until a valid configuration is in place. Decisions resume automatically once it is corrected.";
-    private static final String ERROR_FAILED_TO_START_FILE_MONITOR         = "Failed to start file monitor for configuration directory: '%s'.";
-    private static final String ERROR_PATH_IS_NOT_DIRECTORY                = "Configuration path is not a directory: '%s'.";
-    private static final String WARN_SUBSCRIBER_THREW                      = "Configuration subscriber for PDP '{}' threw and was isolated; other subscribers and hot-reload are unaffected: {}";
+    static final String ERROR_DIRECTORY_MISSING                    = "Policy directory for PDP '{}' is missing: '{}'. Every decision is INDETERMINATE until the directory exists with a valid configuration. Decisions resume automatically once it is created.";
+    static final String ERROR_FAILED_TO_LOAD_INITIAL_CONFIGURATION = "The configuration for PDP '{}' could not be loaded: {}. Every decision is INDETERMINATE until a valid configuration is in place. Decisions resume automatically once it is corrected.";
+    static final String ERROR_FAILED_TO_START_FILE_MONITOR         = "Failed to start file monitor for configuration directory: '%s'.";
+    static final String ERROR_PATH_IS_NOT_DIRECTORY                = "Configuration path is not a directory: '%s'.";
+    static final String WARN_SUBSCRIBER_THREW                      = "Configuration subscriber for PDP '{}' threw and was isolated. Other subscribers and hot-reload are unaffected: {}";
 
     private final Path                              directoryPath;
     private final String                            pdpId;
@@ -192,19 +192,20 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
             }
             directoryPresent.set(false);
             log.error(ERROR_DIRECTORY_MISSING, pdpId, directoryPath);
-            startFileMonitor();
+            startFileMonitor(observer());
             return;
         }
+        val observer = observer();
         try {
             loadAndEmit();
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             // Intentionally not rethrowing: the file monitor started below will
             // detect corrected files and automatically reload a valid configuration.
             // The current content is definitively broken, so report it in the meantime.
             log.error(ERROR_FAILED_TO_LOAD_INITIAL_CONFIGURATION, pdpId, e.getMessage(), e);
             emit(new ConfigurationEvent.ConfigurationError(pdpId, reasonOf(e)));
         }
-        startFileMonitor();
+        startFileMonitor(observer);
     }
 
     private void loadAndEmit() {
@@ -213,7 +214,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
         log.debug("Loaded PDP configuration '{}' with {} SAPL documents.", pdpId, config.saplDocuments().size());
     }
 
-    private static String reasonOf(Exception e) {
+    private static String reasonOf(Throwable e) {
         return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
     }
 
@@ -224,7 +225,8 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
         for (val subscriber : subscribers) {
             try {
                 subscriber.accept(event);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
+                // Errors as well, an exception to the rule not to mask them: the thread must survive.
                 // Isolate subscribers: a throwing one must not skip the others or
                 // escape onto the file-monitor thread.
                 log.warn(WARN_SUBSCRIBER_THREW, pdpId, e.getMessage());
@@ -232,14 +234,17 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
         }
     }
 
-    private void startFileMonitor() {
+    private FileAlterationObserver observer() {
         try {
-            val observer = FileAlterationObserver.builder().setFile(directoryPath.toFile())
-                    .setFileFilter(this::isRelevantFile).get();
+            return DirectoryObservers.observe(directoryPath, this::isRelevantFile, new DirectoryChangeListener());
+        } catch (Exception e) {
+            throw new PDPConfigurationException(ERROR_FAILED_TO_START_FILE_MONITOR.formatted(directoryPath), e);
+        }
+    }
 
-            observer.addListener(new DirectoryChangeListener());
-            monitor.addObserver(observer);
-            monitor.start();
+    private void startFileMonitor(FileAlterationObserver observer) {
+        try {
+            DirectoryObservers.start(monitor, observer);
             monitorStarted.set(true);
             log.debug("Started file monitoring on directory: {}.", directoryPath);
         } catch (Exception e) {
@@ -336,7 +341,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
             try {
                 loadAndEmit();
                 log.info("Reloaded PDP configuration '{}'.", pdpId);
-            } catch (Exception e) {
+            } catch (Exception | Error e) {
                 log.error("Failed to reload configuration for PDP '{}': {}.", pdpId, e.getMessage(), e);
                 emit(new ConfigurationEvent.ConfigurationError(pdpId, reasonOf(e)));
             }

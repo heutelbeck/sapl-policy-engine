@@ -62,12 +62,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Slf4j
 public class LspWebSocketEndpoint extends TextWebSocketHandler implements DisposableBean {
 
-    private static final String ERROR_LSP_SERVER_FAILED = "LSP server failed for session {}, closing connection";
+    static final String ERROR_LSP_SERVER_FAILED = "LSP server failed for session {}, closing connection";
 
-    private static final String WARN_LSP_CONNECTION_MISSING   = "No LSP connection for session {}";
-    private static final String WARN_LSP_QUEUE_SATURATED      = "LSP server input queue saturated for session {}, closing";
-    private static final String WARN_LSP_SESSION_CAP_REACHED  = "Rejecting LSP WebSocket connection {}: concurrent session cap of {} reached";
-    private static final String WARN_LSP_SESSION_CLOSE_FAILED = "Could not close failed LSP WebSocket session {}";
+    static final String WARN_LSP_CONNECTION_MISSING   = "No LSP connection for session {}";
+    static final String WARN_LSP_QUEUE_SATURATED      = "LSP server input queue saturated for session {}, closing";
+    static final String WARN_LSP_SESSION_CAP_REACHED  = "Rejecting LSP WebSocket connection {}: concurrent session cap of {} reached";
+    static final String WARN_LSP_SESSION_CLOSE_FAILED = "Could not close failed LSP WebSocket session {}";
 
     private static final String LSP_CONTENT_LENGTH_HEADER = "content-length:";
     private static final String LSP_HEADER_SEPARATOR      = "\r\n\r\n";

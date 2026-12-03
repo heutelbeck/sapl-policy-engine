@@ -24,6 +24,7 @@ import io.sapl.compiler.operators.ArithmeticOperators;
 import io.sapl.compiler.operators.BooleanOperators;
 import lombok.experimental.UtilityClass;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,9 +32,11 @@ import java.util.List;
 import java.util.Map;
 
 import static io.sapl.api.model.StreamOperator.evalChild;
+import static io.sapl.api.model.ValueIdentity.areIdentical;
+import static io.sapl.ast.BinaryOperatorType.XOR;
 
 /**
- * Compiles N-ary operators: ExclusiveDisjunction (XOR), Sum, Product.
+ * Compiles N-ary operators: ExclusiveDisjunction (XOR), Product.
  * <p>
  * These operators cannot short-circuit (all operands must be evaluated),
  * but we still apply cost-stratified optimization:
@@ -45,20 +48,17 @@ import static io.sapl.api.model.StreamOperator.evalChild;
  * <p>
  * Cost strata (cheapest first): Value, Pure, Stream
  * <p>
- * Since these operations are commutative and associative, operands can be
- * safely reordered by strata and folded in any order.
+ * Operands are folded by strata, not in the order of the source. The result of
+ * XOR does not depend on the order. The result of a product can, because it is
+ * rounded after every step.
  */
 @UtilityClass
 public class NaryOperatorCompiler {
 
-    private static final String ERROR_EMPTY_NARY_EXPRESSION = "Empty N-ary expression.";
+    static final String ERROR_EMPTY_NARY_EXPRESSION = "Empty N-ary expression.";
 
     public CompiledExpression compileXor(ExclusiveDisjunction xd, CompilationContext ctx) {
         return compile(xd.operands(), ctx, xd.location(), BinaryOperatorType.XOR, BooleanOperators::xor);
-    }
-
-    public CompiledExpression compileSum(Sum s, CompilationContext ctx) {
-        return compile(s.operands(), ctx, s.location(), BinaryOperatorType.ADD, ArithmeticOperators::add);
     }
 
     public CompiledExpression compileProduct(Product p, CompilationContext ctx) {
@@ -85,12 +85,12 @@ public class NaryOperatorCompiler {
         // Fold values at compile time (cheapest stratum)
         Value valueResult = foldValues(values, op, location);
         if (valueResult instanceof ErrorValue) {
-            return valueResult; // Compile-time error - no need to evaluate anything else
+            return valueResult; // Compile-time error. No need to evaluate anything else.
         }
 
         // Determine return type based on remaining strata
         if (pures.isEmpty() && streams.isEmpty()) {
-            // All values - return folded result
+            // All values. Return folded result.
             return valueResult != null ? valueResult : Value.error(ERROR_EMPTY_NARY_EXPRESSION);
         }
 
@@ -174,15 +174,41 @@ public class NaryOperatorCompiler {
 
         @Override
         public long semanticHash() {
+            if (opType == XOR) {
+                return SemanticOperands.exclusiveOrHash(this);
+            }
+            // A product of three or more numbers is rounded after every step, so its order
+            // counts.
             val kind        = (long) opType.hashCode();
             val childHashes = pures.stream().mapToLong(PureOperator::semanticHash).toArray();
             if (valueResult == null) {
-                return SemanticHashing.commutative(kind, childHashes);
+                return SemanticHashing.ordered(kind, childHashes);
             }
             val allHashes = new long[childHashes.length + 1];
             allHashes[0] = SemanticHashing.valueHash(valueResult);
             System.arraycopy(childHashes, 0, allHashes, 1, childHashes.length);
-            return SemanticHashing.commutative(kind, allHashes);
+            return SemanticHashing.ordered(kind, allHashes);
+        }
+
+        @Override
+        public boolean semanticEquals(@Nullable PureOperator other) {
+            if (opType == XOR) {
+                return SemanticOperands.areEqualExclusiveOrs(this, other);
+            }
+            return other instanceof NaryPure nary && opType == nary.opType
+                    && areIdentical(valueResult, nary.valueResult) && areEqualInOrder(pures, nary.pures);
+        }
+
+        private static boolean areEqualInOrder(List<PureOperator> mine, List<PureOperator> yours) {
+            if (mine.size() != yours.size()) {
+                return false;
+            }
+            for (var i = 0; i < mine.size(); i++) {
+                if (!mine.get(i).semanticEquals(yours.get(i))) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 
@@ -193,7 +219,7 @@ public class NaryOperatorCompiler {
      * 1. Evaluates all pures first (before walking any streams)
      * 2. If pure evaluation fails, returns error without walking streams
      * 3. Walks every stream operand against the snapshot, accumulating
-     * dependencies even past an error
+     * attribute dependencies even past an error
      * 4. Folds stream values with the pre-combined result from values+pures
      */
     record NaryStream(
@@ -204,51 +230,50 @@ public class NaryOperatorCompiler {
             SourceLocation location) implements StreamOperator {
 
         @Override
-        public ExpressionResult evaluate(EvaluationContext ctx) {
-            val deps = HashMap.<SubscriptionKey, List<Occurrence>>newHashMap(streams.size());
+        public StreamEvaluation evaluate(EvaluationContext ctx) {
+            val attributeDependencies = new AttributeDependencies();
 
             val preCombined = evaluateAndFoldPures(valueResult, pures, op, location, ctx);
             if (preCombined instanceof ErrorValue) {
-                return new ExpressionResult(preCombined, deps);
+                return new StreamEvaluation(preCombined, attributeDependencies);
             }
 
-            val state = foldStreams(ctx, preCombined, deps);
+            val state = foldStreams(ctx, preCombined, attributeDependencies);
 
             if (state.firstError != null) {
-                return new ExpressionResult(state.firstError, deps);
+                return new StreamEvaluation(state.firstError, attributeDependencies);
             }
-            if (state.seenNull) {
-                return new ExpressionResult(null, deps);
+            if (state.seenUnbound) {
+                return new StreamEvaluation(Unbound.INSTANCE, attributeDependencies);
             }
             if (state.result == null) {
-                return new ExpressionResult(Value.error(ERROR_EMPTY_NARY_EXPRESSION), deps);
+                return new StreamEvaluation(Value.error(ERROR_EMPTY_NARY_EXPRESSION), attributeDependencies);
             }
-            return new ExpressionResult(state.result, deps);
+            return new StreamEvaluation(state.result, attributeDependencies);
         }
 
         private FoldState foldStreams(EvaluationContext ctx, Value preCombined,
-                Map<SubscriptionKey, List<Occurrence>> deps) {
-            Value   result     = preCombined;
-            boolean seenNull   = false;
-            Value   firstError = null;
+                AttributeDependencies attributeDependencies) {
+            Value   result      = preCombined;
+            boolean seenUnbound = false;
+            Value   firstError  = null;
             for (val s : streams) {
-                val sv = evalChild(s, ctx, deps);
-                if (sv == null) {
-                    seenNull = true;
-                } else if (sv instanceof ErrorValue err) {
-                    if (firstError == null) {
-                        firstError = err;
-                    }
-                } else if (firstError == null && !seenNull) {
-                    result = result == null ? sv : op.apply(result, sv, location);
-                    if (result instanceof ErrorValue) {
-                        firstError = result;
+                switch (evalChild(s, ctx, attributeDependencies)) {
+                case Unbound ignored  -> seenUnbound = true;
+                case ErrorValue error -> firstError = firstError == null ? error : firstError;
+                case Value value      -> {
+                    if (firstError == null && !seenUnbound) {
+                        result = result == null ? value : op.apply(result, value, location);
+                        if (result instanceof ErrorValue) {
+                            firstError = result;
+                        }
                     }
                 }
+                }
             }
-            return new FoldState(result, firstError, seenNull);
+            return new FoldState(result, firstError, seenUnbound);
         }
 
-        private record FoldState(Value result, Value firstError, boolean seenNull) {}
+        private record FoldState(Value result, Value firstError, boolean seenUnbound) {}
     }
 }

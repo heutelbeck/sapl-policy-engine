@@ -17,76 +17,68 @@
  */
 package io.sapl.attributes.broker;
 
-import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.repository.AttributeAssignment;
 import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
 import io.sapl.attributes.broker.repository.AttributeAssignment.UnboundValue;
 import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.repository.RepositoryState;
-import lombok.val;
+import io.sapl.attributes.broker.repository.SubscribedBinding;
 import lombok.NonNull;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.function.Consumer;
 
 /**
- * Repository of tenant-scoped attribute bindings. Multiple assignments in one
- * publication are atomic. Readers observe complete, immutable source views
- * through {@link #observeState}; single-key {@link #observe} calls are a
- * convenience projection of that same contract.
+ * Repository of attribute bindings by PDP id. The assignments that are published
+ * together are one transaction and take effect together. The broker subscribes
+ * the keys it needs with {@link #subscribe} and is told one update for every
+ * transaction that changes one of them.
  * <p>
- * The read contract preserves which attribute values belong together. For a
- * lazy policy requiring A and B, both {@code (A=true, B=false)} and a later
- * atomic {@code (A=false, B=true)} make the condition false. Combining the old A
- * with the new B would incorrectly make it true. A complete source view lets
- * the broker supply the new A and B together even when B is discovered only
- * after evaluating A. The next evaluation can reread A=false and drop B.
+ * This keeps the attribute values together that belong together. For a policy
+ * that needs A and B, both {@code (A=true, B=false)} and a later
+ * {@code (A=false, B=true)} of one transaction make the condition false. The old
+ * A beside the new B would wrongly make it true. The repository tells A and B in
+ * one update, and the broker binds both under the lock it also holds to capture
+ * the attribute bindings of a notification. So a notification sees both new
+ * values or both old ones.
  * <p>
- * The repository supplies coherent views. The broker installs all affected
- * bindings under the lock it also uses to capture an evaluation's inputs, so a
- * round sees the complete update or the preceding view. The evaluator determines
- * the dependencies of that round. Dropping a dependency changes that consumer's
- * observation, not the repository's bindings.
+ * A policy can discover B only after it evaluated A. The broker then subscribes
+ * B and is told its binding with the number of the last update. The binding
+ * holds once every update up to that number is applied, so B never stands beside
+ * an A it was never bound together with.
  * <p>
- * A broker may reevaluate changed known inputs while an unrelated source is
- * still pending. Every view delivered here must therefore already contain the
- * complete committed group. Delaying notifications cannot repair a view whose
- * individual bindings are exposed before their common commit.
- * <p>
- * In an available view, a missing binding is {@link Value#UNDEFINED}, whether
- * it was never published, removed or expired. SAPL null remains a bound value.
- * If the source cannot establish its state, it reports
- * {@link RepositoryState#unavailable()} instead of claiming that bindings are
- * absent or continuing to serve previously trusted values.
+ * A key without a binding is {@link Value#UNDEFINED}, whether it was never
+ * bound, removed or its time to live has passed. SAPL null remains a bound
+ * value. A repository that cannot tell its bindings says that they are
+ * unavailable. It does not claim that they are absent and does not go on serving
+ * old ones.
  *
  * @since 4.1.0
  */
 public interface AttributeRepository extends AutoCloseable {
 
     /**
-     * Closes the repository and its owned resources. Live state observations
-     * receive a final unavailable view with a newer revision, so the broker
-     * invalidates cached bindings instead of retaining an old grant. Subsequent
-     * observations start unavailable. Idempotent. Callbacks already in flight
-     * may finish after this method returns.
+     * Closes the repository and what it owns. The listener is told that the
+     * bindings are unavailable, so that the broker does not go on serving an old
+     * grant. A key that is subscribed later is unavailable as well. Idempotent.
+     * An update that is already being told may finish after this method returns.
      */
     @Override
     void close();
 
     /**
-     * Publishes assignments to one tenant. Multiple assignments are applied
-     * atomically. List order determines the final binding of each key; an empty
-     * list leaves the state unchanged.
+     * Publishes assignments to one PDP id as one transaction. They take effect
+     * together. The order of the list decides the final binding of each key. An
+     * empty list changes nothing.
      *
      * @param assignments bindings and removals
-     * @throws IllegalArgumentException if the publication spans tenants
+     * @throws IllegalArgumentException if the assignments belong to several PDP
+     * ids
      */
     void publish(@NonNull List<AttributeAssignment> assignments);
 
     /**
-     * Publishes a value with no TTL. The value stays in the
+     * Publishes a value without a time to live. The value stays in the
      * repository until explicitly {@linkplain #remove(RepositoryKey)
      * removed} or overwritten by another {@code publish}.
      *
@@ -98,25 +90,24 @@ public interface AttributeRepository extends AutoCloseable {
     }
 
     /**
-     * Publishes a value with a time-to-live. The value is removed
-     * after {@code ttl} elapses; subscribers then observe
-     * {@link Value#UNDEFINED}. Republishing the same key cancels any
-     * pending expiry on the prior entry.
+     * Publishes a value with a time to live. The value is removed
+     * after {@code timeToLive} elapses. A policy then sees
+     * {@link Value#UNDEFINED}. Binding the same key again ends the time to live
+     * of the binding before.
      *
      * @param key the repository key
      * @param value the value to publish
-     * @param ttl strictly positive duration after which the value
-     * expires; {@link Duration#ZERO} and negative durations are
-     * rejected with {@link IllegalArgumentException}
+     * @param timeToLive strictly positive duration after which the value
+     * expires. {@link Duration#ZERO} and negative durations are
+     * rejected with {@link IllegalArgumentException}.
      */
-    default void publish(@NonNull RepositoryKey key, @NonNull Value value, @NonNull Duration ttl) {
-        publish(List.of(new BoundValue(key, value, ttl)));
+    default void publish(@NonNull RepositoryKey key, @NonNull Value value, @NonNull Duration timeToLive) {
+        publish(List.of(new BoundValue(key, value, timeToLive)));
     }
 
     /**
-     * Removes the entry under {@code key}, if any. Subscribers
-     * observe {@link Value#UNDEFINED}. No-op when the key has no
-     * entry.
+     * Removes the binding of {@code key}, if any. A policy then sees
+     * {@link Value#UNDEFINED}. Does nothing when the key has no binding.
      *
      * @param key the repository key
      */
@@ -125,156 +116,56 @@ public interface AttributeRepository extends AutoCloseable {
     }
 
     /**
-     * Observes the source selected for a tenant and PDP configuration. Repository
-     * implementations must provide the following guarantees:
+     * Registers the one listener of this repository, which is the attribute
+     * broker. It is told one update for every transaction that changes a
+     * subscribed key. A repository has exactly one listener.
+     *
+     * @param listener is told the updates of the subscribed keys
+     * @throws IllegalStateException if a listener is already registered
+     */
+    void registerListener(RepositoryUpdateListener listener);
+
+    /**
+     * Subscribes a key and tells its binding. A repository keeps to these rules:
      * <ol>
-     * <li><b>Complete, coherent views.</b> Each available state contains all
-     * current bindings of that tenant in the selected source at one committed
-     * point, and no bindings from other tenants. Independent reads must not
-     * combine values that never coexisted in one committed source state. A map
-     * containing only changed keys would make omitted bindings appear absent
-     * and could place a lazily discovered value beside an older value from
-     * another state. Internally, an implementation may assemble complete views
-     * from ordered committed changes.</li>
-     * <li><b>No gap at registration.</b> Capturing the initial state and enrolling
-     * the observer share one observation boundary. A concurrent change must be
-     * covered by the initial state or a successor notification. Reading first
-     * and subscribing later could lose a revocation in between. The returned
-     * {@link StateRegistration#initialState()} is the fixed view captured at
-     * that boundary, not a fresh read on each call.</li>
-     * <li><b>Ordered revisions.</b> Revisions order source views, not callback
-     * arrival. A change of view has a higher revision within this registration;
-     * equal revisions identify the same view. Revisions need not be consecutive
-     * or comparable with those of another registration, and they are not
-     * observation timestamps. A newer complete view reflects the combined
-     * result of intervening changes, so it may replace older notifications
-     * without losing changes to other keys.</li>
-     * <li><b>Notification without lock inversion.</b> Invoke {@code onUpdate}
-     * after releasing locks needed to publish, register or detach. Callbacks may
-     * overlap, arrive out of revision order or begin before this method returns. Do not
-     * wait for callbacks running on other threads before returning: the broker
-     * can hold its routing lock while registering, and a callback can need that
-     * same lock. The initial state is available through the returned handle
-     * without waiting for an initial callback.</li>
-     * <li><b>Changes remain observable.</b> While a registration is active,
-     * notify it of source changes or a newer complete view containing their
-     * effects. Coalescing may skip intermediate views; this is not an audit log
-     * and promises no particular number of callbacks, evaluations or decisions.
-     * Binding generations remain stable across unrelated changes and change on
-     * rebinding, as specified by {@link RepositoryState.Binding}.</li>
-     * <li><b>Unknown state is unavailable.</b> If the implementation loses a
-     * trustworthy view, for example after a connection failure or a gap in its
-     * backend change feed, notify an unavailable state with a newer revision.
-     * An empty available map would falsely confirm absence; retaining the old
-     * view could retain an obsolete grant. Recovery requires a complete,
-     * trustworthy successor view and observation of its subsequent changes.
-     * A numeric revision gap alone does not imply lost data.</li>
+     * <li><b>One update per transaction.</b> The assignments that are published
+     * together take effect together. The listener is told one update for them,
+     * with the subscribed keys they changed. A transaction that changes no
+     * subscribed key tells nothing.</li>
+     * <li><b>Numbered without gaps.</b> The updates are numbered from one on, in
+     * the order the transactions took effect. The listener applies them in that
+     * order, so an update that arrives early waits for the ones before it.</li>
+     * <li><b>No gap at subscribing.</b> Subscribing a key tells its binding and
+     * the number of the last update as one step. A change at that time is in the
+     * binding or in a later update.</li>
+     * <li><b>Updates outside of locks.</b> The listener is called after the locks
+     * needed to publish or subscribe are released. Calls can overlap and arrive
+     * out of order. A repository never waits for the listener on another thread:
+     * the broker can hold its lock while it subscribes, and an update can need
+     * that lock.</li>
+     * <li><b>An unknown state is unavailable.</b> A repository that cannot tell
+     * its bindings any more, for example after a connection failure, tells an
+     * update that says so. It never claims that bindings are absent and never
+     * goes on serving old ones. When it can tell them again, it tells an update
+     * with all subscribed keys.</li>
+     * <li><b>No failure at subscribing.</b> This method neither throws nor
+     * returns null. A repository that cannot be reached tells that the binding is
+     * unavailable.</li>
+     * <li><b>Subscribing is counted.</b> A key that is subscribed twice stays
+     * subscribed until it is unsubscribed twice.</li>
      * </ol>
-     * Consumers compare the initial state and all callbacks within the same
-     * registration and install only a newer revision than the one already
-     * accepted. A successor callback may arrive before the initial state is
-     * consumed. Consumers also reject callbacks from retired registrations,
-     * since {@link StateRegistration#close()} permits in-flight delivery.
-     * These guarantees apply to this observation of one routed source; they do
-     * not establish a transaction across independently selected sources.
+     * The atomicity holds within one PDP id. There is no transaction across PDP
+     * ids or across a repository and a PIP.
      *
-     * @param pdpId tenant whose bindings are observed
-     * @param configurationId configuration used to select the backing source;
-     * not an additional field of an attribute's binding key
-     * @param onUpdate receives complete available or unavailable successor views;
-     * a source with a dedicated expiry worker can use {@link StateListener#onExpiry()}
-     * when the observer supplies it
-     * @return the captured initial view and its observation handle
+     * @param key the key
+     * @return what the key is bound to, and the number of the last update before
      */
-    StateRegistration observeState(String pdpId, String configurationId, Consumer<RepositoryState> onUpdate);
+    SubscribedBinding subscribe(RepositoryKey key);
 
     /**
-     * A state observer with a separate callback for expiry workers. Both
-     * callbacks receive complete views within the same registration. A worker
-     * can deliver a newer coalesced view. Sources can use {@link #accept}
-     * for every update.
+     * Takes back one subscription of a key.
      *
-     * @param onUpdate receives ordinary state notifications
-     * @param onExpiry receives the latest complete view on an expiry worker
+     * @param key the key
      */
-    record StateListener(@NonNull Consumer<RepositoryState> onUpdate, @NonNull Consumer<RepositoryState> onExpiry)
-            implements Consumer<RepositoryState> {
-        @Override
-        public void accept(RepositoryState state) {
-            onUpdate.accept(state);
-        }
-    }
-
-    /**
-     * One source observation and its captured initial state. Returning the state
-     * with the handle gives the caller a starting view without a separate read
-     * or a wait for the notification callback.
-     */
-    interface StateRegistration extends Registration {
-        /**
-         * Returns the fixed state captured atomically with observer enrollment.
-         * A newer callback may already have arrived; consumers must not replace
-         * that newer accepted view with this initial one.
-         *
-         * @return the captured available or unavailable initial state
-         */
-        RepositoryState initialState();
-
-        /**
-         * Detaches only this observation. Idempotent and thread-safe. It must
-         * not wait for callbacks to finish: the broker may retire a registration
-         * while holding a lock that an in-flight callback needs. Such a callback
-         * may still reach the consumer, which must reject it after retirement.
-         */
-        @Override
-        void close();
-    }
-
-    /**
-     * Observes one attribute through {@link #observeState}. Before this method
-     * returns, {@code onValue} is called synchronously with its captured initial
-     * value or a newer accepted value. Subsequent callbacks are serialized per
-     * registration and may coalesce superseded source views. Republishing the
-     * same value can produce another callback because its binding generation
-     * changes.
-     * <p>
-     * Callbacks run outside repository locks. Closing the handle detaches this
-     * observation; a callback already in flight may still finish. Independent
-     * single-key observations do not give a consumer an atomic multi-key view.
-     * The broker uses {@code observeState} directly to retain that guarantee.
-     *
-     * @param invocation the invocation to observe
-     * @param onValue receives the current value and subsequent changes;
-     * superseded states may be coalesced
-     * @return idempotent, thread-safe handle that unregisters
-     * {@code onValue} when closed
-     */
-    default Registration observe(@NonNull AttributeFinderInvocation invocation, @NonNull Consumer<Value> onValue) {
-        val projection   = new RepositoryValueProjection(RepositoryKey.fromInvocation(invocation), onValue);
-        val registration = observeState(invocation.pdpId(), invocation.configurationId(), projection);
-        try {
-            projection.start(registration.initialState());
-        } catch (RuntimeException failure) {
-            registration.close();
-            throw failure;
-        }
-        return () -> {
-            projection.close();
-            registration.close();
-        };
-    }
-
-    /**
-     * Observer registration handle. Narrowed {@link AutoCloseable}
-     * whose {@link #close()} does not throw checked exceptions.
-     */
-    interface Registration extends AutoCloseable {
-
-        /**
-         * Unregisters the observer. Idempotent. Safe to call from any
-         * thread.
-         */
-        @Override
-        void close();
-    }
+    void unsubscribe(RepositoryKey key);
 }

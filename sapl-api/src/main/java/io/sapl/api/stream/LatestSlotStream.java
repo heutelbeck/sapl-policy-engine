@@ -26,7 +26,7 @@ import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Producer-facing {@link Stream} backed by a single-slot, latest-wins
- * mailbox. Producers push values via {@link #put(Object)}; a lagging
+ * mailbox. Producers push values via {@link #put(Object)}. A lagging
  * consumer reads only the latest. Producers signal end-of-stream via
  * {@link #complete()} or via {@link #close()}.
  * <p>

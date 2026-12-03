@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,35 +34,88 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("NumberValueLimits")
 class NumberValueLimitsTests {
 
+    static Stream<Arguments> numbersWithinLimits() {
+        return Stream.of(arguments("zero", BigDecimal.ZERO), arguments("small decimal", new BigDecimal("2.5")),
+                arguments("large but bounded", new BigDecimal("1E1000")),
+                arguments("negative scale at the bound", new BigDecimal("1E-1000")),
+                arguments("the most digits", new BigDecimal("1".repeat(NumberValueLimits.MAX_DIGITS))));
+    }
+
+    static Stream<Arguments> numbersWithoutRepresentation() {
+        return Stream.of(arguments("extreme negative scale", new BigDecimal("1E1000001")),
+                arguments("extreme positive scale", new BigDecimal("1E-1000001")),
+                arguments("one digit more than the model holds",
+                        new BigDecimal("1".repeat(NumberValueLimits.MAX_DIGITS + 1))),
+                arguments("the largest scale", new BigDecimal(BigInteger.ONE, Integer.MAX_VALUE)),
+                arguments("the smallest scale", new BigDecimal(BigInteger.ONE, Integer.MIN_VALUE)),
+                arguments("trailing zeros at the smallest scale",
+                        new BigDecimal(BigInteger.valueOf(100), Integer.MIN_VALUE)),
+                arguments("a scale that only more digits could reduce", new BigDecimal("1E2000")));
+    }
+
+    static Stream<Arguments> numbersToFit() {
+        return Stream.of(
+                arguments("trailing zeros beyond the digits",
+                        new BigDecimal("1." + "0".repeat(NumberValueLimits.MAX_DIGITS + 500))),
+                arguments("a scale beyond the bound that zeros absorb", new BigDecimal("1E1500")),
+                arguments("zero with an extreme scale", new BigDecimal("0E-1000000")));
+    }
+
     @Nested
     @DisplayName("boundedNumber")
     class BoundedNumber {
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithinLimits")
         @DisplayName("admits a number within the precision and scale bounds")
         void whenWithinBoundsThenNumberValue(String description, BigDecimal value) {
             assertThat(NumberValueLimits.boundedNumber(value)).isInstanceOf(NumberValue.class)
                     .isEqualTo(Value.of(value));
         }
 
-        static Stream<Arguments> whenWithinBoundsThenNumberValue() {
-            return Stream.of(arguments("zero", BigDecimal.ZERO), arguments("small decimal", new BigDecimal("2.5")),
-                    arguments("large but bounded", new BigDecimal("1E1000")),
-                    arguments("negative scale at the bound", new BigDecimal("1E-1000")),
-                    arguments("high precision is not amplifying and is admitted", new BigDecimal("1".repeat(2000))));
-        }
-
         @ParameterizedTest(name = "{0}")
-        @MethodSource
-        @DisplayName("rejects a number whose scale magnitude exceeds the bound")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithoutRepresentation")
+        @DisplayName("rejects a number that has no representation within the bounds")
         void whenExceedsBoundsThenError(String description, BigDecimal value) {
             assertThat(NumberValueLimits.boundedNumber(value)).isInstanceOf(ErrorValue.class);
         }
 
-        static Stream<Arguments> whenExceedsBoundsThenError() {
-            return Stream.of(arguments("extreme negative scale", new BigDecimal("1E1000001")),
-                    arguments("extreme positive scale", new BigDecimal("1E-1000001")));
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersToFit")
+        @DisplayName("fits a number whose value has a representation within the bounds")
+        void whenValueFitsThenSameValue(String description, BigDecimal value) {
+            assertThat(NumberValueLimits.boundedNumber(value)).isInstanceOfSatisfying(NumberValue.class,
+                    number -> assertThat(number.value()).isEqualByComparingTo(value));
+        }
+
+    }
+
+    @Nested
+    @DisplayName("fitted")
+    class Fitted {
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithinLimits")
+        @DisplayName("keeps a number within the bounds as it is held")
+        void whenWithinBoundsThenSameNumber(String description, BigDecimal value) {
+            assertThat(NumberValueLimits.fitted(value)).isSameAs(value);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersToFit")
+        @DisplayName("gives the same value within the bounds for a number held beyond them")
+        void whenValueFitsThenSameValueWithinBounds(String description, BigDecimal value) {
+            assertThat(NumberValueLimits.fitted(value)).isEqualByComparingTo(value).satisfies(fitted -> {
+                assertThat(fitted.precision()).isLessThanOrEqualTo(NumberValueLimits.MAX_DIGITS);
+                assertThat(Math.abs(fitted.scale())).isLessThanOrEqualTo(NumberValueLimits.MAX_SCALE);
+            });
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithoutRepresentation")
+        @DisplayName("gives nothing for a number that has no representation within the bounds")
+        void whenExceedsBoundsThenNull(String description, BigDecimal value) {
+            assertThat(NumberValueLimits.fitted(value)).isNull();
         }
     }
 

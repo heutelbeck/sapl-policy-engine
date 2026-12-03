@@ -38,7 +38,7 @@ import lombok.val;
  * <p>
  * This is the recipient (the PDP, or the cluster that shares the key) decrypting
  * a configuration a source has already verified. Structure and keys are
- * untouched; each {@code ENC[...]} leaf of {@code pdp.json} secrets and of every
+ * untouched. Each {@code ENC[...]} leaf of {@code pdp.json} secrets and of every
  * extension-secret is restored to its original scalar. Unless
  * {@code acceptUnencryptedSecrets} is set, a configuration whose secrets are not
  * sealed is refused, so plaintext secrets cannot slip in where sealing was
@@ -48,11 +48,11 @@ import lombok.val;
 @UtilityClass
 public class SecretsUnsealing {
 
-    private static final String ERROR_UNENCRYPTED_SECRETS = "Refusing a configuration whose secrets are not sealed. Seal the secrets, or enable acceptUnencryptedSecrets.";
+    static final String ERROR_UNENCRYPTED_SECRETS = "Refusing a configuration whose secrets are not sealed. Seal the secrets, or enable acceptUnencryptedSecrets.";
 
     /**
      * Processes a configuration event on ingestion: for a {@code Load}, applies
-     * {@link #process} to its configuration; other events pass through unchanged.
+     * {@link #process} to its configuration. Other events pass through unchanged.
      *
      * @param recipientPrivateKey
      * the X25519 recipient private key
@@ -136,7 +136,7 @@ public class SecretsUnsealing {
 
     private static PDPConfiguration unseal(Keyring keyring, PDPConfiguration configuration) {
         val data            = configuration.data();
-        val unsealedSecrets = ValueSealer.unseal(keyring, data.secrets());
+        val unsealedSecrets = ValueSealer.unseal(keyring, data.secrets().expose());
         val unsealedExtras  = new LinkedHashMap<String, Value>();
         for (val entry : configuration.extensionSecrets().entrySet()) {
             unsealedExtras.put(entry.getKey(), ValueSealer.unseal(keyring, entry.getValue()));
@@ -148,7 +148,7 @@ public class SecretsUnsealing {
     }
 
     private static void requireSealed(PDPConfiguration configuration) {
-        if (!ValueSealer.hasSealedShape(configuration.data().secrets())) {
+        if (!ValueSealer.hasSealedShape(configuration.data().secrets().expose())) {
             throw new PDPConfigurationException(ERROR_UNENCRYPTED_SECRETS);
         }
         for (val secret : configuration.extensionSecrets().values()) {

@@ -61,6 +61,7 @@ public class HttpLoadGenerator {
     private static final int    CONVERGENCE_THRESHOLD = 5;
     private static final int    CONVERGENCE_WINDOW    = 3;
     private static final String ENDPOINT              = "/api/pdp/decide-once";
+    static final String         ERROR_TLS_CONTEXT     = "Failed to build insecure TLS context for --insecure.";
     private static final int    MAX_LATENCY_SAMPLES   = 2_000_000;
     private static final int    MAX_WARMUP_ITERATIONS = 15;
     private static final int    WARMUP_INTERVAL_SECS  = 3;
@@ -233,7 +234,7 @@ public class HttpLoadGenerator {
             ctx.init(null, trustAll, new SecureRandom());
             return ctx;
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Failed to build insecure TLS context for --insecure", e);
+            throw new IllegalStateException(ERROR_TLS_CONTEXT, e);
         }
     }
 

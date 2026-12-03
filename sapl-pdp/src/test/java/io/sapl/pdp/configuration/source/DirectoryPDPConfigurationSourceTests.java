@@ -34,12 +34,14 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,7 +113,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
-    @DisplayName("a pdp.json still carrying configurationId is rejected with the migration message")
+    @DisplayName("a pdp.json still carrying configurationId emits no configuration")
     void whenPdpJsonHasConfigurationIdThenConfigurationErrorEmitted() throws IOException {
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
         createFile(tempDir.resolve("pdp.json"),
@@ -184,7 +186,7 @@ class DirectoryPDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not a directory");
+                .hasMessage(DirectoryPDPConfigurationSource.ERROR_PATH_IS_NOT_DIRECTORY.formatted(file));
     }
 
     @Test
@@ -208,6 +210,21 @@ class DirectoryPDPConfigurationSourceTests {
 
         assertThat(capture.errors()).singleElement().satisfies(error -> assertThat(error.pdpId()).isEqualTo("default"));
         assertThat(capture.configs()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "ext-upstreams.json", "ext-upstreams-secrets.json" })
+    @DisplayName("an extension file without a JSON value is a configuration error and leaves the running configuration in force")
+    void whenExtensionFileWithoutValueIsAddedThenErrorAndRunningConfigurationStays(String fileName) throws IOException {
+        createFile(tempDir.resolve("policy.sapl"), "policy \"p\" permit");
+        source = new DirectoryPDPConfigurationSource(tempDir);
+        val capture = new CapturingSubscriber();
+        source.subscribe(capture);
+
+        createFile(tempDir.resolve(fileName), "{\"limit\":1E-1001}");
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(capture.errors()).isNotEmpty());
+        assertThat(capture.configs()).singleElement().satisfies(config -> assertThat(config.extensions()).isEmpty());
     }
 
     @Test
@@ -234,8 +251,31 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("a change between the first load and the start of the monitoring is loaded")
+    void whenFileChangesRightAfterFirstLoadThenChangeIsLoaded() throws IOException {
+        writePdpJson(tempDir);
+        val policy = tempDir.resolve("policy.sapl");
+        createFile(policy, "policy \"test\" permit");
+        source = new DirectoryPDPConfigurationSource(tempDir);
+        val capture = new CapturingSubscriber();
+        val first   = new AtomicBoolean(true);
+
+        source.subscribe(event -> {
+            capture.accept(event);
+            if (first.getAndSet(false)) {
+                ThrowingSubscriber.unchecked(() -> Files.writeString(policy, "policy \"test\" deny true;"));
+            }
+        });
+
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(capture.configs().getLast().saplDocuments())
+                        .containsExactly("policy \"test\" deny true;"));
+    }
+
+    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a subscriber that throws does not stop hot-reload for other subscribers")
-    void whenSubscriberThrowsThenOtherSubscribersKeepReceivingUpdates() throws IOException {
+    void whenSubscriberThrowsThenOtherSubscribersKeepReceivingUpdates(ThrowingSubscriber hostile) throws IOException {
         createFile(tempDir.resolve("pdp.json"),
                 """
                         { "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
@@ -246,9 +286,7 @@ class DirectoryPDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
         source.subscribe(capture);
         val configs = capture.configs();
-        source.subscribe(event -> {
-            throw new RuntimeException("hostile subscriber");
-        });
+        source.subscribe(hostile);
 
         assertThat(configs).hasSize(1);
 
@@ -467,7 +505,8 @@ class DirectoryPDPConfigurationSourceTests {
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
 
         assertThatThrownBy(() -> new DirectoryPDPConfigurationSource(tempDir, "invalid id with spaces"))
-                .isInstanceOf(PDPConfigurationException.class).hasMessageContaining("invalid characters");
+                .isInstanceOf(PDPConfigurationException.class)
+                .hasMessage(PdpIdValidator.ERROR_PDP_ID_INVALID_CHARACTERS);
     }
 
     @Test

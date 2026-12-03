@@ -19,6 +19,7 @@ package io.sapl.compiler.operators;
 
 import io.sapl.api.model.*;
 import lombok.experimental.UtilityClass;
+import lombok.val;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -32,15 +33,9 @@ import java.math.MathContext;
 @UtilityClass
 public class ArithmeticOperators {
 
-    private static final String ERROR_DIVISION_BY_ZERO = "Division by zero.";
-    private static final String ERROR_NUMERIC_OVERFLOW = "Numeric operation exceeded the supported range.";
-    private static final String ERROR_TYPE_MISMATCH    = "Numeric operation requires number values, but found: %s.";
-
-    /** Maximum operand significant digits. */
-    private static final int MAX_PRECISION = 1000;
-
-    /** Maximum absolute operand scale. */
-    private static final int MAX_SCALE = 1000;
+    static final String ERROR_DIVISION_BY_ZERO = "Division by zero.";
+    static final String ERROR_NUMERIC_OVERFLOW = "Numeric operation exceeded the supported range.";
+    static final String ERROR_TYPE_MISMATCH    = "Numeric operation requires number values, but found: %s.";
 
     /**
      * Adds two values.
@@ -53,11 +48,8 @@ public class ArithmeticOperators {
             return new TextValue(va + (b instanceof TextValue(var vb) ? vb : b.toString()));
         }
         if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            if (isPathological(va) || isPathological(vb)) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
             try {
-                return new NumberValue(va.add(vb, MathContext.DECIMAL128));
+                return admitted(va.add(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
@@ -70,11 +62,8 @@ public class ArithmeticOperators {
      */
     public static Value subtract(Value a, Value b, SourceLocation location) {
         if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            if (isPathological(va) || isPathological(vb)) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
             try {
-                return new NumberValue(va.subtract(vb, MathContext.DECIMAL128));
+                return admitted(va.subtract(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
@@ -87,11 +76,8 @@ public class ArithmeticOperators {
      */
     public static Value multiply(Value a, Value b, SourceLocation location) {
         if (a instanceof NumberValue(var va) && b instanceof NumberValue(var vb)) {
-            if (isPathological(va) || isPathological(vb)) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
             try {
-                return new NumberValue(va.multiply(vb, MathContext.DECIMAL128));
+                return admitted(va.multiply(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
@@ -112,11 +98,8 @@ public class ArithmeticOperators {
             if (vb.signum() == 0) {
                 return Value.errorAt(location, ERROR_DIVISION_BY_ZERO);
             }
-            if (isPathological(va) || isPathological(vb)) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
             try {
-                return new NumberValue(va.divide(vb, MathContext.DECIMAL128));
+                return admitted(va.divide(vb, MathContext.DECIMAL128), location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
@@ -136,15 +119,12 @@ public class ArithmeticOperators {
             if (vb.signum() == 0) {
                 return Value.errorAt(location, ERROR_DIVISION_BY_ZERO);
             }
-            if (isPathological(va) || isPathological(vb)) {
-                return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
-            }
             try {
                 var result = va.remainder(vb, MathContext.DECIMAL128);
                 if (result.signum() < 0 && vb.signum() > 0) {
                     result = result.add(vb, MathContext.DECIMAL128);
                 }
-                return new NumberValue(result);
+                return admitted(result, location);
             } catch (ArithmeticException ignored) {
                 return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
             }
@@ -152,13 +132,17 @@ public class ArithmeticOperators {
         return Value.errorAt(location, ERROR_TYPE_MISMATCH, a instanceof NumberValue ? b : a);
     }
 
-    /** True if precision or scale exceeds the supported bounds. */
-    private static boolean isPathological(BigDecimal value) {
-        return value.precision() > MAX_PRECISION || Math.abs((long) value.scale()) > MAX_SCALE;
+    // A result outside the value model is an error where it arises.
+    private static Value admitted(BigDecimal result, SourceLocation location) {
+        val fitted = NumberValueLimits.fitted(result);
+        if (fitted == null) {
+            return Value.errorAt(location, ERROR_NUMERIC_OVERFLOW);
+        }
+        return new NumberValue(fitted);
     }
 
     /**
-     * Unary plus - validates operand is numeric and returns it unchanged.
+     * Unary plus. Validates operand is numeric and returns it unchanged.
      */
     public static Value unaryPlus(Value v, SourceLocation location) {
         if (v instanceof NumberValue)
@@ -167,12 +151,12 @@ public class ArithmeticOperators {
     }
 
     /**
-     * Unary minus - negates a numeric value.
+     * Unary minus. Negates a numeric value.
      */
     public static Value unaryMinus(Value v, SourceLocation location) {
-        if (!(v instanceof NumberValue(BigDecimal val)))
+        if (!(v instanceof NumberValue number))
             return Value.errorAt(location, ERROR_TYPE_MISMATCH, v);
-        return new NumberValue(val.negate());
+        return number.negated();
     }
 
     /**

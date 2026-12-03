@@ -7,7 +7,7 @@
 #   yay -S sapl-language-server
 
 pkgname=sapl-language-server
-pkgver=4.2.0
+pkgver=5.0.0
 pkgrel=1
 pkgdesc='SAPL Language Server for IDE integration'
 arch=('x86_64' 'aarch64')
@@ -31,5 +31,6 @@ sha256sums_aarch64=('SKIP')
 
 package() {
     install -Dm755 sapl-language-server "${pkgdir}/usr/bin/sapl-language-server"
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/sapl-language-server/LICENSE"
     install -Dm644 "${srcdir}/../sapl-language-server.1" "${pkgdir}/usr/share/man/man1/sapl-language-server.1"
 }

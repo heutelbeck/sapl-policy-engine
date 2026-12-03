@@ -41,7 +41,6 @@ public class StandardFunctionLibrary {
             ```sapl
             policy "safe division"
             permit
-            where
                 var ratio = standard.onErrorMap(resource.count / resource.total, 0);
                 ratio > 0.5;
             ```
@@ -57,7 +56,7 @@ public class StandardFunctionLibrary {
             ```
             """;
 
-    private static final String ERROR_ARGUMENT_MUST_BE_TEXT_ARRAY_OR_OBJECT = "Argument must be a text, array, or object.";
+    static final String ERROR_ARGUMENT_MUST_BE_TEXT_ARRAY_OR_OBJECT = "Argument must be a text, array, or object.";
 
     /**
      * Returns the length of the given value.
@@ -65,10 +64,10 @@ public class StandardFunctionLibrary {
      * @param value
      * the value to measure (TEXT, ARRAY, or OBJECT)
      *
-     * @return the length as a NumberValue, or an ErrorValue for unsupported types
+     * @return the codepoint count for text or collection size as a NumberValue, or an ErrorValue for unsupported types
      */
     @Function(docs = """
-            ```length(ARRAY|TEXT|JSON value)```: For TEXT it returns the length of the text string.
+            ```length(ARRAY|TEXT|JSON value)```: For TEXT it counts Unicode code points, including combining marks separately.
             For ARRAY, it returns the number of elements in the array.
             For OBJECT, it returns the number of keys in the OBJECT.
             For NUMBER, BOOLEAN, or NULL, the function will return an error.
@@ -87,7 +86,7 @@ public class StandardFunctionLibrary {
             }""")
     public static Value length(Value value) {
         return switch (value) {
-        case TextValue text     -> Value.of(text.value().length());
+        case TextValue text     -> Value.of(text.value().codePointCount(0, text.value().length()));
         case ObjectValue object -> Value.of(object.size());
         case ArrayValue array   -> Value.of(array.size());
         default                 -> Value.error(ERROR_ARGUMENT_MUST_BE_TEXT_ARRAY_OR_OBJECT);
@@ -111,7 +110,7 @@ public class StandardFunctionLibrary {
             ```sapl
             policy "example"
             permit
-              standard.asString([1,2,3]) == "[1,2,3]";
+              standard.toString([1,2,3]) == "[1, 2, 3]";
             ```
             """, schema = """
             {
@@ -134,15 +133,18 @@ public class StandardFunctionLibrary {
      *
      * @return the guardedExpression if not an error, otherwise the fallback
      */
-    @Function(docs = """
-            ```onErrorMap(guardedExpression, fallbackExpression)```: If evaluation of ```guardedExpression``` results in an error,
+    @Function(acceptsErrors = true, docs = """
+            ```onErrorMap(guardedExpression, fallback)```: If evaluation of ```guardedExpression``` results in an error,
             the ```fallback``` is returned instead. Otherwise the result of ```guardedExpression``` is returned.
+            The ```fallback``` only matters if ```guardedExpression``` is an error. An error in the ```fallback```
+            is ignored otherwise.
 
             **Example:**
             ```sapl
             policy "example"
             permit
               standard.onErrorMap(1/0,999) == 999;
+              standard.onErrorMap(1,1/0) == 1;
             ```
             """)
     public static Value onErrorMap(Value guardedExpression, Value fallback) {

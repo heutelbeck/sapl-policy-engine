@@ -17,6 +17,8 @@
  */
 package io.sapl.pdp.configuration;
 
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.Value;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -72,7 +74,27 @@ public class ExtensionFiles {
      */
     public static final String SEALED_SECRETS_FILE = "secrets.sealed.json";
 
-    private static final String ERROR_REQUIRED_WITHOUT_PAYLOAD = "Required extension '%1$s' has no configuration or secrets payload. Provide 'ext-%1$s.json', 'ext-%1$s-secrets.json' or 'ext-%1$s-secrets.sealed.json'.";
+    static final String ERROR_FILE_WITHOUT_VALUE       = "Extension file '%s' does not contain a JSON value.";
+    static final String ERROR_REQUIRED_WITHOUT_PAYLOAD = "Required extension '%1$s' has no configuration or secrets payload. Provide 'ext-%1$s.json', 'ext-%1$s-secrets.json' or 'ext-%1$s-secrets.sealed.json'.";
+
+    /**
+     * @param fileName
+     * the name of the extension file
+     * @param json
+     * the content of the file
+     *
+     * @return the value of the content
+     *
+     * @throws PDPConfigurationException
+     * if the content is not JSON of the value model
+     */
+    public static Value valueOf(String fileName, String json) {
+        val value = Value.ofJson(json);
+        if (value instanceof ErrorValue) {
+            throw new PDPConfigurationException(ERROR_FILE_WITHOUT_VALUE.formatted(fileName));
+        }
+        return value;
+    }
 
     /**
      * @param fileName

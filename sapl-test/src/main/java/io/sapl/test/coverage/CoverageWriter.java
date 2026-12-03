@@ -47,7 +47,7 @@ public class CoverageWriter {
 
     private static final String     COVERAGE_FILENAME             = "coverage.ndjson";
     private static final JsonMapper MAPPER                        = createJsonMapper();
-    private static final String     WARN_FAILED_TO_WRITE_COVERAGE = "Failed to write coverage data: {}";
+    static final String             WARN_FAILED_TO_WRITE_COVERAGE = "Failed to write coverage data: {}";
 
     // FileChannel.lock is per-JVM, so an in-JVM monitor serializes threads before
     // the OS lock guards cross-fork writers.

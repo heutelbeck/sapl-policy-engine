@@ -85,7 +85,9 @@ public class VaadinPep {
     private Object                                                     resource;
     private Object                                                     environment;
 
-    private static final String ERROR_BUILDER_HAS_ALREADY_BEEN_BUILD_THE_BUILDER_CAN_ONLY_BE_USED_ONCE = "Builder has already been build. The builder can only be used once.";
+    static final String ERROR_BUILDER_HAS_ALREADY_BEEN_BUILD_THE_BUILDER_CAN_ONLY_BE_USED_ONCE = "Builder has already been build. The builder can only be used once.";
+    static final String ERROR_NO_DENY_HANDLER                                                  = "You need to define at least one handler for DENY decisions.";
+    static final String ERROR_UI_NOT_PRESENT                                                   = "Unable to start subscription, UI is not present.";
 
     /**
      * This function shall execute all decision listener consumers
@@ -640,7 +642,7 @@ public class VaadinPep {
             }
             // ensure that at least one handler is present for DENY decisions
             if (!denyRuleIsPresent) {
-                throw new AccessDeniedException("You need to define at least one handler for DENY decisions.");
+                throw new AccessDeniedException(ERROR_NO_DENY_HANDLER);
             }
             component.addDetachListener(event -> vaadinPep.stopSubscription());
             // start subscription now or later
@@ -649,7 +651,7 @@ public class VaadinPep {
                 if (optionalUI.isPresent()) {
                     vaadinPep.enforce(optionalUI.get());
                 } else {
-                    throw new AccessDeniedException("Unable to start subscription, UI is not present");
+                    throw new AccessDeniedException(ERROR_UI_NOT_PRESENT);
                 }
             } else {
                 component.addAttachListener(e -> {
@@ -657,7 +659,7 @@ public class VaadinPep {
                     if (optionalUI.isPresent()) {
                         vaadinPep.enforce(optionalUI.get());
                     } else {
-                        throw new AccessDeniedException("Unable to start subscription, UI is not present");
+                        throw new AccessDeniedException(ERROR_UI_NOT_PRESENT);
                     }
                 });
             }
@@ -699,7 +701,7 @@ public class VaadinPep {
             }
             // ensure that at least one handler is present for DENY decisions
             if (!denyRuleIsPresent) {
-                throw new AccessDeniedException("You need to define at least one handler for DENY decisions.");
+                throw new AccessDeniedException(ERROR_NO_DENY_HANDLER);
             }
             multiBuilder.registerPep(vaadinPep);
             isBuilt = true;

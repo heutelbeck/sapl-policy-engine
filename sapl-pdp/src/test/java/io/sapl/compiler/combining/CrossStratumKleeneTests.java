@@ -34,6 +34,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.sapl.compiler.expressions.CompilerOptions;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -74,7 +75,7 @@ class CrossStratumKleeneTests {
 
     private static CompiledPolicySet compileWithNaiveIndex(String algorithm, String body) {
         val ctx = compilationContext();
-        ctx.setCompilerOptions(ObjectValue.builder().put("indexing", Value.of("NAIVE")).build());
+        ctx.setCompilerOptions(CompilerOptions.of(ObjectValue.builder().put("indexing", Value.of("NAIVE")).build()));
         return compilePolicySet("""
                 set "kleene"
                 %s

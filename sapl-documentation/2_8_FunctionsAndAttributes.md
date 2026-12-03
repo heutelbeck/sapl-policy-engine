@@ -22,7 +22,7 @@ Functions are pure computations. Given the same input arguments, a function alwa
 
 Because of these properties, functions can be used in **any part** of a SAPL document, including target expressions. The engine can safely evaluate them at any time without concern for ordering, external availability, or subscription lifecycle.
 
-Functions are organized in **function libraries**. Each library has a name consisting of one or more identifiers separated by periods (e.g., `simple.string` or `filter`). The fully qualified name of a function consists of the library name followed by a period and the function name (e.g., `simple.string.append`). [Imports](../2_9_Imports/) can shorten these names.
+Functions are organized in **function libraries**. Each library has a name that is a single identifier (e.g., `string` or `filter`). The fully qualified name of a function consists of the library name followed by a period and the function name (e.g., `string.append`). [Imports](../2_9_Imports/) can shorten these names.
 
 SAPL ships with a standard set of function libraries. See [Functions](../3_0_Functions/) for the complete reference of built-in function libraries.
 
@@ -178,6 +178,7 @@ Options are not passed to the PIP itself. Instead, they configure how the engine
 | `pollIntervalMs`   | `30000` | Re-subscription interval when the PIP stream completes.     |
 | `retries`          | `3`     | Retry attempts with exponential backoff on errors.          |
 | `backoffMs`        | `1000`  | Initial backoff delay between retries.                      |
+| `gracePeriodMs`    | `2000`  | Time a stream stays open after its last reader is gone. `0` closes it at once. |
 | `fresh`            | `false` | If `true`, bypasses the shared stream cache.                |
 
 #### Priority Chain
@@ -202,7 +203,7 @@ The attribute broker mediates between policies and PIPs, managing stream lifecyc
 #### For PDP Operators
 
 - **Global option defaults:** Configure default attribute finder options under `variables.attributeFinderOptions` in the PDP settings to tune stream behavior across all policies without modifying them. See [PDP Configuration](../2_2_PDPConfiguration/#variables) for details.
-- **Grace period:** After the last subscriber disconnects, the broker keeps PIP connections alive for 3 seconds. This prevents unnecessary reconnections when policies are rapidly re-evaluated.
+- **Grace period:** After the last subscriber disconnects, the broker keeps PIP connections alive for the grace period of the attribute, 2 seconds unless the option `gracePeriodMs` says otherwise. This prevents unnecessary reconnections when policies are rapidly re-evaluated.
 - **Hot-swapping:** PIPs can be loaded and unloaded at runtime. Active streams automatically reconnect to newly loaded PIPs.
 
 #### For PIP Developers

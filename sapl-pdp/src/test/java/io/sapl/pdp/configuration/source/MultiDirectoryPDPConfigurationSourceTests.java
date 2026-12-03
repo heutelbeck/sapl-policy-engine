@@ -27,6 +27,8 @@ import lombok.val;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -34,6 +36,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -164,7 +167,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not a directory");
+                .hasMessage(MultiDirectoryPDPConfigurationSource.ERROR_PATH_IS_NOT_DIRECTORY);
     }
 
     @Test
@@ -176,7 +179,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not a directory");
+                .hasMessage(MultiDirectoryPDPConfigurationSource.ERROR_PATH_IS_NOT_DIRECTORY);
     }
 
     @Test
@@ -248,23 +251,45 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
-    void whenOneSubscriberThrowsThenOthersStillReceiveReloads() throws IOException {
+    @DisplayName("a subdirectory that appears between the first load and the start of the monitoring is loaded")
+    void whenSubdirectoryAppearsRightAfterFirstLoadThenItIsLoaded() throws IOException {
+        createSubdirectoryWithPolicy("initial", DENY_OVERRIDES, "policy.sapl", "policy \"initial\" permit true;");
+        source = new MultiDirectoryPDPConfigurationSource(tempDir);
+        val capture = new CapturingSubscriber();
+        val first   = new AtomicBoolean(true);
+
+        source.subscribe(event -> {
+            capture.accept(event);
+            if (first.getAndSet(false)) {
+                ThrowingSubscriber.unchecked(() -> createSubdirectoryWithPolicy("added", PERMIT_OVERRIDES,
+                        "policy.sapl", "policy \"added\" deny true;"));
+            }
+        });
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(
+                () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("added"));
+    }
+
+    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a subscriber that throws does not stop reloads for the others")
+    void whenOneSubscriberThrowsThenOthersStillReceiveReloads(ThrowingSubscriber hostile) throws IOException {
         createSubdirectoryWithPolicy("initial", DENY_OVERRIDES, "policy.sapl", "policy \"initial\" permit true;");
         source = new MultiDirectoryPDPConfigurationSource(tempDir);
 
         val recorder = new CapturingSubscriber();
         source.subscribe(recorder);
         // A throwing subscriber must not starve the others.
-        source.subscribe(event -> {
-            throw new IllegalStateException("subscriber boom");
-        });
+        source.subscribe(hostile);
 
-        createSubdirectoryWithPolicy("added", PERMIT_OVERRIDES, "policy.sapl", "policy \"added\" deny true;");
+        for (val added : List.of("added", "later")) {
+            createSubdirectoryWithPolicy(added, PERMIT_OVERRIDES, "policy.sapl", "policy \"added\" deny true;");
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
-            val pdpIds = recorder.configs().stream().map(PDPConfiguration::pdpId).toList();
-            assertThat(pdpIds).contains("added");
-        });
+            await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
+                val pdpIds = recorder.configs().stream().map(PDPConfiguration::pdpId).toList();
+                assertThat(pdpIds).contains(added);
+            });
+        }
     }
 
     @Test
@@ -309,7 +334,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
-    @DisplayName("a child pdp.json still carrying configurationId is rejected with the migration message")
+    @DisplayName("a child pdp.json still carrying configurationId emits no configuration")
     void whenChildPdpJsonHasConfigurationIdThenNoConfigurationEmitted() throws IOException {
         val cultistDir = tempDir.resolve("cultist");
         Files.createDirectories(cultistDir);
@@ -435,7 +460,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
             abort("Symlinks not supported on this platform: " + e.getMessage());
         }
 
-        // Wait for file watcher to pick up the symlink - it should be loaded
+        // Wait for file watcher to pick up the symlink. It should be loaded.
         await().atMost(Duration.ofSeconds(5)).pollDelay(Duration.ofMillis(600)).untilAsserted(() -> {
             val pdpIds = configs.stream().map(PDPConfiguration::pdpId).distinct().toList();
             assertThat(pdpIds).contains("link");
@@ -489,8 +514,8 @@ class MultiDirectoryPDPConfigurationSourceTests {
 
         assertThat(configs).hasSize(1);
         assertThat(configs.getFirst().pdpId()).isEqualTo("parent");
-        // Nested directory should not affect parent - DirectoryPDPConfigurationSource
-        // ignores subdirs
+        // Nested directory should not affect parent. DirectoryPDPConfigurationSource
+        // ignores subdirs.
         assertThat(configs.getFirst().saplDocuments()).hasSize(1);
     }
 
@@ -579,7 +604,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
         // Delete the subdirectory after dispose
         deleteDirectory(removable);
 
-        // Wait a bit - no crash should occur
+        // Wait a bit. No crash should occur.
         await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
             assertThat(source.isClosed()).isTrue();
         });

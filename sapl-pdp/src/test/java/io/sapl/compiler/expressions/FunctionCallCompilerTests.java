@@ -20,21 +20,32 @@ package io.sapl.compiler.expressions;
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.functions.Function;
+import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.functions.FunctionInvocation;
+import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.*;
 import io.sapl.ast.Expression;
+import io.sapl.functions.DefaultFunctionBroker;
+import io.sapl.functions.libraries.ReflectionFunctionLibrary;
+import io.sapl.functions.libraries.StandardFunctionLibrary;
 
 import lombok.val;
 
@@ -68,7 +79,7 @@ class FunctionCallCompilerTests {
         compileExpression("test.fn(\"hello\", 42, true)", ctx);
 
         assertThat(captured[0]).isNotNull().satisfies(invocation -> {
-            assertThat(invocation.functionName()).isEqualTo("test.fn");
+            assertThat(invocation.functionName().full()).isEqualTo("test.fn");
             assertThat(invocation.arguments()).containsExactly(Value.of("hello"), Value.of(42), Value.TRUE);
         });
     }
@@ -139,7 +150,7 @@ class FunctionCallCompilerTests {
 
     @Test
     void whenFunctionCallWithMixedStaticAndStreamArgsThenStreamValueFlowsIntoArguments() {
-        // Drives test.fn("prefix", <num.attr>, "suffix"); a captured-args function
+        // Drives test.fn("prefix", <num.attr>, "suffix"). A captured-args function
         // broker records each invocation. Verifies that as num.attr's bound value
         // changes, the function receives the new arg list each round.
         var captured = new ArrayList<FunctionInvocation>();
@@ -240,7 +251,7 @@ class FunctionCallCompilerTests {
                 .with("a.attr", Value.of("A")).with("b.attr", Value.of("B"));
 
         assertThat(eval.value()).isEqualTo(Value.of("result"));
-        assertThat(eval.invocations()).extracting(AttributeFinderInvocation::attributeName)
+        assertThat(eval.invocations()).extracting(invocation -> invocation.attributeName().full())
                 .containsExactlyInAnyOrder("a.attr", "b.attr");
     }
 
@@ -255,7 +266,7 @@ class FunctionCallCompilerTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "bad-name.fn", "lib.bad-name", "1lib.fn", "lib.1fn", "lib..fn" })
+    @ValueSource(strings = { "bad-name.fn", "lib.bad-name", "1lib.fn", "lib.1fn", "lib..fn", "a.b.c" })
     @DisplayName("Invalid function names fail at compile time before evaluation")
     void whenFunctionNameIsSyntacticallyInvalidThenCompilerExceptionIsRaisedBeforeEvaluation(String invalidName) {
         val                    ctx       = compilationContext();
@@ -263,7 +274,8 @@ class FunctionCallCompilerTests {
         final ThrowingCallable compile   = () -> FunctionCallCompiler.compile(invalidName, arguments, TEST_LOCATION,
                 ctx);
 
-        assertThatThrownBy(compile).isInstanceOf(SaplCompilerException.class).hasMessageContaining(invalidName);
+        assertThatThrownBy(compile).isInstanceOf(SaplCompilerException.class)
+                .hasMessage(FunctionCallCompiler.ERROR_INVALID_FUNCTION_NAME.formatted(invalidName));
     }
 
     @Test
@@ -273,7 +285,164 @@ class FunctionCallCompilerTests {
                 Value.of("value"));
 
         assertThat(eval.value()).isEqualTo(Value.of("result"));
-        assertThat(eval.onlyInvocation().attributeName()).isEqualTo("test.attr");
+        assertThat(eval.onlyInvocation().attributeName().full()).isEqualTo("test.attr");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "test.fn()", "test.fn(1)", "test.fn(x)" })
+    @DisplayName("An error returned by a function carries the location of its call")
+    void whenFunctionReturnsErrorWithoutLocationThenTheCallLocationIsSet(String call) {
+        val shared = Value.error("function errors");
+        val broker = functionBroker("test.fn", args -> shared);
+        val ctx    = testContext(broker, Map.of("x", Value.of(100)));
+
+        val atStart = evaluateExpression(call, ctx);
+        val shifted = evaluateExpression("    " + call, ctx);
+
+        assertThat(shared.location()).isNull();
+        assertThat(atStart).isInstanceOfSatisfying(ErrorValue.class,
+                first -> assertThat(shifted).isInstanceOfSatisfying(ErrorValue.class, second -> {
+                    assertThat(first.location()).isNotNull();
+                    assertThat(second.location()).isNotNull();
+                    assertThat(second.location().start()).isEqualTo(first.location().start() + 4);
+                    assertThat(first.message()).isEqualTo(shared.message());
+                }));
+    }
+
+    @Test
+    @DisplayName("An error returned by a function over a stream argument carries the location of its call")
+    void whenStreamFunctionReturnsErrorWithoutLocationThenTheCallLocationIsSet() {
+        val fnBroker = functionBroker("test.fn", args -> Value.error("function errors"));
+        val driver   = evaluate("test.fn(<stream.attr>)").withFunctionBroker(fnBroker);
+
+        driver.step();
+        driver.with("stream.attr", Value.of(1));
+
+        assertThat(driver.step().result()).isInstanceOfSatisfying(ErrorValue.class,
+                error -> assertThat(error.location()).isNotNull());
+    }
+
+    @Test
+    @DisplayName("An error that already has a location keeps it")
+    void whenFunctionReturnsErrorWithLocationThenTheLocationIsKept() {
+        val origin  = evaluateExpression("test.fn(x)", testContext(
+                functionBroker("test.fn", args -> Value.error("function errors")), Map.of("x", Value.TRUE)));
+        val located = (ErrorValue) origin;
+        val broker  = functionBroker("test.fn", args -> located);
+
+        assertThat(evaluateExpression("        test.fn(x)", testContext(broker, Map.of("x", Value.TRUE))))
+                .isInstanceOfSatisfying(ErrorValue.class,
+                        error -> assertThat(error.location()).isEqualTo(located.location()));
+    }
+
+    @Nested
+    @DisplayName("Errors as arguments")
+    class ErrorsAsArguments {
+
+        private static final String     ATTRIBUTE       = "failing.attribute";
+        private static final ErrorValue ATTRIBUTE_ERROR = Value.error("The attribute failed.");
+        private static final Value      SUBJECT         = Value.ofObject(Map.of("n", Value.of(1)));
+
+        private static FunctionBroker libraries() {
+            val broker = new DefaultFunctionBroker();
+            broker.load(new StandardFunctionLibrary());
+            broker.load(new ReflectionFunctionLibrary());
+            broker.load(new ProbeLibrary());
+            return broker;
+        }
+
+        private static StreamResult evaluateWithLibraries(String expression) {
+            return evaluate(expression).withFunctionBroker(libraries()).withSubject(SUBJECT)
+                    .with(ATTRIBUTE, ATTRIBUTE_ERROR).value();
+        }
+
+        static Stream<Arguments> callsOfFunctionsAcceptingErrors() {
+            return Stream.of(arguments("standard.onErrorMap(1/0, 999)", Value.of(999)),
+                    arguments("standard.onErrorMap(subject.n / 0, 999)", Value.of(999)),
+                    arguments("standard.onErrorMap(<failing.attribute>, 999)", Value.of(999)),
+                    arguments("standard.onErrorMap(subject.n, 1/0)", Value.of(1)),
+                    arguments("reflect.isError(1/0)", Value.TRUE),
+                    arguments("reflect.isError(subject.n / 0)", Value.TRUE),
+                    arguments("reflect.isError(<failing.attribute>)", Value.TRUE),
+                    arguments("reflect.isError(subject.n)", Value.FALSE),
+                    arguments("reflect.isDefined(1/0)", Value.FALSE),
+                    arguments("reflect.isDefined(subject.n / 0)", Value.FALSE),
+                    arguments("reflect.isDefined(<failing.attribute>)", Value.FALSE),
+                    arguments("reflect.typeOf(1/0)", Value.of("ERROR")),
+                    arguments("reflect.typeOf(subject.n / 0)", Value.of("ERROR")),
+                    arguments("reflect.typeOf(<failing.attribute>)", Value.of("ERROR")),
+                    arguments("reflect.typeOf(subject.n)", Value.of("NUMBER")),
+                    arguments("probe.countErrors(1/0, subject.n / 0, <failing.attribute>, 4)", Value.of(3)));
+        }
+
+        @ParameterizedTest(name = "{0} is {1}")
+        @MethodSource("callsOfFunctionsAcceptingErrors")
+        @DisplayName("A function that accepts errors receives the error and its result is the result of the call")
+        void whenFunctionAcceptsErrorsThenItReceivesTheErrorArgument(String expression, Value expected) {
+            assertThat(evaluateWithLibraries(expression)).isEqualTo(expected);
+        }
+
+        @Test
+        @DisplayName("A constant error in an argument of a function that accepts errors is folded at compile time")
+        void whenFunctionAcceptsErrorsAndAllArgumentsAreConstantThenTheCallIsFolded() {
+            assertThat(compileExpression("standard.onErrorMap(1/0, 999)", libraries())).isEqualTo(Value.of(999));
+        }
+
+        @Test
+        @DisplayName("An error in the fallback is the result when the guarded value is an error too")
+        void whenGuardedValueAndFallbackAreErrorsThenTheErrorOfTheFallbackIsReturned() {
+            assertThat(evaluateWithLibraries("standard.onErrorMap(1/0, <failing.attribute>)")).isInstanceOfSatisfying(
+                    ErrorValue.class, error -> assertThat(error.message()).isEqualTo(ATTRIBUTE_ERROR.message()));
+        }
+
+        static Stream<Arguments> callsOfFunctionsNotAcceptingErrors() {
+            return Stream.of(arguments("probe.called(1/0)", "1/0"), arguments("probe.called(1, 1/0, 2/0)", "1/0"),
+                    arguments("probe.called(subject.n / 0)", "subject.n / 0"),
+                    arguments("probe.called(1, subject.n / 0, 2/0)", "subject.n / 0"),
+                    arguments("probe.called(<failing.attribute>)", "<failing.attribute>"),
+                    arguments("probe.called(1, <failing.attribute>, subject.n / 0)", "<failing.attribute>"));
+        }
+
+        @ParameterizedTest(name = "{0} is the error of {1}")
+        @MethodSource("callsOfFunctionsNotAcceptingErrors")
+        @DisplayName("A function that does not accept errors is not called and the first error argument is the result")
+        void whenFunctionDoesNotAcceptErrorsThenTheFirstErrorArgumentIsTheResult(String expression,
+                String erroringArgument) {
+            val expected = evaluateWithLibraries(erroringArgument);
+
+            assertThat(evaluateWithLibraries(expression)).isInstanceOfSatisfying(ErrorValue.class,
+                    error -> assertThat(expected).isInstanceOfSatisfying(ErrorValue.class,
+                            argumentError -> assertThat(error.message()).isEqualTo(argumentError.message())));
+        }
+
+        @Test
+        @DisplayName("A constant error for a function that does not accept errors is the compiled call and keeps its location")
+        void whenFunctionDoesNotAcceptErrorsThenTheConstantErrorIsTheCompiledExpression() {
+            val broker     = libraries();
+            val expression = "probe.called(1/0)";
+
+            assertThat(compileExpression(expression, broker)).isInstanceOfSatisfying(ErrorValue.class,
+                    error -> assertThat(compileExpression("1/0", broker)).isInstanceOfSatisfying(ErrorValue.class,
+                            argumentError -> {
+                                assertThat(error.message()).isEqualTo(argumentError.message());
+                                assertThat(error.location().start())
+                                        .isEqualTo(argumentError.location().start() + expression.indexOf("1/0"));
+                            }));
+        }
+
+        @FunctionLibrary(name = "probe")
+        public static class ProbeLibrary {
+
+            @Function
+            public static Value called(Value... arguments) {
+                return Value.of("called");
+            }
+
+            @Function(acceptsErrors = true)
+            public static Value countErrors(Value... arguments) {
+                return Value.of(Stream.of(arguments).filter(ErrorValue.class::isInstance).count());
+            }
+        }
     }
 
 }

@@ -57,10 +57,10 @@ import reactor.test.StepVerifier;
  * <p>
  * Two complementary nested suites:
  * <ul>
- * <li>{@code ItemFlow} (Layer C) -- validates events the pipeline constructs
+ * <li>{@code ItemFlow} (Layer C) validates events the pipeline constructs
  * from RAP payloads as a function of current
  * FSM state. Spec source: "Pre-classification B" diagram.</li>
- * <li>{@code Lifecycle} (Layer D) -- validates Reactor lifecycle propagation:
+ * <li>{@code Lifecycle} (Layer D) validates Reactor lifecycle propagation:
  * RAP completion / error, PDP error, DENY
  * termination, boundary signals under {@code signalTransitions}, RAP
  * subscription lazy / pause-and-resume.</li>

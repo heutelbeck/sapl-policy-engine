@@ -162,7 +162,7 @@ class PortedDemoTests {
     }
 
     /**
-     * Tests second inner policy path - researcher with sufficient clearance.
+     * Tests second inner policy path, a researcher with sufficient clearance.
      */
     @Test
     void whenResearcherWithHighClearanceReadsNecronomicon_thenPermit() {

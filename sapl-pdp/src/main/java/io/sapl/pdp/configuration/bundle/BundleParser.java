@@ -138,6 +138,8 @@ public class BundleParser {
     private static final String PDP_JSON          = "pdp.json";
     private static final String SAPL_EXTENSION    = ".sapl";
     private static final String MANIFEST_FILENAME = BundleManifest.MANIFEST_FILENAME;
+    private static final String SOURCE_BYTE_ARRAY = "byte array";
+    private static final String SOURCE_STREAM     = "stream";
 
     private static final Set<String> NESTED_ARCHIVE_EXTENSIONS = Set.of(".zip", ".saplbundle", ".jar", ".war");
 
@@ -149,19 +151,19 @@ public class BundleParser {
 
     private static final int READ_BUFFER_SIZE = 4096;
 
-    private static final String ERROR_COMPRESSION_RATIO_EXCEEDS         = "Compression ratio exceeds %d:1.";
-    private static final String ERROR_COMPRESSION_RATIO_EXCEEDS_MAXIMUM = "Compression ratio %.1f:1 exceeds maximum %d:1.";
-    private static final String ERROR_ENTRY_NAME_TOO_LONG               = "Entry name too long (>%d).";
-    private static final String ERROR_FAILED_TO_PARSE_BUNDLE            = "Failed to parse bundle from %s.";
-    private static final String ERROR_FAILED_TO_READ_BUNDLE             = "Failed to read bundle file.";
-    private static final String ERROR_MIXED_SEALING_IN_BUNDLE           = "The bundle mixes sealed and plaintext secrets files. Seal all secrets or none.";
-    private static final String ERROR_NESTED_ARCHIVE_DETECTED           = "Nested archive detected.";
-    private static final String ERROR_PATH_TRAVERSAL_ATTEMPT            = "ZIP security violation: Path traversal attempt in bundle from %s.";
-    private static final String ERROR_SEALED_CONTENT_NOT_SEALED         = "Bundle entry '%s' is named sealed but its content is not sealed.";
-    private static final String ERROR_TOO_MANY_ENTRIES                  = "Too many entries (>%d).";
-    private static final String ERROR_UNCOMPRESSED_SIZE_EXCEEDS         = "Uncompressed size exceeds %d MB.";
-    private static final String ERROR_UNEXPECTED_FILE_IN_BUNDLE         = "Unexpected file in bundle from %s: %s. Bundles may only contain pdp.json, the manifest, root-level .sapl files, secrets files, ext-*.json extension files.";
-    private static final String ERROR_ZIP_BOMB_DETECTED                 = "ZIP bomb detected: %s Source: %s.";
+    static final String ERROR_COMPRESSION_RATIO_EXCEEDS         = "Compression ratio exceeds %d:1.";
+    static final String ERROR_COMPRESSION_RATIO_EXCEEDS_MAXIMUM = "Compression ratio %.1f:1 exceeds maximum %d:1.";
+    static final String ERROR_ENTRY_NAME_TOO_LONG               = "Entry name too long (>%d).";
+    static final String ERROR_FAILED_TO_PARSE_BUNDLE            = "Failed to parse bundle from %s.";
+    static final String ERROR_FAILED_TO_READ_BUNDLE             = "Failed to read bundle file.";
+    static final String ERROR_MIXED_SEALING_IN_BUNDLE           = "The bundle mixes sealed and plaintext secrets files. Seal all secrets or none.";
+    static final String ERROR_NESTED_ARCHIVE_DETECTED           = "Nested archive detected.";
+    static final String ERROR_PATH_TRAVERSAL_ATTEMPT            = "ZIP security violation: Path traversal attempt in bundle from %s.";
+    static final String ERROR_SEALED_CONTENT_NOT_SEALED         = "Bundle entry '%s' is named sealed but its content is not sealed.";
+    static final String ERROR_TOO_MANY_ENTRIES                  = "Too many entries (>%d).";
+    static final String ERROR_UNCOMPRESSED_SIZE_EXCEEDS         = "Uncompressed size exceeds %d MB.";
+    static final String ERROR_UNEXPECTED_FILE_IN_BUNDLE         = "Unexpected file in bundle from %s: %s. Bundles may only contain pdp.json, the manifest, root-level .sapl files, secrets files, ext-*.json extension files.";
+    static final String ERROR_ZIP_BOMB_DETECTED                 = "ZIP bomb detected: %s Source: %s.";
 
     /**
      * Parses a bundle from a filesystem path with security policy enforcement.
@@ -225,7 +227,7 @@ public class BundleParser {
      * if signature verification fails or security policy is violated
      */
     public PDPConfiguration parse(InputStream inputStream, String pdpId, BundleSecurityPolicy securityPolicy) {
-        return parseInternal(inputStream, -1, "stream", MAX_UNCOMPRESSED_SIZE_BYTES).toPDPConfiguration(pdpId,
+        return parseInternal(inputStream, -1, SOURCE_STREAM, MAX_UNCOMPRESSED_SIZE_BYTES).toPDPConfiguration(pdpId,
                 securityPolicy);
     }
 
@@ -260,7 +262,7 @@ public class BundleParser {
      */
     public PDPConfiguration parse(InputStream inputStream, long compressedSize, String pdpId,
             BundleSecurityPolicy securityPolicy) {
-        return parseInternal(inputStream, compressedSize, "stream", MAX_UNCOMPRESSED_SIZE_BYTES)
+        return parseInternal(inputStream, compressedSize, SOURCE_STREAM, MAX_UNCOMPRESSED_SIZE_BYTES)
                 .toPDPConfiguration(pdpId, securityPolicy);
     }
 
@@ -321,7 +323,7 @@ public class BundleParser {
      * if signature verification fails or security policy is violated
      */
     public ParsedBundle parseWithMetadata(byte[] bundleBytes, String pdpId, BundleSecurityPolicy securityPolicy) {
-        val bundle        = parseInternal(new ByteArrayInputStream(bundleBytes), bundleBytes.length, "byte array",
+        val bundle        = parseInternal(new ByteArrayInputStream(bundleBytes), bundleBytes.length, SOURCE_BYTE_ARRAY,
                 MAX_UNCOMPRESSED_SIZE_BYTES);
         val configuration = bundle.toPDPConfiguration(pdpId, securityPolicy);
         // Only expose the signing time when the signature was actually verified. With
@@ -335,7 +337,7 @@ public class BundleParser {
 
     PDPConfiguration parse(byte[] bundleBytes, String pdpId, BundleSecurityPolicy securityPolicy,
             long maxUncompressedBytes) {
-        return parseInternal(new ByteArrayInputStream(bundleBytes), bundleBytes.length, "byte array",
+        return parseInternal(new ByteArrayInputStream(bundleBytes), bundleBytes.length, SOURCE_BYTE_ARRAY,
                 maxUncompressedBytes).toPDPConfiguration(pdpId, securityPolicy);
     }
 

@@ -30,6 +30,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayOutputStream;
@@ -42,6 +44,7 @@ import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -145,7 +148,7 @@ class BundlePDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not a directory");
+                .hasMessage(BundlePDPConfigurationSource.ERROR_PATH_IS_NOT_DIRECTORY);
     }
 
     @Test
@@ -157,7 +160,7 @@ class BundlePDPConfigurationSourceTests {
         val capture = new CapturingSubscriber();
 
         assertThatThrownBy(() -> source.subscribe(capture)).isInstanceOf(PDPConfigurationException.class)
-                .hasMessageContaining("not a directory");
+                .hasMessage(BundlePDPConfigurationSource.ERROR_PATH_IS_NOT_DIRECTORY);
     }
 
     @Test
@@ -226,7 +229,33 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
-    void whenOneSubscriberThrowsThenOthersStillReceiveReloads() {
+    @DisplayName("a change between the first load and the start of the monitoring is loaded")
+    void whenBundleChangesRightAfterFirstLoadThenChangeIsLoaded() {
+        val bundle = tempDir.resolve("dunwich.saplbundle");
+        val config = """
+                { "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
+                """;
+        createBundle(bundle, config, "policy.sapl", "policy \"test\" permit true;");
+        source = new BundlePDPConfigurationSource(tempDir, developmentPolicy);
+        val capture = new CapturingSubscriber();
+        val first   = new AtomicBoolean(true);
+
+        source.subscribe(event -> {
+            capture.accept(event);
+            if (first.getAndSet(false)) {
+                createBundle(bundle, config, "policy.sapl", "policy \"test\" deny subject == 1;");
+            }
+        });
+
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(capture.configs().getLast().saplDocuments())
+                        .containsExactly("policy \"test\" deny subject == 1;"));
+    }
+
+    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("a subscriber that throws does not stop reloads for the others")
+    void whenOneSubscriberThrowsThenOthersStillReceiveReloads(ThrowingSubscriber hostile) {
         createBundle(tempDir.resolve("dunwich.saplbundle"),
                 """
                         { "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
@@ -238,9 +267,7 @@ class BundlePDPConfigurationSourceTests {
         source.subscribe(recorder);
         // A throwing subscriber must not starve the others or kill the hot-reload
         // file-watch thread.
-        source.subscribe(event -> {
-            throw new IllegalStateException("subscriber boom");
-        });
+        source.subscribe(hostile);
 
         createBundle(tempDir.resolve("dunwich.saplbundle"),
                 """
@@ -250,6 +277,15 @@ class BundlePDPConfigurationSourceTests {
 
         await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(recorder.configs())
                 .anyMatch(config -> config.combiningAlgorithm().equals(PERMIT_OVERRIDES)));
+
+        createBundle(tempDir.resolve("arkham.saplbundle"),
+                """
+                        { "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
+                        """,
+                "policy.sapl", "policy \"later\" permit true;");
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(
+                () -> assertThat(recorder.configs()).anyMatch(config -> "arkham".equals(config.pdpId())));
     }
 
     @Test
@@ -257,8 +293,8 @@ class BundlePDPConfigurationSourceTests {
         val bundlePath = tempDir.resolve("malicious.saplbundle");
         createBundleWithNestedArchive(bundlePath);
 
-        // Malicious bundles are logged but don't throw - this allows other bundles to
-        // load
+        // Malicious bundles are logged but don't throw. This allows other bundles to
+        // load.
         source = new BundlePDPConfigurationSource(tempDir, developmentPolicy);
 
         // No valid configurations should be loaded from the malicious bundle
@@ -270,8 +306,8 @@ class BundlePDPConfigurationSourceTests {
         val bundlePath = tempDir.resolve("malicious.saplbundle");
         createBundleWithPathTraversal(bundlePath);
 
-        // Malicious bundles are logged but don't throw - this allows other bundles to
-        // load
+        // Malicious bundles are logged but don't throw. This allows other bundles to
+        // load.
         source = new BundlePDPConfigurationSource(tempDir, developmentPolicy);
 
         // No valid configurations should be loaded from the malicious bundle
@@ -584,7 +620,7 @@ class BundlePDPConfigurationSourceTests {
                         """,
                 "policy.sapl", "policy \"new\" deny true;");
 
-        // Wait - changes should be ignored
+        // Wait. Changes should be ignored.
         await().during(Duration.ofMillis(800)).atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
             assertThat(configs).hasSize(1);
         });
@@ -628,8 +664,8 @@ class BundlePDPConfigurationSourceTests {
 
         val configs = captureConfigurations(source);
 
-        // Only valid bundle is loaded - corrupt one is skipped because it has no
-        // pdp.json
+        // Only valid bundle is loaded. The corrupt one is skipped because it has no
+        // pdp.json.
         assertThat(configs).hasSize(1);
         assertThat(configs.getFirst().pdpId()).isEqualTo("valid");
         assertThat(configs.getFirst().saplDocuments()).hasSize(1);
@@ -666,7 +702,7 @@ class BundlePDPConfigurationSourceTests {
             return;
         }
 
-        // Wait for file watcher - symlink should be detected and loaded
+        // Wait for file watcher. The symlink should be detected and loaded.
         await().atMost(Duration.ofSeconds(5)).pollDelay(Duration.ofMillis(600)).untilAsserted(() -> {
             val pdpIds = configs.stream().map(PDPConfiguration::pdpId).distinct().toList();
             assertThat(pdpIds).contains("link");
@@ -676,7 +712,8 @@ class BundlePDPConfigurationSourceTests {
     @Test
     void whenSecurityPolicyIsNullThenThrowsException() {
         assertThatThrownBy(() -> new BundlePDPConfigurationSource(tempDir, null))
-                .isInstanceOf(NullPointerException.class).hasMessageContaining("Security policy");
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage(BundlePDPConfigurationSource.ERROR_SECURITY_POLICY_NULL);
     }
 
     @Test

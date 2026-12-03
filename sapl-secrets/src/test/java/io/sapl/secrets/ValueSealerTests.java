@@ -296,7 +296,7 @@ class ValueSealerTests {
             val malformed = Value.of("ENC[not-a-jwe]");
 
             assertThatThrownBy(() -> ValueSealer.recipientKeyIdsOf(malformed))
-                    .isInstanceOf(SecretSealingException.class).hasMessageContaining("malformed");
+                    .isInstanceOf(SecretSealingException.class).hasMessage(ValueSealer.ERROR_MISSING_RECIPIENT_KEY_ID);
         }
     }
 }

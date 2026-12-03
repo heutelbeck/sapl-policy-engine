@@ -47,6 +47,8 @@ Both `@Attribute` and `@EnvironmentAttribute` support the same annotation attrib
 | `schema`       | Inline JSON schema for the return value               | `""`             |
 | `pathToSchema` | Classpath path to a JSON schema file                  | `""`             |
 
+The name of a PIP and the name of an attribute must be names that a policy can write without backticks. A keyword of the SAPL language such as `all`, `in` or `transform` is refused, and the PDP does not load a PIP with such a name. The [reserved identifiers](../2_7_Expressions/#reserved-identifiers), such as `first` or `subject`, are allowed, because the language accepts them in attribute names.
+
 ### Return Types
 
 Attribute methods return either `io.sapl.api.stream.Stream<Value>` (for attributes that emit a sequence of values) or a `Value` subtype (for one-shot attributes that resolve to a single value). The PDP wraps a one-shot `Value` return as `Streams.just(value)` internally.
@@ -196,6 +198,8 @@ The `AttributeAccessContext` provides access to:
 | `variables()`          | PDP environment variables (from `pdp.json`)                      |
 | `pdpSecrets()`         | Operator-level secrets configured in `pdp.json`                  |
 | `subscriptionSecrets()`| Per-request secrets provided by the application                  |
+
+Both secrets accessors return `Secrets`. Its printed form is `NO SECRETS` or `SECRETS REDACTED` and never shows a name or a value. Read the named secrets with `expose()`, for example `ctx.pdpSecrets().expose().get("apiKey")`.
 
 The context is injected automatically by the PDP and is invisible to policy authors.
 

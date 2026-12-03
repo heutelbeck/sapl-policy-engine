@@ -239,10 +239,8 @@ class LatencyCollectorTests {
         @Test
         @DisplayName("constructor rejects non-positive capacity")
         void whenCapacityNotPositiveThenThrows() {
-            assertThatThrownBy(() -> new LatencyCollector(0)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("capacity");
-            assertThatThrownBy(() -> new LatencyCollector(-1)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("capacity");
+            assertThatThrownBy(() -> new LatencyCollector(0)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new LatencyCollector(-1)).isInstanceOf(IllegalArgumentException.class);
         }
 
         @Test

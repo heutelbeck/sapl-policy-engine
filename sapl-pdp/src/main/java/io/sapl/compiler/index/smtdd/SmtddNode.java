@@ -30,11 +30,11 @@ import java.util.Map;
  * <p>
  * Three node types:
  * <ul>
- * <li>{@link Terminal} - leaf with matched formula indices</li>
- * <li>{@link EqualityBranch} - multi-way branch: evaluates a shared
+ * <li>{@link Terminal}: leaf with matched formula indices</li>
+ * <li>{@link EqualityBranch}: multi-way branch that evaluates a shared
  * operand once, looks up the result in a HashMap of constant values.
  * Collapses N binary equality predicates into one evaluation + lookup.</li>
- * <li>{@link BinaryDecision} - standard ternary decision node for
+ * <li>{@link BinaryDecision}: standard ternary decision node for
  * predicates that cannot be grouped</li>
  * </ul>
  */

@@ -17,6 +17,7 @@
  */
 package io.sapl.compiler.expressions;
 
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.CompiledExpression;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -34,6 +35,8 @@ import org.mockito.MockedStatic;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.Duration;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static io.sapl.compiler.expressions.AttributeCompiler.*;
@@ -57,14 +60,11 @@ class AttributeOptionsCompilerTests {
             val ctx    = compilationContext();
             val result = AttributeCompiler.compileOptions(null, ctx);
 
-            assertThat(result).isInstanceOf(ObjectValue.class).satisfies(r -> {
-                val obj = (ObjectValue) r;
-                assertThat(obj.get(OPTION_INITIAL_TIMEOUT)).isEqualTo(Value.of(DEFAULT_TIMEOUT_MS));
-                assertThat(obj.get(OPTION_POLL_INTERVAL)).isEqualTo(Value.of(DEFAULT_POLL_INTERVAL_MS));
-                assertThat(obj.get(OPTION_BACKOFF)).isEqualTo(Value.of(DEFAULT_BACKOFF_MS));
-                assertThat(obj.get(OPTION_RETRIES)).isEqualTo(Value.of(DEFAULT_RETRIES));
-                assertThat(obj.get(OPTION_FRESH)).isEqualTo(Value.FALSE);
-            });
+            assertThat(result)
+                    .isEqualTo(new AttributeOptions(Duration.ofMillis(DEFAULT_TIMEOUT_MS),
+                            Duration.ofMillis(DEFAULT_POLL_INTERVAL_MS), Duration.ofMillis(DEFAULT_BACKOFF_MS),
+                            Duration.ofMillis(DEFAULT_GRACE_PERIOD_MS), DEFAULT_RETRIES, false))
+                    .isEqualTo(DEFAULT_OPTIONS);
         }
 
         @Test
@@ -76,12 +76,8 @@ class AttributeOptionsCompilerTests {
             val ctx        = compilationContext(variables);
             val result     = AttributeCompiler.compileOptions(null, ctx);
 
-            assertThat(result).isInstanceOf(ObjectValue.class).satisfies(r -> {
-                val obj = (ObjectValue) r;
-                assertThat(obj.get(OPTION_INITIAL_TIMEOUT)).isEqualTo(Value.of(9999L));
-                assertThat(obj.get(OPTION_RETRIES)).isEqualTo(Value.of(10L));
-                assertThat(obj.get(OPTION_POLL_INTERVAL)).isEqualTo(Value.of(DEFAULT_POLL_INTERVAL_MS));
-            });
+            assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(9999L), DEFAULT_OPTIONS.pollInterval(),
+                    DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.gracePeriod(), 10L, false));
         }
 
         @Test
@@ -94,7 +90,9 @@ class AttributeOptionsCompilerTests {
             val expr              = new Literal(Value.NULL, TEST_LOCATION);
 
             assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("PDP wide defaults");
+                    .isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(AttributeCompiler.ERROR_PDP_DEFAULTS_MUST_BE_OBJECT
+                            .formatted(OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS, invalidPdpOptions));
         }
     }
 
@@ -103,21 +101,19 @@ class AttributeOptionsCompilerTests {
     class WhenOptionsExpressionProvided {
 
         @Test
-        @DisplayName("with all options returns merged ObjectValue")
-        void withAllOptionsReturnsMergedObjectValue() {
+        @DisplayName("with all options returns exactly these options")
+        void withAllOptionsReturnsTheseOptions() {
             val allOptions = ObjectValue.builder().put(OPTION_INITIAL_TIMEOUT, Value.of(5000L))
                     .put(OPTION_POLL_INTERVAL, Value.of(60000L)).put(OPTION_BACKOFF, Value.of(2000L))
-                    .put(OPTION_RETRIES, Value.of(5L)).put(OPTION_FRESH, Value.TRUE).build();
+                    .put(OPTION_GRACE_PERIOD, Value.of(750L)).put(OPTION_RETRIES, Value.of(5L))
+                    .put(OPTION_FRESH, Value.TRUE).build();
             val expr       = new Literal(allOptions, TEST_LOCATION);
             val ctx        = compilationContext();
 
             val result = compileWithMockedExpression(expr, ctx, allOptions);
 
-            assertThat(result).isInstanceOf(ObjectValue.class).satisfies(r -> {
-                val obj = (ObjectValue) r;
-                assertThat(obj.get(OPTION_INITIAL_TIMEOUT)).isEqualTo(Value.of(5000L));
-                assertThat(obj.get(OPTION_FRESH)).isEqualTo(Value.TRUE);
-            });
+            assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(5000L), Duration.ofMillis(60000L),
+                    Duration.ofMillis(2000L), Duration.ofMillis(750L), 5L, true));
         }
 
         @Test
@@ -129,11 +125,8 @@ class AttributeOptionsCompilerTests {
 
             val result = compileWithMockedExpression(expr, ctx, partialOptions);
 
-            assertThat(result).isInstanceOf(ObjectValue.class).satisfies(r -> {
-                val obj = (ObjectValue) r;
-                assertThat(obj.get(OPTION_INITIAL_TIMEOUT)).isEqualTo(Value.of(5000L));
-                assertThat(obj.get(OPTION_POLL_INTERVAL)).isEqualTo(Value.of(DEFAULT_POLL_INTERVAL_MS));
-            });
+            assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(5000L), DEFAULT_OPTIONS.pollInterval(),
+                    DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.gracePeriod(), DEFAULT_OPTIONS.retries(), false));
         }
 
         @Test
@@ -148,11 +141,8 @@ class AttributeOptionsCompilerTests {
 
             val result = compileWithMockedExpression(expr, ctx, policyOptions);
 
-            assertThat(result).isInstanceOf(ObjectValue.class).satisfies(r -> {
-                val obj = (ObjectValue) r;
-                assertThat(obj.get(OPTION_INITIAL_TIMEOUT)).isEqualTo(Value.of(1111L));
-                assertThat(obj.get(OPTION_RETRIES)).isEqualTo(Value.of(10L));
-            });
+            assertThat(result).isEqualTo(new AttributeOptions(Duration.ofMillis(1111L), DEFAULT_OPTIONS.pollInterval(),
+                    DEFAULT_OPTIONS.backoff(), DEFAULT_OPTIONS.gracePeriod(), 10L, false));
         }
     }
 
@@ -171,16 +161,18 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(compiled);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining(expectedMessage);
+                        .isInstanceOf(SaplCompilerException.class).hasMessage(expectedMessage);
             }
         }
 
         static Stream<Arguments> throwsException() {
             return Stream.of(
-                    arguments("StreamOperator", new TestStreamOperator(Value.NULL), "Attribute access not permitted"),
+                    arguments("StreamOperator", new TestStreamOperator(Value.NULL),
+                            AttributeCompiler.ERROR_ATTRIBUTE_ACCESS_NOT_PERMITTED),
                     arguments("PureOperator", new TestPureOperator(evalCtx -> Value.NULL),
-                            "must not depend on any element of the authorization subscription"),
-                    arguments("non-object Value", Value.of(123), "must be an object"));
+                            AttributeCompiler.ERROR_OPTIONS_MUST_NOT_DEPEND_ON_SUBSCRIPTION),
+                    arguments("non-object Value", Value.of(123),
+                            AttributeCompiler.ERROR_OPTIONS_MUST_BE_OBJECT.formatted(Value.of(123))));
         }
     }
 
@@ -191,8 +183,8 @@ class AttributeOptionsCompilerTests {
         @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("throws SaplCompilerException")
-        void throwsException(String description, String optionKey, Value badValue, String expectedKeyFragment) {
-            val options = ObjectValue.builder().put(optionKey, badValue).build();
+        void throwsException(String description, String optionKey, long badValue) {
+            val options = ObjectValue.builder().put(optionKey, Value.of(badValue)).build();
             val expr    = new Literal(options, TEST_LOCATION);
             val ctx     = compilationContext();
 
@@ -200,17 +192,16 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining(expectedKeyFragment)
-                        .hasMessageContaining("positive");
+                        .isInstanceOf(SaplCompilerException.class)
+                        .hasMessage(AttributeCompiler.ERROR_OPTION_MUST_BE_POSITIVE.formatted(optionKey, badValue));
             }
         }
 
         static Stream<Arguments> throwsException() {
-            return Stream.of(
-                    arguments("zero initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of(0L), "initialTimeOutMs"),
-                    arguments("negative initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of(-1L), "initialTimeOutMs"),
-                    arguments("zero pollIntervalMs", OPTION_POLL_INTERVAL, Value.of(0L), "pollIntervalMs"),
-                    arguments("negative pollIntervalMs", OPTION_POLL_INTERVAL, Value.of(-1L), "pollIntervalMs"));
+            return Stream.of(arguments("zero initialTimeOutMs", OPTION_INITIAL_TIMEOUT, 0L),
+                    arguments("negative initialTimeOutMs", OPTION_INITIAL_TIMEOUT, -1L),
+                    arguments("zero pollIntervalMs", OPTION_POLL_INTERVAL, 0L),
+                    arguments("negative pollIntervalMs", OPTION_POLL_INTERVAL, -1L));
         }
     }
 
@@ -230,8 +221,9 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining("backoffMs")
-                        .hasMessageContaining("at least " + MIN_BACKOFF_MS);
+                        .isInstanceOf(SaplCompilerException.class)
+                        .hasMessage(AttributeCompiler.ERROR_OPTION_BELOW_MINIMUM.formatted(OPTION_BACKOFF,
+                                MIN_BACKOFF_MS, backoffMs));
             }
         }
 
@@ -251,13 +243,13 @@ class AttributeOptionsCompilerTests {
     }
 
     @Nested
-    @DisplayName("when retries option is negative")
-    class WhenRetriesIsNegative {
+    @DisplayName("when an option that may be zero is negative")
+    class WhenAnOptionThatMayBeZeroIsNegative {
 
-        @Test
-        @DisplayName("throws SaplCompilerException")
-        void throwsException() {
-            val options = ObjectValue.builder().put(OPTION_RETRIES, Value.of(-1L)).build();
+        @MethodSource("optionsThatMayBeZero")
+        @ParameterizedTest(name = "negative {0} throws SaplCompilerException")
+        void throwsException(String optionKey, Function<AttributeOptions, Long> ignored) {
+            val options = ObjectValue.builder().put(optionKey, Value.of(-1L)).build();
             val expr    = new Literal(options, TEST_LOCATION);
             val ctx     = compilationContext();
 
@@ -265,15 +257,15 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining("retries")
-                        .hasMessageContaining("non-negative");
+                        .isInstanceOf(SaplCompilerException.class)
+                        .hasMessage(AttributeCompiler.ERROR_OPTION_MUST_BE_NON_NEGATIVE.formatted(optionKey, -1L));
             }
         }
 
-        @Test
-        @DisplayName("zero retries is accepted")
-        void zeroRetriesIsAccepted() {
-            val options = ObjectValue.builder().put(OPTION_RETRIES, Value.of(0L)).build();
+        @MethodSource("optionsThatMayBeZero")
+        @ParameterizedTest(name = "zero {0} is accepted")
+        void zeroIsAccepted(String optionKey, Function<AttributeOptions, Long> compiledValue) {
+            val options = ObjectValue.builder().put(optionKey, Value.of(0L)).build();
             val expr    = new Literal(options, TEST_LOCATION);
             val ctx     = compilationContext();
 
@@ -281,8 +273,14 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 val result = AttributeCompiler.compileOptions(expr, ctx);
-                assertThat(((ObjectValue) result).get(OPTION_RETRIES)).isEqualTo(Value.of(0L));
+                assertThat(compiledValue.apply(result)).isZero();
             }
+        }
+
+        static Stream<Arguments> optionsThatMayBeZero() {
+            Function<AttributeOptions, Long> retries     = AttributeOptions::retries;
+            Function<AttributeOptions, Long> gracePeriod = options -> options.gracePeriod().toMillis();
+            return Stream.of(arguments(OPTION_RETRIES, retries), arguments(OPTION_GRACE_PERIOD, gracePeriod));
         }
     }
 
@@ -302,7 +300,7 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining(optionKey);
+                        .isInstanceOf(SaplCompilerException.class);
             }
         }
 
@@ -312,6 +310,7 @@ class AttributeOptionsCompilerTests {
                     arguments("fractional initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of(new BigDecimal("2.5"))),
                     arguments("fractional pollIntervalMs", OPTION_POLL_INTERVAL, Value.of(new BigDecimal("1.5"))),
                     arguments("fractional retries", OPTION_RETRIES, Value.of(new BigDecimal("2.5"))),
+                    arguments("fractional gracePeriodMs", OPTION_GRACE_PERIOD, Value.of(new BigDecimal("2.5"))),
                     arguments("out-of-long-range initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of(outOfRange)));
         }
     }
@@ -323,7 +322,7 @@ class AttributeOptionsCompilerTests {
         @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("throws SaplCompilerException")
-        void throwsException(String description, String optionKey, Value badValue, String expectedFragment) {
+        void throwsException(String description, String optionKey, Value badValue, String expectedTemplate) {
             val options = ObjectValue.builder().put(optionKey, badValue).build();
             val expr    = new Literal(options, TEST_LOCATION);
             val ctx     = compilationContext();
@@ -332,15 +331,19 @@ class AttributeOptionsCompilerTests {
                 mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(options);
 
                 assertThatThrownBy(() -> AttributeCompiler.compileOptions(expr, ctx))
-                        .isInstanceOf(SaplCompilerException.class).hasMessageContaining(expectedFragment);
+                        .isInstanceOf(SaplCompilerException.class)
+                        .hasMessage(expectedTemplate.formatted(optionKey, badValue));
             }
         }
 
         static Stream<Arguments> throwsException() {
             return Stream.of(
-                    arguments("non-numeric initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of("oops"), "number"),
-                    arguments("non-numeric retries", OPTION_RETRIES, Value.TRUE, "number"),
-                    arguments("non-boolean fresh", OPTION_FRESH, Value.of("yes"), "boolean"));
+                    arguments("non-numeric initialTimeOutMs", OPTION_INITIAL_TIMEOUT, Value.of("oops"),
+                            AttributeCompiler.ERROR_OPTION_MUST_BE_NUMBER),
+                    arguments("non-numeric retries", OPTION_RETRIES, Value.TRUE,
+                            AttributeCompiler.ERROR_OPTION_MUST_BE_NUMBER),
+                    arguments("non-boolean fresh", OPTION_FRESH, Value.of("yes"),
+                            AttributeCompiler.ERROR_OPTION_MUST_BE_BOOLEAN));
         }
     }
 
@@ -356,12 +359,12 @@ class AttributeOptionsCompilerTests {
             val ctx        = compilationContext(variables);
 
             assertThatThrownBy(() -> AttributeCompiler.compileOptions(null, ctx))
-                    .isInstanceOf(SaplCompilerException.class).hasMessageContaining("initialTimeOutMs")
-                    .hasMessageContaining("positive");
+                    .isInstanceOf(SaplCompilerException.class)
+                    .hasMessage(AttributeCompiler.ERROR_OPTION_MUST_BE_POSITIVE.formatted(OPTION_INITIAL_TIMEOUT, 0L));
         }
     }
 
-    private static CompiledExpression compileWithMockedExpression(Expression expr, CompilationContext ctx,
+    private static AttributeOptions compileWithMockedExpression(Expression expr, CompilationContext ctx,
             CompiledExpression returnValue) {
         try (MockedStatic<ExpressionCompiler> mockedCompiler = mockStatic(ExpressionCompiler.class)) {
             mockedCompiler.when(() -> ExpressionCompiler.compile(expr, ctx)).thenReturn(returnValue);

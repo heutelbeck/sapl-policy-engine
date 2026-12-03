@@ -50,7 +50,7 @@ import static io.sapl.compiler.index.smtdd.SmtddNode.*;
 @UtilityClass
 public class SmtddBuilder {
 
-    private static final String ERROR_EQUALITY_BRANCH_IN_BINARY_MERGE = "EqualityBranch encountered in binary merge context";
+    static final String ERROR_EQUALITY_BRANCH_IN_BINARY_MERGE = "EqualityBranch encountered in binary merge context.";
 
     /**
      * Builds the SMTDD from analyzed predicates and boolean expressions.

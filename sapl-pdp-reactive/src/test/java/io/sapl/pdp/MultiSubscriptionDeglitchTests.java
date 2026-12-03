@@ -54,7 +54,7 @@ import static org.assertj.core.api.Assertions.assertThatObject;
 /**
  * Locks the de-glitching invariants of the multi-subscription paths
  * in both {@link DelegatingReactivePolicyDecisionPoint} and
- * {@link BlockingPolicyDecisionPoint}.
+ * {@link MultiplexingBlockingPolicyDecisionPoint}.
  * <p>
  * Two contracts are tested for each PDP:
  * <ul>
@@ -70,7 +70,7 @@ import static org.assertj.core.api.Assertions.assertThatObject;
  * </ul>
  * The shared-attribute test PIP {@link FlagPip} exposes one
  * {@code <flag.value>} attribute backed by a controllable
- * {@link LatestSlotStream}; one publish updates every open
+ * {@link LatestSlotStream}. One publish updates every open
  * subscription view atomically from the test's perspective.
  */
 @DisplayName("Multi-subscription de-glitch and distinctness")
@@ -108,8 +108,8 @@ class MultiSubscriptionDeglitchTests {
         return components;
     }
 
-    private static BlockingPolicyDecisionPoint blockingPdp(PDPComponents components) {
-        return new BlockingPolicyDecisionPoint(components.pdpVoterSource(), components.attributeBroker(),
+    private static MultiplexingBlockingPolicyDecisionPoint blockingPdp(PDPComponents components) {
+        return new MultiplexingBlockingPolicyDecisionPoint(components.pdpVoterSource(), components.attributeBroker(),
                 new ThreadLocalRandomIdFactory());
     }
 
@@ -196,7 +196,7 @@ class MultiSubscriptionDeglitchTests {
     }
 
     @Nested
-    @DisplayName("BlockingPolicyDecisionPoint")
+    @DisplayName("MultiplexingBlockingPolicyDecisionPoint")
     class Blocking {
 
         @Test
@@ -293,7 +293,7 @@ class MultiSubscriptionDeglitchTests {
     /**
      * Test PIP exposing one controllable {@code <flag.value>}
      * environment attribute. Each invocation returns a fresh
-     * {@link LatestSlotStream}; {@link #publish(Value)} updates every
+     * {@link LatestSlotStream}. {@link #publish(Value)} updates every
      * currently open stream and the seed used by future invocations.
      */
     @PolicyInformationPoint(name = "flag")

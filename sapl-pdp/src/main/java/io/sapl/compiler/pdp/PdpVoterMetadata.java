@@ -32,7 +32,7 @@ public record PdpVoterMetadata(
         @NonNull Outcome outcome,
         boolean hasConstraints) implements VoterMetadata {
 
-    private static final String ERROR_CONFIGURATION_ID_BLANK = "A voter requires a non-blank configurationId.";
+    static final String ERROR_CONFIGURATION_ID_BLANK = "A voter requires a non-blank configurationId.";
 
     public PdpVoterMetadata {
         requireNonNull(configurationId, ERROR_CONFIGURATION_ID_BLANK);

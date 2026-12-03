@@ -38,7 +38,7 @@ import reactor.core.publisher.Mono;
  * Optional global admission limits for the RSocket transport: a ceiling on
  * concurrent connections, a per-connection ceiling on concurrent decision
  * streams, and a global rate limit on unary requests. Created only when at
- * least one limit is configured; an unlimited server binds the raw acceptor
+ * least one limit is configured. An unlimited server binds the raw acceptor
  * unchanged, so its request paths carry no admission code.
  * <p>
  * All rejections fail closed with the RSocket error codes the protocol
@@ -48,9 +48,9 @@ import reactor.core.publisher.Mono;
  */
 final class RSocketLimiter {
 
-    private static final String ERROR_CONNECTION_LIMIT = "Connection limit reached";
-    private static final String ERROR_RATE_LIMIT       = "Request rate limit reached";
-    private static final String ERROR_STREAM_LIMIT     = "Stream limit reached";
+    static final String ERROR_CONNECTION_LIMIT = "Connection limit reached";
+    static final String ERROR_RATE_LIMIT       = "Request rate limit reached";
+    static final String ERROR_STREAM_LIMIT     = "Stream limit reached";
 
     private record ConnectionGuard(ConcurrencyLimit limit, RejectionReporter reporter) {}
 
@@ -122,7 +122,7 @@ final class RSocketLimiter {
             if (connectionPermit != null) {
                 // The permit is released when the connection closes. The error and
                 // cancel paths cover setups that never establish (failed
-                // authentication, client abort); release is idempotent, so the
+                // authentication, client abort). Release is idempotent, so the
                 // overlap with onClose cannot double-free the slot.
                 accepted = accepted.doOnNext(
                         socket -> sendingSocket.onClose().doFinally(signal -> connectionPermit.close()).subscribe())

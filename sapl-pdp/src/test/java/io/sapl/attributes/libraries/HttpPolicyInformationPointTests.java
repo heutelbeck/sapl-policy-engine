@@ -19,9 +19,9 @@ package io.sapl.attributes.libraries;
 
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.SubscriptionKey;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
@@ -477,7 +477,7 @@ class HttpPolicyInformationPointTests {
                 mockBackEnd.enqueue(mockResponse);
 
                 val baseUrl = "http://localhost:" + mockBackEnd.getPort();
-                // A policy may carry non-credential headers; the named operator
+                // A policy may carry non-credential headers. The named operator
                 // secret supplies the Authorization and pins the destination.
                 val pdpSecrets    = namedHttpSecretsWithDest("svc", baseUrl, "Authorization", "Bearer pdp-token");
                 val ctx           = new AttributeAccessContext(Value.EMPTY_OBJECT, pdpSecrets, Value.EMPTY_OBJECT);
@@ -528,8 +528,8 @@ class HttpPolicyInformationPointTests {
         val invocation = evaluate("<http.get({\"baseUrl\": \"https://example.com\"})[{pollIntervalMs: 250}]>")
                 .with("http.get", Value.of("ok")).onlyInvocation();
 
-        assertThat(invocation.attributeName()).isEqualTo("http.get");
-        assertThat(invocation.pollInterval()).isEqualTo(Duration.ofMillis(250));
+        assertThat(invocation.attributeName().full()).isEqualTo("http.get");
+        assertThat(invocation.options().pollInterval()).isEqualTo(Duration.ofMillis(250));
     }
 
     @Test
@@ -548,11 +548,12 @@ class HttpPolicyInformationPointTests {
                     new BlockingWebClient(JsonMapper.builder().build(), HttpClient.newHttpClient())));
             val request    = ObjectValue.builder().put("baseUrl", Value.of("http://localhost:" + server.getPort()))
                     .build();
-            val invocation = new AttributeFinderInvocation("test-pdp", "default", "http.get", List.of(request),
-                    Duration.ofSeconds(1), Duration.ofMillis(50), Duration.ofMillis(50), 0L, false, EMPTY_CTX);
-            val key        = new SubscriptionKey(invocation, false);
+            val invocation = new AttributeFinderInvocation("test-pdp", "http.get", List.of(request),
+                    new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(50), Duration.ofMillis(50),
+                            Duration.ZERO, 0L, false),
+                    EMPTY_CTX);
 
-            val subscription = broker.open("poll-e2e", Set.of(key), snapshot -> Set.of(key));
+            val subscription = broker.open("poll-e2e", Set.of(invocation), snapshot -> Set.of(invocation));
             try {
                 // A single-shot HTTP attribute re-issued by the broker poll interval must
                 // produce multiple requests, no in-PIP looping.

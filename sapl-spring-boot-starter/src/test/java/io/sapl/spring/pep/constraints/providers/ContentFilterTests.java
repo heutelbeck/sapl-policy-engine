@@ -19,6 +19,7 @@ package io.sapl.spring.pep.constraints.providers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.HashMap;
@@ -37,8 +38,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.heutelbeck.rustregex4j.RegexError;
+
 import io.sapl.api.model.Value;
 import io.sapl.api.model.jackson.SaplJacksonModule;
+import io.sapl.compiler.util.LinearRegex;
+import io.sapl.compiler.util.RegexSearchFailedException;
 import org.springframework.security.access.AccessDeniedException;
 import lombok.val;
 import reactor.core.publisher.Flux;
@@ -78,8 +83,8 @@ class ContentFilterTests {
         @DisplayName("scalar map payload is filtered as a single element")
         void givenScalarMapPayloadThenFilteredAsElement() {
             val handler = ContentFilter.getHandler(deleteName, MAPPER);
-            assertThat(handler.apply(new HashMap<>(Map.of("name", "Alice", "age", 30))))
-                    .isInstanceOfSatisfying(Map.class, m -> assertThat(m).doesNotContainKey("name"));
+            assertThat(handler.apply(new HashMap<>(Map.of("name", "Alice", "age", 30)))).asInstanceOf(MAP)
+                    .doesNotContainKey("name");
         }
 
         @Test
@@ -254,7 +259,7 @@ class ContentFilterTests {
                     """), MAPPER);
             val input     = Map.of("name", "Alice");
             assertThatThrownBy(() -> predicate.test(input)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("path defined in the constraint is not present");
+                    .hasMessage(ContentFilter.ERROR_CONSTRAINT_PATH_NOT_PRESENT);
         }
     }
 
@@ -279,7 +284,7 @@ class ContentFilterTests {
                     {"actions": [{"path": "$.name", "type": "delete"}]}
                     """), MAPPER);
             val result    = transform.apply(new HashMap<>(Map.of("name", "Alice", "age", 30)));
-            assertThat(result).isInstanceOfSatisfying(Map.class, m -> assertThat(m).doesNotContainKey("name"));
+            assertThat(result).asInstanceOf(MAP).doesNotContainKey("name");
         }
 
         @Test
@@ -289,7 +294,7 @@ class ContentFilterTests {
                     {"actions": [{"path": "$.name", "type": "replace", "replacement": "REDACTED"}]}
                     """), MAPPER);
             val result    = transform.apply(new HashMap<>(Map.of("name", "Alice", "age", 30)));
-            assertThat(result).isInstanceOfSatisfying(Map.class, m -> assertThat(m).containsEntry("name", "REDACTED"));
+            assertThat(result).asInstanceOf(MAP).containsEntry("name", "REDACTED");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -298,7 +303,7 @@ class ContentFilterTests {
         void blackenOnName(String name, String constraintJson, String expected) {
             val transform = ContentFilter.getTransformationHandler(v(constraintJson), MAPPER);
             val result    = transform.apply(new HashMap<>(Map.of("name", "Alice")));
-            assertThat(result).isInstanceOfSatisfying(Map.class, m -> assertThat(m).containsEntry("name", expected));
+            assertThat(result).asInstanceOf(MAP).containsEntry("name", expected);
         }
 
         static Stream<Arguments> blackenScenarios() {
@@ -358,7 +363,7 @@ class ContentFilterTests {
         void nonObjectConstraintRejected() {
             val constraint = v("\"plain string\"");
             assertThatThrownBy(() -> ContentFilter.predicateFromConditions(constraint, MAPPER))
-                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining("Expected an object value");
+                    .isInstanceOf(AccessDeniedException.class).hasMessage(ContentFilter.ERROR_CONSTRAINT_INVALID);
         }
 
         @Test
@@ -368,41 +373,82 @@ class ContentFilterTests {
                     {"conditions": "not-an-array"}
                     """);
             assertThatThrownBy(() -> ContentFilter.predicateFromConditions(constraint, MAPPER))
-                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining("'conditions' not an array");
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage(ContentFilter.ERROR_CONDITIONS_NOT_AN_ARRAY.formatted(Value.of("not-an-array")));
         }
 
         @Test
         @DisplayName("condition without path is rejected")
         void conditionWithoutPathRejected() {
-            val constraint = v("""
-                    {"conditions": [{"type": "==", "value": "x"}]}
+            val condition  = v("""
+                    {"type": "==", "value": "x"}
                     """);
+            val constraint = Value.ofObject(Map.of("conditions", Value.ofArray(condition)));
             assertThatThrownBy(() -> ContentFilter.predicateFromConditions(constraint, MAPPER))
-                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining("Not a valid predicate condition");
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage(ContentFilter.ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         }
 
         @Test
         @DisplayName("condition with unknown type is rejected")
         void conditionWithUnknownTypeRejected() {
-            val constraint = v("""
-                    {"conditions": [{"path": "$.x", "type": "??", "value": 1}]}
+            val condition  = v("""
+                    {"path": "$.x", "type": "??", "value": 1}
                     """);
+            val constraint = Value.ofObject(Map.of("conditions", Value.ofArray(condition)));
             assertThatThrownBy(() -> ContentFilter.predicateFromConditions(constraint, MAPPER))
-                    .isInstanceOf(AccessDeniedException.class).hasMessageContaining("Not a valid predicate condition");
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage(ContentFilter.ERROR_PREDICATE_CONDITION_INVALID.formatted(condition));
         }
 
         @Test
         @Timeout(15)
-        @DisplayName("a catastrophically backtracking regex (missed by the old blocklist) applied to hostile input fails closed")
-        void catastrophicRegexAppliedToHostileInputFailsClosed() {
+        @DisplayName("a regex that backtracking engines take exponential time for answers hostile input in linear time")
+        void regexThatWouldBacktrackCatastrophicallyAnswersHostileInputInLinearTime() {
             val constraint = v("""
                     {"conditions": [{"path": "$.x", "type": "=~", "value": "(.*,){30}P"}]}
                     """);
             val predicate  = ContentFilter.predicateFromConditions(constraint, MAPPER);
-            val hostile    = Map.of("x", "1,".repeat(30));
+            val hostile    = Map.of("x", "1,".repeat(10_000));
 
-            assertThatThrownBy(() -> predicate.test(hostile)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("Unsafe regex pattern");
+            assertThat(predicate.test(hostile)).isFalse();
+        }
+
+        @Timeout(15)
+        @MethodSource
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("a regex condition that is not a valid pattern denies access with the reason when the constraint is read")
+        void invalidRegexConditionDeniesAccessWithReason(String description, String pattern) {
+            val constraint = Value.ofObject(Map.of("conditions", Value.ofArray(Value
+                    .ofObject(Map.of("path", Value.of("$.x"), "type", Value.of("=~"), "value", Value.of(pattern))))));
+            val reason     = LinearRegex.compileWholeText(pattern) instanceof RegexError error
+                    ? LinearRegex.describe(error)
+                    : null;
+
+            assertThatThrownBy(() -> ContentFilter.predicateFromConditions(constraint, MAPPER))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage(ContentFilter.ERROR_PREDICATE_REGEX_INVALID.formatted(pattern, reason));
+        }
+
+        static Stream<Arguments> invalidRegexConditionDeniesAccessWithReason() {
+            return Stream.of(arguments("a look-ahead", "^(?=.*[0-9]).{8,}$"), arguments("a backreference", "(a)\\1"),
+                    arguments("an unclosed group", "(abc"),
+                    arguments("a program too large to compile", "(?:(?:a{1000}){1000}){1000}"));
+        }
+
+        @Test
+        @DisplayName("a value the regex engine cannot search denies access instead of skipping the transformation")
+        void unsearchableValueDeniesAccessInsteadOfSkippingTheTransformation() {
+            val handler = ContentFilter.getHandler(v("""
+                    {
+                      "conditions": [{"path": "$.secret", "type": "=~", "value": ".*"}],
+                      "actions": [{"path": "$.secret", "type": "delete"}]
+                    }
+                    """), MAPPER);
+            val input   = Map.of("secret", "a".repeat(LinearRegex.LIMITS.maxTextBytes() + 1));
+
+            assertThatThrownBy(() -> handler.apply(input)).isInstanceOf(AccessDeniedException.class)
+                    .hasCauseInstanceOf(RegexSearchFailedException.class);
         }
 
         @Test
@@ -413,7 +459,7 @@ class ContentFilterTests {
                     """), MAPPER);
             val input     = Map.of("x", 1);
             assertThatThrownBy(() -> transform.apply(input)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("'actions' is not an array");
+                    .hasMessage(ContentFilter.ERROR_ACTIONS_NOT_AN_ARRAY);
         }
 
         @Test
@@ -424,7 +470,7 @@ class ContentFilterTests {
                     """), MAPPER);
             val input     = Map.of("x", 1);
             assertThatThrownBy(() -> transform.apply(input)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("not an object");
+                    .hasMessage(ContentFilter.ERROR_ACTION_NOT_AN_OBJECT);
         }
 
         @Test
@@ -435,7 +481,7 @@ class ContentFilterTests {
                     """), MAPPER);
             val input     = new HashMap<>(Map.of("x", 1));
             assertThatThrownBy(() -> transform.apply(input)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("Unknown action type");
+                    .hasMessage(ContentFilter.ERROR_UNKNOWN_ACTION_S.formatted("unknown"));
         }
 
         @Test
@@ -446,7 +492,7 @@ class ContentFilterTests {
                     """), MAPPER);
             val input     = new HashMap<>(Map.of("x", 42));
             assertThatThrownBy(() -> transform.apply(input)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("not a text note");
+                    .hasMessage(ContentFilter.ERROR_PATH_NOT_TEXTUAL);
         }
 
         @Test
@@ -457,7 +503,7 @@ class ContentFilterTests {
                     """), MAPPER);
             val input     = new HashMap<>(Map.of("x", "Alice"));
             assertThatThrownBy(() -> transform.apply(input)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("'length'");
+                    .hasMessage(ContentFilter.ERROR_LENGTH_NOT_NUMBER);
         }
 
         @Test
@@ -468,7 +514,7 @@ class ContentFilterTests {
                     """), MAPPER);
             val input     = new HashMap<>(Map.of("x", "Alice"));
             assertThatThrownBy(() -> transform.apply(input)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("does not specify a 'replacement'");
+                    .hasMessage(ContentFilter.ERROR_NO_REPLACEMENT_SPECIFIED);
         }
 
         @Test
@@ -479,7 +525,7 @@ class ContentFilterTests {
                     """), MAPPER);
             val input     = new HashMap<>(Map.of("x", 1));
             assertThatThrownBy(() -> transform.apply(input)).isInstanceOf(AccessDeniedException.class)
-                    .hasMessageContaining("path defined in the constraint is not present");
+                    .hasMessage(ContentFilter.ERROR_CONSTRAINT_PATH_NOT_PRESENT_ENFORCEMENT);
         }
     }
 }
