@@ -18,7 +18,7 @@
 package io.sapl.attributes.broker.pip;
 
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
-import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.key;
+import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.mailboxMonitor;
 import static java.lang.invoke.MethodHandles.lookup;
 import static java.lang.invoke.MethodHandles.privateLookupIn;
@@ -53,8 +53,8 @@ import lombok.val;
 class AttributeSourceRetirementTests {
 
     @Test
-    @DisplayName("a reader with a dependency that cannot be timestamped opens, and closing it disconnects its attached source outside the routing lock")
-    void whenASecondDependencyCannotBeTimestampedThenTheReaderOpensAndItsSourceDisconnectsOutsideTheBrokerLock()
+    @DisplayName("a subscriber with a dependency that cannot be timestamped opens, and closing it disconnects its attached source outside the broker lock")
+    void whenASecondDependencyCannotBeTimestampedThenTheSubscriberOpensAndItsSourceDisconnectsOutsideTheBrokerLock()
             throws Exception {
         val           connected = new CompletableFuture<Void>();
         val           failure   = new DateTimeException("Timestamp unavailable for second dependency");
@@ -63,29 +63,29 @@ class AttributeSourceRetirementTests {
                                     throw failure;
                                 };
         try (val broker = new PolicyInformationPointAttributeBroker(null, clock)) {
-            val routing         = routingLock(broker);
+            val brokerLock      = brokerLock(broker);
             val heldDuringClose = new AtomicReference<Boolean>();
             val source          = new ConnectedSource(connected,
-                    () -> heldDuringClose.set(routing.isHeldByCurrentThread()));
+                    () -> heldDuringClose.set(brokerLock.isHeldByCurrentThread()));
             broker.load(new Palette(() -> source));
-            val dependencies = new LinkedHashSet<>(List.of(key(), key("catalog.missing")));
-            assertThatCode(() -> broker.open("reader", dependencies, ignored -> dependencies).close())
+            val dependencies = new LinkedHashSet<>(List.of(invocation(), invocation("catalog.missing")));
+            assertThatCode(() -> broker.open("subscriber", dependencies, ignored -> dependencies).close())
                     .doesNotThrowAnyException();
-            assertThat(heldDuringClose).as("physical disconnect invoked outside the routing lock").hasValue(false);
+            assertThat(heldDuringClose).as("physical disconnect invoked outside the broker lock").hasValue(false);
         }
     }
 
     @Test
-    @DisplayName("a promotion discarded by broker shutdown releases its prepared source outside the routing lock")
+    @DisplayName("a promotion discarded by broker shutdown releases its prepared source outside the broker lock")
     void whenPromotionFinishesAfterShutdownThenItsUnusedSourceCanDisconnect() throws Exception {
         try (val broker = new PolicyInformationPointAttributeBroker()) {
-            val routing         = routingLock(broker);
+            val brokerLock      = brokerLock(broker);
             val heldDuringClose = new AtomicReference<Boolean>();
             val source          = new LatestSlotStream<Value>();
-            source.onClose(() -> heldDuringClose.set(routing.isHeldByCurrentThread()));
+            source.onClose(() -> heldDuringClose.set(brokerLock.isHeldByCurrentThread()));
             val entered = new CompletableFuture<Void>();
             val release = new CompletableFuture<Void>();
-            try (val reader = broker.open("reader", Set.of(key()), ignored -> Set.of(key()))) {
+            try (val subscriber = broker.open("subscriber", Set.of(invocation()), ignored -> Set.of(invocation()))) {
                 val promotion = CompletableFuture.runAsync(() -> broker.load(new Palette(() -> {
                     entered.complete(null);
                     release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
@@ -101,14 +101,14 @@ class AttributeSourceRetirementTests {
             }
             // The pump of the discarded source can already own it and then disconnects it on its own thread.
             await().atMost(LIMIT).untilAsserted(() -> assertThat(heldDuringClose)
-                    .as("abandoned source disconnected outside the routing lock").hasValue(false));
+                    .as("abandoned source disconnected outside the broker lock").hasValue(false));
         }
     }
 
     @Test
     @DisplayName("a replacement rejected by a retired mailbox disconnects outside its mailbox monitor")
     void whenAReplacementArrivesAfterRetirementThenItsSourceCanDisconnect() throws Exception {
-        val retired         = active(new LatestSlotStream<>());
+        val retired         = attributeSubscription(new LatestSlotStream<>());
         val monitor         = mailboxMonitor(retired);
         val heldDuringClose = new AtomicReference<Boolean>();
         val rejected        = new LatestSlotStream<Value>();
@@ -118,15 +118,15 @@ class AttributeSourceRetirementTests {
         assertThat(heldDuringClose).as("rejected source disconnected outside the mailbox monitor").hasValue(false);
     }
 
-    private static ReentrantLock routingLock(PolicyInformationPointAttributeBroker broker)
+    private static ReentrantLock brokerLock(PolicyInformationPointAttributeBroker broker)
             throws ReflectiveOperationException {
         val type = PolicyInformationPointAttributeBroker.class;
         return (ReentrantLock) privateLookupIn(type, lookup()).findVarHandle(type, "lock", ReentrantLock.class)
                 .get(broker);
     }
 
-    private static PolicyInformationPointAttributeSubscription active(Stream<Value> source) {
-        return new PolicyInformationPointAttributeSubscription(key(), source, null, InstantSource.system(),
+    private static PolicyInformationPointAttributeSubscription attributeSubscription(Stream<Value> source) {
+        return new PolicyInformationPointAttributeSubscription(invocation(), source, null, InstantSource.system(),
                 ignored -> {});
     }
 

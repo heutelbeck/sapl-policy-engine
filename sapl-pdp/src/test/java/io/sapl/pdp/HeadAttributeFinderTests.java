@@ -220,10 +220,10 @@ class HeadAttributeFinderTests {
 
         @Override
         public AttributeDependenciesSubscription open(String subscriptionId,
-                Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener onUpdate) {
+                Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
             return delegate.open(subscriptionId, initialAttributeDependencies, attributeBindings -> {
                 iterations.incrementAndGet();
-                return onUpdate.onAttributeBindings(attributeBindings);
+                return listener.onAttributeBindings(attributeBindings);
             });
         }
 

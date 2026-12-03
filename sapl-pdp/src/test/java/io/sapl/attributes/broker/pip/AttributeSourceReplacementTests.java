@@ -69,7 +69,7 @@ class AttributeSourceReplacementTests {
 
     @Test
     @DisplayName("a retired source cannot publish a value it already read before replacement")
-    void whenAReadCompletesBeforeReplacementThenItCannotChangeTheCurrentObservation() throws Exception {
+    void whenAReadCompletesBeforeReplacementThenItCannotChangeTheCurrentAttributeBinding() throws Exception {
         val           firstPublisher  = new AtomicReference<Thread>();
         val           nextObservation = new CompletableFuture<Void>();
         val           allowTimestamp  = new CompletableFuture<Void>();
@@ -85,11 +85,11 @@ class AttributeSourceReplacementTests {
             val old         = new LatestSlotStream<Value>();
             val replacement = new LatestSlotStream<Value>();
             val handle      = broker.load(new Palette(() -> old));
-            val key         = key();
+            val invocation  = invocation();
             val received    = new CopyOnWriteArrayList<Value>();
-            try (val subscription = broker.open("reader", Set.of(key), values -> {
-                received.add(values.get(key).value());
-                return Set.of(key);
+            try (val subscription = broker.open("subscriber", Set.of(invocation), values -> {
+                received.add(values.get(invocation).value());
+                return Set.of(invocation);
             })) {
                 old.put(BLUE);
                 await().atMost(LIMIT).until(() -> received.contains(BLUE));
@@ -116,12 +116,12 @@ class AttributeSourceReplacementTests {
     void whenReplacementCompletesThenItsObservedValuesDetermineTheCurrentObservation(boolean explicitAbsence)
             throws Exception {
         try (val broker = new PolicyInformationPointAttributeBroker()) {
-            val original = broker.load(publishing(BLUE));
-            val key      = key();
-            val arrivals = new CopyOnWriteArrayList<Value>();
-            try (val current = broker.open("current", Set.of(key), values -> {
-                arrivals.add(values.get(key).value());
-                return Set.of(key);
+            val original   = broker.load(publishing(BLUE));
+            val invocation = invocation();
+            val arrivals   = new CopyOnWriteArrayList<Value>();
+            try (val current = broker.open("current", Set.of(invocation), values -> {
+                arrivals.add(values.get(invocation).value());
+                return Set.of(invocation);
             })) {
                 await().atMost(LIMIT).until(() -> arrivals.contains(BLUE));
                 val drained     = new CompletableFuture<Void>();
@@ -141,9 +141,9 @@ class AttributeSourceReplacementTests {
                             .untilAsserted(() -> assertThat(arrivals).isEqualTo(expected));
                 }
                 val late = new CopyOnWriteArrayList<Value>();
-                try (val later = broker.open("later", Set.of(key), values -> {
-                    late.add(values.get(key).value());
-                    return Set.of(key);
+                try (val later = broker.open("later", Set.of(invocation), values -> {
+                    late.add(values.get(invocation).value());
+                    return Set.of(invocation);
                 })) {
                     assertThat(late).containsExactly(expected.getLast());
                     broker.swap(next, publishing(GRAY));
@@ -182,40 +182,40 @@ class AttributeSourceReplacementTests {
     @Test
     @DisplayName("a PIP that takes over an attribute from the repository keeps the repository value until its own first value")
     void whenAPipTakesOverFromTheRepositoryThenTheRepositoryValueStaysUntilThePipDelivers() {
-        val color      = key();
-        val tick       = key("clock.tick");
-        val both       = new LinkedHashSet<>(List.of(color, tick));
-        val colors     = new LatestSlotStream<Value>();
-        val ticks      = new LatestSlotStream<Value>();
-        val first      = Value.of(1);
-        val second     = Value.of(2);
-        val rounds     = new CopyOnWriteArrayList<List<Optional<Value>>>();
-        val repository = new InMemoryAttributeRepository();
+        val color         = invocation();
+        val tick          = invocation("clock.tick");
+        val both          = new LinkedHashSet<>(List.of(color, tick));
+        val colors        = new LatestSlotStream<Value>();
+        val ticks         = new LatestSlotStream<Value>();
+        val first         = Value.of(1);
+        val second        = Value.of(2);
+        val notifications = new CopyOnWriteArrayList<List<Optional<Value>>>();
+        val repository    = new InMemoryAttributeRepository();
         repository.publish(RepositoryKey.fromInvocation(color), BLUE);
         try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(new Ticker(() -> ticks));
             ticks.put(first);
-            try (val reader = broker.open("reader", both, inputs -> {
-                rounds.add(List.of(Optional.ofNullable(inputs.get(color)).map(AttributeBinding::value),
+            try (val subscriber = broker.open("subscriber", both, inputs -> {
+                notifications.add(List.of(Optional.ofNullable(inputs.get(color)).map(AttributeBinding::value),
                         Optional.ofNullable(inputs.get(tick)).map(AttributeBinding::value)));
                 return both;
             })) {
-                val fromRepository  = round(BLUE, first);
-                val whileTakingOver = round(BLUE, second);
-                val fromPip         = round(RED, second);
-                await().atMost(LIMIT).untilAsserted(() -> assertThat(rounds).containsExactly(fromRepository));
+                val fromRepository  = notification(BLUE, first);
+                val whileTakingOver = notification(BLUE, second);
+                val fromPip         = notification(RED, second);
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(notifications).containsExactly(fromRepository));
                 val palette = broker.load(new Palette(() -> colors));
-                // The takeover itself is no round: the reader goes on with the repository value.
+                // The takeover itself is no notification: the subscriber goes on with the repository value.
                 await().during(Duration.ofMillis(250)).atMost(LIMIT)
-                        .untilAsserted(() -> assertThat(rounds).containsExactly(fromRepository));
+                        .untilAsserted(() -> assertThat(notifications).containsExactly(fromRepository));
                 ticks.put(second);
-                await().atMost(LIMIT)
-                        .untilAsserted(() -> assertThat(rounds).containsExactly(fromRepository, whileTakingOver));
+                await().atMost(LIMIT).untilAsserted(
+                        () -> assertThat(notifications).containsExactly(fromRepository, whileTakingOver));
                 colors.put(RED);
                 await().atMost(LIMIT).untilAsserted(
-                        () -> assertThat(rounds).containsExactly(fromRepository, whileTakingOver, fromPip));
+                        () -> assertThat(notifications).containsExactly(fromRepository, whileTakingOver, fromPip));
                 palette.unload();
-                await().atMost(LIMIT).untilAsserted(() -> assertThat(rounds).containsExactly(fromRepository,
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(notifications).containsExactly(fromRepository,
                         whileTakingOver, fromPip, whileTakingOver));
             }
         } finally {
@@ -226,19 +226,19 @@ class AttributeSourceReplacementTests {
     @Test
     @DisplayName("a first value the previous source delivers while its replacement opens is kept until the replacement delivers")
     void whenThePreviousSourceDeliversWhileItsReplacementOpensThenThatValueIsKept() throws Exception {
-        val shortWait = new AttributeOptions(Duration.ofMillis(200), Duration.ofHours(1), Duration.ofSeconds(1),
+        val shortWait  = new AttributeOptions(Duration.ofMillis(200), Duration.ofHours(1), Duration.ofSeconds(1),
                 Duration.ZERO, 5L, false);
-        val base      = key();
-        val key       = new AttributeFinderInvocation(base.pdpId(), base.attributeName().full(), base.arguments(),
+        val base       = invocation();
+        val invocation = new AttributeFinderInvocation(base.pdpId(), base.attributeName().full(), base.arguments(),
                 shortWait, base.ctx());
-        val previous  = new LatestSlotStream<Value>();
-        val attempts  = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
-        val received  = new CopyOnWriteArrayList<Value>();
+        val previous   = new LatestSlotStream<Value>();
+        val attempts   = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
+        val received   = new CopyOnWriteArrayList<Value>();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             val handle = broker.load(new Palette(() -> previous));
-            try (val reader = broker.open("reader", Set.of(key), inputs -> {
-                received.add(inputs.get(key).value());
-                return Set.of(key);
+            try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                received.add(inputs.get(invocation).value());
+                return Set.of(invocation);
             })) {
                 // The previous source has no value when the replacement is selected. It
                 // delivers its first one while the replacement is being opened. The
@@ -262,27 +262,27 @@ class AttributeSourceReplacementTests {
         }
     }
 
-    private static List<Optional<Value>> round(Value color, Value tick) {
+    private static List<Optional<Value>> notification(Value color, Value tick) {
         return List.of(Optional.of(color), Optional.of(tick));
     }
 
-    static AttributeFinderInvocation key() {
-        return key("palette.color");
+    static AttributeFinderInvocation invocation() {
+        return invocation("palette.color");
     }
 
-    static AttributeFinderInvocation key(String attribute) {
-        return key(attribute, Duration.ZERO);
+    static AttributeFinderInvocation invocation(String attribute) {
+        return invocation(attribute, Duration.ZERO);
     }
 
-    static AttributeFinderInvocation key(String attribute, Duration gracePeriod) {
+    static AttributeFinderInvocation invocation(String attribute, Duration gracePeriod) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         return new AttributeFinderInvocation("tenant", attribute, List.of(), new AttributeOptions(Duration.ofMinutes(1),
                 Duration.ofHours(1), Duration.ofSeconds(1), gracePeriod, 0L, false), context);
     }
 
-    static Object mailboxMonitor(AttributeSubscription active) throws ReflectiveOperationException {
+    static Object mailboxMonitor(AttributeSubscription attributeSubscription) throws ReflectiveOperationException {
         val type = PolicyInformationPointAttributeSubscription.class;
-        return privateLookupIn(type, lookup()).findVarHandle(type, "lock", Object.class).get(active);
+        return privateLookupIn(type, lookup()).findVarHandle(type, "lock", Object.class).get(attributeSubscription);
     }
 
     private static Palette publishing(Value value) {

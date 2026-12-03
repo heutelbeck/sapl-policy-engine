@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * driven against a {@link ControlledSource} test double instead of a
  * real PIP.
  */
-@DisplayName("AttributeStream")
+@DisplayName("ResilientWrappedAttributeFinder")
 class ResilientWrappedAttributeFinderTests {
 
     private static final Duration POLL_INTERVAL   = Duration.ofMillis(20);
@@ -99,8 +99,8 @@ class ResilientWrappedAttributeFinderTests {
         }
 
         @Test
-        @DisplayName("source emits multiple values within a cycle; all reach the consumer (latest-wins)")
-        void whenMultipleEmissionsThenAllReachConsumer() throws Exception {
+        @DisplayName("source emits multiple values within a cycle and all reach the sink (latest-wins)")
+        void whenMultipleEmissionsThenAllReachSink() throws Exception {
             val inner = new ScriptedStream();
             inner.emit(Value.of("a"));
             inner.emit(Value.of("b"));
@@ -113,7 +113,7 @@ class ResilientWrappedAttributeFinderTests {
             try (val stream = new ResilientWrappedAttributeFinder(invocation("multi"), source)) {
 
                 // Latest-wins semantics in the slot, so we may see "b" directly
-                // or "a" then "b" depending on consumer cadence.
+                // or "a" then "b" depending on the cadence of the sink.
                 Awaitility.await().atMost(AWAIT_BUDGET)
                         .until(() -> Value.of("b").equals(valueOrNull(stream.tryNext())));
             }
@@ -249,7 +249,7 @@ class ResilientWrappedAttributeFinderTests {
 
         @Test
         @org.junit.jupiter.api.Timeout(10)
-        @DisplayName("an untrusted inner stream that throws InterruptedException while the AttributeStream is open is "
+        @DisplayName("an untrusted inner stream that throws InterruptedException while the resilient wrapped attribute finder is open is "
                 + "treated as a transient failure: the pump recovers and delivers the next cycle's value")
         void whenInnerThrowsInterruptedWhileOpenThenPumpRecoversAndDeliversNextValue() throws Exception {
             val interrupting = new InterruptingStream();
@@ -271,7 +271,7 @@ class ResilientWrappedAttributeFinderTests {
     class Close {
 
         @Test
-        @DisplayName("close mid-cycle terminates the pump and the consumer's awaitNext returns null")
+        @DisplayName("close mid-cycle terminates the pump and awaitNext of the sink returns null")
         void whenClosedMidCycleThenAwaitNextReturnsNull() throws Exception {
             val inner  = new ScriptedStream();   // never emits
             val source = new ControlledSource(() -> inner);
@@ -280,7 +280,7 @@ class ResilientWrappedAttributeFinderTests {
 
             Thread.startVirtualThread(() -> {
                 try {
-                    // No observable state to await: the consumer parks in awaitNext, so wait a real
+                    // No observable state to await: the sink parks in awaitNext, so wait a real
                     // interval to let it block first.
                     Thread.sleep(Duration.ofMillis(50));
                     stream.close();
@@ -334,7 +334,7 @@ class ResilientWrappedAttributeFinderTests {
             val stream  = new ResilientWrappedAttributeFinder(
                     invocation("backoffSleepClose", INITIAL_TIMEOUT, POLL_INTERVAL, backoff, 1L), supplier);
 
-            // Wait until the first attempt has fired and the pump has parked in the backoff
+            // Wait until the first attempt has run and the pump has parked in the backoff
             // sleep.
             Awaitility.await().atMost(AWAIT_BUDGET).until(
                     () -> supplierInvoked.get() >= 1 && stream.pumpThread.getState() == Thread.State.TIMED_WAITING);
@@ -470,7 +470,7 @@ class ResilientWrappedAttributeFinderTests {
     /**
      * Inner stream double modelling an untrusted PIP that throws
      * {@link InterruptedException} from {@code awaitNext} although the
-     * AttributeStream did not request the interrupt. The first call
+     * resilient wrapped attribute finder did not request the interrupt. The first call
      * throws. Later calls would block, but the pump never reaches them
      * once it correctly treats the interrupt as a transient failure
      * and moves to the next cycle.

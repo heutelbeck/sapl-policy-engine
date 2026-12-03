@@ -39,14 +39,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Exercises a hot-swap that runs while an attribute subscription sits in its
- * refcount-zero grace window, the path on which {@code migrate} promotes a
+ * refcount-zero grace period, the path on which {@code migrate} promotes a
  * replacement with no inherited subscribers and {@code reclaimIfOrphaned} must
- * reclaim it. This is a regression guard for the swap-during-grace path and the
+ * reclaim it. This is a regression guard for the swap-during-grace-period path and the
  * opens/closes balance invariant. It does not by itself isolate the underlying
  * race (the leak it guards against was confirmed by code inspection, and the
  * reclaim is applied defensively).
  */
-@DisplayName("Hot-swap during the grace window keeps PIP stream open/close balanced")
+@DisplayName("Hot-swap during the grace period keeps PIP stream open/close balanced")
 class MigrateGraceWindowReclaimTests {
 
     @PolicyInformationPoint(name = "reclaim")
@@ -64,7 +64,7 @@ class MigrateGraceWindowReclaimTests {
         }
     }
 
-    private static AttributeFinderInvocation envKey(String fqn) {
+    private static AttributeFinderInvocation envInvocation(String fqn) {
         val invocation = new AttributeFinderInvocation("test-pdp", fqn, List.of(),
                 new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100),
                         Duration.ofMillis(200), 0L, false),
@@ -73,15 +73,15 @@ class MigrateGraceWindowReclaimTests {
     }
 
     @Test
-    @DisplayName("opened PIP streams are eventually all closed after a swap during the grace window")
-    void whenSwapDuringGraceThenStreamsBalance() {
+    @DisplayName("opened PIP streams are eventually all closed after a swap during the grace period")
+    void whenSwapDuringGracePeriodThenStreamsBalance() {
         CountingPip.OPENS.set(0);
         CountingPip.CLOSES.set(0);
         try (val broker = new PolicyInformationPointAttributeBroker()) {
-            val handle = broker.load(new CountingPip());
-            val key    = envKey("reclaim.latest");
+            val handle     = broker.load(new CountingPip());
+            val invocation = envInvocation("reclaim.latest");
 
-            val subscription = broker.open("s1", Set.of(key), snapshot -> Set.of(key));
+            val subscription = broker.open("s1", Set.of(invocation), bindings -> Set.of(invocation));
             Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> CountingPip.OPENS.get() >= 1);
 
             subscription.close();

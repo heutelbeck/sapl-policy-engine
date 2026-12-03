@@ -20,7 +20,7 @@ package io.sapl.attributes.broker.pip;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
-import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.key;
+import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -55,10 +55,10 @@ import lombok.val;
 @DisplayName("Attribute sources that open subscriptions of their own, as a PIP does when it calls a service behind a PEP")
 class NestedAttachmentTests {
 
-    private static final AttributeFinderInvocation RECORD = key("ward.record");
-    private static final AttributeFinderInvocation RESULT = key("lab.result");
-    private static final AttributeFinderInvocation BED    = key("ward.bed");
-    private static final AttributeFinderInvocation OTHER  = key("ward.other");
+    private static final AttributeFinderInvocation RECORD = invocation("ward.record");
+    private static final AttributeFinderInvocation RESULT = invocation("lab.result");
+    private static final AttributeFinderInvocation BED    = invocation("ward.bed");
+    private static final AttributeFinderInvocation OTHER  = invocation("ward.other");
 
     @Test
     @DisplayName("a source that needs an attribute another thread is attaching waits for it and receives its value")
@@ -93,7 +93,7 @@ class NestedAttachmentTests {
     }
 
     @Test
-    @DisplayName("a source that needs a repository attribute whose route another thread registers waits for it and receives its value")
+    @DisplayName("a source that needs a repository attribute whose repository observation another thread registers waits for it and receives its value")
     void whenANestedSubscriptionNeedsARouteAnotherThreadRegistersThenItWaitsForItsValue() throws Exception {
         val entered    = new CountDownLatch(1);
         val release    = new CountDownLatch(1);
@@ -153,11 +153,11 @@ class NestedAttachmentTests {
         }
     }
 
-    private static Value firstValue(AttributeBroker broker, String id, AttributeFinderInvocation key) {
+    private static Value firstValue(AttributeBroker broker, String id, AttributeFinderInvocation invocation) {
         val first = new CompletableFuture<Value>();
-        broker.open(id, Set.of(key), inputs -> {
-            first.complete(inputs.get(key).value());
-            return Set.of(key);
+        broker.open(id, Set.of(invocation), inputs -> {
+            first.complete(inputs.get(invocation).value());
+            return Set.of(invocation);
         });
         return first.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
     }

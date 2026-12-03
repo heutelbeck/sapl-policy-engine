@@ -40,30 +40,30 @@ import java.util.Set;
  * PIP-based attribute lifecycle. Attribute
  * names are either registered (a PIP exists. The broker waits patiently for
  * values via {@link #publish}) or
- * unregistered (no PIP. An unbound key materialises immediately as
+ * unregistered (no PIP. An unbound invocation materialises immediately as
  * {@link Value#UNDEFINED}). This mirrors the eventual
  * production behaviour where the attribute repository falls back to UNDEFINED
  * when no PIP is registered.
  * <p>
  * Gate semantic: a subscription's gate stays closed until every declared
  * attribute dependency has a value in the mailbox.
- * PIP-registered keys stay unbound until a publish lands. Unregistered keys are
+ * PIP-registered invocations stay unbound until a publish lands. Unregistered invocations are
  * auto-filled with UNDEFINED at the
  * moment they enter a subscription's dep set. The first state where every dep
- * has a value opens the gate and fires the
- * callback.
+ * has a value opens the gate and notifies the
+ * listener.
  * <p>
- * Re-fire on dep growth: when a callback returns expanded attribute dependencies,
- * unregistered new keys are auto-filled with
+ * Another notification on dep growth: when a listener returns expanded attribute dependencies,
+ * unregistered new invocations are auto-filled with
  * UNDEFINED. If the gate remains open after that step (or transitions to open),
- * the callback fires once more so the
- * consumer observes the new mailbox state. If the new attribute dependencies include
- * PIP-registered keys that have no value yet, the gate
- * closes and no fire happens until a publish completes the set.
+ * the listener is notified once more so the
+ * subscriber observes the new mailbox state. If the new attribute dependencies include
+ * PIP-registered invocations that have no value yet, the gate
+ * closes and no notification happens until a publish completes the set.
  * <p>
  * State mutations and reads on the broker and its subscriptions are guarded by
  * an intrinsic lock on the broker.
- * Callbacks fire outside the lock so they may freely close their subscription
+ * Listeners are notified outside the lock so they may freely close their subscription
  * or invoke other broker-touching
  * operations without re-entrance hazard.
  */
@@ -82,8 +82,8 @@ public final class TestAttributeBroker implements AttributeBroker {
     /**
      * Register a PIP for {@code attributeName} without a primed value. Subsequent
      * {@code open()} calls whose attribute dependency
-     * set contains a key with this name will leave the key unbound (gate stays
-     * closed for that key) until a publish
+     * set contains an invocation with this name will leave the invocation unbound (gate stays
+     * closed for that invocation) until a publish
      * lands.
      */
     public synchronized void register(String attributeName) {
@@ -93,11 +93,11 @@ public final class TestAttributeBroker implements AttributeBroker {
     /**
      * Register a PIP for {@code attributeName} with an initial value. Equivalent to
      * {@link #register(String)} followed
-     * by an immediate publish to every key with this name that enters a
+     * by an immediate publish to every invocation with this name that enters a
      * subscription's dep set. Tests that call this
      * before {@link #open(String, Set, AttributeBindingsListener)} see the gate open in one step
      * with the primed value already in the
-     * snapshot.
+     * attribute bindings.
      */
     public synchronized void register(String attributeName, Value initialValue) {
         registeredPips.put(attributeName, initialValue);
@@ -113,7 +113,7 @@ public final class TestAttributeBroker implements AttributeBroker {
             throw new IllegalArgumentException(ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
         }
         SubscriptionImpl sub;
-        boolean          fireImmediately;
+        boolean          notifyImmediately;
         synchronized (this) {
             if (subs.containsKey(subscriptionId)) {
                 throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_IN_USE.formatted(subscriptionId));
@@ -121,43 +121,43 @@ public final class TestAttributeBroker implements AttributeBroker {
             sub = new SubscriptionImpl(subscriptionId, new HashSet<>(initialAttributeDependencies), listener);
             subs.put(subscriptionId, sub);
             applyPipPolicyToAttributeDependencies(initialAttributeDependencies);
-            fireImmediately = sub.allAttributeDependenciesFulfilled();
-            if (fireImmediately) {
+            notifyImmediately = sub.allAttributeDependenciesFulfilled();
+            if (notifyImmediately) {
                 sub.gateOpen = true;
             }
         }
-        if (fireImmediately) {
+        if (notifyImmediately) {
             sub.requestNotification();
         }
         return sub;
     }
 
     /**
-     * For every key whose name is unregistered, auto-fill the mailbox with
-     * {@link Value#UNDEFINED}. For every key whose
+     * For every invocation whose name is unregistered, auto-fill the mailbox with
+     * {@link Value#UNDEFINED}. For every invocation whose
      * name is registered with a primed initial value, auto-fill the mailbox with
-     * that value. Keys whose name is
+     * that value. Invocations whose name is
      * registered without a primed value are left untouched (patient: wait for
      * publish).
      *
      * @return {@code true} if any new entry was added to the mailbox
      */
-    private boolean applyPipPolicyToAttributeDependencies(Set<AttributeFinderInvocation> keys) {
+    private boolean applyPipPolicyToAttributeDependencies(Set<AttributeFinderInvocation> invocations) {
         val     now         = REFERENCE;
         boolean mailboxGrew = false;
-        for (val key : keys) {
-            if (mailbox.containsKey(key)) {
+        for (val invocation : invocations) {
+            if (mailbox.containsKey(invocation)) {
                 continue;
             }
-            val name = key.attributeName().full();
+            val name = invocation.attributeName().full();
             if (registeredPips.containsKey(name)) {
                 val initial = registeredPips.get(name);
                 if (initial != null) {
-                    mailbox.put(key, new AttributeBinding(initial, now));
+                    mailbox.put(invocation, new AttributeBinding(initial, now));
                     mailboxGrew = true;
                 }
             } else {
-                mailbox.put(key, new AttributeBinding(Value.UNDEFINED, now));
+                mailbox.put(invocation, new AttributeBinding(Value.UNDEFINED, now));
                 mailboxGrew = true;
             }
         }
@@ -177,33 +177,33 @@ public final class TestAttributeBroker implements AttributeBroker {
     /**
      * Test hook: simulate a value arrival for a AttributeFinderInvocation. Updates the
      * mailbox (single slot, latest wins), opens
-     * the gate for any subscription whose attribute dependencies are now all fulfilled, and fires
-     * callbacks outside the broker lock.
+     * the gate for any subscription whose attribute dependencies are now all fulfilled, and notifies
+     * the listeners outside the broker lock.
      */
-    public void publish(AttributeFinderInvocation key, Value value) {
-        List<SubscriptionImpl> toFire;
+    public void publish(AttributeFinderInvocation invocation, Value value) {
+        List<SubscriptionImpl> toNotify;
         synchronized (this) {
-            mailbox.put(key, new AttributeBinding(value, REFERENCE));
-            toFire = new ArrayList<>();
+            mailbox.put(invocation, new AttributeBinding(value, REFERENCE));
+            toNotify = new ArrayList<>();
             for (val sub : subs.values()) {
-                if (!sub.attributeDependencies.contains(key)) {
+                if (!sub.attributeDependencies.contains(invocation)) {
                     continue;
                 }
                 if (!sub.gateOpen && sub.allAttributeDependenciesFulfilled()) {
                     sub.gateOpen = true;
-                    toFire.add(sub);
+                    toNotify.add(sub);
                 } else if (sub.gateOpen) {
-                    toFire.add(sub);
+                    toNotify.add(sub);
                 }
             }
         }
-        for (val sub : toFire) {
+        for (val sub : toNotify) {
             sub.requestNotification();
         }
     }
 
     /**
-     * Test hook: publish a value to every currently subscribed key whose
+     * Test hook: publish a value to every currently subscribed invocation whose
      * {@code invocation.attributeName().full()} equals
      * {@code attributeName}.
      */
@@ -212,15 +212,15 @@ public final class TestAttributeBroker implements AttributeBroker {
         synchronized (this) {
             targets = new HashSet<>();
             for (val sub : subs.values()) {
-                for (val key : sub.attributeDependencies) {
-                    if (key.attributeName().full().equals(attributeName)) {
-                        targets.add(key);
+                for (val invocation : sub.attributeDependencies) {
+                    if (invocation.attributeName().full().equals(attributeName)) {
+                        targets.add(invocation);
                     }
                 }
             }
         }
-        for (val key : targets) {
-            publish(key, value);
+        for (val invocation : targets) {
+            publish(invocation, value);
         }
     }
 
@@ -230,10 +230,10 @@ public final class TestAttributeBroker implements AttributeBroker {
     }
 
     /**
-     * Test introspection: every key currently subscribed across every open
+     * Test introspection: every invocation currently subscribed across every open
      * subscription.
      */
-    public synchronized Set<AttributeFinderInvocation> subscribedKeys() {
+    public synchronized Set<AttributeFinderInvocation> subscribedInvocations() {
         val all = new HashSet<AttributeFinderInvocation>();
         for (val sub : subs.values()) {
             all.addAll(sub.attributeDependencies);
@@ -266,38 +266,38 @@ public final class TestAttributeBroker implements AttributeBroker {
         }
 
         boolean allAttributeDependenciesFulfilled() {
-            for (val key : attributeDependencies) {
-                if (!mailbox.containsKey(key)) {
+            for (val invocation : attributeDependencies) {
+                if (!mailbox.containsKey(invocation)) {
                     return false;
                 }
             }
             return true;
         }
 
-        Map<AttributeFinderInvocation, AttributeBinding> currentSnapshot() {
+        Map<AttributeFinderInvocation, AttributeBinding> currentBindings() {
             val result = HashMap.<AttributeFinderInvocation, AttributeBinding>newHashMap(attributeDependencies.size());
-            for (val key : attributeDependencies) {
-                val v = mailbox.get(key);
+            for (val invocation : attributeDependencies) {
+                val v = mailbox.get(invocation);
                 if (v != null) {
-                    result.put(key, v);
+                    result.put(invocation, v);
                 }
             }
             return Map.copyOf(result);
         }
 
         void requestNotification() {
-            Map<AttributeFinderInvocation, AttributeBinding> snapshot;
-            AttributeBindingsListener                        cb;
+            Map<AttributeFinderInvocation, AttributeBinding> bindings;
+            AttributeBindingsListener                        currentListener;
             synchronized (TestAttributeBroker.this) {
                 if (closed) {
                     return;
                 }
-                snapshot = currentSnapshot();
-                cb       = listener;
+                bindings        = currentBindings();
+                currentListener = listener;
             }
             Set<AttributeFinderInvocation> newAttributeDependencies;
             try {
-                newAttributeDependencies = cb.onAttributeBindings(snapshot);
+                newAttributeDependencies = currentListener.onAttributeBindings(bindings);
             } catch (RuntimeException e) {
                 log.error(ERROR_LISTENER_THREW, id, e.getMessage(), e);
                 return;
@@ -306,13 +306,13 @@ public final class TestAttributeBroker implements AttributeBroker {
                 log.error(ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY, id);
                 return;
             }
-            boolean refire;
+            boolean notifyAgain;
             synchronized (TestAttributeBroker.this) {
                 if (closed) {
                     return;
                 }
                 if (newAttributeDependencies.equals(attributeDependencies)) {
-                    refire = false;
+                    notifyAgain = false;
                 } else {
                     val added = new HashSet<>(newAttributeDependencies);
                     added.removeAll(attributeDependencies);
@@ -320,11 +320,11 @@ public final class TestAttributeBroker implements AttributeBroker {
                     applyPipPolicyToAttributeDependencies(attributeDependencies);
                     val nowFulfilled    = allAttributeDependenciesFulfilled();
                     val addedHasMailbox = added.stream().anyMatch(mailbox::containsKey);
-                    refire   = addedHasMailbox && nowFulfilled;
-                    gateOpen = nowFulfilled;
+                    notifyAgain = addedHasMailbox && nowFulfilled;
+                    gateOpen    = nowFulfilled;
                 }
             }
-            if (refire) {
+            if (notifyAgain) {
                 requestNotification();
             }
         }

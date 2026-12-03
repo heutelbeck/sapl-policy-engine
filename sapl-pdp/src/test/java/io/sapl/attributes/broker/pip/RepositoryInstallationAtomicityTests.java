@@ -57,19 +57,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 @Timeout(20)
-@DisplayName("Atomic capture during installation of a repository transaction")
+@DisplayName("Atomic capture while a repository transaction is applied")
 class RepositoryInstallationAtomicityTests {
 
     @Test
-    @DisplayName("an independent wake and a new reader cannot capture a partially installed transfer")
-    void whenReadersArriveBetweenTwoProjectionUpdatesThenBothSeeTheCommittedTransfer() throws Exception {
-        val barrier  = new ProjectionBarrier();
-        val a        = key("work.a", List.of(barrier.readerArgument()));
-        val c        = key("work.c", List.of(barrier.readerArgument()));
-        val wake     = key("external.signal", List.of(Value.of("wake")));
-        val pending  = key("external.signal", List.of(Value.of("pending")));
+    @DisplayName("an independent request for a notification and a new subscriber cannot capture a partially applied transfer")
+    void whenSubscribersArriveBetweenTwoBindingsFromRepositoryStateThenBothSeeTheCommittedTransfer() throws Exception {
+        val barrier  = new BindingBarrier();
+        val a        = invocation("work.a", List.of(barrier.invocationArgument()));
+        val c        = invocation("work.c", List.of(barrier.invocationArgument()));
+        val trigger  = invocation("external.signal", List.of(Value.of("wake")));
+        val pending  = invocation("external.signal", List.of(Value.of("pending")));
         val pair     = Set.of(a, c);
-        val expanded = Set.of(a, c, wake, pending);
+        val expanded = Set.of(a, c, trigger, pending);
         val existing = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
         val joining  = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
 
@@ -78,65 +78,65 @@ class RepositoryInstallationAtomicityTests {
                 val worker = Executors.newVirtualThreadPerTaskExecutor()) {
             broker.load(new ExternalPip());
             repository.publish(List.of(binding(a, Value.TRUE), binding(c, Value.FALSE)));
-            try (val handle = broker.open("existing", Set.of(a, c, wake), inputs -> {
+            try (val handle = broker.open("existing", Set.of(a, c, trigger), inputs -> {
                 existing.add(inputs);
                 return expanded;
             })) {
-                val subscription = (PolicyInformationPointAttributeBroker.Subscriber) handle;
-                val signal       = (PolicyInformationPointAttributeSubscription) subscription.attributeSubscriptions
-                        .get(wake);
-                val projectionA  = subscription.attributeSubscriptions.get(a);
-                val projectionC  = subscription.attributeSubscriptions.get(c);
+                val subscription           = (PolicyInformationPointAttributeBroker.Subscriber) handle;
+                val signal                 = (PolicyInformationPointAttributeSubscription) subscription.attributeSubscriptions
+                        .get(trigger);
+                val attributeSubscriptionA = subscription.attributeSubscriptions.get(a);
+                val attributeSubscriptionC = subscription.attributeSubscriptions.get(c);
                 signal.publishImmediate(Value.FALSE);
                 assertThat(existing).singleElement()
                         .satisfies(inputs -> assertPair(inputs, a, c, Value.TRUE, Value.FALSE));
                 assertThat(subscription.attributeSubscriptions.get(pending).attributeBinding()).isEmpty();
 
-                val field       = privateLookupIn(PolicyInformationPointAttributeBroker.class, lookup())
+                val field          = privateLookupIn(PolicyInformationPointAttributeBroker.class, lookup())
                         .findVarHandle(PolicyInformationPointAttributeBroker.class, "lock", ReentrantLock.class);
-                val routingLock = (ReentrantLock) field.get(broker);
-                val notifyPip   = new FutureTask<Void>(() -> signal.publishImmediate(Value.TRUE), null);
-                val openReader  = new FutureTask<AttributeBroker.AttributeDependenciesSubscription>(
+                val brokerLock     = (ReentrantLock) field.get(broker);
+                val notifyPip      = new FutureTask<Void>(() -> signal.publishImmediate(Value.TRUE), null);
+                val openSubscriber = new FutureTask<AttributeBroker.AttributeDependenciesSubscription>(
                         () -> broker.open("joining", pair, inputs -> {
-                                            joining.add(inputs);
-                                            return pair;
-                                        }));
-                val notifier    = Thread.ofVirtual().unstarted(notifyPip);
-                val opener      = Thread.ofVirtual().unstarted(openReader);
-                val transfer    = worker.submit(() -> {
-                                    barrier.armForCurrentThread();
-                                    repository.publish(List.of(binding(a, Value.FALSE), binding(c, Value.TRUE)));
-                                });
+                                               joining.add(inputs);
+                                               return pair;
+                                           }));
+                val notifier       = Thread.ofVirtual().unstarted(notifyPip);
+                val opener         = Thread.ofVirtual().unstarted(openSubscriber);
+                val transfer       = worker.submit(() -> {
+                                       barrier.armForCurrentThread();
+                                       repository.publish(List.of(binding(a, Value.FALSE), binding(c, Value.TRUE)));
+                                   });
                 try {
                     barrier.halfway.get(5, TimeUnit.SECONDS);
                     // The barrier publishes the first write and holds the second. Both committed pairs have unequal
                     // values.
-                    assertThat(projectionA.attributeBinding().orElseThrow().value())
-                            .isEqualTo(projectionC.attributeBinding().orElseThrow().value());
+                    assertThat(attributeSubscriptionA.attributeBinding().orElseThrow().value())
+                            .isEqualTo(attributeSubscriptionC.attributeBinding().orElseThrow().value());
                     notifier.start();
                     opener.start();
                     await().atMost(Duration.ofSeconds(5))
-                            .until(() -> (routingLock.hasQueuedThread(notifier) || notifyPip.isDone())
-                                    && (routingLock.hasQueuedThread(opener) || openReader.isDone()));
+                            .until(() -> (brokerLock.hasQueuedThread(notifier) || notifyPip.isDone())
+                                    && (brokerLock.hasQueuedThread(opener) || openSubscriber.isDone()));
                     assertThat(existing).singleElement()
                             .satisfies(inputs -> assertPair(inputs, a, c, Value.TRUE, Value.FALSE));
                     assertThat(joining).isEmpty();
-                    assertThat(routingLock.hasQueuedThread(notifier)).isTrue();
-                    assertThat(routingLock.hasQueuedThread(opener)).isTrue();
+                    assertThat(brokerLock.hasQueuedThread(notifier)).isTrue();
+                    assertThat(brokerLock.hasQueuedThread(opener)).isTrue();
                 } finally {
                     barrier.resume.complete(null);
                 }
                 transfer.get(5, TimeUnit.SECONDS);
                 notifyPip.get(5, TimeUnit.SECONDS);
-                try (val joined = openReader.get(5, TimeUnit.SECONDS)) {
+                try (val joined = openSubscriber.get(5, TimeUnit.SECONDS)) {
                     assertThat(joining).isNotEmpty()
                             .allSatisfy(inputs -> assertPair(inputs, a, c, Value.FALSE, Value.TRUE));
                     assertThat(existing).allSatisfy(inputs -> {
-                        assertThat(inputs).containsOnlyKeys(a, c, wake);
+                        assertThat(inputs).containsOnlyKeys(a, c, trigger);
                         assertThat(List.of(inputs.get(a).value(), inputs.get(c).value()))
                                 .isIn(List.of(Value.TRUE, Value.FALSE), List.of(Value.FALSE, Value.TRUE));
                     }).anySatisfy(inputs -> {
-                        assertThat(inputs.get(wake).value()).isEqualTo(Value.TRUE);
+                        assertThat(inputs.get(trigger).value()).isEqualTo(Value.TRUE);
                         assertPair(inputs, a, c, Value.FALSE, Value.TRUE);
                     });
                 }
@@ -152,15 +152,14 @@ class RepositoryInstallationAtomicityTests {
         assertThat(inputs.get(c).value()).isEqualTo(expectedC);
     }
 
-    private static BoundValue binding(AttributeFinderInvocation key, Value value) {
-        // Publishers use ordinary numeric arguments equal to the reader arguments.
-        val invocation = key;
+    private static BoundValue binding(AttributeFinderInvocation invocation, Value value) {
+        // Publishers use ordinary numeric arguments equal to the arguments of the invocations.
         return new BoundValue(
                 new RepositoryKey(null, invocation.attributeName().full(), List.of(Value.of(1)), invocation.pdpId()),
                 value, null);
     }
 
-    private static AttributeFinderInvocation key(String name, List<Value> arguments) {
+    private static AttributeFinderInvocation invocation(String name, List<Value> arguments) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         return new AttributeFinderInvocation("installation", name, arguments,
                 new AttributeOptions(Duration.ofMinutes(1), Duration.ofMinutes(1), Duration.ofMillis(100),
@@ -168,13 +167,13 @@ class RepositoryInstallationAtomicityTests {
                 context);
     }
 
-    private static final class ProjectionBarrier {
+    private static final class BindingBarrier {
         final CompletableFuture<Void> halfway = new CompletableFuture<>();
         final CompletableFuture<Void> resume  = new CompletableFuture<>();
         private volatile Thread       publisher;
         private LookupNumber          firstLookup;
 
-        NumberValue readerArgument() {
+        NumberValue invocationArgument() {
             return new NumberValue(new LookupNumber(this));
         }
 
@@ -183,7 +182,8 @@ class RepositoryInstallationAtomicityTests {
         }
 
         void onKeyHash(LookupNumber number) {
-            // Only the transfer thread's lookup of the second distinct reader key pauses installation.
+            // Only the transfer thread's lookup of the second distinct repository key pauses the application of the
+            // transfer.
             if (publisher != Thread.currentThread() || halfway.isDone()) {
                 return;
             }
@@ -200,9 +200,9 @@ class RepositoryInstallationAtomicityTests {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        private final transient ProjectionBarrier barrier;
+        private final transient BindingBarrier barrier;
 
-        LookupNumber(ProjectionBarrier barrier) {
+        LookupNumber(BindingBarrier barrier) {
             super(1);
             this.barrier = barrier;
         }

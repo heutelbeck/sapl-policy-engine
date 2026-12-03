@@ -20,7 +20,7 @@ package io.sapl.attributes.broker.pip;
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
-import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.key;
+import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -148,20 +148,20 @@ class AttributeSourceEnrollmentTests {
 
     @Test
     @DisplayName("a later catalog replacement wins when an earlier replacement is still opening")
-    void whenASecondSwapOvertakesTheFirstThenConsumersShareOnlyTheLastSource() throws Exception {
-        val key      = key();
-        val entered  = new CompletableFuture<Void>();
-        val release  = new CompletableFuture<Void>();
-        val obsolete = new LatestSlotStream<Value>();
-        val latest   = new LatestSlotStream<Value>();
-        val values   = new CopyOnWriteArrayList<Value>();
-        val closes   = new AtomicInteger();
+    void whenASecondSwapOvertakesTheFirstThenSubscribersShareOnlyTheLastSource() throws Exception {
+        val invocation = invocation();
+        val entered    = new CompletableFuture<Void>();
+        val release    = new CompletableFuture<Void>();
+        val obsolete   = new LatestSlotStream<Value>();
+        val latest     = new LatestSlotStream<Value>();
+        val values     = new CopyOnWriteArrayList<Value>();
+        val closes     = new AtomicInteger();
         obsolete.onClose(closes::incrementAndGet);
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             val handle = broker.load(new Palette(LatestSlotStream::new));
-            try (val reader = broker.open("reader", Set.of(key), inputs -> {
-                values.add(inputs.get(key).value());
-                return Set.of(key);
+            try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                values.add(inputs.get(invocation).value());
+                return Set.of(invocation);
             })) {
                 val earlier = CompletableFuture.runAsync(() -> broker.swap(handle, new Palette(() -> {
                     entered.complete(null);
@@ -179,9 +179,9 @@ class AttributeSourceEnrollmentTests {
                 }
                 earlier.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
                 val late = new CopyOnWriteArrayList<Value>();
-                try (val joiner = broker.open("late", Set.of(key), inputs -> {
-                    late.add(inputs.get(key).value());
-                    return Set.of(key);
+                try (val joiner = broker.open("late", Set.of(invocation), inputs -> {
+                    late.add(inputs.get(invocation).value());
+                    return Set.of(invocation);
                 })) {
                     assertThat(late).containsExactly(Value.TRUE);
                     assertThat(closes).hasValue(1);
@@ -192,16 +192,16 @@ class AttributeSourceEnrollmentTests {
     }
 
     @Test
-    @DisplayName("unload without a fallback preserves interest for a subsequent matching PIP")
-    void whenTheProviderIsReloadedThenTheExistingConsumerReceivesItsNewObservation() {
-        val key    = key();
-        val source = new LatestSlotStream<Value>();
-        val values = new CopyOnWriteArrayList<Value>();
+    @DisplayName("unload without an attribute repository preserves interest for a subsequent matching PIP")
+    void whenThePipIsReloadedThenTheExistingSubscriberReceivesItsNewAttributeBinding() {
+        val invocation = invocation();
+        val source     = new LatestSlotStream<Value>();
+        val values     = new CopyOnWriteArrayList<Value>();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             val original = broker.load(new Palette(() -> source));
-            try (val reader = broker.open("reader", Set.of(key), inputs -> {
-                values.add(inputs.get(key).value());
-                return Set.of(key);
+            try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                values.add(inputs.get(invocation).value());
+                return Set.of(invocation);
             })) {
                 source.put(Value.TRUE);
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(Value.TRUE));
@@ -216,27 +216,28 @@ class AttributeSourceEnrollmentTests {
     }
 
     @Test
-    @DisplayName("closing the broker disconnects peer subscriptions from a shared backing")
+    @DisplayName("closing the broker disconnects peer subscribers from a shared attribute subscription")
     void whenTheBrokerClosesThenAHeldSubscriptionReleasesItsRoutesAndPeerReferences() {
-        val key = key();
+        val invocation = invocation();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
-            val held = (PolicyInformationPointAttributeBroker.Subscriber) broker.open("one", Set.of(key),
-                    inputs -> Set.of(key));
-            broker.open("two", Set.of(key), inputs -> Set.of(key));
-            val backing = held.attributeSubscriptions.get(key);
-            assertThat(backing.refcount()).isEqualTo(2);
+            val held = (PolicyInformationPointAttributeBroker.Subscriber) broker.open("one", Set.of(invocation),
+                    inputs -> Set.of(invocation));
+            broker.open("two", Set.of(invocation), inputs -> Set.of(invocation));
+            val attributeSubscription = held.attributeSubscriptions.get(invocation);
+            assertThat(attributeSubscription.refcount()).isEqualTo(2);
             broker.close();
             assertThat(held.attributeSubscriptions).isEmpty();
-            assertThat(backing.subscribers()).isEmpty();
-            assertThat(backing.refcount()).isZero();
+            assertThat(attributeSubscription.subscribers()).isEmpty();
+            assertThat(attributeSubscription.refcount()).isZero();
         }
     }
 
     @Test
-    @DisplayName("an already running grace expiry cannot consume the renewed interval")
-    void whenAConsumerRenewsGraceThenAnOlderRunningExpiryLeavesItsBackingWarm() throws Exception {
-        val key   = key("palette.color", Duration.ofMillis(750));
-        val opens = new AtomicInteger();
+    @DisplayName("a grace period that already elapses cannot consume the renewed one")
+    void whenASubscriberRenewsTheGracePeriodThenAnOlderElapsingOneLeavesItsAttributeSubscriptionOpen()
+            throws Exception {
+        val invocation = invocation("palette.color", Duration.ofMillis(750));
+        val opens      = new AtomicInteger();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             broker.load(new Palette(() -> {
                 opens.incrementAndGet();
@@ -247,34 +248,34 @@ class AttributeSourceEnrollmentTests {
             val lock      = (ReentrantLock) lookup.findVarHandle(type, "lock", ReentrantLock.class).get(broker);
             val scheduler = (ScheduledExecutorService) lookup
                     .findVarHandle(type, "gracePeriodScheduler", ScheduledExecutorService.class).get(broker);
-            val first     = broker.open("first", Set.of(key), ignored -> Set.of(key));
+            val first     = broker.open("first", Set.of(invocation), ignored -> Set.of(invocation));
             first.close();
             lock.lock();
             try {
                 // The timer is running and waiting to enter. Reuse and release the same source while it is queued.
                 await().atMost(LIMIT).until(lock::hasQueuedThreads);
-                broker.open("second", Set.of(key), ignored -> Set.of(key)).close();
+                broker.open("second", Set.of(invocation), ignored -> Set.of(invocation)).close();
             } finally {
                 lock.unlock();
             }
-            // The single scheduler runs this immediate task after the old expiry and ahead of the renewed interval.
+            // The single scheduler runs this immediate task after the old expiry and ahead of the renewed grace period.
             scheduler.submit(() -> {}).get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-            try (val third = broker.open("third", Set.of(key), ignored -> Set.of(key))) {
+            try (val third = broker.open("third", Set.of(invocation), ignored -> Set.of(invocation))) {
                 assertThat(opens).hasValue(1);
             }
         }
     }
 
     @Test
-    @DisplayName("overlapping replacement can serve a consumer while the previous finder is still opening")
-    void whenTheCatalogOvertakesAnInitialEnrollmentThenOnlyTheCurrentFinderServesTheConsumer() throws Exception {
-        val entered   = new CompletableFuture<Void>();
-        val release   = new CompletableFuture<Void>();
-        val key       = key();
-        val retired   = new LatestSlotStream<Value>();
-        val successor = new LatestSlotStream<Value>();
-        val released  = new AtomicInteger();
-        val seen      = new CopyOnWriteArrayList<Value>();
+    @DisplayName("overlapping replacement can serve a subscriber while the previous finder is still opening")
+    void whenTheCatalogOvertakesAnInitialEnrollmentThenOnlyTheCurrentFinderServesTheSubscriber() throws Exception {
+        val entered    = new CompletableFuture<Void>();
+        val release    = new CompletableFuture<Void>();
+        val invocation = invocation();
+        val retired    = new LatestSlotStream<Value>();
+        val successor  = new LatestSlotStream<Value>();
+        val released   = new AtomicInteger();
+        val seen       = new CopyOnWriteArrayList<Value>();
         retired.onClose(released::incrementAndGet);
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             val old     = broker.load(new Palette(() -> {
@@ -282,9 +283,9 @@ class AttributeSourceEnrollmentTests {
                             release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
                             return retired;
                         }));
-            val opening = CompletableFuture.supplyAsync(() -> broker.open("reader", Set.of(key), inputs -> {
-                            seen.add(inputs.get(key).value());
-                            return Set.of(key);
+            val opening = CompletableFuture.supplyAsync(() -> broker.open("subscriber", Set.of(invocation), inputs -> {
+                            seen.add(inputs.get(invocation).value());
+                            return Set.of(invocation);
                         }), Thread::startVirtualThread);
             try {
                 entered.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
@@ -296,7 +297,7 @@ class AttributeSourceEnrollmentTests {
             } finally {
                 release.complete(null);
             }
-            try (val reader = opening.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
+            try (val subscriber = opening.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(released).hasValue(1));
                 assertThat(seen).containsExactly(Value.TRUE);
             }
@@ -305,9 +306,9 @@ class AttributeSourceEnrollmentTests {
 
     @Test
     @DisplayName("known repository input can withdraw a dependency while its finder is still opening")
-    void whenTheEnabledFlagChangesThenAConsumerCanDropAnUnfinishedRegistration() throws Exception {
-        val enabled   = key("ward.enabled");
-        val remote    = key();
+    void whenTheEnabledFlagChangesThenASubscriberCanDropAnUnfinishedRegistration() throws Exception {
+        val enabled   = invocation("ward.enabled");
+        val remote    = invocation();
         val entered   = new CompletableFuture<Void>();
         val release   = new CompletableFuture<Void>();
         val withdrawn = new CompletableFuture<Void>();
@@ -324,7 +325,7 @@ class AttributeSourceEnrollmentTests {
             }));
             val flag = RepositoryKey.fromInvocation(enabled);
             repository.publish(flag, Value.TRUE);
-            try (val reader = broker.open("access", Set.of(enabled), inputs -> {
+            try (val subscriber = broker.open("access", Set.of(enabled), inputs -> {
                 val current = inputs.get(enabled).value();
                 values.add(current);
                 if (Value.FALSE.equals(current)) {
@@ -358,24 +359,24 @@ class AttributeSourceEnrollmentTests {
                                       return observedAt;
                                   };
         val           source      = new LatestSlotStream<Value>();
-        val           rounds      = new LinkedBlockingQueue<AttributeBinding>();
-        val           key         = key();
+        val           bindings    = new LinkedBlockingQueue<AttributeBinding>();
+        val           invocation  = invocation();
         try (val broker = new PolicyInformationPointAttributeBroker(null, clock)) {
             broker.load(new Palette(() -> source));
-            try (val reader = broker.open("observer", Set.of(key), inputs -> {
-                rounds.add(inputs.get(key));
-                return Set.of(key);
+            try (val subscriber = broker.open("observer", Set.of(invocation), inputs -> {
+                bindings.add(inputs.get(invocation));
+                return Set.of(invocation);
             })) {
                 source.put(Value.TRUE);
-                assertThat(rounds.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
+                assertThat(bindings.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
                         .isEqualTo(new AttributeBinding(Value.TRUE, observedAt));
                 clockFailed.set(true);
                 source.put(Value.FALSE);
-                assertThat(rounds.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
+                assertThat(bindings.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
                         .isEqualTo(new AttributeBinding(Value.FALSE, Instant.EPOCH));
                 clockFailed.set(false);
                 source.put(Value.TRUE);
-                assertThat(rounds.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
+                assertThat(bindings.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
                         .isEqualTo(new AttributeBinding(Value.TRUE, observedAt));
             }
         }
@@ -392,15 +393,15 @@ class AttributeSourceEnrollmentTests {
     @DisplayName("two brokers can enroll independently while their finders publish repository status")
     void whenTwoFindersReportAvailabilityDuringEnrollmentThenBothBrokersCanReceiveIt(Activation activation)
             throws Exception {
-        val status      = key("ward.available");
-        val physical    = key();
+        val status      = invocation("ward.available");
+        val physical    = invocation();
         val bothEntered = new CountDownLatch(2);
         val tasks       = new ArrayList<CompletableFuture<?>>();
         try (val repository = new InMemoryAttributeRepository();
                 val left = new PolicyInformationPointAttributeBroker(repository);
                 val right = new PolicyInformationPointAttributeBroker(repository)) {
             for (val broker : List.of(left, right)) {
-                val flag      = key(broker == left ? "ward.left" : "ward.right");
+                val flag      = invocation(broker == left ? "ward.left" : "ward.right");
                 val observed  = new CompletableFuture<Void>();
                 val delivered = new CompletableFuture<Void>();
                 broker.open("availability", Set.of(status), inputs -> {
@@ -467,10 +468,10 @@ class AttributeSourceEnrollmentTests {
     }
 
     @Test
-    @DisplayName("a nested synchronous enrollment can use independent keys and rejects waiting for itself")
+    @DisplayName("a nested synchronous enrollment can use independent invocations and rejects waiting for itself")
     void whenAFinderOpensAnotherObservationThenOnlyAWaitOnTheUnfinishedSourceIsRejected() throws Exception {
-        val remote      = key();
-        val independent = key("ward.available");
+        val remote      = invocation();
+        val independent = invocation("ward.available");
         val nested      = new CompletableFuture<Value>();
         val circular    = new CompletableFuture<Void>();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
@@ -479,13 +480,13 @@ class AttributeSourceEnrollmentTests {
                     nested.complete(inputs.get(independent).value());
                     return Set.of(independent);
                 });
-                val circularKeys = Set.of(remote);
-                assertThatThrownBy(() -> broker.open("circular", circularKeys, inputs -> circularKeys))
+                val circularDependencies = Set.of(remote);
+                assertThatThrownBy(() -> broker.open("circular", circularDependencies, inputs -> circularDependencies))
                         .isInstanceOf(IllegalStateException.class);
                 circular.complete(null);
                 return new LatestSlotStream<>();
             }));
-            try (val reader = broker.open("outer", Set.of(remote), inputs -> Set.of(remote))) {
+            try (val subscriber = broker.open("outer", Set.of(remote), inputs -> Set.of(remote))) {
                 circular.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
                 assertThat(nested.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.UNDEFINED);
             }
@@ -493,19 +494,19 @@ class AttributeSourceEnrollmentTests {
     }
 
     @Test
-    @DisplayName("a PIP that throws an Error, such as a missing class, is an error value for the reader instead of an open that never returns")
-    void whenAPipThrowsAnErrorThenTheReaderOpensWithAnErrorValue() throws Exception {
-        val key    = key();
-        val values = new CopyOnWriteArrayList<Value>();
+    @DisplayName("a PIP that throws an Error, such as a missing class, is an error value for the subscriber instead of an open that never returns")
+    void whenAPipThrowsAnErrorThenTheSubscriberOpensWithAnErrorValue() throws Exception {
+        val invocation = invocation();
+        val values     = new CopyOnWriteArrayList<Value>();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             broker.load(new Palette(() -> {
                 throw new NoClassDefFoundError("io/example/MissingClient");
             }));
-            val opened = CompletableFuture.supplyAsync(() -> broker.open("reader", Set.of(key), inputs -> {
-                values.add(inputs.get(key).value());
-                return Set.of(key);
+            val opened = CompletableFuture.supplyAsync(() -> broker.open("subscriber", Set.of(invocation), inputs -> {
+                values.add(inputs.get(invocation).value());
+                return Set.of(invocation);
             }), Thread::startVirtualThread);
-            try (val reader = opened.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
+            try (val subscriber = opened.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(values).isNotEmpty()
                         .allSatisfy(value -> assertThat(value).isInstanceOf(ErrorValue.class)));
             }

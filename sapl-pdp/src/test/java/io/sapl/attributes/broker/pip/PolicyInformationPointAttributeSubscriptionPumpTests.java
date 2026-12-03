@@ -132,33 +132,33 @@ class PolicyInformationPointAttributeSubscriptionPumpTests {
         val firstSeen = new CountDownLatch(1);
         // Park the pump in the onValue handler after it pulls its first value:
         // this places it exactly between awaitNext returning and its next loop.
-        Consumer<Value> onValue    = value -> {
-                                       published.add(value);
-                                       if (firstSeen.getCount() > 0) {
-                                           firstSeen.countDown();
-                                           try {
-                                               parked.await();
-                                           } catch (InterruptedException e) {
-                                               Thread.currentThread().interrupt();
-                                           }
-                                       }
-                                   };
-        val             oldStream  = new ControllableStream();
-        val             newStream  = new ControllableStream();
-        val             invocation = pump(oldStream, onValue);
-        invocation.start();
+        Consumer<Value> onValue               = value -> {
+                                                  published.add(value);
+                                                  if (firstSeen.getCount() > 0) {
+                                                      firstSeen.countDown();
+                                                      try {
+                                                          parked.await();
+                                                      } catch (InterruptedException e) {
+                                                          Thread.currentThread().interrupt();
+                                                      }
+                                                  }
+                                              };
+        val             oldStream             = new ControllableStream();
+        val             newStream             = new ControllableStream();
+        val             attributeSubscription = pump(oldStream, onValue);
+        attributeSubscription.start();
 
         oldStream.emit(Value.TRUE);
         await().atMost(LIMIT).until(() -> firstSeen.getCount() == 0);
 
-        invocation.rebind(newStream, null);
+        attributeSubscription.rebind(newStream, null);
         parked.countDown();
 
         await().atMost(LIMIT).until(() -> newStream.awaitCalls.get() >= 1);
         await().during(HOLD).atMost(LIMIT).untilAsserted(() -> assertThat(newStream.distinctConsumers()).isEqualTo(1));
         assertThat(newStream.maxConcurrent.get()).isEqualTo(1);
 
-        invocation.close();
+        attributeSubscription.close();
     }
 
     @Test
@@ -169,27 +169,27 @@ class PolicyInformationPointAttributeSubscriptionPumpTests {
         val firstSeen = new CountDownLatch(1);
         // Park the pump in the handler right after it pulls its first value, placing
         // it between awaitNext returning and its next loop iteration.
-        Consumer<Value> onValue    = value -> {
-                                       published.add(value);
-                                       if (firstSeen.getCount() > 0) {
-                                           firstSeen.countDown();
-                                           try {
-                                               parked.await();
-                                           } catch (InterruptedException e) {
-                                               Thread.currentThread().interrupt();
-                                           }
-                                       }
-                                   };
-        val             oldStream  = new ControllableStream();
-        val             newStream  = new ControllableStream();
-        val             invocation = pump(oldStream, onValue);
-        invocation.start();
+        Consumer<Value> onValue               = value -> {
+                                                  published.add(value);
+                                                  if (firstSeen.getCount() > 0) {
+                                                      firstSeen.countDown();
+                                                      try {
+                                                          parked.await();
+                                                      } catch (InterruptedException e) {
+                                                          Thread.currentThread().interrupt();
+                                                      }
+                                                  }
+                                              };
+        val             oldStream             = new ControllableStream();
+        val             newStream             = new ControllableStream();
+        val             attributeSubscription = pump(oldStream, onValue);
+        attributeSubscription.start();
 
         oldStream.emit(Value.TRUE);
         await().atMost(LIMIT).until(() -> firstSeen.getCount() == 0);
         val oldAwaitCallsAtRebind = oldStream.awaitCalls.get();
 
-        invocation.rebind(newStream, null);
+        attributeSubscription.rebind(newStream, null);
         parked.countDown();
 
         // The value pulled before the rebind is published exactly once as the trailing
@@ -200,20 +200,20 @@ class PolicyInformationPointAttributeSubscriptionPumpTests {
                 .untilAsserted(() -> assertThat(oldStream.awaitCalls.get()).isEqualTo(oldAwaitCallsAtRebind));
         assertThat(published).containsExactly(Value.TRUE);
 
-        invocation.close();
+        attributeSubscription.close();
     }
 
     @Test
     @DisplayName("after a hot-swap only the new pump consumes the new stream and its values are published")
     void whenRebindThenNewStreamHasOneConsumerAndPublishes() {
-        val published  = new CopyOnWriteArrayList<Value>();
-        val oldStream  = new ControllableStream();
-        val newStream  = new ControllableStream();
-        val invocation = pump(oldStream, published::add);
-        invocation.start();
+        val published             = new CopyOnWriteArrayList<Value>();
+        val oldStream             = new ControllableStream();
+        val newStream             = new ControllableStream();
+        val attributeSubscription = pump(oldStream, published::add);
+        attributeSubscription.start();
         await().atMost(LIMIT).until(() -> oldStream.awaitCalls.get() >= 1);
 
-        invocation.rebind(newStream, null);
+        attributeSubscription.rebind(newStream, null);
         await().atMost(LIMIT).until(() -> newStream.awaitCalls.get() >= 1);
         newStream.emit(Value.of("after-swap"));
         await().atMost(LIMIT).until(() -> published.contains(Value.of("after-swap")));
@@ -222,18 +222,18 @@ class PolicyInformationPointAttributeSubscriptionPumpTests {
         assertThat(newStream.distinctConsumers()).isEqualTo(1);
         assertThat(newStream.maxConcurrent.get()).isEqualTo(1);
 
-        invocation.close();
+        attributeSubscription.close();
     }
 
     @Test
     @DisplayName("repeated hot-swaps do not accumulate pumps - the final stream has exactly one consumer")
     void whenManyRebindsThenNoPumpAccumulation() {
-        val invocation = pump(new ControllableStream(), value -> {});
-        invocation.start();
+        val attributeSubscription = pump(new ControllableStream(), value -> {});
+        attributeSubscription.start();
         ControllableStream current = new ControllableStream();
         for (var i = 0; i < 20; i++) {
             current = new ControllableStream();
-            invocation.rebind(current, null);
+            attributeSubscription.rebind(current, null);
         }
         val finalStream = current;
         await().atMost(LIMIT).until(() -> finalStream.awaitCalls.get() >= 1);
@@ -241,20 +241,20 @@ class PolicyInformationPointAttributeSubscriptionPumpTests {
                 .untilAsserted(() -> assertThat(finalStream.distinctConsumers()).isEqualTo(1));
         assertThat(finalStream.maxConcurrent.get()).isEqualTo(1);
 
-        invocation.close();
+        attributeSubscription.close();
     }
 
     @Test
     @DisplayName("close terminates the pump - it consumes nothing further")
     void whenClosedThenPumpExits() {
-        val stream     = new ControllableStream();
-        val invocation = pump(stream, value -> {});
-        invocation.start();
+        val stream                = new ControllableStream();
+        val attributeSubscription = pump(stream, value -> {});
+        attributeSubscription.start();
         await().atMost(LIMIT).until(() -> stream.awaitCalls.get() >= 1);
 
-        invocation.close();
+        attributeSubscription.close();
 
-        assertThat(invocation.isClosed()).isTrue();
+        assertThat(attributeSubscription.isClosed()).isTrue();
         assertThat(stream.closeCalls.get()).isGreaterThanOrEqualTo(1);
         val callsAtClose = stream.awaitCalls.get();
         await().during(HOLD).atMost(LIMIT)
@@ -264,10 +264,10 @@ class PolicyInformationPointAttributeSubscriptionPumpTests {
     @Test
     @DisplayName("values from a single stream are published in order by the one pump")
     void whenSingleStreamThenValuesPublishedInOrder() {
-        val published  = new CopyOnWriteArrayList<Value>();
-        val stream     = new ControllableStream();
-        val invocation = pump(stream, published::add);
-        invocation.start();
+        val published             = new CopyOnWriteArrayList<Value>();
+        val stream                = new ControllableStream();
+        val attributeSubscription = pump(stream, published::add);
+        attributeSubscription.start();
 
         stream.emit(Value.of("a"));
         stream.emit(Value.of("b"));
@@ -277,17 +277,17 @@ class PolicyInformationPointAttributeSubscriptionPumpTests {
         assertThat(published).containsExactly(Value.of("a"), Value.of("b"), Value.of("c"));
         assertThat(stream.maxConcurrent.get()).isEqualTo(1);
 
-        invocation.close();
+        attributeSubscription.close();
     }
 
     /**
      * Domain requirements for a terminal publish during broker discard. When the
      * broker unloads or evicts a PIP it publishes a terminal value (UNDEFINED on
-     * unload/eviction, an error on rebind failure) before discarding the active
-     * invocation. The contract is that this terminal value is the last thing any
-     * consumer observes. A still-live pump that pulls a stale source value after
-     * the terminal publish must not overwrite the terminal value nor dispatch the
-     * stale value to consumers, otherwise consumers would see a value sourced from
+     * unload/eviction, an error on rebind failure) before discarding the attribute
+     * subscription. The contract is that this terminal value is the last thing any
+     * subscriber observes. A still-live pump that pulls a stale source value after
+     * the terminal publish must not overwrite the terminal value nor pass the
+     * stale value on to subscribers, otherwise subscribers would see a value sourced from
      * an already-unloaded PIP.
      */
     @Nested
@@ -295,17 +295,17 @@ class PolicyInformationPointAttributeSubscriptionPumpTests {
     class TerminalPublish {
 
         @Test
-        @DisplayName("a stale pump value pulled after a terminal publish is not dispatched to consumers")
-        void whenPumpEmitsAfterTerminalPublishThenStaleValueNotDispatched() {
-            val published  = new CopyOnWriteArrayList<Value>();
-            val stream     = new ControllableStream();
-            val invocation = pump(stream, published::add);
-            invocation.start();
+        @DisplayName("a stale pump value pulled after a terminal publish is not passed on to subscribers")
+        void whenPumpEmitsAfterTerminalPublishThenStaleValueNotPassedOn() {
+            val published             = new CopyOnWriteArrayList<Value>();
+            val stream                = new ControllableStream();
+            val attributeSubscription = pump(stream, published::add);
+            attributeSubscription.start();
             await().atMost(LIMIT).until(() -> stream.awaitCalls.get() >= 1);
 
             // The broker discards this attribute subscription by publishing UNDEFINED as
             // the terminal value while the pump is still parked in awaitNext.
-            invocation.publishImmediate(Value.UNDEFINED);
+            attributeSubscription.publishImmediate(Value.UNDEFINED);
             await().atMost(LIMIT).until(() -> published.contains(Value.UNDEFINED));
 
             // A value the pump pulls afterwards is stale: the PIP is gone.
@@ -315,28 +315,28 @@ class PolicyInformationPointAttributeSubscriptionPumpTests {
             await().during(HOLD).atMost(LIMIT)
                     .untilAsserted(() -> assertThat(published).doesNotContain(Value.of("stale-after-unload")));
 
-            invocation.close();
+            attributeSubscription.close();
         }
 
         @Test
-        @DisplayName("the terminal value remains the latest snapshot even after the pump pulls a stale value")
-        void whenPumpEmitsAfterTerminalPublishThenSnapshotStaysTerminal() {
-            val stream     = new ControllableStream();
-            val invocation = pump(stream, value -> {});
-            invocation.start();
+        @DisplayName("the terminal value remains the attribute binding even after the pump pulls a stale value")
+        void whenPumpEmitsAfterTerminalPublishThenAttributeBindingStaysTerminal() {
+            val stream                = new ControllableStream();
+            val attributeSubscription = pump(stream, value -> {});
+            attributeSubscription.start();
             await().atMost(LIMIT).until(() -> stream.awaitCalls.get() >= 1);
 
-            invocation.publishImmediate(Value.UNDEFINED);
-            await().atMost(LIMIT).until(
-                    () -> invocation.attributeBinding().map(s -> Value.UNDEFINED.equals(s.value())).orElse(false));
+            attributeSubscription.publishImmediate(Value.UNDEFINED);
+            await().atMost(LIMIT).until(() -> attributeSubscription.attributeBinding()
+                    .map(s -> Value.UNDEFINED.equals(s.value())).orElse(false));
 
             stream.emit(Value.of("stale-after-unload"));
             await().atMost(LIMIT).until(() -> stream.awaitCalls.get() >= 2);
 
-            await().during(HOLD).atMost(LIMIT).untilAsserted(() -> assertThat(invocation.attributeBinding())
+            await().during(HOLD).atMost(LIMIT).untilAsserted(() -> assertThat(attributeSubscription.attributeBinding())
                     .hasValueSatisfying(s -> assertThat(s.value()).isEqualTo(Value.UNDEFINED)));
 
-            invocation.close();
+            attributeSubscription.close();
         }
     }
 }

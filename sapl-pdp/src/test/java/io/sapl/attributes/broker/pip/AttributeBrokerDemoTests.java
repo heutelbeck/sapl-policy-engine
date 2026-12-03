@@ -55,8 +55,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * End-to-end story for the {@link PolicyInformationPointAttributeBroker},
  * structured to read top-to-bottom as documentation: how an
- * application loads PIPs, opens consumer subscriptions, observes
- * snapshot updates, hot-swaps a PIP for a new version without
+ * application loads PIPs, opens attribute dependencies subscriptions, observes
+ * notifications, hot-swaps a PIP for a new version without
  * publishing a transient ErrorValue, and finally unloads.
  * <p>
  * Use this file as the canonical entry point when explaining the
@@ -86,26 +86,26 @@ class AttributeBrokerDemoTests {
             assertThat(v1Handle.isLoaded()).isTrue();
             assertThat(broker.catalog()).containsExactly(v1Handle);
 
-            // Open a consumer subscription. The consumer hands the broker a
-            // Set<AttributeFinderInvocation> and a callback. The broker wires backing
-            // subscriptions and fires the callback once every dep has a value.
-            val helloKey  = key("greeting.hello");
-            val snapshots = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
+            // Open an attribute dependencies subscription. The subscriber hands the broker a
+            // Set<AttributeFinderInvocation> and a listener. The broker opens attribute
+            // subscriptions and notifies the listener once every dep has a value.
+            val hello         = invocation("greeting.hello");
+            val notifications = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
 
-            val consumerSub = broker.open("demo-subscription", Set.of(helloKey), snapshot -> {
-                snapshots.add(snapshot);
-                // The callback returns the next dep set. A consumer that wants
+            val subscriber = broker.open("demo-subscription", Set.of(hello), bindings -> {
+                notifications.add(bindings);
+                // The listener returns the next dep set. A subscriber that wants
                 // to keep observing the same attribute dependencies returns its current set.
-                return Set.of(helloKey);
+                return Set.of(hello);
             });
 
-            // First snapshot arrives quickly (v1's value is constant).
+            // First notification arrives quickly (v1's value is constant).
             Awaitility.await().atMost(Duration.ofSeconds(2))
-                    .untilAsserted(() -> assertThat(snapshots).hasSizeGreaterThanOrEqualTo(1));
-            assertThat(snapshots.get(0).get(helloKey).value()).isEqualTo(Value.of("hello from v1"));
+                    .untilAsserted(() -> assertThat(notifications).hasSizeGreaterThanOrEqualTo(1));
+            assertThat(notifications.get(0).get(hello).value()).isEqualTo(Value.of("hello from v1"));
 
             // Hot-swap to v2. The broker atomically replaces v1's specs with
-            // v2's. The active backing rebinds to v2 without publishing a
+            // v2's. The attribute subscription rebinds to v2 without publishing a
             // transient ErrorValue: the mailbox keeps the prior value and
             // transitions to v2's value when v2 emits.
             val v2Handle = broker.swap(v1Handle, new GreetingPipV2());
@@ -113,35 +113,35 @@ class AttributeBrokerDemoTests {
             assertThat(v2Handle.isLoaded()).isTrue();
 
             GreetingPipV2.LATEST.put(Value.of("hello from v2"));
-            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(snapshots)
-                    .anySatisfy(s -> assertThat(s.get(helloKey).value()).isEqualTo(Value.of("hello from v2"))));
+            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(notifications)
+                    .anySatisfy(s -> assertThat(s.get(hello).value()).isEqualTo(Value.of("hello from v2"))));
 
-            // No snapshot in the consumer's history carries an ErrorValue for
-            // the swapped key. The transition was invisible to consumers.
-            for (val s : snapshots) {
-                assertThat(s.get(helloKey).value()).isNotInstanceOf(ErrorValue.class);
+            // No notification in the history of the subscriber carries an ErrorValue for
+            // the swapped invocation. The transition was invisible to subscribers.
+            for (val s : notifications) {
+                assertThat(s.get(hello).value()).isNotInstanceOf(ErrorValue.class);
             }
 
-            // Unload the PIP. Active backings publish UNDEFINED (absence at
-            // this layer) and tear down their source. Under a layered broker
-            // composing this with a repository, the consumer would see the
+            // Unload the PIP. Its attribute subscriptions publish UNDEFINED (absence at
+            // this layer) and close their source. Under a layered broker
+            // composing this with a repository, the subscriber would see the
             // repository value. Standalone, UNDEFINED.
             v2Handle.unload();
             assertThat(v2Handle.isLoaded()).isFalse();
             assertThat(broker.catalog()).isEmpty();
 
             Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
-                val last = snapshots.get(snapshots.size() - 1).get(helloKey).value();
+                val last = notifications.get(notifications.size() - 1).get(hello).value();
                 assertThat(last).isEqualTo(Value.UNDEFINED);
             });
 
-            // Close the consumer subscription. The try-with-resources around
-            // the broker takes care of any remaining backings.
-            consumerSub.close();
+            // Close the attribute dependencies subscription. The try-with-resources around
+            // the broker takes care of any remaining attribute subscriptions.
+            subscriber.close();
         }
     }
 
-    private static AttributeFinderInvocation key(String fqn) {
+    private static AttributeFinderInvocation invocation(String fqn) {
         val invocation = new AttributeFinderInvocation("test-pdp", fqn, List.of(), OPTIONS,
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
         return invocation;
@@ -201,26 +201,26 @@ class AttributeBrokerDemoTests {
     @DisplayName("swap promotes an existing terminal invocation to a spec the replacement newly provides")
     void whenSwapAddsSpecThenExistingUnmatchedInvocationIsPromoted() {
         try (val broker = new PolicyInformationPointAttributeBroker()) {
-            val handle    = broker.load(new ProvPipX());
-            val yKey      = key("prov.y");
-            val snapshots = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
+            val handle        = broker.load(new ProvPipX());
+            val provY         = invocation("prov.y");
+            val notifications = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
 
-            // prov.y is not provided by ProvPipX, so with no fallback the invocation is
+            // prov.y is not provided by ProvPipX, so with no attribute repository the invocation is
             // terminal UNDEFINED.
-            val sub = broker.open("s1", Set.of(yKey), snapshot -> {
-                snapshots.add(snapshot);
-                return Set.of(yKey);
+            val sub = broker.open("s1", Set.of(provY), bindings -> {
+                notifications.add(bindings);
+                return Set.of(provY);
             });
-            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(snapshots)
-                    .anySatisfy(s -> assertThat(s.get(yKey).value()).isEqualTo(Value.UNDEFINED)));
+            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(notifications)
+                    .anySatisfy(s -> assertThat(s.get(provY).value()).isEqualTo(Value.UNDEFINED)));
 
             // The replacement adds prov.y. The existing terminal invocation must be
             // promoted
             // to the new PIP, exactly as load() promotes a newly matching invocation.
             broker.swap(handle, new ProvPipXY());
 
-            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(snapshots)
-                    .anySatisfy(s -> assertThat(s.get(yKey).value()).isEqualTo(Value.of("y"))));
+            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(notifications)
+                    .anySatisfy(s -> assertThat(s.get(provY).value()).isEqualTo(Value.of("y"))));
             sub.close();
         }
     }

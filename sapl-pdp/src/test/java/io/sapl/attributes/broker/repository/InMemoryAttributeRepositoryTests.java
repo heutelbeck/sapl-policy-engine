@@ -98,7 +98,7 @@ class InMemoryAttributeRepositoryTests {
         for (int round = 0; round < 300; round++) {
             try (val repo = new InMemoryAttributeRepository()) {
                 val observed = new AtomicReference<Value>();
-                // A read-park-write consumer widens the delivery window, so a stale racing
+                // A read-park-write observer widens the delivery window, so a stale racing
                 // delivery would clobber the latest value.
                 repo.observe(invocation("env.race"), value -> {
                     observed.get();
@@ -218,8 +218,8 @@ class InMemoryAttributeRepositoryTests {
             entered.get(2, TimeUnit.SECONDS);
             repository.publish(second, Value.TRUE, ttl);
             Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
-                try (val reader = repository.observeState(second.pdpId(), ignored -> {})) {
-                    assertThat(reader.initialState().value(second)).isEqualTo(Value.UNDEFINED);
+                try (val registration = repository.observeState(second.pdpId(), ignored -> {})) {
+                    assertThat(registration.initialState().value(second)).isEqualTo(Value.UNDEFINED);
                 }
             });
             assertThat(expired.get(2, TimeUnit.SECONDS).bindings()).doesNotContainKey(second);
@@ -276,8 +276,8 @@ class InMemoryAttributeRepositoryTests {
     class WhenNoEntryExists {
 
         @Test
-        @DisplayName("then observe fires synchronously with UNDEFINED")
-        void thenObserveFiresSynchronouslyWithUndefined() {
+        @DisplayName("then observe notifies the observer synchronously with UNDEFINED")
+        void thenObserveNotifiesSynchronouslyWithUndefined() {
             val recorder = new Recorder();
             try (val ignored = repository.observe(invocation("env.x"), recorder)) {
                 assertThat(recorder.values).containsExactly(Value.UNDEFINED);
@@ -290,8 +290,8 @@ class InMemoryAttributeRepositoryTests {
     class WhenValuePublishedBeforeObserve {
 
         @Test
-        @DisplayName("then observe fires synchronously with the published value")
-        void thenObserveFiresSynchronouslyWithThePublishedValue() {
+        @DisplayName("then observe notifies the observer synchronously with the published value")
+        void thenObserveNotifiesSynchronouslyWithThePublishedValue() {
             repository.publish(repoKey("env.x"), Value.of("hello"));
 
             val recorder = new Recorder();
@@ -306,8 +306,8 @@ class InMemoryAttributeRepositoryTests {
     class WhenPublishHappensAfterObserve {
 
         @Test
-        @DisplayName("then the observer fires with the new value")
-        void thenTheObserverFiresWithTheNewValue() {
+        @DisplayName("then the observer is notified of the new value")
+        void thenTheObserverIsNotifiedOfTheNewValue() {
             val recorder = new Recorder();
             try (val ignored = repository.observe(invocation("env.x"), recorder)) {
                 repository.publish(repoKey("env.x"), Value.of("v1"));
@@ -316,8 +316,8 @@ class InMemoryAttributeRepositoryTests {
         }
 
         @Test
-        @DisplayName("then re-publish fires again with the updated value")
-        void thenRePublishFiresAgainWithTheUpdatedValue() {
+        @DisplayName("then re-publish notifies again with the updated value")
+        void thenRePublishNotifiesAgainWithTheUpdatedValue() {
             val recorder = new Recorder();
             try (val ignored = repository.observe(invocation("env.x"), recorder)) {
                 repository.publish(repoKey("env.x"), Value.of("v1"));
@@ -332,8 +332,8 @@ class InMemoryAttributeRepositoryTests {
     class WhenAnEntryIsRemoved {
 
         @Test
-        @DisplayName("then the observer fires with UNDEFINED")
-        void thenTheObserverFiresWithUndefined() {
+        @DisplayName("then the observer is notified of UNDEFINED")
+        void thenTheObserverIsNotifiedOfUndefined() {
             repository.publish(repoKey("env.x"), Value.of("v1"));
             val recorder = new Recorder();
             try (val ignored = repository.observe(invocation("env.x"), recorder)) {
@@ -398,8 +398,8 @@ class InMemoryAttributeRepositoryTests {
     class WhenMultipleObserversTrackKeys {
 
         @Test
-        @DisplayName("then a publish fires only the observers of that key")
-        void thenAPublishFiresOnlyTheObserversOfThatKey() {
+        @DisplayName("then a publish notifies only the observers of that key")
+        void thenAPublishNotifiesOnlyTheObserversOfThatKey() {
             val rcdrX = new Recorder();
             val rcdrY = new Recorder();
             try (val sx = repository.observe(invocation("env.x"), rcdrX);
@@ -416,8 +416,8 @@ class InMemoryAttributeRepositoryTests {
     class WhenAnObserverIsClosed {
 
         @Test
-        @DisplayName("then no further callbacks fire on subsequent publishes")
-        void thenNoFurtherCallbacksFireOnSubsequentPublishes() {
+        @DisplayName("then no observer is notified on subsequent publishes")
+        void thenNoObserverIsNotifiedOnSubsequentPublishes() {
             val recorder = new Recorder();
             val handle   = repository.observe(invocation("env.x"), recorder);
             val before   = recorder.values.size();
@@ -443,7 +443,7 @@ class InMemoryAttributeRepositoryTests {
 
         @Test
         @Timeout(20)
-        @DisplayName("each live registration receives its terminal view while another terminal callback is blocked")
+        @DisplayName("each live registration receives its terminal view while another terminal observer is blocked")
         void whenTheFirstTerminalObserverIsBlockedThenTheOtherStillReceivesTheFinalView() throws Exception {
             val firstView  = new CompletableFuture<RepositoryState>();
             val secondView = new CompletableFuture<RepositoryState>();
@@ -458,7 +458,7 @@ class InMemoryAttributeRepositoryTests {
                 val closing = worker.submit(repository::close);
                 try {
                     assertThat(CompletableFuture.allOf(firstView, secondView))
-                            .as("both terminal observations before releasing either callback")
+                            .as("both terminal observations before releasing either observer")
                             .succeedsWithin(Duration.ofSeconds(5));
                     val terminal = firstView.join();
                     assertThat(terminal.unavailable()).isNotNull();
@@ -492,7 +492,7 @@ class InMemoryAttributeRepositoryTests {
         }
 
         @Test
-        @DisplayName("then observe after close yields a one-shot ErrorValue and is never fired again")
+        @DisplayName("then observe after close yields a one-shot ErrorValue and is never notified again")
         void thenObserveAfterCloseYieldsErrorValue() {
             repository.close();
             val recorder = new Recorder();
@@ -509,9 +509,9 @@ class InMemoryAttributeRepositoryTests {
 
         @Test
         @Timeout(5)
-        @DisplayName("then a TTL expiry on an unrelated key fires its own observer concurrently "
-                + "rather than queuing behind the slow callback")
-        void thenTtlExpiryOnUnrelatedKeyFiresWhileSlowConsumerStillRunning() throws Exception {
+        @DisplayName("then a TTL expiry on an unrelated key notifies its own observer concurrently "
+                + "rather than queuing behind the slow observer")
+        void thenTtlExpiryOnUnrelatedKeyIsDeliveredWhileSlowObserverStillRunning() throws Exception {
             val             slowEntered  = new java.util.concurrent.CountDownLatch(1);
             val             ttlObserved  = new java.util.concurrent.CountDownLatch(1);
             val             unblockSlow  = new java.util.concurrent.CountDownLatch(1);
@@ -520,7 +520,7 @@ class InMemoryAttributeRepositoryTests {
                                              // main thread inside observe(...). Blocking on it would park the
                                              // main thread, so the concurrent scenario could never be set up.
                                              // Only the real "trigger" value, delivered from the separate
-                                             // virtual thread below, parks the slow callback.
+                                             // virtual thread below, parks the slow observer.
                                              if (Value.UNDEFINED.equals(value)) {
                                                  return;
                                              }
@@ -553,15 +553,16 @@ class InMemoryAttributeRepositoryTests {
                 assertThat(slowEntered.await(2, java.util.concurrent.TimeUnit.SECONDS))
                         .as("slow observer must be entered before we test TTL on unrelated key").isTrue();
 
-                // Publish to the unrelated key with a short TTL. Expiry fires
+                // Publish to the unrelated key with a short TTL. Expiry is delivered
                 // independently. The slow observer is still parked
                 // in its accept(...) call right now.
                 repository.publish(repoKey("env.ttl"), Value.of("with-ttl"), Duration.ofMillis(50));
 
                 // TTL expiry must reach the fast observer regardless of the
-                // slow observer's in-flight callback.
+                // in-flight call of the slow observer.
                 assertThat(ttlObserved.await(2, java.util.concurrent.TimeUnit.SECONDS))
-                        .as("TTL expiry on env.ttl must fire while env.slow's onUpdate is still running").isTrue();
+                        .as("TTL expiry on env.ttl must be delivered while the observer of env.slow is still running")
+                        .isTrue();
 
                 unblockSlow.countDown();
             }

@@ -41,9 +41,9 @@ public abstract class StressPip {
     public static final List<String> ATTRIBUTES = List.of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j");
 
     private final String                                                     instanceTag;
-    private final Map<String, CopyOnWriteArrayList<LatestSlotStream<Value>>> backings = new ConcurrentHashMap<>();
-    private final AtomicLong                                                 opens    = new AtomicLong();
-    private final AtomicLong                                                 closes   = new AtomicLong();
+    private final Map<String, CopyOnWriteArrayList<LatestSlotStream<Value>>> openStreams = new ConcurrentHashMap<>();
+    private final AtomicLong                                                 opens       = new AtomicLong();
+    private final AtomicLong                                                 closes      = new AtomicLong();
 
     protected StressPip() {
         this("default");
@@ -65,13 +65,13 @@ public abstract class StressPip {
         return closes.get();
     }
 
-    public int liveBackings(String attribute) {
-        val bucket = backings.get(attribute);
+    public int liveStreams(String attribute) {
+        val bucket = openStreams.get(attribute);
         return bucket == null ? 0 : bucket.size();
     }
 
-    public int liveBackingsTotal() {
-        return backings.values().stream().mapToInt(List::size).sum();
+    public int liveStreamsTotal() {
+        return openStreams.values().stream().mapToInt(List::size).sum();
     }
 
     /**
@@ -79,7 +79,7 @@ public abstract class StressPip {
      * {@code attribute}. No-op if no invocations are registered.
      */
     public void emit(String attribute, Value value) {
-        val bucket = backings.get(attribute);
+        val bucket = openStreams.get(attribute);
         if (bucket == null) {
             return;
         }
@@ -90,7 +90,7 @@ public abstract class StressPip {
 
     /** Pushes {@code value} into every attribute subscription across all attributes. */
     public void emitAll(Value value) {
-        for (val bucket : backings.values()) {
+        for (val bucket : openStreams.values()) {
             for (val slot : bucket) {
                 slot.put(value);
             }
@@ -150,7 +150,7 @@ public abstract class StressPip {
     private Stream<Value> register(String attribute) {
         opens.incrementAndGet();
         val slot   = new LatestSlotStream<Value>();
-        val bucket = backings.computeIfAbsent(attribute, k -> new CopyOnWriteArrayList<>());
+        val bucket = openStreams.computeIfAbsent(attribute, k -> new CopyOnWriteArrayList<>());
         bucket.add(slot);
         slot.onClose(() -> {
             closes.incrementAndGet();

@@ -72,7 +72,7 @@ class LazyRepositoryEvaluationTests {
         val b            = policy.b();
         val aKey         = RepositoryKey.fromInvocation(a);
         val bKey         = RepositoryKey.fromInvocation(b);
-        val rounds       = new CopyOnWriteArrayList<EvaluationRound>();
+        val evaluations  = new CopyOnWriteArrayList<EvaluationRecord>();
         val decisions    = new CopyOnWriteArrayList<Decision>();
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
         val bDiscovered  = new CompletableFuture<Void>();
@@ -89,7 +89,7 @@ class LazyRepositoryEvaluationTests {
                     .publish(List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.FALSE, null)));
             val opening = worker.submit(() -> followVotes(broker, "lazy-attribute-swap", policy.voter()::evaluate,
                     policy.context(), (result, attributes) -> {
-                        rounds.add(new EvaluationRound(attributes, result));
+                        evaluations.add(new EvaluationRecord(attributes, result));
                         val vote = result.vote();
                         if (vote != null) {
                             decisions.add(vote.authorizationDecision().decision());
@@ -101,11 +101,11 @@ class LazyRepositoryEvaluationTests {
                     }, terminations::add));
             try {
                 bDiscovered.get(5, TimeUnit.SECONDS);
-                assertThat(rounds).singleElement().satisfies(round -> {
-                    assertThat(round.attributes()).containsOnlyKeys(a);
-                    assertThat(round.attributes().get(a).value()).isEqualTo(Value.TRUE);
-                    assertThat(round.result().vote()).isNull();
-                    assertThat(round.result().attributeDependencies().invocations()).containsOnly(a, b);
+                assertThat(evaluations).singleElement().satisfies(evaluation -> {
+                    assertThat(evaluation.attributes()).containsOnlyKeys(a);
+                    assertThat(evaluation.attributes().get(a).value()).isEqualTo(Value.TRUE);
+                    assertThat(evaluation.result().vote()).isNull();
+                    assertThat(evaluation.result().attributeDependencies().invocations()).containsOnly(a, b);
                 });
                 repository.publish(
                         List.of(new BoundValue(aKey, Value.FALSE, null), new BoundValue(bKey, Value.TRUE, null)));
@@ -115,11 +115,11 @@ class LazyRepositoryEvaluationTests {
 
             try (val subscription = opening.get(5, TimeUnit.SECONDS)) {
                 assertThat(decisions).isNotEmpty().containsOnly(Decision.NOT_APPLICABLE);
-                assertThat(rounds).anySatisfy(round -> {
-                    assertThat(round.attributes()).containsOnlyKeys(a, b);
-                    assertThat(round.attributes().get(a).value()).isEqualTo(Value.FALSE);
-                    assertThat(round.attributes().get(b).value()).isEqualTo(Value.TRUE);
-                    assertThat(round.result().attributeDependencies().invocations()).containsOnly(a);
+                assertThat(evaluations).anySatisfy(evaluation -> {
+                    assertThat(evaluation.attributes()).containsOnlyKeys(a, b);
+                    assertThat(evaluation.attributes().get(a).value()).isEqualTo(Value.FALSE);
+                    assertThat(evaluation.attributes().get(b).value()).isEqualTo(Value.TRUE);
+                    assertThat(evaluation.result().attributeDependencies().invocations()).containsOnly(a);
                 });
                 repository.publish(
                         List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.TRUE, null)));
@@ -145,8 +145,8 @@ class LazyRepositoryEvaluationTests {
         val next = voter
                 .evaluate(context.withAttributeBindings(Map.of(a, new AttributeBinding(Value.TRUE, Instant.EPOCH))));
         assertThat(next.attributeDependencies().invocations()).hasSize(2).contains(a);
-        val b = next.attributeDependencies().invocations().stream().filter(key -> !key.equals(a)).findFirst()
-                .orElseThrow();
+        val b = next.attributeDependencies().invocations().stream().filter(invocation -> !invocation.equals(a))
+                .findFirst().orElseThrow();
         assertThat(b.attributeName().full()).isEqualTo("access.b");
         return new LazyPolicy(voter, context, a, b);
     }
@@ -162,5 +162,5 @@ class LazyRepositoryEvaluationTests {
         }
     }
 
-    private record EvaluationRound(Map<AttributeFinderInvocation, AttributeBinding> attributes, VoteResult result) {}
+    private record EvaluationRecord(Map<AttributeFinderInvocation, AttributeBinding> attributes, VoteResult result) {}
 }
