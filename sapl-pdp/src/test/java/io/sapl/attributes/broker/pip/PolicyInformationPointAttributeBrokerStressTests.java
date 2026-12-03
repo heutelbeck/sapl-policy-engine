@@ -153,7 +153,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
     }
 
     @Test
-    @DisplayName("hot-swap under load: subscriptions survive replacing every PIP with a fresh instance")
+    @DisplayName("swap under load: subscriptions survive replacing every PIP with a fresh instance")
     void hotSwapUnderLoad() throws Exception {
         val recorders = openSubscribers(SUBSCRIBERS_BASELINE);
 

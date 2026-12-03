@@ -66,8 +66,8 @@ import io.sapl.compiler.expressions.AttributeCompiler;
 import lombok.val;
 
 @Timeout(20)
-@DisplayName("Attribute enrollment, source ownership and observations that cannot be timestamped")
-class AttributeSourceEnrollmentTests {
+@DisplayName("Connecting a source, source ownership and values that cannot be timestamped")
+class AttributeSourceConnectionTests {
 
     @Test
     @DisplayName("while observations cannot be timestamped, single, grouped and one-shot decisions go on with the values")
@@ -268,20 +268,20 @@ class AttributeSourceEnrollmentTests {
 
     @Test
     @DisplayName("overlapping replacement can serve a subscriber while the previous finder is still opening")
-    void whenTheCatalogOvertakesAnInitialEnrollmentThenOnlyTheCurrentFinderServesTheSubscriber() throws Exception {
+    void whenTheCatalogOvertakesAnInitialConnectionThenOnlyTheCurrentFinderServesTheSubscriber() throws Exception {
         val entered    = new CompletableFuture<Void>();
         val release    = new CompletableFuture<Void>();
         val invocation = invocation();
-        val retired    = new LatestSlotStream<Value>();
+        val overtaken  = new LatestSlotStream<Value>();
         val successor  = new LatestSlotStream<Value>();
         val released   = new AtomicInteger();
         val seen       = new CopyOnWriteArrayList<Value>();
-        retired.onClose(released::incrementAndGet);
+        overtaken.onClose(released::incrementAndGet);
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             val old     = broker.load(new Palette(() -> {
                             entered.complete(null);
                             release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                            return retired;
+                            return overtaken;
                         }));
             val opening = CompletableFuture.supplyAsync(() -> broker.open("subscriber", Set.of(invocation), inputs -> {
                             seen.add(inputs.get(invocation).value());
@@ -293,7 +293,7 @@ class AttributeSourceEnrollmentTests {
                 successor.put(Value.TRUE);
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(seen).containsExactly(Value.TRUE));
                 assertThat(opening.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isNotNull();
-                retired.put(Value.FALSE);
+                overtaken.put(Value.FALSE);
             } finally {
                 release.complete(null);
             }
@@ -390,8 +390,8 @@ class AttributeSourceEnrollmentTests {
 
     @EnumSource(Activation.class)
     @ParameterizedTest(name = "registration through {0}")
-    @DisplayName("two brokers can enroll independently while their finders publish repository status")
-    void whenTwoFindersReportAvailabilityDuringEnrollmentThenBothBrokersCanReceiveIt(Activation activation)
+    @DisplayName("two brokers can connect independently while their finders publish repository status")
+    void whenTwoFindersReportAvailabilityWhileConnectingThenBothBrokersCanReceiveIt(Activation activation)
             throws Exception {
         val status      = invocation("ward.available");
         val physical    = invocation();
@@ -468,7 +468,7 @@ class AttributeSourceEnrollmentTests {
     }
 
     @Test
-    @DisplayName("a nested synchronous enrollment can use independent invocations and rejects waiting for itself")
+    @DisplayName("a nested synchronous connection can use independent invocations and rejects waiting for itself")
     void whenAFinderOpensAnotherObservationThenOnlyAWaitOnTheUnfinishedSourceIsRejected() throws Exception {
         val remote      = invocation();
         val independent = invocation("ward.available");

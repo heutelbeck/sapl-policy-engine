@@ -68,7 +68,7 @@ class AttributeSourceReplacementTests {
     private static final Value GRAY  = Value.of("gray");
 
     @Test
-    @DisplayName("a retired source cannot publish a value it already read before replacement")
+    @DisplayName("a closed source cannot deliver a value it already read before it was replaced")
     void whenAReadCompletesBeforeReplacementThenItCannotChangeTheCurrentAttributeBinding() throws Exception {
         val           firstPublisher  = new AtomicReference<Thread>();
         val           nextObservation = new CompletableFuture<Void>();
@@ -97,7 +97,8 @@ class AttributeSourceReplacementTests {
                 old.put(RED);
                 try {
                     nextObservation.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                    // The old pump has a real value, but cannot admit it until the timestamp is available.
+                    // The old delivery thread has a real value, but it cannot be accepted until the timestamp is
+                    // available.
                     broker.swap(handle, new Palette(() -> replacement));
                 } finally {
                     allowTimestamp.complete(null);
@@ -112,8 +113,8 @@ class AttributeSourceReplacementTests {
 
     @ValueSource(booleans = { true, false })
     @ParameterizedTest(name = "replacement supplied an explicit UNDEFINED: {0}")
-    @DisplayName("source absence replaces a known value only when the replacement actually supplies it")
-    void whenReplacementCompletesThenItsObservedValuesDetermineTheCurrentObservation(boolean explicitAbsence)
+    @DisplayName("UNDEFINED replaces a known value only when the new PIP itself delivers it")
+    void whenReplacementCompletesThenItsObservedValuesDetermineTheCurrentObservation(boolean pipDeliversUndefined)
             throws Exception {
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             val original   = broker.load(publishing(BLUE));
@@ -127,14 +128,14 @@ class AttributeSourceReplacementTests {
                 val drained     = new CompletableFuture<Void>();
                 val replacement = new LatestSlotStream<Value>();
                 replacement.onClose(() -> drained.complete(null));
-                if (explicitAbsence) {
+                if (pipDeliversUndefined) {
                     replacement.put(Value.UNDEFINED);
                 }
                 replacement.complete();
                 val next = broker.swap(original, new Palette(() -> replacement));
                 drained.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                val expected = explicitAbsence ? List.of(BLUE, Value.UNDEFINED) : List.of(BLUE);
-                if (explicitAbsence) {
+                val expected = pipDeliversUndefined ? List.of(BLUE, Value.UNDEFINED) : List.of(BLUE);
+                if (pipDeliversUndefined) {
                     await().atMost(LIMIT).untilAsserted(() -> assertThat(arrivals).isEqualTo(expected));
                 } else {
                     await().during(Duration.ofMillis(250)).atMost(LIMIT)
@@ -156,7 +157,7 @@ class AttributeSourceReplacementTests {
 
     @Test
     @DisplayName("a public decision and a new one-shot decision both apply an explicit replacement UNDEFINED")
-    void whenReplacementDeclaresAbsenceThenOngoingAndNewPublicDecisionsUseIt() throws Exception {
+    void whenTheNewPipDeliversUndefinedThenOngoingAndNewPublicDecisionsUseIt() throws Exception {
         val policy  = """
                 policy "Display blue labels"
                 permit
@@ -251,7 +252,7 @@ class AttributeSourceReplacementTests {
                     return attempt;
                 }));
                 // The wait of the replacement for its first value runs out. The value it took
-                // over stays, and the absence of a first value does not replace it.
+                // over stays, and the first value placeholder does not replace it.
                 await().during(shortWait.initialTimeOut().multipliedBy(3)).atMost(LIMIT)
                         .untilAsserted(() -> assertThat(received).containsExactly(BLUE));
                 await().atMost(LIMIT).untilAsserted(() -> {
@@ -280,8 +281,8 @@ class AttributeSourceReplacementTests {
                 Duration.ofHours(1), Duration.ofSeconds(1), gracePeriod, 0L, false), context);
     }
 
-    static Object mailboxMonitor(AttributeSubscription attributeSubscription) throws ReflectiveOperationException {
-        val type = PolicyInformationPointAttributeSubscription.class;
+    static Object monitorOf(AttributeSubscription attributeSubscription) throws ReflectiveOperationException {
+        val type = AttributeSubscription.class;
         return privateLookupIn(type, lookup()).findVarHandle(type, "lock", Object.class).get(attributeSubscription);
     }
 

@@ -364,11 +364,11 @@ class BrokerReadinessTests {
 
     private static void publish(AttributeBroker.AttributeDependenciesSubscription subscription,
             AttributeFinderInvocation invocation, Value value) {
-        // Synchronous mailbox delivery isolates broker scheduling from the asynchronous PIP pump.
+        // Delivering on this thread keeps the scheduling of the broker apart from the delivery thread of the PIP
+        // source.
         val subscriber            = (PolicyInformationPointAttributeBroker.Subscriber) subscription;
-        val attributeSubscription = (PolicyInformationPointAttributeSubscription) subscriber.attributeSubscriptions
-                .get(invocation);
-        attributeSubscription.publishImmediate(value);
+        val attributeSubscription = subscriber.attributeSubscriptions.get(invocation);
+        attributeSubscription.accept(attributeSubscription.source(), value);
     }
 
     @PolicyInformationPoint(name = "pending")

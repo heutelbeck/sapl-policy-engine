@@ -19,7 +19,7 @@ package io.sapl.attributes.broker.pip;
 
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
-import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.mailboxMonitor;
+import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.monitorOf;
 import static java.lang.invoke.MethodHandles.lookup;
 import static java.lang.invoke.MethodHandles.privateLookupIn;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,6 +30,7 @@ import java.time.DateTimeException;
 import java.time.InstantSource;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -49,8 +50,8 @@ import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Palette;
 import lombok.val;
 
 @Timeout(15)
-@DisplayName("Physical PIP retirement releases broker synchronization before calling the source")
-class AttributeSourceRetirementTests {
+@DisplayName("Closing a PIP source releases the broker lock before calling the source")
+class AttributeSourceCloseTests {
 
     @Test
     @DisplayName("a subscriber with a dependency that cannot be timestamped opens, and closing it disconnects its attached source outside the broker lock")
@@ -99,23 +100,27 @@ class AttributeSourceRetirementTests {
                 }
                 promotion.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
             }
-            // The pump of the discarded source can already own it and then disconnects it on its own thread.
+            // The delivery thread of the discarded source can already hold it and then disconnects it on its own
+            // thread.
             await().atMost(LIMIT).untilAsserted(() -> assertThat(heldDuringClose)
                     .as("abandoned source disconnected outside the broker lock").hasValue(false));
         }
     }
 
     @Test
-    @DisplayName("a replacement rejected by a retired mailbox disconnects outside its mailbox monitor")
-    void whenAReplacementArrivesAfterRetirementThenItsSourceCanDisconnect() throws Exception {
-        val retired         = attributeSubscription(new LatestSlotStream<>());
-        val monitor         = mailboxMonitor(retired);
+    @DisplayName("a closed attribute subscription refuses a new source and hands it back to be disconnected outside its monitor")
+    void whenASourceArrivesAfterTheAttributeSubscriptionWasClosedThenItIsHandedBackToBeDisconnected() throws Exception {
+        val closed          = attributeSubscription(new LatestSlotStream<>());
+        val monitor         = monitorOf(closed);
         val heldDuringClose = new AtomicReference<Boolean>();
-        val rejected        = new LatestSlotStream<Value>();
-        rejected.onClose(() -> heldDuringClose.set(Thread.holdsLock(monitor)));
-        retired.close();
-        retired.rebind(rejected, null);
-        assertThat(heldDuringClose).as("rejected source disconnected outside the mailbox monitor").hasValue(false);
+        val refused         = new LatestSlotStream<Value>();
+        refused.onClose(() -> heldDuringClose.set(Thread.holdsLock(monitor)));
+        closed.close();
+        val source     = new PipSource(closed, null, refused);
+        val handedBack = closed.changeSource(source, Optional.empty());
+        assertThat(handedBack).isSameAs(source);
+        handedBack.close();
+        assertThat(heldDuringClose).as("refused source disconnected outside the monitor").hasValue(false);
     }
 
     private static ReentrantLock brokerLock(PolicyInformationPointAttributeBroker broker)
@@ -125,9 +130,8 @@ class AttributeSourceRetirementTests {
                 .get(broker);
     }
 
-    private static PolicyInformationPointAttributeSubscription attributeSubscription(Stream<Value> source) {
-        return new PolicyInformationPointAttributeSubscription(invocation(), source, null, InstantSource.system(),
-                ignored -> {});
+    private static AttributeSubscription attributeSubscription(Stream<Value> source) {
+        return new AttributeSubscription(invocation(), source, null, InstantSource.system(), ignored -> {});
     }
 
     private record ConnectedSource(

@@ -56,7 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * End-to-end story for the {@link PolicyInformationPointAttributeBroker},
  * structured to read top-to-bottom as documentation: how an
  * application loads PIPs, opens attribute dependencies subscriptions, observes
- * notifications, hot-swaps a PIP for a new version without
+ * notifications, swaps a PIP for a new version without
  * publishing a transient ErrorValue, and finally unloads.
  * <p>
  * Use this file as the canonical entry point when explaining the
@@ -73,7 +73,7 @@ class AttributeBrokerDemoTests {
             Duration.ofMillis(100), Duration.ZERO, 0L, false);
 
     @Test
-    @DisplayName("load a PIP, observe a value, hot-swap to a new version, observe the new value, unload")
+    @DisplayName("load a PIP, observe a value, swap to a new version, observe the new value, unload")
     void endToEndDemo() {
         // Construct the broker. The broker is also the catalog: plug-in engines
         // call load/swap/unload on this object. Evaluators call open/close.
@@ -104,9 +104,9 @@ class AttributeBrokerDemoTests {
                     .untilAsserted(() -> assertThat(notifications).hasSizeGreaterThanOrEqualTo(1));
             assertThat(notifications.get(0).get(hello).value()).isEqualTo(Value.of("hello from v1"));
 
-            // Hot-swap to v2. The broker atomically replaces v1's specs with
+            // Swap to v2. The broker atomically replaces v1's specs with
             // v2's. The attribute subscription rebinds to v2 without publishing a
-            // transient ErrorValue: the mailbox keeps the prior value and
+            // transient ErrorValue: the attribute binding keeps the prior value and
             // transitions to v2's value when v2 emits.
             val v2Handle = broker.swap(v1Handle, new GreetingPipV2());
             assertThat(v1Handle.isLoaded()).isFalse();
@@ -122,7 +122,7 @@ class AttributeBrokerDemoTests {
                 assertThat(s.get(hello).value()).isNotInstanceOf(ErrorValue.class);
             }
 
-            // Unload the PIP. Its attribute subscriptions publish UNDEFINED (absence at
+            // Unload the PIP. Its attribute subscriptions bind UNDEFINED (no source at
             // this layer) and close their source. Under a layered broker
             // composing this with a repository, the subscriber would see the
             // repository value. Standalone, UNDEFINED.

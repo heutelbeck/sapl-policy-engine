@@ -83,11 +83,10 @@ class RepositoryTransactionAtomicityTests {
                 return expanded;
             })) {
                 val subscription           = (PolicyInformationPointAttributeBroker.Subscriber) handle;
-                val signal                 = (PolicyInformationPointAttributeSubscription) subscription.attributeSubscriptions
-                        .get(trigger);
+                val signal                 = subscription.attributeSubscriptions.get(trigger);
                 val attributeSubscriptionA = subscription.attributeSubscriptions.get(a);
                 val attributeSubscriptionC = subscription.attributeSubscriptions.get(c);
-                signal.publishImmediate(Value.FALSE);
+                signal.accept(signal.source(), Value.FALSE);
                 assertThat(existing).singleElement()
                         .satisfies(inputs -> assertPair(inputs, a, c, Value.TRUE, Value.FALSE));
                 assertThat(subscription.attributeSubscriptions.get(pending).attributeBinding()).isEmpty();
@@ -95,7 +94,7 @@ class RepositoryTransactionAtomicityTests {
                 val field          = privateLookupIn(PolicyInformationPointAttributeBroker.class, lookup())
                         .findVarHandle(PolicyInformationPointAttributeBroker.class, "lock", ReentrantLock.class);
                 val brokerLock     = (ReentrantLock) field.get(broker);
-                val notifyPip      = new FutureTask<Void>(() -> signal.publishImmediate(Value.TRUE), null);
+                val notifyPip      = new FutureTask<Void>(() -> signal.accept(signal.source(), Value.TRUE), null);
                 val openSubscriber = new FutureTask<AttributeBroker.AttributeDependenciesSubscription>(
                         () -> broker.open("joining", pair, inputs -> {
                                                joining.add(inputs);

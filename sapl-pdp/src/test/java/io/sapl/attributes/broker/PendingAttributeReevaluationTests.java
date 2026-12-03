@@ -99,7 +99,7 @@ class PendingAttributeReevaluationTests {
                             result.complete(evaluation);
                         }
                     }, terminations::add)) {
-                // Discovery can return while the finder enrolls. Change A once B is enrolled and still has no value.
+                // Discovery can return while the finder connects. Change A once B is connected and still has no value.
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
                 repository.publish(List.of(new BoundValue(aKey, Value.FALSE, null)));
                 assertThat(evaluations).singleElement().satisfies(evaluation -> {
@@ -208,7 +208,7 @@ class PendingAttributeReevaluationTests {
                     assertThat(decisions).containsExactly(Decision.PERMIT);
                     repository.publish(List.of(new BoundValue(cKey, Value.FALSE, null)));
                 }
-                // Discovery can return while the finder enrolls. Change A once B is enrolled and still has no value.
+                // Discovery can return while the finder connects. Change A once B is connected and still has no value.
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
                 assertThat(pip.delivered).hasValue(0);
                 assertThat(evaluations).last().satisfies(evaluation -> {

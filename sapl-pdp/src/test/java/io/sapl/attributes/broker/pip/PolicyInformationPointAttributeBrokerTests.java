@@ -452,7 +452,7 @@ class PolicyInformationPointAttributeBrokerTests {
                         proceed.countDown();
                     }
                     evaluating.get(2, TimeUnit.SECONDS);
-                    // The queued update can finish before the newly discovered hot listener enrolls.
+                    // The queued update can finish before the newly discovered listener connects.
                     Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !ControllablePip.STREAMS.isEmpty());
                     ControllablePip.emitToAll(Value.of("ready"));
                     Awaitility.await().atMost(Duration.ofSeconds(2))
@@ -468,17 +468,17 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Test
-        @DisplayName("late updates from a retired registration cannot affect a replacement for the same PDP id")
+        @DisplayName("late updates from a closed registration cannot affect a new one for the same PDP id")
         void whenRegistrationIsReplacedThenLateOldViewsAreIgnored() {
             val source                = new ManualSource(baseline());
             val attributeDependencies = Set.of(department);
             try (val scoped = new PolicyInformationPointAttributeBroker(source)) {
-                val first   = scoped.open("first", attributeDependencies, bindings -> attributeDependencies);
-                val retired = source.receiver;
+                val first              = scoped.open("first", attributeDependencies, bindings -> attributeDependencies);
+                val closedRegistration = source.receiver;
                 first.close();
                 val recorder = new Recorder(attributeDependencies);
                 try (val ignored = scoped.open("replacement", attributeDependencies, recorder.asListener())) {
-                    retired.accept(new RepositoryState(99,
+                    closedRegistration.accept(new RepositoryState(99,
                             Map.of(departmentKey, new RepositoryState.RepositoryBinding(99, Value.of("IT"))), null));
                     assertThat(recorder.notifications).extracting(notification -> notification.get(department).value())
                             .containsExactly(Value.of("HR"));
@@ -1135,7 +1135,7 @@ class PolicyInformationPointAttributeBrokerTests {
     class HotUnload {
 
         @Test
-        @DisplayName("PIP unload while a subscriber is subscribed publishes UNDEFINED to mailbox")
+        @DisplayName("PIP unload while a subscriber is subscribed binds UNDEFINED")
         void whenUnloadDuringSubscriptionThenUndefinedDelivered() {
             val handle     = broker.load(new ControllablePip());
             val invocation = envInvocation("ctrl.latest");
@@ -1159,11 +1159,11 @@ class PolicyInformationPointAttributeBrokerTests {
     }
 
     @Nested
-    @DisplayName("Hot-swap preserves mailbox")
+    @DisplayName("A swap keeps the attribute binding")
     class HotSwap {
 
         @Test
-        @DisplayName("swap with same attribute does NOT publish a transient ErrorValue to the mailbox")
+        @DisplayName("swap with same attribute does NOT bind a transient ErrorValue")
         void whenSwappingSameShapeThenNoTransientError() {
             val v1         = broker.load(new ControllablePip());
             val invocation = envInvocation("ctrl.latest");
@@ -1239,7 +1239,7 @@ class PolicyInformationPointAttributeBrokerTests {
     class StreamCompletion {
 
         @Test
-        @DisplayName("PIP stream completes after first emission; mailbox value persists")
+        @DisplayName("PIP stream completes after first emission; the attribute binding stays")
         void whenStreamCompletesThenLastValueRetained() {
             broker.load(new ConstantPip());
             val invocation = envInvocation("constant.value");
@@ -1358,7 +1358,7 @@ class PolicyInformationPointAttributeBrokerTests {
 
         @Test
         @DisplayName("a load that promotes a live invocation while the broker is concurrently closed "
-                + "must not leak the promoted replacement's pump and PIP stream")
+                + "must not leak the delivery thread and the PIP stream of the new source")
         void whenLoadPromotionRacesCloseThenReplacementNotLeaked() throws InterruptedException {
             PromoteRacePip.reset();
             val attributeRepository = new InMemoryAttributeRepository();

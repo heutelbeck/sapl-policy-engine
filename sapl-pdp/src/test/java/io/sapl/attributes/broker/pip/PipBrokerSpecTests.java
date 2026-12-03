@@ -52,17 +52,17 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <ul>
  * <li>coalescing of notifications on a slow subscriber,</li>
- * <li>absence-versus-error semantics at the broker boundary,</li>
+ * <li>the first value placeholder versus an error at the broker boundary,</li>
  * <li>list-of-candidates freshness across {@code fresh=true} and
  * {@code fresh=false} subscribers,</li>
  * <li>grace period and the skip-when-alternatives optimization,</li>
- * <li>hot-swap UNDEFINED-jitter suppression.</li>
+ * <li>no transient UNDEFINED at a swap.</li>
  * </ul>
  *
  * The pre-existing
  * {@link PolicyInformationPointAttributeBrokerTests} still covers
- * catalog management, the gate, refcount lifecycle, and hot-swap
- * mailbox preservation. This class extends those with domain-driven
+ * catalog management, the gate, refcount lifecycle, and that a swap
+ * keeps the attribute binding. This class extends those with domain-driven
  * scenarios for the new semantics.
  */
 @DisplayName("PolicyInformationPointAttributeBroker spec coverage")
@@ -116,7 +116,7 @@ class PipBrokerSpecTests {
 
     private static void sleepUninterruptibly(Duration duration) {
         try {
-            // No condition to await: coalescing and absence-over-a-window checks only hold
+            // No condition to await: coalescing and checks that nothing arrives during a window only hold
             // if real time elapses.
             Thread.sleep(duration.toMillis());
         } catch (InterruptedException e) {
@@ -179,19 +179,19 @@ class PipBrokerSpecTests {
     }
 
     @Nested
-    @DisplayName("absence vs error at the broker boundary")
-    class AbsenceVsError {
+    @DisplayName("first value placeholder versus error at the broker boundary")
+    class FirstValuePlaceholderVersusError {
 
         @Test
-        @DisplayName("PIP slower than initialTimeOut on first emission publishes UNDEFINED (absence), "
+        @DisplayName("PIP slower than initialTimeOut on first emission publishes UNDEFINED (the first value placeholder), "
                 + "not ErrorValue, even though the attempt counts as failed for retry purposes")
-        void whenPipSlowerThanInitialTimeOutThenUndefinedAbsence() {
+        void whenPipSlowerThanInitialTimeOutThenFirstValuePlaceholder() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
                 broker.load(new SlowFirstEmitPip());
-                // One retry separates the initial-timeout absence (UNDEFINED) from the
+                // One retry separates the first value placeholder (UNDEFINED) from the
                 // eventual retries-exhausted error by a backoff gap, so the boundary
-                // delivers the absence as a distinct first attribute binding instead of coalescing
+                // delivers the placeholder as a distinct first attribute binding instead of coalescing
                 // it with the trailing error.
                 val k        = invocation("slow.first", false, Duration.ofMillis(60), 1L);
                 val recorder = new Recorder(Set.of(k));
@@ -209,7 +209,7 @@ class PipBrokerSpecTests {
 
         @Test
         @DisplayName("PIP whose attribute method returns an empty-completion Stream publishes UNDEFINED "
-                + "at the broker boundary (absence, not error)")
+                + "at the broker boundary (the placeholder, not an error)")
         void whenPipReturnsEmptyStreamThenUndefinedAtBrokerBoundary() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
@@ -242,7 +242,7 @@ class PipBrokerSpecTests {
                 ThrowingThenSucceedingPip.recoverOnInvocation = 3;
                 broker.load(new ThrowingThenSucceedingPip());
                 // Three attempts (initial + 2 retries) covers the prep + recovery
-                // within one cycle so the test does not depend on the outer
+                // within one poll so the test does not depend on the polling
                 // pollInterval kicking in.
                 val k = invocation("throwing.tracked", false, Duration.ofSeconds(1), 5L);
                 val r = new Recorder(Set.of(k));
@@ -258,7 +258,7 @@ class PipBrokerSpecTests {
         }
 
         @Test
-        @DisplayName("hot-swap to a PIP whose first invoke throws: the subscriber keeps observing the prior "
+        @DisplayName("swap to a PIP whose first call throws: the subscriber keeps observing the prior "
                 + "value during the rebind-transition gate, no transient ErrorValue surfaces, "
                 + "and a recovery emission lands eventually")
         void whenSwapToThrowingPipThenPriorValuePreservedAndRecoveryEventuallyLands() {
@@ -276,7 +276,7 @@ class PipBrokerSpecTests {
                     // Swap-to-throwing: the new PIP's first few invokes throw,
                     // then it recovers. The rebind-transition gate must mask the
                     // failure window from subscribers. The cumulative recovery
-                    // must surface once the retry burst opens a working inner.
+                    // must surface once a retry opens a working raw stream.
                     ThrowingThenSucceedingPipForRebind.recoverOnInvocation = 3;
                     broker.swap(v1Handle, new ThrowingThenSucceedingPipForRebind());
 
@@ -425,7 +425,7 @@ class PipBrokerSpecTests {
 
         @Test
         @DisplayName("with a grace period, refcount-zero keeps the attribute subscription alive. A new fresh=false subscriber "
-                + "within the grace period re-attaches without opening a new inner stream.")
+                + "within the grace period re-attaches without opening a new raw stream.")
         void whenReattachWithinGracePeriodThenAttributeSubscriptionReused() {
             val broker = new PolicyInformationPointAttributeBroker();
             try {
@@ -466,7 +466,7 @@ class PipBrokerSpecTests {
                 Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r1.notifications).isNotEmpty());
 
                 sub1.close();
-                // When the grace period elapses, the inner stream is closed.
+                // When the grace period elapses, the raw stream is closed.
                 Awaitility.await().atMost(AWAIT)
                         .untilAsserted(() -> assertThat(InstrumentedPip.closeCount.get()).isEqualTo(1));
             } finally {
@@ -503,11 +503,11 @@ class PipBrokerSpecTests {
     }
 
     @Nested
-    @DisplayName("hot-swap stability")
+    @DisplayName("swap stability")
     class HotSwapJitter {
 
         @Test
-        @DisplayName("hot-swap to a replacement PIP whose first emission is slower than initialTimeOut: "
+        @DisplayName("swap to a PIP whose first emission is slower than initialTimeOut: "
                 + "the subscriber never observes a transient UNDEFINED. The prior real value persists "
                 + "until the new stream emits a real value")
         void whenSwappingToSlowPipThenNoTransientUndefinedJitter() {
@@ -525,23 +525,23 @@ class PipBrokerSpecTests {
                     Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r.notifications).isNotEmpty());
 
                     // Replace with a fresh InstrumentedPip instance. Its first
-                    // inner stream will NOT emit before initialTimeOut. That
+                    // raw stream will NOT emit before initialTimeOut. That
                     // forces the resilient wrapped attribute finder to publish UNDEFINED, which the
                     // rebind-transition gate of the attribute subscription must suppress.
                     broker.swap(v1Handle, new InstrumentedPip());
 
                     // Give the new resilient wrapped attribute finder time to run at least one
-                    // initial-timeout cycle (and have it suppressed).
+                    // attempt that times out (and have its placeholder withheld).
                     sleepUninterruptibly(Duration.ofMillis(150));
 
-                    // During this window the mailbox must still show v1. The
+                    // During this window the attribute binding must still be v1. The
                     // suppressed UNDEFINEDs must not have surfaced.
                     for (val snap : r.notifications) {
                         assertThat(snap.get(k).value()).isEqualTo(Value.of("v1"));
                     }
 
-                    // The retry-burst keeps creating new inner streams. Poll
-                    // and re-emit until v2 lands in a live inner.
+                    // The retries keep opening new raw streams. Poll
+                    // and re-emit until v2 lands in an open raw stream.
                     Awaitility.await().atMost(AWAIT).pollInterval(Duration.ofMillis(20)).untilAsserted(() -> {
                         InstrumentedPip.emitToAll(Value.of("v2"));
                         assertThat(lastValue(r, k)).isEqualTo(Value.of("v2"));
@@ -560,9 +560,9 @@ class PipBrokerSpecTests {
     }
 
     /**
-     * Test PIP that records every open and every close of an inner
+     * Test PIP that records every open and every close of a raw
      * stream. Each invocation returns a fresh tracked stream so the
-     * open and close lifecycle of the inner stream of each attribute subscription is
+     * open and close lifecycle of the raw stream of each attribute subscription is
      * directly observable.
      */
     @PolicyInformationPoint(name = "instrumented")
@@ -625,9 +625,9 @@ class PipBrokerSpecTests {
     }
 
     /**
-     * Test PIP whose first inner stream never emits, so every
+     * Test PIP whose first raw stream never emits, so every
      * subscription experiences an initial-timeout. Used to drive the
-     * UNDEFINED-as-absence path without depending on real network or
+     * first value placeholder path without depending on real network or
      * clock primitives.
      */
     @PolicyInformationPoint(name = "slow")
@@ -639,15 +639,15 @@ class PipBrokerSpecTests {
 
         @EnvironmentAttribute(name = "first")
         public Stream<Value> first() {
-            // Never emits. The initialTimeOut watchdog of the resilient wrapped attribute finder drives the cycle.
+            // Never emits. The initialTimeOut watchdog of the resilient wrapped attribute finder ends the attempt.
             return new LatestSlotStream<>();
         }
     }
 
     /**
      * PIP whose attribute method returns a completed empty stream.
-     * Drives the broker-level § 4.2 path: no value emitted, the cycle
-     * closes cleanly, the broker mailbox publishes UNDEFINED.
+     * Drives the broker-level § 4.2 path: no value emitted, the attempt
+     * ends cleanly, the attribute subscription binds UNDEFINED.
      */
     @PolicyInformationPoint(name = "empty")
     static final class EmptyCompletionPip {
@@ -686,7 +686,7 @@ class PipBrokerSpecTests {
 
     /**
      * Same as {@link ThrowingThenSucceedingPip} but with a distinct
-     * namespace and recovered-value tag so a hot-swap test can tell
+     * namespace and recovered-value tag so a swap test can tell
      * the post-swap fleet apart from the pre-swap one. The swap path
      * requires the replacement PIP to expose an attribute method
      * with the same fully-qualified shape as the original. Named

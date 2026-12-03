@@ -87,8 +87,8 @@ class ResilientWrappedAttributeFinderTests {
     class HappyPath {
 
         @Test
-        @DisplayName("source emits one value then completes; pump waits pollInterval and re-invokes the supplier")
-        void whenCleanCycleThenPollIntervalThenNextCycle() throws Exception {
+        @DisplayName("source emits one value then completes; reader thread waits pollInterval and re-invokes the supplier")
+        void whenAPollEndsCleanlyThenPollIntervalThenNextPoll() throws Exception {
             val source = new ControlledSource(() -> oneShot(Value.of("v1")), () -> oneShot(Value.of("v2")));
             try (val stream = new ResilientWrappedAttributeFinder(invocation("a"), source)) {
 
@@ -99,16 +99,16 @@ class ResilientWrappedAttributeFinderTests {
         }
 
         @Test
-        @DisplayName("source emits multiple values within a cycle and all reach the sink (latest-wins)")
+        @DisplayName("source emits multiple values within a poll and all reach the sink (latest-wins)")
         void whenMultipleEmissionsThenAllReachSink() throws Exception {
-            val inner = new ScriptedStream();
-            inner.emit(Value.of("a"));
-            inner.emit(Value.of("b"));
-            // Intentionally do not complete: keeping the cycle open
-            // isolates this test from end-of-cycle behaviour (an empty
+            val raw = new ScriptedStream();
+            raw.emit(Value.of("a"));
+            raw.emit(Value.of("b"));
+            // Intentionally do not complete: keeping the poll open
+            // isolates this test from what happens at the end of a poll (an empty
             // completion publishes UNDEFINED, which would race with
             // the assertion below).
-            val source = new ControlledSource(() -> inner);
+            val source = new ControlledSource(() -> raw);
 
             try (val stream = new ResilientWrappedAttributeFinder(invocation("multi"), source)) {
 
@@ -130,7 +130,7 @@ class ResilientWrappedAttributeFinderTests {
             val firstInner  = new ScriptedStream();   // never emits, never completes
             val secondInner = new ScriptedStream();
             secondInner.emit(Value.of("recovered"));
-            // Intentionally do not complete: keeps the cycle open and isolates
+            // Intentionally do not complete: keeps the poll open and isolates
             // this test from the empty-completion path.
             val source = new ControlledSource(() -> firstInner, () -> secondInner);
 
@@ -152,7 +152,7 @@ class ResilientWrappedAttributeFinderTests {
     class RetryBurst {
 
         @Test
-        @DisplayName("inner errors then succeeds: retry yields the new value")
+        @DisplayName("raw errors then succeeds: retry yields the new value")
         void whenInnerErrorsThenSucceedsThenRetryRecovers() throws Exception {
             val erroring = new ScriptedStream();
             erroring.error(new RuntimeException("boom"));
@@ -170,7 +170,7 @@ class ResilientWrappedAttributeFinderTests {
 
         @Test
         @DisplayName("retries exhausted publishes transient ErrorValue; outer poll loop continues")
-        void whenRetriesExhaustedThenErrorValueThenNextCycleRecovers() throws Exception {
+        void whenRetriesExhaustedThenErrorValueThenNextPollRecovers() throws Exception {
             val first = new ScriptedStream();
             first.error(new RuntimeException("first-fail"));
             val second = new ScriptedStream();
@@ -219,14 +219,15 @@ class ResilientWrappedAttributeFinderTests {
 
         @Test
         @org.junit.jupiter.api.Timeout(10)
-        @DisplayName("an Error that escapes the retry guard does not kill the pump: error value published, then recovery")
-        void whenSupplierThrowsErrorThenPumpSurvivesAndRecovers() throws Exception {
+        @DisplayName("an Error that escapes the retry guard does not kill the reader thread: error value published, then recovery")
+        void whenSupplierThrowsErrorThenReaderThreadSurvivesAndRecovers() throws Exception {
             val                     attempts = new AtomicInteger();
             Supplier<Stream<Value>> source   = () -> {
                                                  if (attempts.getAndIncrement() == 0) {
-                                                     // attemptWithRetries does not catch Error, so the immortal pump
+                                                     // pollWithRetries does not catch Error, so the immortal reader
+                                                     // thread
                                                      // guard must contain it.
-                                                     throw new AssertionError("pump-error");
+                                                     throw new AssertionError("reader-error");
                                                  }
                                                  val good = new ScriptedStream();
                                                  good.emit(Value.of("recovered"));
@@ -235,7 +236,7 @@ class ResilientWrappedAttributeFinderTests {
                                              };
 
             try (val stream = new ResilientWrappedAttributeFinder(
-                    invocation("pumpError", INITIAL_TIMEOUT, POLL_INTERVAL, BACKOFF, 1L), source)) {
+                    invocation("readerError", INITIAL_TIMEOUT, POLL_INTERVAL, BACKOFF, 1L), source)) {
 
                 assertThat(stream.awaitNext()).isInstanceOf(ErrorValue.class);
                 assertThat(stream.awaitNext()).isEqualTo(Value.of("recovered"));
@@ -244,14 +245,14 @@ class ResilientWrappedAttributeFinderTests {
     }
 
     @Nested
-    @DisplayName("inner stream interrupt")
+    @DisplayName("raw stream interrupt")
     class InnerStreamInterrupt {
 
         @Test
         @org.junit.jupiter.api.Timeout(10)
-        @DisplayName("an untrusted inner stream that throws InterruptedException while the resilient wrapped attribute finder is open is "
-                + "treated as a transient failure: the pump recovers and delivers the next cycle's value")
-        void whenInnerThrowsInterruptedWhileOpenThenPumpRecoversAndDeliversNextValue() throws Exception {
+        @DisplayName("an untrusted raw stream that throws InterruptedException while the resilient wrapped attribute finder is open is "
+                + "treated as a transient failure: the reader thread recovers and delivers the value of the next poll")
+        void whenInnerThrowsInterruptedWhileOpenThenReaderThreadRecoversAndDeliversNextValue() throws Exception {
             val interrupting = new InterruptingStream();
             val good         = new ScriptedStream();
             good.emit(Value.of("recovered"));
@@ -271,10 +272,10 @@ class ResilientWrappedAttributeFinderTests {
     class Close {
 
         @Test
-        @DisplayName("close mid-cycle terminates the pump and awaitNext of the sink returns null")
-        void whenClosedMidCycleThenAwaitNextReturnsNull() throws Exception {
-            val inner  = new ScriptedStream();   // never emits
-            val source = new ControlledSource(() -> inner);
+        @DisplayName("close in the middle of a poll terminates the reader thread and awaitNext of the sink returns null")
+        void whenClosedInTheMiddleOfAPollThenAwaitNextReturnsNull() throws Exception {
+            val raw    = new ScriptedStream();   // never emits
+            val source = new ControlledSource(() -> raw);
 
             val stream = new ResilientWrappedAttributeFinder(invocation("closeMid"), source);
 
@@ -318,11 +319,11 @@ class ResilientWrappedAttributeFinderTests {
         }
 
         @Test
-        @DisplayName("close during backoff sleep between failed attempts: the pump exits cleanly without "
+        @DisplayName("close during backoff sleep between failed attempts: the reader thread exits cleanly without "
                 + "waiting out the remaining backoff")
-        void whenClosedDuringRetryBackoffSleepThenPumpExitsCleanly() throws Exception {
-            // Supplier always throws so the pump is forced into the retry-burst loop:
-            // attempt fails, retry counter decrements, pump sleeps `backoff` jittered,
+        void whenClosedDuringRetryBackoffSleepThenReaderThreadExitsCleanly() throws Exception {
+            // Supplier always throws so the reader thread is forced into the retry-burst loop:
+            // attempt fails, retry counter decrements, reader thread sleeps `backoff` jittered,
             // attempt fails again, ad infinitum. Close mid-sleep is the path under test.
             val supplierInvoked = new AtomicInteger();
             val supplier        = (Supplier<Stream<Value>>) () -> {
@@ -334,31 +335,31 @@ class ResilientWrappedAttributeFinderTests {
             val stream  = new ResilientWrappedAttributeFinder(
                     invocation("backoffSleepClose", INITIAL_TIMEOUT, POLL_INTERVAL, backoff, 1L), supplier);
 
-            // Wait until the first attempt has run and the pump has parked in the backoff
+            // Wait until the first attempt has run and the reader thread has parked in the backoff
             // sleep.
             Awaitility.await().atMost(AWAIT_BUDGET).until(
-                    () -> supplierInvoked.get() >= 1 && stream.pumpThread.getState() == Thread.State.TIMED_WAITING);
+                    () -> supplierInvoked.get() >= 1 && stream.readerThread.getState() == Thread.State.TIMED_WAITING);
 
             val before = System.nanoTime();
             stream.close();
-            // awaitNext returns null once the pump's output is completed by close().
+            // awaitNext returns null once the output buffer is closed by close().
             assertThat(stream.awaitNext()).isNull();
             val elapsed = Duration.ofNanos(System.nanoTime() - before);
             assertThat(elapsed).isLessThan(backoff);
         }
 
         @Test
-        @DisplayName("close during the forwarding loop (pump awaiting the next emission inside drain): "
-                + "the pump exits cleanly")
-        void whenClosedDuringForwardingLoopThenPumpExitsCleanly() throws Exception {
-            val inner = new ScriptedStream();
-            inner.emit(Value.of("v1"));
-            // Intentionally not completed: pump publishes v1 then re-enters
+        @DisplayName("close during the forwarding loop (reader thread awaiting the next emission inside drain): "
+                + "the reader thread exits cleanly")
+        void whenClosedDuringForwardingLoopThenReaderThreadExitsCleanly() throws Exception {
+            val raw = new ScriptedStream();
+            raw.emit(Value.of("v1"));
+            // Intentionally not completed: reader thread publishes v1 then re-enters
             // drain's awaitNext, which is the path under test for close.
-            val source = new ControlledSource(() -> inner);
+            val source = new ControlledSource(() -> raw);
             val stream = new ResilientWrappedAttributeFinder(invocation("drainClose"), source);
 
-            // Wait until v1 has surfaced. At that point the pump is parked in drain.
+            // Wait until v1 has surfaced. At that point the reader thread is parked in drain.
             Awaitility.await().atMost(AWAIT_BUDGET).until(() -> Value.of("v1").equals(valueOrNull(stream.tryNext())));
 
             stream.close();
@@ -366,21 +367,21 @@ class ResilientWrappedAttributeFinderTests {
         }
 
         @Test
-        @DisplayName("close interrupts a pump parked in the poll-interval sleep so its virtual thread terminates "
+        @DisplayName("close interrupts a reader thread parked in the poll-interval sleep so its virtual thread terminates "
                 + "promptly instead of lingering until the interval elapses")
-        void whenClosedWhilePollSleepingThenPumpThreadTerminates() throws Exception {
+        void whenClosedWhilePollSleepingThenReaderThreadThreadTerminates() throws Exception {
             val source   = new ControlledSource(() -> oneShot(Value.of("v1")));
             val longPoll = invocation("pollSleepClose", INITIAL_TIMEOUT, Duration.ofHours(1), BACKOFF, 0L);
             try (val stream = new ResilientWrappedAttributeFinder(longPoll, source)) {
-                // Consume the value, then wait until the pump parks in the one-hour poll sleep.
+                // Consume the value, then wait until the reader thread parks in the one-hour poll sleep.
                 assertThat(stream.awaitNext()).isEqualTo(Value.of("v1"));
                 Awaitility.await().atMost(AWAIT_BUDGET)
-                        .until(() -> stream.pumpThread.getState() == Thread.State.TIMED_WAITING);
+                        .until(() -> stream.readerThread.getState() == Thread.State.TIMED_WAITING);
 
                 stream.close();
 
-                Awaitility.await().atMost(AWAIT_BUDGET).until(() -> !stream.pumpThread.isAlive());
-                assertThat(stream.pumpThread.isAlive()).isFalse();
+                Awaitility.await().atMost(AWAIT_BUDGET).until(() -> !stream.readerThread.isAlive());
+                assertThat(stream.readerThread.isAlive()).isFalse();
             }
         }
     }
@@ -468,18 +469,18 @@ class ResilientWrappedAttributeFinderTests {
     }
 
     /**
-     * Inner stream double modelling an untrusted PIP that throws
+     * Raw stream double modelling an untrusted PIP that throws
      * {@link InterruptedException} from {@code awaitNext} although the
      * resilient wrapped attribute finder did not request the interrupt. The first call
-     * throws. Later calls would block, but the pump never reaches them
+     * throws. Later calls would block, but the reader thread never reaches them
      * once it correctly treats the interrupt as a transient failure
-     * and moves to the next cycle.
+     * and moves to the next poll.
      */
     private static final class InterruptingStream implements Stream<Value> {
 
         @Override
         public Value awaitNext() throws InterruptedException {
-            throw new InterruptedException("untrusted inner interrupt");
+            throw new InterruptedException("untrusted raw interrupt");
         }
 
         @Override

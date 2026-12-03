@@ -99,19 +99,20 @@ class SharedAttributeBindingTests {
                 try {
                     pip.value.put(FIRST);
                     pip.tickOpened.get(5, TimeUnit.SECONDS);
-                    val mailbox = installCheckpoint(subscriber, audit, pip);
+                    val observed = installCheckpoint(subscriber, audit, pip);
                     if (schedule == Schedule.BEFORE) {
                         pip.value.put(SECOND);
-                        awaitValue(mailbox, SECOND);
+                        awaitValue(observed, SECOND);
                     }
-                    // The tick pump drives capture while the value pump can receive and timestamp its next attribute
+                    // The delivery thread of the tick drives capture while the delivery thread of the value can receive
+                    // and timestamp its next attribute
                     // binding.
                     audit.armed.set(true);
                     pip.tick.put(TICK);
                     audit.betweenReads.get(5, TimeUnit.SECONDS);
                     if (schedule == Schedule.BETWEEN) {
                         audit.awaitPublicationDuringCapture(pip, SECOND);
-                        assertThat(mailbox.attributeBinding().orElseThrow().value()).isEqualTo(FIRST);
+                        assertThat(observed.attributeBinding().orElseThrow().value()).isEqualTo(FIRST);
                     }
                     audit.resumeCapture.complete(null);
                     // Hold this listener until its first decision passes the public latest-value slot.
@@ -127,7 +128,7 @@ class SharedAttributeBindingTests {
                     audit.resumeEvaluation.complete(null);
                     if (schedule == Schedule.AFTER) {
                         pip.value.put(SECOND);
-                        awaitValue(mailbox, SECOND);
+                        awaitValue(observed, SECOND);
                     }
                     if (schedule != Schedule.BEFORE) {
                         decisions.add(stream.awaitNext(LIMIT));
@@ -161,9 +162,9 @@ class SharedAttributeBindingTests {
         }
     }
 
-    private static void awaitValue(AttributeSubscription mailbox, Value expected) {
-        await().atMost(LIMIT)
-                .until(() -> mailbox.attributeBinding().map(binding -> expected.equals(binding.value())).orElse(false));
+    private static void awaitValue(AttributeSubscription observed, Value expected) {
+        await().atMost(LIMIT).until(
+                () -> observed.attributeBinding().map(binding -> expected.equals(binding.value())).orElse(false));
     }
 
     private static boolean isValue(AttributeFinderInvocation invocation) {

@@ -53,12 +53,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 @Timeout(20)
-@DisplayName("Repository view admission and the meaning of explicit bindings")
-class RepositoryAdmissionTests {
+@DisplayName("Accepting a repository state and the meaning of explicit bindings")
+class RepositoryStateAcceptanceTests {
     private static final RepositoryKey KEY = RepositoryKey.fromInvocation(invocation());
 
     @Test
-    @DisplayName("shutdown retires a repository enrollment still preparing a PIP replacement")
+    @DisplayName("shutdown closes a repository registration that is still preparing to take the place of a PIP")
     void whenTheBrokerClosesBeforeRepositoryHandoffThenTheReturnedRegistrationIsReleased() throws Exception {
         val entered    = new CompletableFuture<Void>();
         val release    = new CompletableFuture<Void>();
@@ -135,7 +135,7 @@ class RepositoryAdmissionTests {
     }
 
     @ValueSource(booleans = { true, false })
-    @ParameterizedTest(name = "newer revision already admitted before timestamp failure = {0}")
+    @ParameterizedTest(name = "newer revision already accepted before timestamp failure = {0}")
     @DisplayName("a view that cannot be timestamped is applied at the epoch unless a newer one overtook it, and the repository observation stays registered")
     void whenTimestampingAnIncomingViewFailsThenItIsAppliedAtTheEpochAndTheRepositoryObservationStaysRegistered(
             boolean overtaken) throws Exception {

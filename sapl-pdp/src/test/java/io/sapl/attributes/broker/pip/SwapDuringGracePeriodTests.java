@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Exercises a hot-swap that runs while an attribute subscription sits in its
+ * Exercises a swap that runs while an attribute subscription sits in its
  * refcount-zero grace period, the path on which {@code migrate} promotes a
  * replacement with no inherited subscribers and {@code reclaimIfOrphaned} must
  * reclaim it. This is a regression guard for the swap-during-grace-period path and the
@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * race (the leak it guards against was confirmed by code inspection, and the
  * reclaim is applied defensively).
  */
-@DisplayName("Hot-swap during the grace period keeps PIP stream open/close balanced")
+@DisplayName("A swap during the grace period keeps the opens and closes of PIP streams balanced")
 class SwapDuringGracePeriodTests {
 
     @PolicyInformationPoint(name = "reclaim")

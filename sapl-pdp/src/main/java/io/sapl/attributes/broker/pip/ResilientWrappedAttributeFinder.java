@@ -33,85 +33,85 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
- * Encapsulates the lifecycle of a single attribute invocation as a
- * {@link Stream}{@code <Value>}. Internally drives a perpetual
- * poll/retry/timeout loop, presenting a never-completing
- * {@code Stream<Value>} to its subscriber until {@link #close()} is
- * called.
+ * Wraps the attribute finder of a PIP for one invocation and applies the
+ * options of the invocation to it. The raw attribute finder may deliver one
+ * value, many values, nothing, or fail. The wrapper turns that into a {@link
+ * Stream}{@code <Value>} that never ends until {@link #close()} is called.
  * <p>
- * Each cycle: open a fresh inner stream from the supplier, drain its
- * values into the output mailbox, and on cycle end (clean completion
- * or retry-burst exhaustion) sleep {@code pollInterval} before the
- * next cycle. {@code initialTimeOut} bounds the wait for the first
- * value of each cycle. Failures (supplier throws, inner errors,
- * first-value timeout) trigger a retry burst: up to {@code retries}
- * additional attempts spaced by exponentially-growing backoff with
- * 50% jitter, starting at {@code backoff}. On retry exhaustion a
- * transient {@link Value#error} placeholder is published and the
- * outer loop continues. From the subscriber's perspective there is no
- * terminal error state. Every error placeholder may be overwritten
- * by the next successful cycle's value.
+ * A reader thread runs the polling loop. One poll calls the raw attribute
+ * finder, reads the stream it returns and writes every value to the output
+ * buffer, which holds only the latest value. When the stream ends, the loop
+ * sleeps for {@code pollInterval} and polls again.
  * <p>
- * During replacement startup, the attribute subscription retains its previous
- * observation. This stream suppresses only framework-created first-value
- * absence from timeouts or empty completion. A source-supplied UNDEFINED or
- * error is still a real publication and ends that startup interval.
+ * One poll consists of one or more attempts. An attempt fails when the raw
+ * attribute finder throws, when its stream fails, or when no first value
+ * arrives within {@code initialTimeOut}. A failed attempt is retried up to
+ * {@code retries} times. The pauses between attempts grow exponentially from
+ * {@code backoff} and carry 50% jitter. When the retries are used up, the
+ * wrapper writes an error value and the polling loop goes on. So there is no
+ * final error. The value of the next successful poll replaces the error value.
  * <p>
- * Cancellation is best-effort. {@link Stream#awaitNext(Duration)}
- * uses cooperative interrupt to enforce {@code initialTimeOut}, and
- * the framework calls {@code inner.close()} on cycle teardown. An
- * inner stream that ignores both interrupt and {@code close} will
- * block its pump thread indefinitely. Recovery from a stuck pump
- * is the responsibility of the surrounding lifecycle: closing this
- * AttributeStream and opening a fresh one releases the subscriber
- * regardless of whether the prior pump ever returns.
+ * When an attempt yields no first value, because the wait for it ran out or the
+ * stream ended empty, the wrapper writes {@link Value#UNDEFINED} in its place.
+ * This first value placeholder is made by the wrapper, not delivered by the
+ * PIP. A wrapper that takes the place of another source withholds the
+ * placeholder as long as the attribute subscription may still hold a value of
+ * the previous source. An UNDEFINED or an error that the PIP itself delivers is
+ * a real value and is never withheld.
+ * <p>
+ * Cancellation is best-effort. {@link Stream#awaitNext(Duration)} uses a
+ * cooperative interrupt to enforce {@code initialTimeOut}, and the wrapper
+ * closes the raw stream at the end of an attempt. A raw stream that ignores
+ * both the interrupt and {@code close} blocks the reader thread indefinitely.
+ * Closing this wrapper and opening a new one releases whoever reads it, whether
+ * or not the blocked reader thread ever returns.
  */
 @Slf4j
 final class ResilientWrappedAttributeFinder implements Stream<Value> {
 
-    private static final String CAUSE_TIMEOUT           = "timeout after %s";
-    private static final String DEBUG_ATTEMPT_FAILED    = "Attribute '{}' attempt failed: {}";
-    private static final String DEBUG_INNER_CLOSE_THREW = "Inner stream close threw: {}";
-    static final String         ERROR_PUMP_FAILURE      = "Attribute '%s' pump encountered an unexpected failure: %s.";
-    static final String         ERROR_PUMP_FAILURE_LOG  = "Attribute '{}' pump caught an unexpected failure. An error is surfaced and the attribute is retried after backoff.";
-    static final String         ERROR_RETRIES_EXHAUSTED = "Attribute '%s' transient failure: retries exhausted, last cause: %s";
+    private static final String CAUSE_TIMEOUT                = "timeout after %s";
+    private static final String DEBUG_ATTEMPT_FAILED         = "Attribute '{}' attempt failed: {}";
+    private static final String DEBUG_RAW_STREAM_CLOSE_THREW = "Closing the stream of the attribute finder threw: {}";
+    static final String         ERROR_READER_FAILURE         = "The reader of attribute '%s' encountered an unexpected failure: %s.";
+    static final String         ERROR_READER_FAILURE_LOG     = "The reader of attribute '{}' caught an unexpected failure. An error is surfaced and the attribute is retried after backoff.";
+    static final String         ERROR_RETRIES_EXHAUSTED      = "Attribute '%s' transient failure: retries exhausted, last cause: %s";
 
-    private static final Duration PUMP_FAILURE_BACKOFF      = Duration.ofSeconds(1);
-    private static final long     PUMP_FAILURE_LOG_INTERVAL = Duration.ofMinutes(1).toNanos();
+    private static final Duration READER_FAILURE_BACKOFF      = Duration.ofSeconds(1);
+    private static final long     READER_FAILURE_LOG_INTERVAL = Duration.ofMinutes(1).toNanos();
 
     private final AttributeFinderInvocation      invocation;
-    private final Supplier<Stream<Value>>        innerSupplier;
-    private final AtomicReference<Stream<Value>> currentInner = new AtomicReference<>();
+    private final Supplier<Stream<Value>>        rawAttributeFinder;
+    private final AtomicReference<Stream<Value>> rawStream = new AtomicReference<>();
 
-    private final LatestSlotStream<Value> output = new LatestSlotStream<>();
-    private volatile boolean              closed = false;
+    private final LatestSlotStream<Value> outputBuffer = new LatestSlotStream<>();
+    private volatile boolean              closed       = false;
 
-    // The pump distinguishes real source values from synthetic first-value absence before they share a mailbox.
-    // While a replacement value is awaited, the absence is withheld. Guarded by this.
-    private boolean awaitingReplacementValue;
-    private boolean absenceWithheld;
+    // Whether the first value placeholder is withheld because the attribute subscription may still hold a value
+    // of the previous source, and whether one was withheld. Guarded by this.
+    private boolean awaitingFirstValue;
+    private boolean placeholderWithheld;
 
-    // Interrupted on close() so a pump parked in a sleep exits promptly.
-    // Package-private for lifecycle tests.
-    final Thread pumpThread;
+    // Interrupted on close(), so that a reader thread parked in a sleep exits promptly.
+    final Thread readerThread;
 
     // Rate-limits the unexpected-failure log.
     private long    lastFailureLogNanos;
     private boolean failureLogged;
 
     ResilientWrappedAttributeFinder(@NonNull AttributeFinderInvocation invocation,
-            @NonNull Supplier<Stream<Value>> innerSupplier) {
-        this(invocation, innerSupplier, false);
+            @NonNull Supplier<Stream<Value>> rawAttributeFinder) {
+        this(invocation, rawAttributeFinder, false);
     }
 
     ResilientWrappedAttributeFinder(@NonNull AttributeFinderInvocation invocation,
-            @NonNull Supplier<Stream<Value>> innerSupplier,
-            boolean awaitingReplacementValue) {
-        this.invocation               = invocation;
-        this.innerSupplier            = innerSupplier;
-        this.awaitingReplacementValue = awaitingReplacementValue;
-        this.pumpThread               = Thread.ofVirtual()
-                .name("AttributeStream-pump-" + invocation.attributeName().full()).start(this::runLoop);
+            @NonNull Supplier<Stream<Value>> rawAttributeFinder,
+            boolean awaitingFirstValue) {
+        this.invocation         = invocation;
+        this.rawAttributeFinder = rawAttributeFinder;
+        this.awaitingFirstValue = awaitingFirstValue;
+        this.readerThread       = Thread.ofVirtual()
+                .name("ResilientWrappedAttributeFinder-reader-" + invocation.attributeName().full())
+                .start(this::pollingLoop);
     }
 
     @Override
@@ -119,7 +119,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         if (closed) {
             return null;
         }
-        val next = output.awaitNext();
+        val next = outputBuffer.awaitNext();
         if (closed) {
             return null;
         }
@@ -131,7 +131,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         if (closed) {
             return Poll.done();
         }
-        return output.tryNext();
+        return outputBuffer.tryNext();
     }
 
     @Override
@@ -141,15 +141,15 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         }
         closed = true;
         // Interrupt so a thread parked in a sleep notices the close immediately.
-        pumpThread.interrupt();
-        output.close();
-        val inflightInner = currentInner.getAndSet(null);
-        if (inflightInner != null) {
-            safeClose(inflightInner);
+        readerThread.interrupt();
+        outputBuffer.close();
+        val openRawStream = rawStream.getAndSet(null);
+        if (openRawStream != null) {
+            safeClose(openRawStream);
         }
-        // If the supplier holds a synchronously-opened first inner that the
-        // pump never consumed, release it. Otherwise it leaks until GC.
-        if (innerSupplier instanceof AutoCloseable closeable) {
+        // If the raw attribute finder holds a stream that was opened synchronously and
+        // never read, release it. Otherwise it leaks until it is garbage collected.
+        if (rawAttributeFinder instanceof AutoCloseable closeable) {
             try {
                 closeable.close();
             } catch (Exception ignored) {
@@ -158,42 +158,41 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         }
     }
 
-    private void runLoop() {
+    private void pollingLoop() {
         while (!closed) {
             try {
-                attemptWithRetries();
+                pollWithRetries();
                 sleepIfNotClosed(invocation.options().pollInterval());
             } catch (Throwable t) {
-                // The pump must be immortal. attemptWithRetries already handles transient PIP
-                // failures, so
-                // reaching here is an unexpected fault. Surface an error, rate-limit the log,
-                // and back off so
-                // a deterministic fault degrades to a slow heartbeat.
-                recoverFromPumpFailure(t);
+                // The reader thread must never die. pollWithRetries already handles transient
+                // failures of a PIP, so reaching here is an unexpected fault. It is surfaced as
+                // an error value and logged at a limited rate, and the loop backs off, so that
+                // a fault that repeats degrades to a slow heartbeat.
+                recoverFromReaderFailure(t);
             }
         }
     }
 
-    private void recoverFromPumpFailure(Throwable failure) {
-        logPumpFailure(failure);
+    private void recoverFromReaderFailure(Throwable failure) {
+        logReaderFailure(failure);
         try {
-            publish(Value.error(ERROR_PUMP_FAILURE.formatted(invocation.attributeName().full(), failure.toString())));
+            publish(Value.error(ERROR_READER_FAILURE.formatted(invocation.attributeName().full(), failure.toString())));
         } catch (Throwable ignored) {
-            // Recovery must never throw out of the loop. Drop and keep the pump alive.
+            // Recovery must never throw out of the loop. The failure is dropped and the reader thread lives on.
         }
-        sleepIfNotClosed(PUMP_FAILURE_BACKOFF);
+        sleepIfNotClosed(READER_FAILURE_BACKOFF);
     }
 
-    private void logPumpFailure(Throwable failure) {
+    private void logReaderFailure(Throwable failure) {
         val now = System.nanoTime();
-        if (!failureLogged || now - lastFailureLogNanos >= PUMP_FAILURE_LOG_INTERVAL) {
-            log.error(ERROR_PUMP_FAILURE_LOG, invocation.attributeName().full(), failure);
+        if (!failureLogged || now - lastFailureLogNanos >= READER_FAILURE_LOG_INTERVAL) {
+            log.error(ERROR_READER_FAILURE_LOG, invocation.attributeName().full(), failure);
             lastFailureLogNanos = now;
             failureLogged       = true;
         }
     }
 
-    private void attemptWithRetries() {
+    private void pollWithRetries() {
         long             retriesLeft = invocation.options().retries();
         int              retryIndex  = 0;
         RuntimeException lastCause;
@@ -202,7 +201,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
                 attempt();
                 return;
             } catch (TimeoutException e) {
-                publishInitialAbsence();
+                publishFirstValuePlaceholder();
                 lastCause = new RuntimeException(CAUSE_TIMEOUT.formatted(invocation.options().initialTimeOut()));
             } catch (RuntimeException e) {
                 log.debug(DEBUG_ATTEMPT_FAILED, invocation.attributeName().full(), e.getMessage());
@@ -213,7 +212,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
                     Thread.currentThread().interrupt();
                     return;
                 }
-                // An untrusted inner stream interrupted us without a close request.
+                // An untrusted raw stream interrupted us without a close request.
                 // Clear the flag and treat it as an ordinary transient failure so the
                 // retry path backs off instead of busy-spinning sleeplessly.
                 Thread.interrupted();
@@ -238,7 +237,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
      * random in {@code [-50%, +50%]}. Capped at one hour to avoid
      * overflow on very large indices. Total by contract: it returns a
      * non-negative {@link Duration} for every {@code retryIndex >= 0}
-     * and never throws, so the pump's retry path cannot fail here.
+     * and never throws, so the retries of the reader thread cannot fail here.
      */
     static Duration jitteredBackoff(Duration base, int retryIndex) {
         long baseMillis = base.toMillis();
@@ -262,43 +261,43 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
     }
 
     /**
-     * Opens an inner stream and drains it. Throws on any failure so
-     * the caller's retry loop can decide what to do.
+     * Calls the raw attribute finder once and reads its stream to the end. Throws
+     * on any failure, so that the caller decides about a retry.
      */
     private void attempt() throws InterruptedException, TimeoutException {
-        val inner = innerSupplier.get();
-        currentInner.set(inner);
+        val opened = rawAttributeFinder.get();
+        rawStream.set(opened);
         try {
-            // close() may have run before currentInner.set(inner) and
-            // therefore missed closing this inner. Re-check now that
-            // currentInner is published so the finally block can close
+            // close() may have run before rawStream.set(opened) and
+            // therefore missed closing this stream. Re-check now that
+            // rawStream is published so the finally block can close
             // it without waiting out initialTimeOut on awaitNext.
             if (closed) {
                 return;
             }
-            val first = firstValue(inner);
+            val first = firstValue(opened);
             if (first == null) {
-                publishInitialAbsence();
+                publishFirstValuePlaceholder();
                 return;
             }
             publish(first);
-            drain(inner);
+            drain(opened);
         } finally {
-            if (currentInner.compareAndSet(inner, null)) {
-                safeClose(inner);
+            if (rawStream.compareAndSet(opened, null)) {
+                safeClose(opened);
             }
             // If compareAndSet failed, close() already took ownership of the
-            // inner and closed it. Do not double-close.
+            // stream and closed it. Do not close it twice.
         }
     }
 
-    private Value firstValue(Stream<Value> inner) throws InterruptedException, TimeoutException {
-        return inner.awaitNext(invocation.options().initialTimeOut());
+    private Value firstValue(Stream<Value> raw) throws InterruptedException, TimeoutException {
+        return raw.awaitNext(invocation.options().initialTimeOut());
     }
 
-    private void drain(Stream<Value> inner) throws InterruptedException {
+    private void drain(Stream<Value> raw) throws InterruptedException {
         while (!closed) {
-            val next = inner.awaitNext();
+            val next = raw.awaitNext();
             if (next == null) {
                 return;
             }
@@ -306,31 +305,32 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         }
     }
 
-    private synchronized void publishInitialAbsence() {
-        if (awaitingReplacementValue) {
-            absenceWithheld = true;
+    private synchronized void publishFirstValuePlaceholder() {
+        if (awaitingFirstValue) {
+            placeholderWithheld = true;
         } else {
             publish(Value.UNDEFINED);
         }
     }
 
     /**
-     * Tells a stream that was opened to replace a source that there is no
-     * observation to keep. From now on it reports the absence of a first value
-     * like any other stream, also if the wait for it has already run out.
+     * Tells a wrapper that takes the place of another source that the attribute
+     * subscription holds no value to keep. From now on it writes the first value
+     * placeholder like any other wrapper, also if the wait for the first value has
+     * already run out.
      */
-    synchronized void stopAwaitingReplacementValue() {
-        awaitingReplacementValue = false;
-        if (absenceWithheld) {
+    synchronized void stopAwaitingFirstValue() {
+        awaitingFirstValue = false;
+        if (placeholderWithheld) {
             publish(Value.UNDEFINED);
         }
     }
 
     private synchronized void publish(Value value) {
         if (!closed) {
-            awaitingReplacementValue = false;
-            absenceWithheld          = false;
-            output.put(value);
+            awaitingFirstValue  = false;
+            placeholderWithheld = false;
+            outputBuffer.put(value);
         }
     }
 
@@ -354,7 +354,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         try {
             AttributeSourceCall.close(stream);
         } catch (RuntimeException e) {
-            log.debug(DEBUG_INNER_CLOSE_THREW, e.getMessage());
+            log.debug(DEBUG_RAW_STREAM_CLOSE_THREW, e.getMessage());
         }
     }
 }
