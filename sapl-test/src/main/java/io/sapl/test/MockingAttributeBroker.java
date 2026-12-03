@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -85,7 +86,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
     private final Map<AttributeFinderInvocation, AttributeBinding> mailbox              = new HashMap<>();
     private final Map<AttributeFinderInvocation, String>           keyToMockId          = new HashMap<>();
     private final Map<AttributeFinderInvocation, ForwardEntry>     forwards             = new HashMap<>();
-    private final Map<String, SubscriptionImpl>                    subs                 = new HashMap<>();
+    private final Set<SubscriptionImpl>                            subs                 = new LinkedHashSet<>();
     private final Map<String, @Nullable Value>                     registeredPips       = new HashMap<>();
     private final List<AttributeInvocationRecord>                  invocations          = new CopyOnWriteArrayList<>();
     private final AtomicLong                                       sequenceCounter      = new AtomicLong(0);
@@ -163,10 +164,10 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     @Override
-    public AttributeDependenciesSubscription open(String subscriptionId,
+    public AttributeDependenciesSubscription open(String authorizationSubscriptionId,
             Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
-        if (subscriptionId == null || subscriptionId.isBlank()) {
-            throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
+        if (authorizationSubscriptionId == null || authorizationSubscriptionId.isBlank()) {
+            throw new IllegalArgumentException(ERROR_AUTHORIZATION_SUBSCRIPTION_ID_BLANK);
         }
         if (initialAttributeDependencies == null || initialAttributeDependencies.isEmpty()) {
             throw new IllegalArgumentException(ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
@@ -174,16 +175,14 @@ public final class MockingAttributeBroker implements AttributeBroker {
         SubscriptionImpl sub;
         boolean          fireImmediately;
         synchronized (this) {
-            if (subs.containsKey(subscriptionId)) {
-                throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_IN_USE.formatted(subscriptionId));
-            }
-            sub = new SubscriptionImpl(subscriptionId, new HashSet<>(initialAttributeDependencies), listener);
+            sub = new SubscriptionImpl(authorizationSubscriptionId, new HashSet<>(initialAttributeDependencies),
+                    listener);
             // bindKeys may synchronously fire delegate callbacks that walk subs to find
             // fireable subscriptions. Defer adding this sub to the map so a sync-fire
             // during bindKeys cannot double-fire (once via delegate, once via the
             // explicit fire below).
             bindKeys(initialAttributeDependencies);
-            subs.put(subscriptionId, sub);
+            subs.add(sub);
             fireImmediately = sub.allAttributeDependenciesFulfilled();
             if (fireImmediately) {
                 sub.gateOpen = true;
@@ -197,7 +196,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
 
     @Override
     public synchronized void close() {
-        for (val sub : subs.values()) {
+        for (val sub : subs) {
             sub.closed = true;
         }
         subs.clear();
@@ -392,7 +391,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
 
     private List<SubscriptionImpl> collectFireableForKey(AttributeFinderInvocation key) {
         val toFire = new ArrayList<SubscriptionImpl>();
-        for (val sub : subs.values()) {
+        for (val sub : subs) {
             if (sub.closed || !sub.attributeDependencies.contains(key)) {
                 continue;
             }
@@ -424,7 +423,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
 
     private List<SubscriptionImpl> collectFireable() {
         val toFire = new ArrayList<SubscriptionImpl>();
-        for (val sub : subs.values()) {
+        for (val sub : subs) {
             if (sub.closed) {
                 continue;
             }
@@ -535,7 +534,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
         public void close() {
             synchronized (MockingAttributeBroker.this) {
                 closed = true;
-                subs.remove(id);
+                subs.remove(this);
                 releaseKeys(attributeDependencies);
                 // Note: keyToMockId entries kept in case other subs share the key.
                 // Mocks live for the broker lifetime. Only delegate forwards are refcounted.

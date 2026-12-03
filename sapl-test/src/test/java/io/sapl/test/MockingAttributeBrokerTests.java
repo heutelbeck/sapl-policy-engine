@@ -156,26 +156,26 @@ class MockingAttributeBrokerTests {
     class SubscribeValidation {
 
         @Test
-        @DisplayName("blank subscriptionId rejected")
+        @DisplayName("blank authorizationSubscriptionId rejected")
         void blankSubscriptionIdRejected() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("x"));
             val attributeDependencies = Set.of(envInvocation("time.now"));
             val listener              = new RecordingListener(attributeDependencies);
             assertThatThrownBy(() -> broker.open("", attributeDependencies, listener::apply))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage(MockingAttributeBroker.ERROR_SUBSCRIPTION_ID_BLANK);
+                    .hasMessage(MockingAttributeBroker.ERROR_AUTHORIZATION_SUBSCRIPTION_ID_BLANK);
         }
 
         @Test
-        @DisplayName("duplicate subscriptionId rejected")
-        void duplicateSubscriptionIdRejected() {
+        @DisplayName("two subscriptions with the same authorizationSubscriptionId are both open and notified")
+        void whenTwoSubscriptionsCarryTheSameIdThenBothAreNotified() {
             broker.mockEnvironmentAttribute("m1", "time.now", args(), Value.of("x"));
             val attributeDependencies = Set.of(envInvocation("time.now"));
-            broker.open("sub-1", attributeDependencies, bindings -> attributeDependencies);
-            val listener = new RecordingListener(attributeDependencies);
-            assertThatThrownBy(() -> broker.open("sub-1", attributeDependencies, listener::apply))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage(MockingAttributeBroker.ERROR_SUBSCRIPTION_ID_IN_USE.formatted("sub-1"));
+            val first                 = new RecordingListener(attributeDependencies);
+            val second                = new RecordingListener(attributeDependencies);
+            broker.open("sub-1", attributeDependencies, first::apply);
+            broker.open("sub-1", attributeDependencies, second::apply);
+            assertThat(List.of(first.count, second.count)).allSatisfy(count -> assertThat(count).hasValue(1));
         }
 
         @Test
@@ -530,11 +530,12 @@ class MockingAttributeBrokerTests {
         final AtomicInteger                                            closeCount = new AtomicInteger(0);
 
         @Override
-        public synchronized AttributeDependenciesSubscription open(String subscriptionId,
+        public synchronized AttributeDependenciesSubscription open(String authorizationSubscriptionId,
                 Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
             openCount.incrementAndGet();
-            val sub = new FakeSubscription(subscriptionId, new HashSet<>(initialAttributeDependencies), listener);
-            subs.put(subscriptionId, sub);
+            val sub = new FakeSubscription(authorizationSubscriptionId, new HashSet<>(initialAttributeDependencies),
+                    listener);
+            subs.put(authorizationSubscriptionId, sub);
             if (initialAttributeDependencies.stream().allMatch(mailbox::containsKey)) {
                 notifySync(sub);
             }

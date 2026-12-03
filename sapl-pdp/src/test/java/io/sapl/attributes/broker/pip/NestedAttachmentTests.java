@@ -48,7 +48,8 @@ import io.sapl.attributes.broker.AttributeRepository;
 import io.sapl.attributes.broker.repository.AttributeAssignment;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.repository.RepositoryState;
+import io.sapl.attributes.broker.RepositoryUpdateListener;
+import io.sapl.attributes.broker.repository.SubscribedBinding;
 import lombok.val;
 
 @Timeout(20)
@@ -93,8 +94,9 @@ class NestedAttachmentTests {
     }
 
     @Test
-    @DisplayName("a source that needs a repository attribute whose repository observation another thread registers waits for it and receives its value")
-    void whenANestedSubscriptionNeedsARouteAnotherThreadRegistersThenItWaitsForItsValue() throws Exception {
+    @DisplayName("a source that needs a repository attribute while the repository is slow waits for it and receives its value")
+    void whenANestedSubscriptionNeedsARepositoryAttributeWhileTheRepositoryIsSlowThenItWaitsForItsValue()
+            throws Exception {
         val entered    = new CountDownLatch(1);
         val release    = new CountDownLatch(1);
         val nested     = new AtomicReference<Thread>();
@@ -178,7 +180,8 @@ class NestedAttachmentTests {
     }
 
     private static void awaitWaiting(AtomicReference<Thread> thread) {
-        await().atMost(LIMIT).until(() -> thread.get() != null && thread.get().getState() == Thread.State.WAITING);
+        await().atMost(LIMIT).until(() -> thread.get() != null && (thread.get().getState() == Thread.State.WAITING
+                || thread.get().getState() == Thread.State.TIMED_WAITING));
     }
 
     @PolicyInformationPoint(name = "lab")
@@ -209,7 +212,7 @@ class NestedAttachmentTests {
         }
     }
 
-    /** A repository that takes its time to register, as one behind a network does. */
+    /** A repository that takes its time to subscribe a key, as one behind a network does. */
     private static final class SlowRepository implements AttributeRepository {
         final InMemoryAttributeRepository delegate = new InMemoryAttributeRepository();
         private final CountDownLatch      entered;
@@ -221,10 +224,20 @@ class NestedAttachmentTests {
         }
 
         @Override
-        public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
+        public void registerListener(RepositoryUpdateListener listener) {
+            delegate.registerListener(listener);
+        }
+
+        @Override
+        public SubscribedBinding subscribe(RepositoryKey key) {
             entered.countDown();
             awaitLatch(release);
-            return delegate.observeState(tenant, observer);
+            return delegate.subscribe(key);
+        }
+
+        @Override
+        public void unsubscribe(RepositoryKey key) {
+            delegate.unsubscribe(key);
         }
 
         @Override

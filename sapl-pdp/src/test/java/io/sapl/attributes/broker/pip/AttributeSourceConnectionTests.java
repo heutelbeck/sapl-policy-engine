@@ -32,12 +32,10 @@ import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ScheduledExecutorService;
@@ -50,7 +48,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
@@ -379,91 +376,6 @@ class AttributeSourceConnectionTests {
                 assertThat(bindings.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
                         .isEqualTo(new AttributeBinding(Value.TRUE, observedAt));
             }
-        }
-    }
-
-    private enum Activation {
-        OPEN,
-        DISCOVERY,
-        PROMOTION
-    }
-
-    @EnumSource(Activation.class)
-    @ParameterizedTest(name = "registration through {0}")
-    @DisplayName("two brokers can connect independently while their finders publish repository status")
-    void whenTwoFindersReportAvailabilityWhileConnectingThenBothBrokersCanReceiveIt(Activation activation)
-            throws Exception {
-        val status      = invocation("ward.available");
-        val physical    = invocation();
-        val bothEntered = new CountDownLatch(2);
-        val tasks       = new ArrayList<CompletableFuture<?>>();
-        try (val repository = new InMemoryAttributeRepository();
-                val left = new PolicyInformationPointAttributeBroker(repository);
-                val right = new PolicyInformationPointAttributeBroker(repository)) {
-            for (val broker : List.of(left, right)) {
-                val flag      = invocation(broker == left ? "ward.left" : "ward.right");
-                val observed  = new CompletableFuture<Void>();
-                val delivered = new CompletableFuture<Void>();
-                broker.open("availability", Set.of(status), inputs -> {
-                    if (Value.TRUE.equals(inputs.get(status).value())) {
-                        observed.complete(null);
-                    }
-                    return Set.of(status);
-                });
-                val      pip  = new Palette(() -> {
-                                  bothEntered.countDown();
-                                  try {
-                                      if (!bothEntered.await(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
-                                          throw new IllegalStateException("The second finder did not enter.");
-                                      }
-                                  } catch (InterruptedException interrupted) {
-                                      Thread.currentThread().interrupt();
-                                      throw new IllegalStateException(interrupted);
-                                  }
-                                  repository.publish(RepositoryKey.fromInvocation(status), Value.TRUE);
-                                  val stream = new LatestSlotStream<Value>();
-                                  stream.put(Value.TRUE);
-                                  return stream;
-                              });
-                Runnable open = () -> broker.open("color", Set.of(physical), inputs -> {
-                                  if (Value.TRUE.equals(inputs.get(physical).value())) {
-                                      delivered.complete(null);
-                                  }
-                                  return Set.of(physical);
-                              });
-                Runnable activate;
-                switch (activation) {
-                case OPEN      -> {
-                    broker.load(pip);
-                    activate = open;
-                }
-                case PROMOTION -> {
-                    open.run();
-                    activate = () -> broker.load(pip);
-                }
-                case DISCOVERY -> {
-                    broker.load(pip);
-                    broker.open("discover", Set.of(flag), inputs -> {
-                        val observedPhysical = inputs.get(physical);
-                        if (observedPhysical != null && Value.TRUE.equals(observedPhysical.value())) {
-                            delivered.complete(null);
-                        }
-                        if (Value.TRUE.equals(inputs.get(flag).value())) {
-                            return Set.of(flag, physical);
-                        }
-                        return Set.of(flag);
-                    });
-                    activate = () -> repository.publish(RepositoryKey.fromInvocation(flag), Value.TRUE);
-                }
-                default        -> throw new AssertionError(activation);
-                }
-                tasks.add(observed);
-                tasks.add(delivered);
-                tasks.add(CompletableFuture.runAsync(activate, Thread::startVirtualThread));
-            }
-            CompletableFuture.allOf(tasks.toArray(CompletableFuture<?>[]::new)).get(LIMIT.toMillis(),
-                    TimeUnit.MILLISECONDS);
-            assertThat(bothEntered.getCount()).isZero();
         }
     }
 

@@ -47,8 +47,8 @@ import java.util.Set;
  * attribute bindings before a notification can capture any of them. Otherwise a
  * correct repository transaction could still produce a policy result from a
  * combination that never existed. This does not create a transaction across
- * independent PIPs or across PDP ids. See {@link
- * AttributeRepository#observeState} for the guarantees of the repository.</li>
+ * independent PIPs or across PDP ids. See {@link AttributeRepository#subscribe} for the guarantees of the
+ * repository.</li>
  * <li><b>Attribute dependencies are replaced in full.</b> The listener returns
  * every attribute dependency it has after the notification, not a delta. For
  * ordinary attributes, these are the attributes the evaluation needed or
@@ -98,8 +98,7 @@ import java.util.Set;
 public interface AttributeBroker extends AutoCloseable {
 
     String ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY = "The initialAttributeDependencies must not be empty.";
-    String ERROR_SUBSCRIPTION_ID_BLANK                = "The subscriptionId must not be blank.";
-    String ERROR_SUBSCRIPTION_ID_IN_USE               = "The subscriptionId is already open: %s.";
+    String ERROR_AUTHORIZATION_SUBSCRIPTION_ID_BLANK  = "The authorizationSubscriptionId must not be blank.";
 
     /**
      * Opens the subscription of one subscriber. The initial attribute
@@ -150,8 +149,10 @@ public interface AttributeBroker extends AutoCloseable {
      * for a subscriber that depends on it after all others have released it. A
      * subscription ends when its owner closes it or the broker is closed.
      *
-     * @param subscriptionId non-blank identifier, unique among open
-     * subscriptions. Reusable after the previous subscription is closed
+     * @param authorizationSubscriptionId the non-blank id of the authorization
+     * subscription the evaluation belongs to. The broker names it in its log
+     * messages, so that they can be related to that authorization subscription. It
+     * does not have to be unique
      * @param initialAttributeDependencies non-empty attribute dependencies
      * discovered by an initial evaluation. An evaluation without attribute
      * dependencies does not open a subscription
@@ -159,11 +160,11 @@ public interface AttributeBroker extends AutoCloseable {
      * receives the immutable attribute bindings and returns the complete set of
      * attribute dependencies from then on
      * @return handle owned and eventually closed by the subscriber
-     * @throws IllegalArgumentException if {@code subscriptionId} is blank or
-     * already in use, or if {@code initialAttributeDependencies} is empty
+     * @throws IllegalArgumentException if {@code authorizationSubscriptionId} is
+     * blank, or if {@code initialAttributeDependencies} is empty
      * @throws IllegalStateException if the broker has been closed
      */
-    AttributeDependenciesSubscription open(String subscriptionId,
+    AttributeDependenciesSubscription open(String authorizationSubscriptionId,
             Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener);
 
     /**

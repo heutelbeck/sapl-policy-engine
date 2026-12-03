@@ -205,7 +205,9 @@ class PendingAttributeReevaluationTests {
                 }
             }, terminations::add)) {
                 if (establishPermit) {
-                    assertThat(decisions).containsExactly(Decision.PERMIT);
+                    // An attribute that is discovered by an evaluation is subscribed at the repository afterwards.
+                    await().atMost(Duration.ofSeconds(5))
+                            .untilAsserted(() -> assertThat(decisions).containsExactly(Decision.PERMIT));
                     repository.publish(List.of(new BoundValue(cKey, Value.FALSE, null)));
                 }
                 // Discovery can return while the finder connects. Change A once B is connected and still has no value.

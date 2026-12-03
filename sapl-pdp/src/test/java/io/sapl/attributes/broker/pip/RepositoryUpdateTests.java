@@ -30,7 +30,11 @@ import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Palette;
 import io.sapl.attributes.broker.AttributeRepository;
 import io.sapl.attributes.broker.repository.AttributeAssignment;
 import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.repository.RepositoryState;
+import io.sapl.attributes.broker.RepositoryUpdateListener;
+import io.sapl.attributes.broker.repository.BindingStatus;
+import io.sapl.attributes.broker.repository.RepositoryBinding;
+import io.sapl.attributes.broker.repository.RepositoryUpdate;
+import io.sapl.attributes.broker.repository.SubscribedBinding;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,21 +57,21 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 @Timeout(20)
-@DisplayName("Accepting a repository state and the meaning of explicit bindings")
-class RepositoryStateAcceptanceTests {
+@DisplayName("Applying updates of the repository and the meaning of explicit bindings")
+class RepositoryUpdateTests {
     private static final RepositoryKey KEY = RepositoryKey.fromInvocation(invocation());
 
     @Test
-    @DisplayName("shutdown closes a repository registration that is still preparing to take the place of a PIP")
-    void whenTheBrokerClosesBeforeRepositoryHandoffThenTheReturnedRegistrationIsReleased() throws Exception {
+    @DisplayName("a key that is subscribed while the broker closes is unsubscribed again")
+    void whenTheBrokerClosesWhileAKeyIsSubscribedThenTheSubscriptionIsTakenBack() throws Exception {
         val entered    = new CompletableFuture<Void>();
         val release    = new CompletableFuture<Void>();
-        val source     = new ViewSource() {
+        val source     = new UpdateSource() {
                            @Override
-                           public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
+                           public SubscribedBinding subscribe(RepositoryKey key) {
                                entered.complete(null);
                                release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                               return super.observeState(tenant, observer);
+                               return super.subscribe(key);
                            }
                        };
         val invocation = invocation();
@@ -82,37 +86,33 @@ class RepositoryStateAcceptanceTests {
                     release.complete(null);
                 }
                 replacement.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                assertThat(source.closed).hasValue(1);
+                assertThat(source.unsubscribed).hasValue(1);
             }
         }
     }
 
     @Test
-    @DisplayName("an explicitly published undefined with generation minus one is a new observation")
-    void whenTheFirstBindingHasGenerationMinusOneThenBothObserversDistinguishItFromAbsence() {
-        val source       = new ViewSource();
-        val brokerValues = new CopyOnWriteArrayList<Value>();
-        val scalarValues = new CopyOnWriteArrayList<Value>();
-        val invocation   = invocation();
+    @DisplayName("an explicitly bound undefined is a new attribute binding, apart from a key without a binding")
+    void whenUndefinedIsBoundToAKeyThenItIsToldApartFromAKeyWithoutABinding() {
+        val source     = new UpdateSource();
+        val values     = new CopyOnWriteArrayList<Value>();
+        val invocation = invocation();
         try (val broker = new PolicyInformationPointAttributeBroker(source);
                 val managed = broker.open("managed", Set.of(invocation), inputs -> {
-                    brokerValues.add(inputs.get(invocation).value());
+                    values.add(inputs.get(invocation).value());
                     return Set.of(invocation);
-                });
-                val scalar = source.observe(invocation, scalarValues::add)) {
-            val update = new RepositoryState(2L,
-                    Map.of(KEY, new RepositoryState.RepositoryBinding(-1L, Value.UNDEFINED)), null);
-            source.observers.forEach(observer -> observer.accept(update));
-            source.observers.forEach(observer -> observer.accept(update));
-            assertThat(List.of(brokerValues, scalarValues))
-                    .allSatisfy(values -> assertThat(values).containsExactly(Value.UNDEFINED, Value.UNDEFINED));
+                })) {
+            val explicit = update(1, Value.UNDEFINED);
+            source.tell(explicit);
+            source.tell(explicit);
+            assertThat(values).containsExactly(Value.UNDEFINED, Value.UNDEFINED);
         }
     }
 
     @Test
     @DisplayName("a new invocation gets its time of first observation while a previously observed binding retains its time")
     void whenASecondKeyJoinsAnEstablishedRouteThenItGetsItsOwnObservationTime() {
-        val source = new ViewSource();
+        val source = new UpdateSource();
         val clock  = new AtomicReference<>(Instant.EPOCH);
         val stamps = new CopyOnWriteArrayList<Instant>();
         val a      = invocation();
@@ -129,17 +129,17 @@ class RepositoryStateAcceptanceTests {
                 return Set.of(a, b);
             })) {
                 assertThat(stamps).containsExactly(Instant.EPOCH, Instant.EPOCH, clock.get());
-                assertThat(source.observers).hasSize(1);
+                assertThat(source.subscribed).as("each key is subscribed once").hasValue(2);
             }
         }
     }
 
     @ValueSource(booleans = { true, false })
-    @ParameterizedTest(name = "newer revision already accepted before timestamp failure = {0}")
-    @DisplayName("a view that cannot be timestamped is applied at the epoch unless a newer one overtook it, and the repository observation stays registered")
-    void whenTimestampingAnIncomingViewFailsThenItIsAppliedAtTheEpochAndTheRepositoryObservationStaysRegistered(
-            boolean overtaken) throws Exception {
-        val           source     = new ViewSource();
+    @ParameterizedTest(name = "a later update arrived before the timestamp failure = {0}")
+    @DisplayName("an update that cannot be timestamped is applied at the epoch, a later one keeps its own time, and the repository stays observed")
+    void whenTimestampingAnUpdateFailsThenItIsAppliedAtTheEpochAndTheRepositoryStaysObserved(boolean overtaken)
+            throws Exception {
+        val           source     = new UpdateSource();
         val           enter      = new CompletableFuture<Void>();
         val           resume     = new CompletableFuture<Void>();
         val           armed      = new AtomicBoolean();
@@ -161,27 +161,27 @@ class RepositoryStateAcceptanceTests {
                     bindings.add(inputs.get(invocation));
                     return Set.of(invocation);
                 })) {
-            val old = source.observers.getFirst();
-            old.accept(view(3, Value.TRUE));
+            source.tell(update(1, Value.TRUE));
             armed.set(true);
-            val publish = CompletableFuture.runAsync(() -> old.accept(view(5, Value.FALSE)),
+            val publish = CompletableFuture.runAsync(() -> source.tell(update(2, Value.FALSE)),
                     Thread::startVirtualThread);
             try {
                 enter.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
                 if (overtaken) {
-                    old.accept(view(6, Value.FALSE));
+                    source.tell(update(3, Value.FALSE));
                 }
             } finally {
                 resume.complete(null);
             }
             publish.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-            old.accept(view(4, Value.TRUE));
+            // An update that was applied already is ignored when it is told again.
+            source.tell(update(1, Value.TRUE));
             if (overtaken) {
                 assertThat(bindings).containsExactly(unbound, granted, new AttributeBinding(Value.FALSE, timed));
             } else {
                 val withoutTime = new AttributeBinding(Value.FALSE, Instant.EPOCH);
                 assertThat(bindings).containsExactly(unbound, granted, withoutTime);
-                old.accept(view(9, Value.TRUE));
+                source.tell(update(3, Value.TRUE));
                 assertThat(bindings).containsExactly(unbound, granted, withoutTime, granted);
                 val late = new CopyOnWriteArrayList<AttributeBinding>();
                 try (val second = broker.open("late", Set.of(invocation), inputs -> {
@@ -191,15 +191,14 @@ class RepositoryStateAcceptanceTests {
                     assertThat(late).containsExactly(granted);
                 }
             }
-            assertThat(source.observers).as("the repository observation stays registered").hasSize(1);
-            assertThat(source.closed).hasValue(0);
+            assertThat(source.unsubscribed).as("the key stays subscribed").hasValue(0);
         }
     }
 
     @Test
-    @DisplayName("a view that cannot be timestamped during the handoff from an unloaded PIP reaches the subscriber as the current state")
-    void whenAViewCannotBeTimestampedDuringPipUnloadThenTheSubscriberReceivesTheCurrentState() throws Exception {
-        val           source       = new ViewSource();
+    @DisplayName("an update that cannot be timestamped while the repository takes over from an unloaded PIP reaches the subscriber")
+    void whenAnUpdateCannotBeTimestampedDuringPipUnloadThenTheSubscriberReceivesTheCurrentValue() throws Exception {
+        val           source       = new UpdateSource();
         val           entered      = new CompletableFuture<Void>();
         val           resume       = new CompletableFuture<Void>();
         val           unloading    = new AtomicReference<Thread>();
@@ -231,10 +230,9 @@ class RepositoryStateAcceptanceTests {
                 }, Thread::startVirtualThread);
                 try {
                     entered.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                    val registration = source.observers.getFirst();
-                    registration.accept(view(2, Value.TRUE));
+                    source.tell(update(1, Value.TRUE));
                     failNext.set(true);
-                    registration.accept(view(3, Value.FALSE));
+                    source.tell(update(2, Value.FALSE));
                 } finally {
                     resume.complete(null);
                 }
@@ -250,9 +248,9 @@ class RepositoryStateAcceptanceTests {
         val entered    = new CompletableFuture<Void>();
         val refuse     = new CompletableFuture<Void>();
         val failure    = new IllegalStateException("The repository refuses the registration.");
-        val repository = new ViewSource() {
+        val repository = new UpdateSource() {
                            @Override
-                           public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
+                           public SubscribedBinding subscribe(RepositoryKey key) {
                                entered.complete(null);
                                refuse.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
                                throw failure;
@@ -287,16 +285,17 @@ class RepositoryStateAcceptanceTests {
         }
     }
 
-    private static RepositoryState view(long revision, Value value) {
-        return new RepositoryState(revision, Map.of(KEY, new RepositoryState.RepositoryBinding(revision, value)), null);
+    private static RepositoryUpdate update(long sequence, Value value) {
+        return new RepositoryUpdate(sequence,
+                Map.of(KEY, new BindingStatus.Bound(new RepositoryBinding(sequence, value))), null);
     }
 
     @Test
     @DisplayName("a repository that throws an Error at registration is an error value for the subscriber instead of an open that never returns")
     void whenTheRegistrationThrowsAnErrorThenTheSubscriberOpensWithAnErrorValue() throws Exception {
-        val repository = new ViewSource() {
+        val repository = new UpdateSource() {
                            @Override
-                           public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
+                           public SubscribedBinding subscribe(RepositoryKey key) {
                                throw new NoClassDefFoundError("io/example/MissingDriver");
                            }
                        };
@@ -313,34 +312,40 @@ class RepositoryStateAcceptanceTests {
         }
     }
 
-    private static class ViewSource implements AttributeRepository {
-        final List<Consumer<RepositoryState>> observers = new CopyOnWriteArrayList<>();
-        final AtomicInteger                   closed    = new AtomicInteger();
+    /** A repository whose updates the test tells by hand. A key that is subscribed has no binding. */
+    private static class UpdateSource implements AttributeRepository {
+        final AtomicInteger                       subscribed   = new AtomicInteger();
+        final AtomicInteger                       unsubscribed = new AtomicInteger();
+        private volatile RepositoryUpdateListener listener;
+
+        void tell(RepositoryUpdate update) {
+            listener.onRepositoryUpdate(update);
+        }
 
         @Override
-        public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
-            observers.add(observer);
-            return new StateRegistration() {
-                @Override
-                public RepositoryState initialState() {
-                    return new RepositoryState(1, Map.of(), null);
-                }
+        public void registerListener(RepositoryUpdateListener registered) {
+            listener = registered;
+        }
 
-                @Override
-                public void close() {
-                    closed.incrementAndGet();
-                }
-            };
+        @Override
+        public SubscribedBinding subscribe(RepositoryKey key) {
+            subscribed.incrementAndGet();
+            return new SubscribedBinding(0, new BindingStatus.Unbound());
+        }
+
+        @Override
+        public void unsubscribe(RepositoryKey key) {
+            unsubscribed.incrementAndGet();
         }
 
         @Override
         public void publish(List<AttributeAssignment> assignments) {
-            throw new UnsupportedOperationException("This source delivers prepared repository views.");
+            throw new UnsupportedOperationException("This repository tells prepared updates.");
         }
 
         @Override
         public void close() {
-            observers.clear();
+            // No resources.
         }
     }
 }

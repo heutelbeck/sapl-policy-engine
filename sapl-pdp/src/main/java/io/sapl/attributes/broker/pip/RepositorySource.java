@@ -26,15 +26,16 @@ import org.jspecify.annotations.Nullable;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.repository.RepositoryState;
+import io.sapl.attributes.broker.repository.BindingStatus;
+import io.sapl.attributes.broker.repository.SubscribedBinding;
 import lombok.val;
 
 /**
  * The attribute repository as the source of one attribute subscription: one
- * repository key, bound from the state of the repository that the broker observes
- * for the PDP id. The broker owns registration, revision ordering and the atomic
- * binding of all keys of a PDP id. This source must not request an independent
- * latest value or notify a subscriber before the other keys are bound.
+ * repository key, subscribed at the repository. The broker owns the order of the
+ * updates and the atomic binding of all keys of one update. This source does not notify a subscriber before the other
+ * keys
+ * of an update are bound.
  * <p>
  * Binding and capture use the broker lock. A changed binding keeps one new
  * attribute binding instance until its next change. An unchanged binding keeps the
@@ -54,10 +55,11 @@ final class RepositorySource implements Source {
     private final AtomicBoolean                         closed  = new AtomicBoolean();
 
     // Bound and read under the broker lock.
-    private @Nullable RuntimeException                  registrationFailure;
-    private RepositoryState.@Nullable Presence          previousKind;
-    private RepositoryState.@Nullable RepositoryBinding binding;
-    private Optional<AttributeBinding>                  attributeBinding = Optional.empty();
+    private @Nullable BindingStatus     status;
+    private long                        sequence;
+    private @Nullable SubscribedBinding joined;
+    private boolean                     subscribed;
+    private Optional<AttributeBinding>  attributeBinding = Optional.empty();
 
     RepositorySource(AttributeSubscription owner, PolicyInformationPointAttributeBroker broker) {
         this.owner  = owner;
@@ -67,6 +69,10 @@ final class RepositorySource implements Source {
 
     AttributeSubscription owner() {
         return owner;
+    }
+
+    RepositoryKey key() {
+        return key;
     }
 
     AttributeFinderInvocation invocation() {
@@ -81,7 +87,7 @@ final class RepositorySource implements Source {
         return closed.get();
     }
 
-    /** Registers at the observation of the repository and waits until it is bound from its state. */
+    /** Lets the repository serve this source and subscribes its key. */
     @Override
     public void start() {
         if (started.compareAndSet(false, true)) {
@@ -96,31 +102,57 @@ final class RepositorySource implements Source {
         }
     }
 
-    void registrationFailed(RuntimeException failure) {
-        registrationFailure = failure;
+    /** Remembers that the key is subscribed, and what the repository told for the key then. */
+    void subscribed(SubscribedBinding told) {
+        subscribed = true;
+        joined     = told;
     }
 
-    void throwIfRegistrationFailed() {
-        if (registrationFailure != null) {
-            throw registrationFailure;
-        }
+    boolean isSubscribed() {
+        return subscribed;
     }
 
     /**
-     * Binds this key from {@code state}.
+     * Whether the binding the repository told when the key was subscribed still
+     * waits for the updates before it.
+     */
+    boolean isJoining() {
+        return joined != null;
+    }
+
+    /**
+     * Takes over what an update of the repository tells for the key.
      *
      * @return whether the binding changed and the attribute subscription accepted
      * it, which it does only from its current source
      */
-    boolean install(RepositoryState state, Instant observedAt) {
-        val next = state.binding(key);
-        val kind = state.presence(key);
-        if (kind == previousKind && next.equals(binding)) {
+    boolean bind(BindingStatus next, long update, Instant observedAt) {
+        sequence = update;
+        if (next.equals(status)) {
             return false;
         }
-        binding          = next;
-        previousKind     = kind;
+        status           = next;
         attributeBinding = Optional.of(new AttributeBinding(next.value(), observedAt));
         return owner.accept(this, attributeBinding);
+    }
+
+    /**
+     * Takes over the binding the repository told when the key was subscribed, once
+     * every update up to its number is applied. An update that changed the key
+     * since then is newer and stays.
+     *
+     * @return whether the binding changed and the attribute subscription accepted
+     * it
+     */
+    boolean join(long applied, Instant observedAt) {
+        val subscribed = joined;
+        if (subscribed == null || subscribed.sequence() > applied) {
+            return false;
+        }
+        joined = null;
+        if (sequence > subscribed.sequence()) {
+            return false;
+        }
+        return bind(subscribed.status(), applied, observedAt);
     }
 }

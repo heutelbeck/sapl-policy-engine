@@ -29,7 +29,11 @@ import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeRepository;
 import io.sapl.attributes.broker.repository.AttributeAssignment;
 import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.repository.RepositoryState;
+import io.sapl.attributes.broker.RepositoryUpdateListener;
+import io.sapl.attributes.broker.repository.BindingStatus;
+import io.sapl.attributes.broker.repository.RepositoryBinding;
+import io.sapl.attributes.broker.repository.RepositoryUpdate;
+import io.sapl.attributes.broker.repository.SubscribedBinding;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,9 +71,8 @@ class RepositoryClockFailureStressTests {
     private static final Duration PAUSE_SLACK                = Duration.ofSeconds(5);
 
     @Test
-    @DisplayName("while the clock throws again and again under load, the repository observation stays registered, no subscriber sees an error, and every subscriber sees the final values")
-    void whenTheClockThrowsUnderLoadThenTheRepositoryObservationStaysRegisteredAndEverySubscriberSeesTheFinalValues()
-            throws Exception {
+    @DisplayName("while the clock throws again and again under load, the keys stay subscribed at the repository, no subscriber sees an error, and every subscriber sees the final values")
+    void whenTheClockThrowsUnderLoadThenTheKeysStaySubscribedAndEverySubscriberSeesTheFinalValues() throws Exception {
         val           clockDown      = new AtomicBoolean();
         val           clockFailures  = new AtomicInteger();
         val           repository     = new PublishingRepository();
@@ -129,8 +132,9 @@ class RepositoryClockFailureStressTests {
         }
         assertThat(clockFailures).as("times the clock threw during the outages").hasPositiveValue();
         assertThat(errorsObserved).as("error values the subscribers observed").hasValue(0);
-        assertThat(repository.opened).as("registrations of the one repository observation").hasValue(1);
-        assertThat(repository.closed).as("registrations closed after the broker is closed").hasValue(1);
+        assertThat(repository.subscribed).as("keys subscribed at the repository").hasPositiveValue();
+        assertThat(repository.unsubscribed).as("subscriptions taken back after the broker is closed")
+                .hasValue(repository.subscribed.get());
     }
 
     private static List<AttributeFinderInvocation> invocations() {
@@ -205,11 +209,11 @@ class RepositoryClockFailureStressTests {
 
     /** A repository that binds every repository key to the published value. */
     private static final class PublishingRepository implements AttributeRepository {
-        final AtomicInteger                   opened    = new AtomicInteger();
-        final AtomicInteger                   closed    = new AtomicInteger();
-        final AtomicLong                      revision  = new AtomicLong(1);
-        final List<Consumer<RepositoryState>> observers = new CopyOnWriteArrayList<>();
-        final List<RepositoryKey>             bound     = new ArrayList<>(NUMBER_OF_INVOCATIONS);
+        final AtomicInteger                       subscribed   = new AtomicInteger();
+        final AtomicInteger                       unsubscribed = new AtomicInteger();
+        final Listening                           numbered     = new Listening();
+        private volatile RepositoryUpdateListener listener;
+        final List<RepositoryKey>                 bound        = new ArrayList<>(NUMBER_OF_INVOCATIONS);
 
         PublishingRepository() {
             for (val invocation : invocations()) {
@@ -218,46 +222,57 @@ class RepositoryClockFailureStressTests {
         }
 
         void publish(Value value) {
-            val state = view(revision.incrementAndGet(), value);
-            for (val observer : observers) {
-                observer.accept(state);
-            }
-        }
-
-        private RepositoryState view(long viewRevision, Value value) {
-            val bindings = new HashMap<RepositoryKey, RepositoryState.RepositoryBinding>();
-            for (val repositoryKey : bound) {
-                bindings.put(repositoryKey, new RepositoryState.RepositoryBinding(viewRevision, value));
-            }
-            return new RepositoryState(viewRevision, bindings, null);
+            numbered.tell(listener, value, bound);
         }
 
         @Override
-        public StateRegistration observeState(String tenant, Consumer<RepositoryState> observer) {
-            opened.incrementAndGet();
-            observers.add(observer);
-            return new StateRegistration() {
-                @Override
-                public RepositoryState initialState() {
-                    return new RepositoryState(0, Map.of(), null);
-                }
+        public void registerListener(RepositoryUpdateListener registered) {
+            listener = registered;
+        }
 
-                @Override
-                public void close() {
-                    observers.remove(observer);
-                    closed.incrementAndGet();
+        @Override
+        public SubscribedBinding subscribe(RepositoryKey key) {
+            subscribed.incrementAndGet();
+            return numbered.current();
+        }
+
+        @Override
+        public void unsubscribe(RepositoryKey key) {
+            unsubscribed.incrementAndGet();
+        }
+
+        /** The numbers of the updates, and what every key is bound to. */
+        private static final class Listening {
+            private long          sequence;
+            private BindingStatus latest = new BindingStatus.Unbound();
+
+            void tell(RepositoryUpdateListener listener, Value value, List<RepositoryKey> keys) {
+                RepositoryUpdate update;
+                synchronized (this) {
+                    sequence++;
+                    latest = new BindingStatus.Bound(new RepositoryBinding(sequence, value));
+                    val changed = new HashMap<RepositoryKey, BindingStatus>();
+                    for (val repositoryKey : keys) {
+                        changed.put(repositoryKey, latest);
+                    }
+                    update = new RepositoryUpdate(sequence, changed, null);
                 }
-            };
+                listener.onRepositoryUpdate(update);
+            }
+
+            synchronized SubscribedBinding current() {
+                return new SubscribedBinding(sequence, latest);
+            }
         }
 
         @Override
         public void publish(List<AttributeAssignment> assignments) {
-            throw new UnsupportedOperationException("This repository delivers prepared views.");
+            throw new UnsupportedOperationException("This repository tells prepared updates.");
         }
 
         @Override
         public void close() {
-            observers.clear();
+            // No resources.
         }
     }
 }

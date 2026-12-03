@@ -76,7 +76,7 @@ public final class EvaluationLoop<R> implements AutoCloseable {
     static final String ERROR_EVALUATION_THREW = "The evaluation for subscription {} threw, which it must never do. The subscriber gets a fail-closed decision: {}";
     static final String ERROR_STACK_OVERFLOW   = "Evaluation overflowed the stack.";
 
-    private final String                                                          subscriptionId;
+    private final String                                                          authorizationSubscriptionId;
     private final Function<Map<AttributeFinderInvocation, AttributeBinding>, R>   evaluation;
     private final Function<R, AttributeDependencies>                              attributeDependenciesOf;
     private final BiConsumer<R, Map<AttributeFinderInvocation, AttributeBinding>> onResult;
@@ -87,18 +87,18 @@ public final class EvaluationLoop<R> implements AutoCloseable {
     private volatile boolean                            ended;
     private @Nullable AttributeDependenciesSubscription subscription;
 
-    private EvaluationLoop(String subscriptionId,
+    private EvaluationLoop(String authorizationSubscriptionId,
             Function<Map<AttributeFinderInvocation, AttributeBinding>, R> evaluation,
             Function<R, AttributeDependencies> attributeDependenciesOf,
             BiConsumer<R, Map<AttributeFinderInvocation, AttributeBinding>> onResult,
             Consumer<RuntimeException> onFailure,
             Runnable onEnd) {
-        this.subscriptionId          = subscriptionId;
-        this.evaluation              = evaluation;
-        this.attributeDependenciesOf = attributeDependenciesOf;
-        this.onResult                = onResult;
-        this.onFailure               = onFailure;
-        this.onEnd                   = onEnd;
+        this.authorizationSubscriptionId = authorizationSubscriptionId;
+        this.evaluation                  = evaluation;
+        this.attributeDependenciesOf     = attributeDependenciesOf;
+        this.onResult                    = onResult;
+        this.onFailure                   = onFailure;
+        this.onEnd                       = onEnd;
     }
 
     /**
@@ -108,7 +108,8 @@ public final class EvaluationLoop<R> implements AutoCloseable {
      *
      * @param <R> the result of an evaluation
      * @param broker the attribute broker to subscribe at
-     * @param subscriptionId the id of the attribute dependencies subscription
+     * @param authorizationSubscriptionId the id of the authorization subscription
+     * the evaluation belongs to
      * @param evaluation evaluates against the given attribute bindings
      * @param attributeDependenciesOf the dependencies of an evaluation result
      * @param onResult receives the result of every evaluation and the attribute
@@ -119,16 +120,17 @@ public final class EvaluationLoop<R> implements AutoCloseable {
      * @throws RuntimeException if the attribute broker cannot open the
      * subscription
      */
-    public static <R> EvaluationLoop<R> start(AttributeBroker broker, String subscriptionId,
+    public static <R> EvaluationLoop<R> start(AttributeBroker broker, String authorizationSubscriptionId,
             Function<Map<AttributeFinderInvocation, AttributeBinding>, R> evaluation,
             Function<R, AttributeDependencies> attributeDependenciesOf,
             BiConsumer<R, Map<AttributeFinderInvocation, AttributeBinding>> onResult,
             Consumer<RuntimeException> onFailure, Runnable onEnd) {
-        val loop = new EvaluationLoop<>(subscriptionId, evaluation, attributeDependenciesOf, onResult, onFailure,
-                onEnd);
+        val loop = new EvaluationLoop<>(authorizationSubscriptionId, evaluation, attributeDependenciesOf, onResult,
+                onFailure, onEnd);
         loop.evaluate(Map.of());
         if (!loop.ended) {
-            loop.subscription = broker.open(subscriptionId, loop.attributeDependencies, loop::onAttributeBindings);
+            loop.subscription = broker.open(authorizationSubscriptionId, loop.attributeDependencies,
+                    loop::onAttributeBindings);
         }
         return loop;
     }
@@ -205,7 +207,7 @@ public final class EvaluationLoop<R> implements AutoCloseable {
                 attributeDependencies = Set.copyOf(next);
             }
         } catch (RuntimeException e) {
-            log.error(ERROR_EVALUATION_THREW, subscriptionId, e.getMessage(), e);
+            log.error(ERROR_EVALUATION_THREW, authorizationSubscriptionId, e.getMessage(), e);
             onFailure.accept(e);
             if (attributeDependencies.isEmpty()) {
                 // The initial evaluation threw. Without attribute dependencies no value arrives

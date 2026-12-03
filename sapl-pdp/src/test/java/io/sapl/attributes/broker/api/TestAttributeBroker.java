@@ -31,9 +31,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * In-memory {@link AttributeBroker} for tests, modelled on the production
@@ -76,7 +78,7 @@ public final class TestAttributeBroker implements AttributeBroker {
     private static final Instant REFERENCE = Instant.parse("2025-01-01T00:00:00Z");
 
     private final Map<AttributeFinderInvocation, AttributeBinding> mailbox        = new HashMap<>();
-    private final Map<String, SubscriptionImpl>                    subs           = new HashMap<>();
+    private final Set<SubscriptionImpl>                            subs           = new LinkedHashSet<>();
     private final Map<String, @Nullable Value>                     registeredPips = new HashMap<>();
 
     /**
@@ -104,10 +106,10 @@ public final class TestAttributeBroker implements AttributeBroker {
     }
 
     @Override
-    public AttributeDependenciesSubscription open(String subscriptionId,
+    public AttributeDependenciesSubscription open(String authorizationSubscriptionId,
             Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
-        if (subscriptionId == null || subscriptionId.isBlank()) {
-            throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
+        if (authorizationSubscriptionId == null || authorizationSubscriptionId.isBlank()) {
+            throw new IllegalArgumentException(ERROR_AUTHORIZATION_SUBSCRIPTION_ID_BLANK);
         }
         if (initialAttributeDependencies == null || initialAttributeDependencies.isEmpty()) {
             throw new IllegalArgumentException(ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
@@ -115,11 +117,9 @@ public final class TestAttributeBroker implements AttributeBroker {
         SubscriptionImpl sub;
         boolean          notifyImmediately;
         synchronized (this) {
-            if (subs.containsKey(subscriptionId)) {
-                throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_IN_USE.formatted(subscriptionId));
-            }
-            sub = new SubscriptionImpl(subscriptionId, new HashSet<>(initialAttributeDependencies), listener);
-            subs.put(subscriptionId, sub);
+            sub = new SubscriptionImpl(authorizationSubscriptionId, new HashSet<>(initialAttributeDependencies),
+                    listener);
+            subs.add(sub);
             applyPipPolicyToAttributeDependencies(initialAttributeDependencies);
             notifyImmediately = sub.allAttributeDependenciesFulfilled();
             if (notifyImmediately) {
@@ -166,7 +166,7 @@ public final class TestAttributeBroker implements AttributeBroker {
 
     @Override
     public synchronized void close() {
-        for (val sub : subs.values()) {
+        for (val sub : subs) {
             sub.closed = true;
         }
         subs.clear();
@@ -185,7 +185,7 @@ public final class TestAttributeBroker implements AttributeBroker {
         synchronized (this) {
             mailbox.put(invocation, new AttributeBinding(value, REFERENCE));
             toNotify = new ArrayList<>();
-            for (val sub : subs.values()) {
+            for (val sub : subs) {
                 if (!sub.attributeDependencies.contains(invocation)) {
                     continue;
                 }
@@ -211,7 +211,7 @@ public final class TestAttributeBroker implements AttributeBroker {
         Set<AttributeFinderInvocation> targets;
         synchronized (this) {
             targets = new HashSet<>();
-            for (val sub : subs.values()) {
+            for (val sub : subs) {
                 for (val invocation : sub.attributeDependencies) {
                     if (invocation.attributeName().full().equals(attributeName)) {
                         targets.add(invocation);
@@ -226,7 +226,7 @@ public final class TestAttributeBroker implements AttributeBroker {
 
     /** Test introspection: ids of subscriptions currently open. */
     public synchronized Set<String> openSubscriptions() {
-        return Set.copyOf(subs.keySet());
+        return subs.stream().map(sub -> sub.id).collect(Collectors.toUnmodifiableSet());
     }
 
     /**
@@ -235,7 +235,7 @@ public final class TestAttributeBroker implements AttributeBroker {
      */
     public synchronized Set<AttributeFinderInvocation> subscribedInvocations() {
         val all = new HashSet<AttributeFinderInvocation>();
-        for (val sub : subs.values()) {
+        for (val sub : subs) {
             all.addAll(sub.attributeDependencies);
         }
         return all;
@@ -260,7 +260,7 @@ public final class TestAttributeBroker implements AttributeBroker {
         public void close() {
             synchronized (TestAttributeBroker.this) {
                 closed = true;
-                subs.remove(id);
+                subs.remove(this);
                 gcOrphanedMailboxEntries();
             }
         }
@@ -332,7 +332,7 @@ public final class TestAttributeBroker implements AttributeBroker {
 
     private void gcOrphanedMailboxEntries() {
         val referenced = new HashSet<AttributeFinderInvocation>();
-        for (val s : subs.values()) {
+        for (val s : subs) {
             referenced.addAll(s.attributeDependencies);
         }
         mailbox.keySet().retainAll(referenced);

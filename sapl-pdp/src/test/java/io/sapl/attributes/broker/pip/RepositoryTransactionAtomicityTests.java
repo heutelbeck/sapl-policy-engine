@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -62,7 +64,7 @@ class RepositoryTransactionAtomicityTests {
 
     @Test
     @DisplayName("an independent request for a notification and a new subscriber cannot capture a partially applied transfer")
-    void whenSubscribersArriveBetweenTwoBindingsFromRepositoryStateThenBothSeeTheCommittedTransfer() throws Exception {
+    void whenSubscribersArriveBetweenTwoBindingsOfOneUpdateThenBothSeeTheCommittedTransfer() throws Exception {
         val barrier  = new BindingBarrier();
         val a        = invocation("work.a", List.of(barrier.invocationArgument()));
         val c        = invocation("work.c", List.of(barrier.invocationArgument()));
@@ -145,6 +147,51 @@ class RepositoryTransactionAtomicityTests {
         }
     }
 
+    @Test
+    @Timeout(30)
+    @DisplayName("two keys that are always changed together are never seen apart by a subscriber that needs the second one only some of the time")
+    void whenTwoKeysAreAlwaysChangedTogetherThenALazySubscriberNeverSeesThemApart() {
+        // The second attribute is subscribed at the repository and unsubscribed again and again while the
+        // transactions go on. Whenever the listener sees both, they must stem from the same transaction.
+        val a             = invocation("work.a", List.of(Value.of(1)));
+        val c             = invocation("work.c", List.of(Value.of(1)));
+        val aKey          = RepositoryKey.fromInvocation(a);
+        val cKey          = RepositoryKey.fromInvocation(c);
+        val apart         = new CopyOnWriteArrayList<List<Value>>();
+        val both          = new AtomicInteger();
+        val notifications = new AtomicInteger();
+        val lastOfA       = new AtomicReference<Value>();
+        val transactions  = 2000;
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            repository
+                    .publish(List.of(new BoundValue(aKey, Value.of(0), null), new BoundValue(cKey, Value.of(0), null)));
+            try (val subscription = broker.open("lazy", Set.of(a), bindings -> {
+                val seenA = bindings.get(a);
+                val seenC = bindings.get(c);
+                if (seenA != null) {
+                    lastOfA.set(seenA.value());
+                }
+                if (seenA != null && seenC != null) {
+                    both.incrementAndGet();
+                    if (!seenA.value().equals(seenC.value())) {
+                        apart.add(List.of(seenA.value(), seenC.value()));
+                    }
+                }
+                return notifications.incrementAndGet() % 3 == 0 ? Set.of(a) : Set.of(a, c);
+            })) {
+                for (int transaction = 1; transaction <= transactions; transaction++) {
+                    val value = Value.of(transaction);
+                    repository.publish(List.of(new BoundValue(aKey, value, null), new BoundValue(cKey, value, null)));
+                }
+                await().atMost(Duration.ofSeconds(10))
+                        .untilAsserted(() -> assertThat(lastOfA).hasValue(Value.of(transactions)));
+                assertThat(apart).as("pairs that never were bound together").isEmpty();
+                assertThat(both).as("notifications that carried both attributes").hasPositiveValue();
+            }
+        }
+    }
+
     private static void assertPair(Map<AttributeFinderInvocation, AttributeBinding> inputs, AttributeFinderInvocation a,
             AttributeFinderInvocation c, Value expectedA, Value expectedC) {
         assertThat(inputs.get(a).value()).isEqualTo(expectedA);
@@ -152,10 +199,8 @@ class RepositoryTransactionAtomicityTests {
     }
 
     private static BoundValue binding(AttributeFinderInvocation invocation, Value value) {
-        // Publishers use ordinary numeric arguments equal to the arguments of the invocations.
-        return new BoundValue(
-                new RepositoryKey(null, invocation.attributeName().full(), List.of(Value.of(1)), invocation.pdpId()),
-                value, null);
+        // The key carries the argument of the invocation, so that the broker pauses when it looks the key up.
+        return new BoundValue(RepositoryKey.fromInvocation(invocation), value, null);
     }
 
     private static AttributeFinderInvocation invocation(String name, List<Value> arguments) {
@@ -181,9 +226,9 @@ class RepositoryTransactionAtomicityTests {
         }
 
         void onKeyHash(LookupNumber number) {
-            // Only the transfer thread's lookup of the second distinct repository key pauses the application of the
-            // transfer.
-            if (publisher != Thread.currentThread() || halfway.isDone()) {
+            // Only the lookup of the second distinct repository key while the broker applies the update of the
+            // transfer pauses. The first key is bound by then, the second is not.
+            if (publisher != Thread.currentThread() || halfway.isDone() || !isApplyingAnUpdate()) {
                 return;
             }
             if (firstLookup == null) {
@@ -193,6 +238,11 @@ class RepositoryTransactionAtomicityTests {
                 resume.orTimeout(10, TimeUnit.SECONDS).join();
             }
         }
+    }
+
+    private static boolean isApplyingAnUpdate() {
+        return StackWalker.getInstance().walk(frames -> frames.anyMatch(frame -> "apply".equals(frame.getMethodName())
+                && PolicyInformationPointAttributeBroker.class.getName().equals(frame.getClassName())));
     }
 
     private static final class LookupNumber extends BigDecimal {

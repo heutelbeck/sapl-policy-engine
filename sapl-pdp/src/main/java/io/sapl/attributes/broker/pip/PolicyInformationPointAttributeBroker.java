@@ -60,7 +60,10 @@ import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeRepository;
 import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.broker.CoalescingRunner;
-import io.sapl.attributes.broker.repository.RepositoryState;
+import io.sapl.attributes.broker.repository.BindingStatus;
+import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.broker.repository.RepositoryUpdate;
+import io.sapl.attributes.broker.repository.SubscribedBinding;
 import io.sapl.documentation.LibraryDocumentationExtractor;
 
 import lombok.NonNull;
@@ -114,26 +117,26 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
  * dependency. A notification that is requested on the stack of a source runs on
  * an independent thread.
  * <p>
- * The attribute repository is observed once per PDP id that has attribute
- * subscriptions. Every update supplies a complete {@link RepositoryState}. The
- * broker ignores updates of observations it has closed and states that are not
- * newer than the one it holds. Under the broker lock it binds every affected
- * attribute subscription from the new state, including those that differ only
- * in their options or in asking for a fresh one. Capturing the attribute
- * bindings of a subscriber uses the same lock. So no notification can capture
- * only half of an atomic update of the repository. Notifications are requested
- * after binding, outside the lock. A notification may capture an even newer
- * state if updates coalesce. The thread that expires values in the repository
- * requests notifications asynchronously, so that it can go on to later
- * expiries.
+ * The broker registers as the listener of the attribute repository and subscribes the key of every attribute
+ * subscription the attribute
+ * repository serves. The repository tells one
+ * {@link RepositoryUpdate} for every transaction that changes one of these
+ * keys. The updates are numbered. The broker applies them in the order of their
+ * numbers, and an update that arrives early waits for the ones before it. Under
+ * the broker lock it binds every attribute subscription an update concerns,
+ * including those that differ only in their options or in asking for a fresh
+ * one. Capturing the attribute bindings of a subscriber uses the same lock. So
+ * no notification can capture only half of a transaction of the repository.
+ * Notifications are requested after binding, outside the lock.
  * <p>
- * An attribute subscription that is new at the repository is bound from the
- * complete state the broker holds. All bound keys are compared with every new
- * state, because notifications can skip intermediate states and a change in an
- * earlier state still matters. A value that is published again is a new
- * attribute binding. A key that did not change keeps its attribute binding and
- * its timestamp. The timestamp is the time of observation, not the identity of
- * a transaction of the repository.
+ * Subscribing a key tells its binding and the number of the last update. The
+ * binding holds once every update up to that number is applied. Until then the
+ * attribute subscription is not bound from it. So an attribute that a policy
+ * discovers late never stands beside a value it was never bound together with.
+ * A value that is bound again is a new attribute binding. A key that a
+ * transaction does not change keeps its attribute binding and its timestamp.
+ * The timestamp is the time of observation, not the identity of a transaction
+ * of the repository.
  * <p>
  * Each subscriber has its own {@link CoalescingRunner}, which serializes its
  * notifications without a dedicated thread. The attribute bindings are captured
@@ -173,7 +176,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     static final String ERROR_HANDLE_NOT_LOADED                       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
     static final String ERROR_LISTENER_THREW                          = "The listener of subscription {} threw, which it must never do. This update is ignored: {}";
     static final String ERROR_LOAD_PROCESSOR_FAILED                   = "Failed to register PIP '%s': %s";
-    static final String ERROR_REPOSITORY_CLOSE                        = "Failed to close the repository observation for '{}'.";
+    static final String ERROR_REPOSITORY_UNSUBSCRIBE                  = "Failed to unsubscribe the attribute '{}' at the attribute repository.";
     static final String ERROR_REPOSITORY_FAILED                       = "The attribute repository failed: %s";
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "The listener of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the current attribute dependencies are kept.";
     static final String ERROR_SOURCE_NOT_ATTACHED                     = "Could not attach the source of attribute '{}' (engine invariant: attaching a source must never throw). Its subscribers observe an error value: {}";
@@ -188,7 +191,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     // The current attempt, even when two successive changes choose the same provider.
     private final Map<AttributeSubscription, SourceChange> changingSources = new HashMap<>();
     private final Map<AttributeSubscription, GracePeriod>  gracePeriods    = new HashMap<>();
-    private final Map<String, Subscriber>                  subscribers     = new HashMap<>();
+    private final Set<Subscriber>                          subscribers     = new HashSet<>();
 
     // Only blocked threads wait for a pending connection. No user code runs under the broker lock when it completes.
     private final Map<AttributeSubscription, PendingConnection> pendingConnections = new IdentityHashMap<>();
@@ -215,7 +218,14 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     // The attachment each waiting thread waits for. Guarded by the broker lock.
     private final Map<Thread, Attachment> waitingFor = new HashMap<>();
 
-    private final Map<String, RepositoryObservation> repositoryObservations = new HashMap<>();
+    // What the broker holds of the repository. Guarded by the broker lock.
+    private final Map<RepositoryKey, Set<RepositorySource>> repositorySources = new HashMap<>();
+    // The sources whose key is subscribed and whose binding holds once the updates before it are applied.
+    private final Set<RepositorySource> joiningSources = new HashSet<>();
+    // The updates that arrived before the ones with a lower number, each with the time it arrived.
+    private final Map<Long, ArrivedUpdate> earlyUpdates = new HashMap<>();
+    // The number of the last update of the repository that was applied.
+    private long appliedUpdates;
 
     private final ScheduledExecutorService      gracePeriodScheduler;
     private final @Nullable AttributeRepository attributeRepository;
@@ -272,7 +282,10 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository attributeRepository,
             @NonNull InstantSource timestampSource) {
         this.attributeRepository = attributeRepository;
-        this.timestampSource     = timestampSource;
+        if (attributeRepository != null) {
+            attributeRepository.registerListener(this::applyRepositoryUpdate);
+        }
+        this.timestampSource = timestampSource;
         val scheduler = new ScheduledThreadPoolExecutor(1, runnable -> {
             val thread = Thread.ofVirtual().unstarted(runnable);
             thread.setName("PolicyInformationPointAttributeBroker-grace-period");
@@ -586,18 +599,18 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     @Override
-    public AttributeDependenciesSubscription open(@NonNull String subscriptionId,
+    public AttributeDependenciesSubscription open(@NonNull String authorizationSubscriptionId,
             @NonNull Set<AttributeFinderInvocation> initialAttributeDependencies,
             @NonNull AttributeBindingsListener listener) {
-        if (subscriptionId.isBlank()) {
-            throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
+        if (authorizationSubscriptionId.isBlank()) {
+            throw new IllegalArgumentException(ERROR_AUTHORIZATION_SUBSCRIPTION_ID_BLANK);
         }
         val initialDependencies = new LinkedHashSet<>(initialAttributeDependencies);
         if (initialDependencies.isEmpty()) {
             throw new IllegalArgumentException(ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
         }
 
-        val subscription = new Subscriber(subscriptionId, initialDependencies, listener);
+        val subscription = new Subscriber(authorizationSubscriptionId, initialDependencies, listener);
         try {
             subscription.reconcile(initialDependencies, true);
             for (val invocation : initialDependencies) {
@@ -620,26 +633,15 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     @Override
     public void close() {
         Collection<AttributeSubscription> toClose;
-        val                               registrations = new HashMap<String, AttributeRepository.StateRegistration>();
         lock.lock();
 
         try {
             closed  = true;
             toClose = new ArrayList<>(allAttributeSubscriptions());
             // Close the subscriptions under the broker lock before releasing any sources.
-            for (val subscription : List.copyOf(subscribers.values())) {
+            for (val subscription : List.copyOf(subscribers)) {
                 subscription.detachUnderLock();
             }
-            // A source that is prepared for a change can be registered before it is the source of its attribute
-            // subscription.
-            repositoryObservations.forEach((pdpId, observation) -> {
-                if (observation.registration != null) {
-                    registrations.put(pdpId, observation.registration);
-                }
-                observation.opened.complete(null);
-                observation.sources.clear();
-            });
-            repositoryObservations.clear();
             pendingConnections.values().forEach(pending -> pending.ready.complete(null));
             pendingConnections.clear();
             changingSources.clear();
@@ -654,7 +656,6 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             lock.unlock();
 
         }
-        registrations.forEach(this::closeRegistration);
         for (val attributeSubscription : toClose) {
             release(attributeSubscription);
         }
@@ -761,8 +762,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * own attachment. Later non-fresh requests may reuse any live entry,
      * including one created for a still-attached fresh subscriber.
      */
-    private AttributeSubscription attributeSubscriptionFor(AttributeFinderInvocation invocation,
-            @Nullable Instant observedAt) {
+    private AttributeSubscription attributeSubscriptionFor(AttributeFinderInvocation invocation) {
         // Invocations share under their invocation, which leaves out whether they ask for a fresh one.
         val invocationKey          = invocationKey(invocation);
         val attributeSubscriptions = attributeSubscriptionsByInvocation.computeIfAbsent(invocationKey,
@@ -780,17 +780,13 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
         }
         // No reusable entry or a fresh stream was explicitly requested. Create one.
-        val              spec                  = resolve(invocationKey).orElse(null);
-        val              attributeSubscription = newAttributeSubscription(invocationKey, spec);
-        RepositorySource repository            = null;
+        val spec                  = resolve(invocationKey).orElse(null);
+        val attributeSubscription = newAttributeSubscription(invocationKey, spec);
         if (spec == null && attributeRepository != null) {
-            repository = new RepositorySource(attributeSubscription, this);
-            attributeSubscription.changeSource(repository, Optional.empty());
+            attributeSubscription.changeSource(new RepositorySource(attributeSubscription, this), Optional.empty());
         }
         attributeSubscriptions.add(attributeSubscription);
-        if (!(repository != null && observedAt != null && bindFromRepositoryState(repository, observedAt))) {
-            pendingConnections.put(attributeSubscription, new PendingConnection());
-        }
+        pendingConnections.put(attributeSubscription, new PendingConnection());
         return attributeSubscription;
     }
 
@@ -961,9 +957,35 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             lock.unlock();
         }
         switch (source) {
-        case RepositorySource repository -> repository.start();
+        case RepositorySource repository -> connectRepository(attributeSubscription, repository);
         case PipSource pip               -> connectPip(attributeSubscription, pending, pip);
         case NoSource none               -> bindUndefined(attributeSubscription, pending);
+        }
+    }
+
+    /**
+     * Subscribes the key of a repository source. A repository that cannot do so
+     * is not a reason to end a subscription: the attribute subscription is left
+     * without a source and holds the failure as an error value. A change of the
+     * source that is under way is applied afterwards.
+     */
+    private void connectRepository(AttributeSubscription attributeSubscription, RepositorySource repository) {
+        try {
+            repository.start();
+        } catch (RuntimeException failure) {
+            val          observedAt = observationTimeOrEpoch();
+            FailedSource failed     = null;
+            lock.lock();
+            try {
+                if (!closed && attributeSubscription.source() == repository && isResident(attributeSubscription)) {
+                    failed = failInPlace(attributeSubscription, failure, observedAt, true);
+                }
+            } finally {
+                lock.unlock();
+            }
+            if (failed != null) {
+                afterFailure(failed, failure);
+            }
         }
     }
 
@@ -1077,218 +1099,158 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    private static final class RepositoryObservation extends Attachment {
-        final Set<RepositorySource>                         sources = new HashSet<>();
-        final CompletableFuture<@Nullable RuntimeException> opened  = new CompletableFuture<>();
-        AttributeRepository.@Nullable StateRegistration     registration;
-        @Nullable
-        RepositoryState                                     latest;
-        @Nullable
-        Instant                                             observedAt;
-    }
+    private record ArrivedUpdate(RepositoryUpdate update, Instant observedAt) {}
 
-    /** An additional source joins the latest accepted complete state under the capture lock. */
-    private boolean bindFromRepositoryState(RepositorySource source, Instant observedAt) {
-        val observation = repositoryObservations.get(source.invocation().pdpId());
-        if (observation == null || observation.registration == null) {
-            return false;
-        }
-        observation.sources.add(source);
-        source.install(observation.latest, observedAt);
-        return true;
-    }
-
+    /**
+     * Lets the attribute repository serve a source: its key is subscribed. The
+     * repository tells the binding of the key with the number of its last update.
+     * The binding holds once every update up to that number is applied.
+     */
     void startRepositoryInvocation(RepositorySource source) {
-        val                   pdpId = source.invocation().pdpId();
-        RepositoryObservation observation;
-        boolean               acquire;
+        val repository = attributeRepository;
         lock.lock();
         try {
-            if (closed || source.isClosed() || attributeRepository == null) {
+            if (closed || source.isClosed() || repository == null) {
                 return;
             }
-            observation = repositoryObservations.get(pdpId);
-            acquire     = observation == null;
-            if (acquire) {
-                observation       = new RepositoryObservation();
-                observation.owner = Thread.currentThread();
-                repositoryObservations.put(pdpId, observation);
-            }
-            observation.sources.add(source);
-
+            repositorySources.computeIfAbsent(source.key(), absent -> new HashSet<>()).add(source);
         } finally {
             lock.unlock();
         }
-        if (acquire) {
-            acquireRepository(pdpId, observation);
+        SubscribedBinding subscribed;
+        try {
+            subscribed = AttributeSourceCall.invoke(() -> repository.subscribe(source.key()));
+        } catch (Error failure) {
+            // Without this, whoever waits for the connection of the source would wait forever.
+            throw new IllegalStateException(ERROR_REPOSITORY_FAILED.formatted(failure), failure);
         }
-        awaitAttachment(observation, observation.opened);
-        if (!acquire) {
-            val observedAt = observationTimeOrEpoch();
-            lock.lock();
-            try {
-                if (!source.isClosed() && repositoryObservations.get(pdpId) == observation
-                        && observation.registration != null) {
-                    source.install(observation.latest, observedAt);
+        val     observedAt = observationTimeOrEpoch();
+        boolean stale;
+        lock.lock();
+        try {
+            stale = closed || source.isClosed();
+            if (!stale) {
+                source.subscribed(subscribed);
+                source.join(appliedUpdates, observedAt);
+                if (source.isJoining()) {
+                    joiningSources.add(source);
                 }
-            } finally {
-                lock.unlock();
             }
+        } finally {
+            lock.unlock();
+        }
+        if (stale) {
+            unsubscribe(source.key());
         }
         requestNotifications(source.owner());
     }
 
-    private void acquireRepository(String pdpId, RepositoryObservation observation) {
-        AttributeRepository.StateRegistration candidate = null;
+    /**
+     * Takes over an update the repository tells. Updates are applied in the order
+     * of their numbers. One that arrives early waits for the ones before it. All
+     * bindings of one update are in place under the broker lock before a
+     * notification can capture any of them.
+     */
+    private void applyRepositoryUpdate(RepositoryUpdate update) {
+        lock.lock();
         try {
-            val listener = new AttributeRepository.StateListener(
-                    state -> applyRepositoryState(pdpId, observation, state, Subscriber::requestNotification),
-                    state -> applyRepositoryState(pdpId, observation, state, Subscriber::requestNotificationAsync));
-            candidate = AttributeSourceCall.invoke(() -> attributeRepository.observeState(pdpId, listener));
-            val lease   = candidate;
-            val initial = AttributeSourceCall.invoke(lease::initialState);
-            listener.accept(initial);
-            Set<Subscriber> affected = Set.of();
-            lock.lock();
-            try {
-                if (!closed && repositoryObservations.get(pdpId) == observation) {
-                    observation.registration = candidate;
-                    candidate                = null;
-                    affected                 = rebindFromRepositoryState(observation);
-                    observation.opened.complete(null);
+            if (isStale(update)) {
+                return;
+            }
+        } finally {
+            lock.unlock();
+        }
+        // A binding that cannot be timestamped is still what the repository holds.
+        val observedAt = observationTimeOrEpoch();
+        val affected   = new HashSet<Subscriber>();
+        lock.lock();
+        try {
+            if (isStale(update)) {
+                return;
+            }
+            earlyUpdates.put(update.sequence(), new ArrivedUpdate(update, observedAt));
+            var next = earlyUpdates.remove(appliedUpdates + 1);
+            while (next != null) {
+                appliedUpdates++;
+                apply(next.update(), next.observedAt(), affected);
+                next = earlyUpdates.remove(appliedUpdates + 1);
+            }
+            affected.removeIf(subscriber -> !subscriber.needsNotification());
+        } finally {
+            lock.unlock();
+        }
+        affected.forEach(Subscriber::requestNotification);
+    }
+
+    /** Caller holds the broker lock. */
+    private boolean isStale(RepositoryUpdate update) {
+        return closed || update.sequence() <= appliedUpdates;
+    }
+
+    /** Caller holds the broker lock. Binds what one update tells and lets the sources join that waited for it. */
+    private void apply(RepositoryUpdate update, Instant observedAt, Set<Subscriber> affected) {
+        val unavailable = update.unavailable();
+        if (unavailable != null) {
+            val status = new BindingStatus.Unavailable(unavailable);
+            for (val sharing : List.copyOf(repositorySources.values())) {
+                for (val source : sharing) {
+                    bind(source, status, observedAt, affected);
                 }
-            } finally {
-                lock.unlock();
             }
-            affected.forEach(Subscriber::requestNotification);
-        } catch (RuntimeException failure) {
-            failRepository(pdpId, observation, failure);
-        } catch (Error failure) {
-            // Without this, readers waiting for the registration would wait forever.
-            failRepository(pdpId, observation,
-                    new IllegalStateException(ERROR_REPOSITORY_FAILED.formatted(failure), failure));
-        } finally {
-            if (candidate != null) {
-                closeRegistration(pdpId, candidate);
-            }
+        } else {
+            update.changed().forEach((key, status) -> {
+                for (val source : repositorySources.getOrDefault(key, Set.of())) {
+                    bind(source, status, observedAt, affected);
+                }
+            });
         }
-    }
-
-    private boolean newer(String pdpId, RepositoryObservation observation, RepositoryState state) {
-        return !closed && repositoryObservations.get(pdpId) == observation
-                && (observation.latest == null || state.revision() > observation.latest.revision());
-    }
-
-    private void applyRepositoryState(String pdpId, RepositoryObservation observation, RepositoryState next,
-            Consumer<Subscriber> notifySubscriber) {
-        lock.lock();
-        try {
-            if (!newer(pdpId, observation, next)) {
-                return;
-            }
-        } finally {
-            lock.unlock();
-        }
-        // A view that cannot be timestamped is still the current state of the repository.
-        val             observedAt = observationTimeOrEpoch();
-        Set<Subscriber> affected;
-        lock.lock();
-        try {
-            if (!newer(pdpId, observation, next)) {
-                return;
-            }
-            observation.observedAt = observedAt;
-            observation.latest     = next;
-            affected               = observation.registration == null ? Set.of()
-                    : rebindFromRepositoryState(observation);
-        } finally {
-            lock.unlock();
-        }
-        affected.forEach(notifySubscriber);
-    }
-
-    private static Set<Subscriber> rebindFromRepositoryState(RepositoryObservation observation) {
-        val affected = new HashSet<Subscriber>();
-        for (val source : observation.sources) {
-            if (source.install(observation.latest, observation.observedAt)) {
+        for (val source : List.copyOf(joiningSources)) {
+            if (source.join(appliedUpdates, observedAt)) {
                 affected.addAll(source.owner().subscribers());
             }
-        }
-        affected.removeIf(subscription -> !subscription.needsNotification());
-        return affected;
-    }
-
-    /**
-     * A repository that cannot be observed for a PDP id is not a reason to end a
-     * subscription. Every attribute subscription it serves for that PDP id holds an error value. A
-     * repository reports an outage as an unavailable view, so this is reached only
-     * by a repository that throws against its contract.
-     */
-    private void failRepository(String pdpId, RepositoryObservation observation, RuntimeException failure) {
-        val                                   observedAt = observationTimeOrEpoch();
-        val                                   failed     = new ArrayList<FailedSource>();
-        AttributeRepository.StateRegistration registration;
-        lock.lock();
-        try {
-            if (closed || repositoryObservations.get(pdpId) != observation) {
-                return;
+            if (!source.isJoining()) {
+                joiningSources.remove(source);
             }
-            repositoryObservations.remove(pdpId);
-            registration = observation.registration;
-            observation.opened.complete(failure);
-            for (val source : observation.sources) {
-                // A source that is still being prepared to take the place of another
-                // source is refused when it tries to, and fails the change of the source.
-                source.registrationFailed(failure);
-                val attributeSubscription = source.owner();
-                if (attributeSubscription.source() == source && isResident(attributeSubscription)) {
-                    failed.add(failInPlace(attributeSubscription, failure, observedAt, true));
-                }
-            }
-            observation.sources.clear();
-            observation.registration = null;
-        } finally {
-            lock.unlock();
-        }
-        failed.forEach(failedSource -> afterFailure(failedSource, failure));
-        if (registration != null) {
-            closeRegistration(pdpId, registration);
         }
     }
 
-    private void closeRegistration(String pdpId, AttributeRepository.StateRegistration registration) {
+    private void bind(RepositorySource source, BindingStatus status, Instant observedAt, Set<Subscriber> affected) {
+        if (source.bind(status, appliedUpdates, observedAt)) {
+            affected.addAll(source.owner().subscribers());
+        }
+    }
+
+    private void unsubscribe(RepositoryKey key) {
+        val repository = attributeRepository;
+        if (repository == null) {
+            return;
+        }
         try {
             AttributeSourceCall.invoke(() -> {
-                registration.close();
+                repository.unsubscribe(key);
                 return null;
             });
         } catch (RuntimeException failure) {
-            log.error(ERROR_REPOSITORY_CLOSE, pdpId, failure);
+            log.error(ERROR_REPOSITORY_UNSUBSCRIBE, key.name(), failure);
         }
     }
 
-    /**
-     * Closes the observation of a PDP id when its last source closes. Its identity
-     * is removed under the broker lock before detaching, so an update already in
-     * flight cannot revive it. Other sources of the PDP id keep their shared
-     * observation.
-     */
+    /** Takes a source off the repository and takes its subscription of the key back. */
     void stopRepositoryInvocation(RepositorySource source) {
-        AttributeRepository.StateRegistration toClose = null;
-        val                                   pdpId   = source.invocation().pdpId();
+        boolean subscribed;
         lock.lock();
         try {
-            val observation = repositoryObservations.get(pdpId);
-            if (observation != null && observation.sources.remove(source) && observation.sources.isEmpty()) {
-                repositoryObservations.remove(pdpId);
-                observation.opened.complete(null);
-                toClose = observation.registration;
+            val sharing = repositorySources.get(source.key());
+            if (sharing != null && sharing.remove(source) && sharing.isEmpty()) {
+                repositorySources.remove(source.key());
             }
+            joiningSources.remove(source);
+            subscribed = source.isSubscribed();
         } finally {
             lock.unlock();
         }
-        if (toClose != null) {
-            closeRegistration(pdpId, toClose);
+        if (subscribed) {
+            unsubscribe(source.key());
         }
     }
 
@@ -1427,10 +1389,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
             val binding  = switch (next) {
                          case PipSource pip               -> attributeBindingIfConnected(attributeSubscription);
-                         case RepositorySource repository -> {
-                             repository.throwIfRegistrationFailed();
-                             yield repository.attributeBinding();
-                         }
+                         case RepositorySource repository -> repository.attributeBinding();
                          case NoSource none               ->
                              Optional.of(new AttributeBinding(Value.UNDEFINED, observedAt));
                          };
@@ -1700,7 +1659,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
         private List<AttributeSubscription> detachUnderLock() {
             subscriptionClosed = true;
-            subscribers.remove(id, this);
+            subscribers.remove(this);
             val zeroed = new ArrayList<AttributeSubscription>();
             for (val attributeSubscription : attributeSubscriptions.values()) {
                 if (attributeSubscription.detach(this) <= 0 && closeIfUnused(attributeSubscription)) {
@@ -1868,71 +1827,35 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
         /**
          * The initial attribute dependencies and a set a listener returned are applied
-         * the same way, in one step under the broker lock. An attribute subscription
-         * that is new at an observed repository is bound at once and needs a timestamp
-         * for that. The clock is read outside the lock. After the lock is taken again,
-         * the handle, the selection of the source and the need for the timestamp are
-         * checked anew.
+         * the same way, in one step under the broker lock.
          */
         private @Nullable DependencyChanges reconcile(Set<AttributeFinderInvocation> next, boolean initial) {
-            Instant observedAt = null;
-            while (true) {
-                lock.lock();
-                try {
-                    if (initial) {
-                        validateNewHandle();
-                    } else if (closed || subscriptionClosed || next.equals(attributeDependencies)) {
-                        return null;
-                    }
-                    if (observedAt != null || !needsBindingTime(next)) {
-                        if (initial) {
-                            subscribers.put(id, this);
-                        }
-                        return installAttributeDependencies(next, observedAt);
-                    }
-                } finally {
-                    lock.unlock();
+            lock.lock();
+            try {
+                if (initial) {
+                    validateNewHandle();
+                    subscribers.add(this);
+                } else if (closed || subscriptionClosed || next.equals(attributeDependencies)) {
+                    return null;
                 }
-                observedAt = observationTimeOrEpoch();
+                return installAttributeDependencies(next);
+            } finally {
+                lock.unlock();
             }
-        }
-
-        private boolean needsBindingTime(Set<AttributeFinderInvocation> invocations) {
-            if (closed || subscriptionClosed || repositoryObservations.isEmpty()) {
-                return false;
-            }
-            for (val invocation : invocations) {
-                if (attributeSubscriptions.containsKey(invocation)) {
-                    continue;
-                }
-                val invocationKey = invocationKey(invocation);
-                val observation   = repositoryObservations.get(invocationKey.pdpId());
-                if (observation != null && observation.registration != null
-                        && (invocation.options().fresh()
-                                || !attributeSubscriptionsByInvocation.containsKey(invocationKey))
-                        && resolve(invocationKey).isEmpty()) {
-                    return true;
-                }
-            }
-            return false;
         }
 
         private void validateNewHandle() {
             if (closed) {
                 throw new IllegalStateException(ERROR_BROKER_CLOSED);
             }
-            if (subscribers.containsKey(id)) {
-                throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_IN_USE.formatted(id));
-            }
         }
 
-        private DependencyChanges installAttributeDependencies(Set<AttributeFinderInvocation> next,
-                @Nullable Instant observedAt) {
+        private DependencyChanges installAttributeDependencies(Set<AttributeFinderInvocation> next) {
             val toClose = new ArrayList<AttributeSubscription>();
             val pending = new LinkedHashMap<AttributeSubscription, PendingConnection>();
             for (val invocation : next) {
                 if (!attributeSubscriptions.containsKey(invocation)) {
-                    val attributeSubscription = attributeSubscriptionFor(invocation, observedAt);
+                    val attributeSubscription = attributeSubscriptionFor(invocation);
                     attributeSubscriptions.put(invocation, attributeSubscription);
                     attributeSubscription.attach(this);
                     val pendingConnection = pendingConnections.get(attributeSubscription);

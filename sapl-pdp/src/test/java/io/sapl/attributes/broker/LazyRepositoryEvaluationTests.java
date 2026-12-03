@@ -19,6 +19,7 @@ package io.sapl.attributes.broker;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,10 +52,13 @@ import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.evaluationContext;
 import static io.sapl.util.SaplTesting.parsePolicy;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @Timeout(20)
 @DisplayName("Lazy policy evaluation across atomic repository changes")
 class LazyRepositoryEvaluationTests {
+
+    private static final Duration LIMIT = Duration.ofSeconds(5);
 
     @Test
     @DisplayName("an atomic swap after discovering B reevaluates A and cannot grant access from old A and new B")
@@ -114,17 +118,23 @@ class LazyRepositoryEvaluationTests {
             }
 
             try (val subscription = opening.get(5, TimeUnit.SECONDS)) {
-                assertThat(decisions).isNotEmpty().containsOnly(Decision.NOT_APPLICABLE);
-                assertThat(evaluations).anySatisfy(evaluation -> {
-                    assertThat(evaluation.attributes()).containsOnlyKeys(a, b);
+                // A is evaluated again with its new value. B is not needed any more, whether its
+                // binding has arrived by then or not.
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(evaluations).anySatisfy(evaluation -> {
                     assertThat(evaluation.attributes().get(a).value()).isEqualTo(Value.FALSE);
-                    assertThat(evaluation.attributes().get(b).value()).isEqualTo(Value.TRUE);
                     assertThat(evaluation.result().attributeDependencies().invocations()).containsOnly(a);
+                }));
+                assertThat(decisions).isNotEmpty().containsOnly(Decision.NOT_APPLICABLE);
+                assertThat(evaluations).as("the old A never stands beside the new B").noneSatisfy(evaluation -> {
+                    assertThat(evaluation.attributes().get(a).value()).isEqualTo(Value.TRUE);
+                    assertThat(evaluation.attributes()).containsKey(b);
+                    assertThat(evaluation.attributes().get(b).value()).isEqualTo(Value.TRUE);
                 });
                 repository.publish(
                         List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.TRUE, null)));
-                assertThat(decisions).contains(Decision.PERMIT).containsOnly(Decision.NOT_APPLICABLE, Decision.PERMIT)
-                        .last().isEqualTo(Decision.PERMIT);
+                // B is discovered again and subscribed at the repository. Its binding arrives after that.
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(decisions).last().isEqualTo(Decision.PERMIT));
+                assertThat(decisions).containsOnly(Decision.NOT_APPLICABLE, Decision.PERMIT);
                 assertThat(terminations).isEmpty();
             }
         }

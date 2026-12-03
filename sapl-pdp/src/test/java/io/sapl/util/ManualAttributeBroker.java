@@ -42,7 +42,7 @@ public final class ManualAttributeBroker implements AttributeBroker {
     private volatile Set<AttributeFinderInvocation> attributeDependencies = Set.of();
 
     @Override
-    public AttributeDependenciesSubscription open(String subscriptionId,
+    public AttributeDependenciesSubscription open(String authorizationSubscriptionId,
             Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
         opened.incrementAndGet();
         attributeDependencies = initialAttributeDependencies;
