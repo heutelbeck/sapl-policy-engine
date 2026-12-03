@@ -22,7 +22,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeUpdateListener;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
@@ -70,8 +70,8 @@ import java.util.Set;
 @Slf4j
 public final class TestAttributeBroker implements AttributeBroker {
 
-    private static final String ERROR_ONUPDATE_THREW                        = "The onUpdate callback of subscription {} threw, which it must never do. This update is ignored: {}";
-    private static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY = "The onUpdate callback of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the current attribute dependencies are kept.";
+    private static final String ERROR_LISTENER_THREW                        = "The listener of subscription {} threw, which it must never do. This update is ignored: {}";
+    private static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY = "The listener of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the current attribute dependencies are kept.";
 
     private static final Instant REFERENCE = Instant.parse("2025-01-01T00:00:00Z");
 
@@ -95,7 +95,7 @@ public final class TestAttributeBroker implements AttributeBroker {
      * {@link #register(String)} followed
      * by an immediate publish to every key with this name that enters a
      * subscription's dep set. Tests that call this
-     * before {@link #open(String, Set, AttributeUpdateListener)} see the gate open in one step
+     * before {@link #open(String, Set, AttributeBindingsListener)} see the gate open in one step
      * with the primed value already in the
      * snapshot.
      */
@@ -105,7 +105,7 @@ public final class TestAttributeBroker implements AttributeBroker {
 
     @Override
     public AttributeDependenciesSubscription open(String subscriptionId,
-            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
+            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
         if (subscriptionId == null || subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
@@ -118,7 +118,7 @@ public final class TestAttributeBroker implements AttributeBroker {
             if (subs.containsKey(subscriptionId)) {
                 throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_IN_USE.formatted(subscriptionId));
             }
-            sub = new SubscriptionImpl(subscriptionId, new HashSet<>(initialAttributeDependencies), onUpdate);
+            sub = new SubscriptionImpl(subscriptionId, new HashSet<>(initialAttributeDependencies), listener);
             subs.put(subscriptionId, sub);
             applyPipPolicyToAttributeDependencies(initialAttributeDependencies);
             fireImmediately = sub.allAttributeDependenciesFulfilled();
@@ -127,7 +127,7 @@ public final class TestAttributeBroker implements AttributeBroker {
             }
         }
         if (fireImmediately) {
-            sub.fireCallback();
+            sub.requestNotification();
         }
         return sub;
     }
@@ -198,7 +198,7 @@ public final class TestAttributeBroker implements AttributeBroker {
             }
         }
         for (val sub : toFire) {
-            sub.fireCallback();
+            sub.requestNotification();
         }
     }
 
@@ -242,18 +242,18 @@ public final class TestAttributeBroker implements AttributeBroker {
     }
 
     private final class SubscriptionImpl implements AttributeDependenciesSubscription {
-        final String                   id;
-        final AttributeUpdateListener  onUpdate;
-        Set<AttributeFinderInvocation> attributeDependencies;
-        boolean                        gateOpen;
-        boolean                        closed;
+        final String                    id;
+        final AttributeBindingsListener listener;
+        Set<AttributeFinderInvocation>  attributeDependencies;
+        boolean                         gateOpen;
+        boolean                         closed;
 
         SubscriptionImpl(String id,
                 Set<AttributeFinderInvocation> attributeDependencies,
-                AttributeUpdateListener onUpdate) {
+                AttributeBindingsListener listener) {
             this.id                    = id;
             this.attributeDependencies = attributeDependencies;
-            this.onUpdate              = onUpdate;
+            this.listener              = listener;
         }
 
         @Override
@@ -285,21 +285,21 @@ public final class TestAttributeBroker implements AttributeBroker {
             return Map.copyOf(result);
         }
 
-        void fireCallback() {
+        void requestNotification() {
             Map<AttributeFinderInvocation, AttributeBinding> snapshot;
-            AttributeUpdateListener                          cb;
+            AttributeBindingsListener                        cb;
             synchronized (TestAttributeBroker.this) {
                 if (closed) {
                     return;
                 }
                 snapshot = currentSnapshot();
-                cb       = onUpdate;
+                cb       = listener;
             }
             Set<AttributeFinderInvocation> newAttributeDependencies;
             try {
-                newAttributeDependencies = cb.onUpdate(snapshot);
+                newAttributeDependencies = cb.onAttributeBindings(snapshot);
             } catch (RuntimeException e) {
-                log.error(ERROR_ONUPDATE_THREW, id, e.getMessage(), e);
+                log.error(ERROR_LISTENER_THREW, id, e.getMessage(), e);
                 return;
             }
             if (newAttributeDependencies == null || newAttributeDependencies.isEmpty()) {
@@ -325,7 +325,7 @@ public final class TestAttributeBroker implements AttributeBroker {
                 }
             }
             if (refire) {
-                fireCallback();
+                requestNotification();
             }
         }
     }

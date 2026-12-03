@@ -23,7 +23,7 @@ import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeUpdateListener;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.test.verification.MockVerificationError;
 import io.sapl.test.verification.Times;
 import lombok.val;
@@ -530,7 +530,7 @@ class MockingAttributeBrokerTests {
 
         @Override
         public synchronized AttributeDependenciesSubscription open(String subscriptionId,
-                Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
+                Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener onUpdate) {
             openCount.incrementAndGet();
             val sub = new FakeSubscription(subscriptionId, new HashSet<>(initialAttributeDependencies), onUpdate);
             subs.put(subscriptionId, sub);
@@ -564,17 +564,17 @@ class MockingAttributeBrokerTests {
                     snap.put(k, v);
                 }
             }
-            sub.onUpdate.onUpdate(Map.copyOf(snap));
+            sub.onUpdate.onAttributeBindings(Map.copyOf(snap));
         }
 
         private final class FakeSubscription implements AttributeDependenciesSubscription {
             final String                         id;
             final Set<AttributeFinderInvocation> attributeDependencies;
-            final AttributeUpdateListener        onUpdate;
+            final AttributeBindingsListener      onUpdate;
 
             FakeSubscription(String id,
                     Set<AttributeFinderInvocation> attributeDependencies,
-                    AttributeUpdateListener onUpdate) {
+                    AttributeBindingsListener onUpdate) {
                 this.id                    = id;
                 this.attributeDependencies = attributeDependencies;
                 this.onUpdate              = onUpdate;

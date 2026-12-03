@@ -21,7 +21,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.Stream;
-import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription;
+import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.Subscriber;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +38,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
 /**
- * Active invocation fed by a PIP. Compatible consumers can share one instance.
+ * Attribute subscription fed by a PIP. Compatible subscribers can share one instance.
  * A fresh request creates another instance at attachment time. A later non-fresh
  * request may reuse it, so freshness is not an exclusive lifetime lease.
  * <p>
@@ -56,8 +56,8 @@ import java.util.function.Consumer;
  * <p>
  * Accepted publications allocate distinct observation instances, including
  * repeated values under an unchanged clock. Mailbox reads retain that instance.
- * This lets each consumer recognize updates independently while first values
- * of its newly requested keys are still being collected.
+ * This lets each subscriber recognize updates independently while first values
+ * of its newly requested invocations are still being collected.
  */
 @Slf4j
 final class PolicyInformationPointAttributeSubscription implements AttributeSubscription {
@@ -80,23 +80,23 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
 
     // Subscriber index + refcount are guarded by the BROKER lock, not by this
     // class's internal lock. Walking only `subscriberRefs` keeps dispatch
-    // O(consumers-of-this-active-invocation), not O(all-broker-consumers). The
-    // map is a multiset (count per consumer) so a consumer routing several
-    // keys to this same attribute subscription is counted once for dispatch but
+    // O(subscribers-of-this-attribute-subscription), not O(all-broker-subscribers). The
+    // map is a multiset (count per subscriber) so a subscriber routing several
+    // invocations to this same attribute subscription is counted once for dispatch but
     // balanced correctly against refcount. The AtomicInteger is for static
     // analysis: the broker lock already serializes access, so atomic ops are
     // strictly redundant, but writing `refcount++` on a plain int trips
     // SonarQube's atomicity check.
-    private final Map<BrokerAttributeDependenciesSubscription, Integer> subscriberRefs = new HashMap<>();
-    private final AtomicInteger                                         refcount       = new AtomicInteger();
+    private final Map<Subscriber, Integer> subscriberRefs = new HashMap<>();
+    private final AtomicInteger            refcount       = new AtomicInteger();
 
-    private final Object                                 lock           = new Object();
+    private final Object                                 lock             = new Object();
     private Stream<Value>                                sourceStream;
-    private boolean                                      pumpStarted    = false;
-    private Optional<AttributeBinding>                   latestSnapshot = Optional.empty();
+    private boolean                                      pumpStarted      = false;
+    private Optional<AttributeBinding>                   attributeBinding = Optional.empty();
     private @Nullable StreamAttributeFinderSpecification sourceSpec;
-    private boolean                                      closed         = false;
-    private boolean                                      terminal       = false;
+    private boolean                                      closed           = false;
+    private boolean                                      terminal         = false;
 
     private final LogThrottle clockFailureLog   = new LogThrottle();
     private final LogThrottle handlerFailureLog = new LogThrottle();
@@ -105,8 +105,8 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
      * @param invocation
      * the invocation this attribute subscription serves
      * @param sourceStream
-     * the initial source stream. It may be {@code null} for terminal active
-     * invocations (no matching PIP).
+     * the initial source stream. It may be {@code null} for terminal attribute
+     * subscriptions (no matching PIP).
      * @param sourceSpec
      * the catalog spec that produced {@code sourceStream}, or {@code null} for
      * terminal attribute subscriptions. It is
@@ -164,9 +164,9 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
      * {@link Optional#empty()} if no value has been published yet.
      */
     @Override
-    public Optional<AttributeBinding> snapshot() {
+    public Optional<AttributeBinding> attributeBinding() {
         synchronized (lock) {
-            return latestSnapshot;
+            return attributeBinding;
         }
     }
 
@@ -178,7 +178,7 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
 
     void retainObservation(Optional<AttributeBinding> prior) {
         synchronized (lock) {
-            latestSnapshot = prior;
+            attributeBinding = prior;
         }
     }
 
@@ -191,33 +191,33 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
     void takeOver(Optional<AttributeBinding> prior) {
         Stream<Value> source;
         synchronized (lock) {
-            latestSnapshot = prior;
-            source         = sourceStream;
+            attributeBinding = prior;
+            source           = sourceStream;
         }
-        if (prior.isEmpty() && source instanceof AttributeStream stream) {
+        if (prior.isEmpty() && source instanceof ResilientWrappedAttributeFinder stream) {
             stream.stopAwaitingReplacementValue();
         }
     }
 
     /**
-     * Registers a consumer-side attach. Returns the new total refcount. Caller must
+     * Registers a subscriber-side attach. Returns the new total refcount. Caller must
      * hold the broker lock.
      */
     @Override
-    public int attach(BrokerAttributeDependenciesSubscription subscriber) {
+    public int attach(Subscriber subscriber) {
         subscriberRefs.merge(subscriber, 1, Integer::sum);
         return refcount.incrementAndGet();
     }
 
     /**
-     * Registers a consumer-side detach. Returns the new total refcount. If the
-     * consumer's count for this active
-     * invocation drops to zero, the consumer is removed from the subscriber index
+     * Registers a subscriber-side detach. Returns the new total refcount. If the
+     * subscriber's count for this attribute
+     * subscription drops to zero, the subscriber is removed from the subscriber index
      * (no longer eligible for dispatch).
      * Caller must hold the broker lock.
      */
     @Override
-    public int detach(BrokerAttributeDependenciesSubscription subscriber) {
+    public int detach(Subscriber subscriber) {
         val current = subscriberRefs.get(subscriber);
         if (current == null) {
             return refcount.get();
@@ -231,12 +231,12 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
     }
 
     /**
-     * Returns the current consumer set for dispatch. Caller must hold the broker
+     * Returns the current subscriber set for dispatch. Caller must hold the broker
      * lock. The returned view aliases the
      * underlying map's keySet and is invalidated by concurrent attach/detach.
      */
     @Override
-    public Set<BrokerAttributeDependenciesSubscription> subscribers() {
+    public Set<Subscriber> subscribers() {
         return subscriberRefs.keySet();
     }
 
@@ -264,8 +264,8 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
 
     /**
      * Publishes a value directly into the mailbox without involving a source
-     * stream. Used for terminal-state active
-     * invocations. An invocation with no matching PIP publishes
+     * stream. Used for terminal-state attribute
+     * subscriptions. An invocation with no matching PIP publishes
      * {@link Value#UNDEFINED} at creation time, and the
      * broker publishes a terminal value ({@link Value#UNDEFINED} on unload or
      * swap-eviction, an ErrorValue on rebind
@@ -283,7 +283,7 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
     /**
      * Atomic source rebind for hot-swap. Replaces the current source stream with a
      * fresh one without clearing the
-     * mailbox: consumers keep observing the prior value until the new stream emits
+     * mailbox: subscribers keep observing the prior value until the new stream emits
      * its first value. Closes the old
      * stream so its pump exits naturally.
      * <p>
@@ -317,7 +317,7 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
     /**
      * Idempotent. Releases the source stream and signals the pump thread to exit.
      * Mailbox state is retained for any
-     * consumer still inspecting the snapshot, but the attribute subscription should be
+     * subscriber still inspecting the attribute binding, but the attribute subscription should be
      * discarded by the broker after this
      * call.
      */
@@ -397,7 +397,7 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
                 if (publisher == null) {
                     terminal = true;
                 }
-                latestSnapshot = Optional.of(new AttributeBinding(value, observedAt));
+                attributeBinding = Optional.of(new AttributeBinding(value, observedAt));
             }
         } finally {
             admission.unlock();

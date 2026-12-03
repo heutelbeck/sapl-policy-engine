@@ -82,14 +82,15 @@ class RepositoryInstallationAtomicityTests {
                 existing.add(inputs);
                 return expanded;
             })) {
-                val subscription = (PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription) handle;
-                val signal       = (PolicyInformationPointAttributeSubscription) subscription.routingTable.get(wake);
-                val projectionA  = subscription.routingTable.get(a);
-                val projectionC  = subscription.routingTable.get(c);
+                val subscription = (PolicyInformationPointAttributeBroker.Subscriber) handle;
+                val signal       = (PolicyInformationPointAttributeSubscription) subscription.attributeSubscriptions
+                        .get(wake);
+                val projectionA  = subscription.attributeSubscriptions.get(a);
+                val projectionC  = subscription.attributeSubscriptions.get(c);
                 signal.publishImmediate(Value.FALSE);
                 assertThat(existing).singleElement()
                         .satisfies(inputs -> assertPair(inputs, a, c, Value.TRUE, Value.FALSE));
-                assertThat(subscription.routingTable.get(pending).snapshot()).isEmpty();
+                assertThat(subscription.attributeSubscriptions.get(pending).attributeBinding()).isEmpty();
 
                 val field       = privateLookupIn(PolicyInformationPointAttributeBroker.class, lookup())
                         .findVarHandle(PolicyInformationPointAttributeBroker.class, "lock", ReentrantLock.class);
@@ -110,8 +111,8 @@ class RepositoryInstallationAtomicityTests {
                     barrier.halfway.get(5, TimeUnit.SECONDS);
                     // The barrier publishes the first write and holds the second. Both committed pairs have unequal
                     // values.
-                    assertThat(projectionA.snapshot().orElseThrow().value())
-                            .isEqualTo(projectionC.snapshot().orElseThrow().value());
+                    assertThat(projectionA.attributeBinding().orElseThrow().value())
+                            .isEqualTo(projectionC.attributeBinding().orElseThrow().value());
                     notifier.start();
                     opener.start();
                     await().atMost(Duration.ofSeconds(5))

@@ -28,7 +28,7 @@ import io.sapl.api.model.Poll;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
-import io.sapl.attributes.broker.AttributeUpdateListener;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import lombok.val;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
@@ -118,7 +118,7 @@ class PipBrokerSpecTests {
             this.attributeDependencies = attributeDependencies;
         }
 
-        AttributeUpdateListener asCallback() {
+        AttributeBindingsListener asCallback() {
             return snapshot -> {
                 snapshots.add(snapshot);
                 return attributeDependencies;
@@ -155,7 +155,7 @@ class PipBrokerSpecTests {
                 val k          = key("instrumented.tracked");
                 val recorder   = new Recorder(Set.of(k));
                 val fireCount  = new AtomicInteger();
-                val countingCb = (AttributeUpdateListener) snapshot -> {
+                val countingCb = (AttributeBindingsListener) snapshot -> {
                                    fireCount.incrementAndGet();
                                    recorder.snapshots.add(snapshot);
                                    sleepUninterruptibly(Duration.ofMillis(40));

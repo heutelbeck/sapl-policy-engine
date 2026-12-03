@@ -58,8 +58,8 @@ import io.sapl.api.shared.Match;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeRepository;
-import io.sapl.attributes.broker.AttributeUpdateListener;
-import io.sapl.attributes.broker.DispatchCoalescer;
+import io.sapl.attributes.broker.AttributeBindingsListener;
+import io.sapl.attributes.broker.CoalescingRunner;
 import io.sapl.attributes.broker.repository.RepositoryState;
 import io.sapl.documentation.LibraryDocumentationExtractor;
 
@@ -73,11 +73,11 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
 /**
  * In-memory {@link AttributeBroker} backed by a runtime catalog of Policy
  * Information Points, with an optional
- * {@link AttributeRepository} fallback for invocations that have no matching
+ * {@link AttributeRepository} attribute repository for invocations that have no matching
  * PIP.
  * <p>
  * Two surfaces on one object. Consumers use the {@link AttributeBroker}
- * interface (open / close, snapshot callbacks).
+ * interface (open / close, attribute binding callbacks).
  * Plugin engines and tests use {@link #load}, {@link #swap},
  * {@link PipHandle#unload} via the returned
  * {@link PipHandle} to change the catalog at runtime.
@@ -92,56 +92,56 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
  * produces an
  * {@link PolicyInformationPointAttributeSubscription} that observes the PIP
  * exclusively. A non-match produces an
- * {@link RepositoryAttributeSubscription} that observes the fallback. No fallback
- * yields a terminal UNDEFINED active
- * invocation. The PIP is authoritative for its invocations. A PIP's UNDEFINED
+ * {@link RepositoryAttributeSubscription} that observes the attribute repository. No attribute repository
+ * yields a terminal UNDEFINED attribute
+ * subscription. The PIP is authoritative for its invocations. A PIP's UNDEFINED
  * is propagated as UNDEFINED, never
- * silently replaced by the fallback.
+ * silently replaced by the attribute repository.
  * <p>
  * Catalog selection and physical enrollment have distinct lifetimes. A catalog change
  * selects a source for every affected invocation under the routing lock. A prepared
  * source can take over only while its selection is still current. Until then the
- * previously admitted source serves the consumer. At same-shape PIP replacement
+ * previously admitted source serves the subscriber. At same-shape PIP replacement
  * its last observation carries forward until the replacement supplies a value.
- * A consumer of an unloaded PIP retains its interest across fallback, including
+ * A subscriber of an unloaded PIP retains its interest across attribute repository, including
  * the terminal UNDEFINED value when no repository is configured.
  * <p>
  * An open reserves all logical interests before calling a finder or enrolling at a repository.
  * Compatible openers share one physical enrollment. A normal open acknowledges enrollment of
- * its initial keys before returning. A lazy round reserves newly reached keys and can finish
+ * its initial invocations before returning. A lazy notification reserves newly reached invocations and can finish
  * while their finders are opening, so an update of a known input can withdraw that interest.
  * Source code can open independent observations. A synchronous nested wait for an already
  * unfinished enrollment is rejected because its owner can depend on the calling source.
- * Broker-mediated wakes on a source stack are delivered by an independent, coalescing worker.
+ * A notification requested on the stack of a source is delivered by an independent, coalescing worker.
  * <p>
  * Repository values use one observation per active PDP id.
  * A callback supplies a complete {@link RepositoryState}. The broker rejects
  * callbacks from retired observations and revisions no newer than the installed
  * view. Under its routing lock it installs every affected active projection,
  * including different timing or fresh variants of the same repository key.
- * Capturing a consumer's input map uses that same lock. Thus no evaluation can
+ * Capturing a subscriber's input map uses that same lock. Thus no evaluation can
  * capture only half of a related repository update. Notifications are requested
- * after installation, outside the lock. The eventual round may use an even
- * newer view if updates coalesce. An expiry worker requests these rounds on
+ * after installation, outside the lock. The eventual notification may use an even
+ * newer view if updates coalesce. An expiry worker requests these notifications on
  * each subscription's coalescer asynchronously so it can admit later expiries.
  * <p>
  * New repository attribute dependencies read from the installed complete view. Comparing
  * all active bindings is necessary when notifications skip intermediate
- * revisions: changes to a different key in an earlier revision still matter.
+ * revisions: changes to a different invocation in an earlier revision still matter.
  * Binding generations distinguish renewal from an unrelated source update, so
- * unchanged keys keep their existing observation timestamps. These timestamps
+ * unchanged invocations keep their existing observation timestamps. These timestamps
  * describe observation time, not source transaction identity.
  * <p>
- * Each consumer has its own {@link DispatchCoalescer}, which serializes callbacks
- * without a dedicated thread. The subscription captures a new input map before each round.
+ * Each subscriber has its own {@link CoalescingRunner}, which serializes callbacks
+ * without a dedicated thread. The subscription captures a new input map before each notification.
  * Readiness is checked again at capture. First values of a new attribute dependency set
  * are collected together. Updates of values previously delivered to this
- * consumer can start a partial round while new keys are still pending. The
- * consumer must reevaluate from the root and report an incomplete result when
+ * subscriber can start a partial notification while new invocations are still pending. The
+ * subscriber must reevaluate from the root and report an incomplete result when
  * the available inputs do not suffice. Snapshot identities distinguish accepted
  * publications from already captured notifications, including equal-value
  * renewals under a fixed clock. These identities are private observation tokens,
- * not part of policy value equality. An absent key
+ * not part of policy value equality. An absent invocation
  * in an available repository view supplies a fulfilled {@link Value#UNDEFINED}.
  * An unavailable view supplies an error value.
  * <p>
@@ -151,7 +151,7 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
  * Fresh is not an exclusive lifetime lease or a transaction boundary. Head
  * freezing belongs to the evaluation-side cache, not this broker. Zero-reference
  * invocations can remain alive for the configured grace period, allowing a new
- * consumer to reuse them without reopening the source.
+ * subscriber to reuse them without reopening the source.
  *
  * @since 4.1.0
  */
@@ -159,18 +159,18 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
 public final class PolicyInformationPointAttributeBroker implements AttributeBroker {
 
     static final String ERROR_ANNOTATION_MISSING                      = "PIP class %s is not annotated with @PolicyInformationPoint.";
-    static final String ERROR_ATTRIBUTE_DEPENDENCIES_NOT_APPLIED      = "Subscription {} could not apply the attribute dependencies of a round (engine invariant: reconciling them must never throw): {}";
+    static final String ERROR_ATTRIBUTE_DEPENDENCIES_NOT_APPLIED      = "Subscription {} could not apply the attribute dependencies of a notification (engine invariant: reconciling them must never throw): {}";
     static final String ERROR_BROKER_CLOSED                           = "Cannot open a subscription: the attribute broker is closed.";
     static final String ERROR_CATALOG_INVARIANT                       = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this. Indicates an engine bug.";
     static final String ERROR_CLOCK_FAILED                            = "The clock of the attribute broker failed (engine invariant: reading the time must never throw). Observations are recorded at the epoch: {}";
     static final String ERROR_CYCLIC_ATTRIBUTE_DEPENDENCY             = "Cyclic attribute dependency detected: attaching an attribute source waits for its own attachment.";
     static final String ERROR_HANDLE_NOT_LOADED                       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
+    static final String ERROR_LISTENER_THREW                          = "The listener of subscription {} threw, which it must never do. This update is ignored: {}";
     static final String ERROR_LOAD_PROCESSOR_FAILED                   = "Failed to register PIP '%s': %s";
-    static final String ERROR_ONUPDATE_THREW                          = "The onUpdate callback of subscription {} threw, which it must never do. This update is ignored: {}";
     static final String ERROR_REPOSITORY_CLOSE                        = "Failed to close the repository observation for '{}'.";
     static final String ERROR_REPOSITORY_FAILED                       = "The attribute repository failed: %s";
-    static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "The onUpdate callback of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the current attribute dependencies are kept.";
-    static final String ERROR_SOURCE_NOT_ATTACHED                     = "Could not attach the source of attribute '{}' (engine invariant: attaching a source must never throw). Its consumers observe an error value: {}";
+    static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "The listener of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the current attribute dependencies are kept.";
+    static final String ERROR_SOURCE_NOT_ATTACHED                     = "Could not attach the source of attribute '{}' (engine invariant: attaching a source must never throw). Its subscribers observe an error value: {}";
     static final String ERROR_SPEC_COLLISION                          = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
 
     private static final long LOG_INTERVAL_NANOS = Duration.ofMinutes(1).toNanos();
@@ -180,9 +180,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private final Map<PipHandleImpl, List<StreamAttributeFinderSpecification>> handleSpecs                        = new LinkedHashMap<>();
     private final Map<AttributeFinderInvocation, List<AttributeSubscription>>  attributeSubscriptionsByInvocation = new HashMap<>();
     // The current attempt, even when two successive changes choose the same provider.
-    private final Map<AttributeSubscription, SourceChange>             changingSources       = new HashMap<>();
-    private final Map<AttributeSubscription, GraceInterval>            pendingTeardowns      = new HashMap<>();
-    private final Map<String, BrokerAttributeDependenciesSubscription> consumerSubscriptions = new HashMap<>();
+    private final Map<AttributeSubscription, SourceChange> changingSources = new HashMap<>();
+    private final Map<AttributeSubscription, GracePeriod>  gracePeriods    = new HashMap<>();
+    private final Map<String, Subscriber>                  subscribers     = new HashMap<>();
 
     // Private completions have only blocking waiters. No user continuation can run under the routing lock.
     private final Map<AttributeSubscription, Enrollment> openings = new IdentityHashMap<>();
@@ -211,31 +211,31 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
     private final Map<RepositoryRoute, RepositoryObservation> repositoryObservations = new HashMap<>();
 
-    private final ScheduledExecutorService      teardownScheduler;
-    private final @Nullable AttributeRepository fallback;
+    private final ScheduledExecutorService      gracePeriodScheduler;
+    private final @Nullable AttributeRepository attributeRepository;
     private final InstantSource                 timestampSource;
 
     private final LogThrottle admissionFailureLog = new LogThrottle();
     private final LogThrottle clockFailureLog     = new LogThrottle();
 
-    // Set in close(). Guards open() and teardown scheduling.
+    // Set in close(). Guards open() and the start of grace periods.
     private volatile boolean closed = false;
 
-    /** No fallback. */
+    /** No attribute repository. */
     public PolicyInformationPointAttributeBroker() {
         this(null);
     }
 
     /**
-     * Constructs a broker with a fallback. Invocations that have no matching PIP
-     * are served by {@code fallback}
+     * Constructs a broker with an attribute repository. Invocations that have no matching PIP
+     * are served by {@code attributeRepository}
      * (typically an
      * {@link io.sapl.attributes.broker.repository.InMemoryAttributeRepository}).
      * PIP-served invocations
      * are served exclusively by the PIP. Runtime UNDEFINED from a PIP is propagated
      * as UNDEFINED, never silently
-     * replaced by the fallback's value. Routing is decided once when an active
-     * invocation is created and re-evaluated
+     * replaced by the attribute repository's value. Routing is decided once when an attribute
+     * subscription is created and re-evaluated
      * only on catalog mutations ({@link #load}, {@link #swap},
      * {@link PipHandle#unload}).
      * <p>
@@ -243,13 +243,13 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * dependency is gone is an option of its invocation,
      * {@link io.sapl.api.attributes.AttributeOptions#gracePeriod()}.
      *
-     * @param fallback
+     * @param attributeRepository
      * repository that serves invocations with no matching PIP. {@code null} means
-     * consumers see UNDEFINED
+     * subscribers see UNDEFINED
      * for unmatched invocations.
      */
-    public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository fallback) {
-        this(fallback, InstantSource.system());
+    public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository attributeRepository) {
+        this(attributeRepository, InstantSource.system());
     }
 
     /**
@@ -258,26 +258,26 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * with an explicit source for
      * attribute value-arrival timestamps. The source is read whenever a value
      * enters an attribute subscription's mailbox, so
-     * the snapshot timestamp reflects arrival time, not read time.
+     * the attribute binding timestamp reflects arrival time, not read time.
      *
-     * @param fallback
+     * @param attributeRepository
      * repository that serves invocations with no matching PIP. {@code null} means
-     * consumers see UNDEFINED
+     * subscribers see UNDEFINED
      * for unmatched invocations.
      * @param timestampSource
      * source for value-arrival timestamps
      */
-    public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository fallback,
+    public PolicyInformationPointAttributeBroker(@Nullable AttributeRepository attributeRepository,
             @NonNull InstantSource timestampSource) {
-        this.fallback        = fallback;
-        this.timestampSource = timestampSource;
+        this.attributeRepository = attributeRepository;
+        this.timestampSource     = timestampSource;
         val scheduler = new ScheduledThreadPoolExecutor(1, runnable -> {
             val thread = Thread.ofVirtual().unstarted(runnable);
-            thread.setName("PolicyInformationPointAttributeBroker-teardown");
+            thread.setName("PolicyInformationPointAttributeBroker-grace-period");
             return thread;
         });
         scheduler.setRemoveOnCancelPolicy(true);
-        this.teardownScheduler = scheduler;
+        this.gracePeriodScheduler = scheduler;
     }
 
     /**
@@ -334,30 +334,30 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             Map<StreamAttributeFinderSpecification, StreamAttributeFinderSpecification> swapped,
             List<StreamAttributeFinderSpecification> evicted) {
         val changes = new ArrayList<SourceChange>();
-        for (val active : allActive()) {
-            val prior    = changingSources.get(active);
-            val selected = prior == null ? active.sourceSpec() : prior.desired();
-            val desired  = desiredSource(active, selected, swapped, evicted);
+        for (val attributeSubscription : allAttributeSubscriptions()) {
+            val prior    = changingSources.get(attributeSubscription);
+            val selected = prior == null ? attributeSubscription.sourceSpec() : prior.desired();
+            val desired  = desiredSource(attributeSubscription, selected, swapped, evicted);
             if (desired == selected) {
                 continue;
             }
-            if (desired == active.sourceSpec() && !openings.containsKey(active)) {
-                changingSources.remove(active);
+            if (desired == attributeSubscription.sourceSpec() && !openings.containsKey(attributeSubscription)) {
+                changingSources.remove(attributeSubscription);
             } else {
-                val change = new SourceChange(active, desired);
-                changingSources.put(active, change);
+                val change = new SourceChange(attributeSubscription, desired);
+                changingSources.put(attributeSubscription, change);
                 changes.add(change);
             }
         }
         return changes;
     }
 
-    private @Nullable StreamAttributeFinderSpecification desiredSource(AttributeSubscription active,
+    private @Nullable StreamAttributeFinderSpecification desiredSource(AttributeSubscription attributeSubscription,
             @Nullable StreamAttributeFinderSpecification selected,
             Map<StreamAttributeFinderSpecification, StreamAttributeFinderSpecification> swapped,
             List<StreamAttributeFinderSpecification> evicted) {
         if (selected == null) {
-            return resolve(active.invocation()).orElse(null);
+            return resolve(attributeSubscription.invocation()).orElse(null);
         }
         val replacement = swapped.get(selected);
         if (replacement != null || evicted.contains(selected)) {
@@ -374,7 +374,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         try {
             if (change.desired() != null) {
                 replacement = newActivePipInvocation(invocation, change.desired());
-            } else if (fallback != null) {
+            } else if (attributeRepository != null) {
                 replacement = new RepositoryAttributeSubscription(invocation, this);
                 replacement.start();
             } else {
@@ -396,21 +396,21 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             replacement.start();
         }
         release(previous);
-        dispatchValue(replacement);
+        requestNotifications(replacement);
         reclaimIfOrphaned(replacement);
     }
 
     /**
      * Atomically replaces the specs registered by {@code oldHandle} with the specs
      * contributed by {@code newInstance}.
-     * Active invocations whose source resolved through {@code oldHandle} are
+     * Attribute subscriptions whose source resolved through {@code oldHandle} are
      * rebound to the matching new spec without
-     * publishing a transient value to their consumers. Specs that exist in
+     * publishing a transient value to their subscribers. Specs that exist in
      * {@code oldHandle} but have no shape match in
      * {@code newInstance} are evicted. Their attribute subscriptions migrate to the
-     * fallback when one is configured,
-     * otherwise their consumers observe {@link Value#UNDEFINED} until a matching PIP is loaded. Specs new in
-     * {@code newInstance} promote any existing fallback-backed or terminal
+     * attribute repository when one is configured,
+     * otherwise their subscribers observe {@link Value#UNDEFINED} until a matching PIP is loaded. Specs new in
+     * {@code newInstance} promote any existing repository-backed or terminal
      * attribute subscription that now resolves to them, exactly as {@link #load}
      * does, as well as serving future invocations.
      * <p>
@@ -498,7 +498,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     /**
      * Lists the currently loaded PIP handles.
      *
-     * @return an unmodifiable snapshot of currently loaded handles
+     * @return an unmodifiable attribute binding of currently loaded handles
      */
     public Set<PipHandle> catalog() {
         lock.lock();
@@ -583,20 +583,20 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     @Override
     public AttributeDependenciesSubscription open(@NonNull String subscriptionId,
             @NonNull Set<AttributeFinderInvocation> initialAttributeDependencies,
-            @NonNull AttributeUpdateListener onUpdate) {
+            @NonNull AttributeBindingsListener listener) {
         if (subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
-        val keys = new LinkedHashSet<>(initialAttributeDependencies);
-        if (keys.isEmpty()) {
+        val initialDependencies = new LinkedHashSet<>(initialAttributeDependencies);
+        if (initialDependencies.isEmpty()) {
             throw new IllegalArgumentException(ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
         }
 
-        val subscription = new BrokerAttributeDependenciesSubscription(subscriptionId, keys, onUpdate);
+        val subscription = new Subscriber(subscriptionId, initialDependencies, listener);
         try {
-            subscription.reconcile(keys, true);
-            for (val key : keys) {
-                subscription.awaitEnrollment(key);
+            subscription.reconcile(initialDependencies, true);
+            for (val invocation : initialDependencies) {
+                subscription.awaitEnrollment(invocation);
             }
             lock.lock();
             try {
@@ -608,7 +608,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             subscription.close();
             throw failure;
         }
-        subscription.fireCallback();
+        subscription.requestNotification();
         return subscription;
     }
 
@@ -620,9 +620,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
         try {
             closed        = true;
-            activeToClose = new ArrayList<>(allActive());
+            activeToClose = new ArrayList<>(allAttributeSubscriptions());
             // Seal subscriptions under the activation lock before releasing any sources.
-            for (val subscription : List.copyOf(consumerSubscriptions.values())) {
+            for (val subscription : List.copyOf(subscribers.values())) {
                 subscription.detachUnderLock();
             }
             // A route preparing a catalog handoff can have a lease before its backing is in the sharing index.
@@ -631,28 +631,28 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                     registrations.put(route, observation.registration);
                 }
                 observation.opened.complete(null);
-                observation.active.clear();
+                observation.attributeSubscriptions.clear();
             });
             repositoryObservations.clear();
             openings.values().forEach(opening -> opening.ready.complete(null));
             openings.clear();
             changingSources.clear();
-            consumerSubscriptions.clear();
+            subscribers.clear();
             attributeSubscriptionsByInvocation.clear();
-            for (val teardownTask : pendingTeardowns.values()) {
+            for (val teardownTask : gracePeriods.values()) {
                 teardownTask.future.cancel(false);
             }
-            pendingTeardowns.clear();
+            gracePeriods.clear();
         } finally {
 
             lock.unlock();
 
         }
         registrations.forEach(this::closeRegistration);
-        for (val active : activeToClose) {
-            release(active);
+        for (val attributeSubscription : activeToClose) {
+            release(attributeSubscription);
         }
-        teardownScheduler.shutdownNow();
+        gracePeriodScheduler.shutdownNow();
     }
 
     private static String readNamespace(Object instance) {
@@ -746,22 +746,21 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * {@code fresh=true}: always creates a new attribute subscription and appends it to
      * the per-invocation list.
      * {@code fresh=false}: attaches to the first live entry in that list,
-     * cancelling any pending teardown on it (warm
-     * reconnect during the grace window).
+     * cancelling its grace period (warm
+     * reconnect during the grace period).
      * <p>
      * The list is keyed by the normalized invocation, which drops the {@code fresh}
      * flag. Fresh and non-fresh subscriptions for an otherwise-identical
      * invocation land in the same list. Fresh requests bypass reuse for their
      * own attachment. Later non-fresh requests may reuse any live entry,
-     * including one created for a still-attached fresh consumer.
+     * including one created for a still-attached fresh subscriber.
      */
-    private AttributeSubscription attributeSubscriptionFor(AttributeFinderInvocation key,
+    private AttributeSubscription attributeSubscriptionFor(AttributeFinderInvocation invocation,
             @Nullable Instant observedAt) {
-        val invocation = key;
-        // Normalize to ignore the "fresh" flag for deduping. Ugly but functional.
-        val normalizedInvocation   = normalizeInvocation(invocation);
-        val attributeSubscriptions = attributeSubscriptionsByInvocation.computeIfAbsent(normalizedInvocation,
-                key2 -> new ArrayList<>());
+        // Invocations share under their invocation, which leaves out whether they ask for a fresh one.
+        val invocationKey          = invocationKey(invocation);
+        val attributeSubscriptions = attributeSubscriptionsByInvocation.computeIfAbsent(invocationKey,
+                absent -> new ArrayList<>());
         if (!invocation.options().fresh()) {
             // Attempt to reuse an existing attribute subscription.
             for (val candidate : attributeSubscriptions) {
@@ -769,39 +768,40 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                 // lock before calling close(), so a candidate found here should never be
                 // closed. Inexpensive safety net for that invariant.
                 if (!candidate.isClosed()) {
-                    cancelPendingTeardown(candidate);
+                    cancelGracePeriod(candidate);
                     return candidate;
                 }
             }
         }
         // No reusable entry or a fresh stream was explicitly requested. Create one.
-        val                   spec = resolve(normalizedInvocation).orElse(null);
-        AttributeSubscription active;
-        if (spec == null && fallback != null) {
-            active = new RepositoryAttributeSubscription(normalizedInvocation, this);
+        val                   spec = resolve(invocationKey).orElse(null);
+        AttributeSubscription attributeSubscription;
+        if (spec == null && attributeRepository != null) {
+            attributeSubscription = new RepositoryAttributeSubscription(invocationKey, this);
         } else {
-            active = unstartedPip(normalizedInvocation, spec);
+            attributeSubscription = unstartedPip(invocationKey, spec);
         }
-        attributeSubscriptions.add(active);
-        if (!(active instanceof RepositoryAttributeSubscription repo && observedAt != null
-                && projectCurrentView(repo, observedAt))) {
-            openings.put(active, new Enrollment());
+        attributeSubscriptions.add(attributeSubscription);
+        if (!(attributeSubscription instanceof RepositoryAttributeSubscription repo && observedAt != null
+                && bindFromRepositoryState(repo, observedAt))) {
+            openings.put(attributeSubscription, new Enrollment());
         }
-        return active;
+        return attributeSubscription;
     }
 
     /** A provisional cold source cannot contribute data until its enrollment wins admission. */
-    private Optional<AttributeBinding> admittedSnapshot(AttributeSubscription active) {
-        return openings.containsKey(active) ? Optional.empty() : active.snapshot();
+    private Optional<AttributeBinding> admittedAttributeBinding(AttributeSubscription attributeSubscription) {
+        return openings.containsKey(attributeSubscription) ? Optional.empty()
+                : attributeSubscription.attributeBinding();
     }
 
     /**
      * Returns the invocation with its {@code fresh} flag zeroed. Used as the
-     * dedup-map key so consumers with different
+     * dedup-map key so subscribers with different
      * {@code fresh} values for the same underlying attribute share a per-invocation
      * list.
      */
-    private static AttributeFinderInvocation normalizeInvocation(AttributeFinderInvocation invocation) {
+    private static AttributeFinderInvocation invocationKey(AttributeFinderInvocation invocation) {
         val options = invocation.options();
         if (!options.fresh()) {
             return invocation;
@@ -820,13 +820,13 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             @Nullable StreamAttributeFinderSpecification spec) {
         val holder = new PolicyInformationPointAttributeSubscription[1];
         holder[0] = new PolicyInformationPointAttributeSubscription(invocation, null, spec, this::observationTime,
-                value -> dispatchValue(holder[0]), lock);
+                value -> requestNotifications(holder[0]), lock);
         return holder[0];
     }
 
-    private static void release(AttributeSubscription active) {
+    private static void release(AttributeSubscription attributeSubscription) {
         AttributeSourceCall.invoke(() -> {
-            active.close();
+            attributeSubscription.close();
             return null;
         });
     }
@@ -879,14 +879,14 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     /** Initial callers acknowledge enrollment. A lazy reconciliation only reserves a worker. */
-    private void enroll(AttributeSubscription active, Enrollment opening, boolean wait) {
+    private void enroll(AttributeSubscription attributeSubscription, Enrollment opening, boolean wait) {
         val     onThisStack = wait && AttributeSourceCall.active();
         @Nullable
         Thread  worker      = null;
         boolean claim;
         lock.lock();
         try {
-            if (openings.get(active) != opening) {
+            if (openings.get(attributeSubscription) != opening) {
                 return;
             }
             claim           = !opening.claimed;
@@ -896,7 +896,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                 if (onThisStack) {
                     opening.owner = Thread.currentThread();
                 } else {
-                    worker        = Thread.ofVirtual().unstarted(() -> finishEnrollment(active, opening));
+                    worker        = Thread.ofVirtual()
+                            .unstarted(() -> finishEnrollment(attributeSubscription, opening));
                     opening.owner = worker;
                 }
             }
@@ -906,33 +907,34 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (worker != null) {
             worker.start();
         } else if (claim) {
-            finishEnrollment(active, opening);
+            finishEnrollment(attributeSubscription, opening);
         }
         if (wait) {
             awaitAttachment(opening, opening.ready);
         }
     }
 
-    private void finishEnrollment(AttributeSubscription active, Enrollment opening) {
+    private void finishEnrollment(AttributeSubscription attributeSubscription, Enrollment opening) {
         try {
-            prepare(active, opening);
+            prepare(attributeSubscription, opening);
             lock.lock();
             try {
-                if (!changingSources.containsKey(active) && openings.remove(active, opening)) {
+                if (!changingSources.containsKey(attributeSubscription)
+                        && openings.remove(attributeSubscription, opening)) {
                     opening.ready.complete(null);
                 }
             } finally {
                 lock.unlock();
             }
-            dispatchValue(active);
+            requestNotifications(attributeSubscription);
         } catch (RuntimeException failure) {
-            failAdmission(active, opening, null, failure);
+            failAdmission(attributeSubscription, opening, null, failure);
         }
     }
 
-    private void prepare(AttributeSubscription active, Enrollment opening) {
-        if (!(active instanceof PolicyInformationPointAttributeSubscription pip)) {
-            active.start();
+    private void prepare(AttributeSubscription attributeSubscription, Enrollment opening) {
+        if (!(attributeSubscription instanceof PolicyInformationPointAttributeSubscription pip)) {
+            attributeSubscription.start();
             return;
         }
         val spec = pip.sourceSpec();
@@ -940,13 +942,14 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             pip.publishImmediate(Value.UNDEFINED);
             return;
         }
-        val     invocation = active.invocation();
-        val     prepared   = AttributeSourceCall.invoke(() -> new AttributeStream(invocation,
+        val     invocation = attributeSubscription.invocation();
+        val     prepared   = AttributeSourceCall.invoke(() -> new ResilientWrappedAttributeFinder(invocation,
                 openSyncFirstThenLazy(innerStreamSupplier(spec, invocation)), false));
         boolean accepted;
         lock.lock();
         try {
-            accepted = openings.get(active) == opening && !changingSources.containsKey(active) && !closed;
+            accepted = openings.get(attributeSubscription) == opening
+                    && !changingSources.containsKey(attributeSubscription) && !closed;
             if (accepted) {
                 pip.installPrepared(prepared);
             }
@@ -967,10 +970,11 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      */
     private PolicyInformationPointAttributeSubscription newActivePipInvocation(AttributeFinderInvocation invocation,
             StreamAttributeFinderSpecification spec) {
-        val active = unstartedPip(invocation, spec);
-        active.installPrepared(AttributeSourceCall.invoke(() -> new AttributeStream(invocation,
-                openSyncFirstThenLazy(innerStreamSupplier(spec, invocation)), true)));
-        return active;
+        val attributeSubscription = unstartedPip(invocation, spec);
+        attributeSubscription
+                .installPrepared(AttributeSourceCall.invoke(() -> new ResilientWrappedAttributeFinder(invocation,
+                        openSyncFirstThenLazy(innerStreamSupplier(spec, invocation)), true)));
+        return attributeSubscription;
     }
 
     /**
@@ -990,7 +994,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * would surface the transient failure on
      * the caller's thread instead of recovering under backoff.
      * <p>
-     * The wrapper is {@link AutoCloseable} so the consumer (the AttributeStream)
+     * The wrapper is {@link AutoCloseable} so the subscriber (the AttributeStream)
      * can release the synchronously-opened
      * stream if it is closed before the pump consumed it. Without this, fast
      * activate-then-deactivate churn leaks PIP
@@ -1011,7 +1015,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             try {
                 opened = delegate.get();
             } catch (RuntimeException | Error e) {
-                // An Error of a PIP, such as a missing class, is retried by the pump and reaches the consumers as an
+                // An Error of a PIP, such as a missing class, is retried by the pump and reaches the subscribers as an
                 // error value.
                 log.debug("Synchronous first open threw; pump will retry: {}", e.getMessage());
                 opened = null;
@@ -1045,8 +1049,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     private static final class RepositoryObservation extends Attachment {
-        final Set<RepositoryAttributeSubscription>          active = new HashSet<>();
-        final CompletableFuture<@Nullable RuntimeException> opened = new CompletableFuture<>();
+        final Set<RepositoryAttributeSubscription>          attributeSubscriptions = new HashSet<>();
+        final CompletableFuture<@Nullable RuntimeException> opened                 = new CompletableFuture<>();
         AttributeRepository.@Nullable StateRegistration     registration;
         @Nullable
         RepositoryState                                     latest;
@@ -1055,23 +1059,23 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     /** An additional projection joins the latest accepted complete view under the capture lock. */
-    private boolean projectCurrentView(RepositoryAttributeSubscription active, Instant observedAt) {
-        val observation = repositoryObservations.get(new RepositoryRoute(active.invocation()));
+    private boolean bindFromRepositoryState(RepositoryAttributeSubscription attributeSubscription, Instant observedAt) {
+        val observation = repositoryObservations.get(new RepositoryRoute(attributeSubscription.invocation()));
         if (observation == null || observation.registration == null) {
             return false;
         }
-        observation.active.add(active);
-        active.install(observation.latest, observedAt);
+        observation.attributeSubscriptions.add(attributeSubscription);
+        attributeSubscription.install(observation.latest, observedAt);
         return true;
     }
 
-    void startRepositoryInvocation(RepositoryAttributeSubscription active) {
-        val                   route = new RepositoryRoute(active.invocation());
+    void startRepositoryInvocation(RepositoryAttributeSubscription attributeSubscription) {
+        val                   route = new RepositoryRoute(attributeSubscription.invocation());
         RepositoryObservation observation;
         boolean               acquire;
         lock.lock();
         try {
-            if (closed || active.isClosed() || fallback == null) {
+            if (closed || attributeSubscription.isClosed() || attributeRepository == null) {
                 return;
             }
             observation = repositoryObservations.get(route);
@@ -1081,7 +1085,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                 observation.owner = Thread.currentThread();
                 repositoryObservations.put(route, observation);
             }
-            observation.active.add(active);
+            observation.attributeSubscriptions.add(attributeSubscription);
 
         } finally {
             lock.unlock();
@@ -1094,42 +1098,40 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             val observedAt = observationTimeOrEpoch();
             lock.lock();
             try {
-                if (!active.isClosed() && repositoryObservations.get(route) == observation
+                if (!attributeSubscription.isClosed() && repositoryObservations.get(route) == observation
                         && observation.registration != null) {
-                    active.install(observation.latest, observedAt);
+                    attributeSubscription.install(observation.latest, observedAt);
                 }
             } finally {
                 lock.unlock();
             }
         }
-        dispatchValue(active);
+        requestNotifications(attributeSubscription);
     }
 
     private void acquireRepository(RepositoryRoute route, RepositoryObservation observation) {
         AttributeRepository.StateRegistration candidate = null;
         try {
             val listener = new AttributeRepository.StateListener(
-                    state -> installRepositoryState(route, observation, state,
-                            BrokerAttributeDependenciesSubscription::fireCallback),
-                    state -> installRepositoryState(route, observation, state,
-                            BrokerAttributeDependenciesSubscription::fireCallbackAsync));
-            candidate = AttributeSourceCall.invoke(() -> fallback.observeState(route.pdpId(), listener));
+                    state -> applyRepositoryState(route, observation, state, Subscriber::requestNotification),
+                    state -> applyRepositoryState(route, observation, state, Subscriber::requestNotificationAsync));
+            candidate = AttributeSourceCall.invoke(() -> attributeRepository.observeState(route.pdpId(), listener));
             val lease   = candidate;
             val initial = AttributeSourceCall.invoke(lease::initialState);
             listener.accept(initial);
-            Set<BrokerAttributeDependenciesSubscription> affected = Set.of();
+            Set<Subscriber> affected = Set.of();
             lock.lock();
             try {
                 if (!closed && repositoryObservations.get(route) == observation) {
                     observation.registration = candidate;
                     candidate                = null;
-                    affected                 = installProjections(observation);
+                    affected                 = rebindFromRepositoryState(observation);
                     observation.opened.complete(null);
                 }
             } finally {
                 lock.unlock();
             }
-            affected.forEach(BrokerAttributeDependenciesSubscription::fireCallback);
+            affected.forEach(Subscriber::requestNotification);
         } catch (RuntimeException failure) {
             failRepository(route, observation, failure);
         } catch (Error failure) {
@@ -1148,8 +1150,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                 && (observation.latest == null || state.revision() > observation.latest.revision());
     }
 
-    private void installRepositoryState(RepositoryRoute route, RepositoryObservation observation, RepositoryState next,
-            Consumer<BrokerAttributeDependenciesSubscription> notifySubscriber) {
+    private void applyRepositoryState(RepositoryRoute route, RepositoryObservation observation, RepositoryState next,
+            Consumer<Subscriber> notifySubscriber) {
         lock.lock();
         try {
             if (!newer(route, observation, next)) {
@@ -1159,8 +1161,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             lock.unlock();
         }
         // A view that cannot be timestamped is still the current state of the repository.
-        val                                          observedAt = observationTimeOrEpoch();
-        Set<BrokerAttributeDependenciesSubscription> affected;
+        val             observedAt = observationTimeOrEpoch();
+        Set<Subscriber> affected;
         lock.lock();
         try {
             if (!newer(route, observation, next)) {
@@ -1168,27 +1170,28 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
             observation.observedAt = observedAt;
             observation.latest     = next;
-            affected               = observation.registration == null ? Set.of() : installProjections(observation);
+            affected               = observation.registration == null ? Set.of()
+                    : rebindFromRepositoryState(observation);
         } finally {
             lock.unlock();
         }
         affected.forEach(notifySubscriber);
     }
 
-    private static Set<BrokerAttributeDependenciesSubscription> installProjections(RepositoryObservation observation) {
-        val affected = new HashSet<BrokerAttributeDependenciesSubscription>();
-        for (val active : observation.active) {
-            if (active.install(observation.latest, observation.observedAt)) {
-                affected.addAll(active.subscribers());
+    private static Set<Subscriber> rebindFromRepositoryState(RepositoryObservation observation) {
+        val affected = new HashSet<Subscriber>();
+        for (val attributeSubscription : observation.attributeSubscriptions) {
+            if (attributeSubscription.install(observation.latest, observation.observedAt)) {
+                affected.addAll(attributeSubscription.subscribers());
             }
         }
-        affected.removeIf(subscription -> !subscription.isReadyForRound());
+        affected.removeIf(subscription -> !subscription.needsNotification());
         return affected;
     }
 
     /**
      * A repository route that cannot be registered is not a reason to end a
-     * subscription. Every key the route serves observes an error value. A
+     * subscription. Every invocation the route serves observes an error value. A
      * repository reports an outage as an unavailable view, so this is reached only
      * by a repository that throws against its contract.
      */
@@ -1205,16 +1208,16 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             repositoryObservations.remove(route);
             registration = observation.registration;
             observation.opened.complete(failure);
-            for (val active : observation.active) {
+            for (val attributeSubscription : observation.attributeSubscriptions) {
                 // A projection that is still being prepared for a catalog handoff is not
                 // resident. Its handoff is refused and fails the source it would replace.
-                active.retire(failure);
-                if (isResident(active)) {
-                    substitutions.add(substituteFailed(active, failure, observedAt, true));
-                    retired.add(active);
+                attributeSubscription.retire(failure);
+                if (isResident(attributeSubscription)) {
+                    substitutions.add(substituteFailed(attributeSubscription, failure, observedAt, true));
+                    retired.add(attributeSubscription);
                 }
             }
-            observation.active.clear();
+            observation.attributeSubscriptions.clear();
             observation.registration = null;
         } finally {
             lock.unlock();
@@ -1241,15 +1244,16 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * Retires the route's observation when its final active projection closes.
      * Remove its identity under the routing lock before detaching, so a callback
      * already in flight cannot revive the retired view. Other active repository
-     * keys on the route keep their shared observation.
+     * invocations on the route keep their shared observation.
      */
-    void stopRepositoryInvocation(RepositoryAttributeSubscription active) {
+    void stopRepositoryInvocation(RepositoryAttributeSubscription attributeSubscription) {
         AttributeRepository.StateRegistration toClose = null;
         lock.lock();
         try {
-            val route       = new RepositoryRoute(active.invocation());
+            val route       = new RepositoryRoute(attributeSubscription.invocation());
             val observation = repositoryObservations.get(route);
-            if (observation != null && observation.active.remove(active) && observation.active.isEmpty()) {
+            if (observation != null && observation.attributeSubscriptions.remove(attributeSubscription)
+                    && observation.attributeSubscriptions.isEmpty()) {
                 repositoryObservations.remove(route);
                 observation.opened.complete(null);
                 toClose = observation.registration;
@@ -1258,7 +1262,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             lock.unlock();
         }
         if (toClose != null) {
-            closeRegistration(new RepositoryRoute(active.invocation()), toClose);
+            closeRegistration(new RepositoryRoute(attributeSubscription.invocation()), toClose);
         }
     }
 
@@ -1272,31 +1276,33 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     /**
      * A source that cannot be attached is not a reason to end a subscription. Only
      * while the failed producer or enrollment still owns the selected source, its
-     * consumers move to a substitute that holds the failure as an error value.
+     * subscribers move to a substitute that holds the failure as an error value.
      */
-    private void failAdmission(AttributeSubscription active, @Nullable Enrollment expected,
+    private void failAdmission(AttributeSubscription attributeSubscription, @Nullable Enrollment expected,
             @Nullable SourceChange selection, RuntimeException failure) {
         val          observedAt = observationTimeOrEpoch();
         Substitution substitution;
         lock.lock();
         try {
-            if (!isResident(active) || expected != null && openings.get(active) != expected
-                    || (expected != null || selection != null) && changingSources.get(active) != selection) {
+            if (!isResident(attributeSubscription)
+                    || expected != null && openings.get(attributeSubscription) != expected
+                    || (expected != null || selection != null)
+                            && changingSources.get(attributeSubscription) != selection) {
                 return;
             }
             // A change of the source that failed itself is not carried over: it would fail again.
-            substitution = substituteFailed(active, failure, observedAt, selection == null);
+            substitution = substituteFailed(attributeSubscription, failure, observedAt, selection == null);
         } finally {
             lock.unlock();
         }
-        release(active);
+        release(attributeSubscription);
         admit(substitution, failure);
     }
 
     /** Caller holds the routing lock. */
-    private boolean isResident(AttributeSubscription active) {
-        val residents = attributeSubscriptionsByInvocation.get(active.invocation());
-        return residents != null && residents.contains(active);
+    private boolean isResident(AttributeSubscription attributeSubscription) {
+        val residents = attributeSubscriptionsByInvocation.get(attributeSubscription.invocation());
+        return residents != null && residents.contains(attributeSubscription);
     }
 
     /**
@@ -1322,38 +1328,38 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private record Substitution(AttributeSubscription substitute, @Nullable SourceChange pending) {}
 
     /**
-     * Caller holds the routing lock, and {@code active} is resident. The substitute
+     * Caller holds the routing lock, and {@code attributeSubscription} is resident. The substitute
      * has no source. It holds the failure as an error value and takes over the
-     * place and the consumers of {@code active}. A change of the source
-     * that was under way for {@code active} is carried over to the substitute if
+     * place and the subscribers of {@code attributeSubscription}. A change of the source
+     * that was under way for {@code attributeSubscription} is carried over to the substitute if
      * {@code carryPendingChange} is set. Otherwise the source is selected anew when
-     * a PIP for the attribute is loaded, or for a consumer that attaches after the
+     * a PIP for the attribute is loaded, or for a subscriber that attaches after the
      * substitute was retired.
      */
-    private Substitution substituteFailed(AttributeSubscription active, RuntimeException failure, Instant observedAt,
-            boolean carryPendingChange) {
-        val invocation = active.invocation();
+    private Substitution substituteFailed(AttributeSubscription attributeSubscription, RuntimeException failure,
+            Instant observedAt, boolean carryPendingChange) {
+        val invocation = attributeSubscription.invocation();
         val substitute = unstartedPip(invocation, null);
         substitute.retainObservation(Optional.of(new AttributeBinding(Value.error(failure), observedAt)));
-        val opening = openings.remove(active);
+        val opening = openings.remove(attributeSubscription);
         if (opening != null) {
             opening.ready.complete(null);
         }
-        val          underWay = changingSources.remove(active);
+        val          underWay = changingSources.remove(attributeSubscription);
         SourceChange pending  = null;
         if (carryPendingChange && underWay != null) {
             pending = new SourceChange(substitute, underWay.desired());
             changingSources.put(substitute, pending);
         }
-        cancelPendingTeardown(active);
+        cancelGracePeriod(attributeSubscription);
         val residents = attributeSubscriptionsByInvocation.get(invocation);
-        residents.set(residents.indexOf(active), substitute);
-        reroute(active, substitute);
+        residents.set(residents.indexOf(attributeSubscription), substitute);
+        reroute(attributeSubscription, substitute);
         return new Substitution(substitute, pending);
     }
 
     /**
-     * Lets the consumers of a substitute see its error value and completes the
+     * Lets the subscribers of a substitute see its error value and completes the
      * change of the source it took over. Called without the routing lock.
      */
     private void admit(Substitution substitution, RuntimeException failure) {
@@ -1362,7 +1368,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             log.error(ERROR_SOURCE_NOT_ATTACHED, substitute.invocation().attributeName().full(), failure.getMessage(),
                     failure);
         }
-        dispatchValue(substitute);
+        requestNotifications(substitute);
         val pending = substitution.pending();
         if (pending == null) {
             reclaimIfOrphaned(substitute);
@@ -1374,15 +1380,15 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    /** Caller holds the routing lock. Moves every consumer of {@code previous} to {@code replacement}. */
+    /** Caller holds the routing lock. Moves every subscriber of {@code previous} to {@code replacement}. */
     private static void reroute(AttributeSubscription previous, AttributeSubscription replacement) {
         val subscribersSnapshot = new ArrayList<>(previous.subscribers());
-        for (val consumer : subscribersSnapshot) {
-            for (val entry : consumer.routingTable.entrySet()) {
+        for (val subscriber : subscribersSnapshot) {
+            for (val entry : subscriber.attributeSubscriptions.entrySet()) {
                 if (entry.getValue() == previous) {
                     entry.setValue(replacement);
-                    previous.detach(consumer);
-                    replacement.attach(consumer);
+                    previous.detach(subscriber);
+                    replacement.attach(subscriber);
                 }
             }
         }
@@ -1390,7 +1396,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
     /**
      * Replaces {@code previous} with {@code replacement} in the per-invocation list
-     * and in every subscribed consumer's
+     * and in every subscribed subscriber's
      * routing table. A prepared repository projection must still belong to a live
      * registration at this point. Subscriber refcount is preserved across the swap.
      * <p>
@@ -1424,7 +1430,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             // absence of a source or a failure, stays until the new PIP delivers.
             if (replacement instanceof PolicyInformationPointAttributeSubscription pip
                     && replacement.sourceSpec() != null) {
-                pip.takeOver(admittedSnapshot(previous));
+                pip.takeOver(admittedAttributeBinding(previous));
             }
             changingSources.remove(previous);
             residents.set(index, replacement);
@@ -1432,7 +1438,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             if (opening != null) {
                 opening.ready.complete(null);
             }
-            cancelPendingTeardown(previous);
+            cancelGracePeriod(previous);
             reroute(previous, replacement);
             return true;
         } finally {
@@ -1441,41 +1447,42 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     /** A catalog handoff during a grace interval can create a replacement with no subscriber. */
-    private void reclaimIfOrphaned(AttributeSubscription active) {
+    private void reclaimIfOrphaned(AttributeSubscription attributeSubscription) {
         boolean releaseNow;
         lock.lock();
         try {
-            releaseNow = retireIfUnused(active);
+            releaseNow = retireIfUnused(attributeSubscription);
         } finally {
             lock.unlock();
         }
         if (releaseNow) {
-            release(active);
+            release(attributeSubscription);
         }
     }
 
     /** Drops zero-grace ownership in the same transition as the last detach. */
-    private boolean retireIfUnused(AttributeSubscription active) {
-        val residents = attributeSubscriptionsByInvocation.get(active.invocation());
-        if (active.refcount() > 0 || residents == null || !residents.contains(active)) {
+    private boolean retireIfUnused(AttributeSubscription attributeSubscription) {
+        val residents = attributeSubscriptionsByInvocation.get(attributeSubscription.invocation());
+        if (attributeSubscription.refcount() > 0 || residents == null || !residents.contains(attributeSubscription)) {
             return false;
         }
-        if (!closed && residents.size() == 1 && active.invocation().options().gracePeriod().isPositive()) {
-            if (!pendingTeardowns.containsKey(active)) {
-                scheduleTeardown(active);
+        if (!closed && residents.size() == 1
+                && attributeSubscription.invocation().options().gracePeriod().isPositive()) {
+            if (!gracePeriods.containsKey(attributeSubscription)) {
+                startGracePeriod(attributeSubscription);
             }
             return false;
         }
-        cancelPendingTeardown(active);
-        removeFromList(active);
+        cancelGracePeriod(attributeSubscription);
+        removeFromList(attributeSubscription);
         return true;
     }
 
     /**
-     * Builds the inner-stream supplier that {@link AttributeStream} calls at the
+     * Builds the inner-stream supplier that {@link ResilientWrappedAttributeFinder} calls at the
      * start of each cycle. Lets invoke-time
      * {@link RuntimeException}s propagate so the retry/burst logic in
-     * {@link AttributeStream#attemptWithRetries} treats
+     * {@link ResilientWrappedAttributeFinder#attemptWithRetries} treats
      * an open-time failure the same as a mid-stream failure (failed attempt,
      * jittered backoff, eventual
      * retries-exhausted ErrorValue). A transient connect-time error (MQTT broker
@@ -1488,10 +1495,10 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     /**
-     * Returns a snapshot of every live attribute subscription across all per-invocation
+     * Returns an attribute binding of every live attribute subscription across all per-invocation
      * lists. Caller holds the broker lock.
      */
-    private List<AttributeSubscription> allActive() {
+    private List<AttributeSubscription> allAttributeSubscriptions() {
         val everyActive = new ArrayList<AttributeSubscription>();
         for (val attributeSubscriptions : attributeSubscriptionsByInvocation.values()) {
             everyActive.addAll(attributeSubscriptions);
@@ -1521,42 +1528,42 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     /**
-     * Caller holds the broker lock. Cancels a scheduled grace-period teardown for
-     * {@code attributeSubscription}, if one is
-     * pending.
+     * Caller holds the broker lock. Cancels the grace period of
+     * {@code attributeSubscription}, if one is running.
      */
-    private void cancelPendingTeardown(AttributeSubscription attributeSubscription) {
-        val teardownTask = pendingTeardowns.remove(attributeSubscription);
-        if (teardownTask != null) {
-            teardownTask.future.cancel(false);
+    private void cancelGracePeriod(AttributeSubscription attributeSubscription) {
+        val gracePeriod = gracePeriods.remove(attributeSubscription);
+        if (gracePeriod != null) {
+            gracePeriod.future.cancel(false);
         }
     }
 
     /**
-     * Caller holds the broker lock. Schedules the attribute subscription for teardown
-     * after the grace period of its invocation.
-     * The task is idempotent against cancellation via {@link #pendingTeardowns}.
+     * Caller holds the broker lock. Starts the grace period of the attribute
+     * subscription, as long as its invocation asks for. The attribute subscription is
+     * closed when it ends.
+     * The task is idempotent against cancellation via {@link #gracePeriods}.
      */
-    private void scheduleTeardown(AttributeSubscription attributeSubscription) {
+    private void startGracePeriod(AttributeSubscription attributeSubscription) {
         if (closed) {
             // close() already tears down everything and shut down the scheduler.
             return;
         }
-        val interval = new GraceInterval();
-        interval.future = teardownScheduler.schedule(() -> runScheduledTeardown(attributeSubscription, interval),
+        val interval = new GracePeriod();
+        interval.future = gracePeriodScheduler.schedule(() -> gracePeriodElapsed(attributeSubscription, interval),
                 attributeSubscription.invocation().options().gracePeriod().toMillis(), TimeUnit.MILLISECONDS);
-        pendingTeardowns.put(attributeSubscription, interval);
+        gracePeriods.put(attributeSubscription, interval);
     }
 
-    private static final class GraceInterval {
+    private static final class GracePeriod {
         private ScheduledFuture<?> future;
     }
 
-    private void runScheduledTeardown(AttributeSubscription attributeSubscription, GraceInterval interval) {
+    private void gracePeriodElapsed(AttributeSubscription attributeSubscription, GracePeriod interval) {
         lock.lock();
 
         try {
-            if (!pendingTeardowns.remove(attributeSubscription, interval)) {
+            if (!gracePeriods.remove(attributeSubscription, interval)) {
                 return;
             }
             if (attributeSubscription.refcount() > 0) {
@@ -1575,17 +1582,17 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * Called by an {@link AttributeSubscription} on each value publication. Iterates
      * only this attribute subscription's own
      * subscriber set (a reverse index maintained by attach/detach), so dispatch is
-     * O(consumers-of-this-active-invocation), not O(all-consumers).
+     * O(subscribers-of-this-attribute-subscription), not O(all-subscribers).
      */
-    private void dispatchValue(AttributeSubscription active) {
-        List<BrokerAttributeDependenciesSubscription> toFire;
+    private void requestNotifications(AttributeSubscription attributeSubscription) {
+        List<Subscriber> toNotify;
         lock.lock();
 
         try {
-            toFire = new ArrayList<>();
-            for (val consumer : active.subscribers()) {
-                if (consumer.isReadyForRound()) {
-                    toFire.add(consumer);
+            toNotify = new ArrayList<>();
+            for (val subscriber : attributeSubscription.subscribers()) {
+                if (subscriber.needsNotification()) {
+                    toNotify.add(subscriber);
                 }
             }
         } finally {
@@ -1593,7 +1600,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             lock.unlock();
 
         }
-        toFire.forEach(BrokerAttributeDependenciesSubscription::fireCallback);
+        toNotify.forEach(Subscriber::requestNotification);
     }
 
     void unloadHandle(PipHandleImpl handle) {
@@ -1619,57 +1626,56 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     /**
-     * Subscription handle for one consumer. Owns the per-consumer routing table,
+     * Subscription handle for one subscriber. Owns the per-subscriber routing table,
      * the previously delivered inputs, and the callback.
-     * Serializes onUpdate firing through a {@link DispatchCoalescer}: rapid
-     * publishes during an in-flight
-     * {@code onUpdate} collapse into one re-fire afterwards, against the latest
-     * mailbox snapshot.
+     * Serializes the notifications through a {@link CoalescingRunner}: rapid
+     * publishes during a notification that is under way collapse into one
+     * further notification afterwards, against the latest attribute bindings.
      */
-    final class BrokerAttributeDependenciesSubscription implements AttributeDependenciesSubscription {
+    final class Subscriber implements AttributeDependenciesSubscription {
 
         final String                                          id;
-        final DispatchCoalescer                               coalescer;
-        final AttributeUpdateListener                         onUpdate;
+        final CoalescingRunner                                coalescer;
+        final AttributeBindingsListener                       listener;
         Set<AttributeFinderInvocation>                        attributeDependencies;
-        Map<AttributeFinderInvocation, AttributeSubscription> routingTable       = new HashMap<>();
-        boolean                                               subscriptionClosed = false;
+        Map<AttributeFinderInvocation, AttributeSubscription> attributeSubscriptions = new HashMap<>();
+        boolean                                               subscriptionClosed     = false;
 
         private boolean opening = true;
         private boolean enrolled;
 
-        private void awaitEnrollment(AttributeFinderInvocation key) {
+        private void awaitEnrollment(AttributeFinderInvocation invocation) {
             while (true) {
-                AttributeSubscription active;
+                AttributeSubscription attributeSubscription;
                 Enrollment            pending;
                 lock.lock();
                 try {
-                    active  = routingTable.get(key);
-                    pending = openings.get(active);
+                    attributeSubscription = attributeSubscriptions.get(invocation);
+                    pending               = openings.get(attributeSubscription);
                 } finally {
                     lock.unlock();
                 }
                 if (pending == null) {
                     return;
                 }
-                enroll(active, pending, true);
+                enroll(attributeSubscription, pending, true);
             }
         }
 
-        private final Map<AttributeFinderInvocation, AttributeBinding> deliveredInputs = new HashMap<>();
+        private final Map<AttributeFinderInvocation, AttributeBinding> deliveredBindings = new HashMap<>();
 
-        // Rate-limits the should-never-happen onUpdate contract-violation error logs to
+        // Rate-limits the should-never-happen the listener contract-violation error logs to
         // one per minute.
         private long    lastErrorLogNanos;
         private boolean errorLogged;
 
-        BrokerAttributeDependenciesSubscription(String id,
+        Subscriber(String id,
                 Set<AttributeFinderInvocation> attributeDependencies,
-                AttributeUpdateListener onUpdate) {
+                AttributeBindingsListener listener) {
             this.id                    = id;
             this.attributeDependencies = attributeDependencies;
-            this.onUpdate              = onUpdate;
-            this.coalescer             = new DispatchCoalescer(this::runOneFire);
+            this.listener              = listener;
+            this.coalescer             = new CoalescingRunner(this::notifySubscriber);
         }
 
         @Override
@@ -1687,47 +1693,48 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                 lock.unlock();
 
             }
-            for (val active : refcountZeroed) {
-                release(active);
+            for (val attributeSubscription : refcountZeroed) {
+                release(attributeSubscription);
             }
             log.trace("Closed subscription '{}'", id);
         }
 
         private List<AttributeSubscription> detachUnderLock() {
             subscriptionClosed = true;
-            consumerSubscriptions.remove(id, this);
+            subscribers.remove(id, this);
             val zeroed = new ArrayList<AttributeSubscription>();
-            for (val active : routingTable.values()) {
-                if (active.detach(this) <= 0 && retireIfUnused(active)) {
-                    zeroed.add(active);
+            for (val attributeSubscription : attributeSubscriptions.values()) {
+                if (attributeSubscription.detach(this) <= 0 && retireIfUnused(attributeSubscription)) {
+                    zeroed.add(attributeSubscription);
                 }
             }
-            routingTable.clear();
-            deliveredInputs.clear();
+            attributeSubscriptions.clear();
+            deliveredBindings.clear();
             attributeDependencies = Set.of();
             return zeroed;
         }
 
         /**
          * Caller holds the routing lock. First values wait for the entire current
-         * set. A new observation of a previously delivered live key can start a
-         * partial round. Snapshot identity distinguishes renewals even when the
+         * set. A new observation of a previously delivered live invocation can start a
+         * partial notification. The identity of an attribute binding distinguishes renewals even when the
          * value and clock are equal, and suppresses already captured notifications.
          */
-        boolean isReadyForRound() {
+        boolean needsNotification() {
             if (subscriptionClosed || opening) {
                 return false;
             }
             boolean allFulfilled  = true;
             boolean hasFirstValue = false;
-            for (val key : attributeDependencies) {
-                val active  = routingTable.get(key);
-                val current = active == null ? null : admittedSnapshot(active).orElse(null);
+            for (val invocation : attributeDependencies) {
+                val attributeSubscription = attributeSubscriptions.get(invocation);
+                val current               = attributeSubscription == null ? null
+                        : admittedAttributeBinding(attributeSubscription).orElse(null);
                 if (current == null) {
                     allFulfilled = false;
                     continue;
                 }
-                val previous = deliveredInputs.get(key);
+                val previous = deliveredBindings.get(invocation);
                 if (previous == null) {
                     hasFirstValue = true;
                 } else if (previous != current) {
@@ -1738,73 +1745,75 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
 
         /**
-         * Captures this consumer's registered keys. The caller holds the routing
+         * Captures this subscriber's registered invocations. The caller holds the routing
          * lock. Repository projections move together under that lock, and the
          * immutable result stays fixed after the lock is released. This is a
-         * round's input subset, not the entire repository view. A newly
-         * discovered key enters a subsequent round through attribute dependency handling.
+         * notification's input subset, not the entire repository view. A newly
+         * discovered invocation enters a subsequent notification through attribute dependency handling.
          * PIP admissions use the same lock. Sample each physical invocation once,
          * including a pending one, so aliases share the observation and timestamp.
          */
-        Map<AttributeFinderInvocation, AttributeBinding> currentSnapshots() {
-            val snapshotsByKey = HashMap
+        Map<AttributeFinderInvocation, AttributeBinding> captureBindings() {
+            val bindingsByInvocation = HashMap
                     .<AttributeFinderInvocation, AttributeBinding>newHashMap(attributeDependencies.size());
-            val observations   = new IdentityHashMap<AttributeSubscription, Optional<AttributeBinding>>(
+            val observations         = new IdentityHashMap<AttributeSubscription, Optional<AttributeBinding>>(
                     attributeDependencies.size());
-            for (val key : attributeDependencies) {
-                val active = routingTable.get(key);
-                if (active == null) {
+            for (val invocation : attributeDependencies) {
+                val attributeSubscription = attributeSubscriptions.get(invocation);
+                if (attributeSubscription == null) {
                     continue;
                 }
-                observations.computeIfAbsent(active, PolicyInformationPointAttributeBroker.this::admittedSnapshot)
-                        .ifPresent(snapshot -> snapshotsByKey.put(key, snapshot));
+                observations
+                        .computeIfAbsent(attributeSubscription,
+                                PolicyInformationPointAttributeBroker.this::admittedAttributeBinding)
+                        .ifPresent(binding -> bindingsByInvocation.put(invocation, binding));
             }
-            return Map.copyOf(snapshotsByKey);
+            return Map.copyOf(bindingsByInvocation);
         }
 
-        void fireCallback() {
+        void requestNotification() {
             if (!AttributeSourceCall.active()) {
-                coalescer.requestFire();
+                coalescer.requestRun();
             } else {
-                fireCallbackAsync();
+                requestNotificationAsync();
             }
         }
 
-        private void fireCallbackAsync() {
-            coalescer.requestFireAsync();
+        private void requestNotificationAsync() {
+            coalescer.requestRunAsync();
         }
 
         /**
-         * Runs one serialized round. Recheck closure and readiness under the
+         * Runs one serialized notification. Recheck closure and readiness under the
          * capture lock. Remember the actual inputs before invoking the callback,
-         * so an update during evaluation survives discovery of missing keys.
+         * so an update during evaluation survives discovery of missing invocations.
          * Capture current inputs, release the lock, invoke the
-         * evaluator, then reconcile its full attribute dependency set. An in-flight round
+         * evaluator, then reconcile its full attribute dependency set. An in-flight notification
          * keeps its captured inputs even if newer values arrive meanwhile.
          */
-        private void runOneFire() {
-            Map<AttributeFinderInvocation, AttributeBinding> snapshotsByKey;
+        private void notifySubscriber() {
+            Map<AttributeFinderInvocation, AttributeBinding> bindingsByInvocation;
             lock.lock();
             try {
                 if (subscriptionClosed || opening && !enrolled) {
                     return;
                 }
                 opening = false;
-                if (!isReadyForRound()) {
+                if (!needsNotification()) {
                     return;
                 }
-                snapshotsByKey = currentSnapshots();
-                deliveredInputs.putAll(snapshotsByKey);
+                bindingsByInvocation = captureBindings();
+                deliveredBindings.putAll(bindingsByInvocation);
             } finally {
                 lock.unlock();
             }
             Set<AttributeFinderInvocation> nextAttributeDependencies;
             try {
-                nextAttributeDependencies = onUpdate.onUpdate(snapshotsByKey);
+                nextAttributeDependencies = listener.onAttributeBindings(bindingsByInvocation);
             } catch (RuntimeException e) {
                 // Engine invariant: the callback must never throw. Defensive backstop -
                 // log loudly and survive. Never propagate onto this shared dispatch thread.
-                logRateLimited(() -> log.error(ERROR_ONUPDATE_THREW, id, e.getMessage(), e));
+                logRateLimited(() -> log.error(ERROR_LISTENER_THREW, id, e.getMessage(), e));
                 return;
             }
             if (nextAttributeDependencies == null || nextAttributeDependencies.isEmpty()) {
@@ -1815,7 +1824,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                 return;
             }
             try {
-                applyDependencyDiff(Set.copyOf(nextAttributeDependencies));
+                applyAttributeDependencies(Set.copyOf(nextAttributeDependencies));
             } catch (RuntimeException e) {
                 // Engine invariant: reconciling routes must never throw. Defensive backstop -
                 // log loudly and survive with the routes that are in place.
@@ -1833,23 +1842,24 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
 
         /**
-         * Reconciles the full set returned by this round, not a delta. New keys
+         * Reconciles the full set returned by this notification, not a delta. New invocations
          * attach to current sources. Recheck readiness after the set changes:
-         * a complete first-value set or an update of a retained known key can
-         * complete lazy discovery without another source notification. Removed keys release this
-         * consumer's references and do not by themselves request another round.
+         * a complete first-value set or an update of a retained known invocation can
+         * complete lazy discovery without another source notification. Removed invocations release this
+         * subscriber's references and do not by themselves request another notification.
          */
-        private void applyDependencyDiff(Set<AttributeFinderInvocation> nextAttributeDependencies) {
+        private void applyAttributeDependencies(Set<AttributeFinderInvocation> nextAttributeDependencies) {
             val changes = reconcile(nextAttributeDependencies, false);
             if (changes == null) {
                 return;
             }
-            for (val active : changes.retired()) {
-                Thread.startVirtualThread(() -> release(active));
+            for (val attributeSubscription : changes.retired()) {
+                Thread.startVirtualThread(() -> release(attributeSubscription));
             }
-            changes.openings().forEach((active, pending) -> enroll(active, pending, false));
+            changes.openings()
+                    .forEach((attributeSubscription, pending) -> enroll(attributeSubscription, pending, false));
             if (changes.ready()) {
-                fireCallback();
+                requestNotification();
             }
         }
 
@@ -1871,7 +1881,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                     }
                     if (observedAt != null || !needsProjectionTime(next)) {
                         if (initial) {
-                            consumerSubscriptions.put(id, this);
+                            subscribers.put(id, this);
                         }
                         return installRoutes(next, observedAt);
                     }
@@ -1882,19 +1892,20 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
         }
 
-        private boolean needsProjectionTime(Set<AttributeFinderInvocation> keys) {
+        private boolean needsProjectionTime(Set<AttributeFinderInvocation> invocations) {
             if (closed || subscriptionClosed || repositoryObservations.isEmpty()) {
                 return false;
             }
-            for (val key : keys) {
-                if (routingTable.containsKey(key)) {
+            for (val invocation : invocations) {
+                if (attributeSubscriptions.containsKey(invocation)) {
                     continue;
                 }
-                val invocation = normalizeInvocation(key);
-                val route      = repositoryObservations.get(new RepositoryRoute(invocation));
+                val invocationKey = invocationKey(invocation);
+                val route         = repositoryObservations.get(new RepositoryRoute(invocationKey));
                 if (route != null && route.registration != null
-                        && (key.options().fresh() || !attributeSubscriptionsByInvocation.containsKey(invocation))
-                        && resolve(invocation).isEmpty()) {
+                        && (invocation.options().fresh()
+                                || !attributeSubscriptionsByInvocation.containsKey(invocationKey))
+                        && resolve(invocationKey).isEmpty()) {
                     return true;
                 }
             }
@@ -1905,7 +1916,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             if (closed) {
                 throw new IllegalStateException(ERROR_BROKER_CLOSED);
             }
-            if (consumerSubscriptions.containsKey(id)) {
+            if (subscribers.containsKey(id)) {
                 throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_IN_USE.formatted(id));
             }
         }
@@ -1913,31 +1924,31 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         private RoutingChanges installRoutes(Set<AttributeFinderInvocation> next, @Nullable Instant observedAt) {
             val retired = new ArrayList<AttributeSubscription>();
             val pending = new LinkedHashMap<AttributeSubscription, Enrollment>();
-            for (val key : next) {
-                if (!routingTable.containsKey(key)) {
-                    val active = attributeSubscriptionFor(key, observedAt);
-                    routingTable.put(key, active);
-                    active.attach(this);
-                    val enrollment = openings.get(active);
+            for (val invocation : next) {
+                if (!attributeSubscriptions.containsKey(invocation)) {
+                    val attributeSubscription = attributeSubscriptionFor(invocation, observedAt);
+                    attributeSubscriptions.put(invocation, attributeSubscription);
+                    attributeSubscription.attach(this);
+                    val enrollment = openings.get(attributeSubscription);
                     if (enrollment != null) {
-                        pending.put(active, enrollment);
+                        pending.put(attributeSubscription, enrollment);
                     }
                 }
             }
-            val entries = routingTable.entrySet().iterator();
+            val entries = attributeSubscriptions.entrySet().iterator();
             while (entries.hasNext()) {
                 val entry = entries.next();
                 if (!next.contains(entry.getKey())) {
-                    val active = entry.getValue();
-                    if (active.detach(this) <= 0 && retireIfUnused(active)) {
-                        retired.add(active);
+                    val attributeSubscription = entry.getValue();
+                    if (attributeSubscription.detach(this) <= 0 && retireIfUnused(attributeSubscription)) {
+                        retired.add(attributeSubscription);
                     }
-                    deliveredInputs.remove(entry.getKey());
+                    deliveredBindings.remove(entry.getKey());
                     entries.remove();
                 }
             }
             attributeDependencies = next;
-            return new RoutingChanges(retired, pending, isReadyForRound());
+            return new RoutingChanges(retired, pending, needsNotification());
         }
 
     }

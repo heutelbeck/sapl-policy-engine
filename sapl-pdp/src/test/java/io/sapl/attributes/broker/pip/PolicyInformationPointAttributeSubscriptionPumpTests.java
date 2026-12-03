@@ -327,13 +327,13 @@ class PolicyInformationPointAttributeSubscriptionPumpTests {
             await().atMost(LIMIT).until(() -> stream.awaitCalls.get() >= 1);
 
             invocation.publishImmediate(Value.UNDEFINED);
-            await().atMost(LIMIT)
-                    .until(() -> invocation.snapshot().map(s -> Value.UNDEFINED.equals(s.value())).orElse(false));
+            await().atMost(LIMIT).until(
+                    () -> invocation.attributeBinding().map(s -> Value.UNDEFINED.equals(s.value())).orElse(false));
 
             stream.emit(Value.of("stale-after-unload"));
             await().atMost(LIMIT).until(() -> stream.awaitCalls.get() >= 2);
 
-            await().during(HOLD).atMost(LIMIT).untilAsserted(() -> assertThat(invocation.snapshot())
+            await().during(HOLD).atMost(LIMIT).untilAsserted(() -> assertThat(invocation.attributeBinding())
                     .hasValueSatisfying(s -> assertThat(s.value()).isEqualTo(Value.UNDEFINED)));
 
             invocation.close();

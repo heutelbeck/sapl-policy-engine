@@ -19,7 +19,7 @@ package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription;
+import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.Subscriber;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
@@ -28,18 +28,18 @@ import java.util.Set;
 /**
  * The broker's runtime handle for one normalized invocation. Holds the
  * current value, the subscriber index, and the refcount. It routes
- * values from a source (a PIP or the fallback repository) to attached
- * consumers.
+ * values from a source (a PIP or the attribute repository) to attached
+ * subscribers.
  * <p>
  * Two variants:
  * <ul>
  * <li>{@link PolicyInformationPointAttributeSubscription}, fed by a PIP
  * from the catalog (the normal case).</li>
  * <li>{@link RepositoryAttributeSubscription}, fed by the broker's
- * fallback repository for invocations that have no matching PIP.</li>
+ * attribute repository for invocations that have no matching PIP.</li>
  * </ul>
  * <p>
- * Subscriber index, refcount, and snapshot semantics are uniform
+ * Subscriber index, refcount, and attribute binding semantics are uniform
  * across both. The PIP broker treats them interchangeably for
  * dispatch and lifecycle.
  */
@@ -58,21 +58,21 @@ sealed interface AttributeSubscription
      * The latest value paired with the instant it arrived in this
      * invocation's mailbox, or {@link Optional#empty()} if no value has
      * arrived yet. The timestamp is the value's arrival time, not the
-     * time a consumer reads the snapshot.
+     * time a subscriber reads the attribute binding.
      * <p>
      * Retain the same {@link AttributeBinding} instance until another observation
      * is accepted. A new publication or binding generation supplies a new instance
      * even when its value and timestamp compare equal. The broker uses this private
      * identity to distinguish an update from a delayed notification already captured
-     * by a consumer. Reading the mailbox must not manufacture a new instance.
+     * by a subscriber. Reading the mailbox must not manufacture a new instance.
      */
-    Optional<AttributeBinding> snapshot();
+    Optional<AttributeBinding> attributeBinding();
 
-    int attach(BrokerAttributeDependenciesSubscription subscriber);
+    int attach(Subscriber subscriber);
 
-    int detach(BrokerAttributeDependenciesSubscription subscriber);
+    int detach(Subscriber subscriber);
 
-    Set<BrokerAttributeDependenciesSubscription> subscribers();
+    Set<Subscriber> subscribers();
 
     int refcount();
 

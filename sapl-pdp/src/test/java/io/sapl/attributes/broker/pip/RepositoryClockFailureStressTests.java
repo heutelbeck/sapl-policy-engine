@@ -218,9 +218,9 @@ class RepositoryClockFailureStressTests {
         }
 
         private RepositoryState view(long viewRevision, Value value) {
-            val bindings = new HashMap<RepositoryKey, RepositoryState.Binding>();
+            val bindings = new HashMap<RepositoryKey, RepositoryState.RepositoryBinding>();
             for (val key : bound) {
-                bindings.put(key, new RepositoryState.Binding(viewRevision, value));
+                bindings.put(key, new RepositoryState.RepositoryBinding(viewRevision, value));
             }
             return new RepositoryState(viewRevision, bindings, null);
         }

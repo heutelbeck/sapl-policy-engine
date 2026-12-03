@@ -36,22 +36,22 @@ final class RepositoryValueProjection implements Consumer<RepositoryState> {
 
     static final String ERROR_OBSERVER = "Repository value observer for '{}' threw.";
 
-    private final RepositoryKey                    key;
-    private final Consumer<Value>                  onValue;
-    private final AtomicReference<RepositoryState> pending       = new AtomicReference<>();
-    private final DispatchCoalescer                coalescer     = new DispatchCoalescer(this::deliverLatest);
-    private RepositoryState.@Nullable Presence     previousKind;
-    private RepositoryState.@Nullable Binding      previous;
-    private long                                   lastDelivered = Long.MIN_VALUE;
-    private volatile boolean                       started;
-    private volatile boolean                       closed;
+    private final RepositoryKey                         key;
+    private final Consumer<Value>                       onValue;
+    private final AtomicReference<RepositoryState>      pending       = new AtomicReference<>();
+    private final CoalescingRunner                      coalescer     = new CoalescingRunner(this::deliverLatest);
+    private RepositoryState.@Nullable Presence          previousKind;
+    private RepositoryState.@Nullable RepositoryBinding previous;
+    private long                                        lastDelivered = Long.MIN_VALUE;
+    private volatile boolean                            started;
+    private volatile boolean                            closed;
 
     void start(RepositoryState initial) {
         accept(initial);
         // This thread owns initial delivery until started is visible to publishers.
         deliverLatest();
         started = true;
-        coalescer.requestFire();
+        coalescer.requestRun();
     }
 
     @Override
@@ -59,7 +59,7 @@ final class RepositoryValueProjection implements Consumer<RepositoryState> {
         pending.accumulateAndGet(state,
                 (prior, next) -> prior == null || next.revision() > prior.revision() ? next : prior);
         if (started) {
-            coalescer.requestFire();
+            coalescer.requestRun();
         }
     }
 

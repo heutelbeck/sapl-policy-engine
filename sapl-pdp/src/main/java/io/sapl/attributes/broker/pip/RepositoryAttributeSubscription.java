@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
-import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription;
+import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker.Subscriber;
 import io.sapl.attributes.broker.repository.RepositoryKey;
 import io.sapl.attributes.broker.repository.RepositoryState;
 import lombok.val;
@@ -39,7 +39,7 @@ import lombok.val;
  * A repository key projected from its broker's shared, routed repository state.
  * The broker owns registration, revision ordering and atomic installation of all
  * active keys in the route. This projection must not request an independent
- * latest value or notify a consumer before the other projections are installed.
+ * latest value or notify a subscriber before the other projections are installed.
  * <p>
  * Installation and capture use the broker routing lock. A changed binding keeps
  * one new observation instance until its next change. An unchanged binding keeps
@@ -50,19 +50,19 @@ final class RepositoryAttributeSubscription implements AttributeSubscription {
 
     private static final AtomicLong NEXT_ID = new AtomicLong(Long.MIN_VALUE);
 
-    private final long                                                  id             = NEXT_ID.getAndIncrement();
-    private final AttributeFinderInvocation                             invocation;
-    private final RepositoryKey                                         key;
-    private final PolicyInformationPointAttributeBroker                 broker;
-    private final Map<BrokerAttributeDependenciesSubscription, Integer> subscriberRefs = new HashMap<>();
-    private final AtomicInteger                                         refcount       = new AtomicInteger();
-    private final AtomicBoolean                                         closed         = new AtomicBoolean();
+    private final long                                  id             = NEXT_ID.getAndIncrement();
+    private final AttributeFinderInvocation             invocation;
+    private final RepositoryKey                         key;
+    private final PolicyInformationPointAttributeBroker broker;
+    private final Map<Subscriber, Integer>              subscriberRefs = new HashMap<>();
+    private final AtomicInteger                         refcount       = new AtomicInteger();
+    private final AtomicBoolean                         closed         = new AtomicBoolean();
 
     // Installed and read under the broker's routing lock.
-    private @Nullable RuntimeException         registrationFailure;
-    private RepositoryState.@Nullable Presence previousKind;
-    private RepositoryState.@Nullable Binding  binding;
-    private Optional<AttributeBinding>         latestSnapshot = Optional.empty();
+    private @Nullable RuntimeException                  registrationFailure;
+    private RepositoryState.@Nullable Presence          previousKind;
+    private RepositoryState.@Nullable RepositoryBinding binding;
+    private Optional<AttributeBinding>                  attributeBinding = Optional.empty();
 
     RepositoryAttributeSubscription(AttributeFinderInvocation invocation,
             PolicyInformationPointAttributeBroker broker) {
@@ -87,18 +87,18 @@ final class RepositoryAttributeSubscription implements AttributeSubscription {
     }
 
     @Override
-    public Optional<AttributeBinding> snapshot() {
-        return latestSnapshot;
+    public Optional<AttributeBinding> attributeBinding() {
+        return attributeBinding;
     }
 
     @Override
-    public int attach(BrokerAttributeDependenciesSubscription subscriber) {
+    public int attach(Subscriber subscriber) {
         subscriberRefs.merge(subscriber, 1, Integer::sum);
         return refcount.incrementAndGet();
     }
 
     @Override
-    public int detach(BrokerAttributeDependenciesSubscription subscriber) {
+    public int detach(Subscriber subscriber) {
         val current = subscriberRefs.get(subscriber);
         if (current == null) {
             return refcount.get();
@@ -112,7 +112,7 @@ final class RepositoryAttributeSubscription implements AttributeSubscription {
     }
 
     @Override
-    public Set<BrokerAttributeDependenciesSubscription> subscribers() {
+    public Set<Subscriber> subscribers() {
         return subscriberRefs.keySet();
     }
 
@@ -154,9 +154,9 @@ final class RepositoryAttributeSubscription implements AttributeSubscription {
         if (kind == previousKind && next.equals(binding)) {
             return false;
         }
-        binding        = next;
-        previousKind   = kind;
-        latestSnapshot = Optional.of(new AttributeBinding(next.value(), observedAt));
+        binding          = next;
+        previousKind     = kind;
+        attributeBinding = Optional.of(new AttributeBinding(next.value(), observedAt));
         return true;
     }
 }

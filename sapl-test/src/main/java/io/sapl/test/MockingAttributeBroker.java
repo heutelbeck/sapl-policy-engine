@@ -21,7 +21,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeUpdateListener;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.test.MockingFunctionBroker.ArgumentMatcher;
 import io.sapl.test.MockingFunctionBroker.ArgumentMatchers;
 import io.sapl.test.verification.AttributeInvocationRecord;
@@ -158,13 +158,13 @@ public final class MockingAttributeBroker implements AttributeBroker {
             toFire = collectFireable();
         }
         for (val sub : toFire) {
-            sub.fireCallback();
+            sub.requestNotification();
         }
     }
 
     @Override
     public AttributeDependenciesSubscription open(String subscriptionId,
-            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
+            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
         if (subscriptionId == null || subscriptionId.isBlank()) {
             throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_BLANK);
         }
@@ -177,7 +177,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
             if (subs.containsKey(subscriptionId)) {
                 throw new IllegalArgumentException(ERROR_SUBSCRIPTION_ID_IN_USE.formatted(subscriptionId));
             }
-            sub = new SubscriptionImpl(subscriptionId, new HashSet<>(initialAttributeDependencies), onUpdate);
+            sub = new SubscriptionImpl(subscriptionId, new HashSet<>(initialAttributeDependencies), listener);
             // bindKeys may synchronously fire delegate callbacks that walk subs to find
             // fireable subscriptions. Defer adding this sub to the map so a sync-fire
             // during bindKeys cannot double-fire (once via delegate, once via the
@@ -190,7 +190,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
             }
         }
         if (fireImmediately) {
-            sub.fireCallback();
+            sub.requestNotification();
         }
         return sub;
     }
@@ -386,7 +386,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
             toFire = collectFireableForKey(key);
         }
         for (val sub : toFire) {
-            sub.fireCallback();
+            sub.requestNotification();
         }
     }
 
@@ -517,18 +517,18 @@ public final class MockingAttributeBroker implements AttributeBroker {
     }
 
     private final class SubscriptionImpl implements AttributeDependenciesSubscription {
-        final String                   id;
-        final AttributeUpdateListener  onUpdate;
-        Set<AttributeFinderInvocation> attributeDependencies;
-        boolean                        gateOpen;
-        boolean                        closed;
+        final String                    id;
+        final AttributeBindingsListener listener;
+        Set<AttributeFinderInvocation>  attributeDependencies;
+        boolean                         gateOpen;
+        boolean                         closed;
 
         SubscriptionImpl(String id,
                 Set<AttributeFinderInvocation> attributeDependencies,
-                AttributeUpdateListener onUpdate) {
+                AttributeBindingsListener listener) {
             this.id                    = id;
             this.attributeDependencies = attributeDependencies;
-            this.onUpdate              = onUpdate;
+            this.listener              = listener;
         }
 
         @Override
@@ -562,17 +562,17 @@ public final class MockingAttributeBroker implements AttributeBroker {
             return Map.copyOf(result);
         }
 
-        void fireCallback() {
+        void requestNotification() {
             Map<AttributeFinderInvocation, AttributeBinding> snapshot;
-            AttributeUpdateListener                          cb;
+            AttributeBindingsListener                        cb;
             synchronized (MockingAttributeBroker.this) {
                 if (closed) {
                     return;
                 }
                 snapshot = currentSnapshot();
-                cb       = onUpdate;
+                cb       = listener;
             }
-            val newAttributeDependencies = cb.onUpdate(snapshot);
+            val newAttributeDependencies = cb.onAttributeBindings(snapshot);
             if (newAttributeDependencies == null || newAttributeDependencies.isEmpty()) {
                 throw new IllegalStateException(ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_EMPTY.formatted(id));
             }
@@ -598,7 +598,7 @@ public final class MockingAttributeBroker implements AttributeBroker {
                 }
             }
             if (refire) {
-                fireCallback();
+                requestNotification();
             }
         }
     }

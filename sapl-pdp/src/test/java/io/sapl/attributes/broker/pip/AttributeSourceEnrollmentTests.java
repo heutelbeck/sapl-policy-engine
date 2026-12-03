@@ -50,7 +50,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import io.sapl.api.model.AttributeBinding;
@@ -221,13 +220,13 @@ class AttributeSourceEnrollmentTests {
     void whenTheBrokerClosesThenAHeldSubscriptionReleasesItsRoutesAndPeerReferences() {
         val key = key();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
-            val held = (PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription) broker
-                    .open("one", Set.of(key), inputs -> Set.of(key));
+            val held = (PolicyInformationPointAttributeBroker.Subscriber) broker.open("one", Set.of(key),
+                    inputs -> Set.of(key));
             broker.open("two", Set.of(key), inputs -> Set.of(key));
-            val backing = held.routingTable.get(key);
+            val backing = held.attributeSubscriptions.get(key);
             assertThat(backing.refcount()).isEqualTo(2);
             broker.close();
-            assertThat(held.routingTable).isEmpty();
+            assertThat(held.attributeSubscriptions).isEmpty();
             assertThat(backing.subscribers()).isEmpty();
             assertThat(backing.refcount()).isZero();
         }
@@ -247,7 +246,7 @@ class AttributeSourceEnrollmentTests {
             val lookup    = privateLookupIn(type, lookup());
             val lock      = (ReentrantLock) lookup.findVarHandle(type, "lock", ReentrantLock.class).get(broker);
             val scheduler = (ScheduledExecutorService) lookup
-                    .findVarHandle(type, "teardownScheduler", ScheduledExecutorService.class).get(broker);
+                    .findVarHandle(type, "gracePeriodScheduler", ScheduledExecutorService.class).get(broker);
             val first     = broker.open("first", Set.of(key), ignored -> Set.of(key));
             first.close();
             lock.lock();

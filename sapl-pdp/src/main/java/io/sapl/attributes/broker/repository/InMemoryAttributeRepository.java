@@ -34,7 +34,7 @@ import java.util.function.Consumer;
 
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeRepository;
-import io.sapl.attributes.broker.DispatchCoalescer;
+import io.sapl.attributes.broker.CoalescingRunner;
 import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
 import io.sapl.attributes.broker.repository.AttributeAssignment.UnboundValue;
 import lombok.NonNull;
@@ -101,7 +101,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
                 cancelTimer(key);
                 switch (assignment) {
                 case BoundValue(var ignored, var value, var ttl) -> {
-                    val binding = new RepositoryState.Binding(revision, value);
+                    val binding = new RepositoryState.RepositoryBinding(revision, value);
                     bindings.put(key, binding);
                     if (ttl != null) {
                         scheduleExpiry(key, binding, publishedAt, ttl);
@@ -167,13 +167,14 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
         }
     }
 
-    private void scheduleExpiry(RepositoryKey key, RepositoryState.Binding binding, long publishedAt, Duration ttl) {
+    private void scheduleExpiry(RepositoryKey key, RepositoryState.RepositoryBinding binding, long publishedAt,
+            Duration ttl) {
         val elapsed   = System.nanoTime() - publishedAt;
         val remaining = Math.max(0L, TimeUnit.NANOSECONDS.convert(ttl) - elapsed);
         timers.put(key, scheduler.schedule(() -> expire(key, binding), remaining, TimeUnit.NANOSECONDS));
     }
 
-    private void expire(RepositoryKey key, RepositoryState.Binding expected) {
+    private void expire(RepositoryKey key, RepositoryState.RepositoryBinding expected) {
         Delivery delivery;
         synchronized (lock) {
             val before = states.getOrDefault(key.pdpId(), EMPTY);
@@ -185,7 +186,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
             bindings.remove(key);
             delivery = install(key.pdpId(), new RepositoryState(before.revision() + 1, bindings, null));
         }
-        delivery.observers().forEach(observer -> observer.expiries.requestFireAsync());
+        delivery.observers().forEach(observer -> observer.expiries.requestRunAsync());
     }
 
     private Delivery install(String pdpId, RepositoryState state) {
@@ -209,7 +210,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
         private final String                    pdpId;
         private final Consumer<RepositoryState> onUpdate;
         private final RepositoryState           initial;
-        private final DispatchCoalescer         expiries = new DispatchCoalescer(this::deliverCurrent);
+        private final CoalescingRunner          expiries = new CoalescingRunner(this::deliverCurrent);
         private volatile boolean                observerClosed;
 
         StateObserver(String pdpId, Consumer<RepositoryState> onUpdate, RepositoryState initial) {

@@ -24,7 +24,7 @@ import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeUpdateListener;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.broker.repository.RepositoryKey;
 import lombok.val;
@@ -667,7 +667,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
 
     // recorder types --------------------------------------------------------
 
-    private class Recorder implements AttributeUpdateListener {
+    private class Recorder implements AttributeBindingsListener {
         final Set<AttributeFinderInvocation>                       attributeDependencies;
         final AtomicInteger                                        fires = new AtomicInteger();
         volatile AttributeBroker.AttributeDependenciesSubscription subscription;
@@ -681,7 +681,8 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         @Override
-        public Set<AttributeFinderInvocation> onUpdate(Map<AttributeFinderInvocation, AttributeBinding> snapshot) {
+        public Set<AttributeFinderInvocation> onAttributeBindings(
+                Map<AttributeFinderInvocation, AttributeBinding> snapshot) {
             fires.incrementAndGet();
             return attributeDependencies;
         }
@@ -698,7 +699,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         @Override
-        public synchronized Set<AttributeFinderInvocation> onUpdate(
+        public synchronized Set<AttributeFinderInvocation> onAttributeBindings(
                 Map<AttributeFinderInvocation, AttributeBinding> snapshot) {
             fires.incrementAndGet();
             val attributeDependencies = nextAttributeDependencies;
@@ -721,9 +722,10 @@ class PolicyInformationPointAttributeBrokerStressTests {
         }
 
         @Override
-        public Set<AttributeFinderInvocation> onUpdate(Map<AttributeFinderInvocation, AttributeBinding> snapshot) {
+        public Set<AttributeFinderInvocation> onAttributeBindings(
+                Map<AttributeFinderInvocation, AttributeBinding> snapshot) {
             snapshot.forEach((key, snap) -> latestValues.put(key, snap.value()));
-            return super.onUpdate(snapshot);
+            return super.onAttributeBindings(snapshot);
         }
     }
 

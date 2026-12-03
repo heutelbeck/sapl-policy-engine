@@ -40,7 +40,7 @@ import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeUpdateListener;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
 import lombok.val;
 
@@ -220,10 +220,10 @@ class HeadAttributeFinderTests {
 
         @Override
         public AttributeDependenciesSubscription open(String subscriptionId,
-                Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
+                Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener onUpdate) {
             return delegate.open(subscriptionId, initialAttributeDependencies, attributeBindings -> {
                 iterations.incrementAndGet();
-                return onUpdate.onUpdate(attributeBindings);
+                return onUpdate.onAttributeBindings(attributeBindings);
             });
         }
 

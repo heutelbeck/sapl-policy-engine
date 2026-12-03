@@ -26,7 +26,7 @@ import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeUpdateListener;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 
 /**
  * An attribute broker a test drives by hand. It keeps the listener of the one
@@ -38,21 +38,22 @@ public final class ManualAttributeBroker implements AttributeBroker {
     public final AtomicInteger opened = new AtomicInteger();
     public final AtomicInteger closed = new AtomicInteger();
 
-    private volatile AttributeUpdateListener        listener;
+    private volatile AttributeBindingsListener      listener;
     private volatile Set<AttributeFinderInvocation> attributeDependencies = Set.of();
 
     @Override
     public AttributeDependenciesSubscription open(String subscriptionId,
-            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate) {
+            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener) {
         opened.incrementAndGet();
         attributeDependencies = initialAttributeDependencies;
-        listener              = onUpdate;
+        this.listener         = listener;
         return closed::incrementAndGet;
     }
 
     /** Hands a value for an invocation to the open subscription. */
     public void deliver(AttributeFinderInvocation invocation, Value value) {
-        attributeDependencies = listener.onUpdate(Map.of(invocation, new AttributeBinding(value, Instant.EPOCH)));
+        attributeDependencies = listener
+                .onAttributeBindings(Map.of(invocation, new AttributeBinding(value, Instant.EPOCH)));
     }
 
     /** The attribute dependencies the subscription asked for last. */

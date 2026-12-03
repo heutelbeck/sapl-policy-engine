@@ -100,7 +100,8 @@ class RepositoryAdmissionTests {
                     return Set.of(key);
                 });
                 val scalar = source.observe(key, scalarValues::add)) {
-            val update = new RepositoryState(2L, Map.of(KEY, new RepositoryState.Binding(-1L, Value.UNDEFINED)), null);
+            val update = new RepositoryState(2L,
+                    Map.of(KEY, new RepositoryState.RepositoryBinding(-1L, Value.UNDEFINED)), null);
             source.observers.forEach(observer -> observer.accept(update));
             source.observers.forEach(observer -> observer.accept(update));
             assertThat(List.of(brokerValues, scalarValues))
@@ -287,7 +288,7 @@ class RepositoryAdmissionTests {
     }
 
     private static RepositoryState view(long revision, Value value) {
-        return new RepositoryState(revision, Map.of(KEY, new RepositoryState.Binding(revision, value)), null);
+        return new RepositoryState(revision, Map.of(KEY, new RepositoryState.RepositoryBinding(revision, value)), null);
     }
 
     @Test

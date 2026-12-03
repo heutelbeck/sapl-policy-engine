@@ -24,21 +24,21 @@ import java.util.Set;
 /**
  * Consumer contract between attribute sources and policy evaluation. Each
  * evaluation that needs attributes opens a {@link AttributeDependenciesSubscription} with an initial
- * set of attribute keys and one evaluation callback. The broker manages source
+ * set of invocations and one evaluation callback. The broker manages source
  * invocations and routes changes. The callback evaluates the policy and reports
- * which keys it wants the broker to observe after that round.
+ * which invocations it wants the broker to observe after that notification.
  * <p>
  * The guarantees have separate purposes:
  * <ol>
- * <li><b>One stable input per round.</b> Each callback receives an immutable map
- * containing the currently available registered values. A pending key can be
- * absent when an update of a previously delivered input starts a round before
+ * <li><b>One stable input per notification.</b> Each callback receives an immutable map
+ * containing the currently available registered values. A pending invocation can be
+ * absent when an update of a previously delivered input starts a notification before
  * new attribute dependencies are fulfilled. Later source changes cannot modify that map
  * while the policy uses it. Keys sharing one attribute subscription receive the same
  * observation, or are all absent when that invocation is unfulfilled.
  * A new callback starts a new
  * evaluation against a newly captured map. It does not resume an expression
- * using attribute results from the previous round.</li>
+ * using attribute results from the previous notification.</li>
  * <li><b>Preserve source consistency.</b> For changes a source identifies as one
  * atomic update within a route, the broker installs all affected bindings before
  * an evaluation can capture the new view. Otherwise a correct repository transaction could still
@@ -46,19 +46,19 @@ import java.util.Set;
  * create a transaction across independent PIPs or repository routes. See
  * {@link AttributeRepository#observeState} for the source-side guarantees.</li>
  * <li><b>Observation sets are replaced in full.</b> The callback returns every
- * key it wants observed after that round, not a delta. For ordinary live keys,
+ * invocation it wants observed after that notification, not a delta. For ordinary live invocations,
  * this follows the attribute dependencies the evaluation needed or touched, including
  * missing attributes. A head attribute finder whose first value is captured is no
  * attribute dependency any more. See {@link EvaluationLoop}.
- * Adding a key attaches its source. Removing a key releases only this consumer's
+ * Adding an invocation attaches its source. Removing an invocation releases only this subscriber's
  * interest. Removal does not change repository data or by itself request
  * another evaluation.</li>
- * <li><b>Collect first values, react to known inputs.</b> The initial keys wait
- * for a complete first input. Newly discovered keys also collect their first
- * values before requesting another round on their own. A value becomes known
+ * <li><b>Collect first values, react to known inputs.</b> The initial invocations wait
+ * for a complete first input. Newly discovered invocations also collect their first
+ * values before requesting another notification on their own. A value becomes known
  * to this subscription when it has been included in a captured callback input,
- * not merely when it reaches a mailbox or another consumer. An update of a
- * still-observed known key can request a round while new keys remain pending.
+ * not merely when it reaches a mailbox or another subscriber. An update of a
+ * still-observed known invocation can request a notification while new invocations remain pending.
  * This lets a changed A make a missing B unnecessary without evaluating once
  * for every first arrival in a newly requested group. Updates arriving during
  * a callback survive its discovery of further missing attribute dependencies.</li>
@@ -71,9 +71,9 @@ import java.util.Set;
  * subscription never overlap. They run outside the broker lock but may use the
  * opening thread or a source notification thread. Separate subscriptions may
  * run concurrently. Slow callbacks can delay synchronous notification of other
- * consumers. There is no fairness or latency guarantee.</li>
+ * subscribers. There is no fairness or latency guarantee.</li>
  * <li><b>Changes can coalesce.</b> A callback already in progress retains its
- * captured inputs. Concurrent wake requests can collapse into a later callback
+ * captured inputs. Concurrent requests for a notification can collapse into a later callback
  * against newer inputs. There is no one-callback-per-change or
  * one-decision-per-commit guarantee. The broker does not decide which completed
  * policy results to publish or suppress.</li>
@@ -94,29 +94,29 @@ public interface AttributeBroker extends AutoCloseable {
     String ERROR_SUBSCRIPTION_ID_IN_USE               = "The subscriptionId is already open: %s.";
 
     /**
-     * Opens one consumer's observation. Initial attribute dependencies and the callback
+     * Opens one subscriber's observation. Initial attribute dependencies and the callback
      * are installed together so a source change cannot reach a half-registered
-     * consumer. If the initial keys are already fulfilled, opening requests a
+     * subscriber. If the initial invocations are already fulfilled, opening requests a
      * callback immediately and may execute it inline before returning the
      * handle. A racing producer may own delivery instead. Callers cannot rely
      * on a particular callback thread or completion before return. They must
      * be ready to receive results before obtaining the handle. Otherwise
      * the initial delivery waits for the last missing value.
      * <p>
-     * {@code onUpdate} receives an immutable map of available registered values
+     * the listener receives an immutable map of available registered values
      * and returns its full, non-empty effective observation set. Already evaluated
      * live attributes remain attribute dependencies if their changes can affect the
      * result. For example, discovering B after A=true keeps both A and B until
-     * the next round reevaluates them. If that round reads A=false and skips B,
+     * the next notification reevaluates them. If that notification reads A=false and skips B,
      * it returns only A.
      * <p>
      * The broker applies additions and removals after the callback returns.
-     * A completed first-value set requests another round, so a policy can
-     * complete without another publication. An update of a retained known key
-     * also requests a round even when newly added keys are still missing.
-     * A first arrival for only part of a new set does not request a round on
+     * A completed first-value set requests another notification, so a policy can
+     * complete without another publication. An update of a retained known invocation
+     * also requests a notification even when newly added invocations are still missing.
+     * A first arrival for only part of a new set does not request a notification on
      * its own. Already captured notifications can coalesce without repeating
-     * the same input. Removing keys alone does not request a round. Shared
+     * the same input. Removing invocations alone does not request a notification. Shared
      * source invocations are reference-counted.
      * Releasing this handle need not stop a source still used by others.
      * <p>
@@ -130,27 +130,27 @@ public interface AttributeBroker extends AutoCloseable {
      * {@link EvaluationLoop}.
      *
      * The broker never ends a subscription. A source that fails or falls silent is
-     * an error value of its key, and the source is retried as its options say. A
+     * an error value of its invocation, and the source is retried as its options say. A
      * source that cannot be attached at all, which is a defect of that source, is
-     * an error value of its key as well. That key is attached anew when a PIP for
-     * its attribute is loaded, or for a consumer that observes it after all others
+     * an error value of its invocation as well. That invocation is attached anew when a PIP for
+     * its attribute is loaded, or for a subscriber that observes it after all others
      * have released it. A subscription ends when its owner closes it or the broker
      * is closed.
      *
      * @param subscriptionId non-blank identifier, unique among open subscriptions.
      * Reusable after the previous subscription is closed
-     * @param initialAttributeDependencies non-empty keys discovered by an initial evaluation.
+     * @param initialAttributeDependencies non-empty invocations discovered by an initial evaluation.
      * An evaluation without attribute dependencies does not open a broker subscription
-     * @param onUpdate serialized callback receiving the immutable current inputs
-     * and returning the complete effective set of keys to observe afterwards
-     * @return handle owned and eventually closed by the consumer
+     * @param listener serialized callback receiving the immutable current inputs
+     * and returning the complete effective set of invocations to observe afterwards
+     * @return handle owned and eventually closed by the subscriber
      * @throws IllegalArgumentException if {@code subscriptionId} is
      * blank or already in use, or if {@code initialAttributeDependencies} is
      * empty
      * @throws IllegalStateException if the broker has been closed
      */
     AttributeDependenciesSubscription open(String subscriptionId,
-            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeUpdateListener onUpdate);
+            Set<AttributeFinderInvocation> initialAttributeDependencies, AttributeBindingsListener listener);
 
     /**
      * Closes all subscriptions and attribute subscriptions and rejects new opens.
@@ -163,24 +163,24 @@ public interface AttributeBroker extends AutoCloseable {
     void close();
 
     /**
-     * Per-consumer lifecycle handle. The subscription's behaviour
-     * (snapshot reads, attribute dependency updates) lives entirely in the
-     * callback wired at {@link AttributeBroker#open(String, Set, AttributeUpdateListener)}
+     * Per-subscriber lifecycle handle. The subscription's behaviour
+     * (attribute binding reads, attribute dependency updates) lives entirely in the
+     * callback wired at {@link AttributeBroker#open(String, Set, AttributeBindingsListener)}
      * time. This handle is solely for releasing the subscription when
-     * the consumer is done.
+     * the subscriber is done.
      *
      * @since 4.1.0
      */
     interface AttributeDependenciesSubscription extends AutoCloseable {
 
         /**
-         * Detaches this consumer and releases its attribute dependency references.
+         * Detaches this subscriber and releases its attribute dependency references.
          * Idempotent and safe from any thread. Already selected or running
          * callbacks are not joined and may still begin or finish. Subsequent
          * attribute dependency changes returned by them are ignored after detachment.
-         * A source with no remaining consumers can be released immediately or
+         * A source with no remaining subscribers can be released immediately or
          * after an implementation's grace period. This does not unbind its
-         * repository value or cancel another consumer's observation.
+         * repository value or cancel another subscriber's observation.
          */
         @Override
         void close();

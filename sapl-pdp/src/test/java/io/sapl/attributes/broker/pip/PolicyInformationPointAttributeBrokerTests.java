@@ -30,7 +30,7 @@ import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
 import io.sapl.attributes.broker.AttributeRepository;
-import io.sapl.attributes.broker.AttributeUpdateListener;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.broker.repository.AttributeAssignment;
 import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
@@ -104,6 +104,18 @@ class PolicyInformationPointAttributeBrokerTests {
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
     }
 
+    /**
+     * The invocation of {@code ctrl.latest} with a secret of the PDP and a secret of
+     * the authorization subscription, as a PIP is handed them.
+     */
+    private static AttributeFinderInvocation invocationWithSecrets(String pdpSecret, String subscriptionSecret) {
+        return new AttributeFinderInvocation("test-pdp", "ctrl.latest", List.of(),
+                new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100),
+                        Duration.ZERO, 0L, false),
+                new AttributeAccessContext(Value.EMPTY_OBJECT, Value.ofObject(Map.of("api key", Value.of(pdpSecret))),
+                        Value.ofObject(Map.of("token", Value.of(subscriptionSecret)))));
+    }
+
     private static AttributeFinderInvocation envKey(String fqn) {
         return envInvocation(fqn);
     }
@@ -120,7 +132,7 @@ class PolicyInformationPointAttributeBrokerTests {
             this.attributeDependencies = attributeDependencies;
         }
 
-        AttributeUpdateListener asCallback() {
+        AttributeBindingsListener asCallback() {
             return snapshot -> {
                 snapshots.add(snapshot);
                 return attributeDependencies;
@@ -381,8 +393,10 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         private RepositoryState baseline() {
-            return new RepositoryState(0, Map.of(departmentKey, new RepositoryState.Binding(0, Value.of("HR")),
-                    clearanceKey, new RepositoryState.Binding(0, Value.of(5))), null);
+            return new RepositoryState(0,
+                    Map.of(departmentKey, new RepositoryState.RepositoryBinding(0, Value.of("HR")), clearanceKey,
+                            new RepositoryState.RepositoryBinding(0, Value.of(5))),
+                    null);
         }
 
         @Test
@@ -392,9 +406,9 @@ class PolicyInformationPointAttributeBrokerTests {
             val recorder = new Recorder(Set.of(department));
             try (val scoped = new PolicyInformationPointAttributeBroker(source);
                     val ignored = scoped.open("department", Set.of(department), recorder.asCallback())) {
-                val changedDepartment = new RepositoryState.Binding(1, Value.of("IT"));
+                val changedDepartment = new RepositoryState.RepositoryBinding(1, Value.of("IT"));
                 source.deliver(new RepositoryState(2, Map.of(departmentKey, changedDepartment, clearanceKey,
-                        new RepositoryState.Binding(2, Value.of(1))), null));
+                        new RepositoryState.RepositoryBinding(2, Value.of(1))), null));
                 source.deliver(new RepositoryState(1,
                         Map.of(departmentKey, changedDepartment, clearanceKey, baseline().binding(clearanceKey)),
                         null));
@@ -432,9 +446,9 @@ class PolicyInformationPointAttributeBrokerTests {
                     return expanded;
                 })) {
                     val first      = new RepositoryState(1,
-                            Map.of(departmentKey, new RepositoryState.Binding(1, Value.of("IT"))), null);
+                            Map.of(departmentKey, new RepositoryState.RepositoryBinding(1, Value.of("IT"))), null);
                     val second     = new RepositoryState(2,
-                            Map.of(departmentKey, new RepositoryState.Binding(2, Value.of("legal"))), null);
+                            Map.of(departmentKey, new RepositoryState.RepositoryBinding(2, Value.of("legal"))), null);
                     val evaluating = CompletableFuture.runAsync(() -> source.deliver(first));
                     try {
                         assertThat(expanding.await(2, TimeUnit.SECONDS)).isTrue();
@@ -470,7 +484,7 @@ class PolicyInformationPointAttributeBrokerTests {
                 val recorder = new Recorder(attributeDependencies);
                 try (val ignored = scoped.open("replacement", attributeDependencies, recorder.asCallback())) {
                     retired.accept(new RepositoryState(99,
-                            Map.of(departmentKey, new RepositoryState.Binding(99, Value.of("IT"))), null));
+                            Map.of(departmentKey, new RepositoryState.RepositoryBinding(99, Value.of("IT"))), null));
                     assertThat(recorder.snapshots).extracting(round -> round.get(department).value())
                             .containsExactly(Value.of("HR"));
                 }
@@ -1060,6 +1074,30 @@ class PolicyInformationPointAttributeBrokerTests {
 
             s1.close();
             s2.close();
+        }
+
+        @Test
+        @DisplayName("invocations that differ in their secrets share no attribute subscription")
+        void whenInvocationsDifferInTheirSecretsThenTheyShareNoAttributeSubscription() {
+            broker.load(new ControllablePip());
+            val alice          = invocationWithSecrets("key of the pdp", "token of alice");
+            val aliceAgain     = invocationWithSecrets("key of the pdp", "token of alice");
+            val bob            = invocationWithSecrets("key of the pdp", "token of bob");
+            val otherPdpSecret = invocationWithSecrets("another key", "token of alice");
+
+            try (val first = broker.open("alice", Set.of(alice), new Recorder(Set.of(alice)).asCallback());
+                    val second = broker.open("alice again", Set.of(aliceAgain),
+                            new Recorder(Set.of(aliceAgain)).asCallback())) {
+                val openedForEqualSecrets = ControllablePip.STREAMS.size();
+                try (val third = broker.open("bob", Set.of(bob), new Recorder(Set.of(bob)).asCallback())) {
+                    val openedForAnotherSubscriptionSecret = ControllablePip.STREAMS.size();
+                    try (val fourth = broker.open("other", Set.of(otherPdpSecret),
+                            new Recorder(Set.of(otherPdpSecret)).asCallback())) {
+                        assertThat(List.of(openedForEqualSecrets, openedForAnotherSubscriptionSecret,
+                                ControllablePip.STREAMS.size())).containsExactly(1, 2, 3);
+                    }
+                }
+            }
         }
 
         @Test

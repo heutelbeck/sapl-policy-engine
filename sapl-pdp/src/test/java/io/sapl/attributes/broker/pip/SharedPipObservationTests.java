@@ -50,7 +50,7 @@ import io.sapl.api.pdp.Decision;
 import io.sapl.api.stream.QueueStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeUpdateListener;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.pdp.PolicyDecisionPointBuilder;
 import lombok.val;
 
@@ -110,7 +110,7 @@ class SharedPipObservationTests {
                     audit.betweenReads.get(5, TimeUnit.SECONDS);
                     if (schedule == Schedule.BETWEEN) {
                         audit.awaitPublicationDuringCapture(pip, SECOND);
-                        assertThat(mailbox.snapshot().orElseThrow().value()).isEqualTo(FIRST);
+                        assertThat(mailbox.attributeBinding().orElseThrow().value()).isEqualTo(FIRST);
                     }
                     audit.resumeCapture.complete(null);
                     // Hold this callback until its first decision passes the public latest-value slot.
@@ -141,19 +141,19 @@ class SharedPipObservationTests {
         }
     }
 
-    private static AttributeSubscription installCheckpoint(
-            PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription consumer,
+    private static AttributeSubscription installCheckpoint(PolicyInformationPointAttributeBroker.Subscriber consumer,
             RecordingBroker audit, LabelPip pip) throws ReflectiveOperationException {
         val lockField = privateLookupIn(PolicyInformationPointAttributeBroker.class, lookup())
                 .findVarHandle(PolicyInformationPointAttributeBroker.class, "lock", ReentrantLock.class);
         val lock      = (ReentrantLock) lockField.get(audit.broker);
         lock.lock();
         try {
-            val aliases = consumer.routingTable.entrySet().stream().filter(entry -> isValue(entry.getKey())).toList();
+            val aliases = consumer.attributeSubscriptions.entrySet().stream().filter(entry -> isValue(entry.getKey()))
+                    .toList();
             assertThat(aliases).hasSize(2);
             assertThat(aliases.getFirst().getValue()).isSameAs(aliases.getLast().getValue());
             assertThat(pip.valueOpens).hasValue(1);
-            consumer.routingTable = new ReadCheckpoint(consumer.routingTable, audit);
+            consumer.attributeSubscriptions = new ReadCheckpoint(consumer.attributeSubscriptions, audit);
             return aliases.getFirst().getValue();
         } finally {
             lock.unlock();
@@ -161,8 +161,8 @@ class SharedPipObservationTests {
     }
 
     private static void awaitValue(AttributeSubscription mailbox, Value expected) {
-        await().atMost(LIMIT)
-                .until(() -> mailbox.snapshot().map(snapshot -> expected.equals(snapshot.value())).orElse(false));
+        await().atMost(LIMIT).until(
+                () -> mailbox.attributeBinding().map(snapshot -> expected.equals(snapshot.value())).orElse(false));
     }
 
     private static boolean isValue(AttributeFinderInvocation key) {
@@ -241,8 +241,8 @@ class SharedPipObservationTests {
 
         @Override
         public AttributeSubscription get(Object key) {
-            if (audit.armed.get() && tick.snapshot().isPresent() && key instanceof AttributeFinderInvocation alias
-                    && isValue(alias) && capturingInputs()) {
+            if (audit.armed.get() && tick.attributeBinding().isPresent()
+                    && key instanceof AttributeFinderInvocation alias && isValue(alias) && capturingInputs()) {
                 aliasesRead++;
                 if (aliasesRead == 2) {
                     audit.armed.set(false);
@@ -256,19 +256,19 @@ class SharedPipObservationTests {
         private static boolean capturingInputs() {
             // Readiness also consults the routing table. Only the second alias lookup during capture is paused.
             return StackWalker.getInstance()
-                    .walk(frames -> frames.anyMatch(frame -> "currentSnapshots".equals(frame.getMethodName())));
+                    .walk(frames -> frames.anyMatch(frame -> "captureBindings".equals(frame.getMethodName())));
         }
     }
 
     private static final class RecordingBroker implements AttributeBroker {
-        private final PolicyInformationPointAttributeBroker                                                            broker;
-        private final AtomicBoolean                                                                                    armed            = new AtomicBoolean();
-        private final CompletableFuture<PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription> opened           = new CompletableFuture<>();
-        private final CompletableFuture<Void>                                                                          betweenReads     = new CompletableFuture<>();
-        private final CompletableFuture<Void>                                                                          resumeCapture    = new CompletableFuture<>();
-        private final CompletableFuture<Map<AttributeFinderInvocation, AttributeBinding>>                              firstComplete    = new CompletableFuture<>();
-        private final CompletableFuture<Void>                                                                          resumeEvaluation = new CompletableFuture<>();
-        private final List<Map<AttributeFinderInvocation, AttributeBinding>>                                           rounds           = new CopyOnWriteArrayList<>();
+        private final PolicyInformationPointAttributeBroker                               broker;
+        private final AtomicBoolean                                                       armed            = new AtomicBoolean();
+        private final CompletableFuture<PolicyInformationPointAttributeBroker.Subscriber> opened           = new CompletableFuture<>();
+        private final CompletableFuture<Void>                                             betweenReads     = new CompletableFuture<>();
+        private final CompletableFuture<Void>                                             resumeCapture    = new CompletableFuture<>();
+        private final CompletableFuture<Map<AttributeFinderInvocation, AttributeBinding>> firstComplete    = new CompletableFuture<>();
+        private final CompletableFuture<Void>                                             resumeEvaluation = new CompletableFuture<>();
+        private final List<Map<AttributeFinderInvocation, AttributeBinding>>              rounds           = new CopyOnWriteArrayList<>();
 
         private final AtomicReference<CompletableFuture<Thread>> nextPublication = new AtomicReference<>();
 
@@ -296,17 +296,16 @@ class SharedPipObservationTests {
 
         @Override
         public AttributeDependenciesSubscription open(String id, Set<AttributeFinderInvocation> initial,
-                AttributeUpdateListener evaluator) {
-            val subscription = (PolicyInformationPointAttributeBroker.BrokerAttributeDependenciesSubscription) broker
-                    .open(id, initial, inputs -> {
-                        rounds.add(inputs);
-                        val next = evaluator.onUpdate(inputs);
-                        if (inputs.keySet().stream().anyMatch(SharedPipObservationTests::isTick)
-                                && firstComplete.complete(inputs)) {
-                            resumeEvaluation.orTimeout(5, TimeUnit.SECONDS).join();
-                        }
-                        return next;
-                    });
+                AttributeBindingsListener evaluator) {
+            val subscription = (PolicyInformationPointAttributeBroker.Subscriber) broker.open(id, initial, inputs -> {
+                rounds.add(inputs);
+                val next = evaluator.onAttributeBindings(inputs);
+                if (inputs.keySet().stream().anyMatch(SharedPipObservationTests::isTick)
+                        && firstComplete.complete(inputs)) {
+                    resumeEvaluation.orTimeout(5, TimeUnit.SECONDS).join();
+                }
+                return next;
+            });
             opened.complete(subscription);
             return subscription;
         }

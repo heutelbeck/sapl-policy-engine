@@ -46,8 +46,8 @@ import java.util.function.Consumer;
  * <p>
  * The repository supplies coherent views. The broker installs all affected
  * bindings under the lock it also uses to capture an evaluation's inputs, so a
- * round sees the complete update or the preceding view. The evaluator determines
- * the dependencies of that round. Dropping a dependency changes that consumer's
+ * notification sees the complete update or the preceding view. The evaluator determines
+ * the dependencies of that notification. Dropping a dependency changes that subscriber's
  * observation, not the repository's bindings.
  * <p>
  * A broker may reevaluate changed known inputs while an unrelated source is
@@ -161,7 +161,7 @@ public interface AttributeRepository extends AutoCloseable {
      * effects. Coalescing may skip intermediate views. This is not an audit log
      * and promises no particular number of callbacks, evaluations or decisions.
      * Binding generations remain stable across unrelated changes and change on
-     * rebinding, as specified by {@link RepositoryState.Binding}.</li>
+     * rebinding, as specified by {@link RepositoryState.RepositoryBinding}.</li>
      * <li><b>Unknown state is unavailable.</b> If the implementation loses a
      * trustworthy view, for example after a connection failure or a gap in its
      * backend change feed, notify an unavailable state with a newer revision.
@@ -229,7 +229,7 @@ public interface AttributeRepository extends AutoCloseable {
          * Detaches only this observation. Idempotent and thread-safe. It must
          * not wait for callbacks to finish: the broker may retire a registration
          * while holding a lock that an in-flight callback needs. Such a callback
-         * may still reach the consumer, which must reject it after retirement.
+         * may still reach the subscriber, which must reject it after retirement.
          */
         @Override
         void close();
@@ -245,7 +245,7 @@ public interface AttributeRepository extends AutoCloseable {
      * <p>
      * Callbacks run outside repository locks. Closing the handle detaches this
      * observation. A callback already in flight may still finish. Independent
-     * single-key observations do not give a consumer an atomic multi-key view.
+     * single-key observations do not give a subscriber an atomic multi-key view.
      * The broker uses {@code observeState} directly to retain that guarantee.
      *
      * @param invocation the invocation to observe

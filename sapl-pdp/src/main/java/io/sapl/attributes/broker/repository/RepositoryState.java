@@ -60,10 +60,10 @@ import lombok.NonNull;
  */
 public record RepositoryState(
         long revision,
-        @NonNull Map<RepositoryKey, Binding> bindings,
+        @NonNull Map<RepositoryKey, RepositoryBinding> bindings,
         @Nullable ErrorValue unavailable) {
 
-    private static final Binding ABSENT = new Binding(-1L, Value.UNDEFINED);
+    private static final RepositoryBinding ABSENT = new RepositoryBinding(-1L, Value.UNDEFINED);
 
     /**
      * Captures the bindings in an immutable map so later caller updates cannot
@@ -89,7 +89,7 @@ public record RepositoryState(
      * @param generation identity of this binding's publication within the observation
      * @param value immutable value visible to the policy, including SAPL null
      */
-    public record Binding(long generation, @NonNull Value value) {}
+    public record RepositoryBinding(long generation, @NonNull Value value) {}
 
     /**
      * Looks up a binding from this view. A missing key in an available source
@@ -102,9 +102,9 @@ public record RepositoryState(
      * @return the binding, with UNDEFINED for confirmed absence or the source
      * error when unavailable
      */
-    public Binding binding(RepositoryKey key) {
+    public RepositoryBinding binding(RepositoryKey key) {
         if (unavailable != null) {
-            return new Binding(revision, unavailable);
+            return new RepositoryBinding(revision, unavailable);
         }
         return bindings.getOrDefault(key, ABSENT);
     }
