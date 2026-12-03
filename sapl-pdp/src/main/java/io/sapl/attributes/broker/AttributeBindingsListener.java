@@ -25,8 +25,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The callback of one subscription at an {@link AttributeBroker}. The broker
- * calls it for every notification with the values it captured for that notification.
+ * The listener of one subscriber of an {@link AttributeBroker}. The broker
+ * calls it for every notification with the attribute bindings it captured for
+ * that notification.
  *
  * @since 5.0.0
  */
@@ -34,11 +35,12 @@ import java.util.Set;
 public interface AttributeBindingsListener {
 
     /**
-     * Evaluates one notification.
+     * Evaluates with the attribute bindings of one notification.
      *
-     * @param attributeBindings the immutable values captured for this notification, by invocation. A
-     * invocation without a value yet is absent
-     * @return the complete, non-empty set of invocations to observe from now on
+     * @param attributeBindings the immutable attribute bindings captured for
+     * this notification, by invocation. An unbound attribute dependency is
+     * absent
+     * @return the complete, non-empty set of attribute dependencies from now on
      */
     Set<AttributeFinderInvocation> onAttributeBindings(
             Map<AttributeFinderInvocation, AttributeBinding> attributeBindings);

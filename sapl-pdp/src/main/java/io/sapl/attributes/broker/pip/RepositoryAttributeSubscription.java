@@ -82,7 +82,7 @@ final class RepositoryAttributeSubscription implements AttributeSubscription {
     }
 
     @Override
-    public @Nullable StreamAttributeFinderSpecification sourceSpec() {
+    public @Nullable AttributeFinderSpecification sourceSpec() {
         return null;
     }
 

@@ -27,7 +27,7 @@ import java.util.List;
 import static io.sapl.api.shared.NameValidator.requireValidName;
 
 /**
- * Metadata describing a {@link StreamAttributeFinder}'s signature
+ * Metadata describing a {@link AttributeFinder}'s signature
  * and implementation. The broker uses this record to detect spec
  * collisions at load time ({@link #collidesWith}) and to match
  * incoming invocations to a serving spec ({@link #matches}).
@@ -40,15 +40,15 @@ import static io.sapl.api.shared.NameValidator.requireValidName;
  * @param varArgsParameterType type of varargs parameter, or null
  * @param attributeFinder the implementation
  */
-public record StreamAttributeFinderSpecification(
+public record AttributeFinderSpecification(
         @NonNull String namespace,
         @NonNull String attributeName,
         boolean isEnvironmentAttribute,
         @NonNull List<Class<? extends Value>> parameterTypes,
         Class<? extends Value> varArgsParameterType,
-        @NonNull StreamAttributeFinder attributeFinder) {
+        @NonNull AttributeFinder attributeFinder) {
 
-    public StreamAttributeFinderSpecification {
+    public AttributeFinderSpecification {
         requireValidName(fullyQualifiedName());
         parameterTypes = List.copyOf(parameterTypes);
     }
@@ -71,7 +71,7 @@ public record StreamAttributeFinderSpecification(
      * @return true if both specifications would match the same
      * invocations
      */
-    public boolean collidesWith(StreamAttributeFinderSpecification other) {
+    public boolean collidesWith(AttributeFinderSpecification other) {
         if (!fullyQualifiedName().equals(other.fullyQualifiedName())
                 || (isEnvironmentAttribute != other.isEnvironmentAttribute)) {
             return false;

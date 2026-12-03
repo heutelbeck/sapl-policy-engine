@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * reclaim is applied defensively).
  */
 @DisplayName("Hot-swap during the grace period keeps PIP stream open/close balanced")
-class MigrateGraceWindowReclaimTests {
+class SwapDuringGracePeriodTests {
 
     @PolicyInformationPoint(name = "reclaim")
     public static class CountingPip {

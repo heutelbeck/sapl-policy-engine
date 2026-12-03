@@ -198,12 +198,12 @@ class InMemoryAttributeRepositoryTests {
     @Timeout(10)
     @DisplayName("an expiry observer in one tenant cannot extend another tenant's grant")
     void whenAnExpiryObserverIsBlockedThenAnotherTenantExpiresAndIsNotified() throws Exception {
-        val first   = repoKey("access.grant");
-        val second  = new RepositoryKey(null, "access.grant", List.of(), "other");
-        val entered = new CompletableFuture<Void>();
-        val release = new CompletableFuture<Void>();
-        val expired = new CompletableFuture<RepositoryState>();
-        val ttl     = Duration.ofMillis(20);
+        val first      = repoKey("access.grant");
+        val second     = new RepositoryKey(null, "access.grant", List.of(), "other");
+        val entered    = new CompletableFuture<Void>();
+        val release    = new CompletableFuture<Void>();
+        val expired    = new CompletableFuture<RepositoryState>();
+        val timeToLive = Duration.ofMillis(20);
         try (val slow = repository.observeState(first.pdpId(), state -> {
             if (state.value(first).equals(Value.UNDEFINED)) {
                 entered.complete(null);
@@ -214,9 +214,9 @@ class InMemoryAttributeRepositoryTests {
                 expired.complete(state);
             }
         })) {
-            repository.publish(first, Value.TRUE, ttl);
+            repository.publish(first, Value.TRUE, timeToLive);
             entered.get(2, TimeUnit.SECONDS);
-            repository.publish(second, Value.TRUE, ttl);
+            repository.publish(second, Value.TRUE, timeToLive);
             Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
                 try (val registration = repository.observeState(second.pdpId(), ignored -> {})) {
                     assertThat(registration.initialState().value(second)).isEqualTo(Value.UNDEFINED);
@@ -252,14 +252,14 @@ class InMemoryAttributeRepositoryTests {
                 fastExpiries.add(state);
             }
         })) {
-            val ttl = Duration.ofMillis(20);
-            repository.publish(key, Value.TRUE, ttl);
+            val timeToLive = Duration.ofMillis(20);
+            repository.publish(key, Value.TRUE, timeToLive);
             entered.get(2, TimeUnit.SECONDS);
             val first = fastExpiries.poll(2, TimeUnit.SECONDS);
             assertThat(first).isNotNull();
             RepositoryState latest = first;
             for (int renewal = 0; renewal < 3; renewal++) {
-                repository.publish(key, Value.TRUE, ttl);
+                repository.publish(key, Value.TRUE, timeToLive);
                 latest = fastExpiries.poll(2, TimeUnit.SECONDS);
                 assertThat(latest).isNotNull();
             }
@@ -354,8 +354,8 @@ class InMemoryAttributeRepositoryTests {
     }
 
     @Nested
-    @DisplayName("when an entry has a TTL")
-    class WhenAnEntryHasATtl {
+    @DisplayName("when an entry has a time to live")
+    class WhenAnEntryHasATimeToLive {
 
         @Test
         @DisplayName("then the entry expires and the observer sees UNDEFINED")
@@ -369,8 +369,8 @@ class InMemoryAttributeRepositoryTests {
         }
 
         @Test
-        @DisplayName("then republish without TTL cancels the prior expiry")
-        void thenRepublishWithoutTtlCancelsThePriorExpiry() {
+        @DisplayName("then republish without a time to live cancels the prior expiry")
+        void thenRepublishWithoutTimeToLiveCancelsThePriorExpiry() {
             val recorder = new Recorder();
             try (val ignored = repository.observe(invocation("env.x"), recorder)) {
                 repository.publish(repoKey("env.x"), Value.of("v1"), Duration.ofMillis(100));
@@ -509,39 +509,39 @@ class InMemoryAttributeRepositoryTests {
 
         @Test
         @Timeout(5)
-        @DisplayName("then a TTL expiry on an unrelated key notifies its own observer concurrently "
+        @DisplayName("then an expiry on an unrelated key notifies its own observer concurrently "
                 + "rather than queuing behind the slow observer")
-        void thenTtlExpiryOnUnrelatedKeyIsDeliveredWhileSlowObserverStillRunning() throws Exception {
-            val             slowEntered  = new java.util.concurrent.CountDownLatch(1);
-            val             ttlObserved  = new java.util.concurrent.CountDownLatch(1);
-            val             unblockSlow  = new java.util.concurrent.CountDownLatch(1);
-            Consumer<Value> slowObserver = value -> {
-                                             // The synchronous initial UNDEFINED delivery happens on the
-                                             // main thread inside observe(...). Blocking on it would park the
-                                             // main thread, so the concurrent scenario could never be set up.
-                                             // Only the real "trigger" value, delivered from the separate
-                                             // virtual thread below, parks the slow observer.
-                                             if (Value.UNDEFINED.equals(value)) {
-                                                 return;
-                                             }
-                                             slowEntered.countDown();
-                                             try {
-                                                 unblockSlow.await(5, java.util.concurrent.TimeUnit.SECONDS);
-                                             } catch (InterruptedException e) {
-                                                 Thread.currentThread().interrupt();
-                                             }
-                                         };
-            val             ttlValueSeen = new java.util.concurrent.atomic.AtomicBoolean(false);
-            Consumer<Value> fastObserver = value -> {
-                                             if (!Value.UNDEFINED.equals(value)) {
-                                                 // The published value precedes the expiry UNDEFINED.
-                                                 ttlValueSeen.set(true);
-                                             } else if (ttlValueSeen.get()) {
-                                                 // Only the expiry UNDEFINED (after the published value)
-                                                 // counts, not the initial registration UNDEFINED.
-                                                 ttlObserved.countDown();
-                                             }
-                                         };
+        void thenExpiryOnUnrelatedKeyIsDeliveredWhileSlowObserverStillRunning() throws Exception {
+            val             slowEntered       = new java.util.concurrent.CountDownLatch(1);
+            val             expiryObserved    = new java.util.concurrent.CountDownLatch(1);
+            val             unblockSlow       = new java.util.concurrent.CountDownLatch(1);
+            Consumer<Value> slowObserver      = value -> {
+                                                  // The synchronous initial UNDEFINED delivery happens on the
+                                                  // main thread inside observe(...). Blocking on it would park the
+                                                  // main thread, so the concurrent scenario could never be set up.
+                                                  // Only the real "trigger" value, delivered from the separate
+                                                  // virtual thread below, parks the slow observer.
+                                                  if (Value.UNDEFINED.equals(value)) {
+                                                      return;
+                                                  }
+                                                  slowEntered.countDown();
+                                                  try {
+                                                      unblockSlow.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                                                  } catch (InterruptedException e) {
+                                                      Thread.currentThread().interrupt();
+                                                  }
+                                              };
+            val             expiringValueSeen = new java.util.concurrent.atomic.AtomicBoolean(false);
+            Consumer<Value> fastObserver      = value -> {
+                                                  if (!Value.UNDEFINED.equals(value)) {
+                                                      // The published value precedes the expiry UNDEFINED.
+                                                      expiringValueSeen.set(true);
+                                                  } else if (expiringValueSeen.get()) {
+                                                      // Only the expiry UNDEFINED (after the published value)
+                                                      // counts, not the initial registration UNDEFINED.
+                                                      expiryObserved.countDown();
+                                                  }
+                                              };
 
             try (val ignored1 = repository.observe(invocation("env.slow"), slowObserver);
                     val ignored2 = repository.observe(invocation("env.ttl"), fastObserver)) {
@@ -551,17 +551,17 @@ class InMemoryAttributeRepositoryTests {
                 Thread.startVirtualThread(() -> repository.publish(repoKey("env.slow"), Value.of("trigger")));
 
                 assertThat(slowEntered.await(2, java.util.concurrent.TimeUnit.SECONDS))
-                        .as("slow observer must be entered before we test TTL on unrelated key").isTrue();
+                        .as("slow observer must be entered before we test the expiry on unrelated key").isTrue();
 
-                // Publish to the unrelated key with a short TTL. Expiry is delivered
+                // Publish to the unrelated key with a short time to live. Expiry is delivered
                 // independently. The slow observer is still parked
                 // in its accept(...) call right now.
                 repository.publish(repoKey("env.ttl"), Value.of("with-ttl"), Duration.ofMillis(50));
 
-                // TTL expiry must reach the fast observer regardless of the
+                // The expiry must reach the fast observer regardless of the
                 // in-flight call of the slow observer.
-                assertThat(ttlObserved.await(2, java.util.concurrent.TimeUnit.SECONDS))
-                        .as("TTL expiry on env.ttl must be delivered while the observer of env.slow is still running")
+                assertThat(expiryObserved.await(2, java.util.concurrent.TimeUnit.SECONDS))
+                        .as("The expiry of env.ttl must be delivered while the observer of env.slow is still running")
                         .isTrue();
 
                 unblockSlow.countDown();
@@ -574,24 +574,24 @@ class InMemoryAttributeRepositoryTests {
     class WhenInputIsInvalid {
 
         @Test
-        @DisplayName("then a zero TTL is rejected")
-        void thenAZeroTtlIsRejected() {
+        @DisplayName("then a zero time to live is rejected")
+        void thenAZeroTimeToLiveIsRejected() {
             val key   = repoKey("env.x");
             val value = Value.of("v");
             assertThatExceptionOfType(IllegalArgumentException.class)
                     .isThrownBy(() -> repository.publish(key, value, Duration.ZERO))
-                    .withMessage(AttributeAssignment.BoundValue.ERROR_TTL_NOT_POSITIVE);
+                    .withMessage(AttributeAssignment.BoundValue.ERROR_TIME_TO_LIVE_NOT_POSITIVE);
         }
 
         @Test
-        @DisplayName("then a negative TTL is rejected")
-        void thenANegativeTtlIsRejected() {
+        @DisplayName("then a negative time to live is rejected")
+        void thenANegativeTimeToLiveIsRejected() {
             val key      = repoKey("env.x");
             val value    = Value.of("v");
             val negative = Duration.ofMillis(-1);
             assertThatExceptionOfType(IllegalArgumentException.class)
                     .isThrownBy(() -> repository.publish(key, value, negative))
-                    .withMessage(AttributeAssignment.BoundValue.ERROR_TTL_NOT_POSITIVE);
+                    .withMessage(AttributeAssignment.BoundValue.ERROR_TIME_TO_LIVE_NOT_POSITIVE);
         }
     }
 

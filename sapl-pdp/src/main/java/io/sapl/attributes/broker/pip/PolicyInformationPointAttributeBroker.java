@@ -175,10 +175,10 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
     private static final long LOG_INTERVAL_NANOS = Duration.ofMinutes(1).toNanos();
 
-    private final ReentrantLock                                                lock                               = new ReentrantLock(
+    private final ReentrantLock                                               lock                               = new ReentrantLock(
             true);
-    private final Map<PipHandleImpl, List<StreamAttributeFinderSpecification>> handleSpecs                        = new LinkedHashMap<>();
-    private final Map<AttributeFinderInvocation, List<AttributeSubscription>>  attributeSubscriptionsByInvocation = new HashMap<>();
+    private final Map<PipHandleImpl, List<AttributeFinderSpecification>>      handleSpecs                        = new LinkedHashMap<>();
+    private final Map<AttributeFinderInvocation, List<AttributeSubscription>> attributeSubscriptionsByInvocation = new HashMap<>();
     // The current attempt, even when two successive changes choose the same provider.
     private final Map<AttributeSubscription, SourceChange> changingSources = new HashMap<>();
     private final Map<AttributeSubscription, GracePeriod>  gracePeriods    = new HashMap<>();
@@ -324,15 +324,14 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         return handle;
     }
 
-    private record SourceChange(AttributeSubscription previous, @Nullable StreamAttributeFinderSpecification desired) {}
+    private record SourceChange(AttributeSubscription previous, @Nullable AttributeFinderSpecification desired) {}
 
     /**
      * Caller holds the routing lock. A later change follows the desired catalog entry even
      * while its predecessor is still opening. Unrelated loads preserve an active PIP selection.
      */
-    private List<SourceChange> selectChanges(
-            Map<StreamAttributeFinderSpecification, StreamAttributeFinderSpecification> swapped,
-            List<StreamAttributeFinderSpecification> evicted) {
+    private List<SourceChange> selectChanges(Map<AttributeFinderSpecification, AttributeFinderSpecification> swapped,
+            List<AttributeFinderSpecification> evicted) {
         val changes = new ArrayList<SourceChange>();
         for (val attributeSubscription : allAttributeSubscriptions()) {
             val prior    = changingSources.get(attributeSubscription);
@@ -352,10 +351,10 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         return changes;
     }
 
-    private @Nullable StreamAttributeFinderSpecification desiredSource(AttributeSubscription attributeSubscription,
-            @Nullable StreamAttributeFinderSpecification selected,
-            Map<StreamAttributeFinderSpecification, StreamAttributeFinderSpecification> swapped,
-            List<StreamAttributeFinderSpecification> evicted) {
+    private @Nullable AttributeFinderSpecification desiredSource(AttributeSubscription attributeSubscription,
+            @Nullable AttributeFinderSpecification selected,
+            Map<AttributeFinderSpecification, AttributeFinderSpecification> swapped,
+            List<AttributeFinderSpecification> evicted) {
         if (selected == null) {
             return resolve(attributeSubscription.invocation()).orElse(null);
         }
@@ -473,10 +472,10 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         return newHandle;
     }
 
-    private static SwapPlan buildSwapPlan(List<StreamAttributeFinderSpecification> oldSpecs,
-            List<StreamAttributeFinderSpecification> newSpecs) {
-        val swapped     = new LinkedHashMap<StreamAttributeFinderSpecification, StreamAttributeFinderSpecification>();
-        val evictedOnly = new ArrayList<StreamAttributeFinderSpecification>();
+    private static SwapPlan buildSwapPlan(List<AttributeFinderSpecification> oldSpecs,
+            List<AttributeFinderSpecification> newSpecs) {
+        val swapped     = new LinkedHashMap<AttributeFinderSpecification, AttributeFinderSpecification>();
+        val evictedOnly = new ArrayList<AttributeFinderSpecification>();
         val addedOnly   = new ArrayList<>(newSpecs);
         for (val oldSpec : oldSpecs) {
             val match = findShapeMatch(oldSpec, newSpecs);
@@ -491,9 +490,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     private record SwapPlan(
-            Map<StreamAttributeFinderSpecification, StreamAttributeFinderSpecification> swapped,
-            List<StreamAttributeFinderSpecification> evictedOnly,
-            List<StreamAttributeFinderSpecification> addedOnly) {}
+            Map<AttributeFinderSpecification, AttributeFinderSpecification> swapped,
+            List<AttributeFinderSpecification> evictedOnly,
+            List<AttributeFinderSpecification> addedOnly) {}
 
     /**
      * Lists the currently loaded PIP handles.
@@ -549,12 +548,12 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * @return the matching spec, or {@link Optional#empty()} if no loaded PIP
      * serves this invocation
      */
-    public Optional<StreamAttributeFinderSpecification> resolve(@NonNull AttributeFinderInvocation invocation) {
+    public Optional<AttributeFinderSpecification> resolve(@NonNull AttributeFinderInvocation invocation) {
         lock.lock();
 
         try {
-            StreamAttributeFinderSpecification exact   = null;
-            StreamAttributeFinderSpecification varargs = null;
+            AttributeFinderSpecification exact   = null;
+            AttributeFinderSpecification varargs = null;
             for (val specs : handleSpecs.values()) {
                 for (val spec : specs) {
                     val match = spec.matches(invocation);
@@ -674,15 +673,15 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         return namespace;
     }
 
-    private static List<StreamAttributeFinderSpecification> extractSpecs(Object instance, String namespace) {
-        val specs = new ArrayList<StreamAttributeFinderSpecification>();
+    private static List<AttributeFinderSpecification> extractSpecs(Object instance, String namespace) {
+        val specs = new ArrayList<AttributeFinderSpecification>();
         for (Method method : instance.getClass().getMethods()) {
             if (!method.isAnnotationPresent(Attribute.class)
                     && !method.isAnnotationPresent(EnvironmentAttribute.class)) {
                 continue;
             }
             try {
-                val spec = StreamAttributeMethodSignatureProcessor.processAttributeMethod(instance, namespace, method);
+                val spec = AttributeMethodSignatureProcessor.processAttributeMethod(instance, namespace, method);
                 if (spec != null) {
                     specs.add(spec);
                     log.trace("Processed attribute '{}' ({} fixed parameter(s){})", spec.fullyQualifiedName(),
@@ -700,8 +699,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     /**
      * Caller holds the broker lock.
      */
-    private void checkCollisions(String namespace, List<StreamAttributeFinderSpecification> newSpecs,
-            List<StreamAttributeFinderSpecification> excludeFromCheck) {
+    private void checkCollisions(String namespace, List<AttributeFinderSpecification> newSpecs,
+            List<AttributeFinderSpecification> excludeFromCheck) {
         for (val candidate : newSpecs) {
             for (val entry : handleSpecs.entrySet()) {
                 val existingSpecs = entry.getValue();
@@ -718,8 +717,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    private static StreamAttributeFinderSpecification findShapeMatch(StreamAttributeFinderSpecification needle,
-            List<StreamAttributeFinderSpecification> candidates) {
+    private static AttributeFinderSpecification findShapeMatch(AttributeFinderSpecification needle,
+            List<AttributeFinderSpecification> candidates) {
         for (val candidate : candidates) {
             if (sameShape(needle, candidate)) {
                 return candidate;
@@ -728,14 +727,14 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         return null;
     }
 
-    private static boolean sameShape(StreamAttributeFinderSpecification a, StreamAttributeFinderSpecification b) {
+    private static boolean sameShape(AttributeFinderSpecification a, AttributeFinderSpecification b) {
         return a.fullyQualifiedName().equals(b.fullyQualifiedName())
                 && a.isEnvironmentAttribute() == b.isEnvironmentAttribute()
                 && a.parameterTypes().size() == b.parameterTypes().size()
                 && a.hasVariableNumberOfArguments() == b.hasVariableNumberOfArguments();
     }
 
-    private static String shapeOf(StreamAttributeFinderSpecification spec) {
+    private static String shapeOf(AttributeFinderSpecification spec) {
         val arity = spec.parameterTypes().size();
         return spec.hasVariableNumberOfArguments() ? arity + "+ varargs" : String.valueOf(arity);
     }
@@ -817,7 +816,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     private PolicyInformationPointAttributeSubscription unstartedPip(AttributeFinderInvocation invocation,
-            @Nullable StreamAttributeFinderSpecification spec) {
+            @Nullable AttributeFinderSpecification spec) {
         val holder = new PolicyInformationPointAttributeSubscription[1];
         holder[0] = new PolicyInformationPointAttributeSubscription(invocation, null, spec, this::observationTime,
                 value -> requestNotifications(holder[0]), lock);
@@ -969,7 +968,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * withholds the absence of a first value.
      */
     private PolicyInformationPointAttributeSubscription newActivePipInvocation(AttributeFinderInvocation invocation,
-            StreamAttributeFinderSpecification spec) {
+            AttributeFinderSpecification spec) {
         val attributeSubscription = unstartedPip(invocation, spec);
         attributeSubscription
                 .installPrepared(AttributeSourceCall.invoke(() -> new ResilientWrappedAttributeFinder(invocation,
@@ -1489,7 +1488,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      * briefly down, HTTP 503 on send)
      * recovers on the same schedule as a transient mid-stream error.
      */
-    private static Supplier<Stream<Value>> innerStreamSupplier(StreamAttributeFinderSpecification spec,
+    private static Supplier<Stream<Value>> innerStreamSupplier(AttributeFinderSpecification spec,
             AttributeFinderInvocation invocation) {
         return () -> AttributeSourceCall.invoke(() -> spec.attributeFinder().invoke(invocation));
     }
@@ -1604,8 +1603,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     void unloadHandle(PipHandleImpl handle) {
-        List<StreamAttributeFinderSpecification> evicted;
-        List<SourceChange>                       changes;
+        List<AttributeFinderSpecification> evicted;
+        List<SourceChange>                 changes;
         lock.lock();
 
         try {

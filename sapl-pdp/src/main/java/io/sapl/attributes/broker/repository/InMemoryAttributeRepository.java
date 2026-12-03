@@ -45,7 +45,7 @@ import lombok.val;
  * Publishes one complete, immutable state of a PDP id per commit. Concurrent
  * producers deliver outside the repository lock. A reader can retain the
  * newest revision even when a slower producer delivers an older view later.
- * The TTL scheduler commits expiries. Each registration delivers expiry updates
+ * The time to live scheduler commits expiries. Each registration delivers expiry updates
  * on an independent worker, coalescing outstanding notifications into the
  * latest complete view of a PDP id. A blocked observer cannot hold up another expiry.
  * Closing with multiple live registrations delivers their terminal views on
@@ -67,10 +67,10 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     private boolean                                      closed;
 
     public InMemoryAttributeRepository() {
-        val ttlScheduler = new ScheduledThreadPoolExecutor(1,
-                Thread.ofVirtual().name("InMemoryAttributeRepository-ttl").factory());
-        ttlScheduler.setRemoveOnCancelPolicy(true);
-        scheduler = ttlScheduler;
+        val timeToLiveScheduler = new ScheduledThreadPoolExecutor(1,
+                Thread.ofVirtual().name("InMemoryAttributeRepository-time-to-live").factory());
+        timeToLiveScheduler.setRemoveOnCancelPolicy(true);
+        scheduler = timeToLiveScheduler;
     }
 
     @Override
@@ -100,14 +100,14 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
                 val key = assignment.key();
                 cancelTimer(key);
                 switch (assignment) {
-                case BoundValue(var ignored, var value, var ttl) -> {
+                case BoundValue(var ignored, var value, var timeToLive) -> {
                     val binding = new RepositoryState.RepositoryBinding(revision, value);
                     bindings.put(key, binding);
-                    if (ttl != null) {
-                        scheduleExpiry(key, binding, publishedAt, ttl);
+                    if (timeToLive != null) {
+                        scheduleExpiry(key, binding, publishedAt, timeToLive);
                     }
                 }
-                case UnboundValue(var ignored)                   -> bindings.remove(key);
+                case UnboundValue(var ignored)                          -> bindings.remove(key);
                 }
             }
             if (bindings.equals(before.bindings())) {
@@ -168,9 +168,9 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     }
 
     private void scheduleExpiry(RepositoryKey key, RepositoryState.RepositoryBinding binding, long publishedAt,
-            Duration ttl) {
+            Duration timeToLive) {
         val elapsed   = System.nanoTime() - publishedAt;
-        val remaining = Math.max(0L, TimeUnit.NANOSECONDS.convert(ttl) - elapsed);
+        val remaining = Math.max(0L, TimeUnit.NANOSECONDS.convert(timeToLive) - elapsed);
         timers.put(key, scheduler.schedule(() -> expire(key, binding), remaining, TimeUnit.NANOSECONDS));
     }
 

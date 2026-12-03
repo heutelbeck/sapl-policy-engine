@@ -52,7 +52,7 @@ sealed interface AttributeSubscription
 
     /** {@code null} for repository-fed attribute subscriptions (no PIP spec). */
     @Nullable
-    StreamAttributeFinderSpecification sourceSpec();
+    AttributeFinderSpecification sourceSpec();
 
     /**
      * The latest value paired with the instant it arrived in this

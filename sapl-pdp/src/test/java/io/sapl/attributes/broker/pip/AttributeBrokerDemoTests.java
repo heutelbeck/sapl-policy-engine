@@ -79,7 +79,7 @@ class AttributeBrokerDemoTests {
         // call load/swap/unload on this object. Evaluators call open/close.
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             // Load the v1 PIP. The broker extracts every annotated method into
-            // a StreamAttributeFinderSpecification, checks for collisions, and
+            // an AttributeFinderSpecification, checks for collisions, and
             // registers them. Returns a handle for later swap/unload.
             val v1Handle = broker.load(new GreetingPipV1());
             assertThat(v1Handle.pipName()).isEqualTo("greeting");

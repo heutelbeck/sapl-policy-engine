@@ -90,13 +90,13 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
     private final Map<Subscriber, Integer> subscriberRefs = new HashMap<>();
     private final AtomicInteger            refcount       = new AtomicInteger();
 
-    private final Object                                 lock             = new Object();
-    private Stream<Value>                                sourceStream;
-    private boolean                                      pumpStarted      = false;
-    private Optional<AttributeBinding>                   attributeBinding = Optional.empty();
-    private @Nullable StreamAttributeFinderSpecification sourceSpec;
-    private boolean                                      closed           = false;
-    private boolean                                      terminal         = false;
+    private final Object                           lock             = new Object();
+    private Stream<Value>                          sourceStream;
+    private boolean                                pumpStarted      = false;
+    private Optional<AttributeBinding>             attributeBinding = Optional.empty();
+    private @Nullable AttributeFinderSpecification sourceSpec;
+    private boolean                                closed           = false;
+    private boolean                                terminal         = false;
 
     private final LogThrottle clockFailureLog   = new LogThrottle();
     private final LogThrottle handlerFailureLog = new LogThrottle();
@@ -121,7 +121,7 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
      */
     PolicyInformationPointAttributeSubscription(AttributeFinderInvocation invocation,
             @Nullable Stream<Value> sourceStream,
-            @Nullable StreamAttributeFinderSpecification sourceSpec,
+            @Nullable AttributeFinderSpecification sourceSpec,
             InstantSource timestampSource,
             Consumer<Value> onValue) {
         this(invocation, sourceStream, sourceSpec, timestampSource, onValue, new ReentrantLock());
@@ -129,7 +129,7 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
 
     PolicyInformationPointAttributeSubscription(AttributeFinderInvocation invocation,
             @Nullable Stream<Value> sourceStream,
-            @Nullable StreamAttributeFinderSpecification sourceSpec,
+            @Nullable AttributeFinderSpecification sourceSpec,
             InstantSource timestampSource,
             Consumer<Value> onValue,
             ReentrantLock admission) {
@@ -154,7 +154,7 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
 
     @Override
     @Nullable
-    public StreamAttributeFinderSpecification sourceSpec() {
+    public AttributeFinderSpecification sourceSpec() {
         return sourceSpec;
     }
 
@@ -296,7 +296,7 @@ final class PolicyInformationPointAttributeSubscription implements AttributeSubs
      * @param newSourceSpec
      * the catalog spec that produced the replacement stream
      */
-    void rebind(Stream<Value> newSourceStream, StreamAttributeFinderSpecification newSourceSpec) {
+    void rebind(Stream<Value> newSourceStream, AttributeFinderSpecification newSourceSpec) {
         Stream<Value> oldStream;
         synchronized (lock) {
             if (closed) {

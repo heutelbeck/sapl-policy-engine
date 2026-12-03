@@ -58,7 +58,7 @@ import static org.awaitility.Awaitility.await;
 
 @Timeout(20)
 @DisplayName("Atomic capture while a repository transaction is applied")
-class RepositoryInstallationAtomicityTests {
+class RepositoryTransactionAtomicityTests {
 
     @Test
     @DisplayName("an independent request for a notification and a new subscriber cannot capture a partially applied transfer")

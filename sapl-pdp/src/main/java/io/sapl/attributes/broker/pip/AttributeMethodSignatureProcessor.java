@@ -47,7 +47,7 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
  * Reflective registration helper. Inspects a PIP class for methods
  * annotated with {@link io.sapl.api.attributes.Attribute} or
  * {@link io.sapl.api.attributes.EnvironmentAttribute} and, for each,
- * builds a {@link StreamAttributeFinderSpecification} bound to the
+ * builds a {@link AttributeFinderSpecification} bound to the
  * supplied PIP instance.
  * <p>
  * Accepted return types:
@@ -70,7 +70,7 @@ import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
  * misconfigured policy never crashes the dispatcher.
  */
 @UtilityClass
-public class StreamAttributeMethodSignatureProcessor {
+public class AttributeMethodSignatureProcessor {
 
     public static final String ERROR_ATTRIBUTE_EXECUTION_TEMPLATE   = "Attribute '%s' execution failed: %s";
     public static final String ERROR_ATTRIBUTE_NOT_STATIC           = "Attribute method '%s' must be static when no PIP instance is provided.";
@@ -85,7 +85,7 @@ public class StreamAttributeMethodSignatureProcessor {
     public static final String ERROR_VARARG_TYPE_TEMPLATE           = "The variable argument %%2$s of the attribute '%%1$s' must be %s, but was %%3$s.";
 
     /**
-     * Processes a method to create a {@link StreamAttributeFinderSpecification}.
+     * Processes a method to create a {@link AttributeFinderSpecification}.
      *
      * @param pipInstance the PIP instance to bind instance methods to,
      * or null for static methods
@@ -99,7 +99,7 @@ public class StreamAttributeMethodSignatureProcessor {
      * @throws IllegalArgumentException if the attribute name needs backticks
      * in a policy
      */
-    public static StreamAttributeFinderSpecification processAttributeMethod(Object pipInstance, String namespace,
+    public static AttributeFinderSpecification processAttributeMethod(Object pipInstance, String namespace,
             Method method) {
         val hasAttribute            = method.isAnnotationPresent(Attribute.class);
         val hasEnvironmentAttribute = method.isAnnotationPresent(EnvironmentAttribute.class);
@@ -116,7 +116,7 @@ public class StreamAttributeMethodSignatureProcessor {
 
         try {
             val attributeFinder = createAttributeFinderForMethod(pipInstance, method, signatureInfo, returnsStream);
-            val specification   = new StreamAttributeFinderSpecification(namespace, name, hasEnvironmentAttribute,
+            val specification   = new AttributeFinderSpecification(namespace, name, hasEnvironmentAttribute,
                     signatureInfo.parameterTypes, signatureInfo.varArgsParameterType, attributeFinder);
             requireNoKeyword(name);
             return specification;
@@ -225,7 +225,7 @@ public class StreamAttributeMethodSignatureProcessor {
         return (Class<? extends Value>) clazz;
     }
 
-    static StreamAttributeFinder createAttributeFinderForMethod(Object pipInstance, Method method,
+    static AttributeFinder createAttributeFinderForMethod(Object pipInstance, Method method,
             SignatureInfo signatureInfo, boolean returnsStream) throws IllegalAccessException {
 
         val methodHandle     = prepareMethodHandle(pipInstance, method, signatureInfo);

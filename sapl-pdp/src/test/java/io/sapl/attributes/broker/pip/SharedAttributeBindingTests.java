@@ -63,7 +63,7 @@ import static org.awaitility.Awaitility.await;
 
 @Timeout(20)
 @DisplayName("Two references to a single PIP publication in one notification")
-class SharedPipObservationTests {
+class SharedAttributeBindingTests {
     private static final Duration LIMIT            = Duration.ofSeconds(5);
     private static final String   FRESH_AND_REUSED = """
             policy "Compare observation labels"
@@ -188,12 +188,12 @@ class SharedPipObservationTests {
     private static void assertAttributeBindings(List<Map<AttributeFinderInvocation, AttributeBinding>> notifications,
             List<AuthorizationDecision> decisions, Schedule schedule) {
         val complete        = notifications.stream()
-                .filter(notification -> notification.keySet().stream().anyMatch(SharedPipObservationTests::isTick))
+                .filter(notification -> notification.keySet().stream().anyMatch(SharedAttributeBindingTests::isTick))
                 .toList();
         val initial         = complete.getFirst();
-        val firstInvocation = initial.keySet().stream().filter(SharedPipObservationTests::isValue)
+        val firstInvocation = initial.keySet().stream().filter(SharedAttributeBindingTests::isValue)
                 .filter(invocation -> invocation.options().fresh()).findFirst().orElseThrow();
-        val liveInvocation  = initial.keySet().stream().filter(SharedPipObservationTests::isValue)
+        val liveInvocation  = initial.keySet().stream().filter(SharedAttributeBindingTests::isValue)
                 .filter(invocation -> !invocation.equals(firstInvocation)).findFirst().orElseThrow();
         val firstBinding    = initial.get(firstInvocation);
         val observedAdvice  = new ArrayList<ArrayValue>();
@@ -305,7 +305,7 @@ class SharedPipObservationTests {
             val subscription = (PolicyInformationPointAttributeBroker.Subscriber) broker.open(id, initial, inputs -> {
                 notifications.add(inputs);
                 val next = evaluator.onAttributeBindings(inputs);
-                if (inputs.keySet().stream().anyMatch(SharedPipObservationTests::isTick)
+                if (inputs.keySet().stream().anyMatch(SharedAttributeBindingTests::isTick)
                         && firstComplete.complete(inputs)) {
                     resumeEvaluation.orTimeout(5, TimeUnit.SECONDS).join();
                 }

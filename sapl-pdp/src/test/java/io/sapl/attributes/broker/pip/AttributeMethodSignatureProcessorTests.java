@@ -35,8 +35,8 @@ import io.sapl.api.model.Value;
 import io.sapl.api.stream.Stream;
 import lombok.val;
 
-@DisplayName("StreamAttributeMethodSignatureProcessor")
-class StreamAttributeMethodSignatureProcessorTests {
+@DisplayName("AttributeMethodSignatureProcessor")
+class AttributeMethodSignatureProcessorTests {
 
     static final class NullReturningPip {
 
@@ -57,12 +57,12 @@ class StreamAttributeMethodSignatureProcessorTests {
     void whenStreamReturningPipReturnsNullThenFinderEmitsReturnedNullError() throws Exception {
         final Method method = NullReturningPip.class.getMethod("nullStream");
 
-        val spec   = StreamAttributeMethodSignatureProcessor.processAttributeMethod(null, "pip", method);
+        val spec   = AttributeMethodSignatureProcessor.processAttributeMethod(null, "pip", method);
         val stream = spec.attributeFinder().invoke(invocationFor("pip.nullStream"));
 
         assertThat(stream).isNotNull();
         final Value emitted = stream.awaitNext();
         assertThat(emitted).isInstanceOfSatisfying(ErrorValue.class, error -> assertThat(error.message()).isEqualTo(
-                StreamAttributeMethodSignatureProcessor.ERROR_ATTRIBUTE_RETURNED_NULL.formatted("pip.nullStream")));
+                AttributeMethodSignatureProcessor.ERROR_ATTRIBUTE_RETURNED_NULL.formatted("pip.nullStream")));
     }
 }

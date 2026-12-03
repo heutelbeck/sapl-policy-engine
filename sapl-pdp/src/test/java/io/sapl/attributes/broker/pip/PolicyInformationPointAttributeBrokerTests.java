@@ -327,13 +327,13 @@ class PolicyInformationPointAttributeBrokerTests {
         @DisplayName("a blocked expiry notification leaves the same repository observation free to deliver a second expiry")
         void whenAnExpiryNotificationIsBlockedThenAnotherSubscriberOnTheRepositoryObservationCanObserveItsExpiry()
                 throws Exception {
-            val clearance = envInvocation("work.clearance");
-            val entered   = new CompletableFuture<Void>();
-            val release   = new CompletableFuture<Void>();
-            val committed = new CompletableFuture<Void>();
-            val expired   = new CompletableFuture<Void>();
-            val joined    = new CompletableFuture<Value>();
-            val ttl       = Duration.ofMillis(20);
+            val clearance  = envInvocation("work.clearance");
+            val entered    = new CompletableFuture<Void>();
+            val release    = new CompletableFuture<Void>();
+            val committed  = new CompletableFuture<Void>();
+            val expired    = new CompletableFuture<Void>();
+            val joined     = new CompletableFuture<Value>();
+            val timeToLive = Duration.ofMillis(20);
             try (val repository = new InMemoryAttributeRepository();
                     val scoped = new PolicyInformationPointAttributeBroker(repository)) {
                 repository.publish(List.of(new BoundValue(departmentKey, Value.TRUE, null),
@@ -362,12 +362,12 @@ class PolicyInformationPointAttributeBrokerTests {
                         val published      = new CompletableFuture<Void>();
                         scheduler.execute(published::join);
                         try {
-                            repository.publish(departmentKey, Value.TRUE, ttl);
+                            repository.publish(departmentKey, Value.TRUE, timeToLive);
                         } finally {
                             published.complete(null);
                         }
                         entered.get(5, TimeUnit.SECONDS);
-                        repository.publish(clearanceKey, Value.TRUE, ttl);
+                        repository.publish(clearanceKey, Value.TRUE, timeToLive);
                         committed.get(5, TimeUnit.SECONDS);
                         assertThat(expired).as("live clearance subscriber after confirmed repository expiry")
                                 .succeedsWithin(Duration.ofSeconds(5));
@@ -971,7 +971,7 @@ class PolicyInformationPointAttributeBrokerTests {
                         .untilAsserted(() -> assertThat(recorder.notifications).hasSizeGreaterThanOrEqualTo(1));
                 assertThat(valueFor(invocation, recorder, 0)).isInstanceOfSatisfying(ErrorValue.class,
                         e -> assertThat(e.message())
-                                .isEqualTo(StreamAttributeMethodSignatureProcessor.ERROR_ATTRIBUTE_RETURNED_NULL
+                                .isEqualTo(AttributeMethodSignatureProcessor.ERROR_ATTRIBUTE_RETURNED_NULL
                                         .formatted("nullpip.value")));
             }
         }

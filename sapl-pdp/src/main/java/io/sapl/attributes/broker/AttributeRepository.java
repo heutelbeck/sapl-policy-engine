@@ -86,7 +86,7 @@ public interface AttributeRepository extends AutoCloseable {
     void publish(@NonNull List<AttributeAssignment> assignments);
 
     /**
-     * Publishes a value with no TTL. The value stays in the
+     * Publishes a value without a time to live. The value stays in the
      * repository until explicitly {@linkplain #remove(RepositoryKey)
      * removed} or overwritten by another {@code publish}.
      *
@@ -98,19 +98,19 @@ public interface AttributeRepository extends AutoCloseable {
     }
 
     /**
-     * Publishes a value with a time-to-live. The value is removed
-     * after {@code ttl} elapses. Subscribers then observe
+     * Publishes a value with a time to live. The value is removed
+     * after {@code timeToLive} elapses. Subscribers then observe
      * {@link Value#UNDEFINED}. Republishing the same key cancels any
      * pending expiry on the prior entry.
      *
      * @param key the repository key
      * @param value the value to publish
-     * @param ttl strictly positive duration after which the value
+     * @param timeToLive strictly positive duration after which the value
      * expires. {@link Duration#ZERO} and negative durations are
      * rejected with {@link IllegalArgumentException}.
      */
-    default void publish(@NonNull RepositoryKey key, @NonNull Value value, @NonNull Duration ttl) {
-        publish(List.of(new BoundValue(key, value, ttl)));
+    default void publish(@NonNull RepositoryKey key, @NonNull Value value, @NonNull Duration timeToLive) {
+        publish(List.of(new BoundValue(key, value, timeToLive)));
     }
 
     /**

@@ -398,7 +398,7 @@ public class Streams {
      * is first read, then runs {@code sourceFactory} once on a virtual thread
      * and forwards its values. Use when building the source performs blocking
      * or IO work (for example a key-server fetch) that must not run on the
-     * caller's thread: the {@code StreamAttributeFinder.invoke} contract
+     * caller's thread: the {@code AttributeFinder.invoke} contract
      * requires invoke() to return promptly without blocking the broker.
      * <p>
      * Lazy: {@code sourceFactory} does not run until the first

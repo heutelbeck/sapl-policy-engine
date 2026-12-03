@@ -28,7 +28,7 @@ import io.sapl.api.stream.Stream;
  * than thrown.
  */
 @FunctionalInterface
-public interface StreamAttributeFinder {
+public interface AttributeFinder {
 
     /**
      * Invokes the attribute finder and returns its value stream.
