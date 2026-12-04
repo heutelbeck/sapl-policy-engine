@@ -1,0 +1,78 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.attributes.repository;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeValue.Present;
+import lombok.SneakyThrows;
+import lombok.experimental.UtilityClass;
+import lombok.val;
+
+/**
+ * Addresses, values and waiting helpers for the repository tests.
+ */
+@UtilityClass
+class RepositoryTestSupport {
+
+    /** The longest a test waits for the repository. Generous for slow CI. */
+    static final Duration WAIT = Duration.ofSeconds(20);
+
+    static final AttributeAddress A = address("test.a");
+    static final AttributeAddress B = address("test.b");
+    static final AttributeAddress C = address("test.c");
+
+    static AttributeAddress address(String name) {
+        return new AttributeAddress(null, name, List.of());
+    }
+
+    static Present present(long number) {
+        return new Present(Value.of(number));
+    }
+
+    /**
+     * Publishes a transaction and waits for its result. Since the result
+     * arrives after the listener was told the change of the transaction, every
+     * change of this and every earlier transaction is recorded on return.
+     */
+    @SneakyThrows
+    static PublishResult publishAndWait(AttributeRepository repository, Transaction transaction) {
+        val result = new CompletableFuture<PublishResult>();
+        repository.publish(transaction, result::complete);
+        return result.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    static PublishResult putAndWait(AttributeRepository repository, AttributeAddress address, long number) {
+        return publishAndWait(repository, Transaction.of(new AttributeOperation.Put(address, Value.of(number))));
+    }
+
+    /** Subscribes addresses and waits for the answer. */
+    @SneakyThrows
+    static Map<AttributeAddress, AttributeValue> subscribeAndWait(AttributeRepository repository,
+            AttributeAddress... addresses) {
+        val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
+        repository.subscribe(Set.of(addresses), answer::complete);
+        return answer.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
+    }
+}
