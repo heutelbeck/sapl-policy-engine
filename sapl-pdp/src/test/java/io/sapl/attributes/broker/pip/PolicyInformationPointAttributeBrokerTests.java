@@ -29,17 +29,19 @@ import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.api.stream.Streams;
-import io.sapl.attributes.broker.AttributeRepository;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.TimeToLive.Limited;
+import io.sapl.attributes.repository.Transaction;
+import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.broker.AttributeBindingsListener;
-import io.sapl.attributes.broker.RepositoryUpdateListener;
-import io.sapl.attributes.broker.repository.AttributeAssignment;
-import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.repository.BindingStatus;
-import io.sapl.attributes.broker.repository.RepositoryBinding;
-import io.sapl.attributes.broker.repository.RepositoryUpdate;
-import io.sapl.attributes.broker.repository.SubscribedBinding;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Present;
+import io.sapl.attributes.repository.AttributeValue.Unavailable;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.RepositoryListener;
 import lombok.val;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
@@ -59,6 +61,7 @@ import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.ConcurrentModificationException;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -69,15 +72,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
-import static java.lang.invoke.MethodHandles.lookup;
-import static java.lang.invoke.MethodHandles.privateLookupIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -159,27 +161,29 @@ class PolicyInformationPointAttributeBrokerTests {
     }
 
     @Test
-    @DisplayName("a transfer becomes visible to an active evaluation and a new subscriber in one step")
+    @DisplayName("a transfer becomes visible to an active evaluation and a new subscriber in one state transition")
     void whenEmployeeTransfersThenEveryEvaluationSeesACommittedPair() {
         val department            = envInvocation("work.department");
         val clearance             = envInvocation("work.clearance");
-        val departmentKey         = RepositoryKey.fromInvocation(department);
-        val clearanceKey          = RepositoryKey.fromInvocation(clearance);
+        val departmentKey         = AttributeAddress.fromInvocation(department);
+        val clearanceKey          = AttributeAddress.fromInvocation(clearance);
         val freshClearance        = envInvocation("work.clearance", true);
         val attributeDependencies = Set.of(department, clearance, freshClearance);
         val recorder              = new Recorder(attributeDependencies);
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.publish(List.of(new BoundValue(departmentKey, Value.of("HR"), null),
-                    new BoundValue(clearanceKey, Value.of(5), null)));
+            repository.publish(
+                    Transaction.of(new Put(departmentKey, Value.of("HR")), new Put(clearanceKey, Value.of(5))));
             try (val existingSubscription = scoped.open("existing", attributeDependencies, recorder.asListener())) {
-                repository.publish(List.of(new BoundValue(departmentKey, Value.of("IT"), null),
-                        new BoundValue(clearanceKey, Value.of(1), null)));
+                Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> recorder.notifications.size() == 1);
+                repository.publish(
+                        Transaction.of(new Put(departmentKey, Value.of("IT")), new Put(clearanceKey, Value.of(1))));
+                Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> recorder.notifications.size() == 2);
                 try (val joined = scoped.open("new", attributeDependencies, recorder.asListener())) {
+                    Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> recorder.notifications.size() == 3);
                     assertThat(recorder.notifications)
                             .allSatisfy(notification -> assertThat(notification.get(freshClearance).value())
-                                    .isEqualTo(notification.get(clearance).value()));
-                    assertThat(recorder.notifications)
+                                    .isEqualTo(notification.get(clearance).value()))
                             .extracting(notification -> List.of(notification.get(department).value(),
                                     notification.get(clearance).value()))
                             .containsExactly(List.of(Value.of("HR"), Value.of(5)), List.of(Value.of("IT"), Value.of(1)),
@@ -195,63 +199,69 @@ class PolicyInformationPointAttributeBrokerTests {
         val department            = envInvocation("work.department");
         val clearance             = envInvocation("work.clearance");
         val trigger               = envInvocation("ctrl.latest");
-        val departmentKey         = RepositoryKey.fromInvocation(department);
-        val clearanceKey          = RepositoryKey.fromInvocation(clearance);
+        val departmentKey         = AttributeAddress.fromInvocation(department);
+        val clearanceKey          = AttributeAddress.fromInvocation(clearance);
         val attributeDependencies = Set.of(department, clearance, trigger);
         val existing              = new Recorder(attributeDependencies);
         val joining               = new Recorder(attributeDependencies);
         val preparing             = new CountDownLatch(1);
         val proceed               = new CountDownLatch(1);
-        val newValues             = List.<AttributeAssignment>of(new BoundValue(departmentKey, Value.of("IT"), null),
-                new BoundValue(clearanceKey, Value.of(1), null));
-        val transfer              = new AbstractList<AttributeAssignment>() {
-                                      @Override
-                                      public int size() {
-                                          return newValues.size();
-                                      }
+        val newValues             = List.<AttributeOperation>of(new Put(departmentKey, Value.of("IT")),
+                new Put(clearanceKey, Value.of(1)));
+        // The application prepares the transfer: the transaction is built while the second operation is
+        // still being worked out.
+        val transfer = new AbstractList<AttributeOperation>() {
+            @Override
+            public int size() {
+                return newValues.size();
+            }
 
-                                      @Override
-                                      public AttributeAssignment get(int index) {
-                                          if (index == 1) {
-                                              preparing.countDown();
-                                              try {
-                                                  if (!proceed.await(5, TimeUnit.SECONDS)) {
-                                                      throw new IllegalStateException("Transfer timed out");
-                                                  }
-                                              } catch (InterruptedException e) {
-                                                  Thread.currentThread().interrupt();
-                                                  throw new IllegalStateException(e);
-                                              }
-                                          }
-                                          return newValues.get(index);
-                                      }
-                                  };
+            @Override
+            public AttributeOperation get(int index) {
+                if (index == 1) {
+                    preparing.countDown();
+                    try {
+                        if (!proceed.await(5, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("Transfer timed out");
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(e);
+                    }
+                }
+                return newValues.get(index);
+            }
+        };
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(repository)) {
             scoped.load(new ControllablePip());
-            repository.publish(List.of(new BoundValue(departmentKey, Value.of("HR"), null),
-                    new BoundValue(clearanceKey, Value.of(5), null)));
+            repository.publish(
+                    Transaction.of(new Put(departmentKey, Value.of("HR")), new Put(clearanceKey, Value.of(5))));
             try (val existingSubscription = scoped.open("active", attributeDependencies, existing.asListener())) {
                 ControllablePip.awaitOpened(1);
                 ControllablePip.emitToAll(Value.of("before"));
                 Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !existing.notifications.isEmpty());
-                val writing = CompletableFuture.runAsync(() -> repository.publish(transfer));
+                val writing = CompletableFuture.runAsync(() -> repository.publish(new Transaction(transfer)));
                 try {
                     assertThat(preparing.await(2, TimeUnit.SECONDS)).isTrue();
                     ControllablePip.emitToAll(Value.of("during"));
                     Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> existing.notifications.stream()
                             .anyMatch(notification -> Value.of("during").equals(notification.get(trigger).value())));
                     try (val joined = scoped.open("joining", attributeDependencies, joining.asListener())) {
+                        Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !joining.notifications.isEmpty());
                         proceed.countDown();
                         writing.get(2, TimeUnit.SECONDS);
                         val before = List.<Value>of(Value.of("HR"), Value.of(5));
                         val after  = List.<Value>of(Value.of("IT"), Value.of(1));
-                        assertThat(existing.notifications).extracting(notification -> List
-                                .of(notification.get(department).value(), notification.get(clearance).value()))
-                                .containsExactly(before, before, after);
-                        assertThat(joining.notifications).extracting(notification -> List
-                                .of(notification.get(department).value(), notification.get(clearance).value()))
-                                .containsExactly(before, after);
+                        Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
+                            assertThat(existing.notifications)
+                                    .extracting(notification -> List.of(notification.get(department).value(),
+                                            notification.get(clearance).value()))
+                                    .containsExactly(before, before, after);
+                            assertThat(joining.notifications).extracting(notification -> List
+                                    .of(notification.get(department).value(), notification.get(clearance).value()))
+                                    .containsExactly(before, after);
+                        });
                     }
                 } finally {
                     proceed.countDown();
@@ -269,14 +279,19 @@ class PolicyInformationPointAttributeBrokerTests {
         val newRecorder      = new Recorder(Set.of(later));
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.publish(List.of(new BoundValue(RepositoryKey.fromInvocation(existing), Value.of("IT"), null),
-                    new BoundValue(RepositoryKey.fromInvocation(later), Value.of(5), null)));
+            repository.publish(Transaction.of(new Put(AttributeAddress.fromInvocation(existing), Value.of("IT")),
+                    new Put(AttributeAddress.fromInvocation(later), Value.of(5))));
             try (val existingSubscription = scoped.open("existing", Set.of(existing), existingRecorder.asListener())) {
                 repository.close();
                 try (val joined = scoped.open("joined", Set.of(later), newRecorder.asListener())) {
-                    assertThat(existingRecorder.notifications.getLast().get(existing).value())
-                            .isInstanceOf(ErrorValue.class);
-                    assertThat(newRecorder.notifications.getLast().get(later).value()).isInstanceOf(ErrorValue.class);
+                    Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
+                        assertThat(existingRecorder.notifications).last()
+                                .satisfies(notification -> assertThat(notification.get(existing).value())
+                                        .isInstanceOf(ErrorValue.class));
+                        assertThat(newRecorder.notifications).last()
+                                .satisfies(notification -> assertThat(notification.get(later).value())
+                                        .isInstanceOf(ErrorValue.class));
+                    });
                 }
             }
         }
@@ -287,15 +302,15 @@ class PolicyInformationPointAttributeBrokerTests {
     void whenOneEvaluatorIsBlockedThenAnotherSubscribersRevocationIsImmediatelyVisible() throws Exception {
         val first     = envInvocation("work.first");
         val second    = envInvocation("work.second");
-        val firstKey  = RepositoryKey.fromInvocation(first);
-        val secondKey = RepositoryKey.fromInvocation(second);
+        val firstKey  = AttributeAddress.fromInvocation(first);
+        val secondKey = AttributeAddress.fromInvocation(second);
         val blocked   = new CountDownLatch(1);
         val release   = new CountDownLatch(1);
         val current   = new Recorder(Set.of(second));
         val joined    = new Recorder(Set.of(second));
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.publish(secondKey, Value.TRUE);
+            repository.put(secondKey, Value.TRUE);
             try (val slow = scoped.open("slow", Set.of(first), bindings -> {
                 if (Value.TRUE.equals(bindings.get(first).value())) {
                     blocked.countDown();
@@ -310,18 +325,21 @@ class PolicyInformationPointAttributeBrokerTests {
                 }
                 return Set.of(first);
             }); val following = scoped.open("live", Set.of(second), current.asListener())) {
-                val publishing = CompletableFuture.runAsync(() -> repository.publish(firstKey, Value.TRUE));
                 try {
+                    repository.put(firstKey, Value.TRUE);
                     assertThat(blocked.await(2, TimeUnit.SECONDS)).isTrue();
-                    repository.publish(secondKey, Value.FALSE);
+                    repository.put(secondKey, Value.FALSE);
+                    Awaitility.await().atMost(Duration.ofSeconds(2))
+                            .untilAsserted(() -> assertThat(current.notifications).last()
+                                    .satisfies(notification -> assertThat(notification.get(second).value())
+                                            .isEqualTo(Value.FALSE)));
                     try (val warm = scoped.open("warm", Set.of(second), joined.asListener())) {
-                        assertThat(current.notifications.getLast().get(second).value()).isEqualTo(Value.FALSE);
-                        assertThat(joined.notifications.getLast().get(second).value()).isEqualTo(Value.FALSE);
+                        assertThat(joined.notifications).last().satisfies(
+                                notification -> assertThat(notification.get(second).value()).isEqualTo(Value.FALSE));
                     }
                 } finally {
                     release.countDown();
                 }
-                publishing.get(2, TimeUnit.SECONDS);
             }
         }
     }
@@ -331,23 +349,22 @@ class PolicyInformationPointAttributeBrokerTests {
     class SourceStateDelivery {
 
         private final AttributeFinderInvocation department    = envInvocation("work.department");
-        private final RepositoryKey             departmentKey = RepositoryKey.fromInvocation(department);
-        private final RepositoryKey             clearanceKey  = RepositoryKey
-                .fromInvocation(envInvocation("work.clearance"));
+        private final AttributeFinderInvocation clearance     = envInvocation("work.clearance");
+        private final AttributeAddress          departmentKey = AttributeAddress.fromInvocation(department);
+        private final AttributeAddress          clearanceKey  = AttributeAddress.fromInvocation(clearance);
 
         @Test
         @DisplayName("a blocked expiry notification leaves the repository free to tell a second expiry")
         void whenAnExpiryNotificationIsBlockedThenAnotherSubscriberIsStillToldItsExpiry() throws Exception {
-            val clearance  = envInvocation("work.clearance");
             val entered    = new CompletableFuture<Void>();
             val release    = new CompletableFuture<Void>();
             val expired    = new CompletableFuture<Void>();
             val joined     = new CompletableFuture<Value>();
-            val timeToLive = Duration.ofMillis(20);
+            val timeToLive = new Limited(Duration.ofMillis(20));
             try (val repository = new InMemoryAttributeRepository();
                     val scoped = new PolicyInformationPointAttributeBroker(repository)) {
-                repository.publish(List.of(new BoundValue(departmentKey, Value.TRUE, null),
-                        new BoundValue(clearanceKey, Value.TRUE, null)));
+                repository
+                        .publish(Transaction.of(new Put(departmentKey, Value.TRUE), new Put(clearanceKey, Value.TRUE)));
                 try (val slow = scoped.open("department", Set.of(department), inputs -> {
                     if (Value.UNDEFINED.equals(inputs.get(department).value())) {
                         entered.complete(null);
@@ -361,19 +378,9 @@ class PolicyInformationPointAttributeBrokerTests {
                     return Set.of(clearance);
                 })) {
                     try {
-                        // Keep the ordinary publisher from racing the first expiry for the same idle subscription.
-                        val schedulerField = privateLookupIn(InMemoryAttributeRepository.class, lookup()).findVarHandle(
-                                InMemoryAttributeRepository.class, "scheduler", ScheduledExecutorService.class);
-                        val scheduler      = (ScheduledExecutorService) schedulerField.get(repository);
-                        val published      = new CompletableFuture<Void>();
-                        scheduler.execute(published::join);
-                        try {
-                            repository.publish(departmentKey, Value.TRUE, timeToLive);
-                        } finally {
-                            published.complete(null);
-                        }
+                        repository.put(departmentKey, Value.TRUE, timeToLive);
                         entered.get(5, TimeUnit.SECONDS);
-                        repository.publish(clearanceKey, Value.TRUE, timeToLive);
+                        repository.put(clearanceKey, Value.TRUE, timeToLive);
                         assertThat(expired).as("live clearance subscriber after confirmed repository expiry")
                                 .succeedsWithin(Duration.ofSeconds(5));
                         try (val later = scoped.open("joined", Set.of(clearance), inputs -> {
@@ -392,90 +399,70 @@ class PolicyInformationPointAttributeBrokerTests {
             }
         }
 
-        private Map<RepositoryKey, RepositoryBinding> baseline() {
-            return Map.of(departmentKey, new RepositoryBinding(0, Value.of("HR")), clearanceKey,
-                    new RepositoryBinding(0, Value.of(5)));
-        }
-
-        private RepositoryUpdate departmentUpdate(long sequence, String value) {
-            return new RepositoryUpdate(sequence,
-                    Map.of(departmentKey, new BindingStatus.Bound(new RepositoryBinding(sequence, Value.of(value)))),
-                    null);
-        }
-
         @Test
-        @DisplayName("an update that arrives before the one before it waits for it, so a delayed earlier update cannot undo a later one")
-        void whenAnUpdateArrivesBeforeItsPredecessorThenBothAreAppliedInTheOrderOfTheirNumbers() {
-            val source   = new ManualSource(baseline());
-            val recorder = new Recorder(Set.of(department));
-            try (val scoped = new PolicyInformationPointAttributeBroker(source);
-                    val ignored = scoped.open("department", Set.of(department), recorder.asListener())) {
-                source.deliver(departmentUpdate(2, "legal"));
-                assertThat(recorder.notifications).extracting(notification -> notification.get(department).value())
-                        .containsExactly(Value.of("HR"));
-                source.deliver(departmentUpdate(1, "IT"));
-                assertThat(recorder.notifications).extracting(notification -> notification.get(department).value())
-                        .containsExactly(Value.of("HR"), Value.of("legal"));
+        @DisplayName("an attribute a policy discovers late is bound only together with the values it was put with")
+        void whenAnAttributeIsDiscoveredLateThenItNeverStandsBesideAValueItWasNotPutWith() {
+            // A policy can discover that it needs the clearance once the department changed, while a
+            // further transfer is under way. It must never see a clearance beside a department it was
+            // not put together with.
+            val both     = Set.of(department, clearance);
+            val recorder = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
+            try (val repository = new InMemoryAttributeRepository();
+                    val scoped = new PolicyInformationPointAttributeBroker(repository)) {
+                repository.publish(
+                        Transaction.of(new Put(departmentKey, Value.of("HR")), new Put(clearanceKey, Value.of(5))));
+                try (val ignored = scoped.open("lazy", Set.of(department), bindings -> {
+                    recorder.add(bindings);
+                    return Value.of("HR").equals(bindings.get(department).value()) ? Set.of(department) : both;
+                })) {
+                    Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !recorder.isEmpty());
+                    repository.publish(
+                            Transaction.of(new Put(departmentKey, Value.of("IT")), new Put(clearanceKey, Value.of(1))));
+                    repository.publish(Transaction.of(new Put(departmentKey, Value.of("legal")),
+                            new Put(clearanceKey, Value.of(2))));
+                    Awaitility.await().atMost(Duration.ofSeconds(2))
+                            .untilAsserted(() -> assertThat(recorder).last().satisfies(bindings -> {
+                                assertThat(bindings.get(department).value()).isEqualTo(Value.of("legal"));
+                                assertThat(bindings.get(clearance).value()).isEqualTo(Value.of(2));
+                            }));
+                    assertThat(recorder).filteredOn(bindings -> bindings.containsKey(clearance)).extracting(
+                            bindings -> List.of(bindings.get(department).value(), bindings.get(clearance).value()))
+                            .isSubsetOf(List.of(Value.of("IT"), Value.of(1)), List.of(Value.of("legal"), Value.of(2)));
+                }
             }
         }
 
         @Test
-        @DisplayName("a key that is subscribed while an update is under way holds only once that update is applied")
-        void whenAKeyIsSubscribedWhileAnUpdateIsUnderWayThenItsBindingWaitsForThatUpdate() {
-            // A policy can discover that it needs the clearance while a transaction that changed the
-            // department and the clearance is still on its way to the broker. It must never see the new
-            // clearance beside the old department: the two never were bound together.
-            val source    = new ManualSource(baseline());
-            val clearance = envInvocation("work.clearance");
-            val both      = Set.of(department, clearance);
-            val recorder  = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
-            source.answers.put(clearanceKey,
-                    new SubscribedBinding(2, new BindingStatus.Bound(new RepositoryBinding(2, Value.of(1)))));
-            try (val scoped = new PolicyInformationPointAttributeBroker(source);
-                    val ignored = scoped.open("lazy", Set.of(department), bindings -> {
-                        recorder.add(bindings);
-                        return Value.of("HR").equals(bindings.get(department).value()) ? Set.of(department) : both;
-                    })) {
-                source.deliver(departmentUpdate(1, "IT"));
-                Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> source.subscribed.contains(clearanceKey));
-                assertThat(recorder).noneSatisfy(bindings -> assertThat(bindings).containsKey(clearance));
-                source.deliver(departmentUpdate(2, "legal"));
-                Awaitility.await().atMost(Duration.ofSeconds(2))
-                        .untilAsserted(() -> assertThat(recorder).last().satisfies(bindings -> {
-                            assertThat(bindings.get(department).value()).isEqualTo(Value.of("legal"));
-                            assertThat(bindings.get(clearance).value()).isEqualTo(Value.of(1));
-                        }));
-                assertThat(recorder).filteredOn(bindings -> bindings.containsKey(clearance)).allSatisfy(
-                        bindings -> assertThat(bindings.get(department).value()).isEqualTo(Value.of("legal")));
-            }
-        }
-
-        @Test
-        @DisplayName("a repository that cannot tell its bindings is an error value until it tells them again")
+        @DisplayName("an address the repository cannot serve is an error value until it tells a value again")
         void whenTheRepositoryIsUnavailableThenItsInvocationsAreErrorsUntilItTellsThemAgain() {
-            val source   = new ManualSource(baseline());
+            val source   = new ManualSource(Map.of(departmentKey, Value.of("HR")));
             val recorder = new Recorder(Set.of(department));
             val lost     = Value.error("The connection is lost.");
-            try (val scoped = new PolicyInformationPointAttributeBroker(source);
+            try (source;
+                    val scoped = new PolicyInformationPointAttributeBroker(source);
                     val ignored = scoped.open("department", Set.of(department), recorder.asListener())) {
-                source.deliver(new RepositoryUpdate(1, Map.of(), lost));
-                source.deliver(departmentUpdate(2, "legal"));
-                assertThat(recorder.notifications).extracting(notification -> notification.get(department).value())
-                        .containsExactly(Value.of("HR"), lost, Value.of("legal"));
+                Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> recorder.notifications.size() == 1);
+                source.deliver(Map.of(departmentKey, new Unavailable(lost)));
+                Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> recorder.notifications.size() == 2);
+                source.deliver(Map.of(departmentKey, new Present(Value.of("legal"))));
+                Awaitility.await().atMost(Duration.ofSeconds(2))
+                        .untilAsserted(() -> assertThat(recorder.notifications)
+                                .extracting(notification -> notification.get(department).value())
+                                .containsExactly(Value.of("HR"), lost, Value.of("legal")));
             }
         }
 
         @Test
         @DisplayName("a queued known-input update survives discovery of a pending attribute dependency")
         void whenAKnownInputChangesDuringDiscoveryThenTheQueuedNotificationUsesAvailableInputs() throws Exception {
-            val source    = new ManualSource(baseline());
+            val source    = new ManualSource(Map.of(departmentKey, Value.of("HR")));
             val extra     = envInvocation("ctrl.latest");
             val initial   = Set.of(department);
             val expanded  = Set.of(department, extra);
             val maps      = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
             val expanding = new CountDownLatch(1);
             val proceed   = new CountDownLatch(1);
-            try (val scoped = new PolicyInformationPointAttributeBroker(source)) {
+            try (source; val scoped = new PolicyInformationPointAttributeBroker(source)) {
                 scoped.load(new ControllablePip());
                 try (val ignored = scoped.open("dynamic", initial, bindings -> {
                     maps.add(bindings);
@@ -493,24 +480,22 @@ class PolicyInformationPointAttributeBrokerTests {
                     }
                     return expanded;
                 })) {
-                    val first      = departmentUpdate(1, "IT");
-                    val second     = departmentUpdate(2, "legal");
-                    val evaluating = CompletableFuture.runAsync(() -> source.deliver(first));
+                    Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> maps.size() == 1);
+                    source.deliver(Map.of(departmentKey, new Present(Value.of("IT"))));
                     try {
                         assertThat(expanding.await(2, TimeUnit.SECONDS)).isTrue();
-                        source.deliver(second);
+                        source.deliver(Map.of(departmentKey, new Present(Value.of("legal"))));
                     } finally {
                         proceed.countDown();
                     }
-                    evaluating.get(2, TimeUnit.SECONDS);
                     // The queued update can finish before the newly discovered listener connects.
                     Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !ControllablePip.STREAMS.isEmpty());
                     ControllablePip.emitToAll(Value.of("ready"));
                     Awaitility.await().atMost(Duration.ofSeconds(2))
                             .until(() -> maps.stream().anyMatch(notification -> notification.containsKey(extra)));
                     assertThat(maps).extracting(Map::keySet).containsExactly(initial, initial, initial, expanded);
-                    assertThat(maps.get(2)).containsOnlyKeys(department);
-                    assertThat(maps.get(2).get(department).value()).isEqualTo(Value.of("legal"));
+                    assertThat(maps.get(2)).containsOnlyKeys(department).extractingByKey(department)
+                            .extracting(AttributeBinding::value).isEqualTo(Value.of("legal"));
                     assertThat(maps.getLast().get(department).value()).isEqualTo(Value.of("legal"));
                 } finally {
                     proceed.countDown();
@@ -520,55 +505,56 @@ class PolicyInformationPointAttributeBrokerTests {
     }
 
     /**
-     * Lets the test choose what subscribing a key tells and the order of the
-     * updates, and tell an update through an observation that is closed.
+     * A repository whose changes the test tells. It answers and tells on one
+     * thread of its own, in the order the test asks for, as a repository does.
      */
     private static final class ManualSource implements AttributeRepository {
 
-        private final Map<RepositoryKey, RepositoryBinding> initial;
-        // What subscribing a key tells instead of its initial binding.
-        final Map<RepositoryKey, SubscribedBinding> answers    = new ConcurrentHashMap<>();
-        final Set<RepositoryKey>                    subscribed = ConcurrentHashMap.newKeySet();
-        private RepositoryUpdateListener            receiver;
+        private final Map<AttributeAddress, Value> initial;
+        private final ExecutorService              worker = Executors.newSingleThreadExecutor();
+        private volatile RepositoryListener        receiver;
 
-        ManualSource(Map<RepositoryKey, RepositoryBinding> initial) {
+        ManualSource(Map<AttributeAddress, Value> initial) {
             this.initial = initial;
         }
 
         @Override
-        public void registerListener(RepositoryUpdateListener listener) {
+        public void registerListener(RepositoryListener listener) {
             receiver = listener;
         }
 
         @Override
-        public SubscribedBinding subscribe(RepositoryKey key) {
-            subscribed.add(key);
-            val answer = answers.get(key);
-            if (answer != null) {
-                return answer;
+        public void subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer) {
+            val told = new HashMap<AttributeAddress, AttributeValue>();
+            for (val address : addresses) {
+                val value = initial.get(address);
+                told.put(address, value == null ? AttributeValue.ABSENT : new Present(value));
             }
-            val binding = initial.get(key);
-            return new SubscribedBinding(0,
-                    binding == null ? new BindingStatus.Unbound() : new BindingStatus.Bound(binding));
+            worker.execute(() -> answer.accept(Map.copyOf(told)));
         }
 
         @Override
-        public void unsubscribe(RepositoryKey key) {
-            // The transport may already have an old update in flight.
+        public void unsubscribe(Set<AttributeAddress> addresses) {
+            // The test tells only what it means to.
         }
 
-        void deliver(RepositoryUpdate update) {
-            receiver.onRepositoryUpdate(update);
+        void deliver(Map<AttributeAddress, AttributeValue> changes) {
+            worker.execute(() -> receiver.onChange(changes));
         }
 
         @Override
-        public void publish(List<AttributeAssignment> assignments) {
-            throw new UnsupportedOperationException();
+        public void publish(Transaction transaction, Consumer<PublishResult> callback) {
+            throw new IllegalStateException("This test repository tells only the changes the test delivers.");
+        }
+
+        @Override
+        public void publish(Transaction transaction) {
+            throw new IllegalStateException("This test repository tells only the changes the test delivers.");
         }
 
         @Override
         public void close() {
-            // No resources.
+            worker.shutdownNow();
         }
     }
 
@@ -973,69 +959,6 @@ class PolicyInformationPointAttributeBrokerTests {
 
             assertThatThrownBy(() -> broker.open("s1", attributeDependencies, s -> attributeDependencies))
                     .isInstanceOf(IllegalStateException.class);
-        }
-
-        @Test
-        @DisplayName("a key that cannot be subscribed at the repository is an error value for its invocation while other PDP ids are served, and a later subscriber attaches anew")
-        void whenAKeyCannotBeSubscribedThenItsInvocationIsAnErrorAndALaterSubscriberAttachesAnew() {
-            val unavailable         = new AtomicBoolean(true);
-            val failure             = new IllegalStateException("activation failed");
-            val delegate            = new InMemoryAttributeRepository();
-            val attributeRepository = new AttributeRepository() {
-                                        @Override
-                                        public void close() {
-                                            delegate.close();
-                                        }
-
-                                        @Override
-                                        public void publish(List<AttributeAssignment> assignments) {
-                                            delegate.publish(assignments);
-                                        }
-
-                                        @Override
-                                        public void registerListener(RepositoryUpdateListener listener) {
-                                            delegate.registerListener(listener);
-                                        }
-
-                                        @Override
-                                        public SubscribedBinding subscribe(RepositoryKey key) {
-                                            if ("unavailable".equals(key.pdpId()) && unavailable.get()) {
-                                                throw failure;
-                                            }
-                                            return delegate.subscribe(key);
-                                        }
-
-                                        @Override
-                                        public void unsubscribe(RepositoryKey key) {
-                                            delegate.unsubscribe(key);
-                                        }
-                                    };
-            val scopedBroker        = new PolicyInformationPointAttributeBroker(attributeRepository);
-            try {
-                val ok            = envInvocation("fallback.ok");
-                val requested     = envInvocation("fallback.boom");
-                val boom          = new AttributeFinderInvocation("unavailable", requested.attributeName().full(),
-                        requested.arguments(), requested.options(), requested.ctx());
-                val both          = new LinkedHashSet<>(List.of(ok, boom));
-                val notifications = new CopyOnWriteArrayList<List<Value>>();
-                try (val subscriber = scopedBroker.open("s1", both, inputs -> {
-                    notifications.add(List.of(inputs.get(ok).value(), inputs.get(boom).value()));
-                    return both;
-                })) {
-                    assertThat(notifications).containsExactly(List.of(Value.UNDEFINED, Value.error(failure)));
-                }
-                unavailable.set(false);
-                try (val later = scopedBroker.open("s2", both, inputs -> {
-                    notifications.add(List.of(inputs.get(ok).value(), inputs.get(boom).value()));
-                    return both;
-                })) {
-                    assertThat(notifications).containsExactly(List.of(Value.UNDEFINED, Value.error(failure)),
-                            List.of(Value.UNDEFINED, Value.UNDEFINED));
-                }
-            } finally {
-                scopedBroker.close();
-                attributeRepository.close();
-            }
         }
 
         @Test

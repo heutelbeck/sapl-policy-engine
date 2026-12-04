@@ -20,9 +20,29 @@ package io.sapl.attributes.broker.pip;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 
+import java.time.DateTimeException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
@@ -30,78 +50,64 @@ import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
-import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Palette;
-import io.sapl.attributes.broker.AttributeRepository;
-import io.sapl.attributes.broker.repository.AttributeAssignment;
-import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.RepositoryUpdateListener;
-import io.sapl.attributes.broker.repository.BindingStatus;
-import io.sapl.attributes.broker.repository.RepositoryBinding;
-import io.sapl.attributes.broker.repository.RepositoryUpdate;
-import io.sapl.attributes.broker.repository.SubscribedBinding;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.RepositoryListener;
+import io.sapl.attributes.repository.Transaction;
 import lombok.val;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
-import java.time.DateTimeException;
-import java.time.Instant;
-import java.time.InstantSource;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
-
+/**
+ * How the broker follows the attribute repository: which addresses it
+ * subscribes, which answers and changes it takes over, and with which time.
+ */
 @Timeout(20)
-@DisplayName("Applying updates of the repository and the meaning of explicit bindings")
+@DisplayName("Following the attribute repository")
 class RepositoryUpdateTests {
-    private static final RepositoryKey KEY    = RepositoryKey.fromInvocation(invocation());
-    private static final Value         FOUND  = Value.of("found by the PIP");
-    private static final Value         STORED = Value.of("stored in the repository");
+    private static final Value FOUND  = Value.of("found by the PIP");
+    private static final Value STORED = Value.of("stored in the repository");
 
     @Test
-    @DisplayName("a key that is subscribed while the broker closes is unsubscribed again")
-    void whenTheBrokerClosesWhileAKeyIsSubscribedThenTheSubscriptionIsTakenBack() throws Exception {
-        val entered    = new CompletableFuture<Void>();
-        val release    = new CompletableFuture<Void>();
-        val source     = new UpdateSource() {
-                           @Override
-                           public SubscribedBinding subscribe(RepositoryKey key) {
-                               entered.complete(null);
-                               release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                               return super.subscribe(key);
-                           }
-                       };
+    @DisplayName("closing the broker takes back every address it subscribed, also one whose answer is still to come")
+    void whenTheBrokerClosesWhileAnAnswerIsPendingThenEverySubscriptionIsTakenBack() throws Exception {
+        val release    = new CountDownLatch(1);
+        val repository = new CountingRepository(release);
         val invocation = invocation();
-        try (val broker = new PolicyInformationPointAttributeBroker(source)) {
-            val handle = broker.load(new Palette(LatestSlotStream::new));
-            try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> Set.of(invocation))) {
-                val replacement = CompletableFuture.runAsync(handle::unload, Thread::startVirtualThread);
-                try {
-                    entered.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                    broker.close();
-                } finally {
-                    release.complete(null);
-                }
-                replacement.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                assertThat(source.unsubscribed).hasValue(1);
+        try (repository) {
+            try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                broker.open("subscriber", Set.of(invocation), inputs -> Set.of(invocation));
+                assertThat(repository.answering.await(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+            } finally {
+                release.countDown();
             }
+            assertThat(repository.subscribed).hasValue(1);
+            assertThat(repository.unsubscribed).hasValue(1);
         }
     }
 
     @Test
-    @DisplayName("a repository that was closed before the broker registered makes a subscribed key an error value at once")
-    void whenTheRepositoryWasClosedBeforeTheBrokerRegisteredThenAKeyIsAnErrorValueAtOnce() {
+    @DisplayName("invocations that differ only in their options share one address, subscribed once and taken back once")
+    void whenInvocationsDifferOnlyInOptionsThenTheirAddressIsSubscribedOnce() {
+        val repository = new CountingRepository(new CountDownLatch(0));
+        val plain      = invocation();
+        val polled     = withPollInterval(plain, Duration.ofMinutes(5));
+        try (repository; val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            val first  = broker.open("first", Set.of(plain), inputs -> Set.of(plain));
+            val second = broker.open("second", Set.of(polled), inputs -> Set.of(polled));
+            assertThat(repository.subscribed).hasValue(1);
+            first.close();
+            assertThat(repository.unsubscribed).hasValue(0);
+            second.close();
+            assertThat(repository.unsubscribed).hasValue(1);
+        }
+    }
+
+    @Test
+    @DisplayName("a repository that was closed before the broker registered makes an attribute an error value")
+    void whenTheRepositoryWasClosedBeforeTheBrokerRegisteredThenTheAttributeIsAnErrorValue() {
         val repository = new InMemoryAttributeRepository();
         repository.close();
         val values     = new CopyOnWriteArrayList<Value>();
@@ -117,214 +123,151 @@ class RepositoryUpdateTests {
     }
 
     @Test
-    @DisplayName("an explicitly bound undefined is a new attribute binding, apart from a key without a binding")
-    void whenUndefinedIsBoundToAKeyThenItIsToldApartFromAKeyWithoutABinding() {
-        val source     = new UpdateSource();
+    @DisplayName("closing the repository makes every attribute it serves an error value")
+    void whenTheRepositoryClosesThenItsAttributesBecomeErrorValues() {
         val values     = new CopyOnWriteArrayList<Value>();
         val invocation = invocation();
-        try (val broker = new PolicyInformationPointAttributeBroker(source);
-                val managed = broker.open("managed", Set.of(invocation), inputs -> {
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
                     values.add(inputs.get(invocation).value());
                     return Set.of(invocation);
                 })) {
-            val explicit = update(1, Value.UNDEFINED);
-            source.tell(explicit);
-            source.tell(explicit);
-            assertThat(values).containsExactly(Value.UNDEFINED, Value.UNDEFINED);
+            repository.put(AttributeAddress.fromInvocation(invocation), STORED);
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(values).contains(STORED));
+
+            repository.close();
+
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(values).last().isInstanceOf(ErrorValue.class));
         }
     }
 
     @Test
-    @DisplayName("a new invocation gets its time of first observation while a previously observed binding retains its time")
-    void whenASecondKeyJoinsAnEstablishedRouteThenItGetsItsOwnObservationTime() {
-        val source = new UpdateSource();
+    @DisplayName("an absent value and an explicit undefined are the same to a policy, so neither leads to a new notification")
+    void whenUndefinedIsPutAtAnAbsentAddressThenNoNewNotification() {
+        val values     = new CopyOnWriteArrayList<Value>();
+        val invocation = invocation();
+        val address    = AttributeAddress.fromInvocation(invocation);
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                    values.add(inputs.get(invocation).value());
+                    return Set.of(invocation);
+                })) {
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(Value.UNDEFINED));
+
+            repository.put(address, Value.UNDEFINED);
+            repository.put(address, STORED);
+
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(Value.UNDEFINED, STORED));
+        }
+    }
+
+    @Test
+    @DisplayName("a new invocation gets its time of first observation while a binding observed before keeps its time")
+    void whenASecondInvocationJoinsThenItGetsItsOwnObservationTime() {
         val clock  = new AtomicReference<>(Instant.EPOCH);
         val stamps = new CopyOnWriteArrayList<Instant>();
         val a      = invocation();
         val b      = invocation("ward.department");
-        try (val broker = new PolicyInformationPointAttributeBroker(source, clock::get);
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository, clock::get);
                 val first = broker.open("first", Set.of(a), inputs -> {
                     stamps.add(inputs.get(a).timestamp());
                     return Set.of(a);
                 })) {
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(stamps).containsExactly(Instant.EPOCH));
             clock.set(Instant.EPOCH.plusSeconds(10));
             try (val second = broker.open("second", Set.of(a, b), inputs -> {
                 stamps.add(inputs.get(a).timestamp());
                 stamps.add(inputs.get(b).timestamp());
                 return Set.of(a, b);
             })) {
-                assertThat(stamps).containsExactly(Instant.EPOCH, Instant.EPOCH, clock.get());
-                assertThat(source.subscribed).as("each key is subscribed once").hasValue(2);
+                await().atMost(LIMIT).untilAsserted(
+                        () -> assertThat(stamps).containsExactly(Instant.EPOCH, Instant.EPOCH, clock.get()));
             }
         }
     }
 
-    @ValueSource(booleans = { true, false })
-    @ParameterizedTest(name = "a later update arrived before the timestamp failure = {0}")
-    @DisplayName("an update that cannot be timestamped is applied at the epoch, a later one keeps its own time, and the repository stays observed")
-    void whenTimestampingAnUpdateFailsThenItIsAppliedAtTheEpochAndTheRepositoryStaysObserved(boolean overtaken)
-            throws Exception {
-        val           source     = new UpdateSource();
-        val           enter      = new CompletableFuture<Void>();
-        val           resume     = new CompletableFuture<Void>();
-        val           armed      = new AtomicBoolean();
-        val           timed      = Instant.EPOCH.plusSeconds(60);
-        InstantSource clock      = () -> {
-                                     if (armed.compareAndSet(true, false)) {
-                                         enter.complete(null);
-                                         resume.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                                         throw new DateTimeException("Observation clock stopped.");
-                                     }
-                                     return timed;
-                                 };
-        val           invocation = invocation();
-        val           bindings   = new CopyOnWriteArrayList<AttributeBinding>();
-        val           unbound    = new AttributeBinding(Value.UNDEFINED, timed);
-        val           granted    = new AttributeBinding(Value.TRUE, timed);
-        try (val broker = new PolicyInformationPointAttributeBroker(source, clock);
+    @Test
+    @DisplayName("a change that cannot be timestamped is taken over at the epoch, and a later one has its own time")
+    void whenTimestampingAChangeFailsThenItIsTakenOverAtTheEpoch() {
+        val           failOnRepository = new AtomicBoolean();
+        val           timed            = Instant.EPOCH.plusSeconds(60);
+        InstantSource clock            = () -> {
+                                           if (Thread.currentThread().getName().equals("attribute-repository-worker")
+                                                   && failOnRepository.getAndSet(false)) {
+                                               throw new DateTimeException("Observation clock stopped.");
+                                           }
+                                           return timed;
+                                       };
+        val           invocation       = invocation();
+        val           address          = AttributeAddress.fromInvocation(invocation);
+        val           bindings         = new CopyOnWriteArrayList<AttributeBinding>();
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository, clock);
                 val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
                     bindings.add(inputs.get(invocation));
                     return Set.of(invocation);
                 })) {
-            source.tell(update(1, Value.TRUE));
-            armed.set(true);
-            val publish = CompletableFuture.runAsync(() -> source.tell(update(2, Value.FALSE)),
-                    Thread::startVirtualThread);
-            try {
-                enter.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                if (overtaken) {
-                    source.tell(update(3, Value.FALSE));
-                }
-            } finally {
-                resume.complete(null);
-            }
-            publish.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-            // An update that was applied already is ignored when it is told again.
-            source.tell(update(1, Value.TRUE));
-            if (overtaken) {
-                assertThat(bindings).containsExactly(unbound, granted, new AttributeBinding(Value.FALSE, timed));
-            } else {
-                val withoutTime = new AttributeBinding(Value.FALSE, Instant.EPOCH);
-                assertThat(bindings).containsExactly(unbound, granted, withoutTime);
-                source.tell(update(3, Value.TRUE));
-                assertThat(bindings).containsExactly(unbound, granted, withoutTime, granted);
-                val late = new CopyOnWriteArrayList<AttributeBinding>();
-                try (val second = broker.open("late", Set.of(invocation), inputs -> {
-                    late.add(inputs.get(invocation));
-                    return Set.of(invocation);
-                })) {
-                    assertThat(late).containsExactly(granted);
-                }
-            }
-            assertThat(source.unsubscribed).as("the key stays subscribed").hasValue(0);
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(bindings).hasSize(1));
+            failOnRepository.set(true);
+
+            repository.put(address, Value.FALSE);
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(bindings).hasSize(2));
+            repository.put(address, Value.TRUE);
+
+            await().atMost(LIMIT)
+                    .untilAsserted(() -> assertThat(bindings).containsExactly(
+                            new AttributeBinding(Value.UNDEFINED, timed),
+                            new AttributeBinding(Value.FALSE, Instant.EPOCH), new AttributeBinding(Value.TRUE, timed)));
         }
     }
 
     @Test
-    @DisplayName("an update that cannot be timestamped while the repository takes over from an unloaded PIP reaches the subscriber")
-    void whenAnUpdateCannotBeTimestampedDuringPipUnloadThenTheSubscriberReceivesTheCurrentValue() throws Exception {
-        val           source        = new UpdateSource();
-        val           entered       = new CompletableFuture<Void>();
-        val           resume        = new CompletableFuture<Void>();
-        val           unloading     = new AtomicReference<Thread>();
-        val           readsOfUnload = new AtomicInteger();
-        val           failNext      = new AtomicBoolean();
-        val           clockFailure  = new DateTimeException("Observation clock stopped.");
-        InstantSource clock         = () -> {
-                                        // The unload reads the time a second time after it subscribed the key at the
-                                        // repository.
-                                        if (unloading.get() == Thread.currentThread()
-                                                && readsOfUnload.incrementAndGet() == 2) {
-                                            entered.complete(null);
-                                            resume.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                                        }
-                                        if (failNext.getAndSet(false)) {
-                                            throw clockFailure;
-                                        }
-                                        return Instant.EPOCH;
-                                    };
-        val           target        = invocation();
-        val           other         = invocation("ward.department");
-        val           values        = new CopyOnWriteArrayList<Value>();
-        try (val broker = new PolicyInformationPointAttributeBroker(source, clock);
-                val resident = broker.open("resident", Set.of(other), inputs -> Set.of(other))) {
-            val pip = broker.load(new Palette(LatestSlotStream::new));
-            try (val subscriber = broker.open("subscriber", Set.of(target), inputs -> {
-                values.add(inputs.get(target).value());
-                return Set.of(target);
-            })) {
-                val removal = CompletableFuture.runAsync(() -> {
-                    unloading.set(Thread.currentThread());
-                    pip.unload();
-                }, Thread::startVirtualThread);
-                try {
-                    entered.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                    source.tell(update(1, Value.TRUE));
-                    failNext.set(true);
-                    source.tell(update(2, Value.FALSE));
-                } finally {
-                    resume.complete(null);
-                }
-                removal.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                // Both updates are newer than what the repository told when the key was subscribed. A
-                // subscriber that is still busy with the first sees only the second.
-                assertThat(values).endsWith(Value.FALSE).isSubsetOf(Value.TRUE, Value.FALSE);
-            }
-        }
-    }
-
-    @Test
-    @DisplayName("a PIP that is loaded while the registration of its attribute fails takes the attribute over, and the failure of the source it replaced is not shown")
-    void whenARegistrationFailsWhileAPipIsLoadedThenThePipTakesOver() throws Exception {
-        val entered    = new CompletableFuture<Void>();
-        val refuse     = new CompletableFuture<Void>();
-        val failure    = new IllegalStateException("The repository refuses the registration.");
-        val repository = new UpdateSource() {
-                           @Override
-                           public SubscribedBinding subscribe(RepositoryKey key) {
-                               entered.complete(null);
-                               refuse.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                               throw failure;
-                           }
-                       };
-        val invocation = invocation();
-        val sources    = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
-        val values     = new CopyOnWriteArrayList<Value>();
-        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            val opened = CompletableFuture.supplyAsync(() -> broker.open("subscriber", Set.of(invocation), inputs -> {
-                values.add(inputs.get(invocation).value());
-                return Set.of(invocation);
-            }), Thread::startVirtualThread);
-            entered.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-            // The PIP is selected for the attribute while its registration is still under way.
-            // The registration then fails before the PIP is in place. The broker opens a
-            // source of the PIP for every attempt to put it in place, and uses the last one.
-            broker.load(new Palette(() -> {
-                refuse.complete(null);
-                opened.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                val source = new LatestSlotStream<Value>();
-                sources.add(source);
-                return source;
-            }));
-            try (val subscriber = opened.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
-                await().atMost(LIMIT).untilAsserted(() -> {
-                    sources.forEach(source -> source.put(Value.TRUE));
-                    assertThat(values).isNotEmpty().containsOnly(Value.TRUE);
+    @DisplayName("an evaluation that takes long does not hold up the repository for other subscribers")
+    void whenAListenerTakesLongThenOtherSubscribersStillReceiveChanges() {
+        val held       = new CountDownLatch(1);
+        val release    = new CountDownLatch(1);
+        val slow       = invocation();
+        val fast       = invocation("ward.department");
+        val fastValues = new CopyOnWriteArrayList<Value>();
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val slowSubscriber = broker.open("slow", Set.of(slow), inputs -> {
+                    if (STORED.equals(inputs.get(slow).value())) {
+                        held.countDown();
+                        awaitLatch(release);
+                    }
+                    return Set.of(slow);
                 });
+                val fastSubscriber = broker.open("fast", Set.of(fast), inputs -> {
+                    fastValues.add(inputs.get(fast).value());
+                    return Set.of(fast);
+                })) {
+            try {
+                repository.put(AttributeAddress.fromInvocation(slow), STORED);
+                assertThat(awaitLatch(held)).isTrue();
+
+                repository.put(AttributeAddress.fromInvocation(fast), STORED);
+
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(fastValues).contains(STORED));
+            } finally {
+                release.countDown();
             }
         }
     }
 
     @Test
-    @DisplayName("keys that move from an unloaded PIP to the repository become visible together, so a subscriber never sees values that never held together")
-    void whenAPipIsUnloadedThenTheKeysItServedMoveToTheRepositoryTogether() {
+    @DisplayName("addresses that move from an unloaded PIP to the repository become visible together, so a subscriber never sees values that never held together")
+    void whenAPipIsUnloadedThenTheAddressesItServedMoveToTheRepositoryTogether() {
         val left  = invocation("pair.left");
         val right = invocation("pair.right");
         val pairs = new CopyOnWriteArrayList<List<Value>>();
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            repository.publish(List.of(new BoundValue(RepositoryKey.fromInvocation(left), STORED, null),
-                    new BoundValue(RepositoryKey.fromInvocation(right), STORED, null)));
+            repository.publish(Transaction.of(new Put(AttributeAddress.fromInvocation(left), STORED),
+                    new Put(AttributeAddress.fromInvocation(right), STORED)));
             val pip = broker.load(new Pair());
             try (val subscriber = broker.open("subscriber", Set.of(left, right), inputs -> {
                 pairs.add(List.of(inputs.get(left).value(), inputs.get(right).value()));
@@ -332,111 +275,26 @@ class RepositoryUpdateTests {
             })) {
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(pairs).containsExactly(List.of(FOUND, FOUND)));
                 pip.unload();
-                assertThat(pairs).containsExactly(List.of(FOUND, FOUND), List.of(STORED, STORED));
+                await().atMost(LIMIT).untilAsserted(
+                        () -> assertThat(pairs).containsExactly(List.of(FOUND, FOUND), List.of(STORED, STORED)));
             }
         }
     }
 
-    @Test
-    @DisplayName("a repository that throws an Error when a key is unsubscribed does not keep a PIP that is loaded from taking the attribute over")
-    void whenUnsubscribingThrowsAnErrorThenALoadedPipStillTakesOver() {
-        val repository = new UpdateSource() {
-                           @Override
-                           public void unsubscribe(RepositoryKey key) {
-                               throw new AssertionError("The repository under test fails to unsubscribe.");
-                           }
-                       };
-        val invocation = invocation();
-        val values     = new CopyOnWriteArrayList<Value>();
-        val found      = new LatestSlotStream<Value>();
-        found.put(FOUND);
-        try (val broker = new PolicyInformationPointAttributeBroker(repository);
-                val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
-                    values.add(inputs.get(invocation).value());
-                    return Set.of(invocation);
-                })) {
-            val loading = catchThrowable(() -> broker.load(new Palette(() -> found)));
-            await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(Value.UNDEFINED, FOUND));
-            assertThat(loading).isNull();
-        }
+    private static AttributeFinderInvocation withPollInterval(AttributeFinderInvocation invocation, Duration poll) {
+        val options = invocation.options();
+        return new AttributeFinderInvocation(invocation.pdpId(), invocation.attributeName(), invocation.entity(),
+                invocation.arguments(), new AttributeOptions(options.initialTimeOut(), poll, options.backoff(),
+                        options.gracePeriod(), options.retries(), options.fresh()),
+                invocation.ctx());
     }
 
-    @Test
-    @DisplayName("a repository that tells nothing when a key is subscribed makes the attribute an error value instead of keeping the value of an unloaded PIP")
-    void whenTheRepositoryTellsNothingThenTheAttributeIsAnErrorValue() {
-        val repository = new UpdateSource() {
-                           @Override
-                           public SubscribedBinding subscribe(RepositoryKey key) {
-                               super.subscribe(key);
-                               return null;
-                           }
-                       };
-        val invocation = invocation();
-        val values     = new CopyOnWriteArrayList<Value>();
-        val found      = new LatestSlotStream<Value>();
-        found.put(FOUND);
-        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            val pip = broker.load(new Palette(() -> found));
-            try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
-                values.add(inputs.get(invocation).value());
-                return Set.of(invocation);
-            })) {
-                await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(FOUND));
-                pip.unload();
-                assertThat(values).containsExactly(FOUND,
-                        Value.error(PolicyInformationPointAttributeBroker.ERROR_REPOSITORY_TOLD_NOTHING));
-            }
-        }
-    }
-
-    @Test
-    @DisplayName("closing the broker takes back a key the repository has subscribed, also while the subscription of another key of the same step is pending")
-    void whenTheBrokerClosesWhileAnotherKeyIsPendingThenAKeyTheRepositorySubscribedIsTakenBack() throws Exception {
-        val left       = invocation("pair.left");
-        val right      = invocation("pair.right");
-        val entered    = new CompletableFuture<Void>();
-        val release    = new CompletableFuture<Void>();
-        val repository = new UpdateSource() {
-                           @Override
-                           public SubscribedBinding subscribe(RepositoryKey key) {
-                               // The first key is subscribed at once, the second waits.
-                               if (subscribed.get() == 1) {
-                                   entered.complete(null);
-                                   release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                               }
-                               return super.subscribe(key);
-                           }
-                       };
-        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            val pip = broker.load(new Pair());
-            broker.open("subscriber", Set.of(left, right), inputs -> Set.of(left, right));
-            val unloading = CompletableFuture.runAsync(pip::unload, Thread::startVirtualThread);
-            try {
-                entered.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                broker.close();
-                assertThat(repository.unsubscribed).hasValue(1);
-            } finally {
-                release.complete(null);
-            }
-            unloading.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-            assertThat(repository.unsubscribed).hasValue(2);
-        }
-    }
-
-    @Test
-    @DisplayName("a repository that subscribes a key and tells nothing gets the subscription back, so it keeps no subscription nobody takes back")
-    void whenTheRepositoryTellsNothingThenTheKeyIsUnsubscribed() {
-        val repository = new UpdateSource() {
-                           @Override
-                           public SubscribedBinding subscribe(RepositoryKey key) {
-                               super.subscribe(key);
-                               return null;
-                           }
-                       };
-        val invocation = invocation();
-        try (val broker = new PolicyInformationPointAttributeBroker(repository);
-                val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> Set.of(invocation))) {
-            assertThat(repository.unsubscribed).hasValue(repository.subscribed.get()).hasValue(1);
+    private static boolean awaitLatch(CountDownLatch latch) {
+        try {
+            return latch.await(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
@@ -460,67 +318,56 @@ class RepositoryUpdateTests {
         }
     }
 
-    private static RepositoryUpdate update(long sequence, Value value) {
-        return new RepositoryUpdate(sequence,
-                Map.of(KEY, new BindingStatus.Bound(new RepositoryBinding(sequence, value))), null);
-    }
+    /**
+     * An in-memory repository that counts the addresses subscribed and taken
+     * back. Its answers wait until released, holding its worker, so every later
+     * job waits as well and the order of the repository is kept.
+     */
+    private static final class CountingRepository implements AttributeRepository {
+        final AtomicInteger               subscribed   = new AtomicInteger();
+        final AtomicInteger               unsubscribed = new AtomicInteger();
+        final CountDownLatch              answering    = new CountDownLatch(1);
+        private final CountDownLatch      release;
+        private final AttributeRepository delegate     = new InMemoryAttributeRepository();
 
-    @Test
-    @DisplayName("a repository that throws an Error at registration is an error value for the subscriber instead of an open that never returns")
-    void whenTheRegistrationThrowsAnErrorThenTheSubscriberOpensWithAnErrorValue() throws Exception {
-        val repository = new UpdateSource() {
-                           @Override
-                           public SubscribedBinding subscribe(RepositoryKey key) {
-                               throw new NoClassDefFoundError("io/example/MissingDriver");
-                           }
-                       };
-        val invocation = invocation();
-        val values     = new CopyOnWriteArrayList<Value>();
-        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            val opened = CompletableFuture.supplyAsync(() -> broker.open("subscriber", Set.of(invocation), inputs -> {
-                values.add(inputs.get(invocation).value());
-                return Set.of(invocation);
-            }), Thread::startVirtualThread);
-            try (val subscriber = opened.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
-                assertThat(values).singleElement().isInstanceOf(ErrorValue.class);
-            }
-        }
-    }
-
-    /** A repository whose updates the test tells by hand. A key that is subscribed has no binding. */
-    private static class UpdateSource implements AttributeRepository {
-        final AtomicInteger                       subscribed   = new AtomicInteger();
-        final AtomicInteger                       unsubscribed = new AtomicInteger();
-        private volatile RepositoryUpdateListener listener;
-
-        void tell(RepositoryUpdate update) {
-            listener.onRepositoryUpdate(update);
+        CountingRepository(CountDownLatch release) {
+            this.release = release;
         }
 
         @Override
-        public void registerListener(RepositoryUpdateListener registered) {
-            listener = registered;
+        public void publish(Transaction transaction, Consumer<PublishResult> callback) {
+            delegate.publish(transaction, callback);
         }
 
         @Override
-        public SubscribedBinding subscribe(RepositoryKey key) {
-            subscribed.incrementAndGet();
-            return new SubscribedBinding(0, new BindingStatus.Unbound());
+        public void publish(Transaction transaction) {
+            delegate.publish(transaction);
         }
 
         @Override
-        public void unsubscribe(RepositoryKey key) {
-            unsubscribed.incrementAndGet();
+        public void registerListener(RepositoryListener listener) {
+            delegate.registerListener(listener);
         }
 
         @Override
-        public void publish(List<AttributeAssignment> assignments) {
-            throw new UnsupportedOperationException("This repository tells prepared updates.");
+        public void subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer) {
+            subscribed.addAndGet(addresses.size());
+            delegate.subscribe(addresses, told -> {
+                answering.countDown();
+                awaitLatch(release);
+                answer.accept(told);
+            });
+        }
+
+        @Override
+        public void unsubscribe(Set<AttributeAddress> addresses) {
+            unsubscribed.addAndGet(addresses.size());
+            delegate.unsubscribe(addresses);
         }
 
         @Override
         public void close() {
-            // No resources.
+            delegate.close();
         }
     }
 }

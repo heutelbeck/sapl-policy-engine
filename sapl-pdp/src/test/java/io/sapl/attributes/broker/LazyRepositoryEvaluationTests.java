@@ -39,9 +39,10 @@ import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
-import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.Transaction;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.compiler.document.VoteResult;
 import io.sapl.compiler.document.Voter;
 import lombok.val;
@@ -74,8 +75,8 @@ class LazyRepositoryEvaluationTests {
         val policy       = lazyPolicy();
         val a            = policy.a();
         val b            = policy.b();
-        val aKey         = RepositoryKey.fromInvocation(a);
-        val bKey         = RepositoryKey.fromInvocation(b);
+        val aKey         = AttributeAddress.fromInvocation(a);
+        val bKey         = AttributeAddress.fromInvocation(b);
         val evaluations  = new CopyOnWriteArrayList<EvaluationRecord>();
         val decisions    = new CopyOnWriteArrayList<Decision>();
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
@@ -89,8 +90,7 @@ class LazyRepositoryEvaluationTests {
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository);
                 val worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory())) {
-            repository
-                    .publish(List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.FALSE, null)));
+            repository.publish(Transaction.of(new Put(aKey, Value.TRUE), new Put(bKey, Value.FALSE)));
             val opening = worker.submit(() -> followVotes(broker, "lazy-attribute-swap", policy.voter()::evaluate,
                     policy.context(), (result, attributes) -> {
                         evaluations.add(new EvaluationRecord(attributes, result));
@@ -111,8 +111,7 @@ class LazyRepositoryEvaluationTests {
                     assertThat(evaluation.result().vote()).isNull();
                     assertThat(evaluation.result().attributeDependencies().invocations()).containsOnly(a, b);
                 });
-                repository.publish(
-                        List.of(new BoundValue(aKey, Value.FALSE, null), new BoundValue(bKey, Value.TRUE, null)));
+                repository.publish(Transaction.of(new Put(aKey, Value.FALSE), new Put(bKey, Value.TRUE)));
             } finally {
                 resume.complete(null);
             }
@@ -130,8 +129,7 @@ class LazyRepositoryEvaluationTests {
                     assertThat(evaluation.attributes()).containsKey(b);
                     assertThat(evaluation.attributes().get(b).value()).isEqualTo(Value.TRUE);
                 });
-                repository.publish(
-                        List.of(new BoundValue(aKey, Value.TRUE, null), new BoundValue(bKey, Value.TRUE, null)));
+                repository.publish(Transaction.of(new Put(aKey, Value.TRUE), new Put(bKey, Value.TRUE)));
                 // B is discovered again and subscribed at the repository. Its binding arrives after that.
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(decisions).last().isEqualTo(Decision.PERMIT));
                 assertThat(decisions).containsOnly(Decision.NOT_APPLICABLE, Decision.PERMIT);

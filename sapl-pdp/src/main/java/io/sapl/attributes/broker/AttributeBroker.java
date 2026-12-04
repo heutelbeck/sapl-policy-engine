@@ -18,6 +18,7 @@
 package io.sapl.attributes.broker;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.attributes.repository.AttributeRepository;
 
 import java.util.Set;
 

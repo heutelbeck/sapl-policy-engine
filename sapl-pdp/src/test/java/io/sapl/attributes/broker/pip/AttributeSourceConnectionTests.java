@@ -68,8 +68,8 @@ import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Palette;
 import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Ticker;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.compiler.expressions.AttributeCompiler;
 import lombok.val;
 
@@ -327,8 +327,8 @@ class AttributeSourceConnectionTests {
                 release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
                 return physical;
             }));
-            val flag = RepositoryKey.fromInvocation(enabled);
-            repository.publish(flag, Value.TRUE);
+            val flag = AttributeAddress.fromInvocation(enabled);
+            repository.put(flag, Value.TRUE);
             try (val subscriber = broker.open("access", Set.of(enabled), inputs -> {
                 val current = inputs.get(enabled).value();
                 values.add(current);
@@ -340,7 +340,7 @@ class AttributeSourceConnectionTests {
             })) {
                 try {
                     entered.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                    repository.publish(flag, Value.FALSE);
+                    repository.put(flag, Value.FALSE);
                     withdrawn.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
                 } finally {
                     release.complete(null);

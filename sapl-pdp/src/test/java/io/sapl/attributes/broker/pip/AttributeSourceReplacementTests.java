@@ -53,8 +53,8 @@ import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.pdp.PolicyDecisionPointBuilder;
 import lombok.val;
 
@@ -194,7 +194,7 @@ class AttributeSourceReplacementTests {
         val second        = Value.of(2);
         val notifications = new CopyOnWriteArrayList<List<Optional<Value>>>();
         val repository    = new InMemoryAttributeRepository();
-        repository.publish(RepositoryKey.fromInvocation(color), BLUE);
+        repository.put(AttributeAddress.fromInvocation(color), BLUE);
         try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(new Ticker(() -> ticks));
             ticks.put(first);

@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -49,12 +50,13 @@ import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeRepository;
-import io.sapl.attributes.broker.repository.AttributeAssignment;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.RepositoryUpdateListener;
-import io.sapl.attributes.broker.repository.SubscribedBinding;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.RepositoryListener;
+import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 
 @Timeout(20)
@@ -107,7 +109,7 @@ class NestedAttachmentTests {
         val nested     = new AtomicReference<Thread>();
         val received   = new CompletableFuture<Value>();
         val repository = new SlowRepository(entered, release);
-        repository.delegate.publish(RepositoryKey.fromInvocation(BED), Value.TRUE);
+        repository.delegate.put(AttributeAddress.fromInvocation(BED), Value.TRUE);
         try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(new Ward(() -> {
                 nested.set(Thread.currentThread());
@@ -281,7 +283,11 @@ class NestedAttachmentTests {
         }
     }
 
-    /** A repository that takes its time to subscribe a key, as one behind a network does. */
+    /**
+     * A repository that takes its time to answer a subscription, as one behind a
+     * network does. It holds its worker until released, so every later job waits
+     * as well and the order of the repository is kept.
+     */
     private static final class SlowRepository implements AttributeRepository {
         final InMemoryAttributeRepository delegate = new InMemoryAttributeRepository();
         private final CountDownLatch      entered;
@@ -293,25 +299,32 @@ class NestedAttachmentTests {
         }
 
         @Override
-        public void registerListener(RepositoryUpdateListener listener) {
+        public void registerListener(RepositoryListener listener) {
             delegate.registerListener(listener);
         }
 
         @Override
-        public SubscribedBinding subscribe(RepositoryKey key) {
-            entered.countDown();
-            awaitLatch(release);
-            return delegate.subscribe(key);
+        public void subscribe(Set<AttributeAddress> addresses, Consumer<Map<AttributeAddress, AttributeValue>> answer) {
+            delegate.subscribe(addresses, told -> {
+                entered.countDown();
+                awaitLatch(release);
+                answer.accept(told);
+            });
         }
 
         @Override
-        public void unsubscribe(RepositoryKey key) {
-            delegate.unsubscribe(key);
+        public void unsubscribe(Set<AttributeAddress> addresses) {
+            delegate.unsubscribe(addresses);
         }
 
         @Override
-        public void publish(List<AttributeAssignment> assignments) {
-            delegate.publish(assignments);
+        public void publish(Transaction transaction, Consumer<PublishResult> callback) {
+            delegate.publish(transaction, callback);
+        }
+
+        @Override
+        public void publish(Transaction transaction) {
+            delegate.publish(transaction);
         }
 
         @Override

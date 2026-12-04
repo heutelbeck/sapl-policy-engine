@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
@@ -38,10 +37,11 @@ import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBindingsListener;
-import io.sapl.attributes.broker.repository.BindingStatus;
-import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.repository.RepositoryUpdate;
-import io.sapl.attributes.broker.repository.SubscribedBinding;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Absent;
+import io.sapl.attributes.repository.AttributeValue.Present;
+import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import lombok.val;
 
 /**
@@ -50,10 +50,12 @@ import lombok.val;
  * subscription, and when a subscriber needs a notification.
  * <p>
  * The state is a state machine without a clock, a thread or a lock of its own.
- * Every method is one step: it takes what happened, changes the state, and
- * returns the {@link Effects} the broker carries out after it has released the
- * lock that guards the state. So no code of a PIP, of the attribute repository or
- * of a subscriber ever runs inside a step, and nobody waits inside a step.
+ * Every method is one state transition of the broker: it takes what happened,
+ * changes the state, and returns the {@link Effects} the broker carries out. The
+ * broker hands over the subscriptions at the attribute repository at the end of
+ * the state transition, still under the lock that guards the state, and carries
+ * out everything else after it has released the lock. So no code of a PIP or of
+ * a subscriber ever runs inside a state transition, and nobody waits inside one.
  * <p>
  * Whether something that comes back from outside still applies is decided by one
  * number: the generation of an attribute subscription counts its sources. What a
@@ -70,11 +72,8 @@ final class BrokerState {
     private final Map<Long, AttributeSubscriptionState>      attributeSubscriptions = new HashMap<>();
     private final Map<AttributeFinderInvocation, List<Long>> byInvocationKey        = new HashMap<>();
     private final Map<Long, SubscriberState>                 subscribers            = new LinkedHashMap<>();
-    // What the broker holds of the repository.
-    private final Map<RepositoryKey, Set<Long>> byRepositoryKey = new HashMap<>();
-    private final Set<Long>                     joining         = new HashSet<>();
-    private final TreeMap<Long, ArrivedUpdate>  earlyUpdates    = new TreeMap<>();
-    private long                                appliedUpdates;
+    // What the broker holds of the repository, per subscribed address.
+    private final Map<AttributeAddress, SubscribedAddress> subscribedAddresses = new HashMap<>();
     // Counts everything that needs a number of its own.
     private long    numbered;
     private boolean closed;
@@ -91,33 +90,29 @@ final class BrokerState {
         this.resolve       = resolve;
     }
 
-    /** What the broker carries out after a step, outside the lock. */
+    /**
+     * What the broker carries out after a state transition: the subscriptions at
+     * the repository still under the lock, everything else outside of it.
+     */
     static final class Effects {
-        // What the step let go of. It is closed first.
+        // What the state transition let go of. It is closed first.
         final List<AutoCloseable> released = new ArrayList<>();
         // The PIP sources to connect and follow from now on.
         final List<SourceStart> start = new ArrayList<>();
         // The grace periods to wait for.
         final List<GraceStart> grace = new ArrayList<>();
-        // The keys to subscribe at the repository.
-        final List<KeySubscription> subscribe = new ArrayList<>();
-        // The keys whose subscription at the repository is taken back.
-        final List<RepositoryKey> unsubscribe = new ArrayList<>();
+        // The addresses whose subscription at the repository is taken back. Taken back first.
+        final Set<AttributeAddress> unsubscribe = new HashSet<>();
+        // The addresses to subscribe at the repository, all in one subscription.
+        final Set<AttributeAddress> subscribe = new HashSet<>();
+        // The number of that subscription, to tell its answer from the answer to another one.
+        long subscription;
         // The subscribers a notification is needed for.
         final List<Long> notify = new ArrayList<>();
 
-        /** Adds what another step leads to, so that both are carried out together. */
-        void include(Effects other) {
-            released.addAll(other.released);
-            start.addAll(other.start);
-            grace.addAll(other.grace);
-            subscribe.addAll(other.subscribe);
-            unsubscribe.addAll(other.unsubscribe);
-            for (val id : other.notify) {
-                if (!notify.contains(id)) {
-                    notify.add(id);
-                }
-            }
+        /** Whether there is something to carry out outside the lock. */
+        boolean isEmptyOutsideTheLock() {
+            return released.isEmpty() && start.isEmpty() && grace.isEmpty() && notify.isEmpty();
         }
     }
 
@@ -151,15 +146,6 @@ final class BrokerState {
     record GraceStart(long attributeSubscriptionId, long timer, Duration period, Running running) {}
 
     /**
-     * A key to subscribe at the repository.
-     *
-     * @param attributeSubscriptionId the attribute subscription the key serves
-     * @param generation tells this source from the one before and after it
-     * @param key the key
-     */
-    record KeySubscription(long attributeSubscriptionId, long generation, RepositoryKey key) {}
-
-    /**
      * What a notification hands to the listener of a subscriber.
      *
      * @param listener the listener
@@ -175,7 +161,7 @@ final class BrokerState {
     /**
      * Something that runs outside the state and can be stopped: a source that is
      * followed, or the wait for a grace period. The state creates the handle
-     * within a step, the broker attaches what runs, and releasing the handle stops
+     * within a state transition, the broker attaches what runs, and releasing the handle stops
      * it, also when it is released before anything was attached.
      */
     static final class Running implements AutoCloseable {
@@ -222,8 +208,6 @@ final class BrokerState {
         }
     }
 
-    private record ArrivedUpdate(RepositoryUpdate update, Instant observedAt) {}
-
     private record SequencedBinding(AttributeBinding binding, long sequence) {}
 
     /** What feeds an attribute subscription. */
@@ -231,26 +215,24 @@ final class BrokerState {
         record Pip(AttributeFinderSpecification specification) implements Source {}
 
         record Nothing() implements Source {}
+
+        record Repository(AttributeAddress address) implements Source {}
     }
 
-    /** The attribute repository as what feeds an attribute subscription, with what the broker holds of its key. */
-    private static final class RepositorySource implements Source {
-        final RepositoryKey key;
-        // What the repository holds for the key, to tell a new binding from an unchanged one.
+    /**
+     * An address the broker has subscribed at the repository once, for every
+     * attribute subscription the repository serves through it.
+     */
+    private static final class SubscribedAddress {
+        final Set<Long> attributeSubscriptions = new HashSet<>();
+        // The number of the subscription at the repository whose answer counts.
+        final long subscription;
+        // The value a policy sees, once the repository answered. Null until then.
         @Nullable
-        BindingStatus status;
-        // The number of the update the status stems from.
-        long sequence;
-        // What the repository told when the key was subscribed, until every update up to its number is applied.
-        @Nullable
-        SubscribedBinding joined;
-        // When what the repository told arrived at the broker.
-        Instant joinedAt = Instant.EPOCH;
-        // The repository has subscribed the key, so the subscription has to be taken back.
-        boolean subscribed;
+        Value value;
 
-        RepositorySource(RepositoryKey key) {
-            this.key = key;
+        SubscribedAddress(long subscription) {
+            this.subscription = subscription;
         }
     }
 
@@ -479,83 +461,37 @@ final class BrokerState {
     }
 
     /**
-     * Takes over that the repository answered the subscription of a key, so it
-     * has subscribed the key. From then on the subscription is taken back when
-     * its source ends or the broker closes, also before what the repository told
-     * is taken over. A subscription that is not needed any more is taken back at
-     * once.
+     * Takes over the answer of the repository to a subscription: the attribute
+     * value at every address it subscribed, all from one moment. An address
+     * whose subscription was taken back since, or that a later subscription
+     * subscribes again, is left out: that answer is not the one that counts.
      */
-    Effects repositoryKeyAnswered(KeySubscription subscription) {
-        val effects = new Effects();
-        val source  = repositorySourceOf(subscription);
-        if (source == null) {
-            effects.unsubscribe.add(subscription.key());
-        } else {
-            source.subscribed = true;
-        }
-        return effects;
-    }
-
-    /**
-     * Takes over what the repository told when a key was subscribed. The binding
-     * holds once every update up to its number is applied. Until then the
-     * attribute subscription keeps what it has. The subscription itself is taken
-     * back by whoever ends its source, see
-     * {@link #repositoryKeyAnswered(KeySubscription)}.
-     */
-    Effects repositoryKeySubscribed(KeySubscription subscription, SubscribedBinding subscribed, Instant now) {
-        val effects = new Effects();
-        val source  = repositorySourceOf(subscription);
-        if (source == null) {
-            return effects;
-        }
-        val id = subscription.attributeSubscriptionId();
-        source.joined   = subscribed;
-        source.joinedAt = now;
-        val changed = join(id, appliedUpdates);
-        if (source.joined != null) {
-            joining.add(id);
-        }
-        if (changed) {
-            requestNotifications(id, effects);
-        }
-        return effects;
-    }
-
-    /**
-     * A key that could not be subscribed, because the repository failed against
-     * its contract, makes its invocation an error until a PIP serves it.
-     */
-    Effects repositoryKeyFailed(KeySubscription subscription, Value failure, Instant now) {
-        if (repositorySourceOf(subscription) == null) {
-            return new Effects();
-        }
-        return sourceFailed(subscription.attributeSubscriptionId(), subscription.generation(), failure, now);
-    }
-
-    /**
-     * Takes over an update the repository tells. Updates are applied in the order
-     * of their numbers. One that arrives early waits for the ones before it. All
-     * bindings of one update are in place before a notification can capture any
-     * of them.
-     */
-    Effects applyRepositoryUpdate(RepositoryUpdate update, Instant now) {
-        val effects = new Effects();
-        if (closed || update.sequence() <= appliedUpdates) {
-            return effects;
-        }
-        earlyUpdates.put(update.sequence(), new ArrivedUpdate(update, now));
+    Effects repositoryAnswered(long subscription, Map<AttributeAddress, AttributeValue> answer, Instant now) {
         val changed = new HashSet<Long>();
-        var next    = earlyUpdates.remove(appliedUpdates + 1);
-        while (next != null) {
-            appliedUpdates++;
-            apply(next.update(), next.observedAt(), changed);
-            next = earlyUpdates.remove(appliedUpdates + 1);
-        }
-        for (val id : changed) {
-            requestNotifications(id, effects);
-        }
-        return effects;
+        answer.forEach((address, value) -> {
+            val subscribed = subscribedAddresses.get(address);
+            if (subscribed != null && subscribed.subscription == subscription && subscribed.value == null) {
+                bindAddress(subscribed, valueForPolicy(value), now, changed);
+            }
+        });
+        return notificationsFor(changed);
+    }
+
+    /**
+     * Takes over a change the repository tells: the new attribute values of one
+     * transaction or of the end of a time to live. All bindings of the change are
+     * in place before a notification can capture any of them. An address whose
+     * answer has not arrived yet is left out: its answer comes later and is newer.
+     */
+    Effects repositoryChanged(Map<AttributeAddress, AttributeValue> changes, Instant now) {
+        val changed = new HashSet<Long>();
+        changes.forEach((address, value) -> {
+            val subscribed = subscribedAddresses.get(address);
+            if (subscribed != null && subscribed.value != null) {
+                bindAddress(subscribed, valueForPolicy(value), now, changed);
+            }
+        });
+        return notificationsFor(changed);
     }
 
     /** Closes the broker: every subscriber and every attribute subscription is let go of. */
@@ -565,16 +501,12 @@ final class BrokerState {
         subscribers.clear();
         byInvocationKey.clear();
         for (val attributeSubscription : attributeSubscriptions.values()) {
-            if (attributeSubscription.source instanceof RepositorySource repository && repository.subscribed) {
-                effects.unsubscribe.add(repository.key);
-            }
             release(attributeSubscription.running, effects);
             release(attributeSubscription.grace, effects);
         }
         attributeSubscriptions.clear();
-        byRepositoryKey.clear();
-        joining.clear();
-        earlyUpdates.clear();
+        effects.unsubscribe.addAll(subscribedAddresses.keySet());
+        subscribedAddresses.clear();
         return effects;
     }
 
@@ -738,8 +670,10 @@ final class BrokerState {
 
     /**
      * Lets what the catalog names feed an attribute subscription. The binding it
-     * has stays until a PIP delivers. The repository and the absence of every
-     * source bind at once.
+     * has stays until a PIP delivers. The absence of every source binds at once,
+     * the repository once it has answered for the address. An address is
+     * subscribed at the repository only by the first attribute subscription that
+     * needs it.
      */
     private void attachSource(long id, @Nullable AttributeFinderSpecification desired, Instant now, Effects effects) {
         val attributeSubscription = attributeSubscriptions.get(id);
@@ -752,11 +686,14 @@ final class BrokerState {
             effects.start.add(new SourceStart(id, attributeSubscription.generation, desired,
                     attributeSubscription.invocation, attributeSubscription.retained, running));
         } else if (hasRepository) {
-            val repository = new RepositorySource(RepositoryKey.fromInvocation(attributeSubscription.invocation));
-            attributeSubscription.source   = repository;
+            val address = AttributeAddress.fromInvocation(attributeSubscription.invocation);
+            attributeSubscription.source   = new Source.Repository(address);
             attributeSubscription.retained = false;
-            byRepositoryKey.computeIfAbsent(repository.key, absent -> new HashSet<>()).add(id);
-            effects.subscribe.add(new KeySubscription(id, attributeSubscription.generation, repository.key));
+            val subscribed = subscribedAddresses.computeIfAbsent(address, absent -> subscribe(absent, effects));
+            subscribed.attributeSubscriptions.add(id);
+            if (subscribed.value != null) {
+                attributeSubscription.bind(subscribed.value, now);
+            }
         } else {
             attributeSubscription.source = NOTHING;
             attributeSubscription.bind(Value.UNDEFINED, now);
@@ -771,16 +708,26 @@ final class BrokerState {
         }
         release(attributeSubscription.running, effects);
         attributeSubscription.running = null;
-        if (attributeSubscription.source instanceof RepositorySource repository) {
-            val sharing = byRepositoryKey.get(repository.key);
-            if (sharing != null && sharing.remove(id) && sharing.isEmpty()) {
-                byRepositoryKey.remove(repository.key);
-            }
-            joining.remove(id);
-            if (repository.subscribed) {
-                effects.unsubscribe.add(repository.key);
+        if (attributeSubscription.source instanceof Source.Repository(var address)) {
+            val subscribed = subscribedAddresses.get(address);
+            if (subscribed != null && subscribed.attributeSubscriptions.remove(id)
+                    && subscribed.attributeSubscriptions.isEmpty()) {
+                subscribedAddresses.remove(address);
+                // Subscribed and let go of within this state transition, the repository need not see it.
+                if (!effects.subscribe.remove(address)) {
+                    effects.unsubscribe.add(address);
+                }
             }
         }
+    }
+
+    /** Adds an address to the one subscription at the repository of this state transition. */
+    private SubscribedAddress subscribe(AttributeAddress address, Effects effects) {
+        if (effects.subscription == 0) {
+            effects.subscription = nextNumber();
+        }
+        effects.subscribe.add(address);
+        return new SubscribedAddress(effects.subscription);
     }
 
     /**
@@ -870,94 +817,37 @@ final class BrokerState {
         return allDependenciesBound && hasUndeliveredFirstBinding;
     }
 
-    private @Nullable RepositorySource repositorySourceOf(KeySubscription subscription) {
-        val attributeSubscription = attributeSubscriptions.get(subscription.attributeSubscriptionId());
-        if (closed || attributeSubscription == null || attributeSubscription.generation != subscription.generation()
-                || !(attributeSubscription.source instanceof RepositorySource repository)) {
-            return null;
-        }
-        return repository;
-    }
-
-    private void apply(RepositoryUpdate update, Instant observedAt, Set<Long> changed) {
-        val unavailable = update.unavailable();
-        if (unavailable != null) {
-            val status = new BindingStatus.Unavailable(unavailable);
-            for (val sharing : byRepositoryKey.values()) {
-                for (val id : sharing) {
-                    bindFromRepository(id, status, observedAt, changed);
-                }
-            }
-        } else {
-            update.changed().forEach((key, status) -> {
-                for (val id : byRepositoryKey.getOrDefault(key, Set.of())) {
-                    bindFromRepository(id, status, observedAt, changed);
-                }
-            });
-        }
-        joinWhatIsApplied(changed);
-    }
-
-    /** Binds what the repository told for every subscribed key whose updates are all applied by now. */
-    private void joinWhatIsApplied(Set<Long> changed) {
-        for (val id : List.copyOf(joining)) {
-            if (join(id, appliedUpdates)) {
-                changed.add(id);
-            }
-            val attributeSubscription = attributeSubscriptions.get(id);
-            if (attributeSubscription == null || !(attributeSubscription.source instanceof RepositorySource repository)
-                    || repository.joined == null) {
-                joining.remove(id);
-            }
-        }
-    }
-
     /**
-     * Binds what an update tells for a key. An update whose number is not greater
-     * than the number the repository told when the key was subscribed does not
-     * bind it: what the repository told then is newer.
+     * Binds a new value to every attribute subscription the repository serves
+     * through an address. A value a policy sees as unchanged is no new binding,
+     * so an absent value and an explicit UNDEFINED do not lead to a notification.
      */
-    private void bindFromRepository(long id, BindingStatus status, Instant observedAt, Set<Long> changed) {
-        val attributeSubscription = attributeSubscriptions.get(id);
-        if (attributeSubscription != null && attributeSubscription.source instanceof RepositorySource repository
-                && (repository.joined == null || appliedUpdates > repository.joined.sequence())
-                && bind(attributeSubscription, repository, status, appliedUpdates, observedAt)) {
+    private void bindAddress(SubscribedAddress subscribed, Value value, Instant now, Set<Long> changed) {
+        if (value.equals(subscribed.value)) {
+            return;
+        }
+        subscribed.value = value;
+        for (val id : subscribed.attributeSubscriptions) {
+            attributeSubscriptions.get(id).bind(value, now);
             changed.add(id);
         }
     }
 
-    /** Whether that is a new binding: a binding that did not change is none. */
-    private static boolean bind(AttributeSubscriptionState attributeSubscription, RepositorySource repository,
-            BindingStatus next, long update, Instant observedAt) {
-        repository.sequence = update;
-        if (next.equals(repository.status)) {
-            return false;
+    private Effects notificationsFor(Set<Long> changedAttributeSubscriptions) {
+        val effects = new Effects();
+        for (val id : changedAttributeSubscriptions) {
+            requestNotifications(id, effects);
         }
-        repository.status = next;
-        attributeSubscription.bind(next.value(), observedAt);
-        return true;
+        return effects;
     }
 
-    /**
-     * Takes over the binding the repository told when the key was subscribed,
-     * once every update up to its number is applied. It carries the time it
-     * arrived at the broker. An update that changed the key since then is newer
-     * and stays.
-     */
-    private boolean join(long id, long applied) {
-        val attributeSubscription = attributeSubscriptions.get(id);
-        if (attributeSubscription == null || !(attributeSubscription.source instanceof RepositorySource repository)) {
-            return false;
-        }
-        val subscribed = repository.joined;
-        if (subscribed == null || subscribed.sequence() > applied) {
-            return false;
-        }
-        repository.joined = null;
-        if (repository.sequence > subscribed.sequence()) {
-            return false;
-        }
-        return bind(attributeSubscription, repository, subscribed.status(), applied, repository.joinedAt);
+    /** The value a policy sees for an attribute value of the repository. */
+    static Value valueForPolicy(AttributeValue attributeValue) {
+        return switch (attributeValue) {
+        case Present(var value)      -> value;
+        case Absent ignored          -> Value.UNDEFINED;
+        case Unavailable(var reason) -> reason;
+        };
     }
 
     /**

@@ -48,9 +48,11 @@ import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.Transaction;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.AttributeAddress;
 import lombok.val;
 
 import static java.lang.invoke.MethodHandles.lookup;
@@ -70,8 +72,8 @@ class RepositoryTransactionAtomicityTests {
         // transactions go on. Whenever the listener sees both, they must stem from the same transaction.
         val a             = invocation("work.a", List.of(Value.of(1)));
         val c             = invocation("work.c", List.of(Value.of(1)));
-        val aKey          = RepositoryKey.fromInvocation(a);
-        val cKey          = RepositoryKey.fromInvocation(c);
+        val aKey          = AttributeAddress.fromInvocation(a);
+        val cKey          = AttributeAddress.fromInvocation(c);
         val apart         = new CopyOnWriteArrayList<List<Value>>();
         val both          = new AtomicInteger();
         val notifications = new AtomicInteger();
@@ -79,8 +81,7 @@ class RepositoryTransactionAtomicityTests {
         val transactions  = 2000;
         try (val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            repository
-                    .publish(List.of(new BoundValue(aKey, Value.of(0), null), new BoundValue(cKey, Value.of(0), null)));
+            repository.publish(Transaction.of(new Put(aKey, Value.of(0)), new Put(cKey, Value.of(0))));
             try (val subscription = broker.open("lazy", Set.of(a), bindings -> {
                 val seenA = bindings.get(a);
                 val seenC = bindings.get(c);
@@ -97,12 +98,16 @@ class RepositoryTransactionAtomicityTests {
             })) {
                 for (int transaction = 1; transaction <= transactions; transaction++) {
                     val value = Value.of(transaction);
-                    repository.publish(List.of(new BoundValue(aKey, value, null), new BoundValue(cKey, value, null)));
+                    // Each transaction is applied before the next one, so the queue of the repository never fills up.
+                    val result = new CompletableFuture<PublishResult>();
+                    repository.publish(Transaction.of(new Put(aKey, value), new Put(cKey, value)), result::complete);
+                    assertThat(result).succeedsWithin(Duration.ofSeconds(5)).isEqualTo(PublishResult.APPLIED);
                 }
-                await().atMost(Duration.ofSeconds(10))
-                        .untilAsserted(() -> assertThat(lastOfA).hasValue(Value.of(transactions)));
+                await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+                    assertThat(lastOfA).hasValue(Value.of(transactions));
+                    assertThat(both).as("notifications that carried both attributes").hasPositiveValue();
+                });
                 assertThat(apart).as("pairs that never were bound together").isEmpty();
-                assertThat(both).as("notifications that carried both attributes").hasPositiveValue();
             }
         }
     }

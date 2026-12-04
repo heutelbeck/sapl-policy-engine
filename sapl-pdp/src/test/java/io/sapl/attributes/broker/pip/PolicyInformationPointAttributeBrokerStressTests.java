@@ -25,8 +25,8 @@ import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.broker.AttributeBindingsListener;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.AttributeAddress;
 import lombok.val;
 import org.awaitility.Awaitility;
 import org.awaitility.core.ConditionTimeoutException;
@@ -344,7 +344,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
                 for (int pipIndex = 0; pipIndex < NUMBER_OF_PIPS; pipIndex++) {
                     for (val attr : StressPip.ATTRIBUTES) {
                         val fqn = fqn(pipIndex, attr);
-                        repository.publish(RepositoryKey.fromInvocation(invocation(fqn)), Value.of("repo-" + n));
+                        repository.put(AttributeAddress.fromInvocation(invocation(fqn)), Value.of("repo-" + n));
                     }
                 }
                 n++;
@@ -414,7 +414,7 @@ class PolicyInformationPointAttributeBrokerStressTests {
         val sentinelRepo = Value.of("FINAL-REPO");
         for (int pipIndex = 0; pipIndex < NUMBER_OF_PIPS; pipIndex++) {
             for (val attr : StressPip.ATTRIBUTES) {
-                repository.publish(RepositoryKey.fromInvocation(invocation(fqn(pipIndex, attr))), sentinelRepo);
+                repository.put(AttributeAddress.fromInvocation(invocation(fqn(pipIndex, attr))), sentinelRepo);
             }
         }
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {

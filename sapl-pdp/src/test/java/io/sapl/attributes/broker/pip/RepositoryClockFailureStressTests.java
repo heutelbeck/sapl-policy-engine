@@ -26,14 +26,15 @@ import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeRepository;
-import io.sapl.attributes.broker.repository.AttributeAssignment;
-import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.RepositoryUpdateListener;
-import io.sapl.attributes.broker.repository.BindingStatus;
-import io.sapl.attributes.broker.repository.RepositoryBinding;
-import io.sapl.attributes.broker.repository.RepositoryUpdate;
-import io.sapl.attributes.broker.repository.SubscribedBinding;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.RepositoryListener;
+import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,7 +45,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -54,7 +54,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 @Timeout(90)
@@ -88,7 +87,7 @@ class RepositoryClockFailureStressTests {
         val           stop           = new AtomicBoolean();
         val           failures       = new CopyOnWriteArrayList<Throwable>();
         val           errorsObserved = new AtomicInteger();
-        try (val broker = new PolicyInformationPointAttributeBroker(repository, clock)) {
+        try (repository; val broker = new PolicyInformationPointAttributeBroker(repository, clock)) {
             for (int i = 0; i < STABLE_SUBSCRIBERS; i++) {
                 subscribers.add(
                         new RecordingSubscriber(broker, errorsObserved, "stable-" + i, invocationsOf(invocations, i)));
@@ -207,72 +206,58 @@ class RepositoryClockFailureStressTests {
         }
     }
 
-    /** A repository that binds every repository key to the published value. */
+    /**
+     * An in-memory repository that puts one value at every address in one
+     * transaction and counts how often addresses are subscribed and taken back.
+     */
     private static final class PublishingRepository implements AttributeRepository {
-        final AtomicInteger                       subscribed   = new AtomicInteger();
-        final AtomicInteger                       unsubscribed = new AtomicInteger();
-        final Listening                           numbered     = new Listening();
-        private volatile RepositoryUpdateListener listener;
-        final List<RepositoryKey>                 bound        = new ArrayList<>(NUMBER_OF_INVOCATIONS);
+        final AtomicInteger                  subscribed   = new AtomicInteger();
+        final AtomicInteger                  unsubscribed = new AtomicInteger();
+        private final AttributeRepository    delegate     = new InMemoryAttributeRepository();
+        private final List<AttributeAddress> addresses    = new ArrayList<>(NUMBER_OF_INVOCATIONS);
 
         PublishingRepository() {
             for (val invocation : invocations()) {
-                bound.add(RepositoryKey.fromInvocation(invocation));
+                addresses.add(AttributeAddress.fromInvocation(invocation));
             }
         }
 
         void publish(Value value) {
-            numbered.tell(listener, value, bound);
+            delegate.publish(new Transaction(
+                    addresses.stream().map(address -> (AttributeOperation) new Put(address, value)).toList()));
         }
 
         @Override
-        public void registerListener(RepositoryUpdateListener registered) {
-            listener = registered;
+        public void publish(Transaction transaction, Consumer<PublishResult> callback) {
+            delegate.publish(transaction, callback);
         }
 
         @Override
-        public SubscribedBinding subscribe(RepositoryKey key) {
-            subscribed.incrementAndGet();
-            return numbered.current();
+        public void publish(Transaction transaction) {
+            delegate.publish(transaction);
         }
 
         @Override
-        public void unsubscribe(RepositoryKey key) {
-            unsubscribed.incrementAndGet();
-        }
-
-        /** The numbers of the updates, and what every key is bound to. */
-        private static final class Listening {
-            private long          sequence;
-            private BindingStatus latest = new BindingStatus.Unbound();
-
-            void tell(RepositoryUpdateListener listener, Value value, List<RepositoryKey> keys) {
-                RepositoryUpdate update;
-                synchronized (this) {
-                    sequence++;
-                    latest = new BindingStatus.Bound(new RepositoryBinding(sequence, value));
-                    val changed = new HashMap<RepositoryKey, BindingStatus>();
-                    for (val repositoryKey : keys) {
-                        changed.put(repositoryKey, latest);
-                    }
-                    update = new RepositoryUpdate(sequence, changed, null);
-                }
-                listener.onRepositoryUpdate(update);
-            }
-
-            synchronized SubscribedBinding current() {
-                return new SubscribedBinding(sequence, latest);
-            }
+        public void registerListener(RepositoryListener listener) {
+            delegate.registerListener(listener);
         }
 
         @Override
-        public void publish(List<AttributeAssignment> assignments) {
-            throw new UnsupportedOperationException("This repository tells prepared updates.");
+        public void subscribe(Set<AttributeAddress> subscribedAddresses,
+                Consumer<Map<AttributeAddress, AttributeValue>> answer) {
+            subscribed.addAndGet(subscribedAddresses.size());
+            delegate.subscribe(subscribedAddresses, answer);
+        }
+
+        @Override
+        public void unsubscribe(Set<AttributeAddress> unsubscribedAddresses) {
+            unsubscribed.addAndGet(unsubscribedAddresses.size());
+            delegate.unsubscribe(unsubscribedAddresses);
         }
 
         @Override
         public void close() {
-            // No resources.
+            delegate.close();
         }
     }
 }

@@ -19,10 +19,10 @@ package io.sapl.attributes.broker.pip;
 
 import java.time.Instant;
 import java.time.InstantSource;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -42,17 +42,15 @@ import io.sapl.api.documentation.LibraryDocumentation;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeRepository;
 import io.sapl.attributes.broker.pip.AttributeSourceCall.Origin;
 import io.sapl.attributes.broker.pip.BrokerState.Effects;
 import io.sapl.attributes.broker.pip.BrokerState.GraceStart;
-import io.sapl.attributes.broker.pip.BrokerState.KeySubscription;
 import io.sapl.attributes.broker.pip.BrokerState.Notification;
 import io.sapl.attributes.broker.pip.BrokerState.Opened;
 import io.sapl.attributes.broker.pip.BrokerState.SourceStart;
-import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.repository.RepositoryUpdate;
-import io.sapl.attributes.broker.repository.SubscribedBinding;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.documentation.LibraryDocumentationExtractor;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -75,14 +73,17 @@ import lombok.val;
  * <p>
  * The broker has two parts. Its state, {@link BrokerState}, knows every
  * attribute subscription with its source and every subscriber with its
- * attribute dependencies. It changes only in steps that run under the one lock
- * of the broker and that call no code of a PIP, of the attribute repository or
- * of a subscriber. Each step returns what has to happen outside. This class
- * carries that out after it has released the lock: it calls attribute finders
- * and follows their wrappers, subscribes keys at the attribute repository,
- * waits for grace periods and notifies subscribers. What comes back from
- * outside is a step again. So nobody ever waits for somebody else while holding
- * the lock, and {@link #open} returns without waiting for a source.
+ * attribute dependencies. It changes only in state transitions that run under
+ * the one lock of the broker and that call no code of a PIP or of a subscriber.
+ * Each state transition returns what has to happen outside. At its end, still
+ * under the lock, this class hands over the subscriptions and unsubscriptions
+ * at the attribute repository, so that they reach the repository in the order
+ * of the state transitions. Handing over only queues a job of the repository.
+ * After it has released the lock, this class carries out the rest: it calls
+ * attribute finders and follows their wrappers, waits for grace periods and
+ * notifies subscribers. What comes back from outside is a state transition
+ * again. So nobody ever waits for somebody else while holding the lock, and
+ * {@link #open} returns without waiting for a source.
  * <p>
  * A PIP that serves an invocation is its exclusive source. Otherwise the
  * attribute repository is the source. Without an attribute repository the
@@ -100,21 +101,25 @@ import lombok.val;
  * time the call takes counts against the {@code initialTimeOut} of the
  * invocation. An attribute without a first value within that time is bound to
  * an error value. A PIP that is replaced delivers nothing any more from the
- * step that replaces it. Its last attribute binding stays until the new source
+ * state transition that replaces it. Its last attribute binding stays until the new source
  * delivers.
  * <p>
- * The broker registers as the listener of the attribute repository and
- * subscribes the key of every attribute subscription the attribute repository
- * serves. The repository tells one {@link RepositoryUpdate} for every
- * transaction that changes one of these keys. The updates are numbered. The
- * broker applies them in the order of their numbers, and an update that arrives
- * early waits for the ones before it. All attribute bindings of one update are
- * in place within one step, and a notification captures its attribute bindings
- * within one step. So no notification can capture only half of a transaction
- * of the repository. Subscribing a key tells its binding and the number of the
- * last update. The binding holds once every update up to that number is
- * applied. So an attribute that a policy discovers late never stands beside a
- * value it was never bound together with.
+ * The broker registers as the listener of the attribute repository. It
+ * subscribes the address of every attribute subscription the repository
+ * serves, each address once, and takes the subscription back when the last
+ * attribute subscription that needs the address is gone. The addresses one
+ * state transition needs are subscribed together, so their answer holds the
+ * values of one moment. The repository applies its jobs in one order and tells
+ * every answer and every change at its place in that order, on its own thread.
+ * The broker takes over each of them there, in one state transition, and
+ * notifies subscribers on threads of their own, so that an evaluation never
+ * holds up the repository. All attribute bindings of one change are in place
+ * within one state transition, and a notification captures its attribute
+ * bindings within one state transition. So no notification can capture only
+ * half of a transaction of the repository, and an attribute that a policy
+ * discovers late never stands beside a value it was never bound together with.
+ * The broker takes over a value of the repository only if the value a policy
+ * sees changes: an absent value and an explicit UNDEFINED are the same to it.
  * <p>
  * The notifications of one subscriber never overlap. Whoever starts a
  * notification runs every further one until none is needed. The first
@@ -157,16 +162,13 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     static final String ERROR_CLOCK_FAILED                            = "The clock of the attribute broker failed (engine invariant: reading the time must never throw). Observations are recorded at the epoch: {}";
     static final String ERROR_HANDLE_NOT_LOADED                       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
     static final String ERROR_LISTENER_THREW                          = "The listener of subscription {} threw, which it must never do. This update is ignored: {}";
-    static final String ERROR_REPOSITORY_FAILED                       = "The attribute repository failed: %s";
-    static final String ERROR_REPOSITORY_TOLD_NOTHING                 = "The attribute repository told nothing when a key was subscribed, which it must never do.";
-    static final String ERROR_REPOSITORY_UNSUBSCRIBE                  = "Failed to unsubscribe the attribute '{}' at the attribute repository.";
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "The listener of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the attribute dependencies stay as they are.";
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCY_NULL      = "The listener of subscription {} returned an attribute dependency that is null, which it must never do. This update is ignored and the attribute dependencies stay as they are.";
     static final String ERROR_SOURCE_NOT_ATTACHED                     = "Could not attach the source of attribute '{}' (engine invariant: attaching a source must never throw). Its subscribers observe an error value: {}";
 
     private static final String DEBUG_DELIVERY_THREW = "Reading the wrapper of attribute '{}' threw: {}";
 
-    // Fair, so that steps run in the order they were asked for.
+    // Fair, so that state transitions run in the order they were asked for.
     private final ReentrantLock lock    = new ReentrantLock(true);
     private final PipCatalog    catalog = new PipCatalog();
     private final BrokerState   state;
@@ -175,10 +177,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private final @Nullable AttributeRepository attributeRepository;
     private final InstantSource                 timestampSource;
 
-    private final LogThrottle connectionFailureLog  = new LogThrottle();
-    private final LogThrottle clockFailureLog       = new LogThrottle();
-    private final LogThrottle listenerFailureLog    = new LogThrottle();
-    private final LogThrottle unsubscribeFailureLog = new LogThrottle();
+    private final LogThrottle connectionFailureLog = new LogThrottle();
+    private final LogThrottle clockFailureLog      = new LogThrottle();
+    private final LogThrottle listenerFailureLog   = new LogThrottle();
 
     /** No attribute repository. */
     public PolicyInformationPointAttributeBroker() {
@@ -188,7 +189,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     /**
      * Constructs a broker with an attribute repository. Invocations that have no
      * matching PIP are served by {@code attributeRepository} (typically an
-     * {@link io.sapl.attributes.broker.repository.InMemoryAttributeRepository}).
+     * {@link io.sapl.attributes.repository.InMemoryAttributeRepository}).
      * The broker registers as the one listener of the repository.
      * <p>
      * How long an attribute subscription stays open after its last attribute
@@ -229,7 +230,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         scheduler.setRemoveOnCancelPolicy(true);
         this.gracePeriodScheduler = scheduler;
         if (attributeRepository != null) {
-            attributeRepository.registerListener(this::applyRepositoryUpdate);
+            attributeRepository.registerListener(this::repositoryChanged);
         }
     }
 
@@ -253,7 +254,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         val handle = new PipHandleImpl(namespace,
                 LibraryDocumentationExtractor.extractPolicyInformationPoint(pipInstance.getClass()));
         val now    = now();
-        step(() -> {
+        transition(() -> {
             catalog.check(namespace, specs, null);
             catalog.add(handle, specs);
             return state.catalogChanged(now);
@@ -263,7 +264,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     /**
-     * Replaces a loaded PIP by another one in one step. Every attribute
+     * Replaces a loaded PIP by another one in one state transition. Every attribute
      * subscription the old one served moves to what serves it now.
      *
      * @param oldHandle the handle to replace (must currently be loaded)
@@ -284,7 +285,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         val newHandle = new PipHandleImpl(namespace,
                 LibraryDocumentationExtractor.extractPolicyInformationPoint(newInstance.getClass()));
         val now       = now();
-        step(() -> {
+        transition(() -> {
             if (!catalog.contains(existingHandle)) {
                 throw new PipLoadException(ERROR_HANDLE_NOT_LOADED.formatted(existingHandle.pipName()));
             }
@@ -367,6 +368,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         lock.lock();
         try {
             opened = state.open(authorizationSubscriptionId, initialDependencies, listener, origin, now);
+            handOverToRepository(opened.effects());
         } finally {
             lock.unlock();
         }
@@ -376,7 +378,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
     @Override
     public void close() {
-        step(state::close);
+        transition(state::close);
         gracePeriodScheduler.shutdownNow();
     }
 
@@ -407,22 +409,45 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    /** Runs one step of the state under the lock and carries out what it leads to. */
-    private void step(Supplier<Effects> step) {
-        Effects effects;
+    /** Runs one state transition and carries out what it leads to. */
+    private void transition(Supplier<Effects> transition) {
+        carryOut(transitionUnderLock(transition));
+    }
+
+    /**
+     * Runs one state transition under the lock and hands over its subscriptions
+     * at the repository before the lock is released.
+     *
+     * @return what is carried out outside the lock
+     */
+    private Effects transitionUnderLock(Supplier<Effects> transition) {
         lock.lock();
         try {
-            effects = step.get();
+            val effects = transition.get();
+            handOverToRepository(effects);
+            return effects;
         } finally {
             lock.unlock();
         }
-        carryOut(effects);
+    }
+
+    /** Takes back what the state transition let go of, then subscribes what it needs, in one subscription. */
+    private void handOverToRepository(Effects effects) {
+        val repository = attributeRepository;
+        if (repository == null) {
+            return;
+        }
+        if (!effects.unsubscribe.isEmpty()) {
+            repository.unsubscribe(Set.copyOf(effects.unsubscribe));
+        }
+        if (!effects.subscribe.isEmpty()) {
+            val subscription = effects.subscription;
+            repository.subscribe(Set.copyOf(effects.subscribe), answer -> repositoryAnswered(subscription, answer));
+        }
     }
 
     private void carryOut(Effects effects) {
         effects.released.forEach(PolicyInformationPointAttributeBroker::release);
-        effects.unsubscribe.forEach(this::unsubscribe);
-        subscribe(effects.subscribe);
         effects.start.forEach(this::follow);
         effects.grace.forEach(this::awaitGracePeriod);
         effects.notify.forEach(this::requestNotification);
@@ -459,8 +484,8 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                         failure);
             }
             val now = now();
-            step(() -> state.sourceFailed(start.attributeSubscriptionId(), start.generation(), Value.error(failure),
-                    now));
+            transition(() -> state.sourceFailed(start.attributeSubscriptionId(), start.generation(),
+                    Value.error(failure), now));
             return;
         }
         start.running().attach(wrapper);
@@ -484,7 +509,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             }
             val value = next;
             val now   = now();
-            step(() -> state.accept(start.attributeSubscriptionId(), start.generation(), value, now));
+            transition(() -> state.accept(start.attributeSubscriptionId(), start.generation(), value, now));
             // A listener notified on this thread may have left an interrupt. It is cleared, so that it
             // does not end the delivery for every subscriber of the source. A release ends the delivery
             // by closing the wrapper.
@@ -493,65 +518,36 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     /**
-     * Subscribes every key of a step at the repository first and takes over
-     * what the repository told for all of them in one step, so that bindings
-     * the repository holds from one transaction become visible together.
+     * Takes over the answer of the repository to a subscription. A repository
+     * that has stopped answers at once on the thread that subscribes, which is
+     * inside a state transition. Such an answer is taken over on a thread of its
+     * own once that state transition is done.
      */
-    private void subscribe(List<KeySubscription> subscriptions) {
-        if (subscriptions.isEmpty()) {
-            return;
+    private void repositoryAnswered(long subscription, Map<AttributeAddress, AttributeValue> answer) {
+        val now = now();
+        if (lock.isHeldByCurrentThread()) {
+            Thread.startVirtualThread(() -> transition(() -> state.repositoryAnswered(subscription, answer, now)));
+        } else {
+            transitionOnRepositoryThread(() -> state.repositoryAnswered(subscription, answer, now));
         }
-        val answers = new ArrayList<Supplier<Effects>>(subscriptions.size());
-        for (val subscription : subscriptions) {
-            answers.add(subscribe(subscription));
-        }
-        step(() -> {
-            val effects = new Effects();
-            answers.forEach(answer -> effects.include(answer.get()));
-            return effects;
-        });
+    }
+
+    private void repositoryChanged(Map<AttributeAddress, AttributeValue> changes) {
+        val now = now();
+        transitionOnRepositoryThread(() -> state.repositoryChanged(changes, now));
     }
 
     /**
-     * Subscribes a key at the repository. A repository that fails against its
-     * contract, or tells nothing, makes the invocation an error value.
-     *
-     * @return the step that takes over what the repository told
+     * Runs a state transition on the thread of the repository, so that answers
+     * and changes are taken over in the order of the repository. What it leads
+     * to is carried out on a thread of its own, so that no evaluation holds up
+     * the repository.
      */
-    private Supplier<Effects> subscribe(KeySubscription subscription) {
-        val               repository = attributeRepository;
-        SubscribedBinding told;
-        try {
-            told = repository.subscribe(subscription.key());
-        } catch (RuntimeException | Error failure) {
-            val now   = now();
-            val cause = failure instanceof RuntimeException ? failure
-                    : new IllegalStateException(ERROR_REPOSITORY_FAILED.formatted(failure.getMessage()), failure);
-            return () -> state.repositoryKeyFailed(subscription, Value.error(cause), now);
+    private void transitionOnRepositoryThread(Supplier<Effects> transition) {
+        val effects = transitionUnderLock(transition);
+        if (!effects.isEmptyOutsideTheLock()) {
+            Thread.startVirtualThread(() -> carryOut(effects));
         }
-        // The repository has subscribed the key once it answered, also with nothing. The broker knows
-        // that at once, so that the subscription is taken back while other keys of the step are pending.
-        step(() -> state.repositoryKeyAnswered(subscription));
-        val now = now();
-        if (told == null) {
-            return () -> state.repositoryKeyFailed(subscription, Value.error(ERROR_REPOSITORY_TOLD_NOTHING), now);
-        }
-        return () -> state.repositoryKeySubscribed(subscription, told, now);
-    }
-
-    private void unsubscribe(RepositoryKey key) {
-        try {
-            attributeRepository.unsubscribe(key);
-        } catch (RuntimeException | Error e) {
-            if (unsubscribeFailureLog.isDue()) {
-                log.warn(ERROR_REPOSITORY_UNSUBSCRIBE, key, e);
-            }
-        }
-    }
-
-    private void applyRepositoryUpdate(RepositoryUpdate update) {
-        val now = now();
-        step(() -> state.applyRepositoryUpdate(update, now));
     }
 
     /**
@@ -564,7 +560,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         try {
             val elapsed = gracePeriodScheduler.schedule(
                     () -> Thread.startVirtualThread(
-                            () -> step(() -> state.graceElapsed(grace.attributeSubscriptionId(), grace.timer()))),
+                            () -> transition(() -> state.graceElapsed(grace.attributeSubscriptionId(), grace.timer()))),
                     TimeUnit.NANOSECONDS.convert(grace.period()), TimeUnit.NANOSECONDS);
             grace.running().attach(() -> elapsed.cancel(false));
         } catch (RejectedExecutionException e) {
@@ -601,7 +597,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             holdsClaim = true;
             val wanted = notify(subscriberId, notification);
             val now    = now();
-            step(() -> state.finishNotification(subscriberId, wanted, now));
+            transition(() -> state.finishNotification(subscriberId, wanted, now));
         }
     }
 
@@ -676,7 +672,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
 
         @Override
         public void close() {
-            step(() -> state.closeSubscriber(id));
+            transition(() -> state.closeSubscriber(id));
             log.trace("Closed subscription '{}'", name);
         }
     }
@@ -713,7 +709,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         @Override
         public void unload() {
             val now = now();
-            step(() -> {
+            transition(() -> {
                 if (!catalog.remove(this)) {
                     return new Effects();
                 }

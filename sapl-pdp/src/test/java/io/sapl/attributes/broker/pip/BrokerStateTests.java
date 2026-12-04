@@ -50,18 +50,14 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.attributes.broker.pip.BrokerState.Effects;
 import io.sapl.attributes.broker.pip.BrokerState.GraceStart;
-import io.sapl.attributes.broker.pip.BrokerState.KeySubscription;
 import io.sapl.attributes.broker.pip.BrokerState.SourceStart;
-import io.sapl.attributes.broker.repository.BindingStatus;
-import io.sapl.attributes.broker.repository.BindingStatus.Bound;
-import io.sapl.attributes.broker.repository.BindingStatus.Unbound;
-import io.sapl.attributes.broker.repository.RepositoryBinding;
-import io.sapl.attributes.broker.repository.RepositoryKey;
-import io.sapl.attributes.broker.repository.RepositoryUpdate;
-import io.sapl.attributes.broker.repository.SubscribedBinding;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Present;
+import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import lombok.val;
 
-@DisplayName("The state of the attribute broker, step by step")
+@DisplayName("The state of the attribute broker, one state transition at a time")
 class BrokerStateTests {
 
     private static final AttributeFinderInvocation A = invocation("served.a");
@@ -72,23 +68,22 @@ class BrokerStateTests {
 
     private static final Duration   GRACE_PERIOD = Duration.ofSeconds(10);
     private static final ErrorValue OUTAGE       = Value.error("The repository under test is not available.");
-    private static final ErrorValue REFUSED      = Value.error("The repository under test refused the key.");
 
     // The state never calls a listener. The tests return what a listener wants themselves.
     private static final AttributeBindingsListener LISTENER = bindings -> Set.of();
 
     /**
-     * A state together with what its steps asked for. A test carries out by hand
-     * what the broker would: it delivers values of sources, answers
-     * subscriptions of keys and runs notifications.
+     * A state together with what its state transitions asked for. A test carries
+     * out by hand what the broker would: it delivers values of sources, answers
+     * subscriptions at the repository, tells its changes and runs notifications.
      */
     private static final class Driven {
         final Map<String, AttributeFinderSpecification> finders      = new HashMap<>();
         final BrokerState                               state;
         final List<SourceStart>                         started      = new ArrayList<>();
         final List<GraceStart>                          graces       = new ArrayList<>();
-        final List<KeySubscription>                     subscribing  = new ArrayList<>();
-        final List<RepositoryKey>                       unsubscribed = new ArrayList<>();
+        final List<Subscription>                        subscribing  = new ArrayList<>();
+        final List<AttributeAddress>                    unsubscribed = new ArrayList<>();
         final List<Long>                                requested    = new ArrayList<>();
         private long                                    seconds;
 
@@ -116,7 +111,9 @@ class BrokerStateTests {
             effects.released.forEach(Driven::close);
             started.addAll(effects.start);
             graces.addAll(effects.grace);
-            subscribing.addAll(effects.subscribe);
+            if (!effects.subscribe.isEmpty()) {
+                subscribing.add(new Subscription(effects.subscription, Set.copyOf(effects.subscribe)));
+            }
             unsubscribed.addAll(effects.unsubscribe);
             requested.addAll(effects.notify);
         }
@@ -177,28 +174,33 @@ class BrokerStateTests {
             carryOut(state.catalogChanged(now()));
         }
 
-        /** The subscription of the key of an invocation that was asked for last. */
-        KeySubscription keyOf(AttributeFinderInvocation invocation) {
-            val key = RepositoryKey.fromInvocation(invocation);
-            return subscribing.reversed().stream().filter(subscription -> subscription.key().equals(key)).findFirst()
-                    .orElseThrow();
+        /** The subscription at the repository that was asked for last for the address of an invocation. */
+        Subscription subscriptionOf(AttributeFinderInvocation invocation) {
+            val address = AttributeAddress.fromInvocation(invocation);
+            return subscribing.reversed().stream().filter(subscription -> subscription.addresses().contains(address))
+                    .findFirst().orElseThrow();
         }
 
-        /** The repository answers the subscription of a key. */
-        void answer(AttributeFinderInvocation invocation, long sequence, BindingStatus status) {
-            carryOut(state.repositoryKeyAnswered(keyOf(invocation)));
-            carryOut(state.repositoryKeySubscribed(keyOf(invocation), new SubscribedBinding(sequence, status), now()));
+        /** The repository answers the subscription of the address of an invocation. */
+        void answer(AttributeFinderInvocation invocation, AttributeValue value) {
+            answer(subscriptionOf(invocation), Map.of(invocation, value));
         }
 
-        /** The repository tells an update. */
-        void update(long sequence, Map<AttributeFinderInvocation, BindingStatus> changed) {
-            val byKey = new LinkedHashMap<RepositoryKey, BindingStatus>();
-            changed.forEach((invocation, status) -> byKey.put(RepositoryKey.fromInvocation(invocation), status));
-            carryOut(state.applyRepositoryUpdate(new RepositoryUpdate(sequence, byKey, null), now()));
+        /** The repository answers a subscription with the values of several invocations. */
+        void answer(Subscription subscription, Map<AttributeFinderInvocation, AttributeValue> values) {
+            carryOut(state.repositoryAnswered(subscription.number(), byAddress(values), now()));
         }
 
-        void unavailable(long sequence) {
-            carryOut(state.applyRepositoryUpdate(new RepositoryUpdate(sequence, Map.of(), OUTAGE), now()));
+        /** The repository tells a change. */
+        void change(Map<AttributeFinderInvocation, AttributeValue> changed) {
+            carryOut(state.repositoryChanged(byAddress(changed), now()));
+        }
+
+        private static Map<AttributeAddress, AttributeValue> byAddress(
+                Map<AttributeFinderInvocation, AttributeValue> values) {
+            val byAddress = new LinkedHashMap<AttributeAddress, AttributeValue>();
+            values.forEach((invocation, value) -> byAddress.put(AttributeAddress.fromInvocation(invocation), value));
+            return byAddress;
         }
 
         /** Starts a notification as someone who does not run the notifications of the subscriber yet. */
@@ -263,9 +265,12 @@ class BrokerStateTests {
         return Value.of(text);
     }
 
-    private static BindingStatus bound(long generation, String text) {
-        return new Bound(new RepositoryBinding(generation, value(text)));
+    private static AttributeValue present(String text) {
+        return new Present(value(text));
     }
+
+    /** A subscription at the repository: its number and the addresses it subscribes. */
+    private record Subscription(long number, Set<AttributeAddress> addresses) {}
 
     @Nested
     @DisplayName("when a subscriber is notified")
@@ -373,7 +378,7 @@ class BrokerStateTests {
             driven.deliver(A, value("a2"));
             assertThat(running).isEqualTo(Map.of(A, value("a1")));
             assertThat(driven.start(subscriber)).isNull();
-            // The step that bound the new value asked for no notification: the running one will pick it up.
+            // The state transition that bound the new value asked for no notification: the running one will pick it up.
             assertThat(driven.requested).containsExactly(subscriber);
         }
 
@@ -442,167 +447,148 @@ class BrokerStateTests {
     }
 
     @Nested
-    @DisplayName("when the attribute repository tells its updates")
-    class RepositoryUpdates {
+    @DisplayName("when the attribute repository answers and tells its changes")
+    class RepositoryChanges {
 
         @Test
-        @DisplayName("the keys of one transaction are bound in one step: a notification carries all of them")
-        void whenAnUpdateChangesTwoKeysThenANotificationCarriesBoth() {
+        @DisplayName("the addresses one state transition needs are subscribed in one subscription, and its answer binds them together")
+        void whenOneStateTransitionNeedsTwoAddressesThenOneSubscriptionBindsBoth() {
             val driven     = Driven.withRepositoryServing();
             val subscriber = driven.open(X, Y);
-            driven.answer(X, 0, bound(1, "x1"));
-            driven.answer(Y, 0, bound(2, "y1"));
+            driven.answer(driven.subscriptionOf(X), Map.of(X, present("x1"), Y, present("y1")));
+            assertThat(driven.subscribing).singleElement()
+                    .satisfies(subscription -> assertThat(subscription.addresses()).containsExactlyInAnyOrder(
+                            AttributeAddress.fromInvocation(X), AttributeAddress.fromInvocation(Y)));
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("x1"), Y, value("y1")));
+        }
+
+        @Test
+        @DisplayName("the addresses of one change are bound in one state transition: a notification carries all of them")
+        void whenAChangeHasTwoAddressesThenANotificationCarriesBoth() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X, Y);
+            driven.answer(driven.subscriptionOf(X), Map.of(X, present("x1"), Y, present("y1")));
             val first = driven.notifications(subscriber);
-            driven.update(1, Map.of(X, bound(3, "x2"), Y, bound(4, "y2")));
+            driven.change(Map.of(X, present("x2"), Y, present("y2")));
             assertThat(first).containsExactly(Map.of(X, value("x1"), Y, value("y1")));
             assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("x2"), Y, value("y2")));
         }
 
         @Test
-        @DisplayName("an update that arrives before the one with the number before it waits, then both are applied in the order of their numbers")
-        void whenAnUpdateArrivesEarlyThenItWaitsForTheOneBeforeIt() {
+        @DisplayName("a change of an address whose answer is still to come is left out, and the answer binds it")
+        void whenAChangeArrivesBeforeTheAnswerThenTheAnswerCounts() {
             val driven     = Driven.withRepositoryServing();
             val subscriber = driven.open(X);
-            driven.answer(X, 0, bound(1, "x0"));
-            driven.notifications(subscriber);
-            driven.update(2, Map.of(X, bound(3, "x2")));
-            val afterTheEarlyOne = driven.notifications(subscriber);
-            driven.update(1, Map.of(X, bound(2, "x1")));
-            assertThat(afterTheEarlyOne).isEmpty();
-            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("x2")));
+            driven.change(Map.of(X, present("before")));
+            val beforeTheAnswer = driven.notifications(subscriber);
+            driven.answer(X, present("answered"));
+            assertThat(beforeTheAnswer).isEmpty();
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("answered")));
         }
 
         @Test
-        @DisplayName("an update whose number is applied already changes nothing")
-        void whenAnUpdateIsToldTwiceThenTheSecondChangesNothing() {
-            val driven     = Driven.withRepositoryServing();
+        @DisplayName("the answer to a subscription that was taken back and made again is left out: only the answer to the latest one counts")
+        void whenAnAddressIsSubscribedAgainThenOnlyTheLatestAnswerCounts() {
+            val driven = Driven.withRepositoryServing();
+            driven.close(driven.open(X));
+            val earlier    = driven.subscriptionOf(X);
             val subscriber = driven.open(X);
-            driven.answer(X, 0, bound(1, "x0"));
-            driven.update(1, Map.of(X, bound(2, "x1")));
-            driven.notifications(subscriber);
-            driven.update(1, Map.of(X, bound(3, "stale")));
-            assertThat(driven.notifications(subscriber)).isEmpty();
+            driven.answer(earlier, Map.of(X, present("earlier")));
+            val afterTheEarlierAnswer = driven.notifications(subscriber);
+            driven.answer(X, present("latest"));
+            assertThat(driven.unsubscribed).containsExactly(AttributeAddress.fromInvocation(X));
+            assertThat(afterTheEarlierAnswer).isEmpty();
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("latest")));
         }
 
         @Test
-        @DisplayName("a key that is subscribed while an update is on its way is bound only once every update up to the number the repository told is applied")
-        void whenAKeyIsSubscribedWhileAnUpdateIsOnItsWayThenItsBindingWaitsForThatUpdate() {
-            val driven     = Driven.withRepositoryServing();
-            val subscriber = driven.open(X);
-            driven.answer(X, 0, bound(1, "x1"));
-            driven.start(subscriber);
-            driven.finish(subscriber, X, Y);
-            // The transaction with the number 1 changed X and Y. Its update has not arrived yet.
-            driven.answer(Y, 1, bound(3, "y2"));
-            val beforeTheUpdate = driven.next(subscriber);
-            driven.update(1, Map.of(X, bound(2, "x2"), Y, bound(3, "y2")));
-            assertThat(beforeTheUpdate).isNull();
-            assertThat(driven.next(subscriber)).isEqualTo(Map.of(X, value("x2"), Y, value("y2")));
+        @DisplayName("an attribute subscription that needs an address answered already is bound at once, without a further subscription")
+        void whenAnAddressIsAnsweredAlreadyThenANewAttributeSubscriptionIsBoundAtOnce() {
+            val driven       = Driven.withRepositoryServing();
+            val otherOptions = invocation("stored.x", GRACE_PERIOD);
+            driven.open(X);
+            driven.answer(X, present("x1"));
+            val subscriber = driven.open(otherOptions);
+            assertThat(driven.subscribing).hasSize(1);
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(otherOptions, value("x1")));
         }
 
         @Test
-        @DisplayName("an update whose number is not greater than the number the repository told when the key was subscribed does not bind that key")
-        void whenAnUpdateIsNotNewerThanTheAnswerOfASubscriptionThenItDoesNotBindTheKey() {
+        @DisplayName("what the repository answered carries the time it arrived at the broker")
+        void whenTheRepositoryAnswersThenTheBindingCarriesTheTimeItArrived() {
             val driven     = Driven.withRepositoryServing();
             val subscriber = driven.open(X);
-            driven.answer(X, 2, bound(3, "x2"));
-            driven.update(1, Map.of(X, bound(2, "x1")));
-            val afterTheOlderUpdate = driven.notifications(subscriber);
-            driven.update(2, Map.of(X, bound(3, "x2")));
-            assertThat(afterTheOlderUpdate).isEmpty();
-            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("x2")));
-        }
-
-        @Test
-        @DisplayName("what the repository told when a key was subscribed carries the time it arrived, also when it holds only once an earlier update is applied")
-        void whenTheAnswerOfASubscriptionWaitsForAnUpdateThenItsBindingCarriesTheTimeItArrived() {
-            val driven     = Driven.withRepositoryServing();
-            val subscriber = driven.open(X);
-            driven.update(2, Map.of(Y, bound(1, "y2")));
             val answeredAt = driven.now();
-            driven.carryOut(driven.state.repositoryKeySubscribed(driven.keyOf(X),
-                    new SubscribedBinding(2, bound(2, "x2")), answeredAt));
-            driven.update(1, Map.of(Y, bound(1, "y1")));
+            driven.carryOut(driven.state.repositoryAnswered(driven.subscriptionOf(X).number(),
+                    Map.of(AttributeAddress.fromInvocation(X), present("x1")), answeredAt));
             assertThat(driven.state.startNotification(subscriber, false)).isNotNull()
                     .extracting(BrokerState.Notification::bindings)
-                    .isEqualTo(Map.of(X, new AttributeBinding(value("x2"), answeredAt)));
+                    .isEqualTo(Map.of(X, new AttributeBinding(value("x1"), answeredAt)));
         }
 
         @Test
-        @DisplayName("what the repository told when a key was subscribed does not replace a newer update that was applied in the meantime")
-        void whenTheAnswerOfASubscriptionIsOlderThanAnAppliedUpdateThenTheUpdateStays() {
-            val driven     = Driven.withRepositoryServing();
-            val subscriber = driven.open(X);
-            driven.update(1, Map.of(X, bound(2, "newer")));
-            driven.answer(X, 0, bound(1, "older"));
-            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("newer")));
-        }
-
-        @Test
-        @DisplayName("a repository that cannot tell its bindings makes every subscribed key an error, and its next update binds them again")
-        void whenTheRepositoryIsUnavailableThenEveryKeyIsAnErrorUntilItTellsItsBindingsAgain() {
+        @DisplayName("an address the repository cannot serve is an error until the repository tells a value again")
+        void whenAnAddressIsUnavailableThenItIsAnErrorUntilTheRepositoryTellsAValue() {
             val driven     = Driven.withRepositoryServing();
             val subscriber = driven.open(X, Y);
-            driven.answer(X, 0, bound(1, "x1"));
-            driven.answer(Y, 0, bound(2, "y1"));
+            driven.answer(driven.subscriptionOf(X), Map.of(X, present("x1"), Y, present("y1")));
             driven.notifications(subscriber);
-            driven.unavailable(1);
+            driven.change(Map.of(X, new Unavailable(OUTAGE), Y, new Unavailable(OUTAGE)));
             val duringTheOutage = driven.notifications(subscriber);
-            driven.update(2, Map.of(X, bound(1, "x1"), Y, bound(2, "y1")));
+            driven.change(Map.of(X, present("x1"), Y, present("y1")));
             assertThat(duringTheOutage).containsExactly(Map.of(X, OUTAGE, Y, OUTAGE));
             assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("x1"), Y, value("y1")));
         }
 
         @Test
-        @DisplayName("a binding of the repository that is told twice, in the answer of the subscription and in its update, is bound once")
-        void whenTheSameRepositoryBindingIsToldTwiceThenItIsBoundOnce() {
+        @DisplayName("a value the policy sees as unchanged is no new binding: an absent value and an explicit undefined are the same")
+        void whenTheValueForThePolicyIsUnchangedThenThereIsNoNotification() {
             val driven     = Driven.withRepositoryServing();
             val subscriber = driven.open(X);
-            driven.answer(X, 1, bound(1, "x1"));
-            driven.update(1, Map.of(X, bound(1, "x1")));
+            driven.answer(X, AttributeValue.ABSENT);
             val first = driven.notifications(subscriber);
-            driven.update(2, Map.of(X, bound(1, "x1")));
-            assertThat(first).containsExactly(Map.of(X, value("x1")));
+            driven.change(Map.of(X, new Present(Value.UNDEFINED)));
+            driven.change(Map.of(X, AttributeValue.ABSENT));
+            assertThat(first).containsExactly(Map.of(X, Value.UNDEFINED));
             assertThat(driven.notifications(subscriber)).isEmpty();
         }
 
         @Test
-        @DisplayName("an update of a key binds every attribute subscription of that key, also those whose invocations differ in their options")
-        void whenAKeyServesInvocationsWithDifferentOptionsThenAnUpdateBindsAllOfThem() {
+        @DisplayName("a change of an address binds every attribute subscription of that address, also those whose invocations differ in their options")
+        void whenAnAddressServesInvocationsWithDifferentOptionsThenAChangeBindsAllOfThem() {
             val driven       = Driven.withRepositoryServing();
             val otherOptions = invocation("stored.x", GRACE_PERIOD);
             val subscriber   = driven.open(X, otherOptions);
-            driven.answer(X, 0, new Unbound());
+            driven.answer(X, AttributeValue.ABSENT);
             driven.notifications(subscriber);
-            driven.update(1, Map.of(X, bound(1, "x1")));
+            driven.change(Map.of(X, present("x1")));
             assertThat(driven.notifications(subscriber))
                     .containsExactly(Map.of(X, value("x1"), otherOptions, value("x1")));
         }
 
         @Test
-        @DisplayName("updates that arrive before the answer of a subscription reach an idle subscriber one by one")
-        void whenUpdatesArriveBeforeTheAnswerOfASubscriptionThenAnIdleSubscriberSeesEachOfThem() {
+        @DisplayName("changes reach an idle subscriber one by one")
+        void whenChangesArriveThenAnIdleSubscriberSeesEachOfThem() {
             val driven     = Driven.withRepositoryServing();
             val subscriber = driven.open(X);
-            driven.update(1, Map.of(X, bound(2, "first")));
+            driven.answer(X, present("x0"));
+            driven.notifications(subscriber);
+            driven.change(Map.of(X, present("first")));
             val afterTheFirst = driven.notifications(subscriber);
-            driven.update(2, Map.of(X, bound(3, "second")));
-            val afterTheSecond = driven.notifications(subscriber);
-            driven.answer(X, 0, bound(1, "older"));
+            driven.change(Map.of(X, present("second")));
             assertThat(afterTheFirst).containsExactly(Map.of(X, value("first")));
-            assertThat(afterTheSecond).containsExactly(Map.of(X, value("second")));
-            assertThat(driven.notifications(subscriber)).isEmpty();
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("second")));
         }
 
         @Test
-        @DisplayName("updates that arrive while a notification runs reach a busy subscriber as one further notification with the latest")
-        void whenUpdatesArriveWhileANotificationRunsThenABusySubscriberSeesOnlyTheLatest() {
+        @DisplayName("changes that arrive while a notification runs reach a busy subscriber as one further notification with the latest")
+        void whenChangesArriveWhileANotificationRunsThenABusySubscriberSeesOnlyTheLatest() {
             val driven     = Driven.withRepositoryServing();
             val subscriber = driven.open(X);
-            driven.answer(X, 0, bound(1, "x0"));
+            driven.answer(X, present("x0"));
             driven.start(subscriber);
-            driven.update(1, Map.of(X, bound(2, "first")));
-            driven.update(2, Map.of(X, bound(3, "second")));
+            driven.change(Map.of(X, present("first")));
+            driven.change(Map.of(X, present("second")));
             driven.finish(subscriber, X);
             assertThat(driven.next(subscriber)).isEqualTo(Map.of(X, value("second")));
             driven.finish(subscriber, X);
@@ -726,16 +712,16 @@ class BrokerStateTests {
     class ChangeOfSource {
 
         @Test
-        @DisplayName("an attribute finder that is loaded takes over from the repository: the key is unsubscribed and the last binding stays until the finder delivers")
+        @DisplayName("an attribute finder that is loaded takes over from the repository: the address is unsubscribed and the last binding stays until the finder delivers")
         void whenAnAttributeFinderIsLoadedThenItTakesOverAndTheLastBindingStays() {
             val driven     = Driven.withRepositoryServing();
             val subscriber = driven.open(A);
-            driven.answer(A, 0, bound(1, "stored"));
+            driven.answer(A, present("stored"));
             driven.notifications(subscriber);
             driven.load(A);
             val afterLoading = driven.notifications(subscriber);
             driven.deliver(A, value("found"));
-            assertThat(driven.unsubscribed).containsExactly(RepositoryKey.fromInvocation(A));
+            assertThat(driven.unsubscribed).containsExactly(AttributeAddress.fromInvocation(A));
             assertThat(driven.sourceOf(A).retained()).isTrue();
             assertThat(afterLoading).isEmpty();
             assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("found")));
@@ -779,7 +765,7 @@ class BrokerStateTests {
             driven.deliver(A, value("found"));
             driven.notifications(subscriber);
             driven.unload(A);
-            driven.answer(A, 0, bound(1, "stored"));
+            driven.answer(A, present("stored"));
             assertThat(driven.started.getFirst().running().isReleased()).isTrue();
             assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("stored")));
         }
@@ -801,7 +787,7 @@ class BrokerStateTests {
             val driven     = Driven.withRepositoryServing(A);
             val subscriber = driven.open(A, X);
             driven.deliver(A, value("found"));
-            driven.answer(X, 0, bound(1, "stored"));
+            driven.answer(X, present("stored"));
             driven.notifications(subscriber);
             driven.load(B);
             assertThat(driven.started).hasSize(1);
@@ -811,46 +797,33 @@ class BrokerStateTests {
         }
 
         @Test
-        @DisplayName("a failed subscription of a key is not bound once an attribute finder has taken over")
-        void whenTheSubscriptionOfAKeyFailsAfterAnAttributeFinderTookOverThenTheFailureIsNotBound() {
+        @DisplayName("an answer that arrives once an attribute finder has taken over is not bound")
+        void whenTheAnswerArrivesAfterAnAttributeFinderTookOverThenItIsNotBound() {
             val driven       = Driven.withRepositoryServing();
             val subscriber   = driven.open(A);
-            val subscription = driven.keyOf(A);
+            val subscription = driven.subscriptionOf(A);
             driven.load(A);
-            driven.carryOut(driven.state.repositoryKeyFailed(subscription, REFUSED, driven.now()));
+            driven.answer(subscription, Map.of(A, present("stored")));
             driven.deliver(A, value("found"));
             assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("found")));
         }
 
         @Test
-        @DisplayName("a failed subscription of a key is bound as an error while the repository is the source, and an attribute finder that is loaded later takes over")
-        void whenTheSubscriptionOfAKeyFailsThenTheFailureIsBoundUntilAnAttributeFinderTakesOver() {
-            val driven     = Driven.withRepositoryServing();
-            val subscriber = driven.open(A);
-            driven.carryOut(driven.state.repositoryKeyFailed(driven.keyOf(A), REFUSED, driven.now()));
-            val afterTheFailure = driven.notifications(subscriber);
-            driven.load(A);
-            driven.deliver(A, value("found"));
-            assertThat(afterTheFailure).containsExactly(Map.of(A, REFUSED));
-            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("found")));
-        }
-
-        @Test
-        @DisplayName("closing the broker releases every source, every grace period and every key, and what arrives later changes nothing")
+        @DisplayName("closing the broker releases every source, every grace period and every address, and what arrives later changes nothing")
         void whenTheBrokerIsClosedThenEverythingIsReleasedAndNothingIsAcceptedAnyMore() {
             val driven    = Driven.withRepositoryServing(A, B);
             val withGrace = invocation("served.b", GRACE_PERIOD);
             driven.open(A, X);
-            driven.answer(X, 0, bound(1, "x1"));
+            driven.answer(X, present("x1"));
             driven.close(driven.open(withGrace));
             val source = driven.sourceOf(A);
             driven.carryOut(driven.state.close());
             driven.deliver(source, value("late"));
-            driven.update(1, Map.of(X, bound(2, "late")));
+            driven.change(Map.of(X, present("late")));
             assertThat(source.running().isReleased()).isTrue();
             assertThat(driven.sourceOf(withGrace).running().isReleased()).isTrue();
             assertThat(driven.graces.getFirst().running().isReleased()).isTrue();
-            assertThat(driven.unsubscribed).containsExactly(RepositoryKey.fromInvocation(X));
+            assertThat(driven.unsubscribed).containsExactly(AttributeAddress.fromInvocation(X));
             assertThat(driven.state.attributeSubscriptionCount()).isZero();
             assertThatThrownBy(() -> driven.open(A)).isInstanceOf(IllegalStateException.class)
                     .hasMessage(BrokerState.ERROR_BROKER_CLOSED);
