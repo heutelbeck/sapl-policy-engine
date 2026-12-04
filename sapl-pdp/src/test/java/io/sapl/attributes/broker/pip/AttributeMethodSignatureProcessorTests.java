@@ -18,7 +18,9 @@
 package io.sapl.attributes.broker.pip;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.List;
@@ -58,6 +60,14 @@ class AttributeMethodSignatureProcessorTests {
         }
     }
 
+    static final class UnreachablePip {
+
+        @EnvironmentAttribute(name = "remote")
+        public static Stream<Value> remote() throws IOException {
+            throw new IOException("unreachable");
+        }
+    }
+
     private static final AttributeOptions       OPTIONS = new AttributeOptions(Duration.ofSeconds(1),
             Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ZERO, 3, false);
     private static final AttributeAccessContext CONTEXT = new AttributeAccessContext(Value.EMPTY_OBJECT,
@@ -79,6 +89,19 @@ class AttributeMethodSignatureProcessorTests {
                 .isEqualTo(Value.error(AttributeMethodSignatureProcessor.ERROR_ENTITY_TYPE_TEMPLATE
                         .formatted(ValueKindNames.of(TextValue.class))
                         .formatted("pip.length", ValueKindNames.of(entity))));
+    }
+
+    @Test
+    @DisplayName("a checked exception of the attribute method is a failed call, so that the retries of the attribute recover from it")
+    void whenTheAttributeMethodThrowsACheckedExceptionThenTheCallFails() throws Exception {
+        val method     = UnreachablePip.class.getMethod("remote");
+        val finder     = AttributeMethodSignatureProcessor.processAttributeMethod(null, "pip", method)
+                .attributeFinder();
+        val invocation = invocationFor("pip.remote");
+        assertThatThrownBy(() -> finder.invoke(invocation)).isInstanceOf(IllegalStateException.class)
+                .hasMessage(AttributeMethodSignatureProcessor.ERROR_ATTRIBUTE_EXECUTION_TEMPLATE.formatted("pip.remote",
+                        "unreachable"))
+                .hasCauseInstanceOf(IOException.class);
     }
 
     @Test
