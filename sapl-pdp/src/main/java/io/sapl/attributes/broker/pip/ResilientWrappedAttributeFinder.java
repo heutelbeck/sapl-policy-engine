@@ -153,7 +153,9 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         outputBuffer.close();
         val openRawStream = rawStream.getAndSet(null);
         if (openRawStream != null) {
-            safeClose(openRawStream);
+            // The stream of the PIP is closed on a thread of its own: a close that
+            // blocks holds up only its own attribute, never whoever releases it.
+            Thread.startVirtualThread(() -> safeClose(openRawStream));
         }
     }
 

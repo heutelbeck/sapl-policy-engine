@@ -597,6 +597,52 @@ class AttributeSourceConnectionTests {
     }
 
     @Test
+    @DisplayName("a stream whose close blocks when a swap replaces it does not keep the replacement from delivering")
+    void whenTheCloseOfTheReplacedStreamBlocksThenTheReplacementDelivers() throws Exception {
+        val released    = new CountDownLatch(1);
+        val invocation  = invocation();
+        val values      = new LinkedBlockingQueue<Value>();
+        val replacement = new LatestSlotStream<Value>();
+        replacement.put(Value.of("new"));
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            val handle = broker.load(new Palette(() -> new UninterruptibleStream(Value.of("old"),
+                    () -> UninterruptibleStream.awaitUninterruptibly(released))));
+            try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                values.add(inputs.get(invocation).value());
+                return Set.of(invocation);
+            })) {
+                assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.of("old"));
+                val swapping = CompletableFuture.runAsync(() -> broker.swap(handle, new Palette(() -> replacement)),
+                        Thread::startVirtualThread);
+                assertThat(swapping).succeedsWithin(LIMIT);
+                assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.of("new"));
+            }
+        } finally {
+            released.countDown();
+        }
+    }
+
+    @Test
+    @DisplayName("closing a subscription does not wait for a stream whose close blocks")
+    void whenTheCloseOfAStreamBlocksThenClosingTheSubscriptionDoesNotWait() throws Exception {
+        val released   = new CountDownLatch(1);
+        val invocation = invocation();
+        val bound      = new CountDownLatch(1);
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            broker.load(new Palette(() -> new UninterruptibleStream(Value.of("value"),
+                    () -> UninterruptibleStream.awaitUninterruptibly(released))));
+            val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                bound.countDown();
+                return Set.of(invocation);
+            });
+            assertThat(bound.await(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+            assertThat(CompletableFuture.runAsync(subscriber::close, Thread::startVirtualThread)).succeedsWithin(LIMIT);
+        } finally {
+            released.countDown();
+        }
+    }
+
+    @Test
     @DisplayName("a grace period too long to count in nanoseconds keeps the attribute subscription instead of failing the close of its subscriber")
     void whenTheGracePeriodIsTooLongToCountInNanosecondsThenTheAttributeSubscriptionIsKept() {
         val invocation = invocation("palette.color", Duration.ofSeconds(Long.MAX_VALUE));
