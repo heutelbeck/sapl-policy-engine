@@ -47,24 +47,26 @@ final class RecordingListener implements RepositoryListener {
     private final CountDownLatch             released = new CountDownLatch(1);
     private final @Nullable AttributeAddress holdOn;
     private final @Nullable AttributeAddress failOn;
+    private final Runnable                   failure;
 
-    private RecordingListener(@Nullable AttributeAddress holdOn, @Nullable AttributeAddress failOn) {
-        this.holdOn = holdOn;
-        this.failOn = failOn;
+    private RecordingListener(@Nullable AttributeAddress holdOn, @Nullable AttributeAddress failOn, Runnable failure) {
+        this.holdOn  = holdOn;
+        this.failOn  = failOn;
+        this.failure = failure;
     }
 
     static RecordingListener recording() {
-        return new RecordingListener(null, null);
+        return new RecordingListener(null, null, () -> {});
     }
 
     /** Holds the calling thread on a change of the address until released. */
     static RecordingListener holdingOn(AttributeAddress address) {
-        return new RecordingListener(address, null);
+        return new RecordingListener(address, null, () -> {});
     }
 
-    /** Throws after recording a change of the address. */
-    static RecordingListener failingOn(AttributeAddress address) {
-        return new RecordingListener(null, address);
+    /** Runs the failure after recording a change of the address. */
+    static RecordingListener failingOn(AttributeAddress address, Runnable failure) {
+        return new RecordingListener(null, address, failure);
     }
 
     @Override
@@ -80,7 +82,7 @@ final class RecordingListener implements RepositoryListener {
                 released.await(WAIT.toMillis(), TimeUnit.MILLISECONDS);
             }
             if (failOn != null && changes.containsKey(failOn)) {
-                throw new IllegalStateException("Failure injected by the test.");
+                failure.run();
             }
         } finally {
             busy.set(false);
@@ -116,6 +118,11 @@ final class RecordingListener implements RepositoryListener {
         if (!entered.await(WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
             throw new AssertionError("The repository never reported the held address.");
         }
+    }
+
+    /** Whether the worker is held right now. */
+    boolean isHeld() {
+        return entered.getCount() == 0 && released.getCount() == 1;
     }
 
     void release() {

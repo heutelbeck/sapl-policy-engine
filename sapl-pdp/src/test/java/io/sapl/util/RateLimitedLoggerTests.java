@@ -135,10 +135,12 @@ class RateLimitedLoggerTests {
             verify(delegate).warn(FORMAT, logArguments(ARGUMENT));
         }
 
-        @Test
-        @DisplayName("a second call within the interval is suppressed")
-        void whenSecondCallWithinIntervalThenSuppressed() {
+        @ParameterizedTest(name = "clock starting at {0}")
+        @ValueSource(longs = { Long.MIN_VALUE, -1L, 0L, 1_000L, Long.MAX_VALUE })
+        @DisplayName("a second call within the interval is suppressed, whatever the clock reads")
+        void whenSecondCallWithinIntervalThenSuppressed(long clockStart) {
             when(delegate.isWarnEnabled()).thenReturn(true);
+            now.set(clockStart);
             val logger = limitedLogger();
 
             logger.warn(FORMAT, ARGUMENT);
@@ -277,7 +279,9 @@ class RateLimitedLoggerTests {
 
         static Stream<Arguments> intervals() {
             return Stream.of(arguments(Duration.ofNanos(1), "1 nanosecond"),
-                    arguments(Duration.ofMillis(500), "500 milliseconds"), arguments(Duration.ofSeconds(1), "1 second"),
+                    arguments(Duration.ofMillis(500), "500 milliseconds"),
+                    arguments(Duration.ofNanos(1_500_000), "1 millisecond 500000 nanoseconds"),
+                    arguments(Duration.ofSeconds(1), "1 second"),
                     arguments(Duration.ofSeconds(90), "1 minute 30 seconds"), arguments(Duration.ofHours(2), "2 hours"),
                     arguments(Duration.ofDays(1).plusMillis(1), "1 day 1 millisecond"));
         }

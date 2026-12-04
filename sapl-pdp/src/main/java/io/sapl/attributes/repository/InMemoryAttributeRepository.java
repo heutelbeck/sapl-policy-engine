@@ -73,22 +73,26 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * checks a deadline.
  * <p>
  * The end of a time to live that no longer applies stays waiting until its
- * deadline and then changes nothing. This only matters for a very long time to
- * live combined with frequent puts at the same address.
+ * deadline and then changes nothing. So the number of waiting ends at one
+ * address grows with the rate of puts there times the time to live.
+ * <p>
+ * Callbacks and the listener run on the worker. Whatever they throw is caught
+ * and logged, and an interrupt flag they leave set is cleared, so that nothing
+ * they do can stop the worker. The worker ends only by closing.
  *
  * @since 5.0.0
  */
 @Slf4j
 public final class InMemoryAttributeRepository implements AttributeRepository {
 
-    static final String ERROR_CALLBACK_THREW              = "A callback of the attribute repository threw, which it must never do: {}";
+    static final String ERROR_CALLBACK_THREW              = "A callback of the attribute repository threw, which it must never do.";
     static final String ERROR_CAPACITY_NOT_POSITIVE       = "The capacity of an attribute repository must be at least one, got %d.";
     static final String ERROR_CLOSED                      = "The attribute repository is closed.";
-    static final String ERROR_JOB_FAILED                  = "The attribute repository failed to perform a job and goes on with the next one: {}";
+    static final String ERROR_JOB_FAILED                  = "The attribute repository failed to perform a job and goes on with the next one.";
     static final String ERROR_LISTENER_ALREADY_REGISTERED = "The attribute repository already has a listener.";
-    static final String ERROR_LISTENER_THREW              = "The listener of the attribute repository threw, which it must never do: {}";
+    static final String ERROR_LISTENER_THREW              = "The listener of the attribute repository threw, which it must never do.";
     static final String ERROR_NO_LISTENER                 = "The attribute repository has no listener. Register one before subscribing.";
-    static final String ERROR_WORKER_INTERRUPTED          = "The worker of the attribute repository was interrupted and stops. The repository no longer performs jobs.";
+    static final String ERROR_WORKER_INTERRUPTED          = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
     static final String WARN_TRANSACTION_REJECTED         = "The attribute repository rejected a transaction published without a callback: {}";
 
     /** The number of waiting transactions a repository accepts by default. */
@@ -109,10 +113,14 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     private final RateLimitedLogger                   listenerFailureLog  = new RateLimitedLogger(log, LOG_INTERVAL);
     private final RateLimitedLogger                   jobFailureLog       = new RateLimitedLogger(log, LOG_INTERVAL);
     private final RateLimitedLogger                   rejectionLog        = new RateLimitedLogger(log, LOG_INTERVAL);
+    private final RateLimitedLogger                   interruptLog        = new RateLimitedLogger(log, LOG_INTERVAL);
     private final Thread                              timeToLiveWorker;
 
-    /** Guarded by {@link #handOver}. */
+    /** Guarded by {@link #handOver}. Set by close. No transaction is accepted afterwards. */
     private boolean closed;
+
+    /** Guarded by {@link #handOver}. Set by the worker when it ends. No job is accepted afterwards. */
+    private boolean stopped;
 
     /** Changed by the worker only. */
     private final Map<AttributeAddress, StoredValue> values             = new HashMap<>();
@@ -135,8 +143,9 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
             throw new IllegalArgumentException(ERROR_CAPACITY_NOT_POSITIVE.formatted(capacity));
         }
         this.capacity         = capacity;
-        this.timeToLiveWorker = Thread.ofVirtual().name("attribute-repository-time-to-live").start(this::handOverDue);
-        Thread.ofVirtual().name("attribute-repository-worker").start(this::work);
+        this.timeToLiveWorker = Thread.ofVirtual().name("attribute-repository-time-to-live")
+                .inheritInheritableThreadLocals(false).start(this::handOverDue);
+        Thread.ofVirtual().name("attribute-repository-worker").inheritInheritableThreadLocals(false).start(this::work);
     }
 
     @Override
@@ -164,7 +173,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
             @NonNull Consumer<Map<AttributeAddress, AttributeValue>> answer) {
         requireListener();
         val subscription = new Subscribe(Set.copyOf(addresses), answer);
-        if (!handOverUnlessClosed(subscription)) {
+        if (!handOverUnlessStopped(subscription)) {
             tell(answer, unavailable(subscription.addresses()));
         }
     }
@@ -218,6 +227,24 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
         }
     }
 
+    /**
+     * Hands over a subscription also after close, so that its answer keeps its
+     * place in the order while the worker still performs jobs accepted before.
+     * The worker answers it as unavailable when it closes down.
+     */
+    private boolean handOverUnlessStopped(Subscribe subscription) {
+        handOver.lock();
+        try {
+            if (stopped) {
+                return false;
+            }
+            jobs.add(subscription);
+            return true;
+        } finally {
+            handOver.unlock();
+        }
+    }
+
     private void requireListener() {
         if (listener.get() == null) {
             throw new IllegalStateException(ERROR_NO_LISTENER);
@@ -231,14 +258,15 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     }
 
     private void work() {
-        try {
-            var running = true;
-            while (running) {
+        var running = true;
+        while (running) {
+            try {
                 running = perform(jobs.take());
+            } catch (InterruptedException e) {
+                interruptLog.error(ERROR_WORKER_INTERRUPTED, e);
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            log.error(ERROR_WORKER_INTERRUPTED);
+            // A callback or the listener may have left the flag set. It must not end the worker.
+            Thread.interrupted();
         }
     }
 
@@ -257,8 +285,9 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
                 return false;
             }
             }
-        } catch (RuntimeException e) {
-            jobFailureLog.error(ERROR_JOB_FAILED, e.getMessage(), e);
+        } catch (Throwable e) { // NOSONAR the worker must outlive every failure, an Error included
+            logContained(jobFailureLog, ERROR_JOB_FAILED, e);
+            return !(job instanceof Close);
         }
         return true;
     }
@@ -331,9 +360,10 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     }
 
     /**
-     * Reports every subscribed address unavailable, refuses every job handed
-     * over before the repository was closed and not yet performed, and stops
-     * the time to live thread. No job can be handed over afterwards.
+     * Reports every subscribed address unavailable, stops the time to live
+     * thread, marks the worker stopped and then refuses every job still
+     * waiting: transactions as closed, subscriptions with an unavailable
+     * answer. No job can be handed over once the worker is stopped.
      */
     private void closeDown() {
         report(unavailable(subscriptionCounts.keySet()));
@@ -341,6 +371,12 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
         values.clear();
         expiries.clear();
         timeToLiveWorker.interrupt();
+        handOver.lock();
+        try {
+            stopped = true;
+        } finally {
+            handOver.unlock();
+        }
         for (var job = jobs.poll(); job != null; job = jobs.poll()) {
             refuse(job);
         }
@@ -389,16 +425,28 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
         }
         try {
             listener.get().onChange(changes);
-        } catch (RuntimeException e) {
-            listenerFailureLog.error(ERROR_LISTENER_THREW, e.getMessage(), e);
+        } catch (Throwable e) { // NOSONAR foreign code must not stop the worker, an Error included
+            logContained(listenerFailureLog, ERROR_LISTENER_THREW, e);
         }
     }
 
     private <T> void tell(Consumer<T> callback, T result) {
         try {
             callback.accept(result);
-        } catch (RuntimeException e) {
-            callbackFailureLog.error(ERROR_CALLBACK_THREW, e.getMessage(), e);
+        } catch (Throwable e) { // NOSONAR foreign code must not stop the worker or escape to the caller
+            logContained(callbackFailureLog, ERROR_CALLBACK_THREW, e);
+        }
+    }
+
+    /**
+     * Logs a failure of foreign code. A failure that cannot even be logged, for
+     * example because reading its message throws, is logged without it.
+     */
+    private static void logContained(RateLimitedLogger failureLog, String message, Throwable failure) {
+        try {
+            failureLog.error(message, failure);
+        } catch (Throwable unloggable) { // NOSONAR logging a foreign failure must not stop the worker either
+            log.error(message);
         }
     }
 

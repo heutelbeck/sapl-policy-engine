@@ -46,7 +46,10 @@ import lombok.val;
  * suppressed messages, appended to its format string. Calls suppressed
  * concurrently with a passing message may already be reported by that
  * message. Every suppressed call is reported at most once. If no message
- * passes after suppressed ones, their count is never reported.
+ * passes after suppressed ones, their count is never reported. The interval
+ * is measured between the clock readings of the passing calls, so a caller
+ * that is descheduled after reading the clock may deliver close to the next
+ * passing message.
  * <p>
  * A call at a level the delegate has disabled does nothing. It neither
  * consumes the interval nor counts as suppressed.
@@ -60,14 +63,14 @@ public final class RateLimitedLogger {
     static final String ERROR_INTERVAL_NOT_POSITIVE = "The interval must be positive, got %s.";
     static final String WARN_MESSAGES_SUPPRESSED    = " Similar messages suppressed since the last one: %d (interval %s).";
 
-    private static final long NEVER = Long.MIN_VALUE;
+    private static final long NANOS_PER_MILLISECOND = 1_000_000L;
 
     private final Logger       delegate;
     private final long         intervalNanos;
     private final String       renderedInterval;
     private final LongSupplier nanoTime;
-    private final AtomicLong   lastLogNanos = new AtomicLong(NEVER);
-    private final AtomicLong   suppressed   = new AtomicLong();
+    private final AtomicLong   lastLogNanos;
+    private final AtomicLong   suppressed = new AtomicLong();
 
     /**
      * Creates a rate limited logger for one log site.
@@ -91,6 +94,7 @@ public final class RateLimitedLogger {
         this.intervalNanos    = interval.toNanos();
         this.renderedInterval = render(interval);
         this.nanoTime         = nanoTime;
+        this.lastLogNanos     = new AtomicLong(nanoTime.getAsLong() - intervalNanos);
     }
 
     /**
@@ -169,7 +173,7 @@ public final class RateLimitedLogger {
     private boolean isDue() {
         val now  = nanoTime.getAsLong();
         val last = lastLogNanos.get();
-        return (last == NEVER || now - last >= intervalNanos) && lastLogNanos.compareAndSet(last, now);
+        return now - last >= intervalNanos && lastLogNanos.compareAndSet(last, now);
     }
 
     /**
@@ -184,9 +188,7 @@ public final class RateLimitedLogger {
         addPart(parts, interval.toMinutesPart(), "minute");
         addPart(parts, interval.toSecondsPart(), "second");
         addPart(parts, interval.toMillisPart(), "millisecond");
-        if (parts.isEmpty()) {
-            addPart(parts, interval.toNanosPart(), "nanosecond");
-        }
+        addPart(parts, interval.toNanosPart() % NANOS_PER_MILLISECOND, "nanosecond");
         return String.join(" ", parts);
     }
 

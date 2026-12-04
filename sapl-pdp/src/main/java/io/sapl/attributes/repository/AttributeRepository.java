@@ -156,10 +156,14 @@ public interface AttributeRepository extends AutoCloseable {
      * address subscribed several times stays subscribed until it is
      * unsubscribed as often.
      * <p>
-     * After {@link #close()} the answer arrives at once on the caller and makes
-     * every given address {@link AttributeValue.Unavailable unavailable}, as
-     * the last change of {@code close} does for the addresses subscribed
-     * before.
+     * After {@link #close()} the answer makes every given address
+     * {@link AttributeValue.Unavailable unavailable}, as the last change of
+     * {@code close} does for the addresses subscribed before. It still keeps
+     * its place in the order: it arrives after the changes of the transactions
+     * accepted before {@code close}. Once the repository has performed all of
+     * them, the answer arrives at once on the caller.
+     * <p>
+     * A missing listener is checked first, also after {@code close}.
      *
      * @param addresses the addresses
      * @param answer receives the attribute value per given address once

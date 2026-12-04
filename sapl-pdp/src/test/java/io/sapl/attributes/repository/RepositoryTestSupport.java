@@ -43,6 +43,9 @@ class RepositoryTestSupport {
     static final AttributeAddress B = address("test.b");
     static final AttributeAddress C = address("test.c");
 
+    /** A change at this address holds the worker in a holding listener. */
+    static final AttributeAddress HELD = address("test.held");
+
     static AttributeAddress address(String name) {
         return new AttributeAddress(null, name, List.of());
     }
