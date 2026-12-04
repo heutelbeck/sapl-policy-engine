@@ -74,6 +74,15 @@ class ResilientWrappedAttributeFinderTests {
                 EMPTY_CONTEXT);
     }
 
+    /** The next value that is no error. The errors of failed attempts before it are legal and skipped. */
+    private static Value firstValueAfterErrors(Stream<Value> stream) throws InterruptedException {
+        var next = stream.awaitNext();
+        while (next instanceof ErrorValue) {
+            next = stream.awaitNext();
+        }
+        return next;
+    }
+
     private static Value valueOrNull(Poll<Value> poll) {
         return poll instanceof Poll.Value(Value v) ? v : null;
     }
@@ -268,6 +277,23 @@ class ResilientWrappedAttributeFinderTests {
     class RetryBurst {
 
         @Test
+        @org.junit.jupiter.api.Timeout(10)
+        @DisplayName("a failed attempt publishes its error at once, before the retries are used up")
+        void whenAnAttemptFailsThenItsErrorIsPublishedAtOnce() throws Exception {
+            val                     attempts   = new AtomicInteger();
+            Supplier<Stream<Value>> source     = () -> {
+                                                   attempts.incrementAndGet();
+                                                   throw new IllegalStateException("boom");
+                                               };
+            val                     invocation = invocation("failsAtOnce", INITIAL_TIMEOUT, Duration.ofHours(1),
+                    Duration.ofHours(1), 3L);
+            try (val stream = new ResilientWrappedAttributeFinder(invocation, source)) {
+                assertThat(List.of(stream.awaitNext(), attempts.get())).containsExactly(Value.error(
+                        ResilientWrappedAttributeFinder.ERROR_ATTEMPT_FAILED.formatted("test.failsAtOnce", "boom")), 1);
+            }
+        }
+
+        @Test
         @DisplayName("raw errors then succeeds: retry yields the new value")
         void whenInnerErrorsThenSucceedsThenRetryRecovers() throws Exception {
             val erroring = new ScriptedStream();
@@ -280,7 +306,7 @@ class ResilientWrappedAttributeFinderTests {
             try (val stream = new ResilientWrappedAttributeFinder(
                     invocation("retryOk", INITIAL_TIMEOUT, POLL_INTERVAL, BACKOFF, 1L), source)) {
 
-                assertThat(stream.awaitNext()).isEqualTo(Value.of("ok"));
+                assertThat(firstValueAfterErrors(stream)).isEqualTo(Value.of("ok"));
             }
         }
 
@@ -302,8 +328,7 @@ class ResilientWrappedAttributeFinderTests {
                 val transientErr = stream.awaitNext();
                 assertThat(transientErr).isInstanceOf(ErrorValue.class);
 
-                val recovered = stream.awaitNext();
-                assertThat(recovered).isEqualTo(Value.of("after-burst"));
+                assertThat(firstValueAfterErrors(stream)).isEqualTo(Value.of("after-burst"));
             }
         }
 
@@ -328,8 +353,7 @@ class ResilientWrappedAttributeFinderTests {
                 val transientErr = stream.awaitNext();
                 assertThat(transientErr).isInstanceOf(ErrorValue.class);
 
-                val recovered = stream.awaitNext();
-                assertThat(recovered).isEqualTo(Value.of("supplier-ok"));
+                assertThat(firstValueAfterErrors(stream)).isEqualTo(Value.of("supplier-ok"));
             }
         }
 

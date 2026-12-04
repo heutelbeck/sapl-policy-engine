@@ -50,8 +50,10 @@ import java.util.function.Supplier;
  * attribute finder throws, when its stream fails, or when no first value
  * arrives within {@code initialTimeOut}. A failed attempt is retried up to
  * {@code retries} times. The pauses between attempts grow exponentially from
- * {@code backoff} and carry 50% jitter. When the retries are used up, the
- * wrapper writes an error value and the polling loop goes on. So there is no
+ * {@code backoff} and carry 50% jitter. Every failed attempt writes an error
+ * value at once, so that the attribute does not wait for the retries without
+ * a value. When the retries are used up, the wrapper writes an error value and
+ * the polling loop goes on. So there is no
  * final error. The value of the next successful poll replaces the error value.
  * <p>
  * The {@code initialTimeOut} of an attempt starts before the raw attribute
@@ -60,8 +62,9 @@ import java.util.function.Supplier;
  * not known. When the stream ends without a value, the wrapper writes {@link
  * Value#UNDEFINED}: the attribute finder told that there is none. This first
  * value placeholder is made by the wrapper, not delivered by the PIP. A wrapper
- * that takes the place of another source withholds both as long as the
- * attribute subscription may still hold a value of the previous source. An
+ * that takes the place of another source withholds it and the error of a
+ * failed attempt as long as the attribute subscription may still hold a value
+ * of the previous source, until its retries are used up. An
  * UNDEFINED or an error that the PIP itself delivers is a real value and is
  * never withheld.
  * <p>
@@ -81,6 +84,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
 
     private static final String DEBUG_ATTEMPT_FAILED         = "Attribute '{}' attempt failed: {}";
     private static final String DEBUG_RAW_STREAM_CLOSE_THREW = "Closing the stream of the attribute finder threw: {}";
+    static final String         ERROR_ATTEMPT_FAILED         = "Attribute '%s' failed: %s";
     static final String         ERROR_READER_FAILURE         = "The reader of attribute '%s' encountered an unexpected failure: %s.";
     static final String         ERROR_READER_FAILURE_LOG     = "The reader of attribute '{}' caught an unexpected failure. An error is surfaced and the attribute is retried after backoff.";
     static final String         ERROR_RETRIES_EXHAUSTED      = "Attribute '%s' transient failure: retries exhausted, last cause: %s";
@@ -208,6 +212,8 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
                 lastCause = new RuntimeException(timeOut);
             } catch (RuntimeException e) {
                 log.debug(DEBUG_ATTEMPT_FAILED, invocation.attributeName().full(), e.getMessage());
+                publishUnlessAwaitingFirstValue(
+                        Value.error(ERROR_ATTEMPT_FAILED.formatted(invocation.attributeName().full(), e.getMessage())));
                 lastCause = e;
             } catch (InterruptedException e) {
                 if (closed) {
