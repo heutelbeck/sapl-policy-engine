@@ -29,6 +29,7 @@ import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Palette;
 import io.sapl.attributes.broker.AttributeRepository;
 import io.sapl.attributes.broker.repository.AttributeAssignment;
+import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.broker.repository.RepositoryKey;
 import io.sapl.attributes.broker.RepositoryUpdateListener;
 import io.sapl.attributes.broker.repository.BindingStatus;
@@ -88,6 +89,23 @@ class RepositoryUpdateTests {
                 replacement.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
                 assertThat(source.unsubscribed).hasValue(1);
             }
+        }
+    }
+
+    @Test
+    @DisplayName("a repository that was closed before the broker registered makes a subscribed key an error value at once")
+    void whenTheRepositoryWasClosedBeforeTheBrokerRegisteredThenAKeyIsAnErrorValueAtOnce() {
+        val repository = new InMemoryAttributeRepository();
+        repository.close();
+        val values     = new CopyOnWriteArrayList<Value>();
+        val invocation = invocation();
+        try (val broker = new PolicyInformationPointAttributeBroker(repository);
+                val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                    values.add(inputs.get(invocation).value());
+                    return Set.of(invocation);
+                })) {
+            await().atMost(LIMIT)
+                    .untilAsserted(() -> assertThat(values).singleElement().isInstanceOf(ErrorValue.class));
         }
     }
 

@@ -28,6 +28,7 @@ import lombok.val;
 
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -262,10 +263,11 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
     /**
      * Calls the raw attribute finder once and reads its stream to the end. Throws
      * on any failure, so that the caller decides about a retry. The time the call
-     * takes counts against {@code initialTimeOut}.
+     * takes counts against {@code initialTimeOut}. A time out too long to count
+     * in nanoseconds waits for the longest time that can be counted.
      */
     private void attempt() throws InterruptedException, TimeoutException {
-        val deadline = System.nanoTime() + invocation.options().initialTimeOut().toNanos();
+        val deadline = System.nanoTime() + TimeUnit.NANOSECONDS.convert(invocation.options().initialTimeOut());
         val opened   = rawAttributeFinder.get();
         rawStream.set(opened);
         try {
@@ -292,9 +294,17 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         }
     }
 
+    /**
+     * The first value of a stream within the deadline. A deadline that has passed
+     * when the raw attribute finder returned is a time out, also when the stream
+     * has a value or its end ready.
+     */
     private static Value firstValue(Stream<Value> raw, long deadline) throws InterruptedException, TimeoutException {
-        // A wait must be positive. What is left of a deadline that has passed is the shortest wait.
-        return raw.awaitNext(Duration.ofNanos(Math.max(1L, deadline - System.nanoTime())));
+        val remaining = deadline - System.nanoTime();
+        if (remaining <= 0) {
+            throw new TimeoutException();
+        }
+        return raw.awaitNext(Duration.ofNanos(remaining));
     }
 
     private void drain(Stream<Value> raw) throws InterruptedException {
@@ -336,15 +346,20 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
             Thread.sleep(sleep);
             return !closed;
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
+            if (closed) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            // An interrupt without a close ends only this sleep. Throwing has cleared it,
+            // so that it does not cut short every later sleep.
+            return true;
         }
     }
 
     private static void safeClose(Stream<Value> stream) {
         try {
             AttributeSourceCall.close(stream);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             log.debug(DEBUG_RAW_STREAM_CLOSE_THREW, e.getMessage());
         }
     }

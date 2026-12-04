@@ -51,6 +51,7 @@ final class PipCatalog {
     static final String ERROR_CATALOG_INVARIANT     = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this.";
     static final String ERROR_LOAD_PROCESSOR_FAILED = "Failed to register PIP '%s': %s";
     static final String ERROR_SPEC_COLLISION        = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
+    static final String ERROR_SPEC_DECLARED_TWICE   = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) is declared more than once.";
 
     // In the order the PIPs were loaded.
     private final Map<PipHandle, List<AttributeFinderSpecification>> loaded = new LinkedHashMap<>();
@@ -109,13 +110,23 @@ final class PipCatalog {
     }
 
     /**
-     * Checks that no attribute finder of a PIP collides with one of a loaded PIP.
+     * Checks that no attribute finder of a PIP collides with another one of the
+     * same PIP or with one of a loaded PIP.
      *
      * @param replaced a loaded PIP that is left out, because the new one takes its
      * place, or {@code null}
      * @throws PipLoadException if one collides
      */
     void check(String namespace, List<AttributeFinderSpecification> specs, @Nullable PipHandle replaced) {
+        for (int index = 0; index < specs.size(); index++) {
+            val candidate = specs.get(index);
+            for (val earlier : specs.subList(0, index)) {
+                if (candidate.collidesWith(earlier)) {
+                    throw new PipLoadException(ERROR_SPEC_DECLARED_TWICE.formatted(namespace, candidate.attributeName(),
+                            shapeOf(candidate)));
+                }
+            }
+        }
         for (val candidate : specs) {
             for (val entry : loaded.entrySet()) {
                 if (entry.getKey() == replaced) {

@@ -44,6 +44,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.attributes.AttributeOptions;
+import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.broker.AttributeBindingsListener;
@@ -499,6 +500,34 @@ class BrokerStateTests {
         }
 
         @Test
+        @DisplayName("an update whose number is not greater than the number the repository told when the key was subscribed does not bind that key")
+        void whenAnUpdateIsNotNewerThanTheAnswerOfASubscriptionThenItDoesNotBindTheKey() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X);
+            driven.answer(X, 2, bound(3, "x2"));
+            driven.update(1, Map.of(X, bound(2, "x1")));
+            val afterTheOlderUpdate = driven.notifications(subscriber);
+            driven.update(2, Map.of(X, bound(3, "x2")));
+            assertThat(afterTheOlderUpdate).isEmpty();
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("x2")));
+        }
+
+        @Test
+        @DisplayName("what the repository told when a key was subscribed carries the time it arrived, also when it holds only once an earlier update is applied")
+        void whenTheAnswerOfASubscriptionWaitsForAnUpdateThenItsBindingCarriesTheTimeItArrived() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X);
+            driven.update(2, Map.of(Y, bound(1, "y2")));
+            val answeredAt = driven.now();
+            driven.carryOut(driven.state.repositoryKeySubscribed(driven.keyOf(X),
+                    new SubscribedBinding(2, bound(2, "x2")), answeredAt));
+            driven.update(1, Map.of(Y, bound(1, "y1")));
+            assertThat(driven.state.startNotification(subscriber, false)).isNotNull()
+                    .extracting(BrokerState.Notification::bindings)
+                    .isEqualTo(Map.of(X, new AttributeBinding(value("x2"), answeredAt)));
+        }
+
+        @Test
         @DisplayName("what the repository told when a key was subscribed does not replace a newer update that was applied in the meantime")
         void whenTheAnswerOfASubscriptionIsOlderThanAnAppliedUpdateThenTheUpdateStays() {
             val driven     = Driven.withRepositoryServing();
@@ -833,17 +862,22 @@ class BrokerStateTests {
 
         private static final ErrorValue DEPENDENCY_CYCLE = Value.error(BrokerState.ERROR_DEPENDENCY_CYCLE);
 
-        @ParameterizedTest(name = "it asks for a fresh attribute subscription: {0}")
-        @ValueSource(booleans = { false, true })
+        @ParameterizedTest(name = "it asks for {0}")
+        @MethodSource
         @DisplayName("a subscriber that depends on the attribute of the source that opened it is in a dependency cycle: an error at once and no further source")
-        void whenASourceDependsOnItsOwnAttributeThenThatDependencyIsAnError(boolean isFresh) {
+        void whenASourceDependsOnItsOwnAttributeThenThatDependencyIsAnError(String asked,
+                AttributeFinderInvocation dependency) {
             val driven = Driven.serving(A);
             driven.open(A);
-            val source     = driven.sourceOf(A);
-            val dependency = isFresh ? fresh(A) : A;
-            val nested     = driven.openedBy(source.attributeSubscriptionId(), dependency);
+            val source = driven.sourceOf(A);
+            val nested = driven.openedBy(source.attributeSubscriptionId(), dependency);
             assertThat(driven.started).hasSize(1);
             assertThat(driven.notifications(nested)).containsExactly(Map.of(dependency, DEPENDENCY_CYCLE));
+        }
+
+        static Stream<Arguments> whenASourceDependsOnItsOwnAttributeThenThatDependencyIsAnError() {
+            return Stream.of(arguments("the same invocation", A), arguments("a fresh attribute subscription", fresh(A)),
+                    arguments("other options", invocation("served.a", GRACE_PERIOD)));
         }
 
         @Test

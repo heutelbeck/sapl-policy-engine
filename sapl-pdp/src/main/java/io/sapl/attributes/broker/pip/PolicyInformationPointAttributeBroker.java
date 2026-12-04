@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
@@ -149,12 +150,14 @@ import lombok.val;
 @Slf4j
 public final class PolicyInformationPointAttributeBroker implements AttributeBroker {
 
+    static final String ERROR_ATTRIBUTE_DEPENDENCY_NULL               = "An attribute dependency must not be null.";
     static final String ERROR_CLOCK_FAILED                            = "The clock of the attribute broker failed (engine invariant: reading the time must never throw). Observations are recorded at the epoch: {}";
     static final String ERROR_HANDLE_NOT_LOADED                       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
     static final String ERROR_LISTENER_THREW                          = "The listener of subscription {} threw, which it must never do. This update is ignored: {}";
     static final String ERROR_REPOSITORY_FAILED                       = "The attribute repository failed: %s";
     static final String ERROR_REPOSITORY_UNSUBSCRIBE                  = "Failed to unsubscribe the attribute '{}' at the attribute repository.";
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "The listener of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the attribute dependencies stay as they are.";
+    static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCY_NULL      = "The listener of subscription {} returned an attribute dependency that is null, which it must never do. This update is ignored and the attribute dependencies stay as they are.";
     static final String ERROR_SOURCE_NOT_ATTACHED                     = "Could not attach the source of attribute '{}' (engine invariant: attaching a source must never throw). Its subscribers observe an error value: {}";
 
     private static final String DEBUG_DELIVERY_THREW = "Reading the wrapper of attribute '{}' threw: {}";
@@ -347,6 +350,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (initialDependencies.isEmpty()) {
             throw new IllegalArgumentException(ERROR_INITIAL_ATTRIBUTE_DEPENDENCIES_EMPTY);
         }
+        if (initialDependencies.contains(null)) {
+            throw new IllegalArgumentException(ERROR_ATTRIBUTE_DEPENDENCY_NULL);
+        }
         val    origin = originOnThisThread();
         val    now    = now();
         Opened opened;
@@ -471,6 +477,10 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             val value = next;
             val now   = now();
             step(() -> state.accept(start.attributeSubscriptionId(), start.generation(), value, now));
+            // A listener notified on this thread may have left an interrupt. It is cleared, so that it
+            // does not end the delivery for every subscriber of the source. A release ends the delivery
+            // by closing the wrapper.
+            Thread.interrupted();
         }
     }
 
@@ -505,11 +515,18 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         step(() -> state.applyRepositoryUpdate(update, now));
     }
 
+    /**
+     * Waits for a grace period. Its end runs on a thread of its own, so that a
+     * source whose release blocks does not hold up the end of any other grace
+     * period. A period too long to count in nanoseconds waits for the longest
+     * time that can be counted.
+     */
     private void awaitGracePeriod(GraceStart grace) {
         try {
             val elapsed = gracePeriodScheduler.schedule(
-                    () -> step(() -> state.graceElapsed(grace.attributeSubscriptionId(), grace.timer())),
-                    grace.period().toNanos(), TimeUnit.NANOSECONDS);
+                    () -> Thread.startVirtualThread(
+                            () -> step(() -> state.graceElapsed(grace.attributeSubscriptionId(), grace.timer()))),
+                    TimeUnit.NANOSECONDS.convert(grace.period()), TimeUnit.NANOSECONDS);
             grace.running().attach(() -> elapsed.cancel(false));
         } catch (RejectedExecutionException e) {
             // The broker was closed meanwhile, which let go of every attribute subscription.
@@ -557,7 +574,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         Set<AttributeFinderInvocation> wanted;
         try {
             wanted = notification.listener().onAttributeBindings(notification.bindings());
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             // Engine invariant: the listener must never throw. As a last resort this is
             // logged and survived. Nothing is thrown onto this thread, which sources share.
             if (listenerFailureLog.isDue()) {
@@ -568,6 +585,12 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (wanted == null || wanted.isEmpty()) {
             if (listenerFailureLog.isDue()) {
                 log.error(ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID, subscriberName(subscriberId));
+            }
+            return null;
+        }
+        if (wanted.stream().anyMatch(Objects::isNull)) {
+            if (listenerFailureLog.isDue()) {
+                log.error(ERROR_RETURNED_ATTRIBUTE_DEPENDENCY_NULL, subscriberName(subscriberId));
             }
             return null;
         }

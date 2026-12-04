@@ -26,6 +26,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
@@ -226,6 +227,8 @@ final class BrokerState {
         // What the repository told when the key was subscribed, until every update up to its number is applied.
         @Nullable
         SubscribedBinding joined;
+        // When what the repository told arrived at the broker.
+        Instant joinedAt = Instant.EPOCH;
         // The repository has subscribed the key, so the subscription has to be taken back.
         boolean subscribed;
 
@@ -474,7 +477,8 @@ final class BrokerState {
         val id = subscription.attributeSubscriptionId();
         source.subscribed = true;
         source.joined     = subscribed;
-        val changed = join(id, appliedUpdates, now);
+        source.joinedAt   = now;
+        val changed = join(id, appliedUpdates);
         if (source.joined != null) {
             joining.add(id);
         }
@@ -647,9 +651,9 @@ final class BrokerState {
      * Whether a subscriber that was opened by a source would depend on its own
      * result through an invocation with this key. A subscriber feeds the
      * attribute subscription whose source opened it, and an attribute
-     * subscription feeds every subscriber that depends on it. The key decides,
-     * not the attribute subscription, so that asking for a fresh one does not
-     * hide a dependency cycle.
+     * subscription feeds every subscriber that depends on it. What an invocation
+     * is about decides, not its options, so that neither asking for a fresh
+     * attribute subscription nor other options hide a dependency cycle.
      */
     private boolean closesADependencyCycle(SubscriberState subscriber, AttributeFinderInvocation key) {
         if (subscriber.origin == null) {
@@ -664,7 +668,7 @@ final class BrokerState {
             if (attributeSubscription == null || !fed.add(current)) {
                 continue;
             }
-            if (attributeSubscription.invocation.equals(key)) {
+            if (isAboutTheSame(attributeSubscription.invocation, key)) {
                 return true;
             }
             for (val dependent : attributeSubscription.subscribers.keySet()) {
@@ -675,6 +679,16 @@ final class BrokerState {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether two invocations are about the same: the same PDP id, attribute
+     * name, entity, arguments and access context, whatever their options.
+     */
+    private static boolean isAboutTheSame(AttributeFinderInvocation one, AttributeFinderInvocation other) {
+        return one.pdpId().equals(other.pdpId()) && one.attributeName().equals(other.attributeName())
+                && Objects.equals(one.entity(), other.entity()) && one.arguments().equals(other.arguments())
+                && one.ctx().equals(other.ctx());
     }
 
     /** An attribute subscription of its own, without a source, that holds the error of a dependency cycle. */
@@ -847,13 +861,13 @@ final class BrokerState {
                 }
             });
         }
-        joinWhatIsApplied(observedAt, changed);
+        joinWhatIsApplied(changed);
     }
 
     /** Binds what the repository told for every subscribed key whose updates are all applied by now. */
-    private void joinWhatIsApplied(Instant observedAt, Set<Long> changed) {
+    private void joinWhatIsApplied(Set<Long> changed) {
         for (val id : List.copyOf(joining)) {
-            if (join(id, appliedUpdates, observedAt)) {
+            if (join(id, appliedUpdates)) {
                 changed.add(id);
             }
             val attributeSubscription = attributeSubscriptions.get(id);
@@ -864,9 +878,15 @@ final class BrokerState {
         }
     }
 
+    /**
+     * Binds what an update tells for a key. An update whose number is not greater
+     * than the number the repository told when the key was subscribed does not
+     * bind it: what the repository told then is newer.
+     */
     private void bindFromRepository(long id, BindingStatus status, Instant observedAt, Set<Long> changed) {
         val attributeSubscription = attributeSubscriptions.get(id);
         if (attributeSubscription != null && attributeSubscription.source instanceof RepositorySource repository
+                && (repository.joined == null || appliedUpdates > repository.joined.sequence())
                 && bind(attributeSubscription, repository, status, appliedUpdates, observedAt)) {
             changed.add(id);
         }
@@ -886,10 +906,11 @@ final class BrokerState {
 
     /**
      * Takes over the binding the repository told when the key was subscribed,
-     * once every update up to its number is applied. An update that changed the
-     * key since then is newer and stays.
+     * once every update up to its number is applied. It carries the time it
+     * arrived at the broker. An update that changed the key since then is newer
+     * and stays.
      */
-    private boolean join(long id, long applied, Instant observedAt) {
+    private boolean join(long id, long applied) {
         val attributeSubscription = attributeSubscriptions.get(id);
         if (attributeSubscription == null || !(attributeSubscription.source instanceof RepositorySource repository)) {
             return false;
@@ -902,7 +923,7 @@ final class BrokerState {
         if (repository.sequence > subscribed.sequence()) {
             return false;
         }
-        return bind(attributeSubscription, repository, subscribed.status(), applied, observedAt);
+        return bind(attributeSubscription, repository, subscribed.status(), applied, repository.joinedAt);
     }
 
     /**

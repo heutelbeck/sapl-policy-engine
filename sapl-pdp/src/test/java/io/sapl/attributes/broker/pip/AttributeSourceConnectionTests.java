@@ -22,6 +22,7 @@ import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
@@ -36,13 +37,16 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -51,12 +55,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.Poll;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.pdp.PolicyDecisionPointBuilder;
 import io.sapl.api.stream.LatestSlotStream;
+import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Palette;
+import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Ticker;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.broker.repository.RepositoryKey;
 import io.sapl.compiler.expressions.AttributeCompiler;
@@ -420,6 +427,158 @@ class AttributeSourceConnectionTests {
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(values).isNotEmpty()
                         .allSatisfy(value -> assertThat(value).isInstanceOf(ErrorValue.class)));
             }
+        }
+    }
+
+    @Test
+    @DisplayName("the first value of a stream that has a timed read of its own is read with it, also when its untimed read ignores interrupts")
+    void whenAStreamHasATimedReadOfItsOwnThenTheFirstValueIsReadWithIt() throws Exception {
+        val first      = Value.of("read with a time out");
+        val invocation = invocation();
+        val values     = new LinkedBlockingQueue<Value>();
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            broker.load(new Palette(() -> new UninterruptibleStream(null, () -> {}) {
+                @Override
+                public Value awaitNext(Duration timeout) {
+                    return first;
+                }
+            }));
+            try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                values.add(inputs.get(invocation).value());
+                return Set.of(invocation);
+            })) {
+                assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(first);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a stream that throws an Error when a swap closes it does not keep the swap from starting the replacement")
+    void whenTheReplacedStreamThrowsAnErrorOnCloseThenTheReplacementStarts() throws Exception {
+        val invocation  = invocation();
+        val values      = new LinkedBlockingQueue<Value>();
+        val replacement = new LatestSlotStream<Value>();
+        replacement.put(Value.of("new"));
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            val handle = broker.load(new Palette(() -> new UninterruptibleStream(Value.of("old"), () -> {
+                throw new AssertionError("The stream under test fails to close.");
+            })));
+            try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                values.add(inputs.get(invocation).value());
+                return Set.of(invocation);
+            })) {
+                assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.of("old"));
+                broker.swap(handle, new Palette(() -> replacement));
+                assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.of("new"));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a listener that leaves an interrupt on the thread that delivers the values of a source does not end that delivery")
+    void whenAListenerLeavesAnInterruptThenTheSourceGoesOnDelivering() throws Exception {
+        val source     = new LatestSlotStream<Value>();
+        val values     = new LinkedBlockingQueue<Value>();
+        val invocation = invocation();
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            broker.load(new Palette(() -> source));
+            try (val subscriber = broker.open("interrupting", Set.of(invocation), inputs -> {
+                values.add(inputs.get(invocation).value());
+                Thread.currentThread().interrupt();
+                return Set.of(invocation);
+            })) {
+                source.put(Value.of("v1"));
+                assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.of("v1"));
+                // No state to await: the delivery has to wait for the next value before it gets one.
+                Thread.sleep(Duration.ofMillis(100));
+                source.put(Value.of("v2"));
+                assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.of("v2"));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a source whose close blocks at the end of its grace period does not hold up the end of the grace period of another source")
+    void whenTheCloseOfASourceBlocksThenTheGracePeriodOfAnotherSourceStillEnds() throws Exception {
+        val released = new CountDownLatch(1);
+        val color    = new LatestSlotStream<Value>();
+        color.put(Value.of("red"));
+        val tick  = invocation("clock.tick", Duration.ofMillis(50));
+        val paint = invocation("palette.color", Duration.ofMillis(100));
+        val bound = new CountDownLatch(1);
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            broker.load(new Ticker(() -> new UninterruptibleStream(Value.of("tick"),
+                    () -> UninterruptibleStream.awaitUninterruptibly(released))));
+            broker.load(new Palette(() -> color));
+            try (val subscriber = broker.open("subscriber", Set.of(tick, paint), inputs -> {
+                bound.countDown();
+                return Set.of(tick, paint);
+            })) {
+                assertThat(bound.await(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+            }
+            await().atMost(LIMIT).until(() -> broker.attributeSubscriptionCount() == 0);
+        } finally {
+            released.countDown();
+        }
+    }
+
+    @Test
+    @DisplayName("a grace period too long to count in nanoseconds keeps the attribute subscription instead of failing the close of its subscriber")
+    void whenTheGracePeriodIsTooLongToCountInNanosecondsThenTheAttributeSubscriptionIsKept() {
+        val invocation = invocation("palette.color", Duration.ofSeconds(Long.MAX_VALUE));
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            broker.load(new Palette(LatestSlotStream::new));
+            val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> Set.of(invocation));
+            assertThatCode(subscriber::close).doesNotThrowAnyException();
+            assertThat(broker.attributeSubscriptionCount()).isEqualTo(1);
+        }
+    }
+
+    /**
+     * A stream whose read ignores interrupts: it delivers its first value, if it
+     * has one, and then waits until it is closed. Closing it runs the given action
+     * after the read has ended.
+     */
+    private static class UninterruptibleStream implements Stream<Value> {
+        private final CountDownLatch         closed = new CountDownLatch(1);
+        private final AtomicReference<Value> first;
+        private final Runnable               onClose;
+
+        UninterruptibleStream(@Nullable Value first, Runnable onClose) {
+            this.first   = new AtomicReference<>(first);
+            this.onClose = onClose;
+        }
+
+        static void awaitUninterruptibly(CountDownLatch latch) {
+            while (true) {
+                try {
+                    latch.await();
+                    return;
+                } catch (InterruptedException ignored) {
+                    // The stream under test ignores interrupts.
+                }
+            }
+        }
+
+        @Override
+        public Value awaitNext() {
+            val value = first.getAndSet(null);
+            if (value != null) {
+                return value;
+            }
+            awaitUninterruptibly(closed);
+            return null;
+        }
+
+        @Override
+        public Poll<Value> tryNext() {
+            return Poll.empty();
+        }
+
+        @Override
+        public void close() {
+            closed.countDown();
+            onClose.run();
         }
     }
 }

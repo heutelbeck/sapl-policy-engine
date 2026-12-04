@@ -170,22 +170,26 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     @Override
     public void close() {
         RepositoryUpdateListener told;
-        RepositoryUpdate         update;
+        @Nullable
+        RepositoryUpdate         update = null;
         synchronized (lock) {
             if (closed) {
                 return;
             }
             closed = true;
-            sequence++;
             told   = listener;
-            update = new RepositoryUpdate(sequence, Map.of(), Value.error(ERROR_CLOSED));
+            // Only an update that is told gets a number, so that the numbers have no gap.
+            if (told != null) {
+                sequence++;
+                update = new RepositoryUpdate(sequence, Map.of(), Value.error(ERROR_CLOSED));
+            }
             subscribed.clear();
             groupOf.values().forEach(group -> group.timer.cancel(false));
             groupOf.clear();
             bindings.clear();
         }
         scheduler.shutdownNow();
-        if (told != null) {
+        if (told != null && update != null) {
             deliver(told, update);
         }
     }

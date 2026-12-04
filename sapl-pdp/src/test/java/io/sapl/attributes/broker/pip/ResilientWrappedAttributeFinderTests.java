@@ -27,9 +27,13 @@ import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import lombok.val;
 import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.time.Duration;
 import java.util.List;
@@ -38,6 +42,7 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * Tests {@link ResilientWrappedAttributeFinder}'s perpetual-poll loop, retry burst,
@@ -167,6 +172,39 @@ class ResilientWrappedAttributeFinderTests {
             }
         }
 
+        @ParameterizedTest(name = "its stream has {0} ready")
+        @MethodSource
+        @DisplayName("an attribute finder that returns after initialTimeOut has passed is a time out, also when its stream has a value or its end ready")
+        void whenTheAttributeFinderReturnsAfterTheTimeOutThenTheAttemptIsATimeOut(String ready,
+                Supplier<Stream<Value>> stream) throws Exception {
+            val timeOut = Duration.ofMillis(50);
+            val source  = new ControlledSource(() -> {
+                            LockSupport.parkNanos(timeOut.multipliedBy(4).toNanos());
+                            return stream.get();
+                        });
+            try (val wrapper = new ResilientWrappedAttributeFinder(
+                    invocation("lateCall", timeOut, Duration.ofHours(1), Duration.ofHours(1), 1L), source)) {
+                assertThat(wrapper.awaitNext())
+                        .isEqualTo(Value.error(ResilientWrappedAttributeFinder.ERROR_TIME_OUT.formatted(50L)));
+            }
+        }
+
+        static List<Arguments> whenTheAttributeFinderReturnsAfterTheTimeOutThenTheAttemptIsATimeOut() {
+            return List.of(arguments("a value", (Supplier<Stream<Value>>) () -> readyWith(Value.of("late"))),
+                    arguments("its end", (Supplier<Stream<Value>>) () -> readyWith(null)));
+        }
+
+        @Test
+        @DisplayName("an initialTimeOut too long to count in nanoseconds waits for the first value instead of failing every attempt")
+        void whenTheTimeOutIsTooLongToCountInNanosecondsThenTheFirstValueIsDelivered() throws Exception {
+            val source = new ControlledSource(() -> oneShot(Value.of("v1")));
+            try (val wrapper = new ResilientWrappedAttributeFinder(
+                    invocation("longWait", Duration.ofSeconds(Long.MAX_VALUE), Duration.ofHours(1), BACKOFF, 0L),
+                    source)) {
+                assertThat(wrapper.awaitNext()).isEqualTo(Value.of("v1"));
+            }
+        }
+
     }
 
     @Nested
@@ -285,6 +323,26 @@ class ResilientWrappedAttributeFinderTests {
                     invocation("innerInterrupt", INITIAL_TIMEOUT, POLL_INTERVAL, BACKOFF, 1L), source)) {
 
                 assertThat(stream.awaitNext()).isEqualTo(Value.of("recovered"));
+            }
+        }
+
+        @Test
+        @DisplayName("an interrupt without a close during the poll interval ends that one wait, and an attribute finder that keeps failing is not called without pause afterwards")
+        void whenInterruptedWithoutCloseDuringThePollIntervalThenLaterWaitsStillPause() {
+            val calls  = new AtomicInteger();
+            val source = (Supplier<Stream<Value>>) () -> {
+                           calls.incrementAndGet();
+                           throw new IllegalStateException("The attribute finder under test fails.");
+                       };
+            try (val wrapper = new ResilientWrappedAttributeFinder(
+                    invocation("interruptedWait", INITIAL_TIMEOUT, Duration.ofHours(1), Duration.ofHours(1), 0L),
+                    source)) {
+                Awaitility.await().atMost(AWAIT_BUDGET)
+                        .until(() -> calls.get() == 1 && wrapper.readerThread.getState() == Thread.State.TIMED_WAITING);
+                wrapper.readerThread.interrupt();
+                Awaitility.await().atMost(AWAIT_BUDGET)
+                        .until(() -> calls.get() >= 2 && wrapper.readerThread.getState() == Thread.State.TIMED_WAITING);
+                Awaitility.await().during(Duration.ofMillis(200)).atMost(AWAIT_BUDGET).until(() -> calls.get() == 2);
             }
         }
     }
@@ -487,6 +545,24 @@ class ResilientWrappedAttributeFinderTests {
         @Override
         public void close() {
             backing.close();
+        }
+    }
+
+    /** A stream with its end ready, after the value if one is given. Its timed read returns at once. */
+    private static Stream<Value> readyWith(@Nullable Value value) {
+        val ready = new ReadyStream();
+        if (value != null) {
+            ready.emit(value);
+        }
+        ready.complete();
+        return ready;
+    }
+
+    private static final class ReadyStream extends ScriptedStream {
+
+        @Override
+        public Value awaitNext(Duration timeout) throws InterruptedException {
+            return awaitNext();
         }
     }
 

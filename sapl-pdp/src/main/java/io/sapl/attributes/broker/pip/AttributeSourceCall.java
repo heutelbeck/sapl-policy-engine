@@ -23,6 +23,8 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 
+import java.time.Duration;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 /**
@@ -74,7 +76,8 @@ class AttributeSourceCall {
     /**
      * A stream of a PIP whose every call runs as code of the PIP that feeds the
      * attribute subscription of {@code origin}. A PIP may do its work when its
-     * stream is read instead of when it is called.
+     * stream is read instead of when it is called. A timed read is the timed read
+     * of the stream of the PIP.
      */
     static <T> Stream<T> marked(Origin origin, Stream<T> stream) {
         return new Stream<>() {
@@ -84,6 +87,17 @@ class AttributeSourceCall {
                 IN_SOURCE.set(origin);
                 try {
                     return stream.awaitNext();
+                } finally {
+                    restore(prior);
+                }
+            }
+
+            @Override
+            public T awaitNext(Duration timeout) throws InterruptedException, TimeoutException {
+                val prior = IN_SOURCE.get();
+                IN_SOURCE.set(origin);
+                try {
+                    return stream.awaitNext(timeout);
                 } finally {
                     restore(prior);
                 }

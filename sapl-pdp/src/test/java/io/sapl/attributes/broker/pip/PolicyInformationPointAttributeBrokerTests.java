@@ -56,6 +56,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.AbstractList;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -76,6 +77,7 @@ import static java.lang.invoke.MethodHandles.privateLookupIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("PolicyInformationPointAttributeBroker")
@@ -700,6 +702,18 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Test
+        @DisplayName("a PIP that declares one attribute twice with the same parameter shape is refused and leaves catalog unchanged")
+        void whenAPipDeclaresAnAttributeTwiceThenLoadIsRefusedAndCatalogUnchanged() {
+            val handle = broker.load(new StaticPip());
+            val twice  = new AttributeDeclaredTwicePip();
+
+            assertThatThrownBy(() -> broker.load(twice)).isInstanceOf(PipLoadException.class)
+                    .hasMessage(PipCatalog.ERROR_SPEC_DECLARED_TWICE.formatted("twice", "value", "0"));
+            assertThat(broker.catalog()).containsExactly(handle);
+            assertThat(broker.resolve(envInvocation("twice.value"))).isEmpty();
+        }
+
+        @Test
         @DisplayName("partial-good then-collision PIP rolls back fully (first attribute also not registered)")
         void whenSecondAttributeCollidesThenFirstAlsoNotRegistered() {
             broker.load(new StaticPip());
@@ -852,6 +866,27 @@ class PolicyInformationPointAttributeBrokerTests {
 
             assertThatThrownBy(() -> broker.open("s1", emptyAttributeDependencies, s -> emptyAttributeDependencies))
                     .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("an attribute dependency that is null is refused before anything is opened, so a later subscriber of the same attribute is served")
+        void whenAnAttributeDependencyIsNullThenOpenIsRefusedAndALaterSubscriberIsServed() {
+            broker.load(new ControllablePip());
+            val withNull = new LinkedHashSet<AttributeFinderInvocation>();
+            withNull.add(envInvocation("ctrl.latest", true));
+            withNull.add(null);
+            val refused    = catchThrowable(() -> broker.open("refused", withNull, bindings -> withNull));
+            val invocation = envInvocation("ctrl.latest", false);
+            val served     = new Recorder(Set.of(invocation));
+            broker.open("served", Set.of(invocation), served.asListener());
+
+            ControllablePip.awaitOpened(1);
+            ControllablePip.emitToAll(Value.of("v1"));
+
+            Awaitility.await().atMost(Duration.ofSeconds(2))
+                    .untilAsserted(() -> assertThat(served.notifications).isNotEmpty());
+            assertThat(refused).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(PolicyInformationPointAttributeBroker.ERROR_ATTRIBUTE_DEPENDENCY_NULL);
         }
 
         @Test
@@ -1068,26 +1103,43 @@ class PolicyInformationPointAttributeBrokerTests {
             });
         }
 
-        @Test
-        @DisplayName("a listener that throws on a notification is ignored without crashing the broker")
-        void whenListenerThrowsOnNotificationThenBrokerSurvivesAndOtherSubscribersAreStillNotified() {
+        @ParameterizedTest(name = "the listener {0}")
+        @MethodSource
+        @DisplayName("a listener that breaks its contract on a notification is ignored, and the source goes on notifying every subscriber")
+        void whenListenerBreaksItsContractOnNotificationThenOtherSubscribersAreNotifiedOfEveryValue(String violation,
+                AttributeBindingsListener listener) {
             broker.load(new ControllablePip());
             val invocation = envInvocation("ctrl.latest", false);
-            val notified   = new CountDownLatch(1);
-            broker.open("bad", Set.of(invocation), bindings -> {
-                notified.countDown();
-                throw new IllegalStateException("listener boom");
-            });
+            broker.open("bad", Set.of(invocation), listener);
             val good = new Recorder(Set.of(invocation));
             broker.open("good", Set.of(invocation), good.asListener());
 
             ControllablePip.awaitOpened(1);
-            ControllablePip.emitToAll(Value.of("v1"));
+            for (val value : List.of(Value.of("v1"), Value.of("v2"))) {
+                ControllablePip.emitToAll(value);
+                Awaitility.await().atMost(Duration.ofSeconds(2))
+                        .untilAsserted(() -> assertThat(good.notifications).isNotEmpty().last()
+                                .satisfies(last -> assertThat(last.get(invocation).value()).isEqualTo(value)));
+            }
+        }
 
-            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
-                assertThat(notified.getCount()).isZero();
-                assertThat(good.notifications).hasSizeGreaterThanOrEqualTo(1);
-            });
+        static List<Arguments> whenListenerBreaksItsContractOnNotificationThenOtherSubscribersAreNotifiedOfEveryValue() {
+            AttributeBindingsListener throwsAnException      = bindings -> {
+                                                                 throw new IllegalStateException(
+                                                                         "The listener under test throws.");
+                                                             };
+            AttributeBindingsListener throwsAnError          = bindings -> {
+                                                                 throw new AssertionError(
+                                                                         "The listener under test fails.");
+                                                             };
+            AttributeBindingsListener returnsANullDependency = bindings -> {
+                                                                 val wanted = new HashSet<AttributeFinderInvocation>();
+                                                                 wanted.add(null);
+                                                                 return wanted;
+                                                             };
+            return List.of(arguments("throws an exception", throwsAnException),
+                    arguments("throws an error", throwsAnError),
+                    arguments("returns an attribute dependency that is null", returnsANullDependency));
         }
     }
 
@@ -1602,6 +1654,19 @@ class PolicyInformationPointAttributeBrokerTests {
         @EnvironmentAttribute
         public static Value greeting() {
             return Value.of("conflict");
+        }
+    }
+
+    @PolicyInformationPoint(name = "twice")
+    static class AttributeDeclaredTwicePip {
+        @EnvironmentAttribute(name = "value")
+        public static Value first() {
+            return Value.of("first");
+        }
+
+        @EnvironmentAttribute(name = "value")
+        public static Value second() {
+            return Value.of("second");
         }
     }
 
