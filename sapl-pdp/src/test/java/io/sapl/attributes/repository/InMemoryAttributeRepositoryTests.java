@@ -86,7 +86,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class InMemoryAttributeRepositoryTests {
 
     private static final Duration TIME_TO_LIVE      = Duration.ofSeconds(1);
-    private static final Duration LONG_TIME_TO_LIVE = Duration.ofSeconds(3);
+    private static final Duration LONG_TIME_TO_LIVE = Duration.ofSeconds(10);
     private static final Duration HALF_A_SECOND     = Duration.ofMillis(500);
     private static final int      PUBLISHERS        = 8;
     private static final int      VALUES_EACH       = 100;
@@ -129,6 +129,26 @@ class InMemoryAttributeRepositoryTests {
         await().atMost(WAIT).until(() -> listener.valuesOf(C).contains(ABSENT));
     }
 
+    /**
+     * Waits until the repository has stopped: a subscription is then answered
+     * at once on the caller. Returns that answer.
+     */
+    private static Map<AttributeAddress, AttributeValue> awaitStopped(AttributeRepository stopping) {
+        val answeredOnCaller = new AtomicReference<Map<AttributeAddress, AttributeValue>>();
+        await().atMost(WAIT).until(() -> {
+            val caller = Thread.currentThread();
+            val answer = new AtomicReference<Map<AttributeAddress, AttributeValue>>();
+            val thread = new AtomicReference<Thread>();
+            stopping.subscribe(Set.of(A, B), a -> {
+                thread.set(Thread.currentThread());
+                answer.set(a);
+            });
+            answeredOnCaller.set(answer.get());
+            return thread.get() == caller;
+        });
+        return answeredOnCaller.get();
+    }
+
     /** Waits a moment in which nothing is expected to happen. */
     private static void pause() {
         await().pollDelay(HALF_A_SECOND).atMost(WAIT).until(() -> true);
@@ -160,18 +180,20 @@ class InMemoryAttributeRepositoryTests {
         @Test
         @DisplayName("every publish gets exactly one result and every subscription exactly one answer")
         void whenPublishedAndSubscribedThenEachToldExactlyOnce() {
-            val results = new AtomicInteger();
-            val answers = new AtomicInteger();
+            val results = Stream.generate(AtomicInteger::new).limit(10).toList();
+            val answers = Stream.generate(AtomicInteger::new).limit(10).toList();
 
             for (var i = 0; i < 10; i++) {
-                repository.put(A, Value.of(i), result -> results.incrementAndGet());
-                repository.subscribe(Set.of(A, B), answer -> answers.incrementAndGet());
+                val result = results.get(i);
+                val answer = answers.get(i);
+                repository.put(A, Value.of(i), r -> result.incrementAndGet());
+                repository.subscribe(Set.of(A, B), a -> answer.incrementAndGet());
             }
             putAndWait(repository, C, 1);
             pause();
 
-            assertThat(results).hasValue(10);
-            assertThat(answers).hasValue(10);
+            assertThat(results).allSatisfy(count -> assertThat(count).hasValue(1));
+            assertThat(answers).allSatisfy(count -> assertThat(count).hasValue(1));
         }
 
         @Test
@@ -266,7 +288,7 @@ class InMemoryAttributeRepositoryTests {
             }), arguments("throws an error", (Runnable) () -> {
                 throw new AssertionError("Failure injected by the test.");
             }), arguments("throws a checked exception", (Runnable) InMemoryAttributeRepositoryTests::throwChecked),
-                    arguments("throws an exception whose message fails", (Runnable) () -> {
+                    arguments("throws an exception whose message cannot be read", (Runnable) () -> {
                         throw new MessageFailingException();
                     }),
                     arguments("leaves the interrupt flag set", (Runnable) () -> Thread.currentThread().interrupt()));
@@ -276,11 +298,13 @@ class InMemoryAttributeRepositoryTests {
         @MethodSource("misbehaviours")
         @DisplayName("a misbehaving publish callback does not stop the repository")
         void whenPublishCallbackMisbehavesThenRepositoryGoesOn(String misbehaviour, Runnable failure) {
+            val runs = new AtomicInteger();
             subscribeAndWait(repository, A);
 
-            repository.put(B, Value.of(1), result -> failure.run());
+            repository.put(B, Value.of(1), result -> counted(runs, failure));
 
             assertThat(putAndWait(repository, A, 1)).isEqualTo(APPLIED);
+            assertThat(runs).hasValue(1);
             assertThat(listener.valuesOf(A)).containsExactly(present(1));
         }
 
@@ -288,9 +312,12 @@ class InMemoryAttributeRepositoryTests {
         @MethodSource("misbehaviours")
         @DisplayName("a misbehaving answer callback does not stop the repository")
         void whenAnswerCallbackMisbehavesThenRepositoryGoesOn(String misbehaviour, Runnable failure) {
-            repository.subscribe(Set.of(A), answer -> failure.run());
+            val runs = new AtomicInteger();
+
+            repository.subscribe(Set.of(A), answer -> counted(runs, failure));
 
             assertThat(putAndWait(repository, A, 1)).isEqualTo(APPLIED);
+            assertThat(runs).hasValue(1);
             assertThat(listener.valuesOf(A)).containsExactly(present(1));
         }
 
@@ -298,7 +325,8 @@ class InMemoryAttributeRepositoryTests {
         @MethodSource("misbehaviours")
         @DisplayName("a misbehaving listener does not stop the repository and the publisher still gets its result")
         void whenListenerMisbehavesThenRepositoryGoesOn(String misbehaviour, Runnable failure) {
-            val failing    = failingOn(A, failure);
+            val runs       = new AtomicInteger();
+            val failing    = failingOn(A, () -> counted(runs, failure));
             val withFailer = open(InMemoryAttributeRepository.DEFAULT_CAPACITY, failing);
             subscribeAndWait(withFailer, A, B);
 
@@ -306,17 +334,53 @@ class InMemoryAttributeRepositoryTests {
             putAndWait(withFailer, B, 2);
 
             assertThat(resultOfFailingChange).isEqualTo(APPLIED);
+            assertThat(runs).hasValue(1);
             assertThat(failing.valuesOf(B)).containsExactly(present(2));
         }
 
         @ParameterizedTest(name = "a rejection callback that {0}")
         @MethodSource("misbehaviours")
-        @DisplayName("a misbehaving callback told on the caller does not escape publish")
+        @DisplayName("a misbehaving callback told on the caller does not escape publish and leaves no interrupt behind")
         void whenCallbackOnCallerMisbehavesThenPublishDoesNotThrow(String misbehaviour, Runnable failure) {
+            val runs = new AtomicInteger();
             repository.close();
 
-            assertThatCode(() -> repository.put(A, Value.of(1), result -> failure.run())).doesNotThrowAnyException();
-            Thread.interrupted();
+            assertThatCode(() -> repository.put(A, Value.of(1), result -> counted(runs, failure)))
+                    .doesNotThrowAnyException();
+            val callerLeftInterrupted = Thread.interrupted();
+
+            assertThat(runs).hasValue(1);
+            assertThat(callerLeftInterrupted).isFalse();
+        }
+
+        @Test
+        @DisplayName("an interrupt the caller had set before is kept when a result is told on the caller")
+        void whenCallerInterruptedBeforeThenFlagKept() {
+            repository.close();
+            Thread.currentThread().interrupt();
+
+            repository.put(A, Value.of(1), result -> {});
+
+            assertThat(Thread.interrupted()).isTrue();
+        }
+
+        @Test
+        @DisplayName("an interrupt the listener leaves set is not seen by the publish callback of the same transaction")
+        void whenListenerLeavesInterruptThenPublishCallbackDoesNotSeeIt() {
+            val interrupting = failingOn(A, () -> Thread.currentThread().interrupt());
+            val withFailer   = open(InMemoryAttributeRepository.DEFAULT_CAPACITY, interrupting);
+            subscribeAndWait(withFailer, A);
+            val callbackSawInterrupt = new CompletableFuture<Boolean>();
+
+            withFailer.put(A, Value.of(1),
+                    result -> callbackSawInterrupt.complete(Thread.currentThread().isInterrupted()));
+
+            assertThat(callbackSawInterrupt).succeedsWithin(WAIT).isEqualTo(false);
+        }
+
+        private static void counted(AtomicInteger runs, Runnable failure) {
+            runs.incrementAndGet();
+            failure.run();
         }
     }
 
@@ -325,7 +389,10 @@ class InMemoryAttributeRepositoryTests {
         throw new IOException("Failure injected by the test.");
     }
 
-    /** An exception whose message cannot be read. */
+    /**
+     * An exception whose message cannot be read. The repository logs it
+     * without reading the message.
+     */
     private static final class MessageFailingException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
@@ -388,7 +455,7 @@ class InMemoryAttributeRepositoryTests {
         }
 
         @Test
-        @DisplayName("still accepts subscribe and unsubscribe, and both take effect")
+        @DisplayName("still accepts subscribe and unsubscribe, and both take effect and count")
         void whenQueueFullThenSubscribeAndUnsubscribeTakeEffect() {
             val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
 
@@ -397,6 +464,7 @@ class InMemoryAttributeRepositoryTests {
             holding.release();
 
             assertThat(answer).succeedsWithin(WAIT).isEqualTo(Map.of(B, ABSENT));
+            small.unsubscribe(Set.of(B));
             assertThat(putAndWait(small, B, 1)).isEqualTo(APPLIED);
             assertThat(putAndWait(small, C, 1)).isEqualTo(APPLIED);
             assertThat(holding.valuesOf(B)).containsExactly(present(1));
@@ -444,6 +512,23 @@ class InMemoryAttributeRepositoryTests {
                     .satisfies(a -> assertThat(a.get(A)).isInstanceOf(Unavailable.class));
             assertThat(changesBeforeAnswer.get()).hasSize(2).last().isInstanceOf(Unavailable.class);
         }
+
+        @Test
+        @DisplayName("a subscription after close made while an answer is told keeps its place behind those waiting")
+        void whenSubscribedWhileAnswerToldAfterCloseThenOrderKept() {
+            small.close();
+            val answered = new ConcurrentLinkedQueue<String>();
+
+            small.subscribe(Set.of(A), a -> {
+                answered.add("first");
+                small.subscribe(Set.of(A), later -> answered.add("third"));
+            });
+            small.subscribe(Set.of(B), b -> answered.add("second"));
+            holding.release();
+
+            await().atMost(WAIT).until(() -> answered.size() == 3);
+            assertThat(answered).containsExactly("first", "second", "third");
+        }
     }
 
     @Nested
@@ -461,27 +546,27 @@ class InMemoryAttributeRepositoryTests {
         @Test
         @DisplayName("answer and later changes form the gapless sequence of values without duplicates")
         void whenSubscribedDuringPublishingThenAnswerAndChangesAreGapless() {
-            val last = 500L;
+            val last     = present(500);
+            val timeline = new ConcurrentLinkedQueue<Told>();
+            val watched  = open(InMemoryAttributeRepository.DEFAULT_CAPACITY, changes -> {
+                             if (changes.containsKey(A)) {
+                                 timeline.add(new Told(false, changes.get(A)));
+                             }
+                         });
             try (val publisher = Executors.newSingleThreadExecutor()) {
-                publisher.submit(() -> LongStream.rangeClosed(1, last).forEach(n -> repository.put(A, Value.of(n))));
+                publisher.submit(() -> LongStream.rangeClosed(1, 500).forEach(n -> watched.put(A, Value.of(n))));
 
-                val answer = subscribeAndWait(repository, A).get(A);
+                watched.subscribe(Set.of(A), answer -> timeline.add(new Told(true, answer.get(A))));
 
-                val expected = new ArrayList<AttributeValue>();
-                expected.add(answer);
-                expected.addAll(listenerValuesUntil(A, present(last), answer));
-                assertThat(expected).containsExactlyElementsOf(sequenceFrom(answer, last));
+                await().atMost(WAIT).until(() -> timeline.stream().anyMatch(told -> told.value().equals(last)));
+                val told = List.copyOf(timeline);
+                assertThat(told).satisfies(t -> assertThat(t.getFirst().isAnswer()).isTrue()).map(Told::value)
+                        .containsExactlyElementsOf(sequenceFrom(told.getFirst().value(), 500));
             }
         }
 
-        /** The values reported for an address once the last one arrived, none if the answer already had it. */
-        private List<AttributeValue> listenerValuesUntil(AttributeAddress address, AttributeValue lastValue,
-                AttributeValue answer) {
-            if (!answer.equals(lastValue)) {
-                await().atMost(WAIT).until(() -> listener.valuesOf(address).contains(lastValue));
-            }
-            return listener.valuesOf(address);
-        }
+        /** One value at A in the order the repository told it, by the answer or by a change. */
+        private record Told(boolean isAnswer, AttributeValue value) {}
 
         private static List<AttributeValue> sequenceFrom(AttributeValue answer, long last) {
             val first    = answer instanceof Present(NumberValue(var number)) ? number.longValueExact() : 0L;
@@ -578,7 +663,8 @@ class InMemoryAttributeRepositoryTests {
             val result = putAndWait(repository, A, 1);
 
             assertThat(result).isEqualTo(APPLIED);
-            assertThat(listener.valuesOf(A)).containsExactly(present(1));
+            assertThat(listener.received()).singleElement()
+                    .satisfies(r -> assertThat(r.changes()).isEqualTo(Map.of(A, present(1))));
         }
 
         @Test
@@ -679,19 +765,18 @@ class InMemoryAttributeRepositoryTests {
         }
 
         @Test
-        @DisplayName("putting an equal value again silently starts the time to live anew")
+        @DisplayName("putting an equal value again silently starts its time to live anew from that put")
         void whenEqualValuePutAgainThenTimeToLiveRestarts() {
             subscribeAndWait(repository, A);
-            holdWorker();
-            repository.put(A, Value.of(1), new Limited(TIME_TO_LIVE));
-            repository.put(A, Value.of(1), new Limited(LONG_TIME_TO_LIVE));
-            val beforeEffect = System.nanoTime();
+            publishAndWait(repository, Transaction.of(new Put(A, Value.of(1), new Limited(LONG_TIME_TO_LIVE))));
+            pause();
+            val beforeSecondPut = System.nanoTime();
 
-            listener.release();
+            publishAndWait(repository, Transaction.of(new Put(A, Value.of(1), new Limited(TIME_TO_LIVE))));
 
             await().atMost(WAIT).until(() -> listener.valuesOf(A).contains(ABSENT));
             assertThat(listener.valuesOf(A)).containsExactly(present(1), ABSENT);
-            assertThat(listener.absentSince(A) - beforeEffect).isGreaterThanOrEqualTo(LONG_TIME_TO_LIVE.toNanos());
+            assertThat(listener.absentSince(A) - beforeSecondPut).isGreaterThanOrEqualTo(TIME_TO_LIVE.toNanos());
         }
 
         @Test
@@ -802,15 +887,10 @@ class InMemoryAttributeRepositoryTests {
         @DisplayName("once the repository has stopped, a subscription is answered at once on the caller with unavailable")
         void whenStoppedThenSubscriptionAnsweredUnavailableOnCaller() {
             repository.close();
-            val answer = new AtomicReference<Map<AttributeAddress, AttributeValue>>();
 
-            await().atMost(WAIT).until(() -> {
-                answer.set(null);
-                repository.subscribe(Set.of(A, B), answer::set);
-                return answer.get() != null;
-            });
+            val answer = awaitStopped(repository);
 
-            assertThat(answer.get()).containsOnlyKeys(A, B)
+            assertThat(answer).containsOnlyKeys(A, B)
                     .allSatisfy((a, v) -> assertThat(v).isInstanceOf(Unavailable.class));
         }
 
@@ -836,7 +916,7 @@ class InMemoryAttributeRepositoryTests {
             await().atMost(WAIT).until(() -> !listener.received().isEmpty());
 
             assertThatCode(repository::close).doesNotThrowAnyException();
-            pause();
+            awaitStopped(repository);
             assertThat(listener.received()).hasSize(1);
         }
     }

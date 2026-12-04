@@ -21,9 +21,11 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 import lombok.NonNull;
@@ -65,12 +67,12 @@ public final class RateLimitedLogger {
 
     private static final long NANOS_PER_MILLISECOND = 1_000_000L;
 
-    private final Logger       delegate;
-    private final long         intervalNanos;
-    private final String       renderedInterval;
-    private final LongSupplier nanoTime;
-    private final AtomicLong   lastLogNanos;
-    private final AtomicLong   suppressed = new AtomicLong();
+    private final Logger                          delegate;
+    private final long                            intervalNanos;
+    private final String                          renderedInterval;
+    private final LongSupplier                    nanoTime;
+    private final AtomicReference<@Nullable Long> lastLogNanos = new AtomicReference<>();
+    private final AtomicLong                      suppressed   = new AtomicLong();
 
     /**
      * Creates a rate limited logger for one log site.
@@ -94,7 +96,6 @@ public final class RateLimitedLogger {
         this.intervalNanos    = interval.toNanos();
         this.renderedInterval = render(interval);
         this.nanoTime         = nanoTime;
-        this.lastLogNanos     = new AtomicLong(nanoTime.getAsLong() - intervalNanos);
     }
 
     /**
@@ -173,7 +174,7 @@ public final class RateLimitedLogger {
     private boolean isDue() {
         val now  = nanoTime.getAsLong();
         val last = lastLogNanos.get();
-        return now - last >= intervalNanos && lastLogNanos.compareAndSet(last, now);
+        return (last == null || now - last >= intervalNanos) && lastLogNanos.compareAndSet(last, now);
     }
 
     /**

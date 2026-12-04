@@ -163,7 +163,7 @@ public interface AttributeRepository extends AutoCloseable {
      * accepted before {@code close}. Once the repository has performed all of
      * them, the answer arrives at once on the caller.
      * <p>
-     * A missing listener is checked first, also after {@code close}.
+     * Without a registered listener it throws, also after {@code close}.
      *
      * @param addresses the addresses
      * @param answer receives the attribute value per given address once

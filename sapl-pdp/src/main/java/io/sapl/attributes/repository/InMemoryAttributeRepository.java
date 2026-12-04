@@ -76,9 +76,11 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * deadline and then changes nothing. So the number of waiting ends at one
  * address grows with the rate of puts there times the time to live.
  * <p>
- * Callbacks and the listener run on the worker. Whatever they throw is caught
- * and logged, and an interrupt flag they leave set is cleared, so that nothing
- * they do can stop the worker. The worker ends only by closing.
+ * The listener runs on the worker, a callback on the worker or on the caller.
+ * Whatever they throw is caught and logged, and an interrupt flag they leave
+ * set is cleared, so that nothing they do can stop the worker or reach the
+ * caller. An interrupt the caller had set before stays set. The worker ends
+ * only by closing.
  *
  * @since 5.0.0
  */
@@ -152,7 +154,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     public void publish(@NonNull Transaction transaction, @NonNull Consumer<PublishResult> callback) {
         val rejection = handOverTransaction(new Apply(transaction, callback));
         if (rejection != null) {
-            tell(callback, rejection);
+            tellOnCaller(callback, rejection);
         }
     }
 
@@ -174,7 +176,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
         requireListener();
         val subscription = new Subscribe(Set.copyOf(addresses), answer);
         if (!handOverUnlessStopped(subscription)) {
-            tell(answer, unavailable(subscription.addresses()));
+            tellOnCaller(answer, unavailable(subscription.addresses()));
         }
     }
 
@@ -263,10 +265,8 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
             try {
                 running = perform(jobs.take());
             } catch (InterruptedException e) {
-                interruptLog.error(ERROR_WORKER_INTERRUPTED, e);
+                logContained(interruptLog, ERROR_WORKER_INTERRUPTED, e);
             }
-            // A callback or the listener may have left the flag set. It must not end the worker.
-            Thread.interrupted();
         }
     }
 
@@ -361,9 +361,10 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
 
     /**
      * Reports every subscribed address unavailable, stops the time to live
-     * thread, marks the worker stopped and then refuses every job still
-     * waiting: transactions as closed, subscriptions with an unavailable
-     * answer. No job can be handed over once the worker is stopped.
+     * thread and refuses every job still waiting: transactions as closed,
+     * subscriptions with an unavailable answer. Only once the queue is empty is
+     * the worker marked stopped, so that a subscription handed over meanwhile,
+     * even by an answer being told, is still answered in its order.
      */
     private void closeDown() {
         report(unavailable(subscriptionCounts.keySet()));
@@ -371,14 +372,20 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
         values.clear();
         expiries.clear();
         timeToLiveWorker.interrupt();
+        do {
+            for (var job = jobs.poll(); job != null; job = jobs.poll()) {
+                refuse(job);
+            }
+        } while (!stopIfNothingWaits());
+    }
+
+    private boolean stopIfNothingWaits() {
         handOver.lock();
         try {
-            stopped = true;
+            stopped = jobs.isEmpty();
+            return stopped;
         } finally {
             handOver.unlock();
-        }
-        for (var job = jobs.poll(); job != null; job = jobs.poll()) {
-            refuse(job);
         }
     }
 
@@ -428,9 +435,29 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
         } catch (Throwable e) { // NOSONAR foreign code must not stop the worker, an Error included
             logContained(listenerFailureLog, ERROR_LISTENER_THREW, e);
         }
+        // The listener may have left the flag set. The next foreign code must not see it.
+        Thread.interrupted();
     }
 
+    /** Tells a result on the worker and clears an interrupt flag the callback left set. */
     private <T> void tell(Consumer<T> callback, T result) {
+        callContained(callback, result);
+        Thread.interrupted();
+    }
+
+    /**
+     * Tells a result on the caller. An interrupt flag the callback set is
+     * cleared, one the caller had set before is kept.
+     */
+    private <T> void tellOnCaller(Consumer<T> callback, T result) {
+        val interruptedBefore = Thread.currentThread().isInterrupted();
+        callContained(callback, result);
+        if (!interruptedBefore) {
+            Thread.interrupted();
+        }
+    }
+
+    private <T> void callContained(Consumer<T> callback, T result) {
         try {
             callback.accept(result);
         } catch (Throwable e) { // NOSONAR foreign code must not stop the worker or escape to the caller
@@ -440,13 +467,23 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
 
     /**
      * Logs a failure of foreign code. A failure that cannot even be logged, for
-     * example because reading its message throws, is logged without it.
+     * example because reading its message throws, is logged without it. A log
+     * backend that fails as well is ignored, since nothing is left to report it
+     * to, and it must not stop the worker or escape to the caller.
      */
     private static void logContained(RateLimitedLogger failureLog, String message, Throwable failure) {
         try {
             failureLog.error(message, failure);
         } catch (Throwable unloggable) { // NOSONAR logging a foreign failure must not stop the worker either
+            logWithoutFailure(message);
+        }
+    }
+
+    private static void logWithoutFailure(String message) {
+        try {
             log.error(message);
+        } catch (Throwable ignored) { // NOSONAR a failing log backend has nowhere left to be reported
+            // Deliberately empty.
         }
     }
 

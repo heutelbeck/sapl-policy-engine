@@ -125,12 +125,22 @@ class RateLimitedLoggerTests {
     @DisplayName("Limiting")
     class Limiting {
 
-        @Test
-        @DisplayName("the first call passes unchanged")
-        void whenFirstCallThenPassesUnchanged() {
-            when(delegate.isWarnEnabled()).thenReturn(true);
+        static Stream<Arguments> intervalsAndClockReadings() {
+            return Stream.of(arguments(INTERVAL, 1_000L), arguments(Duration.ofNanos(1), Long.MIN_VALUE),
+                    arguments(Duration.ofNanos(Long.MAX_VALUE), 0L),
+                    arguments(Duration.ofNanos(Long.MAX_VALUE), Long.MAX_VALUE));
+        }
 
-            limitedLogger().warn(FORMAT, ARGUMENT);
+        @ParameterizedTest(name = "interval {0}, clock at {1}")
+        @MethodSource("intervalsAndClockReadings")
+        @DisplayName("the first call passes unchanged, whatever the interval and the clock")
+        void whenFirstCallThenPassesUnchanged(Duration interval, long clockStart) {
+            when(delegate.isWarnEnabled()).thenReturn(true);
+            now.set(clockStart);
+            val logger = limitedLogger(interval);
+            advanceBy(Duration.ofNanos(1));
+
+            logger.warn(FORMAT, ARGUMENT);
 
             verify(delegate).warn(FORMAT, logArguments(ARGUMENT));
         }
