@@ -49,7 +49,8 @@ public record AttributeFinderSpecification(
         @NonNull AttributeFinder attributeFinder) {
 
     public AttributeFinderSpecification {
-        requireValidName(fullyQualifiedName());
+        // The parameters, not fullyQualifiedName(): the fields are not assigned yet.
+        requireValidName(namespace + '.' + attributeName);
         parameterTypes = List.copyOf(parameterTypes);
     }
 
