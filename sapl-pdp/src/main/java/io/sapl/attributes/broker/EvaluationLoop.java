@@ -73,8 +73,9 @@ import lombok.val;
 @Slf4j
 public final class EvaluationLoop<R> implements AutoCloseable {
 
-    static final String ERROR_EVALUATION_THREW = "The evaluation for subscription {} threw, which it must never do. The subscriber gets a fail-closed decision: {}";
-    static final String ERROR_STACK_OVERFLOW   = "Evaluation overflowed the stack.";
+    static final String ERROR_EVALUATION_FAILED = "The evaluation failed with an error: %s";
+    static final String ERROR_EVALUATION_THREW  = "The evaluation for subscription {} threw, which it must never do. The subscriber gets a fail-closed decision: {}";
+    static final String ERROR_STACK_OVERFLOW    = "Evaluation overflowed the stack.";
 
     private final String                                                          authorizationSubscriptionId;
     private final Function<Map<AttributeFinderInvocation, AttributeBinding>, R>   evaluation;
@@ -114,7 +115,9 @@ public final class EvaluationLoop<R> implements AutoCloseable {
      * @param attributeDependenciesOf the dependencies of an evaluation result
      * @param onResult receives the result of every evaluation and the attribute
      * bindings it read, also a result that is no decision yet
-     * @param onFailure receives the exception of an evaluation that threw
+     * @param onFailure receives the exception of an evaluation that threw. An
+     * error other than a {@link VirtualMachineError} arrives wrapped in an
+     * {@link IllegalStateException}
      * @param onEnd called once when no attribute dependency is left
      * @return the running loop. The caller closes it
      * @throws RuntimeException if the attribute broker cannot open the
@@ -207,13 +210,23 @@ public final class EvaluationLoop<R> implements AutoCloseable {
                 attributeDependencies = Set.copyOf(next);
             }
         } catch (RuntimeException e) {
-            log.error(ERROR_EVALUATION_THREW, authorizationSubscriptionId, e.getMessage(), e);
-            onFailure.accept(e);
-            if (attributeDependencies.isEmpty()) {
-                // The initial evaluation threw. Without attribute dependencies no value arrives
-                // that could let another evaluation succeed.
-                end();
-            }
+            fail(e);
+        } catch (VirtualMachineError e) {
+            throw e;
+        } catch (Error e) {
+            // An error such as a failed assertion in a function library leaves the virtual machine
+            // intact. Like an exception it must not leave the last result in force.
+            fail(new IllegalStateException(ERROR_EVALUATION_FAILED.formatted(e), e));
+        }
+    }
+
+    private void fail(RuntimeException failure) {
+        log.error(ERROR_EVALUATION_THREW, authorizationSubscriptionId, failure.getMessage(), failure);
+        onFailure.accept(failure);
+        if (attributeDependencies.isEmpty()) {
+            // The initial evaluation threw. Without attribute dependencies no value arrives
+            // that could let another evaluation succeed.
+            end();
         }
     }
 
