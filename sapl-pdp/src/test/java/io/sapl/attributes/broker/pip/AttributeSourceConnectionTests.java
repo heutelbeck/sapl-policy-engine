@@ -572,6 +572,54 @@ class AttributeSourceConnectionTests {
     }
 
     @Test
+    @DisplayName("an interrupt that reaches the thread that delivers the values of a source while it waits does not end that delivery")
+    void whenTheDeliveringThreadIsInterruptedWhileItWaitsThenTheSourceGoesOnDelivering() throws Exception {
+        val source     = new LatestSlotStream<Value>();
+        val values     = new LinkedBlockingQueue<Value>();
+        val delivering = new CompletableFuture<Thread>();
+        val invocation = invocation();
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            broker.load(new Palette(() -> source));
+            try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                delivering.complete(Thread.currentThread());
+                values.add(inputs.get(invocation).value());
+                return Set.of(invocation);
+            })) {
+                source.put(Value.of("v1"));
+                assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.of("v1"));
+                val thread = delivering.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+                await().atMost(LIMIT).until(() -> thread.getState() == Thread.State.WAITING);
+                thread.interrupt();
+                source.put(Value.of("v2"));
+                assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.of("v2"));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("an interrupt one listener leaves on the thread that delivers the values of a source does not reach the next listener")
+    void whenAListenerLeavesAnInterruptThenTheNextListenerDoesNotSeeIt() throws Exception {
+        val source      = new LatestSlotStream<Value>();
+        val interrupted = new LinkedBlockingQueue<Boolean>();
+        val invocation  = invocation();
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            broker.load(new Palette(() -> source));
+            try (val interrupting = broker.open("interrupting", Set.of(invocation), inputs -> {
+                Thread.currentThread().interrupt();
+                return Set.of(invocation);
+            }); val following = broker.open("following", Set.of(invocation), inputs -> {
+                if (inputs.get(invocation).value().equals(Value.of("v1"))) {
+                    interrupted.add(Thread.currentThread().isInterrupted());
+                }
+                return Set.of(invocation);
+            })) {
+                source.put(Value.of("v1"));
+                assertThat(interrupted.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isFalse();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("a source whose close blocks at the end of its grace period does not hold up the end of the grace period of another source")
     void whenTheCloseOfASourceBlocksThenTheGracePeriodOfAnotherSourceStillEnds() throws Exception {
         val released = new CountDownLatch(1);

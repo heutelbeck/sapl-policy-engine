@@ -493,8 +493,11 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             try {
                 next = wrapper.awaitNext();
             } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return;
+                // A release ends the delivery by closing the wrapper, never by an interrupt.
+                if (start.running().isReleased()) {
+                    return;
+                }
+                continue;
             } catch (RuntimeException e) {
                 log.debug(DEBUG_DELIVERY_THREW, start.invocation().attributeName().full(), e.getMessage());
                 return;
@@ -505,10 +508,6 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             val value = next;
             val now   = now();
             transition(() -> state.accept(start.attributeSubscriptionId(), start.generation(), value, now));
-            // A listener notified on this thread may have left an interrupt. It is cleared, so that it
-            // does not end the delivery for every subscriber of the source. A release ends the delivery
-            // by closing the wrapper.
-            Thread.interrupted();
         }
     }
 
@@ -602,6 +601,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      */
     private @Nullable Set<AttributeFinderInvocation> notify(long subscriberId, Notification notification) {
         Set<AttributeFinderInvocation> wanted;
+        val                            interruptedBefore = Thread.currentThread().isInterrupted();
         try {
             wanted = listen(notification);
         } catch (RuntimeException | Error e) {
@@ -611,6 +611,12 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                 log.error(ERROR_LISTENER_THREW, subscriberName(subscriberId), e.getMessage(), e);
             }
             return null;
+        } finally {
+            // An interrupt the listener left is cleared, so that it reaches neither the next
+            // listener nor the source that shares this thread. One the caller had set stays.
+            if (!interruptedBefore) {
+                Thread.interrupted();
+            }
         }
         if (wanted == null || wanted.isEmpty()) {
             if (listenerFailureLog.isDue()) {
