@@ -60,13 +60,12 @@ import java.util.function.Supplier;
  * finder is called, so the time the call takes counts against it. When it runs
  * out, the wrapper writes an error value: whether the attribute has a value is
  * not known. When the stream ends without a value, the wrapper writes {@link
- * Value#UNDEFINED}: the attribute finder told that there is none. This first
- * value placeholder is made by the wrapper, not delivered by the PIP. A wrapper
- * that takes the place of another source withholds it and the error of a
- * failed attempt as long as the attribute subscription may still hold a value
- * of the previous source, until its retries are used up. An
- * UNDEFINED or an error that the PIP itself delivers is a real value and is
- * never withheld.
+ * Value#UNDEFINED}: the attribute finder told that there is none. That is an
+ * answer of the PIP like any value. A wrapper that takes the place of another
+ * source withholds the errors of time outs and failed attempts as long as the
+ * attribute subscription may still hold a value of the previous source, until
+ * its retries are used up. An error that the PIP itself delivers is a real
+ * value and is never withheld.
  * <p>
  * The raw attribute finder is called on a thread of its own. A call that is
  * still running when {@code initialTimeOut} runs out is a time out like any
@@ -100,7 +99,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
     private final LatestSlotStream<Value> outputBuffer = new LatestSlotStream<>();
     private volatile boolean              closed       = false;
 
-    // Whether the first value placeholder and the error of a time out are withheld, because the attribute
+    // Whether the errors of time outs and failed attempts are withheld, because the attribute
     // subscription may still hold a value of the previous source. Guarded by this.
     private boolean awaitingFirstValue;
 
@@ -290,7 +289,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
             }
             val first = firstValue(opened, deadline);
             if (first == null) {
-                publishUnlessAwaitingFirstValue(Value.UNDEFINED);
+                publish(Value.UNDEFINED);
                 return;
             }
             publish(first);
@@ -356,9 +355,8 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
     }
 
     /**
-     * Writes what the wrapper itself makes of an attempt without a first value,
-     * unless the attribute subscription may still hold a value of the previous
-     * source.
+     * Writes the error of an attempt that failed before its first value, unless
+     * the attribute subscription may still hold a value of the previous source.
      */
     private synchronized void publishUnlessAwaitingFirstValue(Value value) {
         if (!awaitingFirstValue) {

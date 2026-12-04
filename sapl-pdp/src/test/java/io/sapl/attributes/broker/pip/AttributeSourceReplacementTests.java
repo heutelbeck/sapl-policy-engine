@@ -115,7 +115,7 @@ class AttributeSourceReplacementTests {
 
     @ValueSource(booleans = { true, false })
     @ParameterizedTest(name = "replacement supplied an explicit UNDEFINED: {0}")
-    @DisplayName("UNDEFINED replaces a known value only when the new PIP itself delivers it")
+    @DisplayName("a new PIP that tells there is no value replaces a known value with UNDEFINED, whether it delivers UNDEFINED or its stream ends without a value")
     void whenReplacementCompletesThenItsObservedValuesDetermineTheCurrentObservation(boolean pipDeliversUndefined)
             throws Exception {
         try (val broker = new PolicyInformationPointAttributeBroker()) {
@@ -136,13 +136,8 @@ class AttributeSourceReplacementTests {
                 replacement.complete();
                 val next = broker.swap(original, new Palette(() -> replacement));
                 drained.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                val expected = pipDeliversUndefined ? List.of(BLUE, Value.UNDEFINED) : List.of(BLUE);
-                if (pipDeliversUndefined) {
-                    await().atMost(LIMIT).untilAsserted(() -> assertThat(arrivals).isEqualTo(expected));
-                } else {
-                    await().during(Duration.ofMillis(250)).atMost(LIMIT)
-                            .untilAsserted(() -> assertThat(arrivals).isEqualTo(expected));
-                }
+                val expected = List.of(BLUE, Value.UNDEFINED);
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(arrivals).isEqualTo(expected));
                 val late = new CopyOnWriteArrayList<Value>();
                 try (val later = broker.open("later", Set.of(invocation), values -> {
                     late.add(values.get(invocation).value());
