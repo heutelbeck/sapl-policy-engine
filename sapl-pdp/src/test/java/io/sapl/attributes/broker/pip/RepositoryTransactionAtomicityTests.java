@@ -107,17 +107,6 @@ class RepositoryTransactionAtomicityTests {
         }
     }
 
-    private static void assertPair(Map<AttributeFinderInvocation, AttributeBinding> inputs, AttributeFinderInvocation a,
-            AttributeFinderInvocation c, Value expectedA, Value expectedC) {
-        assertThat(inputs.get(a).value()).isEqualTo(expectedA);
-        assertThat(inputs.get(c).value()).isEqualTo(expectedC);
-    }
-
-    private static BoundValue binding(AttributeFinderInvocation invocation, Value value) {
-        // The key carries the argument of the invocation, so that the broker pauses when it looks the key up.
-        return new BoundValue(RepositoryKey.fromInvocation(invocation), value, null);
-    }
-
     private static AttributeFinderInvocation invocation(String name, List<Value> arguments) {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         return new AttributeFinderInvocation("installation", name, arguments,

@@ -155,6 +155,15 @@ final class PipCatalog {
      * @throws PipLoadException if one collides
      */
     void check(String namespace, List<AttributeFinderSpecification> specs, @Nullable PipHandle replaced) {
+        checkAmongThemselves(namespace, specs);
+        for (val entry : loaded.entrySet()) {
+            if (entry.getKey() != replaced) {
+                checkAgainstLoaded(namespace, specs, entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
+    private static void checkAmongThemselves(String namespace, List<AttributeFinderSpecification> specs) {
         for (int index = 0; index < specs.size(); index++) {
             val candidate = specs.get(index);
             for (val earlier : specs.subList(0, index)) {
@@ -164,16 +173,15 @@ final class PipCatalog {
                 }
             }
         }
+    }
+
+    private static void checkAgainstLoaded(String namespace, List<AttributeFinderSpecification> specs,
+            PipHandle loadedPip, List<AttributeFinderSpecification> loadedSpecs) {
         for (val candidate : specs) {
-            for (val entry : loaded.entrySet()) {
-                if (entry.getKey() == replaced) {
-                    continue;
-                }
-                for (val existing : entry.getValue()) {
-                    if (candidate.collidesWith(existing)) {
-                        throw new PipLoadException(ERROR_SPEC_COLLISION.formatted(namespace, candidate.attributeName(),
-                                shapeOf(candidate), entry.getKey().pipName()));
-                    }
+            for (val existing : loadedSpecs) {
+                if (candidate.collidesWith(existing)) {
+                    throw new PipLoadException(ERROR_SPEC_COLLISION.formatted(namespace, candidate.attributeName(),
+                            shapeOf(candidate), loadedPip.pipName()));
                 }
             }
         }

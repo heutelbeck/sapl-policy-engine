@@ -206,7 +206,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
             bindings.clear();
         }
         scheduler.shutdownNow();
-        if (told != null && update != null) {
+        if (update != null) {
             deliver(told, update);
         }
     }
