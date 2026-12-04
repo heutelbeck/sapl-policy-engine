@@ -59,7 +59,6 @@ import java.time.InstantSource;
 import java.util.AbstractList;
 import java.util.AbstractSet;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -895,31 +894,6 @@ class PolicyInformationPointAttributeBrokerTests {
                     .untilAsserted(() -> assertThat(served.notifications).isNotEmpty());
             assertThat(refused).isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(PolicyInformationPointAttributeBroker.ERROR_ATTRIBUTE_DEPENDENCY_NULL);
-        }
-
-        @Test
-        @DisplayName("an attribute dependency with an argument that is null is refused before anything is opened, so a later subscriber of another attribute it named is served")
-        void whenAnArgumentIsNullThenOpenIsRefusedAndALaterSubscriberIsServed() {
-            try (val repository = new InMemoryAttributeRepository();
-                    val withRepository = new PolicyInformationPointAttributeBroker(repository)) {
-                withRepository.load(new ControllablePip());
-                val withNullArgument = new LinkedHashSet<AttributeFinderInvocation>();
-                withNullArgument.add(envInvocation("ctrl.latest", true));
-                withNullArgument.add(envInvocation("stored.value", false, Arrays.asList((Value) null)));
-                val refused    = catchThrowable(
-                        () -> withRepository.open("refused", withNullArgument, bindings -> withNullArgument));
-                val invocation = envInvocation("ctrl.latest", false);
-                val served     = new Recorder(Set.of(invocation));
-                withRepository.open("served", Set.of(invocation), served.asListener());
-
-                ControllablePip.awaitOpened(1);
-                ControllablePip.emitToAll(Value.of("v1"));
-
-                Awaitility.await().atMost(Duration.ofSeconds(2))
-                        .untilAsserted(() -> assertThat(served.notifications).isNotEmpty());
-                assertThat(refused).isInstanceOf(IllegalArgumentException.class)
-                        .hasMessage(PolicyInformationPointAttributeBroker.ERROR_ATTRIBUTE_ARGUMENT_NULL);
-            }
         }
 
         @Test

@@ -157,7 +157,6 @@ import lombok.val;
 @Slf4j
 public final class PolicyInformationPointAttributeBroker implements AttributeBroker {
 
-    static final String ERROR_ATTRIBUTE_ARGUMENT_NULL                 = "An argument of an attribute dependency must not be null.";
     static final String ERROR_ATTRIBUTE_DEPENDENCY_NULL               = "An attribute dependency must not be null.";
     static final String ERROR_CLOCK_FAILED                            = "The clock of the attribute broker failed (engine invariant: reading the time must never throw). Observations are recorded at the epoch: {}";
     static final String ERROR_HANDLE_NOT_LOADED                       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
@@ -357,10 +356,6 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
         if (initialDependencies.contains(null)) {
             throw new IllegalArgumentException(ERROR_ATTRIBUTE_DEPENDENCY_NULL);
-        }
-        if (initialDependencies.stream()
-                .anyMatch(dependency -> dependency.arguments().stream().anyMatch(Objects::isNull))) {
-            throw new IllegalArgumentException(ERROR_ATTRIBUTE_ARGUMENT_NULL);
         }
         val    origin = originOnThisThread();
         val    now    = now();
