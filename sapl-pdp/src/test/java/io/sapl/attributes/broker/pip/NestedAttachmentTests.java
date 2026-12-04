@@ -18,6 +18,7 @@
 package io.sapl.attributes.broker.pip;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
 
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
@@ -30,6 +31,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -37,9 +39,12 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
+import io.sapl.api.model.Poll;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
@@ -56,7 +61,7 @@ import lombok.val;
 @DisplayName("Attribute sources that open subscriptions of their own, as a PIP does when it calls a service behind a PEP")
 class NestedAttachmentTests {
 
-    private static final AttributeFinderInvocation RECORD = invocation("ward.record");
+    private static final AttributeFinderInvocation RECORD = invocation("ward.patientRecord");
     private static final AttributeFinderInvocation RESULT = invocation("lab.result");
     private static final AttributeFinderInvocation BED    = invocation("ward.bed");
     private static final AttributeFinderInvocation OTHER  = invocation("ward.other");
@@ -126,31 +131,95 @@ class NestedAttachmentTests {
     }
 
     @Test
-    @DisplayName("two sources that need each other on two threads are a cycle that is reported instead of a deadlock")
-    void whenTwoSourcesNeedEachOtherOnTwoThreadsThenTheCycleIsReported() throws Exception {
+    @DisplayName("two sources that need each other on two threads are in a dependency cycle that both observe as an error value instead of a deadlock")
+    void whenTwoSourcesNeedEachOtherOnTwoThreadsThenTheDependencyCycleIsReported() throws Exception {
         val bothEntered = new CountDownLatch(2);
-        val cycles      = new CopyOnWriteArrayList<RuntimeException>();
+        val thrown      = new CopyOnWriteArrayList<RuntimeException>();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
-            broker.load(new Lab(() -> needing(broker, bothEntered, cycles, RECORD)));
-            broker.load(new Ward(() -> needing(broker, bothEntered, cycles, RESULT)));
-            val result = CompletableFuture.supplyAsync(() -> firstValue(broker, "result", RESULT),
+            broker.load(new Lab(() -> needing(broker, bothEntered, thrown, RECORD)));
+            broker.load(new Ward(() -> needing(broker, bothEntered, thrown, RESULT)));
+            val result          = CompletableFuture.supplyAsync(() -> firstValue(broker, "result", RESULT),
                     Thread::startVirtualThread);
-            val record = CompletableFuture.supplyAsync(() -> firstValue(broker, "record", RECORD),
+            val patientRecord   = CompletableFuture.supplyAsync(() -> firstValue(broker, "record", RECORD),
                     Thread::startVirtualThread);
-            result.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-            record.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-            assertThat(cycles).singleElement().isInstanceOf(IllegalStateException.class);
+            val dependencyCycle = Value.error(BrokerState.ERROR_DEPENDENCY_CYCLE);
+            assertThat(List.of(result.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS),
+                    patientRecord.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS))).containsOnly(dependencyCycle);
+            assertThat(thrown).isEmpty();
+        }
+    }
+
+    @ParameterizedTest(name = "fresh: {0}, while its stream is read: {1}")
+    @CsvSource({ "false, false", "true, false", "false, true", "true, true" })
+    @DisplayName("a source that depends on its own attribute is in a dependency cycle and observes it as an error value at once")
+    void whenASourceDependsOnItsOwnAttributeThenItObservesTheDependencyCycle(boolean isFresh,
+            boolean whileItsStreamIsRead) throws Exception {
+        val observed = new CompletableFuture<Value>();
+        val own      = isFresh ? fresh(RECORD) : RECORD;
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            Supplier<Value> asking = () -> {
+                val value = firstValue(broker, "nested", own);
+                observed.complete(value);
+                return Value.TRUE;
+            };
+            broker.load(new Ward(() -> whileItsStreamIsRead ? new AskingStream(asking) : streamOf(asking.get())));
+            try (val outer = broker.open("outer", Set.of(RECORD), inputs -> Set.of(RECORD))) {
+                assertThat(observed.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
+                        .isEqualTo(Value.error(BrokerState.ERROR_DEPENDENCY_CYCLE));
+            }
+        }
+    }
+
+    private static AttributeFinderInvocation fresh(AttributeFinderInvocation invocation) {
+        val options = invocation.options();
+        return new AttributeFinderInvocation(invocation.pdpId(), invocation.attributeName(), invocation.entity(),
+                invocation.arguments(), new AttributeOptions(options.initialTimeOut(), options.pollInterval(),
+                        options.backoff(), options.gracePeriod(), options.retries(), true),
+                invocation.ctx());
+    }
+
+    /** A stream that asks for its only value when it is read for the first time. */
+    private static final class AskingStream implements Stream<Value> {
+        private final LatestSlotStream<Value> values   = new LatestSlotStream<>();
+        private final AtomicBoolean           hasAsked = new AtomicBoolean();
+        private final Supplier<Value>         asking;
+
+        AskingStream(Supplier<Value> asking) {
+            this.asking = asking;
+        }
+
+        private void askOnce() {
+            if (hasAsked.compareAndSet(false, true)) {
+                values.put(asking.get());
+            }
+        }
+
+        @Override
+        public Value awaitNext() throws InterruptedException {
+            askOnce();
+            return values.awaitNext();
+        }
+
+        @Override
+        public Poll<Value> tryNext() {
+            askOnce();
+            return values.tryNext();
+        }
+
+        @Override
+        public void close() {
+            values.close();
         }
     }
 
     private static Stream<Value> needing(AttributeBroker broker, CountDownLatch bothEntered,
-            List<RuntimeException> cycles, AttributeFinderInvocation other) {
+            List<RuntimeException> thrown, AttributeFinderInvocation other) {
         bothEntered.countDown();
         awaitLatch(bothEntered);
         try {
             return streamOf(firstValue(broker, "needs-" + other.attributeName().full(), other));
-        } catch (IllegalStateException cycle) {
-            cycles.add(cycle);
+        } catch (IllegalStateException failure) {
+            thrown.add(failure);
             return streamOf(Value.FALSE);
         }
     }
@@ -207,7 +276,7 @@ class NestedAttachmentTests {
         }
 
         @EnvironmentAttribute
-        public Stream<Value> record() {
+        public Stream<Value> patientRecord() {
             return source.get();
         }
     }

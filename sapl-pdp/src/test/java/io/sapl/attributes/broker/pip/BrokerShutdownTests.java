@@ -76,6 +76,7 @@ class BrokerShutdownTests {
                 resume.orTimeout(10, TimeUnit.SECONDS).join();
                 return Set.of(a, b);
             })) {
+                await().atMost(Duration.ofSeconds(5)).until(() -> pip.aStream.get() != null);
                 pip.aStream.get().put(Value.TRUE);
                 val evaluation = entered.get(5, TimeUnit.SECONDS);
                 assertThat(evaluation.inputs()).containsOnlyKeys(a);
@@ -115,12 +116,10 @@ class BrokerShutdownTests {
     }
 
     private static AttributeFinderInvocation invocation(String name, long gracePeriodMillis) {
-        val context    = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
-        val invocation = new AttributeFinderInvocation("test-pdp", name, List.of(),
-                new AttributeOptions(Duration.ofSeconds(30), Duration.ofSeconds(30), Duration.ofMillis(100),
-                        Duration.ofMillis(gracePeriodMillis), 0L, false),
+        val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+        return new AttributeFinderInvocation("test-pdp", name, List.of(), new AttributeOptions(Duration.ofSeconds(30),
+                Duration.ofSeconds(30), Duration.ofMillis(100), Duration.ofMillis(gracePeriodMillis), 0L, false),
                 context);
-        return invocation;
     }
 
     private static ReentrantLock brokerLock(PolicyInformationPointAttributeBroker broker)

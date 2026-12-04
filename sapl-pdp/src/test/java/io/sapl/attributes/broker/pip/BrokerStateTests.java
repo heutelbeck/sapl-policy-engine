@@ -1,0 +1,896 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.attributes.broker.pip;
+
+import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.Value;
+import io.sapl.attributes.broker.AttributeBindingsListener;
+import io.sapl.attributes.broker.pip.BrokerState.Effects;
+import io.sapl.attributes.broker.pip.BrokerState.GraceStart;
+import io.sapl.attributes.broker.pip.BrokerState.KeySubscription;
+import io.sapl.attributes.broker.pip.BrokerState.SourceStart;
+import io.sapl.attributes.broker.repository.BindingStatus;
+import io.sapl.attributes.broker.repository.BindingStatus.Bound;
+import io.sapl.attributes.broker.repository.BindingStatus.Unbound;
+import io.sapl.attributes.broker.repository.RepositoryBinding;
+import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.broker.repository.RepositoryUpdate;
+import io.sapl.attributes.broker.repository.SubscribedBinding;
+import lombok.val;
+
+@DisplayName("The state of the attribute broker, step by step")
+class BrokerStateTests {
+
+    private static final AttributeFinderInvocation A = invocation("served.a");
+    private static final AttributeFinderInvocation B = invocation("served.b");
+    private static final AttributeFinderInvocation C = invocation("served.c");
+    private static final AttributeFinderInvocation X = invocation("stored.x");
+    private static final AttributeFinderInvocation Y = invocation("stored.y");
+
+    private static final Duration   GRACE_PERIOD = Duration.ofSeconds(10);
+    private static final ErrorValue OUTAGE       = Value.error("The repository under test is not available.");
+    private static final ErrorValue REFUSED      = Value.error("The repository under test refused the key.");
+
+    // The state never calls a listener. The tests return what a listener wants themselves.
+    private static final AttributeBindingsListener LISTENER = bindings -> Set.of();
+
+    /**
+     * A state together with what its steps asked for. A test carries out by hand
+     * what the broker would: it delivers values of sources, answers
+     * subscriptions of keys and runs notifications.
+     */
+    private static final class Driven {
+        final Map<String, AttributeFinderSpecification> finders      = new HashMap<>();
+        final BrokerState                               state;
+        final List<SourceStart>                         started      = new ArrayList<>();
+        final List<GraceStart>                          graces       = new ArrayList<>();
+        final List<KeySubscription>                     subscribing  = new ArrayList<>();
+        final List<RepositoryKey>                       unsubscribed = new ArrayList<>();
+        final List<Long>                                requested    = new ArrayList<>();
+        private long                                    seconds;
+
+        Driven(boolean hasRepository, AttributeFinderInvocation... servedByAnAttributeFinder) {
+            state = new BrokerState(hasRepository, invocation -> finders.get(invocation.attributeName().full()));
+            for (val invocation : servedByAnAttributeFinder) {
+                finders.put(invocation.attributeName().full(), attributeFinderOf(invocation));
+            }
+        }
+
+        static Driven serving(AttributeFinderInvocation... servedByAnAttributeFinder) {
+            return new Driven(false, servedByAnAttributeFinder);
+        }
+
+        static Driven withRepositoryServing(AttributeFinderInvocation... servedByAnAttributeFinder) {
+            return new Driven(true, servedByAnAttributeFinder);
+        }
+
+        Instant now() {
+            seconds++;
+            return Instant.ofEpochSecond(seconds);
+        }
+
+        void carryOut(Effects effects) {
+            effects.released.forEach(Driven::close);
+            started.addAll(effects.start);
+            graces.addAll(effects.grace);
+            subscribing.addAll(effects.subscribe);
+            unsubscribed.addAll(effects.unsubscribe);
+            requested.addAll(effects.notify);
+        }
+
+        private static void close(AutoCloseable released) {
+            try {
+                released.close();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        long open(AttributeFinderInvocation... attributeDependencies) {
+            return openedBy(null, attributeDependencies);
+        }
+
+        long openedBy(@Nullable Long origin, AttributeFinderInvocation... attributeDependencies) {
+            val opened = state.open("subscription", new LinkedHashSet<>(List.of(attributeDependencies)), LISTENER,
+                    origin, now());
+            carryOut(opened.effects());
+            return opened.subscriberId();
+        }
+
+        void close(long subscriber) {
+            carryOut(state.closeSubscriber(subscriber));
+        }
+
+        /** The source that was started last for an invocation key. */
+        SourceStart sourceOf(AttributeFinderInvocation invocation) {
+            val key = BrokerState.invocationKey(invocation);
+            return started.reversed().stream().filter(start -> start.invocation().equals(key)).findFirst()
+                    .orElseThrow();
+        }
+
+        void deliver(SourceStart source, Value value) {
+            deliver(source, value, now());
+        }
+
+        void deliver(SourceStart source, Value value, Instant at) {
+            carryOut(state.accept(source.attributeSubscriptionId(), source.generation(), value, at));
+        }
+
+        void deliver(AttributeFinderInvocation invocation, Value value) {
+            deliver(sourceOf(invocation), value);
+        }
+
+        void load(AttributeFinderInvocation... servedByAnAttributeFinder) {
+            for (val invocation : servedByAnAttributeFinder) {
+                finders.put(invocation.attributeName().full(), attributeFinderOf(invocation));
+            }
+            carryOut(state.catalogChanged(now()));
+        }
+
+        void unload(AttributeFinderInvocation... servedByAnAttributeFinder) {
+            for (val invocation : servedByAnAttributeFinder) {
+                finders.remove(invocation.attributeName().full());
+            }
+            carryOut(state.catalogChanged(now()));
+        }
+
+        /** The subscription of the key of an invocation that was asked for last. */
+        KeySubscription keyOf(AttributeFinderInvocation invocation) {
+            val key = RepositoryKey.fromInvocation(invocation);
+            return subscribing.reversed().stream().filter(subscription -> subscription.key().equals(key)).findFirst()
+                    .orElseThrow();
+        }
+
+        /** The repository answers the subscription of a key. */
+        void answer(AttributeFinderInvocation invocation, long sequence, BindingStatus status) {
+            carryOut(state.repositoryKeySubscribed(keyOf(invocation), new SubscribedBinding(sequence, status), now()));
+        }
+
+        /** The repository tells an update. */
+        void update(long sequence, Map<AttributeFinderInvocation, BindingStatus> changed) {
+            val byKey = new LinkedHashMap<RepositoryKey, BindingStatus>();
+            changed.forEach((invocation, status) -> byKey.put(RepositoryKey.fromInvocation(invocation), status));
+            carryOut(state.applyRepositoryUpdate(new RepositoryUpdate(sequence, byKey, null), now()));
+        }
+
+        void unavailable(long sequence) {
+            carryOut(state.applyRepositoryUpdate(new RepositoryUpdate(sequence, Map.of(), OUTAGE), now()));
+        }
+
+        /** Starts a notification as someone who does not run the notifications of the subscriber yet. */
+        @Nullable
+        Map<AttributeFinderInvocation, Value> start(long subscriber) {
+            return valuesOf(state.startNotification(subscriber, false));
+        }
+
+        /** Starts the next notification as the one who runs the notifications of the subscriber. */
+        @Nullable
+        Map<AttributeFinderInvocation, Value> next(long subscriber) {
+            return valuesOf(state.startNotification(subscriber, true));
+        }
+
+        /** The listener returns the attribute dependencies it wants from now on. */
+        void finish(long subscriber, AttributeFinderInvocation... wanted) {
+            carryOut(state.finishNotification(subscriber, new LinkedHashSet<>(List.of(wanted)), now()));
+        }
+
+        /**
+         * Runs the notifications of a subscriber whose listener keeps its attribute
+         * dependencies, until none is needed.
+         */
+        List<Map<AttributeFinderInvocation, Value>> notifications(long subscriber) {
+            val notifications = new ArrayList<Map<AttributeFinderInvocation, Value>>();
+            var notification  = start(subscriber);
+            while (notification != null) {
+                notifications.add(notification);
+                carryOut(state.finishNotification(subscriber, null, now()));
+                notification = next(subscriber);
+            }
+            return notifications;
+        }
+
+        private static @Nullable Map<AttributeFinderInvocation, Value> valuesOf(
+                BrokerState.@Nullable Notification notification) {
+            if (notification == null) {
+                return null;
+            }
+            val values = new HashMap<AttributeFinderInvocation, Value>();
+            notification.bindings().forEach((invocation, binding) -> values.put(invocation, binding.value()));
+            return values;
+        }
+
+        private static AttributeFinderSpecification attributeFinderOf(AttributeFinderInvocation invocation) {
+            val name      = invocation.attributeName().full();
+            val separator = name.lastIndexOf('.');
+            return new AttributeFinderSpecification(name.substring(0, separator), name.substring(separator + 1), true,
+                    List.of(), null, ignored -> null);
+        }
+    }
+
+    private static AttributeFinderInvocation fresh(AttributeFinderInvocation invocation) {
+        val options = invocation.options();
+        return new AttributeFinderInvocation(invocation.pdpId(), invocation.attributeName(), invocation.entity(),
+                invocation.arguments(), new AttributeOptions(options.initialTimeOut(), options.pollInterval(),
+                        options.backoff(), options.gracePeriod(), options.retries(), true),
+                invocation.ctx());
+    }
+
+    private static Value value(String text) {
+        return Value.of(text);
+    }
+
+    private static BindingStatus bound(long generation, String text) {
+        return new Bound(new RepositoryBinding(generation, value(text)));
+    }
+
+    @Nested
+    @DisplayName("when a subscriber is notified")
+    class Notifications {
+
+        @Test
+        @DisplayName("first attribute bindings are collected: no notification while one attribute dependency is unbound, exactly one once all are bound")
+        void whenAttributeDependenciesGetTheirFirstBindingsThenOneNotificationCarriesAllOfThem() {
+            val driven     = Driven.serving(A, B, C);
+            val subscriber = driven.open(A, B, C);
+            driven.deliver(A, value("a1"));
+            driven.deliver(B, value("b1"));
+            val beforeTheLast = driven.notifications(subscriber);
+            driven.deliver(C, value("c1"));
+            assertThat(beforeTheLast).isEmpty();
+            assertThat(driven.notifications(subscriber))
+                    .containsExactly(Map.of(A, value("a1"), B, value("b1"), C, value("c1")));
+        }
+
+        @Test
+        @DisplayName("a first value that changes while others are unbound is delivered with its latest value")
+        void whenAFirstValueChangesBeforeAllAreBoundThenTheNotificationCarriesTheLatest() {
+            val driven     = Driven.serving(A, B);
+            val subscriber = driven.open(A, B);
+            driven.deliver(A, value("a1"));
+            driven.deliver(A, value("a2"));
+            driven.deliver(B, value("b1"));
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("a2"), B, value("b1")));
+        }
+
+        @Test
+        @DisplayName("an update of a delivered attribute binding does not wait for an attribute dependency that is still unbound")
+        void whenADeliveredBindingChangesWhileANewDependencyIsUnboundThenTheNotificationComesWithoutIt() {
+            val driven     = Driven.serving(A, B);
+            val subscriber = driven.open(A);
+            driven.deliver(A, value("a1"));
+            driven.start(subscriber);
+            driven.finish(subscriber, A, B);
+            val whileTheNewOneIsUnbound = driven.next(subscriber);
+            driven.deliver(A, value("a2"));
+            assertThat(whileTheNewOneIsUnbound).isNull();
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("a2")));
+        }
+
+        @Test
+        @DisplayName("an attribute binding with an equal value and an equal timestamp is an update")
+        void whenAnEqualValueIsBoundAgainAtTheSameTimeThenThatIsAnUpdate() {
+            val driven     = Driven.serving(A);
+            val subscriber = driven.open(A);
+            val at         = driven.now();
+            driven.deliver(driven.sourceOf(A), value("a1"), at);
+            val first = driven.notifications(subscriber);
+            driven.deliver(driven.sourceOf(A), value("a1"), at);
+            assertThat(first).containsExactly(Map.of(A, value("a1")));
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("a1")));
+        }
+
+        @Test
+        @DisplayName("two subscribers share an attribute subscription: the one that knows its binding is notified of an update, the one that still collects is not")
+        void whenASharedBindingChangesThenOnlyTheSubscriberThatKnowsItIsNotified() {
+            val driven     = Driven.serving(A, B);
+            val knowing    = driven.open(A);
+            val collecting = driven.open(A, B);
+            driven.deliver(A, value("a1"));
+            driven.notifications(knowing);
+            driven.deliver(A, value("a2"));
+            assertThat(driven.notifications(knowing)).containsExactly(Map.of(A, value("a2")));
+            assertThat(driven.notifications(collecting)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("an attribute dependency a listener adds that is bound already leads to a further notification at once")
+        void whenAListenerAddsABoundDependencyThenAFurtherNotificationCarriesIt() {
+            val driven = Driven.serving(A, B);
+            driven.open(B);
+            driven.deliver(B, value("b1"));
+            val subscriber = driven.open(A);
+            driven.deliver(A, value("a1"));
+            val first = driven.start(subscriber);
+            driven.finish(subscriber, A, B);
+            assertThat(first).isEqualTo(Map.of(A, value("a1")));
+            assertThat(driven.next(subscriber)).isEqualTo(Map.of(A, value("a1"), B, value("b1")));
+        }
+
+        @Test
+        @DisplayName("an attribute dependency a listener drops leads to no further notification, also when it has just changed")
+        void whenAListenerDropsADependencyThatChangedThenNoFurtherNotificationFollows() {
+            val driven     = Driven.serving(A, B);
+            val subscriber = driven.open(A, B);
+            driven.deliver(A, value("a1"));
+            driven.deliver(B, value("b1"));
+            driven.start(subscriber);
+            driven.deliver(B, value("b2"));
+            driven.finish(subscriber, A);
+            assertThat(driven.next(subscriber)).isNull();
+        }
+
+        @Test
+        @DisplayName("the notifications of a subscriber never overlap: while one runs, nobody else starts one")
+        void whenANotificationRunsThenNobodyElseStartsOne() {
+            val driven     = Driven.serving(A);
+            val subscriber = driven.open(A);
+            driven.deliver(A, value("a1"));
+            val running = driven.start(subscriber);
+            driven.deliver(A, value("a2"));
+            assertThat(running).isEqualTo(Map.of(A, value("a1")));
+            assertThat(driven.start(subscriber)).isNull();
+            // The step that bound the new value asked for no notification: the running one will pick it up.
+            assertThat(driven.requested).containsExactly(subscriber);
+        }
+
+        @Test
+        @DisplayName("of the values that arrive while a notification runs only the latest is delivered, in one further notification")
+        void whenSeveralValuesArriveWhileANotificationRunsThenOneFurtherNotificationCarriesTheLatest() {
+            val driven     = Driven.serving(A);
+            val subscriber = driven.open(A);
+            driven.deliver(A, value("a1"));
+            driven.start(subscriber);
+            driven.deliver(A, value("a2"));
+            driven.deliver(A, value("a3"));
+            driven.deliver(A, value("a4"));
+            driven.finish(subscriber, A);
+            assertThat(driven.next(subscriber)).isEqualTo(Map.of(A, value("a4")));
+            driven.finish(subscriber, A);
+            assertThat(driven.next(subscriber)).isNull();
+        }
+
+        @Test
+        @DisplayName("of the first values of an added attribute dependency that arrive while a notification runs only the latest is delivered")
+        void whenFirstValuesOfAnAddedDependencyArriveWhileANotificationRunsThenTheLatestIsDelivered() {
+            val driven     = Driven.serving(A, B);
+            val subscriber = driven.open(A);
+            driven.deliver(A, value("a1"));
+            driven.start(subscriber);
+            driven.finish(subscriber, A, B);
+            driven.deliver(A, value("a2"));
+            val running = driven.next(subscriber);
+            driven.deliver(B, value("b1"));
+            driven.deliver(B, value("b2"));
+            driven.finish(subscriber, A, B);
+            assertThat(running).isEqualTo(Map.of(A, value("a2")));
+            assertThat(driven.next(subscriber)).isEqualTo(Map.of(A, value("a2"), B, value("b2")));
+        }
+
+        @ParameterizedTest(name = "the listener returns {0}")
+        @MethodSource
+        @DisplayName("a listener that breaks its contract and returns no attribute dependencies changes none")
+        void whenAListenerReturnsNoAttributeDependenciesThenTheyStayAsTheyAre(String returned,
+                @Nullable Set<AttributeFinderInvocation> wanted) {
+            val driven     = Driven.serving(A, B);
+            val subscriber = driven.open(A, B);
+            driven.deliver(A, value("a1"));
+            driven.deliver(B, value("b1"));
+            driven.start(subscriber);
+            driven.carryOut(driven.state.finishNotification(subscriber, wanted, driven.now()));
+            driven.deliver(B, value("b2"));
+            assertThat(driven.next(subscriber)).as(returned).isEqualTo(Map.of(A, value("a1"), B, value("b2")));
+        }
+
+        static Stream<Arguments> whenAListenerReturnsNoAttributeDependenciesThenTheyStayAsTheyAre() {
+            return Stream.of(arguments("nothing", null), arguments("an empty set", Set.of()));
+        }
+
+        @Test
+        @DisplayName("a subscriber that is closed gets no notification any more, also one that was asked for already")
+        void whenASubscriberIsClosedThenARequestedNotificationDoesNotStart() {
+            val driven     = Driven.serving(A);
+            val subscriber = driven.open(A);
+            driven.deliver(A, value("a1"));
+            driven.close(subscriber);
+            assertThat(driven.requested).containsExactly(subscriber);
+            assertThat(driven.start(subscriber)).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("when the attribute repository tells its updates")
+    class RepositoryUpdates {
+
+        @Test
+        @DisplayName("the keys of one transaction are bound in one step: a notification carries all of them")
+        void whenAnUpdateChangesTwoKeysThenANotificationCarriesBoth() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X, Y);
+            driven.answer(X, 0, bound(1, "x1"));
+            driven.answer(Y, 0, bound(2, "y1"));
+            val first = driven.notifications(subscriber);
+            driven.update(1, Map.of(X, bound(3, "x2"), Y, bound(4, "y2")));
+            assertThat(first).containsExactly(Map.of(X, value("x1"), Y, value("y1")));
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("x2"), Y, value("y2")));
+        }
+
+        @Test
+        @DisplayName("an update that arrives before the one with the number before it waits, then both are applied in the order of their numbers")
+        void whenAnUpdateArrivesEarlyThenItWaitsForTheOneBeforeIt() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X);
+            driven.answer(X, 0, bound(1, "x0"));
+            driven.notifications(subscriber);
+            driven.update(2, Map.of(X, bound(3, "x2")));
+            val afterTheEarlyOne = driven.notifications(subscriber);
+            driven.update(1, Map.of(X, bound(2, "x1")));
+            assertThat(afterTheEarlyOne).isEmpty();
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("x2")));
+        }
+
+        @Test
+        @DisplayName("an update whose number is applied already changes nothing")
+        void whenAnUpdateIsToldTwiceThenTheSecondChangesNothing() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X);
+            driven.answer(X, 0, bound(1, "x0"));
+            driven.update(1, Map.of(X, bound(2, "x1")));
+            driven.notifications(subscriber);
+            driven.update(1, Map.of(X, bound(3, "stale")));
+            assertThat(driven.notifications(subscriber)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a key that is subscribed while an update is on its way is bound only once every update up to the number the repository told is applied")
+        void whenAKeyIsSubscribedWhileAnUpdateIsOnItsWayThenItsBindingWaitsForThatUpdate() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X);
+            driven.answer(X, 0, bound(1, "x1"));
+            driven.start(subscriber);
+            driven.finish(subscriber, X, Y);
+            // The transaction with the number 1 changed X and Y. Its update has not arrived yet.
+            driven.answer(Y, 1, bound(3, "y2"));
+            val beforeTheUpdate = driven.next(subscriber);
+            driven.update(1, Map.of(X, bound(2, "x2"), Y, bound(3, "y2")));
+            assertThat(beforeTheUpdate).isNull();
+            assertThat(driven.next(subscriber)).isEqualTo(Map.of(X, value("x2"), Y, value("y2")));
+        }
+
+        @Test
+        @DisplayName("what the repository told when a key was subscribed does not replace a newer update that was applied in the meantime")
+        void whenTheAnswerOfASubscriptionIsOlderThanAnAppliedUpdateThenTheUpdateStays() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X);
+            driven.update(1, Map.of(X, bound(2, "newer")));
+            driven.answer(X, 0, bound(1, "older"));
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("newer")));
+        }
+
+        @Test
+        @DisplayName("a repository that cannot tell its bindings makes every subscribed key an error, and its next update binds them again")
+        void whenTheRepositoryIsUnavailableThenEveryKeyIsAnErrorUntilItTellsItsBindingsAgain() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X, Y);
+            driven.answer(X, 0, bound(1, "x1"));
+            driven.answer(Y, 0, bound(2, "y1"));
+            driven.notifications(subscriber);
+            driven.unavailable(1);
+            val duringTheOutage = driven.notifications(subscriber);
+            driven.update(2, Map.of(X, bound(1, "x1"), Y, bound(2, "y1")));
+            assertThat(duringTheOutage).containsExactly(Map.of(X, OUTAGE, Y, OUTAGE));
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(X, value("x1"), Y, value("y1")));
+        }
+
+        @Test
+        @DisplayName("a binding of the repository that is told twice, in the answer of the subscription and in its update, is bound once")
+        void whenTheSameRepositoryBindingIsToldTwiceThenItIsBoundOnce() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X);
+            driven.answer(X, 1, bound(1, "x1"));
+            driven.update(1, Map.of(X, bound(1, "x1")));
+            val first = driven.notifications(subscriber);
+            driven.update(2, Map.of(X, bound(1, "x1")));
+            assertThat(first).containsExactly(Map.of(X, value("x1")));
+            assertThat(driven.notifications(subscriber)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("an update of a key binds every attribute subscription of that key, also those whose invocations differ in their options")
+        void whenAKeyServesInvocationsWithDifferentOptionsThenAnUpdateBindsAllOfThem() {
+            val driven       = Driven.withRepositoryServing();
+            val otherOptions = invocation("stored.x", GRACE_PERIOD);
+            val subscriber   = driven.open(X, otherOptions);
+            driven.answer(X, 0, new Unbound());
+            driven.notifications(subscriber);
+            driven.update(1, Map.of(X, bound(1, "x1")));
+            assertThat(driven.notifications(subscriber))
+                    .containsExactly(Map.of(X, value("x1"), otherOptions, value("x1")));
+        }
+
+        @Test
+        @DisplayName("updates that arrive before the answer of a subscription reach an idle subscriber one by one")
+        void whenUpdatesArriveBeforeTheAnswerOfASubscriptionThenAnIdleSubscriberSeesEachOfThem() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X);
+            driven.update(1, Map.of(X, bound(2, "first")));
+            val afterTheFirst = driven.notifications(subscriber);
+            driven.update(2, Map.of(X, bound(3, "second")));
+            val afterTheSecond = driven.notifications(subscriber);
+            driven.answer(X, 0, bound(1, "older"));
+            assertThat(afterTheFirst).containsExactly(Map.of(X, value("first")));
+            assertThat(afterTheSecond).containsExactly(Map.of(X, value("second")));
+            assertThat(driven.notifications(subscriber)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("updates that arrive while a notification runs reach a busy subscriber as one further notification with the latest")
+        void whenUpdatesArriveWhileANotificationRunsThenABusySubscriberSeesOnlyTheLatest() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(X);
+            driven.answer(X, 0, bound(1, "x0"));
+            driven.start(subscriber);
+            driven.update(1, Map.of(X, bound(2, "first")));
+            driven.update(2, Map.of(X, bound(3, "second")));
+            driven.finish(subscriber, X);
+            assertThat(driven.next(subscriber)).isEqualTo(Map.of(X, value("second")));
+            driven.finish(subscriber, X);
+            assertThat(driven.next(subscriber)).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("when invocations share an attribute subscription")
+    class Sharing {
+
+        @Test
+        @DisplayName("two subscribers with the same invocation key share one attribute subscription, and its attribute finder is called once")
+        void whenTwoSubscribersDependOnTheSameKeyThenOneSourceIsStarted() {
+            val driven = Driven.serving(A);
+            driven.open(A);
+            driven.open(A);
+            assertThat(driven.started).hasSize(1);
+            assertThat(driven.state.attributeSubscriptionCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("an invocation that asks for a fresh attribute subscription gets a new source, and a later one that does not ask for it shares one")
+        void whenAnInvocationIsFreshThenItGetsANewSourceAndALaterOneSharesOne() {
+            val driven = Driven.serving(A);
+            driven.open(A);
+            driven.open(fresh(A));
+            val afterFresh = driven.started.size();
+            driven.open(A);
+            assertThat(afterFresh).isEqualTo(2);
+            assertThat(driven.started).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("a subscriber that depends on a key both fresh and not fresh gets one new source and sees one attribute binding for both")
+        void whenASubscriberDependsOnAKeyFreshAndNotFreshThenOneNewSourceServesBoth() {
+            val driven     = Driven.serving(A);
+            val subscriber = driven.open(A, fresh(A));
+            driven.deliver(A, value("a1"));
+            assertThat(driven.started).hasSize(1);
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("a1"), fresh(A), value("a1")));
+        }
+
+        @Test
+        @DisplayName("a subscriber that depends on a key both fresh and not fresh shares its own new source, not the one of an earlier subscriber")
+        void whenAKeyIsServedAlreadyThenTheSubscriberSharesItsOwnFreshSource() {
+            val driven  = Driven.serving(A);
+            val earlier = driven.open(A);
+            driven.open(A, fresh(A));
+            val withBoth = driven.state.attributeSubscriptionCount();
+            driven.close(earlier);
+            assertThat(withBoth).isEqualTo(2);
+            // Had the invocation without fresh shared the earlier source, that one would still be needed.
+            assertThat(driven.state.attributeSubscriptionCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("at the attribute repository fresh has no meaning: every invocation with the same key shares one attribute subscription")
+        void whenTheRepositoryServesAKeyThenFreshSharesTheAttributeSubscription() {
+            val driven = Driven.withRepositoryServing();
+            driven.open(X);
+            driven.open(fresh(X));
+            assertThat(driven.subscribing).hasSize(1);
+            assertThat(driven.state.attributeSubscriptionCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("when the last subscriber leaves, the grace period begins, and a subscriber that comes within it takes the attribute subscription up again")
+        void whenASubscriberComesWithinTheGracePeriodThenTheSourceIsKept() {
+            val driven    = Driven.serving(A);
+            val withGrace = invocation("served.a", GRACE_PERIOD);
+            driven.close(driven.open(withGrace));
+            val grace = driven.graces.getFirst();
+            driven.open(withGrace);
+            assertThat(grace.period()).isEqualTo(GRACE_PERIOD);
+            assertThat(grace.running().isReleased()).isTrue();
+            assertThat(driven.started).hasSize(1);
+            assertThat(driven.sourceOf(withGrace).running().isReleased()).isFalse();
+        }
+
+        @Test
+        @DisplayName("when the grace period ends, the source is released, and the end of an earlier grace period that was taken back changes nothing")
+        void whenTheGracePeriodEndsThenTheSourceIsReleased() {
+            val driven    = Driven.serving(A);
+            val withGrace = invocation("served.a", GRACE_PERIOD);
+            driven.close(driven.open(withGrace));
+            val takenBack = driven.graces.getFirst();
+            driven.close(driven.open(withGrace));
+            val current = driven.graces.getLast();
+            driven.carryOut(driven.state.graceElapsed(takenBack.attributeSubscriptionId(), takenBack.timer()));
+            val afterTheEarlierOne = driven.sourceOf(withGrace).running().isReleased();
+            driven.carryOut(driven.state.graceElapsed(current.attributeSubscriptionId(), current.timer()));
+            assertThat(afterTheEarlierOne).isFalse();
+            assertThat(driven.sourceOf(withGrace).running().isReleased()).isTrue();
+            assertThat(driven.state.attributeSubscriptionCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("without a grace period the source is released as soon as nobody depends on it")
+        void whenThereIsNoGracePeriodThenTheSourceIsReleasedAtOnce() {
+            val driven = Driven.serving(A);
+            driven.close(driven.open(A));
+            assertThat(driven.graces).isEmpty();
+            assertThat(driven.sourceOf(A).running().isReleased()).isTrue();
+        }
+
+        @Test
+        @DisplayName("an attribute subscription nobody depends on is released at once while another one serves the same key")
+        void whenAnotherAttributeSubscriptionServesTheKeyThenThereIsNoGracePeriod() {
+            val driven    = Driven.serving(A);
+            val withGrace = invocation("served.a", GRACE_PERIOD);
+            driven.open(withGrace);
+            driven.close(driven.open(fresh(withGrace)));
+            assertThat(driven.graces).isEmpty();
+            assertThat(driven.state.attributeSubscriptionCount()).isEqualTo(1);
+        }
+    }
+
+    @Nested
+    @DisplayName("when the source of an attribute subscription changes")
+    class ChangeOfSource {
+
+        @Test
+        @DisplayName("an attribute finder that is loaded takes over from the repository: the key is unsubscribed and the last binding stays until the finder delivers")
+        void whenAnAttributeFinderIsLoadedThenItTakesOverAndTheLastBindingStays() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(A);
+            driven.answer(A, 0, bound(1, "stored"));
+            driven.notifications(subscriber);
+            driven.load(A);
+            val afterLoading = driven.notifications(subscriber);
+            driven.deliver(A, value("found"));
+            assertThat(driven.unsubscribed).containsExactly(RepositoryKey.fromInvocation(A));
+            assertThat(driven.sourceOf(A).retained()).isTrue();
+            assertThat(afterLoading).isEmpty();
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("found")));
+        }
+
+        @Test
+        @DisplayName("a value of a source that was replaced changes nothing")
+        void whenAReplacedSourceDeliversThenItsValueIsIgnored() {
+            val driven     = Driven.serving(A);
+            val subscriber = driven.open(A);
+            val replaced   = driven.sourceOf(A);
+            driven.deliver(replaced, value("a1"));
+            driven.notifications(subscriber);
+            driven.load(A);
+            driven.deliver(replaced, value("late"));
+            assertThat(replaced.running().isReleased()).isTrue();
+            assertThat(driven.notifications(subscriber)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("an attribute finder that is replaced by one of the same shape hands over: a new source is started and the last binding stays")
+        void whenAnAttributeFinderIsReplacedThenANewSourceIsStartedAndTheLastBindingStays() {
+            val driven     = Driven.serving(A);
+            val subscriber = driven.open(A);
+            driven.deliver(A, value("old"));
+            driven.notifications(subscriber);
+            driven.load(A);
+            val afterTheChange = driven.notifications(subscriber);
+            driven.deliver(A, value("new"));
+            assertThat(driven.started).hasSize(2);
+            assertThat(driven.sourceOf(A).retained()).isTrue();
+            assertThat(afterTheChange).isEmpty();
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("new")));
+        }
+
+        @Test
+        @DisplayName("an invocation whose attribute finder is gone is served by the repository")
+        void whenAnAttributeFinderIsGoneThenTheRepositoryTakesOver() {
+            val driven     = Driven.withRepositoryServing(A);
+            val subscriber = driven.open(A);
+            driven.deliver(A, value("found"));
+            driven.notifications(subscriber);
+            driven.unload(A);
+            driven.answer(A, 0, bound(1, "stored"));
+            assertThat(driven.started.getFirst().running().isReleased()).isTrue();
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("stored")));
+        }
+
+        @Test
+        @DisplayName("an invocation whose attribute finder is gone is undefined when there is no repository")
+        void whenAnAttributeFinderIsGoneWithoutARepositoryThenTheAttributeIsUndefined() {
+            val driven     = Driven.serving(A);
+            val subscriber = driven.open(A);
+            driven.deliver(A, value("found"));
+            driven.notifications(subscriber);
+            driven.unload(A);
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, Value.UNDEFINED));
+        }
+
+        @Test
+        @DisplayName("a change of the catalog that leaves the attribute finder of an invocation in place changes nothing for it")
+        void whenAnotherAttributeFinderIsLoadedThenAnAttributeSubscriptionKeepsItsSource() {
+            val driven     = Driven.withRepositoryServing(A);
+            val subscriber = driven.open(A, X);
+            driven.deliver(A, value("found"));
+            driven.answer(X, 0, bound(1, "stored"));
+            driven.notifications(subscriber);
+            driven.load(B);
+            assertThat(driven.started).hasSize(1);
+            assertThat(driven.unsubscribed).isEmpty();
+            assertThat(driven.sourceOf(A).running().isReleased()).isFalse();
+            assertThat(driven.notifications(subscriber)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a failed subscription of a key is not bound once an attribute finder has taken over")
+        void whenTheSubscriptionOfAKeyFailsAfterAnAttributeFinderTookOverThenTheFailureIsNotBound() {
+            val driven       = Driven.withRepositoryServing();
+            val subscriber   = driven.open(A);
+            val subscription = driven.keyOf(A);
+            driven.load(A);
+            driven.carryOut(driven.state.repositoryKeyFailed(subscription, REFUSED, driven.now()));
+            driven.deliver(A, value("found"));
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("found")));
+        }
+
+        @Test
+        @DisplayName("a failed subscription of a key is bound as an error while the repository is the source, and an attribute finder that is loaded later takes over")
+        void whenTheSubscriptionOfAKeyFailsThenTheFailureIsBoundUntilAnAttributeFinderTakesOver() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(A);
+            driven.carryOut(driven.state.repositoryKeyFailed(driven.keyOf(A), REFUSED, driven.now()));
+            val afterTheFailure = driven.notifications(subscriber);
+            driven.load(A);
+            driven.deliver(A, value("found"));
+            assertThat(afterTheFailure).containsExactly(Map.of(A, REFUSED));
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("found")));
+        }
+
+        @Test
+        @DisplayName("closing the broker releases every source, every grace period and every key, and what arrives later changes nothing")
+        void whenTheBrokerIsClosedThenEverythingIsReleasedAndNothingIsAcceptedAnyMore() {
+            val driven    = Driven.withRepositoryServing(A, B);
+            val withGrace = invocation("served.b", GRACE_PERIOD);
+            driven.open(A, X);
+            driven.answer(X, 0, bound(1, "x1"));
+            driven.close(driven.open(withGrace));
+            val source = driven.sourceOf(A);
+            driven.carryOut(driven.state.close());
+            driven.deliver(source, value("late"));
+            driven.update(1, Map.of(X, bound(2, "late")));
+            assertThat(source.running().isReleased()).isTrue();
+            assertThat(driven.sourceOf(withGrace).running().isReleased()).isTrue();
+            assertThat(driven.graces.getFirst().running().isReleased()).isTrue();
+            assertThat(driven.unsubscribed).containsExactly(RepositoryKey.fromInvocation(X));
+            assertThat(driven.state.attributeSubscriptionCount()).isZero();
+            assertThatThrownBy(() -> driven.open(A)).isInstanceOf(IllegalStateException.class)
+                    .hasMessage(BrokerState.ERROR_BROKER_CLOSED);
+        }
+    }
+
+    @Nested
+    @DisplayName("when a source opens a subscriber of its own")
+    class DependencyCycle {
+
+        private static final ErrorValue DEPENDENCY_CYCLE = Value.error(BrokerState.ERROR_DEPENDENCY_CYCLE);
+
+        @ParameterizedTest(name = "it asks for a fresh attribute subscription: {0}")
+        @ValueSource(booleans = { false, true })
+        @DisplayName("a subscriber that depends on the attribute of the source that opened it is in a dependency cycle: an error at once and no further source")
+        void whenASourceDependsOnItsOwnAttributeThenThatDependencyIsAnError(boolean isFresh) {
+            val driven = Driven.serving(A);
+            driven.open(A);
+            val source     = driven.sourceOf(A);
+            val dependency = isFresh ? fresh(A) : A;
+            val nested     = driven.openedBy(source.attributeSubscriptionId(), dependency);
+            assertThat(driven.started).hasSize(1);
+            assertThat(driven.notifications(nested)).containsExactly(Map.of(dependency, DEPENDENCY_CYCLE));
+        }
+
+        @Test
+        @DisplayName("a subscriber a source opened that depends on an unrelated attribute is served as any other")
+        void whenASourceDependsOnAnUnrelatedAttributeThenItIsBound() {
+            val driven = Driven.serving(A, B);
+            driven.open(A);
+            val nested = driven.openedBy(driven.sourceOf(A).attributeSubscriptionId(), B);
+            driven.deliver(B, value("b1"));
+            assertThat(driven.notifications(nested)).containsExactly(Map.of(B, value("b1")));
+        }
+
+        @ParameterizedTest(name = "the second source asks for a fresh attribute subscription: {0}")
+        @ValueSource(booleans = { false, true })
+        @DisplayName("two sources that depend on each other are in a dependency cycle: the one that closes it has the error")
+        void whenTwoSourcesDependOnEachOtherThenTheOneThatClosesTheDependencyCycleHasTheError(boolean isFresh) {
+            val driven = Driven.serving(A, B);
+            driven.open(A);
+            val ofA        = driven.openedBy(driven.sourceOf(A).attributeSubscriptionId(), B);
+            val dependency = isFresh ? fresh(A) : A;
+            val ofB        = driven.openedBy(driven.sourceOf(B).attributeSubscriptionId(), dependency);
+            assertThat(driven.started).hasSize(2);
+            assertThat(driven.notifications(ofA)).isEmpty();
+            assertThat(driven.notifications(ofB)).containsExactly(Map.of(dependency, DEPENDENCY_CYCLE));
+        }
+
+        @Test
+        @DisplayName("a subscriber no source opened never has the error, also for an attribute that is in a dependency cycle")
+        void whenNoSourceOpenedASubscriberThenItIsNotInADependencyCycle() {
+            val driven = Driven.serving(A);
+            driven.open(A);
+            driven.openedBy(driven.sourceOf(A).attributeSubscriptionId(), A);
+            val other = driven.open(A);
+            driven.deliver(A, value("a1"));
+            assertThat(driven.notifications(other)).containsExactly(Map.of(A, value("a1")));
+        }
+
+        @Test
+        @DisplayName("the attribute subscription that holds the error is shared with nobody and gets no source when the catalog changes")
+        void whenTheCatalogChangesThenTheErrorOfADependencyCycleStays() {
+            val driven = Driven.serving(A);
+            driven.open(A);
+            val nested = driven.openedBy(driven.sourceOf(A).attributeSubscriptionId(), A);
+            driven.notifications(nested);
+            driven.load(A);
+            assertThat(driven.started).hasSize(2);
+            assertThat(driven.notifications(nested)).isEmpty();
+        }
+    }
+}

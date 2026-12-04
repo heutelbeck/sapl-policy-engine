@@ -198,25 +198,29 @@ class RepositoryUpdateTests {
     @Test
     @DisplayName("an update that cannot be timestamped while the repository takes over from an unloaded PIP reaches the subscriber")
     void whenAnUpdateCannotBeTimestampedDuringPipUnloadThenTheSubscriberReceivesTheCurrentValue() throws Exception {
-        val           source       = new UpdateSource();
-        val           entered      = new CompletableFuture<Void>();
-        val           resume       = new CompletableFuture<Void>();
-        val           unloading    = new AtomicReference<Thread>();
-        val           failNext     = new AtomicBoolean();
-        val           clockFailure = new DateTimeException("Observation clock stopped.");
-        InstantSource clock        = () -> {
-                                       if (unloading.compareAndSet(Thread.currentThread(), null)) {
-                                           entered.complete(null);
-                                           resume.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                                       }
-                                       if (failNext.getAndSet(false)) {
-                                           throw clockFailure;
-                                       }
-                                       return Instant.EPOCH;
-                                   };
-        val           target       = invocation();
-        val           other        = invocation("ward.department");
-        val           values       = new CopyOnWriteArrayList<Value>();
+        val           source        = new UpdateSource();
+        val           entered       = new CompletableFuture<Void>();
+        val           resume        = new CompletableFuture<Void>();
+        val           unloading     = new AtomicReference<Thread>();
+        val           readsOfUnload = new AtomicInteger();
+        val           failNext      = new AtomicBoolean();
+        val           clockFailure  = new DateTimeException("Observation clock stopped.");
+        InstantSource clock         = () -> {
+                                        // The unload reads the time a second time after it subscribed the key at the
+                                        // repository.
+                                        if (unloading.get() == Thread.currentThread()
+                                                && readsOfUnload.incrementAndGet() == 2) {
+                                            entered.complete(null);
+                                            resume.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
+                                        }
+                                        if (failNext.getAndSet(false)) {
+                                            throw clockFailure;
+                                        }
+                                        return Instant.EPOCH;
+                                    };
+        val           target        = invocation();
+        val           other         = invocation("ward.department");
+        val           values        = new CopyOnWriteArrayList<Value>();
         try (val broker = new PolicyInformationPointAttributeBroker(source, clock);
                 val resident = broker.open("resident", Set.of(other), inputs -> Set.of(other))) {
             val pip = broker.load(new Palette(LatestSlotStream::new));
@@ -237,13 +241,15 @@ class RepositoryUpdateTests {
                     resume.complete(null);
                 }
                 removal.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                assertThat(values).containsExactly(Value.FALSE);
+                // Both updates are newer than what the repository told when the key was subscribed. A
+                // subscriber that is still busy with the first sees only the second.
+                assertThat(values).endsWith(Value.FALSE).isSubsetOf(Value.TRUE, Value.FALSE);
             }
         }
     }
 
     @Test
-    @DisplayName("a PIP that is loaded while the registration of its attribute fails still takes the attribute over")
+    @DisplayName("a PIP that is loaded while the registration of its attribute fails takes the attribute over, and the failure of the source it replaced is not shown")
     void whenARegistrationFailsWhileAPipIsLoadedThenThePipTakesOver() throws Exception {
         val entered    = new CompletableFuture<Void>();
         val refuse     = new CompletableFuture<Void>();
@@ -278,8 +284,7 @@ class RepositoryUpdateTests {
             try (val subscriber = opened.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)) {
                 await().atMost(LIMIT).untilAsserted(() -> {
                     sources.forEach(source -> source.put(Value.TRUE));
-                    assertThat(values).startsWith(Value.error(failure)).endsWith(Value.TRUE)
-                            .containsOnly(Value.error(failure), Value.TRUE);
+                    assertThat(values).isNotEmpty().containsOnly(Value.TRUE);
                 });
             }
         }

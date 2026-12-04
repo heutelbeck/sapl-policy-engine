@@ -226,6 +226,7 @@ class PolicyInformationPointAttributeBrokerTests {
             repository.publish(List.of(new BoundValue(departmentKey, Value.of("HR"), null),
                     new BoundValue(clearanceKey, Value.of(5), null)));
             try (val existingSubscription = scoped.open("active", attributeDependencies, existing.asListener())) {
+                ControllablePip.awaitOpened(1);
                 ControllablePip.emitToAll(Value.of("before"));
                 Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !existing.notifications.isEmpty());
                 val writing = CompletableFuture.runAsync(() -> repository.publish(transfer));
@@ -619,8 +620,8 @@ class PolicyInformationPointAttributeBrokerTests {
             val before   = broker.catalog();
             val unloaded = new Object();
 
-            assertThatThrownBy(() -> broker.load(unloaded)).isInstanceOf(PipLoadException.class).hasMessage(
-                    PolicyInformationPointAttributeBroker.ERROR_ANNOTATION_MISSING.formatted(Object.class.getName()));
+            assertThatThrownBy(() -> broker.load(unloaded)).isInstanceOf(PipLoadException.class)
+                    .hasMessage(PipCatalog.ERROR_ANNOTATION_MISSING.formatted(Object.class.getName()));
             assertThat(broker.catalog()).isEqualTo(before);
         }
 
@@ -999,6 +1000,7 @@ class PolicyInformationPointAttributeBrokerTests {
                 Awaitility.await().pollDelay(Duration.ofMillis(150)).atMost(Duration.ofMillis(250))
                         .untilAsserted(() -> assertThat(recorder.notifications).isEmpty());
 
+                ControllablePip.awaitOpened(1);
                 ControllablePip.emitToAll(Value.of("ctrl1"));
 
                 Awaitility.await().atMost(Duration.ofSeconds(2))
@@ -1057,6 +1059,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val good = new Recorder(Set.of(invocation));
             broker.open("good", Set.of(invocation), good.asListener());
 
+            ControllablePip.awaitOpened(1);
             ControllablePip.emitToAll(Value.of("v1"));
 
             Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
@@ -1078,6 +1081,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val good = new Recorder(Set.of(invocation));
             broker.open("good", Set.of(invocation), good.asListener());
 
+            ControllablePip.awaitOpened(1);
             ControllablePip.emitToAll(Value.of("v1"));
 
             Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
@@ -1102,6 +1106,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val sub1 = broker.open("s1", Set.of(invocation), r1.asListener());
             val sub2 = broker.open("s2", Set.of(invocation), r2.asListener());
 
+            ControllablePip.awaitOpened(1);
             assertThat(ControllablePip.STREAMS).hasSize(1);
 
             ControllablePip.emitToAll(Value.of("shared"));
@@ -1128,6 +1133,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val s1 = broker.open("s1", Set.of(sharedInvocation), r1.asListener());
             val s2 = broker.open("s2", Set.of(freshInvocation), r2.asListener());
 
+            ControllablePip.awaitOpened(2);
             assertThat(ControllablePip.STREAMS).hasSize(2);
 
             s1.close();
@@ -1146,11 +1152,14 @@ class PolicyInformationPointAttributeBrokerTests {
             try (val first = broker.open("alice", Set.of(alice), new Recorder(Set.of(alice)).asListener());
                     val second = broker.open("alice again", Set.of(aliceAgain),
                             new Recorder(Set.of(aliceAgain)).asListener())) {
+                ControllablePip.awaitOpened(1);
                 val openedForEqualSecrets = ControllablePip.STREAMS.size();
                 try (val third = broker.open("bob", Set.of(bob), new Recorder(Set.of(bob)).asListener())) {
+                    ControllablePip.awaitOpened(2);
                     val openedForAnotherSubscriptionSecret = ControllablePip.STREAMS.size();
                     try (val fourth = broker.open("other", Set.of(otherPdpSecret),
                             new Recorder(Set.of(otherPdpSecret)).asListener())) {
+                        ControllablePip.awaitOpened(3);
                         assertThat(List.of(openedForEqualSecrets, openedForAnotherSubscriptionSecret,
                                 ControllablePip.STREAMS.size())).containsExactly(1, 2, 3);
                     }
@@ -1205,6 +1214,7 @@ class PolicyInformationPointAttributeBrokerTests {
             val recorder   = new Recorder(Set.of(invocation));
             val sub        = broker.open("s1", Set.of(invocation), recorder.asListener());
 
+            ControllablePip.awaitOpened(1);
             ControllablePip.emitToAll(Value.of("v1"));
             Awaitility.await().atMost(Duration.ofSeconds(2))
                     .untilAsserted(() -> assertThat(recorder.notifications).hasSizeGreaterThanOrEqualTo(1));
@@ -1233,12 +1243,14 @@ class PolicyInformationPointAttributeBrokerTests {
             val recorder   = new Recorder(Set.of(invocation));
             val sub        = broker.open("s1", Set.of(invocation), recorder.asListener());
 
+            ControllablePip.awaitOpened(1);
             ControllablePip.emitToAll(Value.of("v1"));
             Awaitility.await().atMost(Duration.ofSeconds(2))
                     .untilAsserted(() -> assertThat(recorder.notifications).hasSizeGreaterThanOrEqualTo(1));
 
             broker.swap(v1, new ControllablePip());
 
+            ControllablePip.awaitOpened(2);
             ControllablePip.emitToAll(Value.of("v2"));
             Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> assertThat(recorder.notifications)
                     .anySatisfy(s -> assertThat(s.get(invocation).value()).isEqualTo(Value.of("v2"))));
@@ -1263,12 +1275,14 @@ class PolicyInformationPointAttributeBrokerTests {
             val recorder   = new Recorder(Set.of(invocation));
 
             val sub = broker.open("s1", Set.of(invocation), recorder.asListener());
+            ControllablePip.awaitOpened(1);
             assertThat(ControllablePip.STREAMS).hasSize(1);
 
             sub.close();
 
             val recorder2 = new Recorder(Set.of(invocation));
             val sub2      = broker.open("s2", Set.of(invocation), recorder2.asListener());
+            ControllablePip.awaitOpened(2);
             assertThat(ControllablePip.STREAMS).hasSizeGreaterThanOrEqualTo(2);
             sub2.close();
         }
@@ -1348,6 +1362,7 @@ class PolicyInformationPointAttributeBrokerTests {
                 return Set.of(invocation);
             })) {
                 for (int i = 0; i < 50; i++) {
+                    ControllablePip.awaitOpened(1);
                     ControllablePip.emitToAll(Value.of(i));
                 }
                 // Wait until the listener has been called at least once AND the broker
@@ -1399,6 +1414,7 @@ class PolicyInformationPointAttributeBrokerTests {
                 val recorder   = new Recorder(Set.of(invocation));
 
                 try (val sub = freshnessBroker.open("freshness", Set.of(invocation), recorder.asListener())) {
+                    ControllablePip.awaitOpened(1);
                     ControllablePip.emitToAll(Value.of("v1"));
                     Awaitility.await().atMost(Duration.ofSeconds(2))
                             .untilAsserted(() -> assertThat(recorder.notifications).hasSizeGreaterThanOrEqualTo(1));
@@ -1420,8 +1436,7 @@ class PolicyInformationPointAttributeBrokerTests {
     class CatalogMutationRacingClose {
 
         @Test
-        @DisplayName("a load that promotes a live invocation while the broker is concurrently closed "
-                + "must not leak the delivery thread and the PIP stream of the new source")
+        @DisplayName("a load that makes a PIP the source while the broker is closed leaves no stream of that PIP open")
         void whenLoadPromotionRacesCloseThenReplacementNotLeaked() throws InterruptedException {
             PromoteRacePip.reset();
             val attributeRepository = new InMemoryAttributeRepository();
@@ -1434,8 +1449,8 @@ class PolicyInformationPointAttributeBrokerTests {
             val recorder   = new Recorder(Set.of(invocation));
             racingBroker.open("s1", Set.of(invocation), recorder.asListener());
 
-            // load() promotes the live invocation. Its synchronous first open
-            // blocks so close() wins the race before migrate() runs.
+            // The load makes the PIP the source. Its attribute finder blocks in its call, so that the
+            // broker is closed while the call is under way.
             val loader = new Thread(() -> racingBroker.load(new PromoteRacePip()));
             loader.start();
 
@@ -1446,11 +1461,10 @@ class PolicyInformationPointAttributeBrokerTests {
             attributeRepository.close();
 
             assertThat(loader.isAlive()).isFalse();
-            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
-                assertThat(PromoteRacePip.replacement()).isNotNull();
-                assertThat(PromoteRacePip.STREAM_CLOSED)
-                        .as("promoted replacement's PIP stream must be closed, not leaked").isTrue();
-            });
+            // The call is given up when the broker closes. If it still returns a stream, that stream is closed.
+            Awaitility.await().during(Duration.ofMillis(200)).atMost(Duration.ofSeconds(2)).untilAsserted(
+                    () -> assertThat(PromoteRacePip.replacement() == null || PromoteRacePip.STREAM_CLOSED.get())
+                            .as("no stream of the PIP is left open").isTrue());
         }
     }
 
@@ -1651,6 +1665,12 @@ class PolicyInformationPointAttributeBrokerTests {
                 }
             }
             STREAMS.clear();
+        }
+
+        /** Waits until the wrappers have called the attribute finder at least {@code count} times. */
+        static void awaitOpened(int count) {
+            Awaitility.await().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(1)).atMost(Duration.ofSeconds(5))
+                    .until(() -> STREAMS.size() >= count);
         }
 
         static void emitToAll(Value v) {

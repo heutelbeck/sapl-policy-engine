@@ -51,13 +51,21 @@ import java.util.function.Supplier;
  * wrapper writes an error value and the polling loop goes on. So there is no
  * final error. The value of the next successful poll replaces the error value.
  * <p>
- * When an attempt yields no first value, because the wait for it ran out or the
- * stream ended empty, the wrapper writes {@link Value#UNDEFINED} in its place.
- * This first value placeholder is made by the wrapper, not delivered by the
- * PIP. A wrapper that takes the place of another source withholds the
- * placeholder as long as the attribute subscription may still hold a value of
- * the previous source. An UNDEFINED or an error that the PIP itself delivers is
- * a real value and is never withheld.
+ * The {@code initialTimeOut} of an attempt starts before the raw attribute
+ * finder is called, so the time the call takes counts against it. When it runs
+ * out, the wrapper writes an error value: whether the attribute has a value is
+ * not known. When the stream ends without a value, the wrapper writes {@link
+ * Value#UNDEFINED}: the attribute finder told that there is none. This first
+ * value placeholder is made by the wrapper, not delivered by the PIP. A wrapper
+ * that takes the place of another source withholds both as long as the
+ * attribute subscription may still hold a value of the previous source. An
+ * UNDEFINED or an error that the PIP itself delivers is a real value and is
+ * never withheld.
+ * <p>
+ * The raw attribute finder must return its stream promptly. Waiting belongs in
+ * the stream. A call that blocks holds up the reader thread of this one
+ * attribute and nothing else, and its attribute stays without a value for as
+ * long as the call takes.
  * <p>
  * Cancellation is best-effort. {@link Stream#awaitNext(Duration)} uses a
  * cooperative interrupt to enforce {@code initialTimeOut}, and the wrapper
@@ -69,12 +77,12 @@ import java.util.function.Supplier;
 @Slf4j
 final class ResilientWrappedAttributeFinder implements Stream<Value> {
 
-    private static final String CAUSE_TIMEOUT                = "timeout after %s";
     private static final String DEBUG_ATTEMPT_FAILED         = "Attribute '{}' attempt failed: {}";
     private static final String DEBUG_RAW_STREAM_CLOSE_THREW = "Closing the stream of the attribute finder threw: {}";
     static final String         ERROR_READER_FAILURE         = "The reader of attribute '%s' encountered an unexpected failure: %s.";
     static final String         ERROR_READER_FAILURE_LOG     = "The reader of attribute '{}' caught an unexpected failure. An error is surfaced and the attribute is retried after backoff.";
     static final String         ERROR_RETRIES_EXHAUSTED      = "Attribute '%s' transient failure: retries exhausted, last cause: %s";
+    static final String         ERROR_TIME_OUT               = "No first value within %d ms.";
 
     private static final Duration READER_FAILURE_BACKOFF      = Duration.ofSeconds(1);
     private static final long     READER_FAILURE_LOG_INTERVAL = Duration.ofMinutes(1).toNanos();
@@ -86,10 +94,9 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
     private final LatestSlotStream<Value> outputBuffer = new LatestSlotStream<>();
     private volatile boolean              closed       = false;
 
-    // Whether the first value placeholder is withheld because the attribute subscription may still hold a value
-    // of the previous source, and whether one was withheld. Guarded by this.
+    // Whether the first value placeholder and the error of a time out are withheld, because the attribute
+    // subscription may still hold a value of the previous source. Guarded by this.
     private boolean awaitingFirstValue;
-    private boolean placeholderWithheld;
 
     // Interrupted on close(), so that a reader thread parked in a sleep exits promptly.
     final Thread readerThread;
@@ -147,15 +154,6 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         if (openRawStream != null) {
             safeClose(openRawStream);
         }
-        // If the raw attribute finder holds a stream that was opened synchronously and
-        // never read, release it. Otherwise it leaks until it is garbage collected.
-        if (rawAttributeFinder instanceof AutoCloseable closeable) {
-            try {
-                closeable.close();
-            } catch (Exception ignored) {
-                // best-effort cleanup
-            }
-        }
     }
 
     private void pollingLoop() {
@@ -201,8 +199,9 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
                 attempt();
                 return;
             } catch (TimeoutException e) {
-                publishFirstValuePlaceholder();
-                lastCause = new RuntimeException(CAUSE_TIMEOUT.formatted(invocation.options().initialTimeOut()));
+                val timeOut = ERROR_TIME_OUT.formatted(invocation.options().initialTimeOut().toMillis());
+                publishUnlessAwaitingFirstValue(Value.error(timeOut));
+                lastCause = new RuntimeException(timeOut);
             } catch (RuntimeException e) {
                 log.debug(DEBUG_ATTEMPT_FAILED, invocation.attributeName().full(), e.getMessage());
                 lastCause = e;
@@ -262,10 +261,12 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
 
     /**
      * Calls the raw attribute finder once and reads its stream to the end. Throws
-     * on any failure, so that the caller decides about a retry.
+     * on any failure, so that the caller decides about a retry. The time the call
+     * takes counts against {@code initialTimeOut}.
      */
     private void attempt() throws InterruptedException, TimeoutException {
-        val opened = rawAttributeFinder.get();
+        val deadline = System.nanoTime() + invocation.options().initialTimeOut().toNanos();
+        val opened   = rawAttributeFinder.get();
         rawStream.set(opened);
         try {
             // close() may have run before rawStream.set(opened) and
@@ -275,9 +276,9 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
             if (closed) {
                 return;
             }
-            val first = firstValue(opened);
+            val first = firstValue(opened, deadline);
             if (first == null) {
-                publishFirstValuePlaceholder();
+                publishUnlessAwaitingFirstValue(Value.UNDEFINED);
                 return;
             }
             publish(first);
@@ -291,8 +292,9 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         }
     }
 
-    private Value firstValue(Stream<Value> raw) throws InterruptedException, TimeoutException {
-        return raw.awaitNext(invocation.options().initialTimeOut());
+    private static Value firstValue(Stream<Value> raw, long deadline) throws InterruptedException, TimeoutException {
+        // A wait must be positive. What is left of a deadline that has passed is the shortest wait.
+        return raw.awaitNext(Duration.ofNanos(Math.max(1L, deadline - System.nanoTime())));
     }
 
     private void drain(Stream<Value> raw) throws InterruptedException {
@@ -305,31 +307,20 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
         }
     }
 
-    private synchronized void publishFirstValuePlaceholder() {
-        if (awaitingFirstValue) {
-            placeholderWithheld = true;
-        } else {
-            publish(Value.UNDEFINED);
-        }
-    }
-
     /**
-     * Tells a wrapper that takes the place of another source that the attribute
-     * subscription holds no value to keep. From now on it writes the first value
-     * placeholder like any other wrapper, also if the wait for the first value has
-     * already run out.
+     * Writes what the wrapper itself makes of an attempt without a first value,
+     * unless the attribute subscription may still hold a value of the previous
+     * source.
      */
-    synchronized void stopAwaitingFirstValue() {
-        awaitingFirstValue = false;
-        if (placeholderWithheld) {
-            publish(Value.UNDEFINED);
+    private synchronized void publishUnlessAwaitingFirstValue(Value value) {
+        if (!awaitingFirstValue) {
+            publish(value);
         }
     }
 
     private synchronized void publish(Value value) {
         if (!closed) {
-            awaitingFirstValue  = false;
-            placeholderWithheld = false;
+            awaitingFirstValue = false;
             outputBuffer.put(value);
         }
     }

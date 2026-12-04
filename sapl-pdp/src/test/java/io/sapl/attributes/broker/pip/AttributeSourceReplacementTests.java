@@ -70,11 +70,13 @@ class AttributeSourceReplacementTests {
     @Test
     @DisplayName("a closed source cannot deliver a value it already read before it was replaced")
     void whenAReadCompletesBeforeReplacementThenItCannotChangeTheCurrentAttributeBinding() throws Exception {
+        val           testThread      = Thread.currentThread();
         val           firstPublisher  = new AtomicReference<Thread>();
         val           nextObservation = new CompletableFuture<Void>();
         val           allowTimestamp  = new CompletableFuture<Void>();
         InstantSource clock           = () -> {
-                                          if (!firstPublisher.compareAndSet(null, Thread.currentThread())
+                                          if (Thread.currentThread() != testThread
+                                                  && !firstPublisher.compareAndSet(null, Thread.currentThread())
                                                   && firstPublisher.get() == Thread.currentThread()) {
                                               nextObservation.complete(null);
                                               allowTimestamp.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
@@ -225,8 +227,8 @@ class AttributeSourceReplacementTests {
     }
 
     @Test
-    @DisplayName("a first value the previous source delivers while its replacement opens is kept until the replacement delivers")
-    void whenThePreviousSourceDeliversWhileItsReplacementOpensThenThatValueIsKept() throws Exception {
+    @DisplayName("a source that is replaced delivers nothing any more, also not its first value")
+    void whenThePreviousSourceDeliversAfterItWasReplacedThenThatValueIsDropped() throws Exception {
         val shortWait  = new AttributeOptions(Duration.ofMillis(200), Duration.ofHours(1), Duration.ofSeconds(1),
                 Duration.ZERO, 5L, false);
         val base       = invocation();
@@ -241,24 +243,19 @@ class AttributeSourceReplacementTests {
                 received.add(inputs.get(invocation).value());
                 return Set.of(invocation);
             })) {
-                // The previous source has no value when the replacement is selected. It
-                // delivers its first one while the replacement is being opened. The
-                // replacement opens its source anew for every attempt to get a first value.
+                // Whoever replaces a PIP wants the new one to deliver. The replacement opens its
+                // source anew for every attempt to get a first value.
                 broker.swap(handle, new Palette(() -> {
-                    previous.put(BLUE);
-                    await().atMost(LIMIT).until(() -> received.contains(BLUE));
                     val attempt = new LatestSlotStream<Value>();
                     attempts.add(attempt);
                     return attempt;
                 }));
-                // The wait of the replacement for its first value runs out. The value it took
-                // over stays, and the first value placeholder does not replace it.
-                await().during(shortWait.initialTimeOut().multipliedBy(3)).atMost(LIMIT)
-                        .untilAsserted(() -> assertThat(received).containsExactly(BLUE));
+                previous.put(BLUE);
                 await().atMost(LIMIT).untilAsserted(() -> {
                     attempts.forEach(attempt -> attempt.put(RED));
-                    assertThat(received).startsWith(BLUE).endsWith(RED).containsOnly(BLUE, RED);
+                    assertThat(received).endsWith(RED);
                 });
+                assertThat(received).doesNotContain(BLUE);
             }
         }
     }
@@ -279,11 +276,6 @@ class AttributeSourceReplacementTests {
         val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
         return new AttributeFinderInvocation("tenant", attribute, List.of(), new AttributeOptions(Duration.ofMinutes(1),
                 Duration.ofHours(1), Duration.ofSeconds(1), gracePeriod, 0L, false), context);
-    }
-
-    static Object monitorOf(AttributeSubscription attributeSubscription) throws ReflectiveOperationException {
-        val type = AttributeSubscription.class;
-        return privateLookupIn(type, lookup()).findVarHandle(type, "lock", Object.class).get(attributeSubscription);
     }
 
     private static Palette publishing(Value value) {

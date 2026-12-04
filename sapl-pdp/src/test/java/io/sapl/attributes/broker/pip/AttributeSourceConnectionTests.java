@@ -217,15 +217,11 @@ class AttributeSourceConnectionTests {
     void whenTheBrokerClosesThenAHeldSubscriptionReleasesItsRoutesAndPeerReferences() {
         val invocation = invocation();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
-            val held = (PolicyInformationPointAttributeBroker.Subscriber) broker.open("one", Set.of(invocation),
-                    inputs -> Set.of(invocation));
+            broker.open("one", Set.of(invocation), inputs -> Set.of(invocation));
             broker.open("two", Set.of(invocation), inputs -> Set.of(invocation));
-            val attributeSubscription = held.attributeSubscriptions.get(invocation);
-            assertThat(attributeSubscription.refcount()).isEqualTo(2);
+            assertThat(broker.attributeSubscriptionCount()).isEqualTo(1);
             broker.close();
-            assertThat(held.attributeSubscriptions).isEmpty();
-            assertThat(attributeSubscription.subscribers()).isEmpty();
-            assertThat(attributeSubscription.refcount()).isZero();
+            assertThat(broker.attributeSubscriptionCount()).isZero();
         }
     }
 
@@ -380,12 +376,12 @@ class AttributeSourceConnectionTests {
     }
 
     @Test
-    @DisplayName("a nested synchronous connection can use independent invocations and rejects waiting for itself")
-    void whenAFinderOpensAnotherObservationThenOnlyAWaitOnTheUnfinishedSourceIsRejected() throws Exception {
+    @DisplayName("an attribute finder can open independent invocations, and one that needs its own attribute gets an error value")
+    void whenAFinderOpensAnotherObservationThenOnlyItsOwnAttributeIsACycle() throws Exception {
         val remote      = invocation();
         val independent = invocation("ward.available");
         val nested      = new CompletableFuture<Value>();
-        val circular    = new CompletableFuture<Void>();
+        val circular    = new CompletableFuture<Value>();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             broker.load(new Palette(() -> {
                 broker.open("independent", Set.of(independent), inputs -> {
@@ -393,13 +389,15 @@ class AttributeSourceConnectionTests {
                     return Set.of(independent);
                 });
                 val circularDependencies = Set.of(remote);
-                assertThatThrownBy(() -> broker.open("circular", circularDependencies, inputs -> circularDependencies))
-                        .isInstanceOf(IllegalStateException.class);
-                circular.complete(null);
+                broker.open("circular", circularDependencies, inputs -> {
+                    circular.complete(inputs.get(remote).value());
+                    return circularDependencies;
+                });
                 return new LatestSlotStream<>();
             }));
             try (val subscriber = broker.open("outer", Set.of(remote), inputs -> Set.of(remote))) {
-                circular.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+                assertThat(circular.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
+                        .isEqualTo(Value.error(BrokerState.ERROR_DEPENDENCY_CYCLE));
                 assertThat(nested.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.UNDEFINED);
             }
         }

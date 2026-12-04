@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -125,8 +126,8 @@ class ResilientWrappedAttributeFinderTests {
     class Timeout {
 
         @Test
-        @DisplayName("first-emit slower than initialTimeOut publishes UNDEFINED and enters retry burst")
-        void whenFirstEmitSlowerThanTimeoutThenUndefinedThenRetry() throws Exception {
+        @DisplayName("a first value slower than initialTimeOut publishes an error value and is retried")
+        void whenFirstValueSlowerThanTimeOutThenErrorValueThenRetry() throws Exception {
             val firstInner  = new ScriptedStream();   // never emits, never completes
             val secondInner = new ScriptedStream();
             secondInner.emit(Value.of("recovered"));
@@ -137,11 +138,32 @@ class ResilientWrappedAttributeFinderTests {
             try (val stream = new ResilientWrappedAttributeFinder(
                     invocation("slow", Duration.ofMillis(50), POLL_INTERVAL, BACKOFF, 1L), source)) {
 
-                val firstObserved = stream.awaitNext();
-                assertThat(firstObserved).isEqualTo(Value.UNDEFINED);
+                final Value timedOut = Value.error(ResilientWrappedAttributeFinder.ERROR_TIME_OUT.formatted(50L));
+                assertThat(stream.awaitNext()).isEqualTo(timedOut);
 
                 val recovered = stream.awaitNext();
                 assertThat(recovered).isEqualTo(Value.of("recovered"));
+            }
+        }
+
+        @Test
+        @DisplayName("the time the attribute finder takes to return its stream counts against initialTimeOut")
+        void whenTheAttributeFinderIsSlowToReturnThenThatTimeCountsAgainstTheTimeOut() throws Exception {
+            val timeOut = Duration.ofMillis(1000);
+            val call    = Duration.ofMillis(800);
+            val source  = new ControlledSource(() -> {
+                            LockSupport.parkNanos(call.toNanos());
+                            return new ScriptedStream();
+                        });
+            val started = System.nanoTime();
+            try (val stream = new ResilientWrappedAttributeFinder(
+                    invocation("slowCall", timeOut, POLL_INTERVAL, BACKOFF, 1L), source)) {
+                final Value timedOut = Value.error(ResilientWrappedAttributeFinder.ERROR_TIME_OUT.formatted(1000L));
+                val         observed = stream.awaitNext();
+                val         elapsed  = Duration.ofNanos(System.nanoTime() - started);
+                assertThat(observed).isEqualTo(timedOut);
+                // A time out that began after the call would end after 1800 ms.
+                assertThat(elapsed).isBetween(timeOut, timeOut.plus(call).minusMillis(200));
             }
         }
 

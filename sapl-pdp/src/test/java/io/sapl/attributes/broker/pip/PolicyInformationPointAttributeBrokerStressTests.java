@@ -437,10 +437,12 @@ class PolicyInformationPointAttributeBrokerStressTests {
             finalHandles.add(broker.load(pip));
         }
         val sentinelPip = Value.of("FINAL-PIP");
-        for (val pip : freshFleet) {
-            pip.emitAll(sentinelPip);
-        }
         Awaitility.await().atMost(TEST_BUDGET).untilAsserted(() -> {
+            // The wrappers call the attribute finders on their own threads, so a stream may open after the load
+            // returned.
+            for (val pip : freshFleet) {
+                pip.emitAll(sentinelPip);
+            }
             for (val rec : recorders) {
                 for (val invocation : rec.attributeDependencies) {
                     assertThat(rec.latestValues.get(invocation))

@@ -19,7 +19,6 @@ package io.sapl.attributes.broker.pip;
 
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
-import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.monitorOf;
 import static java.lang.invoke.MethodHandles.lookup;
 import static java.lang.invoke.MethodHandles.privateLookupIn;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,7 +59,6 @@ class AttributeSourceCloseTests {
         val           connected = new CompletableFuture<Void>();
         val           failure   = new DateTimeException("Timestamp unavailable for second dependency");
         InstantSource clock     = () -> {
-                                    connected.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
                                     throw failure;
                                 };
         try (val broker = new PolicyInformationPointAttributeBroker(null, clock)) {
@@ -70,9 +68,14 @@ class AttributeSourceCloseTests {
                     () -> heldDuringClose.set(brokerLock.isHeldByCurrentThread()));
             broker.load(new Palette(() -> source));
             val dependencies = new LinkedHashSet<>(List.of(invocation(), invocation("catalog.missing")));
-            assertThatCode(() -> broker.open("subscriber", dependencies, ignored -> dependencies).close())
-                    .doesNotThrowAnyException();
-            assertThat(heldDuringClose).as("physical disconnect invoked outside the broker lock").hasValue(false);
+            assertThatCode(() -> {
+                try (val subscriber = broker.open("subscriber", dependencies, ignored -> dependencies)) {
+                    // Only a source that is connected can be disconnected.
+                    connected.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+                }
+            }).doesNotThrowAnyException();
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(heldDuringClose)
+                    .as("physical disconnect invoked outside the broker lock").hasValue(false));
         }
     }
 
@@ -107,31 +110,11 @@ class AttributeSourceCloseTests {
         }
     }
 
-    @Test
-    @DisplayName("a closed attribute subscription refuses a new source and hands it back to be disconnected outside its monitor")
-    void whenASourceArrivesAfterTheAttributeSubscriptionWasClosedThenItIsHandedBackToBeDisconnected() throws Exception {
-        val closed          = attributeSubscription(new LatestSlotStream<>());
-        val monitor         = monitorOf(closed);
-        val heldDuringClose = new AtomicReference<Boolean>();
-        val refused         = new LatestSlotStream<Value>();
-        refused.onClose(() -> heldDuringClose.set(Thread.holdsLock(monitor)));
-        closed.close();
-        val source     = new PipSource(closed, null, refused);
-        val handedBack = closed.changeSource(source, Optional.empty());
-        assertThat(handedBack).isSameAs(source);
-        handedBack.close();
-        assertThat(heldDuringClose).as("refused source disconnected outside the monitor").hasValue(false);
-    }
-
     private static ReentrantLock brokerLock(PolicyInformationPointAttributeBroker broker)
             throws ReflectiveOperationException {
         val type = PolicyInformationPointAttributeBroker.class;
         return (ReentrantLock) privateLookupIn(type, lookup()).findVarHandle(type, "lock", ReentrantLock.class)
                 .get(broker);
-    }
-
-    private static AttributeSubscription attributeSubscription(Stream<Value> source) {
-        return new AttributeSubscription(invocation(), source, null, InstantSource.system(), ignored -> {});
     }
 
     private record ConnectedSource(
