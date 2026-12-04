@@ -37,6 +37,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
@@ -181,6 +183,36 @@ class ResilientWrappedAttributeFinderTests {
                 assertThat(observed).isEqualTo(timedOut);
                 // A time out that began after the call would end after 1800 ms.
                 assertThat(elapsed).isBetween(timeOut, timeOut.plus(call).minusMillis(200));
+            }
+        }
+
+        @Test
+        @org.junit.jupiter.api.Timeout(10)
+        @DisplayName("an attribute finder that is still running when initialTimeOut has passed is a time out that does not wait for it, and the stream it returns later is closed")
+        void whenTheAttributeFinderIsStillRunningAtTheTimeOutThenTheTimeOutDoesNotWaitForIt() throws Exception {
+            val release    = new CountDownLatch(1);
+            val lateClosed = new CountDownLatch(1);
+            val source     = new ControlledSource(() -> {
+                               while (release.getCount() > 0) {
+                                   LockSupport.parkNanos(Duration.ofMillis(10).toNanos());
+                               }
+                               return new ScriptedStream() {
+                                                  @Override
+                                                  public void close() {
+                                                      super.close();
+                                                      lateClosed.countDown();
+                                                  }
+                                              };
+                           });
+            try (val wrapper = new ResilientWrappedAttributeFinder(
+                    invocation("hangingCall", Duration.ofMillis(50), Duration.ofHours(1), Duration.ofHours(1), 1L),
+                    source)) {
+                val timedOut = wrapper.awaitNext();
+                release.countDown();
+                assertThat(List.of(timedOut, lateClosed.await(5, TimeUnit.SECONDS))).containsExactly(
+                        Value.error(ResilientWrappedAttributeFinder.ERROR_TIME_OUT.formatted(50L)), true);
+            } finally {
+                release.countDown();
             }
         }
 

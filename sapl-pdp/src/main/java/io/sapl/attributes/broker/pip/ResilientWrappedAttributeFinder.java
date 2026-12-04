@@ -27,6 +27,8 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -63,10 +65,9 @@ import java.util.function.Supplier;
  * UNDEFINED or an error that the PIP itself delivers is a real value and is
  * never withheld.
  * <p>
- * The raw attribute finder must return its stream promptly. Waiting belongs in
- * the stream. A call that blocks holds up the reader thread of this one
- * attribute and nothing else, and its attribute stays without a value for as
- * long as the call takes.
+ * The raw attribute finder is called on a thread of its own. A call that is
+ * still running when {@code initialTimeOut} runs out is a time out like any
+ * other and is not waited for. A stream it returns later is closed at once.
  * <p>
  * Cancellation is best-effort. {@link Stream#awaitNext(Duration)} uses a
  * cooperative interrupt to enforce {@code initialTimeOut}, and the wrapper
@@ -271,7 +272,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
      */
     private void attempt() throws InterruptedException, TimeoutException {
         val deadline = System.nanoTime() + TimeUnit.NANOSECONDS.convert(invocation.options().initialTimeOut());
-        val opened   = rawAttributeFinder.get();
+        val opened   = open(deadline);
         rawStream.set(opened);
         try {
             // close() may have run before rawStream.set(opened) and
@@ -294,6 +295,29 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
             }
             // If compareAndSet failed, close() already took ownership of the
             // stream and closed it. Do not close it twice.
+        }
+    }
+
+    /**
+     * Calls the raw attribute finder on a thread of its own and waits for its
+     * stream until the deadline. A call still running at the deadline is a time
+     * out, and a stream it returns later is closed when it arrives.
+     */
+    private Stream<Value> open(long deadline) throws InterruptedException, TimeoutException {
+        val call = CompletableFuture.supplyAsync(rawAttributeFinder, Thread::startVirtualThread);
+        try {
+            return call.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof Error error) {
+                throw error;
+            }
+            if (e.getCause() instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new IllegalStateException(e.getCause());
+        } catch (TimeoutException | InterruptedException e) {
+            call.thenAccept(ResilientWrappedAttributeFinder::safeClose);
+            throw e;
         }
     }
 
