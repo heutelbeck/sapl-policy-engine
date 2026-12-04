@@ -42,7 +42,8 @@ import lombok.NonNull;
  * Callbacks run on the thread where their result arises: on the caller before
  * the method returns, or on the thread that applies the transactions. A
  * callback must not block for long or do large IO, because every later job
- * waits for it. An exception it throws is caught and logged, and the
+ * waits for it. Neither does it open subscriptions at the attribute broker or
+ * wait for a decision. An exception it throws is caught and logged, and the
  * repository goes on.
  *
  * @since 5.0.0

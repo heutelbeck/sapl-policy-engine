@@ -93,6 +93,12 @@ import java.util.Set;
  * and cannot produce a fail-closed policy decision for it. {@link
  * EvaluationLoop} supplies the usual guard and lifecycle handling on the
  * evaluation side.
+ * <p>
+ * Subscriptions are opened by the evaluation loops of the PDP and by PIPs
+ * that depend on attributes themselves, nobody else. Application code does not
+ * open them. Opened from a callback of the {@link AttributeRepository}, a
+ * subscription would run its listener on the thread that applies the
+ * transactions and hold up the repository.
  *
  * @since 4.1.0
  */
