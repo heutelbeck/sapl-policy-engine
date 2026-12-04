@@ -25,6 +25,7 @@ import io.sapl.api.documentation.*;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.*;
+import io.sapl.attributes.broker.pip.AttributeMethods;
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -107,7 +108,7 @@ public class LibraryDocumentationExtractor {
         val name    = annotation.name().isEmpty() ? pipClass.getSimpleName() : annotation.name();
         val entries = new ArrayList<EntryDocumentation>();
 
-        for (Method method : pipClass.getDeclaredMethods()) {
+        for (Method method : AttributeMethods.of(pipClass)) {
             val attributeAnnotation = method.getAnnotation(Attribute.class);
             if (attributeAnnotation != null) {
                 entries.add(extractAttributeEntry(method, attributeAnnotation));

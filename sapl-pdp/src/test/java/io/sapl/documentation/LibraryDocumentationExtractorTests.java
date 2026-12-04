@@ -21,6 +21,7 @@ import io.sapl.api.attributes.Attribute;
 import io.sapl.api.attributes.AttributeAccessContext;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
+import io.sapl.api.documentation.EntryDocumentation;
 import io.sapl.api.documentation.EntryType;
 import io.sapl.api.documentation.LibraryType;
 import io.sapl.api.functions.Function;
@@ -186,6 +187,23 @@ class LibraryDocumentationExtractorTests {
     }
 
     @Test
+    @DisplayName("the documentation of a PIP lists the attributes it inherits, as the PIP serves them")
+    void whenThePipInheritsAttributesThenTheyAreDocumented() {
+        val documentation = LibraryDocumentationExtractor.extractPolicyInformationPoint(InheritingTestPip.class);
+
+        assertThat(documentation.entries()).extracting(EntryDocumentation::name).containsExactlyInAnyOrder("moonPhase",
+                "eldritchHour", "madnessLevel", "forbiddenName", "omen");
+    }
+
+    @Test
+    @DisplayName("the documentation of a PIP lists an attribute that narrows the return type of an interface method once")
+    void whenAnAttributeNarrowsTheReturnTypeOfAnInterfaceMethodThenItIsDocumentedOnce() {
+        val documentation = LibraryDocumentationExtractor.extractPolicyInformationPoint(NarrowingTestPip.class);
+
+        assertThat(documentation.entries()).extracting(EntryDocumentation::name).containsExactly("status");
+    }
+
+    @Test
     void whenGeneratingFunctionCodeTemplateThenTemplateIsCorrect() {
         val documentation = LibraryDocumentationExtractor.extractFunctionLibrary(TestFunctionLibrary.class);
         val entry         = documentation.findEntry("mixedFunction");
@@ -313,6 +331,29 @@ class LibraryDocumentationExtractorTests {
         @Attribute(docs = "Gets the entity's forbidden name in a realm")
         public io.sapl.api.stream.Stream<TextValue> forbiddenName(Value entity, AttributeAccessContext ctx,
                 TextValue realm) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    @PolicyInformationPoint(name = "heir")
+    static class InheritingTestPip extends TestPip {
+
+        @EnvironmentAttribute(docs = "An omen")
+        public io.sapl.api.stream.Stream<TextValue> omen() {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    interface StatusSource {
+        Value status();
+    }
+
+    @PolicyInformationPoint(name = "narrowing")
+    static class NarrowingTestPip implements StatusSource {
+
+        @Override
+        @EnvironmentAttribute(docs = "The status")
+        public TextValue status() {
             throw new UnsupportedOperationException();
         }
     }

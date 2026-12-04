@@ -30,9 +30,7 @@ import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
-import io.sapl.api.attributes.Attribute;
 import io.sapl.api.attributes.AttributeFinderInvocation;
-import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.documentation.LibraryDocumentation;
 import io.sapl.api.shared.Match;
@@ -91,12 +89,8 @@ final class PipCatalog {
      */
     static List<AttributeFinderSpecification> extractSpecs(Object instance, String namespace) {
         requireEveryAttributeMethodPublic(instance.getClass(), namespace);
-        val specs   = new ArrayList<AttributeFinderSpecification>();
-        val methods = instance.getClass().getMethods();
-        for (Method method : methods) {
-            if (!declaresAnAttribute(method) || forwardsToAnotherMethod(method, methods)) {
-                continue;
-            }
+        val specs = new ArrayList<AttributeFinderSpecification>();
+        for (Method method : AttributeMethods.of(instance.getClass())) {
             try {
                 val spec = AttributeMethodSignatureProcessor.processAttributeMethod(instance, namespace, method);
                 if (spec != null) {
@@ -114,60 +108,18 @@ final class PipCatalog {
     }
 
     /**
-     * Whether a method is a bridge method that forwards to another of the public
-     * methods, which declares the attribute. The compiler copies the annotations
-     * of a method to its bridge methods. A bridge for a narrowed return type or
-     * parameter type is declared next to the method it forwards to, which declares
-     * the attribute as well. A bridge that makes a public method of a class that
-     * is not public accessible is the attribute method itself, also when a method
-     * next to it overloads it.
-     */
-    private static boolean forwardsToAnotherMethod(Method method, Method[] methods) {
-        if (!method.isBridge()) {
-            return false;
-        }
-        for (val other : methods) {
-            if (!other.isBridge() && declaresAnAttribute(other)
-                    && other.getDeclaringClass() == method.getDeclaringClass()
-                    && other.getName().equals(method.getName())
-                    && other.getParameterCount() == method.getParameterCount()
-                    && method.getReturnType().isAssignableFrom(other.getReturnType())
-                    && acceptsEveryParameterOf(method, other)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
      * An annotated method that is not public is not among the methods the
      * catalog reads, so its attribute would be missing without a word.
      */
     private static void requireEveryAttributeMethodPublic(Class<?> pipClass, String namespace) {
         for (Class<?> type = pipClass; type != null; type = type.getSuperclass()) {
             for (val method : type.getDeclaredMethods()) {
-                if (declaresAnAttribute(method) && !Modifier.isPublic(method.getModifiers())) {
+                if (AttributeMethods.declaresAnAttribute(method) && !Modifier.isPublic(method.getModifiers())) {
                     throw new PipLoadException(
                             ERROR_ATTRIBUTE_METHOD_NOT_PUBLIC.formatted(namespace, method.getName()));
                 }
             }
         }
-    }
-
-    private static boolean declaresAnAttribute(Method method) {
-        return method.isAnnotationPresent(Attribute.class) || method.isAnnotationPresent(EnvironmentAttribute.class);
-    }
-
-    /** Whether the bridge method takes every parameter the method it forwards to takes. */
-    private static boolean acceptsEveryParameterOf(Method bridge, Method target) {
-        val targetTypes = target.getParameterTypes();
-        val bridgeTypes = bridge.getParameterTypes();
-        for (int index = 0; index < targetTypes.length; index++) {
-            if (!bridgeTypes[index].isAssignableFrom(targetTypes[index])) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /**
