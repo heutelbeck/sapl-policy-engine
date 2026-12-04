@@ -729,6 +729,17 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Test
+        @DisplayName("a PIP with an attribute method that is not public is refused, because the attribute could never be called")
+        void whenAnAttributeMethodIsNotPublicThenLoadIsRefusedAndCatalogUnchanged() {
+            val handle = broker.load(new StaticPip());
+            val hidden = new NotPublicAttributePip();
+
+            assertThatThrownBy(() -> broker.load(hidden)).isInstanceOf(PipLoadException.class)
+                    .hasMessage(PipCatalog.ERROR_ATTRIBUTE_METHOD_NOT_PUBLIC.formatted("hidden", "secret"));
+            assertThat(broker.catalog()).containsExactly(handle);
+        }
+
+        @Test
         @DisplayName("partial-good then-collision PIP rolls back fully (first attribute also not registered)")
         void whenSecondAttributeCollidesThenFirstAlsoNotRegistered() {
             broker.load(new StaticPip());
@@ -1657,6 +1668,19 @@ class PolicyInformationPointAttributeBrokerTests {
 
     @PolicyInformationPoint(name = "inheriting")
     public static class InheritingPip extends InheritedStatus {
+    }
+
+    @PolicyInformationPoint(name = "hidden")
+    static class NotPublicAttributePip {
+        @EnvironmentAttribute
+        public static Value visible() {
+            return Value.of("visible");
+        }
+
+        @EnvironmentAttribute
+        private static Value secret() {
+            return Value.of("secret");
+        }
     }
 
     static class InheritedCheck {

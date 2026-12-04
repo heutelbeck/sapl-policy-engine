@@ -21,6 +21,7 @@ import static io.sapl.api.shared.NameValidator.requireValidLibraryName;
 import static io.sapl.compiler.util.KeywordValidator.requireNoKeyword;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,11 +48,12 @@ import lombok.val;
 @Slf4j
 final class PipCatalog {
 
-    static final String ERROR_ANNOTATION_MISSING    = "PIP class %s is not annotated with @PolicyInformationPoint.";
-    static final String ERROR_CATALOG_INVARIANT     = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this.";
-    static final String ERROR_LOAD_PROCESSOR_FAILED = "Failed to register PIP '%s': %s";
-    static final String ERROR_SPEC_COLLISION        = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
-    static final String ERROR_SPEC_DECLARED_TWICE   = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) is declared more than once.";
+    static final String ERROR_ATTRIBUTE_METHOD_NOT_PUBLIC = "Cannot register PIP '%s': the attribute method '%s' is not public.";
+    static final String ERROR_ANNOTATION_MISSING          = "PIP class %s is not annotated with @PolicyInformationPoint.";
+    static final String ERROR_CATALOG_INVARIANT           = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this.";
+    static final String ERROR_LOAD_PROCESSOR_FAILED       = "Failed to register PIP '%s': %s";
+    static final String ERROR_SPEC_COLLISION              = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
+    static final String ERROR_SPEC_DECLARED_TWICE         = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) is declared more than once.";
 
     // In the order the PIPs were loaded.
     private final Map<PipHandle, List<AttributeFinderSpecification>> loaded = new LinkedHashMap<>();
@@ -85,8 +87,10 @@ final class PipCatalog {
      * The attribute finders a PIP offers.
      *
      * @throws PipLoadException if an annotated method has an invalid signature
+     * or is not public
      */
     static List<AttributeFinderSpecification> extractSpecs(Object instance, String namespace) {
+        requireEveryAttributeMethodPublic(instance.getClass(), namespace);
         val specs   = new ArrayList<AttributeFinderSpecification>();
         val methods = instance.getClass().getMethods();
         for (Method method : methods) {
@@ -133,6 +137,21 @@ final class PipCatalog {
             }
         }
         return false;
+    }
+
+    /**
+     * An annotated method that is not public is not among the methods the
+     * catalog reads, so its attribute would be missing without a word.
+     */
+    private static void requireEveryAttributeMethodPublic(Class<?> pipClass, String namespace) {
+        for (Class<?> type = pipClass; type != null; type = type.getSuperclass()) {
+            for (val method : type.getDeclaredMethods()) {
+                if (declaresAnAttribute(method) && !Modifier.isPublic(method.getModifiers())) {
+                    throw new PipLoadException(
+                            ERROR_ATTRIBUTE_METHOD_NOT_PUBLIC.formatted(namespace, method.getName()));
+                }
+            }
+        }
     }
 
     private static boolean declaresAnAttribute(Method method) {
