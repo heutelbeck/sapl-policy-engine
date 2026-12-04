@@ -896,6 +896,18 @@ class BrokerStateTests {
         }
 
         @Test
+        @DisplayName("a subscriber a replaced source opened is no part of a dependency cycle of the source that replaced it")
+        void whenASourceIsReplacedThenTheSubscribersItOpenedCloseNoDependencyCycle() {
+            val driven = Driven.serving(A, B);
+            driven.open(A);
+            driven.openedBy(driven.sourceOf(A).attributeSubscriptionId(), B);
+            driven.load(A);
+            val ofB = driven.openedBy(driven.sourceOf(B).attributeSubscriptionId(), A);
+            driven.deliver(A, value("a1"));
+            assertThat(driven.notifications(ofB)).containsExactly(Map.of(A, value("a1")));
+        }
+
+        @Test
         @DisplayName("a subscriber no source opened never has the error, also for an attribute that is in a dependency cycle")
         void whenNoSourceOpenedASubscriberThenItIsNotInADependencyCycle() {
             val driven = Driven.serving(A);

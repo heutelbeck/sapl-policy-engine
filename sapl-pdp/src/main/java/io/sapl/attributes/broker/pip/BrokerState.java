@@ -275,7 +275,9 @@ final class BrokerState {
         final String                    name;
         final AttributeBindingsListener listener;
         // The attribute subscription whose source opened this subscriber, or null.
-        final @Nullable Long                       origin;
+        final @Nullable Long origin;
+        // The generation of the source that opened this subscriber. A later source of the origin did not.
+        final long                                 originGeneration;
         Set<AttributeFinderInvocation>             attributeDependencies  = Set.of();
         final Map<AttributeFinderInvocation, Long> attributeSubscriptions = new HashMap<>();
         // The binding of each invocation a notification of this subscriber has captured.
@@ -283,10 +285,11 @@ final class BrokerState {
         // The notifications of this subscriber are claimed: someone runs them until none is needed.
         boolean notifying;
 
-        SubscriberState(String name, AttributeBindingsListener listener, @Nullable Long origin) {
-            this.name     = name;
-            this.listener = listener;
-            this.origin   = origin;
+        SubscriberState(String name, AttributeBindingsListener listener, @Nullable Long origin, long originGeneration) {
+            this.name             = name;
+            this.listener         = listener;
+            this.origin           = origin;
+            this.originGeneration = originGeneration;
         }
     }
 
@@ -317,11 +320,19 @@ final class BrokerState {
         }
         val effects    = new Effects();
         val id         = nextNumber();
-        val subscriber = new SubscriberState(name, listener, origin);
+        val subscriber = new SubscriberState(name, listener, origin, generationOf(origin));
         subscribers.put(id, subscriber);
         applyAttributeDependencies(id, subscriber, attributeDependencies, now, effects);
         requestNotification(id, effects);
         return new Opened(id, effects);
+    }
+
+    private long generationOf(@Nullable Long attributeSubscriptionId) {
+        if (attributeSubscriptionId == null) {
+            return 0;
+        }
+        val attributeSubscription = attributeSubscriptions.get(attributeSubscriptionId);
+        return attributeSubscription == null ? 0 : attributeSubscription.generation;
     }
 
     /** Closes a subscriber. Closing one that is closed does nothing. */
@@ -619,7 +630,8 @@ final class BrokerState {
      * attribute subscription whose source opened it, and an attribute
      * subscription feeds every subscriber that depends on it. What an invocation
      * is about decides, not its options, so that neither asking for a fresh
-     * attribute subscription nor other options hide a dependency cycle.
+     * attribute subscription nor other options hide a dependency cycle. A
+     * subscriber a replaced source opened feeds nothing any more.
      */
     private boolean closesADependencyCycle(SubscriberState subscriber, AttributeFinderInvocation key) {
         if (subscriber.origin == null) {
@@ -639,7 +651,8 @@ final class BrokerState {
             }
             for (val dependent : attributeSubscription.subscribers.keySet()) {
                 val dependentSubscriber = subscribers.get(dependent);
-                if (dependentSubscriber != null && dependentSubscriber.origin != null) {
+                if (dependentSubscriber != null && dependentSubscriber.origin != null
+                        && dependentSubscriber.originGeneration == generationOf(dependentSubscriber.origin)) {
                     pending.add(dependentSubscriber.origin);
                 }
             }
