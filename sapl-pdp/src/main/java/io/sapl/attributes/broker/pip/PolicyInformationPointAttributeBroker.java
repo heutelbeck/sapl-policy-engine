@@ -19,6 +19,8 @@ package io.sapl.attributes.broker.pip;
 
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -150,11 +152,13 @@ import lombok.val;
 @Slf4j
 public final class PolicyInformationPointAttributeBroker implements AttributeBroker {
 
+    static final String ERROR_ATTRIBUTE_ARGUMENT_NULL                 = "An argument of an attribute dependency must not be null.";
     static final String ERROR_ATTRIBUTE_DEPENDENCY_NULL               = "An attribute dependency must not be null.";
     static final String ERROR_CLOCK_FAILED                            = "The clock of the attribute broker failed (engine invariant: reading the time must never throw). Observations are recorded at the epoch: {}";
     static final String ERROR_HANDLE_NOT_LOADED                       = "Cannot swap PIP: handle for '%s' is not currently loaded.";
     static final String ERROR_LISTENER_THREW                          = "The listener of subscription {} threw, which it must never do. This update is ignored: {}";
     static final String ERROR_REPOSITORY_FAILED                       = "The attribute repository failed: %s";
+    static final String ERROR_REPOSITORY_TOLD_NOTHING                 = "The attribute repository told nothing when a key was subscribed, which it must never do.";
     static final String ERROR_REPOSITORY_UNSUBSCRIBE                  = "Failed to unsubscribe the attribute '{}' at the attribute repository.";
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCIES_INVALID = "The listener of subscription {} returned no attribute dependencies, which it must never do. This update is ignored and the attribute dependencies stay as they are.";
     static final String ERROR_RETURNED_ATTRIBUTE_DEPENDENCY_NULL      = "The listener of subscription {} returned an attribute dependency that is null, which it must never do. This update is ignored and the attribute dependencies stay as they are.";
@@ -353,6 +357,10 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         if (initialDependencies.contains(null)) {
             throw new IllegalArgumentException(ERROR_ATTRIBUTE_DEPENDENCY_NULL);
         }
+        if (initialDependencies.stream()
+                .anyMatch(dependency -> dependency.arguments().stream().anyMatch(Objects::isNull))) {
+            throw new IllegalArgumentException(ERROR_ATTRIBUTE_ARGUMENT_NULL);
+        }
         val    origin = originOnThisThread();
         val    now    = now();
         Opened opened;
@@ -414,7 +422,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private void carryOut(Effects effects) {
         effects.released.forEach(PolicyInformationPointAttributeBroker::release);
         effects.unsubscribe.forEach(this::unsubscribe);
-        effects.subscribe.forEach(this::subscribe);
+        subscribe(effects.subscribe);
         effects.start.forEach(this::follow);
         effects.grace.forEach(this::awaitGracePeriod);
         effects.notify.forEach(this::requestNotification);
@@ -484,7 +492,33 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    private void subscribe(KeySubscription subscription) {
+    /**
+     * Subscribes every key of a step at the repository first and takes over
+     * what the repository told for all of them in one step, so that bindings
+     * the repository holds from one transaction become visible together.
+     */
+    private void subscribe(List<KeySubscription> subscriptions) {
+        if (subscriptions.isEmpty()) {
+            return;
+        }
+        val answers = new ArrayList<Supplier<Effects>>(subscriptions.size());
+        for (val subscription : subscriptions) {
+            answers.add(subscribe(subscription));
+        }
+        step(() -> {
+            val effects = new Effects();
+            answers.forEach(answer -> effects.include(answer.get()));
+            return effects;
+        });
+    }
+
+    /**
+     * Subscribes a key at the repository. A repository that fails against its
+     * contract, or tells nothing, makes the invocation an error value.
+     *
+     * @return the step that takes over what the repository told
+     */
+    private Supplier<Effects> subscribe(KeySubscription subscription) {
         val               repository = attributeRepository;
         SubscribedBinding told;
         try {
@@ -493,17 +527,19 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             val now   = now();
             val cause = failure instanceof RuntimeException ? failure
                     : new IllegalStateException(ERROR_REPOSITORY_FAILED.formatted(failure.getMessage()), failure);
-            step(() -> state.repositoryKeyFailed(subscription, Value.error(cause), now));
-            return;
+            return () -> state.repositoryKeyFailed(subscription, Value.error(cause), now);
         }
         val now = now();
-        step(() -> state.repositoryKeySubscribed(subscription, told, now));
+        if (told == null) {
+            return () -> state.repositoryKeyFailed(subscription, Value.error(ERROR_REPOSITORY_TOLD_NOTHING), now);
+        }
+        return () -> state.repositoryKeySubscribed(subscription, told, now);
     }
 
     private void unsubscribe(RepositoryKey key) {
         try {
             attributeRepository.unsubscribe(key);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             if (unsubscribeFailureLog.isDue()) {
                 log.warn(ERROR_REPOSITORY_UNSUBSCRIBE, key, e);
             }
@@ -573,7 +609,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private @Nullable Set<AttributeFinderInvocation> notify(long subscriberId, Notification notification) {
         Set<AttributeFinderInvocation> wanted;
         try {
-            wanted = notification.listener().onAttributeBindings(notification.bindings());
+            val returned = listen(notification);
+            // What the listener returned is read here, so that a failure to read it is contained as well.
+            wanted = returned == null ? null : new HashSet<>(returned);
         } catch (RuntimeException | Error e) {
             // Engine invariant: the listener must never throw. As a last resort this is
             // logged and survived. Nothing is thrown onto this thread, which sources share.
@@ -595,6 +633,20 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             return null;
         }
         return Set.copyOf(wanted);
+    }
+
+    /**
+     * Calls the listener of a subscriber. The listener of a subscriber that a
+     * source opened is code of that source, on whatever thread it runs, so that
+     * what it opens is known to come from that source.
+     */
+    private @Nullable Set<AttributeFinderInvocation> listen(Notification notification) {
+        val origin = notification.origin();
+        if (origin == null) {
+            return notification.listener().onAttributeBindings(notification.bindings());
+        }
+        return AttributeSourceCall.invoke(new Origin(this, origin),
+                () -> notification.listener().onAttributeBindings(notification.bindings()));
     }
 
     private @Nullable String subscriberName(long subscriberId) {

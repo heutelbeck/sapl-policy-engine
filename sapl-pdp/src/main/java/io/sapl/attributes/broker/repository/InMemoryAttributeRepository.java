@@ -148,16 +148,30 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
         }
     }
 
+    /**
+     * A binding whose time to live has passed is never told, also when its end
+     * has not been carried out yet: the bindings it ends with end then, as one
+     * transaction. Its update is told on a thread of its own, so that a broker
+     * that holds its lock while it subscribes is not called back.
+     */
     @Override
     public SubscribedBinding subscribe(@NonNull RepositoryKey key) {
+        SubscribedBinding answer;
+        List<Runnable>    told = List.of();
         synchronized (lock) {
             if (closed) {
                 return new SubscribedBinding(sequence, new Unavailable(Value.error(ERROR_CLOSED)));
             }
+            val group = groupOf.get(key);
+            if (group != null && group.hasEnded()) {
+                told = end(group);
+            }
             subscribed.merge(key, 1, Integer::sum);
             val binding = bindings.getOrDefault(key.pdpId(), Map.of()).get(key);
-            return new SubscribedBinding(sequence, binding == null ? UNBOUND : new Bound(binding));
+            answer = new SubscribedBinding(sequence, binding == null ? UNBOUND : new Bound(binding));
         }
+        told.forEach(Thread::startVirtualThread);
+        return answer;
     }
 
     @Override
@@ -246,8 +260,10 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     }
 
     private void scheduleExpiry(ExpiryGroup group, long publishedAt, Duration timeToLive) {
+        group.publishedAt = publishedAt;
+        group.timeToLive  = TimeUnit.NANOSECONDS.convert(timeToLive);
         val elapsed   = System.nanoTime() - publishedAt;
-        val remaining = Math.max(0L, TimeUnit.NANOSECONDS.convert(timeToLive) - elapsed);
+        val remaining = Math.max(0L, group.timeToLive - elapsed);
         group.timer = scheduler.schedule(() -> expire(group), remaining, TimeUnit.NANOSECONDS);
     }
 
@@ -259,26 +275,47 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     private void expire(ExpiryGroup group) {
         List<Runnable> told;
         synchronized (lock) {
-            val changed = new LinkedHashMap<RepositoryKey, BindingStatus>();
-            val pdpIds  = new HashSet<String>();
-            group.bound.forEach((key, expected) -> {
-                groupOf.remove(key, group);
-                val held = bindings.get(key.pdpId());
-                if (held != null && held.remove(key, expected)) {
-                    changed.put(key, UNBOUND);
-                    pdpIds.add(key.pdpId());
-                }
-            });
-            group.bound.clear();
-            told = updatesOf(changed);
-            pdpIds.forEach(this::forgetIfUnused);
+            told = end(group);
         }
         told.forEach(Thread::startVirtualThread);
+    }
+
+    /**
+     * Caller holds the lock. Unbinds the keys of a group as one transaction.
+     * A group that has ended already unbinds nothing.
+     *
+     * @return the update the listener is told
+     */
+    private List<Runnable> end(ExpiryGroup group) {
+        if (group.timer != null) {
+            group.timer.cancel(false);
+        }
+        val changed = new LinkedHashMap<RepositoryKey, BindingStatus>();
+        val pdpIds  = new HashSet<String>();
+        group.bound.forEach((key, expected) -> {
+            groupOf.remove(key, group);
+            val held = bindings.get(key.pdpId());
+            if (held != null && held.remove(key, expected)) {
+                changed.put(key, UNBOUND);
+                pdpIds.add(key.pdpId());
+            }
+        });
+        group.bound.clear();
+        val told = updatesOf(changed);
+        pdpIds.forEach(this::forgetIfUnused);
+        return told;
     }
 
     /** The bindings of one transaction that have the same time to live and end together. */
     private static final class ExpiryGroup {
         private final Map<RepositoryKey, RepositoryBinding> bound = new HashMap<>();
         private @Nullable ScheduledFuture<?>                timer;
+        // When the transaction took effect and how long its bindings live, in nanoseconds.
+        private long publishedAt;
+        private long timeToLive;
+
+        boolean hasEnded() {
+            return System.nanoTime() - publishedAt >= timeToLive;
+        }
     }
 }

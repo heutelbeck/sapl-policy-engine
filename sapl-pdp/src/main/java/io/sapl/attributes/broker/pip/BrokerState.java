@@ -105,6 +105,20 @@ final class BrokerState {
         final List<RepositoryKey> unsubscribe = new ArrayList<>();
         // The subscribers a notification is needed for.
         final List<Long> notify = new ArrayList<>();
+
+        /** Adds what another step leads to, so that both are carried out together. */
+        void include(Effects other) {
+            released.addAll(other.released);
+            start.addAll(other.start);
+            grace.addAll(other.grace);
+            subscribe.addAll(other.subscribe);
+            unsubscribe.addAll(other.unsubscribe);
+            for (val id : other.notify) {
+                if (!notify.contains(id)) {
+                    notify.add(id);
+                }
+            }
+        }
     }
 
     /**
@@ -150,10 +164,13 @@ final class BrokerState {
      *
      * @param listener the listener
      * @param bindings the attribute bindings captured for this notification
+     * @param origin the attribute subscription whose source opened the
+     * subscriber, or {@code null} if no source did
      */
     record Notification(
             AttributeBindingsListener listener,
-            Map<AttributeFinderInvocation, AttributeBinding> bindings) {}
+            Map<AttributeFinderInvocation, AttributeBinding> bindings,
+            @Nullable Long origin) {}
 
     /**
      * Something that runs outside the state and can be stopped: a source that is
@@ -374,7 +391,7 @@ final class BrokerState {
                 subscriber.deliveredBindings.put(invocation, current.sequence());
             }
         }
-        return new Notification(subscriber.listener, Map.copyOf(bindings));
+        return new Notification(subscriber.listener, Map.copyOf(bindings), subscriber.origin);
     }
 
     /**

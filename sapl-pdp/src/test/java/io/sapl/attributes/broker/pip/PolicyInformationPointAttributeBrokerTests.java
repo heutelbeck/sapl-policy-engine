@@ -55,8 +55,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.AbstractList;
+import java.util.AbstractSet;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.ConcurrentModificationException;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -714,6 +718,15 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Test
+        @DisplayName("a PIP whose attribute method narrows the return type of an interface method is loaded with its one attribute")
+        void whenAnAttributeMethodNarrowsTheReturnTypeOfAnInterfaceMethodThenThePipIsLoaded() {
+            val handle = broker.load(new NarrowingPip());
+
+            assertThat(broker.catalog()).containsExactly(handle);
+            assertThat(broker.resolve(envInvocation("narrowing.status"))).isPresent();
+        }
+
+        @Test
         @DisplayName("partial-good then-collision PIP rolls back fully (first attribute also not registered)")
         void whenSecondAttributeCollidesThenFirstAlsoNotRegistered() {
             broker.load(new StaticPip());
@@ -887,6 +900,31 @@ class PolicyInformationPointAttributeBrokerTests {
                     .untilAsserted(() -> assertThat(served.notifications).isNotEmpty());
             assertThat(refused).isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(PolicyInformationPointAttributeBroker.ERROR_ATTRIBUTE_DEPENDENCY_NULL);
+        }
+
+        @Test
+        @DisplayName("an attribute dependency with an argument that is null is refused before anything is opened, so a later subscriber of another attribute it named is served")
+        void whenAnArgumentIsNullThenOpenIsRefusedAndALaterSubscriberIsServed() {
+            try (val repository = new InMemoryAttributeRepository();
+                    val withRepository = new PolicyInformationPointAttributeBroker(repository)) {
+                withRepository.load(new ControllablePip());
+                val withNullArgument = new LinkedHashSet<AttributeFinderInvocation>();
+                withNullArgument.add(envInvocation("ctrl.latest", true));
+                withNullArgument.add(envInvocation("stored.value", false, Arrays.asList((Value) null)));
+                val refused    = catchThrowable(
+                        () -> withRepository.open("refused", withNullArgument, bindings -> withNullArgument));
+                val invocation = envInvocation("ctrl.latest", false);
+                val served     = new Recorder(Set.of(invocation));
+                withRepository.open("served", Set.of(invocation), served.asListener());
+
+                ControllablePip.awaitOpened(1);
+                ControllablePip.emitToAll(Value.of("v1"));
+
+                Awaitility.await().atMost(Duration.ofSeconds(2))
+                        .untilAsserted(() -> assertThat(served.notifications).isNotEmpty());
+                assertThat(refused).isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage(PolicyInformationPointAttributeBroker.ERROR_ATTRIBUTE_ARGUMENT_NULL);
+            }
         }
 
         @Test
@@ -1137,9 +1175,22 @@ class PolicyInformationPointAttributeBrokerTests {
                                                                  wanted.add(null);
                                                                  return wanted;
                                                              };
+            AttributeBindingsListener returnsAnUnreadableSet = bindings -> new AbstractSet<>() {
+                                                                 @Override
+                                                                 public Iterator<AttributeFinderInvocation> iterator() {
+                                                                     throw new ConcurrentModificationException(
+                                                                             "The set under test changes while it is read.");
+                                                                 }
+
+                                                                 @Override
+                                                                 public int size() {
+                                                                     return 1;
+                                                                 }
+                                                             };
             return List.of(arguments("throws an exception", throwsAnException),
                     arguments("throws an error", throwsAnError),
-                    arguments("returns an attribute dependency that is null", returnsANullDependency));
+                    arguments("returns an attribute dependency that is null", returnsANullDependency),
+                    arguments("returns attribute dependencies that cannot be read", returnsAnUnreadableSet));
         }
     }
 
@@ -1667,6 +1718,19 @@ class PolicyInformationPointAttributeBrokerTests {
         @EnvironmentAttribute(name = "value")
         public static Value second() {
             return Value.of("second");
+        }
+    }
+
+    interface StatusSource {
+        Value status();
+    }
+
+    @PolicyInformationPoint(name = "narrowing")
+    static class NarrowingPip implements StatusSource {
+        @Override
+        @EnvironmentAttribute
+        public TextValue status() {
+            return Value.of("available");
         }
     }
 

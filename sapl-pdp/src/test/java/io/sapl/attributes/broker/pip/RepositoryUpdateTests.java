@@ -20,15 +20,20 @@ package io.sapl.attributes.broker.pip;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 
+import io.sapl.api.attributes.EnvironmentAttribute;
+import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
+import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.Palette;
 import io.sapl.attributes.broker.AttributeRepository;
 import io.sapl.attributes.broker.repository.AttributeAssignment;
+import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
 import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.broker.repository.RepositoryKey;
 import io.sapl.attributes.broker.RepositoryUpdateListener;
@@ -60,7 +65,9 @@ import java.util.function.Consumer;
 @Timeout(20)
 @DisplayName("Applying updates of the repository and the meaning of explicit bindings")
 class RepositoryUpdateTests {
-    private static final RepositoryKey KEY = RepositoryKey.fromInvocation(invocation());
+    private static final RepositoryKey KEY    = RepositoryKey.fromInvocation(invocation());
+    private static final Value         FOUND  = Value.of("found by the PIP");
+    private static final Value         STORED = Value.of("stored in the repository");
 
     @Test
     @DisplayName("a key that is subscribed while the broker closes is unsubscribed again")
@@ -305,6 +312,100 @@ class RepositoryUpdateTests {
                     assertThat(values).isNotEmpty().containsOnly(Value.TRUE);
                 });
             }
+        }
+    }
+
+    @Test
+    @DisplayName("keys that move from an unloaded PIP to the repository become visible together, so a subscriber never sees values that never held together")
+    void whenAPipIsUnloadedThenTheKeysItServedMoveToTheRepositoryTogether() {
+        val left  = invocation("pair.left");
+        val right = invocation("pair.right");
+        val pairs = new CopyOnWriteArrayList<List<Value>>();
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            repository.publish(List.of(new BoundValue(RepositoryKey.fromInvocation(left), STORED, null),
+                    new BoundValue(RepositoryKey.fromInvocation(right), STORED, null)));
+            val pip = broker.load(new Pair());
+            try (val subscriber = broker.open("subscriber", Set.of(left, right), inputs -> {
+                pairs.add(List.of(inputs.get(left).value(), inputs.get(right).value()));
+                return Set.of(left, right);
+            })) {
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(pairs).containsExactly(List.of(FOUND, FOUND)));
+                pip.unload();
+                assertThat(pairs).containsExactly(List.of(FOUND, FOUND), List.of(STORED, STORED));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a repository that throws an Error when a key is unsubscribed does not keep a PIP that is loaded from taking the attribute over")
+    void whenUnsubscribingThrowsAnErrorThenALoadedPipStillTakesOver() {
+        val repository = new UpdateSource() {
+                           @Override
+                           public void unsubscribe(RepositoryKey key) {
+                               throw new AssertionError("The repository under test fails to unsubscribe.");
+                           }
+                       };
+        val invocation = invocation();
+        val values     = new CopyOnWriteArrayList<Value>();
+        val found      = new LatestSlotStream<Value>();
+        found.put(FOUND);
+        try (val broker = new PolicyInformationPointAttributeBroker(repository);
+                val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                    values.add(inputs.get(invocation).value());
+                    return Set.of(invocation);
+                })) {
+            val loading = catchThrowable(() -> broker.load(new Palette(() -> found)));
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(Value.UNDEFINED, FOUND));
+            assertThat(loading).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("a repository that tells nothing when a key is subscribed makes the attribute an error value instead of keeping the value of an unloaded PIP")
+    void whenTheRepositoryTellsNothingThenTheAttributeIsAnErrorValue() {
+        val repository = new UpdateSource() {
+                           @Override
+                           public SubscribedBinding subscribe(RepositoryKey key) {
+                               super.subscribe(key);
+                               return null;
+                           }
+                       };
+        val invocation = invocation();
+        val values     = new CopyOnWriteArrayList<Value>();
+        val found      = new LatestSlotStream<Value>();
+        found.put(FOUND);
+        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            val pip = broker.load(new Palette(() -> found));
+            try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
+                values.add(inputs.get(invocation).value());
+                return Set.of(invocation);
+            })) {
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(values).containsExactly(FOUND));
+                pip.unload();
+                assertThat(values).containsExactly(FOUND,
+                        Value.error(PolicyInformationPointAttributeBroker.ERROR_REPOSITORY_TOLD_NOTHING));
+            }
+        }
+    }
+
+    /** A PIP with two attributes whose values it found together. */
+    @PolicyInformationPoint(name = "pair")
+    static final class Pair {
+        @EnvironmentAttribute
+        public Stream<Value> left() {
+            return holding(FOUND);
+        }
+
+        @EnvironmentAttribute
+        public Stream<Value> right() {
+            return holding(FOUND);
+        }
+
+        private static Stream<Value> holding(Value value) {
+            val stream = new LatestSlotStream<Value>();
+            stream.put(value);
+            return stream;
         }
     }
 

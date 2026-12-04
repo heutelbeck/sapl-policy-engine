@@ -21,6 +21,7 @@ import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.LIMIT;
 import static io.sapl.attributes.broker.pip.AttributeSourceReplacementTests.invocation;
+import static io.sapl.attributes.broker.pip.BrokerStateTests.fresh;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -406,6 +407,37 @@ class AttributeSourceConnectionTests {
                 assertThat(circular.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
                         .isEqualTo(Value.error(BrokerState.ERROR_DEPENDENCY_CYCLE));
                 assertThat(nested.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.UNDEFINED);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("the listener of a subscriber that a source opened is code of that source: a fresh invocation of the attribute of the source that it opens is a dependency cycle")
+    void whenTheListenerOfANestedSubscriberOpensTheAttributeOfItsSourceFreshThenThatIsADependencyCycle()
+            throws Exception {
+        val remote      = invocation();
+        val independent = invocation("ward.available");
+        val again       = fresh(remote);
+        val calls       = new AtomicInteger();
+        val circular    = new CompletableFuture<Value>();
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            broker.load(new Palette(() -> {
+                // Bounded, so that a chain of sources that a missed dependency cycle starts comes to an end.
+                if (calls.incrementAndGet() <= 3) {
+                    broker.open("nested", Set.of(independent), inputs -> {
+                        broker.open("circular", Set.of(again), nestedInputs -> {
+                            circular.complete(nestedInputs.get(again).value());
+                            return Set.of(again);
+                        });
+                        return Set.of(independent);
+                    });
+                }
+                return new LatestSlotStream<>();
+            }));
+            try (val subscriber = broker.open("outer", Set.of(remote), inputs -> Set.of(remote))) {
+                assertThat(circular.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
+                        .isEqualTo(Value.error(BrokerState.ERROR_DEPENDENCY_CYCLE));
+                assertThat(calls).hasValue(1);
             }
         }
     }

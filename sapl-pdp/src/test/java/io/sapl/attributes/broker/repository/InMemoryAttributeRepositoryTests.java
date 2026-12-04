@@ -43,14 +43,18 @@ import java.util.Map;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 
+import static java.lang.invoke.MethodHandles.lookup;
+import static java.lang.invoke.MethodHandles.privateLookupIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -387,6 +391,38 @@ class InMemoryAttributeRepositoryTests {
         } finally {
             release.complete(null);
         }
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("a key whose time to live has passed is read as unbound when it is subscribed, also before its end has been carried out, and its end is told")
+    void whenTheTimeToLiveHasPassedThenASubscriptionReadsTheKeyAsUnbound() throws Exception {
+        val key        = repoKey("access.grant");
+        val timeToLive = Duration.ofMillis(20);
+        val release    = new CountDownLatch(1);
+        // The repository ends bindings on one thread. While it is busy, no end is carried out.
+        val busy = expiryScheduler().submit(() -> {
+            release.await();
+            return null;
+        });
+        try (val watch = new Watch(key)) {
+            repository.publish(key, Value.TRUE, timeToLive);
+            Thread.sleep(timeToLive.multipliedBy(5));
+            val subscribed = repository.subscribe(key);
+            assertThat(subscribed.status()).isEqualTo(new BindingStatus.Unbound());
+            Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(
+                    () -> assertThat(watch.values(key)).containsExactly(List.of(Value.TRUE), List.of(Value.UNDEFINED)));
+            assertThat(watch.updates.getLast().sequence()).isEqualTo(subscribed.sequence());
+        } finally {
+            release.countDown();
+            busy.get(2, TimeUnit.SECONDS);
+        }
+    }
+
+    private ScheduledExecutorService expiryScheduler() throws ReflectiveOperationException {
+        val type = InMemoryAttributeRepository.class;
+        return (ScheduledExecutorService) privateLookupIn(type, lookup())
+                .findVarHandle(type, "scheduler", ScheduledExecutorService.class).get(repository);
     }
 
     /** Observes one key and completes when the key was bound and then lost its binding. */

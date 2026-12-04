@@ -89,7 +89,9 @@ final class PipCatalog {
     static List<AttributeFinderSpecification> extractSpecs(Object instance, String namespace) {
         val specs = new ArrayList<AttributeFinderSpecification>();
         for (Method method : instance.getClass().getMethods()) {
-            if (!method.isAnnotationPresent(Attribute.class)
+            // The compiler copies the annotations of a method to its bridge methods, which declare no attribute of
+            // their own.
+            if (method.isBridge() || !method.isAnnotationPresent(Attribute.class)
                     && !method.isAnnotationPresent(EnvironmentAttribute.class)) {
                 continue;
             }

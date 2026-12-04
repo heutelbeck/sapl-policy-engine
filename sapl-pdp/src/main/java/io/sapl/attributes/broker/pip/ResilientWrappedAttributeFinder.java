@@ -234,17 +234,18 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
     /**
      * Exponential backoff with 50% jitter. Delay for retry index
      * {@code n} is {@code base * 2^n}, then offset by a uniform
-     * random in {@code [-50%, +50%]}. Capped at one hour to avoid
-     * overflow on very large indices. Total by contract: it returns a
-     * non-negative {@link Duration} for every {@code retryIndex >= 0}
-     * and never throws, so the retries of the reader thread cannot fail here.
+     * random in {@code [-50%, +50%]}. The delay, jitter included, is capped
+     * at one hour. A positive base shorter than a millisecond counts as one
+     * millisecond. Total by contract: it returns a non-negative
+     * {@link Duration} for every {@code retryIndex >= 0} and never throws, so
+     * the retries of the reader thread cannot fail here.
      */
     static Duration jitteredBackoff(Duration base, int retryIndex) {
-        long baseMillis = base.toMillis();
-        if (baseMillis <= 0) {
+        if (!base.isPositive()) {
             return Duration.ZERO;
         }
-        long capMillis = Duration.ofHours(1).toMillis();
+        long capMillis  = Duration.ofHours(1).toMillis();
+        long baseMillis = base.compareTo(Duration.ofHours(1)) >= 0 ? capMillis : Math.max(1, base.toMillis());
         long shifted;
         if (retryIndex >= 62 || baseMillis > (capMillis >> retryIndex)) {
             // Shift would overflow or exceed the cap. Clamp to the cap.
@@ -257,7 +258,7 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
             return Duration.ofMillis(shifted);
         }
         long jittered = shifted + ThreadLocalRandom.current().nextLong(-jitterRange, jitterRange + 1);
-        return Duration.ofMillis(Math.max(1, jittered));
+        return Duration.ofMillis(Math.clamp(jittered, 1, capMillis));
     }
 
     /**
@@ -296,15 +297,20 @@ final class ResilientWrappedAttributeFinder implements Stream<Value> {
 
     /**
      * The first value of a stream within the deadline. A deadline that has passed
-     * when the raw attribute finder returned is a time out, also when the stream
-     * has a value or its end ready.
+     * when the raw attribute finder returned, or when the first value or the end
+     * of the stream is read, is a time out, also when the stream has a value or
+     * its end ready.
      */
     private static Value firstValue(Stream<Value> raw, long deadline) throws InterruptedException, TimeoutException {
         val remaining = deadline - System.nanoTime();
         if (remaining <= 0) {
             throw new TimeoutException();
         }
-        return raw.awaitNext(Duration.ofNanos(remaining));
+        val first = raw.awaitNext(Duration.ofNanos(remaining));
+        if (deadline - System.nanoTime() <= 0) {
+            throw new TimeoutException();
+        }
+        return first;
     }
 
     private void drain(Stream<Value> raw) throws InterruptedException {

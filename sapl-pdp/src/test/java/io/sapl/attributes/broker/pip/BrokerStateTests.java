@@ -250,7 +250,7 @@ class BrokerStateTests {
         }
     }
 
-    private static AttributeFinderInvocation fresh(AttributeFinderInvocation invocation) {
+    static AttributeFinderInvocation fresh(AttributeFinderInvocation invocation) {
         val options = invocation.options();
         return new AttributeFinderInvocation(invocation.pdpId(), invocation.attributeName(), invocation.entity(),
                 invocation.arguments(), new AttributeOptions(options.initialTimeOut(), options.pollInterval(),
