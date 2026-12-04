@@ -226,7 +226,11 @@ class BrokerStateTests {
          */
         List<Map<AttributeFinderInvocation, Value>> notifications(long subscriber) {
             val notifications = new ArrayList<Map<AttributeFinderInvocation, Value>>();
-            var notification  = start(subscriber);
+            // As the broker, run the notifications only when a state transition asked for them.
+            if (!requested.removeIf(requestedSubscriber -> requestedSubscriber == subscriber)) {
+                return notifications;
+            }
+            var notification = start(subscriber);
             while (notification != null) {
                 notifications.add(notification);
                 carryOut(state.finishNotification(subscriber, null, now()));
