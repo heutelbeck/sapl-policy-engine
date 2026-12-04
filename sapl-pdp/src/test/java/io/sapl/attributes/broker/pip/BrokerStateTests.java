@@ -728,6 +728,23 @@ class BrokerStateTests {
         }
 
         @Test
+        @DisplayName("an attribute the repository takes over again is never captured with its old value beside a newer value of one transaction")
+        void whenTheRepositoryTakesOverAgainThenTheOldValueIsNotCapturedBesideANewerOne() {
+            val driven     = Driven.withRepositoryServing();
+            val subscriber = driven.open(A, X);
+            driven.answer(driven.subscriptionOf(X), Map.of(A, present("false"), X, present("false")));
+            driven.notifications(subscriber);
+            driven.load(A);
+            driven.unload(A);
+            // One transaction set both to true. Its change arrives before the answer to the new subscription of A.
+            driven.change(Map.of(A, present("true"), X, present("true")));
+            val beforeTheAnswer = driven.notifications(subscriber);
+            driven.answer(A, present("true"));
+            assertThat(beforeTheAnswer).isEmpty();
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("true"), X, value("true")));
+        }
+
+        @Test
         @DisplayName("a value of a source that was replaced changes nothing")
         void whenAReplacedSourceDeliversThenItsValueIsIgnored() {
             val driven     = Driven.serving(A);

@@ -795,9 +795,16 @@ final class BrokerState {
      * collected: an attribute dependency whose binding was never delivered leads
      * to a notification once every attribute dependency is bound. Updates are not
      * held back: a new binding of an attribute dependency whose binding was
-     * delivered before leads to a notification at once.
+     * delivered before leads to a notification at once. A subscriber with a
+     * binding that waits for the answer of the repository gets no notification
+     * until the answer is in place: that binding stems from before, and a change
+     * that arrived in the meantime may have bound other attribute dependencies
+     * to newer values of the same transaction.
      */
     private boolean needsNotification(SubscriberState subscriber) {
+        if (holdsABindingThatAwaitsTheRepository(subscriber)) {
+            return false;
+        }
         boolean allDependenciesBound       = true;
         boolean hasUndeliveredFirstBinding = false;
         for (val invocation : subscriber.attributeDependencies) {
@@ -815,6 +822,24 @@ final class BrokerState {
             }
         }
         return allDependenciesBound && hasUndeliveredFirstBinding;
+    }
+
+    /**
+     * Whether an attribute dependency of a subscriber has a binding while the
+     * repository serves it through an address it has not answered yet.
+     */
+    private boolean holdsABindingThatAwaitsTheRepository(SubscriberState subscriber) {
+        for (val id : subscriber.attributeSubscriptions.values()) {
+            val attributeSubscription = attributeSubscriptions.get(id);
+            if (attributeSubscription != null && attributeSubscription.binding != null
+                    && attributeSubscription.source instanceof Source.Repository(var address)) {
+                val subscribed = subscribedAddresses.get(address);
+                if (subscribed != null && subscribed.value == null) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
