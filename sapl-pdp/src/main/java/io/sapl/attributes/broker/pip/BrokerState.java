@@ -216,6 +216,9 @@ final class BrokerState {
 
         record Nothing() implements Source {}
 
+        // A source that could not be connected. Whatever the catalog names takes its place.
+        record Failed() implements Source {}
+
         record Repository(AttributeAddress address) implements Source {}
     }
 
@@ -237,6 +240,7 @@ final class BrokerState {
     }
 
     private static final Source NOTHING = new Source.Nothing();
+    private static final Source FAILED  = new Source.Failed();
 
     private static final class AttributeSubscriptionState {
         final AttributeFinderInvocation invocation;
@@ -421,7 +425,8 @@ final class BrokerState {
     /**
      * A source that could not be connected is not a reason to end a subscription.
      * The attribute subscription is left without a source and holds the failure
-     * as an error value, until the catalog names a source for it again.
+     * as an error value, until the next change of the catalog attaches what the
+     * catalog names then: an attribute finder, or the repository.
      */
     Effects sourceFailed(long attributeSubscriptionId, long generation, Value failure, Instant now) {
         val effects               = new Effects();
@@ -431,7 +436,7 @@ final class BrokerState {
         }
         detachSource(attributeSubscriptionId, effects);
         attributeSubscription.generation++;
-        attributeSubscription.source = NOTHING;
+        attributeSubscription.source = FAILED;
         attributeSubscription.bind(failure, now);
         requestNotifications(attributeSubscriptionId, effects);
         return effects;
@@ -461,14 +466,26 @@ final class BrokerState {
                 continue;
             }
             val desired = resolve.apply(attributeSubscription.invocation);
-            val current = attributeSubscription.source instanceof Source.Pip(var specification) ? specification : null;
-            if (desired != current) {
+            if (!isServedBy(attributeSubscription.source, desired)) {
                 detachSource(id, effects);
                 attachSource(id, desired, now, effects);
                 requestNotifications(id, effects);
             }
         }
         return effects;
+    }
+
+    /**
+     * Whether a source is the one the catalog names: the attribute finder, otherwise the repository if there is one.
+     */
+    private boolean isServedBy(Source source, @Nullable AttributeFinderSpecification desired) {
+        if (desired != null) {
+            return source instanceof Source.Pip(var specification) && specification == desired;
+        }
+        if (hasRepository) {
+            return source instanceof Source.Repository;
+        }
+        return source instanceof Source.Nothing;
     }
 
     /**

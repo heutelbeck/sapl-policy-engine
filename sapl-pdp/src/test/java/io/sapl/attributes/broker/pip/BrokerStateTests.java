@@ -728,6 +728,20 @@ class BrokerStateTests {
         }
 
         @Test
+        @DisplayName("an attribute whose attribute finder could not be connected is taken over by the repository once that finder is unloaded")
+        void whenAnAttributeFinderThatCouldNotBeConnectedIsUnloadedThenTheRepositoryTakesOver() {
+            val driven     = Driven.withRepositoryServing(A);
+            val subscriber = driven.open(A);
+            val source     = driven.sourceOf(A);
+            driven.carryOut(driven.state.sourceFailed(source.attributeSubscriptionId(), source.generation(), OUTAGE,
+                    driven.now()));
+            driven.notifications(subscriber);
+            driven.unload(A);
+            driven.answer(A, present("stored"));
+            assertThat(driven.notifications(subscriber)).containsExactly(Map.of(A, value("stored")));
+        }
+
+        @Test
         @DisplayName("an attribute the repository takes over again is never captured with its old value beside a newer value of one transaction")
         void whenTheRepositoryTakesOverAgainThenTheOldValueIsNotCapturedBesideANewerOne() {
             val driven     = Driven.withRepositoryServing();
