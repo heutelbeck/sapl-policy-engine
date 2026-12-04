@@ -721,6 +721,14 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Test
+        @DisplayName("a public PIP that inherits its attribute method from a class that is not public and overloads it is loaded with that attribute")
+        void whenAPublicPipOverloadsAnAttributeMethodItInheritsFromAClassThatIsNotPublicThenTheAttributeIsLoaded() {
+            broker.load(new OverloadingInheritingPip());
+
+            assertThat(broker.resolve(envInvocation("overloading.check", false, List.of(Value.of(1))))).isPresent();
+        }
+
+        @Test
         @DisplayName("partial-good then-collision PIP rolls back fully (first attribute also not registered)")
         void whenSecondAttributeCollidesThenFirstAlsoNotRegistered() {
             broker.load(new StaticPip());
@@ -1649,6 +1657,20 @@ class PolicyInformationPointAttributeBrokerTests {
 
     @PolicyInformationPoint(name = "inheriting")
     public static class InheritingPip extends InheritedStatus {
+    }
+
+    static class InheritedCheck {
+        @EnvironmentAttribute
+        public Value check(Value argument) {
+            return argument;
+        }
+    }
+
+    @PolicyInformationPoint(name = "overloading")
+    public static class OverloadingInheritingPip extends InheritedCheck {
+        public TextValue check(TextValue argument) {
+            return argument;
+        }
     }
 
     @PolicyInformationPoint(name = "static")

@@ -90,8 +90,7 @@ final class PipCatalog {
         val specs   = new ArrayList<AttributeFinderSpecification>();
         val methods = instance.getClass().getMethods();
         for (Method method : methods) {
-            if (forwardsToAnotherMethod(method, methods) || !method.isAnnotationPresent(Attribute.class)
-                    && !method.isAnnotationPresent(EnvironmentAttribute.class)) {
+            if (!declaresAnAttribute(method) || forwardsToAnotherMethod(method, methods)) {
                 continue;
             }
             try {
@@ -114,16 +113,18 @@ final class PipCatalog {
      * Whether a method is a bridge method that forwards to another of the public
      * methods, which declares the attribute. The compiler copies the annotations
      * of a method to its bridge methods. A bridge for a narrowed return type or
-     * parameter type is declared next to the method it forwards to. A bridge that
-     * makes a public method of a class that is not public accessible is the only
-     * public method of its signature, so it is the attribute method.
+     * parameter type is declared next to the method it forwards to, which declares
+     * the attribute as well. A bridge that makes a public method of a class that
+     * is not public accessible is the attribute method itself, also when a method
+     * next to it overloads it.
      */
     private static boolean forwardsToAnotherMethod(Method method, Method[] methods) {
         if (!method.isBridge()) {
             return false;
         }
         for (val other : methods) {
-            if (!other.isBridge() && other.getDeclaringClass() == method.getDeclaringClass()
+            if (!other.isBridge() && declaresAnAttribute(other)
+                    && other.getDeclaringClass() == method.getDeclaringClass()
                     && other.getName().equals(method.getName())
                     && other.getParameterCount() == method.getParameterCount()
                     && method.getReturnType().isAssignableFrom(other.getReturnType())
@@ -132,6 +133,10 @@ final class PipCatalog {
             }
         }
         return false;
+    }
+
+    private static boolean declaresAnAttribute(Method method) {
+        return method.isAnnotationPresent(Attribute.class) || method.isAnnotationPresent(EnvironmentAttribute.class);
     }
 
     /** Whether the bridge method takes every parameter the method it forwards to takes. */
