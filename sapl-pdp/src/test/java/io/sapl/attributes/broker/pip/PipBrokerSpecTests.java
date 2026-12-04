@@ -566,6 +566,32 @@ class PipBrokerSpecTests {
                 broker.close();
             }
         }
+
+        @Test
+        @DisplayName("swap to a PIP that stays silent until its retries are used up: the error of the used up retries replaces the prior value, so that a broken PIP is not hidden behind it")
+        void whenSwappingToASilentPipWithoutRetriesThenTheErrorReplacesThePriorValue() {
+            val broker = new PolicyInformationPointAttributeBroker();
+            try {
+                val v1Handle = broker.load(new InstrumentedPip());
+                val k        = invocation("instrumented.tracked", false, Duration.ofMillis(60), 0L);
+                val r        = new Recorder(Set.of(k));
+                try (val ignored = broker.open("s1", Set.of(k), r.asListener())) {
+                    InstrumentedPip.awaitOpened(1);
+                    InstrumentedPip.emitToAll(Value.of("v1"));
+                    Awaitility.await().atMost(AWAIT)
+                            .untilAsserted(() -> assertThat(lastValue(r, k)).isEqualTo(Value.of("v1")));
+
+                    broker.swap(v1Handle, new InstrumentedPip());
+
+                    val exhausted = Value.error(ResilientWrappedAttributeFinder.ERROR_RETRIES_EXHAUSTED.formatted(
+                            "instrumented.tracked", ResilientWrappedAttributeFinder.ERROR_TIME_OUT.formatted(60L)));
+                    Awaitility.await().atMost(AWAIT)
+                            .untilAsserted(() -> assertThat(lastValue(r, k)).isEqualTo(exhausted));
+                }
+            } finally {
+                broker.close();
+            }
+        }
     }
 
     /**
