@@ -187,6 +187,24 @@ class StreamTests {
     class WatchdogNonInterference {
 
         @Test
+        @DisplayName("a read that fails leaves no watchdog behind that interrupts the caller later")
+        void whenTheReadFailsThenTheCallerIsNotInterruptedAtTheDeadline() {
+            val failing = new FailingStream();
+            assertThatThrownBy(() -> failing.awaitNext(SHORT_TIMEOUT)).isSameAs(FailingStream.FAILURE);
+            // A watchdog left behind would interrupt this wait at the deadline of the failed read.
+            assertThat(sleepsUninterrupted(SHORT_TIMEOUT.multipliedBy(4))).isTrue();
+        }
+
+        private static boolean sleepsUninterrupted(Duration duration) {
+            try {
+                Thread.sleep(duration);
+                return true;
+            } catch (InterruptedException interrupted) {
+                return false;
+            }
+        }
+
+        @Test
         @DisplayName("watchdog firing concurrently with successful value does not affect caller")
         void whenWatchdogFiresAtSameInstantAsValueArrivesThenNoSpuriousInterrupt() {
             // Stress the race intentionally: the publish thread sleeps for the
@@ -275,6 +293,27 @@ class StreamTests {
             val state = testThread.getState();
             return state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING;
         });
+    }
+
+    /** A stream whose blocking read always fails. */
+    private static final class FailingStream implements Stream<String> {
+
+        static final IllegalStateException FAILURE = new IllegalStateException("The read under test failed.");
+
+        @Override
+        public String awaitNext() {
+            throw FAILURE;
+        }
+
+        @Override
+        public Poll<String> tryNext() {
+            return Poll.done();
+        }
+
+        @Override
+        public void close() {
+            // Nothing to release.
+        }
     }
 
     /**
