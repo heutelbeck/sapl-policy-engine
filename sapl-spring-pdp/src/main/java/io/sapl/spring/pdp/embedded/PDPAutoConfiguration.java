@@ -325,8 +325,8 @@ public class PDPAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    InMemoryAttributeRepository inMemoryAttributeRepository() {
-        return new InMemoryAttributeRepository();
+    InMemoryAttributeRepository inMemoryAttributeRepository(EmbeddedPDPProperties properties) {
+        return new InMemoryAttributeRepository(properties.getAttributeRepository().getCapacity());
     }
 
     @Bean

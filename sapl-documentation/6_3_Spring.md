@@ -963,6 +963,7 @@ The full property list.
 | `io.sapl.pdp.embedded.policies-path` | `/policies` | Directory containing `.sapl` policy files. |
 | `io.sapl.pdp.embedded.config-path` | `/policies` | Directory containing the `pdp.json` configuration file. |
 | `io.sapl.pdp.embedded.function-cache-size` | `10000` | Maximum number of cached pure-function results. SAPL functions are side-effect-free, so the PDP caches results across evaluations using a Window-TinyLFU policy. Set to `0` to disable caching. |
+| `io.sapl.pdp.embedded.attribute-repository.capacity` | `1024` | Maximum number of published transactions that may wait in the attribute repository to be applied. A transaction published while this many wait is rejected. Must be at least `1`. |
 | `io.sapl.pdp.embedded.metrics-enabled` | `false` | Record PDP decision metrics for Prometheus through Micrometer. |
 | `io.sapl.pdp.embedded.print-trace` | `false` | Log the full JSON evaluation trace on each decision. Verbose, for debugging. |
 | `io.sapl.pdp.embedded.print-json-report` | `false` | Log the JSON decision report on each decision. |

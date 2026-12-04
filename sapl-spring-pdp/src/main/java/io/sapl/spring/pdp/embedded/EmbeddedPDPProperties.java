@@ -17,6 +17,8 @@
  */
 package io.sapl.spring.pdp.embedded;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -29,6 +31,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
 
 /**
  * Configuration properties for the embedded PDP.
@@ -110,6 +114,13 @@ public class EmbeddedPDPProperties {
     private SecretsProperties secrets = new SecretsProperties();
 
     /**
+     * Configuration of the attribute repository that holds the attributes the
+     * application publishes for policies.
+     */
+    @Valid
+    private AttributeRepositoryProperties attributeRepository = new AttributeRepositoryProperties();
+
+    /**
      * Configuration for remote bundle fetching.
      * Only used when pdpConfigType is REMOTE_BUNDLES.
      */
@@ -146,6 +157,20 @@ public class EmbeddedPDPProperties {
          */
         REMOTE_BUNDLES
 
+    }
+
+    /**
+     * Configuration of the attribute repository.
+     */
+    @Data
+    public static class AttributeRepositoryProperties {
+
+        /**
+         * How many published transactions may wait to be applied. A transaction
+         * published while this many wait is rejected. Must be at least one.
+         */
+        @Min(1)
+        private int capacity = InMemoryAttributeRepository.DEFAULT_CAPACITY;
     }
 
     /**
