@@ -87,11 +87,10 @@ final class PipCatalog {
      * @throws PipLoadException if an annotated method has an invalid signature
      */
     static List<AttributeFinderSpecification> extractSpecs(Object instance, String namespace) {
-        val specs = new ArrayList<AttributeFinderSpecification>();
-        for (Method method : instance.getClass().getMethods()) {
-            // The compiler copies the annotations of a method to its bridge methods, which declare no attribute of
-            // their own.
-            if (method.isBridge() || !method.isAnnotationPresent(Attribute.class)
+        val specs   = new ArrayList<AttributeFinderSpecification>();
+        val methods = instance.getClass().getMethods();
+        for (Method method : methods) {
+            if (forwardsToAnotherMethod(method, methods) || !method.isAnnotationPresent(Attribute.class)
                     && !method.isAnnotationPresent(EnvironmentAttribute.class)) {
                 continue;
             }
@@ -109,6 +108,42 @@ final class PipCatalog {
             }
         }
         return specs;
+    }
+
+    /**
+     * Whether a method is a bridge method that forwards to another of the public
+     * methods, which declares the attribute. The compiler copies the annotations
+     * of a method to its bridge methods. A bridge for a narrowed return type or
+     * parameter type is declared next to the method it forwards to. A bridge that
+     * makes a public method of a class that is not public accessible is the only
+     * public method of its signature, so it is the attribute method.
+     */
+    private static boolean forwardsToAnotherMethod(Method method, Method[] methods) {
+        if (!method.isBridge()) {
+            return false;
+        }
+        for (val other : methods) {
+            if (!other.isBridge() && other.getDeclaringClass() == method.getDeclaringClass()
+                    && other.getName().equals(method.getName())
+                    && other.getParameterCount() == method.getParameterCount()
+                    && method.getReturnType().isAssignableFrom(other.getReturnType())
+                    && acceptsEveryParameterOf(method, other)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the bridge method takes every parameter the method it forwards to takes. */
+    private static boolean acceptsEveryParameterOf(Method bridge, Method target) {
+        val targetTypes = target.getParameterTypes();
+        val bridgeTypes = bridge.getParameterTypes();
+        for (int index = 0; index < targetTypes.length; index++) {
+            if (!bridgeTypes[index].isAssignableFrom(targetTypes[index])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

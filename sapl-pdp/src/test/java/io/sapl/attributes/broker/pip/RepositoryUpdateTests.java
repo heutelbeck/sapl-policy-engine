@@ -389,6 +389,57 @@ class RepositoryUpdateTests {
         }
     }
 
+    @Test
+    @DisplayName("closing the broker takes back a key the repository has subscribed, also while the subscription of another key of the same step is pending")
+    void whenTheBrokerClosesWhileAnotherKeyIsPendingThenAKeyTheRepositorySubscribedIsTakenBack() throws Exception {
+        val left       = invocation("pair.left");
+        val right      = invocation("pair.right");
+        val entered    = new CompletableFuture<Void>();
+        val release    = new CompletableFuture<Void>();
+        val repository = new UpdateSource() {
+                           @Override
+                           public SubscribedBinding subscribe(RepositoryKey key) {
+                               // The first key is subscribed at once, the second waits.
+                               if (subscribed.get() == 1) {
+                                   entered.complete(null);
+                                   release.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
+                               }
+                               return super.subscribe(key);
+                           }
+                       };
+        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            val pip = broker.load(new Pair());
+            broker.open("subscriber", Set.of(left, right), inputs -> Set.of(left, right));
+            val unloading = CompletableFuture.runAsync(pip::unload, Thread::startVirtualThread);
+            try {
+                entered.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+                broker.close();
+                assertThat(repository.unsubscribed).hasValue(1);
+            } finally {
+                release.complete(null);
+            }
+            unloading.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+            assertThat(repository.unsubscribed).hasValue(2);
+        }
+    }
+
+    @Test
+    @DisplayName("a repository that subscribes a key and tells nothing gets the subscription back, so it keeps no subscription nobody takes back")
+    void whenTheRepositoryTellsNothingThenTheKeyIsUnsubscribed() {
+        val repository = new UpdateSource() {
+                           @Override
+                           public SubscribedBinding subscribe(RepositoryKey key) {
+                               super.subscribe(key);
+                               return null;
+                           }
+                       };
+        val invocation = invocation();
+        try (val broker = new PolicyInformationPointAttributeBroker(repository);
+                val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> Set.of(invocation))) {
+            assertThat(repository.unsubscribed).hasValue(repository.subscribed.get()).hasValue(1);
+        }
+    }
+
     /** A PIP with two attributes whose values it found together. */
     @PolicyInformationPoint(name = "pair")
     static final class Pair {

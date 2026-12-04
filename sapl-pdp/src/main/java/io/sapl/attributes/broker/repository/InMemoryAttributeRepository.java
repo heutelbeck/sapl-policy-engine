@@ -18,6 +18,8 @@
 package io.sapl.attributes.broker.repository;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -150,8 +152,9 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
 
     /**
      * A binding whose time to live has passed is never told, also when its end
-     * has not been carried out yet: the bindings it ends with end then, as one
-     * transaction. Its update is told on a thread of its own, so that a broker
+     * has not been carried out yet. Every group of bindings whose time to live
+     * has passed ends then, in the order of their ends, each group as one
+     * transaction. Each update is told on a thread of its own, so that a broker
      * that holds its lock while it subscribes is not called back.
      */
     @Override
@@ -164,7 +167,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
             }
             val group = groupOf.get(key);
             if (group != null && group.hasEnded()) {
-                told = end(group);
+                told = endAllThatHaveEnded();
             }
             subscribed.merge(key, 1, Integer::sum);
             val binding = bindings.getOrDefault(key.pdpId(), Map.of()).get(key);
@@ -281,6 +284,21 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     }
 
     /**
+     * Caller holds the lock. Ends every group whose time to live has passed, in
+     * the order of their ends, each as a transaction of its own. So a later end
+     * never becomes visible before an earlier one.
+     *
+     * @return the updates the listener is told
+     */
+    private List<Runnable> endAllThatHaveEnded() {
+        val ended = new HashSet<>(groupOf.values()).stream().filter(ExpiryGroup::hasEnded)
+                .sorted(Comparator.comparingLong(ExpiryGroup::endsAt)).toList();
+        val told  = new ArrayList<Runnable>();
+        ended.forEach(group -> told.addAll(end(group)));
+        return told;
+    }
+
+    /**
      * Caller holds the lock. Unbinds the keys of a group as one transaction.
      * A group that has ended already unbinds nothing.
      *
@@ -316,6 +334,10 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
 
         boolean hasEnded() {
             return System.nanoTime() - publishedAt >= timeToLive;
+        }
+
+        long endsAt() {
+            return publishedAt + timeToLive;
         }
     }
 }

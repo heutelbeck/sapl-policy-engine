@@ -479,22 +479,39 @@ final class BrokerState {
     }
 
     /**
+     * Takes over that the repository answered the subscription of a key, so it
+     * has subscribed the key. From then on the subscription is taken back when
+     * its source ends or the broker closes, also before what the repository told
+     * is taken over. A subscription that is not needed any more is taken back at
+     * once.
+     */
+    Effects repositoryKeyAnswered(KeySubscription subscription) {
+        val effects = new Effects();
+        val source  = repositorySourceOf(subscription);
+        if (source == null) {
+            effects.unsubscribe.add(subscription.key());
+        } else {
+            source.subscribed = true;
+        }
+        return effects;
+    }
+
+    /**
      * Takes over what the repository told when a key was subscribed. The binding
      * holds once every update up to its number is applied. Until then the
-     * attribute subscription keeps what it has. A subscription that is not needed
-     * any more is taken back.
+     * attribute subscription keeps what it has. The subscription itself is taken
+     * back by whoever ends its source, see
+     * {@link #repositoryKeyAnswered(KeySubscription)}.
      */
     Effects repositoryKeySubscribed(KeySubscription subscription, SubscribedBinding subscribed, Instant now) {
         val effects = new Effects();
         val source  = repositorySourceOf(subscription);
         if (source == null) {
-            effects.unsubscribe.add(subscription.key());
             return effects;
         }
         val id = subscription.attributeSubscriptionId();
-        source.subscribed = true;
-        source.joined     = subscribed;
-        source.joinedAt   = now;
+        source.joined   = subscribed;
+        source.joinedAt = now;
         val changed = join(id, appliedUpdates);
         if (source.joined != null) {
             joining.add(id);

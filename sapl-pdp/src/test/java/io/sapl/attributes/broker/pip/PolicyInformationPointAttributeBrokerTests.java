@@ -727,6 +727,15 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Test
+        @DisplayName("a public PIP that inherits its attribute method from a class that is not public is loaded with its one attribute")
+        void whenAPublicPipInheritsItsAttributeMethodFromAClassThatIsNotPublicThenThePipIsLoaded() {
+            val handle = broker.load(new InheritingPip());
+
+            assertThat(broker.catalog()).containsExactly(handle);
+            assertThat(broker.resolve(envInvocation("inheriting.status"))).isPresent();
+        }
+
+        @Test
         @DisplayName("partial-good then-collision PIP rolls back fully (first attribute also not registered)")
         void whenSecondAttributeCollidesThenFirstAlsoNotRegistered() {
             broker.load(new StaticPip());
@@ -1732,6 +1741,17 @@ class PolicyInformationPointAttributeBrokerTests {
         public TextValue status() {
             return Value.of("available");
         }
+    }
+
+    static class InheritedStatus {
+        @EnvironmentAttribute
+        public Value status() {
+            return Value.of("available");
+        }
+    }
+
+    @PolicyInformationPoint(name = "inheriting")
+    public static class InheritingPip extends InheritedStatus {
     }
 
     @PolicyInformationPoint(name = "static")

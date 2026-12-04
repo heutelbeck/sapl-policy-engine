@@ -186,6 +186,7 @@ class BrokerStateTests {
 
         /** The repository answers the subscription of a key. */
         void answer(AttributeFinderInvocation invocation, long sequence, BindingStatus status) {
+            carryOut(state.repositoryKeyAnswered(keyOf(invocation)));
             carryOut(state.repositoryKeySubscribed(keyOf(invocation), new SubscribedBinding(sequence, status), now()));
         }
 

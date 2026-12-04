@@ -529,6 +529,9 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
                     : new IllegalStateException(ERROR_REPOSITORY_FAILED.formatted(failure.getMessage()), failure);
             return () -> state.repositoryKeyFailed(subscription, Value.error(cause), now);
         }
+        // The repository has subscribed the key once it answered, also with nothing. The broker knows
+        // that at once, so that the subscription is taken back while other keys of the step are pending.
+        step(() -> state.repositoryKeyAnswered(subscription));
         val now = now();
         if (told == null) {
             return () -> state.repositoryKeyFailed(subscription, Value.error(ERROR_REPOSITORY_TOLD_NOTHING), now);
@@ -609,9 +612,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     private @Nullable Set<AttributeFinderInvocation> notify(long subscriberId, Notification notification) {
         Set<AttributeFinderInvocation> wanted;
         try {
-            val returned = listen(notification);
-            // What the listener returned is read here, so that a failure to read it is contained as well.
-            wanted = returned == null ? null : new HashSet<>(returned);
+            wanted = listen(notification);
         } catch (RuntimeException | Error e) {
             // Engine invariant: the listener must never throw. As a last resort this is
             // logged and survived. Nothing is thrown onto this thread, which sources share.
@@ -638,15 +639,21 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     /**
      * Calls the listener of a subscriber. The listener of a subscriber that a
      * source opened is code of that source, on whatever thread it runs, so that
-     * what it opens is known to come from that source.
+     * what it opens is known to come from that source. Reading the set it
+     * returns runs code of the listener as well, so it is read within the same
+     * call, and a failure to read it is contained with a failure of the listener.
      */
     private @Nullable Set<AttributeFinderInvocation> listen(Notification notification) {
         val origin = notification.origin();
         if (origin == null) {
-            return notification.listener().onAttributeBindings(notification.bindings());
+            return readListener(notification);
         }
-        return AttributeSourceCall.invoke(new Origin(this, origin),
-                () -> notification.listener().onAttributeBindings(notification.bindings()));
+        return AttributeSourceCall.invoke(new Origin(this, origin), () -> readListener(notification));
+    }
+
+    private static @Nullable Set<AttributeFinderInvocation> readListener(Notification notification) {
+        val returned = notification.listener().onAttributeBindings(notification.bindings());
+        return returned == null ? null : new HashSet<>(returned);
     }
 
     private @Nullable String subscriberName(long subscriberId) {

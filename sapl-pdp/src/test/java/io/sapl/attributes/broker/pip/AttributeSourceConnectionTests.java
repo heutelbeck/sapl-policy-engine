@@ -34,6 +34,8 @@ import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.AbstractSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -54,6 +56,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Poll;
@@ -430,6 +433,45 @@ class AttributeSourceConnectionTests {
                             return Set.of(again);
                         });
                         return Set.of(independent);
+                    });
+                }
+                return new LatestSlotStream<>();
+            }));
+            try (val subscriber = broker.open("outer", Set.of(remote), inputs -> Set.of(remote))) {
+                assertThat(circular.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS))
+                        .isEqualTo(Value.error(BrokerState.ERROR_DEPENDENCY_CYCLE));
+                assertThat(calls).hasValue(1);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("reading the attribute dependencies the listener of a subscriber that a source opened returns is code of that source: a fresh invocation of the attribute of the source opened then is a dependency cycle")
+    void whenReadingWhatTheListenerOfANestedSubscriberReturnedOpensTheAttributeOfItsSourceThenThatIsADependencyCycle()
+            throws Exception {
+        val remote      = invocation();
+        val independent = invocation("ward.available");
+        val again       = fresh(remote);
+        val calls       = new AtomicInteger();
+        val circular    = new CompletableFuture<Value>();
+        try (val broker = new PolicyInformationPointAttributeBroker()) {
+            broker.load(new Palette(() -> {
+                // Bounded, so that a chain of sources that a missed dependency cycle starts comes to an end.
+                if (calls.incrementAndGet() <= 3) {
+                    broker.open("nested", Set.of(independent), inputs -> new AbstractSet<>() {
+                        @Override
+                        public Iterator<AttributeFinderInvocation> iterator() {
+                            broker.open("circular", Set.of(again), nestedInputs -> {
+                                circular.complete(nestedInputs.get(again).value());
+                                return Set.of(again);
+                            });
+                            return Set.of(independent).iterator();
+                        }
+
+                        @Override
+                        public int size() {
+                            return 1;
+                        }
                     });
                 }
                 return new LatestSlotStream<>();

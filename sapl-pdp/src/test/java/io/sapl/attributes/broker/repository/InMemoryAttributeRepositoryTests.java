@@ -37,9 +37,11 @@ import org.junit.jupiter.api.Timeout;
 
 import java.time.Duration;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -413,6 +415,35 @@ class InMemoryAttributeRepositoryTests {
             Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(
                     () -> assertThat(watch.values(key)).containsExactly(List.of(Value.TRUE), List.of(Value.UNDEFINED)));
             assertThat(watch.updates.getLast().sequence()).isEqualTo(subscribed.sequence());
+        } finally {
+            release.countDown();
+            busy.get(2, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("a subscription after two times to live have passed ends the earlier binding before the later one")
+    void whenTwoTimesToLiveHavePassedThenASubscriptionEndsTheEarlierBindingFirst() throws Exception {
+        // A grant that ends before its restriction must never be seen alive while the restriction is already gone.
+        val given      = repoKey("grant.given");
+        val restricted = repoKey("grant.restricted");
+        val release    = new CountDownLatch(1);
+        // The repository ends bindings on one thread. While it is busy, no end is carried out.
+        val busy = expiryScheduler().submit(() -> {
+            release.await();
+            return null;
+        });
+        try (val watch = new Watch(given, restricted)) {
+            repository.publish(List.of(new BoundValue(given, Value.TRUE, Duration.ofMillis(20)),
+                    new BoundValue(restricted, Value.TRUE, Duration.ofMillis(40))));
+            Thread.sleep(200);
+            assertThat(repository.subscribe(restricted).status()).isEqualTo(new BindingStatus.Unbound());
+            Awaitility.await().atMost(Duration.ofSeconds(2))
+                    .untilAsserted(() -> assertThat(watch.updates).hasSizeGreaterThanOrEqualTo(3));
+            val inSequence = watch.updates.stream().sorted(Comparator.comparingLong(RepositoryUpdate::sequence))
+                    .map(update -> update.changed().keySet()).toList();
+            assertThat(inSequence).containsExactly(Set.of(given, restricted), Set.of(given), Set.of(restricted));
         } finally {
             release.countDown();
             busy.get(2, TimeUnit.SECONDS);
