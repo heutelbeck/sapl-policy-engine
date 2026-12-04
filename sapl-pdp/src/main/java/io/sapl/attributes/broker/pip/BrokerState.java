@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -454,25 +455,67 @@ final class BrokerState {
     }
 
     /**
-     * After a change of the catalog, moves every attribute subscription to what
-     * serves it now. An attribute subscription a PIP serves stays with it while
-     * that PIP is loaded. One without a PIP moves only to a PIP.
+     * After a change of the catalog, every attribute dependency whose attribute
+     * subscription is no longer served by what the catalog names is taken up as
+     * if it were new: an invocation that asks for a fresh attribute subscription
+     * gets one of its own when a PIP serves it, every other one shares one with
+     * the same key. A new attribute subscription keeps the binding of the one it
+     * replaces until its source delivers. The attribute subscriptions that were
+     * replaced are released, also those in their grace period.
      */
     Effects catalogChanged(Instant now) {
-        val effects = new Effects();
-        for (val id : List.copyOf(attributeSubscriptions.keySet())) {
-            val attributeSubscription = attributeSubscriptions.get(id);
-            if (attributeSubscription.holdsDependencyCycleError) {
-                continue;
+        val effects  = new Effects();
+        val replaced = new ArrayList<Long>();
+        attributeSubscriptions.forEach((id, attributeSubscription) -> {
+            if (!attributeSubscription.holdsDependencyCycleError
+                    && !isServedBy(attributeSubscription.source, resolve.apply(attributeSubscription.invocation))) {
+                replaced.add(id);
             }
-            val desired = resolve.apply(attributeSubscription.invocation);
-            if (!isServedBy(attributeSubscription.source, desired)) {
-                detachSource(id, effects);
-                attachSource(id, desired, now, effects);
-                requestNotifications(id, effects);
+        });
+        // An attribute subscription that is replaced is shared by no invocation that is taken up again.
+        for (val id : replaced) {
+            val key     = attributeSubscriptions.get(id).invocation;
+            val sharing = byInvocationKey.get(key);
+            if (sharing != null && sharing.remove(id) && sharing.isEmpty()) {
+                byInvocationKey.remove(key);
             }
         }
+        val moved = new LinkedHashSet<Long>();
+        for (val id : replaced) {
+            val attributeSubscription = attributeSubscriptions.get(id);
+            for (val subscriberId : List.copyOf(attributeSubscription.subscribers.keySet())) {
+                takeUpAgain(subscriberId, id, attributeSubscription.binding, now, effects);
+                moved.add(subscriberId);
+            }
+            removeAttributeSubscription(id, effects);
+        }
+        moved.forEach(subscriberId -> requestNotification(subscriberId, effects));
         return effects;
+    }
+
+    /**
+     * Takes up the attribute dependencies a subscriber has on a replaced
+     * attribute subscription as if they were new, those that ask for a fresh one
+     * first, as when they are applied. A dependency that comes to share another
+     * attribute subscription counts as never delivered, so that the subscriber
+     * gets the binding it finds there.
+     */
+    private void takeUpAgain(long subscriberId, long replacedId, @Nullable SequencedBinding binding, Instant now,
+            Effects effects) {
+        val subscriber = subscribers.get(subscriberId);
+        for (val fresh : List.of(true, false)) {
+            for (val invocation : List.copyOf(subscriber.attributeSubscriptions.keySet())) {
+                if (invocation.options().fresh() == fresh
+                        && subscriber.attributeSubscriptions.get(invocation) == replacedId) {
+                    val id = attributeSubscriptionFor(subscriber, invocation, binding, now, effects);
+                    attributeSubscriptions.get(id).subscribers.merge(subscriberId, 1, Integer::sum);
+                    subscriber.attributeSubscriptions.put(invocation, id);
+                    if (attributeSubscriptions.get(id).binding != binding) {
+                        subscriber.deliveredBindings.remove(invocation);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -606,6 +649,15 @@ final class BrokerState {
      */
     private long attributeSubscriptionFor(SubscriberState subscriber, AttributeFinderInvocation invocation, Instant now,
             Effects effects) {
+        return attributeSubscriptionFor(subscriber, invocation, null, now, effects);
+    }
+
+    /**
+     * The attribute subscription that serves an invocation, as above. A new one
+     * starts with the given binding, which a source that is replaced leaves.
+     */
+    private long attributeSubscriptionFor(SubscriberState subscriber, AttributeFinderInvocation invocation,
+            @Nullable SequencedBinding binding, Instant now, Effects effects) {
         val key = invocationKey(invocation);
         if (closesADependencyCycle(subscriber, key)) {
             return dependencyCycle(key, now);
@@ -620,8 +672,13 @@ final class BrokerState {
             attributeSubscription.grace = null;
             return id;
         }
-        val id = nextNumber();
-        attributeSubscriptions.put(id, new AttributeSubscriptionState(key));
+        val id                    = nextNumber();
+        val attributeSubscription = new AttributeSubscriptionState(key);
+        if (binding != null) {
+            attributeSubscription.binding          = binding;
+            attributeSubscription.bindingSequences = binding.sequence();
+        }
+        attributeSubscriptions.put(id, attributeSubscription);
         byInvocationKey.computeIfAbsent(key, absent -> new ArrayList<>()).add(id);
         attachSource(id, desired, now, effects);
         return id;

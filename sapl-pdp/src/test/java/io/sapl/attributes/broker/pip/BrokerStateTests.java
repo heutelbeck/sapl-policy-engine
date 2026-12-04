@@ -732,6 +732,40 @@ class BrokerStateTests {
         }
 
         @Test
+        @DisplayName("an attribute finder that is loaded for invocations the repository serves together gives every fresh invocation a source of its own, and the last binding stays for each")
+        void whenAnAttributeFinderIsLoadedThenEveryFreshInvocationGetsASourceOfItsOwn() {
+            val driven      = Driven.withRepositoryServing();
+            val firstFresh  = driven.open(fresh(X));
+            val secondFresh = driven.open(fresh(X));
+            val plain       = driven.open(X);
+            driven.answer(X, present("stored"));
+            List.of(firstFresh, secondFresh, plain).forEach(driven::notifications);
+            driven.load(X);
+            // As at the opening of a subscriber, the invocation that does not ask for fresh shares a fresh source.
+            assertThat(driven.started).hasSize(2).allSatisfy(start -> assertThat(start.retained()).isTrue());
+            assertThat(driven.state.attributeSubscriptionCount()).isEqualTo(2);
+            assertThat(List.of(firstFresh, secondFresh, plain))
+                    .allSatisfy(subscriber -> assertThat(driven.notifications(subscriber)).isEmpty());
+        }
+
+        @Test
+        @DisplayName("an attribute finder that is unloaded lets its fresh invocations share one attribute subscription at the repository")
+        void whenAnAttributeFinderIsUnloadedThenFreshInvocationsShareOneAttributeSubscriptionAtTheRepository() {
+            val driven      = Driven.withRepositoryServing(X);
+            val firstFresh  = driven.open(fresh(X));
+            val secondFresh = driven.open(fresh(X));
+            val withFinders = driven.state.attributeSubscriptionCount();
+            driven.unload(X);
+            driven.answer(X, present("stored"));
+            assertThat(withFinders).isEqualTo(2);
+            assertThat(driven.state.attributeSubscriptionCount()).isEqualTo(1);
+            assertThat(driven.subscribing).hasSize(1);
+            assertThat(List.of(firstFresh, secondFresh))
+                    .allSatisfy(subscriber -> assertThat(driven.notifications(subscriber))
+                            .containsExactly(Map.of(fresh(X), value("stored"))));
+        }
+
+        @Test
         @DisplayName("an attribute whose attribute finder could not be connected is taken over by the repository once that finder is unloaded")
         void whenAnAttributeFinderThatCouldNotBeConnectedIsUnloadedThenTheRepositoryTakesOver() {
             val driven     = Driven.withRepositoryServing(A);
