@@ -202,6 +202,7 @@ final class FakeDatabase {
         final AtomicReference<CountDownLatch> commitGate     = new AtomicReference<>();
         final AtomicReference<Error>          commitError    = new AtomicReference<>();
         final AtomicBoolean                   endingDelayed  = new AtomicBoolean();
+        final AtomicReference<Runnable>       afterRead      = new AtomicReference<>(() -> {});
 
         @Override
         public void watch(Events events) {
@@ -244,7 +245,9 @@ final class FakeDatabase {
         @Override
         public StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
             requireReachable();
-            return FakeDatabase.this.read(pdpId, addresses);
+            val read = FakeDatabase.this.read(pdpId, addresses);
+            afterRead.get().run();
+            return read;
         }
 
         @Override

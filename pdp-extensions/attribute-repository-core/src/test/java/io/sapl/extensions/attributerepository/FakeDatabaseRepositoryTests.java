@@ -23,6 +23,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -112,6 +113,21 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         reader.recorder().release();
         await().atMost(WAIT).until(() -> !reader.recorder().changesOf(A).isEmpty());
         assertThat(reader.recorder().changesOf(A)).containsExactly(present(3));
+    }
+
+    @Test
+    @DisplayName("Records lost after every read do not make a subscription unavailable, and subscribers before see the current values")
+    void whenRecordsLostAfterEveryReadThenSubscriptionStillAnswered() {
+        val reader = application(Recorder.recording());
+        reader.subscribe(A);
+        database.commitQuietly(PDP_ID, new Put(A, Value.of(1)));
+        val written = new AtomicInteger();
+        ((FakeDatabase.Store) reader.store()).afterRead.set(() -> {
+            database.commitQuietly(PDP_ID, new Put(HELD, Value.of(written.incrementAndGet())));
+            database.loseRecords(PDP_ID);
+        });
+        assertThat(reader.subscribe(B)).isEqualTo(Map.of(B, ABSENT));
+        assertThat(reader.recorder().changesOf(A)).containsExactly(present(1));
     }
 
     @Test

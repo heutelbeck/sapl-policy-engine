@@ -126,7 +126,6 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     static final String ERROR_LISTENER_THREW              = "The listener of the attribute repository threw, which it must never do.";
     static final String ERROR_NO_LISTENER                 = "The attribute repository has no listener. Register one before subscribing.";
     static final String ERROR_OUTCOME_UNKNOWN             = "The attribute repository closed before it learned whether a transaction took effect. It reports it as rejected, but the database may hold it.";
-    static final String ERROR_RECORDS_KEEP_MISSING        = "The database keeps losing transactions of PDP id %s before the attribute repository can read them.";
     static final String ERROR_RETRY_DELAYS_UNORDERED      = "The first retry delay of an attribute repository must not be longer than the longest.";
     static final String ERROR_STORE_CLOSE_FAILED          = "The database of the attribute repository failed to close.";
     static final String ERROR_WORKER_INTERRUPTED          = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
@@ -148,7 +147,6 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     private static final Duration      DUE_AGAIN_DELAY = Duration.ofMillis(50);
     private static final Duration      LONGEST_WAIT    = Duration.ofDays(365);
     private static final int           PAGES_PER_JOB   = 4;
-    private static final int           MAX_READS       = 3;
     private static final Duration      LOG_INTERVAL    = Duration.ofMinutes(1);
     private static final PublishResult REJECTED_CLOSED = new Rejected(CLOSED);
     private static final PublishResult REJECTED_FULL   = new Rejected(QUEUE_FULL);
@@ -454,7 +452,10 @@ public final class PersistentAttributeRepository implements AttributeRepository 
                 return;
             }
             try {
-                catchUpThrough(pdpIdOf(operations), sequenceNumber);
+                val pdpId = pdpIdOf(operations);
+                if (!catchUpThrough(pdpId, sequenceNumber)) {
+                    readAgainAfterMissingRecords(pdpId);
+                }
             } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
                 becomeUnreachable(e);
             }
@@ -528,7 +529,10 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     /**
      * Reads the values of addresses of one PDP id at one point of its order
      * and reports the transactions up to this point to the addresses
-     * subscribed before.
+     * subscribed before. If records up to this point are missing, it reads the
+     * addresses subscribed before together with the new ones at a later point
+     * instead, and reports the values of the addresses subscribed before as
+     * changes.
      *
      * @return false if the database could not be reached
      */
@@ -536,22 +540,26 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             Map<AttributeAddress, StoredValue> read, Map<String, Long> readAt) {
         try {
             store.endDue(pdpId);
-            for (var attempt = 1; reachable && attempt <= MAX_READS; attempt++) {
-                val startedAt = System.nanoTime();
-                val result    = store.read(pdpId, addresses);
-                if (!sequenceNumbers.containsKey(pdpId)) {
-                    sequenceNumbers.put(pdpId, result.sequenceNumber());
-                } else if (!catchUpThrough(pdpId, result.sequenceNumber())) {
-                    continue;
-                }
-                read.putAll(result.values());
-                readAt.put(pdpId, startedAt);
-                return true;
+            var startedAt = System.nanoTime();
+            var result    = store.read(pdpId, addresses);
+            if (!sequenceNumbers.containsKey(pdpId)) {
+                sequenceNumbers.put(pdpId, result.sequenceNumber());
+            } else if (reachable && !catchUpThrough(pdpId, result.sequenceNumber())) {
+                missingRecordsLog.warn(WARN_RECORDS_MISSING, pdpId);
+                val together = new HashSet<>(subscribedAddressesOf(pdpId));
+                together.addAll(addresses);
+                startedAt     = System.nanoTime();
+                readStartedAt = startedAt;
+                result        = store.read(pdpId, together);
+                sequenceNumbers.put(pdpId, result.sequenceNumber());
+                reportChanges(result.values());
             }
-            if (reachable) {
-                throw new IllegalStateException(ERROR_RECORDS_KEEP_MISSING.formatted(pdpId));
+            if (!reachable) {
+                return false;
             }
-            return false;
+            read.putAll(result.values());
+            readAt.put(pdpId, startedAt);
+            return true;
         } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
             becomeUnreachable(e);
             return false;
@@ -625,15 +633,14 @@ public final class PersistentAttributeRepository implements AttributeRepository 
      * Reports the recorded transactions of a PDP id up to a sequence number,
      * page by page, however many there are.
      *
-     * @return false if records were missing and the repository read the
-     * values of the PDP id at a later point instead
+     * @return false if records were missing, so that the values must be read
+     * at a later point instead
      */
     private boolean catchUpThrough(String pdpId, long target) {
         while (reachable && sequenceNumbers.containsKey(pdpId) && sequenceNumbers.get(pdpId) < target) {
             readStartedAt = System.nanoTime();
             val recorded = store.transactionsAfter(pdpId, sequenceNumbers.get(pdpId), target);
             if (!recorded.complete() || recorded.transactions().isEmpty()) {
-                readAgainAfterMissingRecords(pdpId);
                 return false;
             }
             for (val transaction : recorded.transactions()) {
