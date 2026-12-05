@@ -165,11 +165,17 @@ public interface AttributeRepository extends AutoCloseable {
      * them, the answer arrives at once on the caller.
      * <p>
      * Without a registered listener it throws, also after {@code close}.
+     * <p>
+     * All addresses of one subscription belong to one PDP id, as the
+     * operations of a transaction do, so that the answer belongs to one place
+     * in the order of that PDP id.
      *
-     * @param addresses the addresses
+     * @param addresses the addresses, all of one PDP id
      * @param answer receives the attribute value per given address once
      * (unmodifiable)
      * @throws IllegalStateException if no listener is registered
+     * @throws IllegalArgumentException if the addresses belong to several PDP
+     * ids
      */
     void subscribe(@NonNull Set<AttributeAddress> addresses,
             @NonNull Consumer<Map<AttributeAddress, AttributeValue>> answer);
@@ -179,8 +185,10 @@ public interface AttributeRepository extends AutoCloseable {
      * unsubscribed is no longer reported to the listener. After
      * {@link #close()} nothing happens.
      *
-     * @param addresses the addresses
+     * @param addresses the addresses, all of one PDP id
      * @throws IllegalStateException if no listener is registered
+     * @throws IllegalArgumentException if the addresses belong to several PDP
+     * ids
      */
     void unsubscribe(@NonNull Set<AttributeAddress> addresses);
 

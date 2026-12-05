@@ -635,6 +635,21 @@ class InMemoryAttributeRepositoryTests {
                     .hasMessage(RepositoryCallbacks.ERROR_NO_LISTENER);
         }
 
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("subscriptionCallsOfTwoPdpIds")
+        @DisplayName("addresses of several PDP ids in one call are a programming error")
+        void whenAddressesOfSeveralPdpIdsThenThrows(String call, Consumer<AttributeRepository> invocation) {
+            assertThatThrownBy(() -> invocation.accept(repository)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(AttributeAddress.ERROR_SEVERAL_PDP_IDS);
+        }
+
+        static Stream<Arguments> subscriptionCallsOfTwoPdpIds() {
+            val twoPdpIds = Set.of(A, new AttributeAddress(null, A.name(), List.of(), "other"));
+            return Stream.of(
+                    arguments("subscribe", (Consumer<AttributeRepository>) r -> r.subscribe(twoPdpIds, answer -> {})),
+                    arguments("unsubscribe", (Consumer<AttributeRepository>) r -> r.unsubscribe(twoPdpIds)));
+        }
+
         @Test
         @DisplayName("a second listener is a programming error")
         void whenSecondListenerRegisteredThenThrows() {

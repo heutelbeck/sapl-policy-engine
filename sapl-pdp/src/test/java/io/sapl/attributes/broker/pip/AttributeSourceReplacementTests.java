@@ -45,6 +45,7 @@ import io.sapl.api.attributes.AttributeOptions;
 import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.model.AttributeBinding;
+import io.sapl.attributes.broker.AttributeBindingsListener;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
@@ -206,6 +207,33 @@ class AttributeSourceReplacementTests {
     }
 
     @Test
+    @DisplayName("a PIP that is unloaded hands the attributes of several PDP ids back to the repository at once, each with its own value")
+    void whenAPipServingSeveralPdpIdsIsUnloadedThenEachGetsItsRepositoryValue() {
+        val ofTenant   = invocationOf("tenant");
+        val ofOther    = invocationOf("other");
+        val repository = new InMemoryAttributeRepository();
+        repository.put(AttributeAddress.fromInvocation(ofTenant), BLUE);
+        repository.put(AttributeAddress.fromInvocation(ofOther), RED);
+        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
+            val palette      = broker.load(publishing(Value.of("from the PIP")));
+            val tenantValues = new CopyOnWriteArrayList<Value>();
+            val otherValues  = new CopyOnWriteArrayList<Value>();
+            try (val tenant = broker.open("tenant", Set.of(ofTenant), recording(ofTenant, tenantValues));
+                    val other = broker.open("other", Set.of(ofOther), recording(ofOther, otherValues))) {
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(List.of(tenantValues, otherValues))
+                        .allSatisfy(values -> assertThat(values).contains(Value.of("from the PIP"))));
+                palette.unload();
+                await().atMost(LIMIT).untilAsserted(() -> {
+                    assertThat(tenantValues).last().isEqualTo(BLUE);
+                    assertThat(otherValues).last().isEqualTo(RED);
+                });
+            }
+        } finally {
+            repository.close();
+        }
+    }
+
+    @Test
     @DisplayName("a source that is replaced delivers nothing any more, also not a first value it read before")
     void whenThePreviousSourceDeliversAfterItWasReplacedThenThatValueIsDropped() throws Exception {
         val shortWait  = new AttributeOptions(Duration.ofMillis(200), Duration.ofHours(1), Duration.ofSeconds(1),
@@ -257,6 +285,23 @@ class AttributeSourceReplacementTests {
 
     static AttributeFinderInvocation invocation(String attribute) {
         return invocation(attribute, Duration.ZERO);
+    }
+
+    /** Records each value of one attribute dependency and keeps depending on it. */
+    private static AttributeBindingsListener recording(AttributeFinderInvocation invocation, List<Value> values) {
+        return bindings -> {
+            val binding = bindings.get(invocation);
+            if (binding != null) {
+                values.add(binding.value());
+            }
+            return Set.of(invocation);
+        };
+    }
+
+    static AttributeFinderInvocation invocationOf(String pdpId) {
+        val context = new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+        return new AttributeFinderInvocation(pdpId, "palette.color", List.of(), new AttributeOptions(
+                Duration.ofMinutes(1), Duration.ofHours(1), Duration.ofSeconds(1), Duration.ZERO, 0L, false), context);
     }
 
     static AttributeFinderInvocation invocation(String attribute, Duration gracePeriod) {

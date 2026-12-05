@@ -19,6 +19,8 @@ package io.sapl.attributes.broker.pip;
 
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -426,19 +428,32 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         }
     }
 
-    /** Takes back what the state transition let go of, then subscribes what it needs, in one subscription. */
+    /**
+     * Takes back what the state transition let go of, then subscribes what it
+     * needs, in one subscription. The repository takes the addresses of one PDP
+     * id at a time. A change of the catalog can move addresses of several PDP
+     * ids at once, so their subscription is handed over in one part per PDP id.
+     * The state takes each part of the answer as it comes, since it binds every
+     * address on its own.
+     */
     private void handOverToRepository(Effects effects) {
         val repository = attributeRepository;
         if (repository == null) {
             return;
         }
-        if (!effects.unsubscribe.isEmpty()) {
-            repository.unsubscribe(Set.copyOf(effects.unsubscribe));
+        for (val addresses : byPdpId(effects.unsubscribe)) {
+            repository.unsubscribe(addresses);
         }
-        if (!effects.subscribe.isEmpty()) {
-            val subscription = effects.subscription;
-            repository.subscribe(Set.copyOf(effects.subscribe), answer -> repositoryAnswered(subscription, answer));
+        val subscription = effects.subscription;
+        for (val addresses : byPdpId(effects.subscribe)) {
+            repository.subscribe(addresses, answer -> repositoryAnswered(subscription, answer));
         }
+    }
+
+    private static Collection<Set<AttributeAddress>> byPdpId(Set<AttributeAddress> addresses) {
+        val groups = new HashMap<String, Set<AttributeAddress>>();
+        addresses.forEach(address -> groups.computeIfAbsent(address.pdpId(), pdpId -> new HashSet<>()).add(address));
+        return groups.values().stream().map(Set::copyOf).toList();
     }
 
     private void carryOut(Effects effects) {
