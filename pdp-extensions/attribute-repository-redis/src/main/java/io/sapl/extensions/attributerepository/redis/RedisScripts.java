@@ -1,0 +1,168 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.extensions.attributerepository.redis;
+
+import lombok.experimental.UtilityClass;
+
+/**
+ * The Lua scripts of the attribute repository in Redis. Redis runs each
+ * script as a whole without anything in between, so a script sees and leaves
+ * one consistent state.
+ * <p>
+ * Every key of a PDP id starts with the hash tag {@code {<prefix>:<pdpId>}},
+ * so that all of them lie in one slot of a cluster:
+ * {@code ...:values} is a hash from the text of an address to the text of its
+ * value, {@code ...:expires} a sorted set of the addresses with a limited time
+ * to live by its end in microseconds of the Redis clock, {@code ...:sequence}
+ * the last sequence number and {@code ...:transactions} a stream with the
+ * record of every transaction under the id {@code <sequence number>-0}.
+ * {@code ...:receipt:<transaction id>} holds the sequence number of a
+ * committed transaction id and expires by itself.
+ * <p>
+ * The text of addresses and values is as {@code AttributeEncoding} writes it,
+ * the record lists its changes as {@code RecordEncoding} does. A script writes
+ * every number of a record with {@code %d}, so that it is an exact integer
+ * whatever precision the JSON library of Redis uses for Lua numbers.
+ *
+ * @since 5.0.0
+ */
+@UtilityClass
+class RedisScripts {
+
+    /** Shared by every script: the time of Redis and the trimming of old records. */
+    private static final String COMMON = """
+            local function now_micros()
+                local time = redis.call('TIME')
+                return tonumber(time[1]) * 1000000 + tonumber(time[2])
+            end
+
+            local function change(address, value, expires_at)
+                local text = '{"address":' .. cjson.encode(address) .. ',"value":'
+                if value then text = text .. cjson.encode(value) else text = text .. 'null' end
+                text = text .. ',"expiresAt":'
+                if expires_at then text = text .. string.format('%d', expires_at) else text = text .. 'null' end
+                return text .. '}'
+            end
+
+            local function record(transactions, sequence_number, changes, now, retention, channel, pdp_id)
+                redis.call('XADD', transactions, string.format('%d', sequence_number) .. '-0',
+                    'changes', '[' .. table.concat(changes, ',') .. ']', 'at', string.format('%d', now))
+                redis.call('PUBLISH', channel, pdp_id)
+                local oldest = redis.call('XRANGE', transactions, '-', '+', 'COUNT', 100)
+                local keep = nil
+                for _, entry in ipairs(oldest) do
+                    local at = tonumber(entry[2][4])
+                    if at >= now - retention then keep = entry[1] break end
+                end
+                if keep then
+                    redis.call('XTRIM', transactions, 'MINID', keep)
+                elseif #oldest > 0 then
+                    redis.call('XTRIM', transactions, 'MINID', string.format('%d', sequence_number) .. '-0')
+                end
+            end
+            """;
+
+    /**
+     * Commits a transaction unless its id was committed before. Keys: values,
+     * expires, sequence, transactions, receipt. Arguments: PDP id, channel,
+     * operations as JSON, receipt lifetime in milliseconds, record retention
+     * in microseconds. Returns the sequence number as text.
+     */
+    static final String COMMIT = COMMON + """
+            local known = redis.call('GET', KEYS[5])
+            if known then return known end
+            local now = now_micros()
+            local sequence_number = redis.call('INCR', KEYS[3])
+            local changes = {}
+            for _, operation in ipairs(cjson.decode(ARGV[3])) do
+                local address = operation['address']
+                local value = operation['value']
+                local expires_at = nil
+                if value == nil or value == cjson.null then
+                    value = nil
+                    redis.call('HDEL', KEYS[1], address)
+                    redis.call('ZREM', KEYS[2], address)
+                else
+                    redis.call('HSET', KEYS[1], address, value)
+                    local time_to_live = operation['timeToLive']
+                    if time_to_live == nil or time_to_live == cjson.null then
+                        redis.call('ZREM', KEYS[2], address)
+                    else
+                        expires_at = now + time_to_live
+                        redis.call('ZADD', KEYS[2], expires_at, address)
+                    end
+                end
+                changes[#changes + 1] = change(address, value, expires_at)
+            end
+            record(KEYS[4], sequence_number, changes, now, tonumber(ARGV[5]), ARGV[2], ARGV[1])
+            redis.call('SET', KEYS[5], sequence_number, 'PX', ARGV[4])
+            return string.format('%d', sequence_number)
+            """;
+
+    /**
+     * Ends the values whose time to live has passed, as one recorded
+     * transaction. Keys: values, expires, sequence, transactions. Arguments:
+     * PDP id, channel, record retention in microseconds.
+     */
+    static final String END_DUE = COMMON + """
+            local now = now_micros()
+            local due = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', string.format('%d', now))
+            if #due == 0 then return 0 end
+            local sequence_number = redis.call('INCR', KEYS[3])
+            local changes = {}
+            for _, address in ipairs(due) do
+                redis.call('HDEL', KEYS[1], address)
+                redis.call('ZREM', KEYS[2], address)
+                changes[#changes + 1] = change(address, nil, nil)
+            end
+            record(KEYS[4], sequence_number, changes, now, tonumber(ARGV[3]), ARGV[2], ARGV[1])
+            return 1
+            """;
+
+    /**
+     * Reads at one point: the last sequence number, the time, the records
+     * after a sequence number up to the point, at most a number of them, and
+     * the values of addresses. Keys: values, expires, sequence, transactions.
+     * Arguments: the sequence number after which to read records or an empty
+     * text for none, the most records, then the addresses. Returns the point,
+     * the time, the records as pairs of id and changes, and per address its
+     * value and the end of its time to live, each or {@code false}.
+     */
+    static final String READ = """
+            local time = redis.call('TIME')
+            local now = tonumber(time[1]) * 1000000 + tonumber(time[2])
+            local point = redis.call('GET', KEYS[3]) or '0'
+            local records = {}
+            if ARGV[1] ~= '' and tonumber(ARGV[1]) < tonumber(point) then
+                local entries = redis.call('XRANGE', KEYS[4], '(' .. ARGV[1] .. '-0', point .. '-0',
+                    'COUNT', ARGV[2])
+                for _, entry in ipairs(entries) do
+                    records[#records + 1] = entry[1]
+                    records[#records + 1] = entry[2][2]
+                end
+            end
+            local values = {}
+            for index = 3, #ARGV do
+                values[#values + 1] = redis.call('HGET', KEYS[1], ARGV[index])
+                local expires_at = redis.call('ZSCORE', KEYS[2], ARGV[index])
+                if expires_at then expires_at = string.format('%d', tonumber(expires_at)) end
+                values[#values + 1] = expires_at
+            end
+            return {point, string.format('%d', now), records, values}
+            """;
+}

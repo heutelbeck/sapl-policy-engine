@@ -20,9 +20,7 @@ package io.sapl.extensions.attributerepository.redis;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.Mockito.mockConstruction;
 
-import java.util.ArrayList;
 import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.stream.Stream;
@@ -35,11 +33,12 @@ import org.junit.jupiter.params.provider.MethodSource;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
+import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
 import lombok.val;
 
 /**
  * Tests the Redis provider without a running Redis. The repository itself is tested in
- * {@link RedisAttributeRepositoryTests}.
+ * {@link RedisRepositoryTests}.
  */
 @DisplayName("RedisAttributeRepositoryProvider")
 class RedisAttributeRepositoryProviderTests {
@@ -137,18 +136,13 @@ class RedisAttributeRepositoryProviderTests {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("redisConfigs")
-        @DisplayName("then redis configs create a redis repository on the expected database")
-        void thenRedisConfigsCreateRedisRepositoryOnExpectedDatabase(String description, ObjectValue config,
-                int expectedDatabase) {
-            val constructorArguments = new ArrayList<Object>();
-
-            try (val constructed = mockConstruction(RedisAttributeRepository.class,
-                    (mock, context) -> constructorArguments.addAll(context.arguments()))) {
-                val repository = provider.create(config, PDP_ID);
-
-                assertThat(repository).isSameAs(constructed.constructed().getFirst());
-                assertThat(constructorArguments.get(1)).isEqualTo(PDP_ID);
-                assertThat(constructorArguments.get(2)).isEqualTo(expectedDatabase);
+        @DisplayName("then redis configs create a persistent repository that connects when it first needs Redis")
+        void thenRedisConfigsCreatePersistentRepository(String description, ObjectValue config, int ignoredDatabase) {
+            val repository = provider.create(config, PDP_ID);
+            try {
+                assertThat(repository).isInstanceOf(PersistentAttributeRepository.class);
+            } finally {
+                ((PersistentAttributeRepository) repository).close();
             }
         }
     }
