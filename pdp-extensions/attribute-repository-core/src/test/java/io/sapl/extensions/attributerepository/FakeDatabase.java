@@ -200,6 +200,7 @@ final class FakeDatabase {
         final AtomicBoolean                   closed         = new AtomicBoolean();
         final CountDownLatch                  commitEntered  = new CountDownLatch(1);
         final AtomicReference<CountDownLatch> commitGate     = new AtomicReference<>();
+        final AtomicReference<Error>          commitError    = new AtomicReference<>();
 
         @Override
         public void watch(Events events) {
@@ -211,6 +212,10 @@ final class FakeDatabase {
             requireReachable();
             commitEntered.countDown();
             awaitGate();
+            val error = commitError.getAndSet(null);
+            if (error != null) {
+                throw error;
+            }
             synchronized (FakeDatabase.this) {
                 val sequenceNumber = FakeDatabase.this.commit(transactionId, pdpId, operations, true);
                 if (loseNextAnswer.getAndSet(false)) {

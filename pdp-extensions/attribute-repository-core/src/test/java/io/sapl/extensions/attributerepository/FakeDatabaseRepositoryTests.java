@@ -168,6 +168,21 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     }
 
     @Test
+    @DisplayName("A held transaction whose retry fails with an error is answered once a later retry succeeds")
+    void whenRetryFailsWithErrorThenTransactionStillAnswered() {
+        val application = application(Recorder.recording());
+        val store       = (FakeDatabase.Store) application.store();
+        application.subscribe(B);
+        store.unreachable.set(true);
+        val result = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), result::complete);
+        await().atMost(WAIT).until(() -> !application.recorder().changesOf(B).isEmpty());
+        store.commitError.set(new AssertionError("The test failed the commit with an error."));
+        store.unreachable.set(false);
+        assertThat(result).succeedsWithin(WAIT).isEqualTo(APPLIED);
+    }
+
+    @Test
     @DisplayName("A PDP id whose transactions never stop coming does not keep close waiting")
     void whenWritesNeverStopThenCloseStillHappens() {
         val reader = application(Recorder.recording());
