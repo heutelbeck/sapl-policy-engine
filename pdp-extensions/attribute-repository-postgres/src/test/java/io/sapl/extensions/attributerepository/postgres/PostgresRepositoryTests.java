@@ -32,6 +32,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -447,6 +449,55 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     }
 
     @Test
+    @DisplayName("A connection that listened to the channel before still listens to it after the store closed")
+    void whenConnectionListenedBeforeThenStillListensAfterClose() throws SQLException {
+        try (val physical = adminConnection()) {
+            try (val statement = physical.createStatement()) {
+                statement.execute(sql("LISTEN {p}_transactions"));
+            }
+            val store     = new PostgresRepositoryStore(new SingleConnection(physical), prefix,
+                    PostgresRepositoryStore.DEFAULT_RETENTION);
+            val listening = new CountDownLatch(1);
+            store.watch(new RepositoryStore.Events() {
+                @Override
+                public void recorded(String pdpId) {
+                    // hints are not looked at here
+                }
+
+                @Override
+                public void mayHaveMissed() {
+                    listening.countDown();
+                }
+            });
+            assertThat(awaitLatch(listening)).isTrue();
+            store.close();
+            try (val statement = physical.createStatement();
+                    val result = statement.executeQuery("SELECT pg_listening_channels()")) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getString(1)).isEqualTo(sql("{p}_transactions"));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("A connection whose timeouts cannot be restored is discarded instead of given back")
+    void whenTimeoutsCannotBeRestoredThenConnectionDiscarded() throws SQLException {
+        try (val physical = adminConnection()) {
+            val dataSource = new SingleConnection(physical);
+            val store      = new PostgresRepositoryStore(dataSource, prefix, PostgresRepositoryStore.DEFAULT_RETENTION);
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
+            dataSource.restoreFails.set(true);
+            store.close();
+            assertThat(physical.isClosed()).isTrue();
+        }
+    }
+
+    @SneakyThrows
+    private static boolean awaitLatch(CountDownLatch latch) {
+        return latch.await(WAIT.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    @Test
     @DisplayName("An unreadable record after the last one asked for does not hide the ones before it")
     void whenLaterRecordUnreadableThenEarlierStillTold() {
         val store = newStore();
@@ -538,7 +589,8 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     /** A data source that lends one connection again and again, as a pool of one would. */
     private static final class SingleConnection extends PGSimpleDataSource {
 
-        private final transient Connection connection;
+        private final transient Connection    connection;
+        private final transient AtomicBoolean restoreFails = new AtomicBoolean();
 
         SingleConnection(Connection connection) {
             this.connection = connection;
@@ -550,6 +602,10 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
                     new Class<?>[] { Connection.class }, (proxy, method, arguments) -> {
                         if ("close".equals(method.getName()) || "isClosed".equals(method.getName())) {
                             return "isClosed".equals(method.getName()) ? Boolean.FALSE : null;
+                        }
+                        if (restoreFails.get() && "prepareStatement".equals(method.getName())
+                                && arguments[0].toString().contains("set_config")) {
+                            throw new SQLException("The test failed restoring the connection.");
                         }
                         try {
                             return method.invoke(connection, arguments);

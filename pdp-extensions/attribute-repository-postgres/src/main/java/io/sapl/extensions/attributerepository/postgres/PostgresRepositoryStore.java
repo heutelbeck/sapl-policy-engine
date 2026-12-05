@@ -112,6 +112,8 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private @Nullable Timeouts   savedTimeouts;
     private long                 nextTrim = System.nanoTime();
 
+    /** Whether the last connection of the listener got as far as listening, so that retrying starts over. */
+    private boolean                       listenedLastTime;
     private volatile boolean              closed;
     private volatile @Nullable Connection listening;
     private volatile @Nullable Thread     listener;
@@ -216,7 +218,8 @@ public final class PostgresRepositoryStore implements RepositoryStore {
 
     /**
      * Lets the listener end its listening and give its connection back
-     * itself, waiting a bounded time, so that its cleanup cannot reach the
+     * itself, waiting a bounded time. A listener that does not finish in time
+     * has its connection discarded, so that its listening cannot reach the
      * next user of a pooled connection.
      */
     @Override
@@ -227,11 +230,11 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             thread.interrupt();
             try {
                 if (!thread.join(LISTENER_STOP_WAIT)) {
-                    closeQuietly(listening);
+                    discard(listening);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                closeQuietly(listening);
+                discard(listening);
             }
         }
         giveUp(connection, savedTimeouts);
@@ -240,7 +243,8 @@ public final class PostgresRepositoryStore implements RepositoryStore {
 
     /**
      * Gives a connection of the worker back with the timeouts it came with,
-     * so that a pool does not hand ours to another user.
+     * so that a pool does not hand ours to another user. A connection whose
+     * timeouts cannot be restored is discarded.
      */
     private void giveUp(@Nullable Connection given, @Nullable Timeouts timeouts) {
         if (given == null) {
@@ -251,8 +255,9 @@ public final class PostgresRepositoryStore implements RepositoryStore {
                 statement.setString(1, timeouts.statement());
                 statement.setString(2, timeouts.lock());
                 statement.executeQuery().close();
-            } catch (SQLException ignored) {
-                // A connection that cannot be restored is broken and closed either way.
+            } catch (SQLException e) {
+                discard(given);
+                return;
             }
         }
         closeQuietly(given);
@@ -261,21 +266,14 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private void listen(Events events) {
         var delay = FIRST_RETRY;
         while (!closed) {
-            try (val listenConnection = dataSource.getConnection();
-                    val statement = listenConnection.createStatement()) {
-                listening = listenConnection;
-                listenConnection.setAutoCommit(true);
-                statement.execute("LISTEN " + sql(PostgresSchema.CHANNEL));
-                try {
-                    events.mayHaveMissed();
-                    delay = FIRST_RETRY;
-                    receive(events, listenConnection, statement);
-                } finally {
-                    unlisten(statement);
-                }
+            try {
+                listenOnce(events, dataSource.getConnection());
             } catch (SQLException e) {
                 if (closed) {
                     return;
+                }
+                if (listenedLastTime) {
+                    delay = FIRST_RETRY;
                 }
                 listeningFailureLog.warn(ERROR_LISTENING_FAILED, e.getSQLState(), delay.toMillis());
                 if (!sleep(delay)) {
@@ -283,6 +281,59 @@ public final class PostgresRepositoryStore implements RepositoryStore {
                 }
                 delay = delay.multipliedBy(2).compareTo(MAX_RETRY) > 0 ? MAX_RETRY : delay.multipliedBy(2);
             }
+        }
+    }
+
+    /**
+     * Listens on a connection until it fails or the store closes. Gives the
+     * connection back as it came: listening only if it listened before and
+     * with its own auto-commit. A connection that cannot be brought back so is
+     * discarded.
+     */
+    private void listenOnce(Events events, Connection listenConnection) throws SQLException {
+        listenedLastTime = false;
+        var restored = false;
+        try (val statement = listenConnection.createStatement()) {
+            listening = listenConnection;
+            val autoCommit       = listenConnection.getAutoCommit();
+            val alreadyListening = listensAlready(statement);
+            listenConnection.setAutoCommit(true);
+            if (!alreadyListening) {
+                statement.execute("LISTEN " + sql(PostgresSchema.CHANNEL));
+            }
+            listenedLastTime = true;
+            try {
+                events.mayHaveMissed();
+                receive(events, listenConnection, statement);
+            } finally {
+                restored = (alreadyListening || unlisten(statement)) && restoreAutoCommit(listenConnection, autoCommit);
+            }
+        } finally {
+            if (restored) {
+                closeQuietly(listenConnection);
+            } else {
+                discard(listenConnection);
+            }
+        }
+    }
+
+    private boolean listensAlready(Statement statement) throws SQLException {
+        try (val channels = statement.executeQuery("SELECT pg_listening_channels()")) {
+            while (channels.next()) {
+                if (sql(PostgresSchema.CHANNEL).equals(channels.getString(1))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private static boolean restoreAutoCommit(Connection given, boolean autoCommit) {
+        try {
+            given.setAutoCommit(autoCommit);
+            return true;
+        } catch (SQLException e) {
+            return false;
         }
     }
 
@@ -303,12 +354,17 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         }
     }
 
-    /** Ends its own listening before the connection goes back to a pool. */
-    private void unlisten(Statement statement) {
+    /**
+     * Ends its own listening before the connection goes back to a pool.
+     *
+     * @return whether it ended
+     */
+    private boolean unlisten(Statement statement) {
         try {
             statement.execute("UNLISTEN " + sql(PostgresSchema.CHANNEL));
-        } catch (SQLException ignored) {
-            // A broken connection is closed either way.
+            return true;
+        } catch (SQLException e) {
+            return false;
         }
     }
 
@@ -567,6 +623,21 @@ public final class PostgresRepositoryStore implements RepositoryStore {
 
     private String sql(String statement) {
         return withPrefix(statement, prefix);
+    }
+
+    /**
+     * Ends the session of a connection, so that a pool cannot hand it to
+     * another user in the state it is in.
+     */
+    private static void discard(@Nullable Connection connection) {
+        if (connection == null) {
+            return;
+        }
+        try {
+            connection.abort(Runnable::run);
+        } catch (SQLException | RuntimeException e) {
+            closeQuietly(connection);
+        }
     }
 
     private static void closeQuietly(@Nullable Connection connection) {
