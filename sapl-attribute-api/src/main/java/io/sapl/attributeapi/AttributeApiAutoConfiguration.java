@@ -17,7 +17,6 @@
  */
 package io.sapl.attributeapi;
 
-import io.sapl.attributeapi.attributes.AttributeStoreConfiguration;
 import io.sapl.attributeapi.attributes.controller.AttributeApiController;
 import io.sapl.attributeapi.attributes.service.AttributeApiService;
 import io.sapl.attributeapi.auth.AttributeSecurityConfiguration;
@@ -26,12 +25,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Import;
 
 /**
- * Auto configuration for the Attribute API server to activate it in another
- * application like the SAPL Node etc..
+ * Auto configuration of the Attribute API in an application with a PDP, such
+ * as the SAPL Node. The API publishes to and reads from the attribute
+ * repository of the application.
  */
 @AutoConfiguration
 @ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")
-@Import({ AttributeStoreConfiguration.class, AttributeSecurityConfiguration.class, AttributeApiService.class,
-        AttributeApiController.class })
+@Import({ AttributeSecurityConfiguration.class, AttributeApiService.class, AttributeApiController.class })
 public class AttributeApiAutoConfiguration {
 }

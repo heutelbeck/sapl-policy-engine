@@ -27,51 +27,33 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
-import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.json.JsonMapper;
 import dasniko.testcontainers.keycloak.KeycloakContainer;
-import io.lettuce.core.RedisClient;
-import io.lettuce.core.RedisURI;
-import io.sapl.attributeapi.AttributeApiApplication;
-import io.sapl.attributeapi.attributes.backend.AttributeStore;
-import io.sapl.attributeapi.attributes.backend.RedisAttributeStore;
+import io.sapl.attributeapi.AttributeApiTestApplication;
 
-@SpringBootTest(classes = AttributeApiApplication.class, properties = { "io.sapl.attribute-api.enabled=true",
-        "io.sapl.attribute-api.allow-oauth2-auth=true", "io.sapl.attributes.storage=none" })
+@SpringBootTest(classes = AttributeApiTestApplication.class, properties = { "io.sapl.attribute-api.enabled=true",
+        "io.sapl.attribute-api.allow-oauth2-auth=true" })
 @AutoConfigureMockMvc
 @Testcontainers
 @DisabledOnOs(OS.WINDOWS)
-@Import(OAuth2Tests.Config.class)
 class OAuth2Tests {
-    @Container
-    static GenericContainer<?> redis = createRedisContainer();
 
     @Container
     static KeycloakContainer keycloak = createKeycloakContainer();
-
-    private static GenericContainer<?> createRedisContainer() {
-        GenericContainer<?> container = new GenericContainer<>("redis:8");
-        container.withExposedPorts(6379);
-        return container;
-    }
 
     private static KeycloakContainer createKeycloakContainer() {
         KeycloakContainer container = new KeycloakContainer("quay.io/keycloak/keycloak:26.7");
@@ -85,23 +67,6 @@ class OAuth2Tests {
                 () -> keycloak.getAuthServerUrl() + "/realms/test-realm");
     }
 
-    @TestConfiguration
-    static class Config {
-        @Bean
-        AttributeStore attributeStore() {
-            return new RedisAttributeStore(RedisClient.create(redisUri()));
-        }
-    }
-
-    @BeforeEach
-    void setUp() {
-        RedisClient.create(redisUri()).connect().sync().flushall();
-    }
-
-    private static RedisURI redisUri() {
-        return RedisURI.create(redis.getHost(), redis.getMappedPort(6379));
-    }
-
     @Autowired
     private MockMvc mockMvc;
 
@@ -110,12 +75,12 @@ class OAuth2Tests {
     void whenTokenIsValidThenUserIsAuthenticated() throws Exception {
         var token = getToken("test-api-client", "test-api-client-secret");
 
-        mockMvc.perform(put("/api/attributes/sapl.test.oauth2").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        mockMvc.perform(put("/api/attributes/sapl.oauth2").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         { "value": "test_oauth2", "ttl": 60 }
-                        """)).andExpect(status().isCreated());
+                        """)).andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/attributes/sapl.test.oauth2").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mockMvc.perform(get("/api/attributes/sapl.oauth2").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").value("test_oauth2"));
     }
 
@@ -123,7 +88,7 @@ class OAuth2Tests {
     @DisplayName("An valid token is unauthorized when the set claim name for the pdp id is missing")
     void whenTokenClaimIsMissingThePdpIdClaimThenHttpUnauthorized() throws Exception {
         var token = getToken("test-no-pdp-id", "test-no-pdp-id-secret");
-        mockMvc.perform(put("/api/attributes/sapl.test.oauth2").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        mockMvc.perform(put("/api/attributes/sapl.oauth2").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         { "value": "test_oauth2", "ttl": 60 }
                         """)).andExpect(status().isUnauthorized());

@@ -17,20 +17,21 @@
  */
 package io.sapl.attributeapi;
 
-import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+
+import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
 
 /**
- * Main class and entry point of the Attribute API server.
+ * An application with the Attribute API on an attribute repository in memory,
+ * as an application with a PDP provides it.
  */
 @SpringBootApplication
-public class AttributeApiApplication {
-    /**
-     * Entry point for the Attribute API server.
-     *
-     * @param args The start arguments of the Attribute API server.
-     */
-    public static void main(String[] args) {
-        SpringApplication.run(AttributeApiApplication.class, args);
+public class AttributeApiTestApplication {
+
+    @Bean
+    AttributeRepository attributeRepository() {
+        return new InMemoryAttributeRepository();
     }
 }
