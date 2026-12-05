@@ -55,6 +55,7 @@ import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
+import static io.sapl.attributes.repository.AttributeFilter.ALL;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static io.sapl.attributes.repository.RecordingListener.failingOn;
@@ -981,11 +982,28 @@ class InMemoryAttributeRepositoryTests {
                 putAndWait(repository, address, 1);
             }
 
-            assertThat(List.<Map<AttributeAddress, Value>>of(reader().list(A.pdpId(), 0, 2),
-                    reader().list(A.pdpId(), 2, 2)))
+            assertThat(List.<Map<AttributeAddress, Value>>of(reader().list(A.pdpId(), ALL, 0, 2),
+                    reader().list(A.pdpId(), ALL, 2, 2)))
                     .containsExactly(Map.of(A, Value.of(1), B, Value.of(1)), Map.of(C, Value.of(1)));
-            assertThat(List.copyOf(reader().list(A.pdpId(), 0, 3).keySet())).containsExactly(A, B, C);
-            assertThat(List.of(reader().count(A.pdpId()), reader().count(OTHER.pdpId()))).containsExactly(3L, 1L);
+            assertThat(List.copyOf(reader().list(A.pdpId(), ALL, 0, 3).keySet())).containsExactly(A, B, C);
+            assertThat(List.of(reader().count(A.pdpId(), ALL), reader().count(OTHER.pdpId(), ALL))).containsExactly(3L,
+                    1L);
+        }
+
+        @Test
+        @DisplayName("a filter selects the listed and counted values, and its pages list every selected value once")
+        void whenFilteredThenOnlySelectedValuesListedAndCounted() {
+            for (val address : List.of(C, A, OTHER, B)) {
+                putAndWait(repository, address, 1);
+            }
+            val onlyB = ALL.withName(B.name());
+            val all   = ALL.withLibrary("test");
+
+            assertThat(List.<Map<AttributeAddress, Value>>of(reader().list(A.pdpId(), all, 0, 2),
+                    reader().list(A.pdpId(), all, 2, 2), reader().list(A.pdpId(), onlyB, 0, 5))).containsExactly(
+                            Map.of(A, Value.of(1), B, Value.of(1)), Map.of(C, Value.of(1)), Map.of(B, Value.of(1)));
+            assertThat(List.of(reader().count(A.pdpId(), onlyB), reader().count(OTHER.pdpId(), onlyB)))
+                    .containsExactly(1L, 0L);
         }
 
         @ParameterizedTest(name = "offset {0} and limit {1}")
@@ -994,7 +1012,8 @@ class InMemoryAttributeRepositoryTests {
         void whenPageInvalidThenThrows(int offset, int limit) {
             val pdpId = A.pdpId();
 
-            assertThatThrownBy(() -> reader().list(pdpId, offset, limit)).isInstanceOf(IllegalArgumentException.class)
+            assertThatThrownBy(() -> reader().list(pdpId, ALL, offset, limit))
+                    .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(InMemoryAttributeRepository.ERROR_INVALID_PAGE.formatted(offset, limit));
         }
 
@@ -1011,10 +1030,11 @@ class InMemoryAttributeRepositoryTests {
             val pdpId = A.pdpId();
 
             assertThat(reader().get(A)).isInstanceOf(Unavailable.class);
-            assertThatThrownBy(() -> reader().list(pdpId, 0, 1))
+            assertThatThrownBy(() -> reader().list(pdpId, ALL, 0, 1))
                     .isInstanceOf(AttributeRepositoryUnavailableException.class)
                     .hasMessage(InMemoryAttributeRepository.ERROR_CLOSED);
-            assertThatThrownBy(() -> reader().count(pdpId)).isInstanceOf(AttributeRepositoryUnavailableException.class);
+            assertThatThrownBy(() -> reader().count(pdpId, ALL))
+                    .isInstanceOf(AttributeRepositoryUnavailableException.class);
         }
 
         @Test

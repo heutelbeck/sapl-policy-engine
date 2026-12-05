@@ -54,9 +54,15 @@ public interface AttributeRepository extends AutoCloseable {
      * Publishes a transaction and tells its result.
      * <p>
      * The result is {@link PublishResult#APPLIED} once the transaction took
-     * effect. It is a {@link PublishResult.Rejected rejection} if the repository
-     * holds as many waiting transactions as it accepts, or if it is closed. A
-     * rejected transaction changes nothing.
+     * effect: a repository that keeps its values in a database has stored it
+     * there, and every later read and every later report to the listener
+     * includes it. It is a {@link PublishResult.Rejected rejection} if the
+     * repository holds as many waiting transactions as it accepts, if the
+     * transaction is larger than it can store, or if it is closed. A transaction
+     * rejected for its size or a full queue changes nothing. One rejected because
+     * the repository closed while the transaction waited for its database may
+     * have taken effect. Put and remove are idempotent, so publishing such a
+     * transaction again to the next repository is safe.
      *
      * @param transaction the transaction
      * @param callback receives the result once

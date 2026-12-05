@@ -17,6 +17,7 @@
  */
 package io.sapl.attributes.repository;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import lombok.NonNull;
 
@@ -37,7 +38,8 @@ public sealed interface AttributeOperation {
 
     /**
      * Puts a value at an address. The value the address had before ends, also
-     * when it is equal.
+     * when it is equal. An error is no attribute value: neither the value, the
+     * entity nor an argument of a put is one.
      *
      * @param address the address that gets the value
      * @param value the value a policy sees, including SAPL null and an explicit
@@ -46,6 +48,21 @@ public sealed interface AttributeOperation {
      */
     record Put(@NonNull AttributeAddress address, @NonNull Value value, @NonNull TimeToLive timeToLive)
             implements AttributeOperation {
+
+        static final String ERROR_ERROR_VALUE = "An error is no attribute value, so it can be neither the entity, an argument nor the value of a put.";
+
+        /**
+         * Checks that the put holds no error.
+         *
+         * @throws IllegalArgumentException if the value, the entity or an argument
+         * is an error
+         */
+        public Put {
+            if (value instanceof ErrorValue || address.entity() instanceof ErrorValue
+                    || address.arguments().stream().anyMatch(ErrorValue.class::isInstance)) {
+                throw new IllegalArgumentException(ERROR_ERROR_VALUE);
+            }
+        }
 
         /**
          * Puts a value without a limit to its time to live.

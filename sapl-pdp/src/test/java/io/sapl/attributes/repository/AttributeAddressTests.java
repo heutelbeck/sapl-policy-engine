@@ -35,6 +35,7 @@ import io.sapl.api.model.Value;
 import lombok.val;
 
 import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
+import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -68,6 +69,27 @@ class AttributeAddressTests {
         val noArguments = List.<Value>of();
 
         assertThatThrownBy(() -> new AttributeAddress(null, name, noArguments))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest(name = "\"{0}\" is rejected")
+    @ValueSource(strings = { "", "a:b", "a b", "{a}", "a/b", "ä" })
+    @DisplayName("a PDP id the configuration would reject is rejected, so a repository can use it in its keys")
+    void whenPdpIdInvalidThenRejected(String pdpId) {
+        val noArguments = List.<Value>of();
+
+        assertThatThrownBy(() -> new AttributeAddress(null, "test.a", noArguments, pdpId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(AttributeAddress.ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
+    }
+
+    @Test
+    @DisplayName("a PDP id longer than the configuration allows is rejected")
+    void whenPdpIdTooLongThenRejected() {
+        val noArguments = List.<Value>of();
+        val tooLong     = "a".repeat(MAX_PDP_ID_LENGTH + 1);
+
+        assertThatThrownBy(() -> new AttributeAddress(null, "test.a", noArguments, tooLong))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

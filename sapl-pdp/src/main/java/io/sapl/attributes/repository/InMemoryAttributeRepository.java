@@ -34,6 +34,7 @@ import java.util.concurrent.Delayed;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation.Put;
@@ -177,17 +178,18 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
     }
 
     @Override
-    public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, int offset, int limit) {
+    public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, @NonNull AttributeFilter filter,
+            int offset, int limit) {
         if (offset < 0 || limit < 1) {
             throw new IllegalArgumentException(ERROR_INVALID_PAGE.formatted(offset, limit));
         }
-        return read(() -> page(pdpId, offset, limit)).orElseThrow(InMemoryAttributeRepository::unavailableToRead);
+        return read(() -> page(pdpId, filter, offset, limit))
+                .orElseThrow(InMemoryAttributeRepository::unavailableToRead);
     }
 
     @Override
-    public long count(@NonNull String pdpId) {
-        return read(() -> values.keySet().stream().filter(address -> address.pdpId().equals(pdpId)).count())
-                .orElseThrow(InMemoryAttributeRepository::unavailableToRead);
+    public long count(@NonNull String pdpId, @NonNull AttributeFilter filter) {
+        return read(() -> selected(pdpId, filter).count()).orElseThrow(InMemoryAttributeRepository::unavailableToRead);
     }
 
     @Override
@@ -208,11 +210,15 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
         return read.result().join();
     }
 
-    private SequencedMap<AttributeAddress, Value> page(String pdpId, int offset, int limit) {
+    private SequencedMap<AttributeAddress, Value> page(String pdpId, AttributeFilter filter, int offset, int limit) {
         val page = new LinkedHashMap<AttributeAddress, Value>();
-        values.keySet().stream().filter(address -> address.pdpId().equals(pdpId)).sorted(ORDER).skip(offset)
-                .limit(limit).forEach(address -> page.put(address, values.get(address).value()));
+        selected(pdpId, filter).sorted(ORDER).skip(offset).limit(limit)
+                .forEach(address -> page.put(address, values.get(address).value()));
         return Collections.unmodifiableSequencedMap(page);
+    }
+
+    private Stream<AttributeAddress> selected(String pdpId, AttributeFilter filter) {
+        return values.keySet().stream().filter(address -> address.pdpId().equals(pdpId) && filter.matches(address));
     }
 
     private static AttributeRepositoryUnavailableException unavailableToRead() {

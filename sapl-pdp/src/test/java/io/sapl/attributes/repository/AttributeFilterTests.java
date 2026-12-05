@@ -1,0 +1,120 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.attributes.repository;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
+import lombok.val;
+
+import static io.sapl.attributes.repository.AttributeFilter.ALL;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+@DisplayName("AttributeFilter")
+class AttributeFilterTests {
+
+    private static final AttributeAddress       ROLE_OF_ALICE  = new AttributeAddress(Value.of("alice"), "user.role",
+            List.of());
+    private static final AttributeAddress       CLEARANCE_EU   = new AttributeAddress(Value.of("alice"),
+            "user.clearance", List.of(Value.of(42), Value.of("eu")));
+    private static final AttributeAddress       CLEARANCE_US   = new AttributeAddress(Value.of("bob"), "user.clearance",
+            List.of(Value.of(42), Value.of("us")));
+    private static final AttributeAddress       SITE_MODE      = new AttributeAddress(null, "site.mode", List.of());
+    private static final AttributeAddress       SITE_MODE_ZONE = new AttributeAddress(null, "site.mode",
+            List.of(Value.ofObject(Map.of("zone", Value.of(1), "floor", Value.of(2)))));
+    private static final List<AttributeAddress> ADDRESSES      = List.of(ROLE_OF_ALICE, CLEARANCE_EU, CLEARANCE_US,
+            SITE_MODE, SITE_MODE_ZONE);
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("selections")
+    @DisplayName("selects exactly the addresses that meet all of its conditions")
+    void whenFilteredThenOnlyAddressesMeetingAllConditions(String description, AttributeFilter filter,
+            List<AttributeAddress> expected) {
+        assertThat(ADDRESSES.stream().filter(filter::matches).toList()).containsExactlyElementsOf(expected);
+    }
+
+    static Stream<Arguments> selections() {
+        return Stream.of(arguments("no condition selects all", ALL, ADDRESSES),
+                arguments("a name", ALL.withName("user.clearance"), List.of(CLEARANCE_EU, CLEARANCE_US)),
+                arguments("a library", ALL.withLibrary("user"), List.of(ROLE_OF_ALICE, CLEARANCE_EU, CLEARANCE_US)),
+                arguments("a library is not a prefix of a library", ALL.withLibrary("use"), List.of()),
+                arguments("environment attributes only", ALL.withEntity(EntityCondition.ENVIRONMENT),
+                        List.of(SITE_MODE, SITE_MODE_ZONE)),
+                arguments("an entity", ALL.withEntity(new EntityCondition.EqualTo(Value.of("alice"))),
+                        List.of(ROLE_OF_ALICE, CLEARANCE_EU)),
+                arguments("an argument at a position", ALL.withArgument(1, Value.of("eu")), List.of(CLEARANCE_EU)),
+                arguments("a number argument equals the same number written otherwise",
+                        ALL.withArgument(0, Value.of(new BigDecimal("42.0"))), List.of(CLEARANCE_EU, CLEARANCE_US)),
+                arguments("an object argument equals regardless of the order of its members",
+                        ALL.withArgument(0,
+                                Value.ofObject(new TreeMap<>(Map.of("floor", Value.of(2), "zone", Value.of(1))))),
+                        List.of(SITE_MODE_ZONE)),
+                arguments("a position beyond the arguments selects nothing", ALL.withArgument(2, Value.of(42)),
+                        List.of()),
+                arguments("a number of arguments", ALL.withArgumentCount(0), List.of(ROLE_OF_ALICE, SITE_MODE)),
+                arguments(
+                        "several conditions together", ALL.withName("user.clearance")
+                                .withEntity(new EntityCondition.EqualTo(Value.of("bob"))).withArgument(0, Value.of(42)),
+                        List.of(CLEARANCE_US)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidFilters")
+    @DisplayName("a filter that cannot select consistently is rejected")
+    void whenFilterInvalidThenRejected(String description, Supplier<AttributeFilter> filter, String message) {
+        assertThatThrownBy(filter::get).isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+    }
+
+    static Stream<Arguments> invalidFilters() {
+        val noArguments = new TreeMap<Integer, Value>();
+        return Stream.of(
+                arguments("a name and a library",
+                        (Supplier<AttributeFilter>) () -> new AttributeFilter("user.role", "user", EntityCondition.ANY,
+                                noArguments, null),
+                        AttributeFilter.ERROR_NAME_AND_LIBRARY),
+                arguments("a library with a dot", (Supplier<AttributeFilter>) () -> ALL.withLibrary("user.role"),
+                        AttributeFilter.ERROR_INVALID_LIBRARY),
+                arguments("a negative position", (Supplier<AttributeFilter>) () -> ALL.withArgument(-1, Value.of(1)),
+                        AttributeFilter.ERROR_POSITION_NEGATIVE),
+                arguments("a negative number of arguments", (Supplier<AttributeFilter>) () -> ALL.withArgumentCount(-1),
+                        AttributeFilter.ERROR_ARGUMENT_COUNT_NEGATIVE),
+                arguments("a position beyond the number of arguments",
+                        (Supplier<AttributeFilter>) () -> ALL.withArgumentCount(1).withArgument(1, Value.of(1)),
+                        AttributeFilter.ERROR_POSITION_BEYOND_COUNT),
+                arguments("an error as argument",
+                        (Supplier<AttributeFilter>) () -> ALL.withArgument(0, Value.error("failed")),
+                        AttributeFilter.ERROR_ERROR_VALUE),
+                arguments("an error as entity",
+                        (Supplier<AttributeFilter>) () -> ALL
+                                .withEntity(new EntityCondition.EqualTo(Value.error("failed"))),
+                        AttributeFilter.ERROR_ERROR_VALUE));
+    }
+}
