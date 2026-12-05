@@ -452,6 +452,7 @@ class ResilientWrappedAttributeFinderTests {
             });
 
             assertThat(stream.awaitNext()).isNull();
+            Awaitility.await().atMost(AWAIT_BUDGET).until(() -> !stream.readerThread.isAlive());
         }
 
         @Test
@@ -500,12 +501,10 @@ class ResilientWrappedAttributeFinderTests {
             Awaitility.await().atMost(AWAIT_BUDGET).until(
                     () -> supplierInvoked.get() >= 1 && stream.readerThread.getState() == Thread.State.TIMED_WAITING);
 
-            val before = System.nanoTime();
             stream.close();
-            // awaitNext returns null once the output buffer is closed by close().
             assertThat(stream.awaitNext()).isNull();
-            val elapsed = Duration.ofNanos(System.nanoTime() - before);
-            assertThat(elapsed).isLessThan(backoff);
+            // The budget is well below the backoff, so the reader thread did not wait it out.
+            Awaitility.await().atMost(AWAIT_BUDGET).until(() -> !stream.readerThread.isAlive());
         }
 
         @Test
@@ -524,6 +523,7 @@ class ResilientWrappedAttributeFinderTests {
 
             stream.close();
             assertThat(stream.awaitNext()).isNull();
+            Awaitility.await().atMost(AWAIT_BUDGET).until(() -> !stream.readerThread.isAlive());
         }
 
         @Test
