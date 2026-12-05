@@ -127,11 +127,11 @@ public abstract class AttributeRepositoryContractTests {
     /** An application on the shared database. */
     protected record Application(PersistentAttributeRepository repository, RepositoryStore store, Recorder recorder) {
 
-        PublishResult publish(AttributeOperation... operations) {
+        public PublishResult publish(AttributeOperation... operations) {
             return publishAndWait(repository, Transaction.of(operations));
         }
 
-        Map<AttributeAddress, AttributeValue> subscribe(AttributeAddress... addresses) {
+        public Map<AttributeAddress, AttributeValue> subscribe(AttributeAddress... addresses) {
             return subscribeAndWait(repository, recorder, addresses);
         }
     }

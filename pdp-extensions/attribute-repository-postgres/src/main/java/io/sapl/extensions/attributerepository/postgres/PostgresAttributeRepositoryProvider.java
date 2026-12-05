@@ -17,53 +17,49 @@
  */
 package io.sapl.extensions.attributerepository.postgres;
 
-import io.sapl.api.model.ObjectValue;
-import io.sapl.attributes.broker.AttributeRepository;
-import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
-import lombok.val;
-import io.sapl.api.model.TextValue;
-import io.r2dbc.spi.ConnectionFactories;
-import io.r2dbc.spi.ConnectionFactoryOptions;
-import org.springframework.r2dbc.core.DatabaseClient;
-import static io.r2dbc.spi.ConnectionFactoryOptions.DATABASE;
-import static io.r2dbc.spi.ConnectionFactoryOptions.DRIVER;
-import static io.r2dbc.spi.ConnectionFactoryOptions.HOST;
-import static io.r2dbc.spi.ConnectionFactoryOptions.PASSWORD;
-import static io.r2dbc.spi.ConnectionFactoryOptions.PORT;
-import static io.r2dbc.spi.ConnectionFactoryOptions.USER;
 import java.util.Objects;
+
+import org.postgresql.ds.PGSimpleDataSource;
+
 import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.TextValue;
+import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
+import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
+import lombok.val;
 
 /**
- * Provider for a PostgreSQL attribute repository with the type {@code postgres}. It's registered
- * in {@code META-INF/services/io.sapl.extensions.attributerepository.AttributeRepositoryProvider}
+ * Provider for a PostgreSQL attribute repository with the type
+ * {@code postgres}. It's registered in
+ * {@code META-INF/services/io.sapl.extensions.attributerepository.AttributeRepositoryProvider}
  * and found by {@link io.sapl.extensions.attributerepository.AttributeRepositoryFactory} via
  * {@link java.util.ServiceLoader}.
  * <p>
- * Required fields are {@code host}, {@code port}, {@code username}, {@code password} and {@code database}. The
- * optional field {@code tableName} defaults to {@code attributes} and must be a valid SQL identifier.
+ * Required fields are {@code host}, {@code port}, {@code username},
+ * {@code password} and {@code database}. The optional field {@code tableName}
+ * is the prefix of the tables and functions. It defaults to
+ * {@code sapl_attributes}.
  *
- * @since 4.2.0
+ * @since 5.0.0
  */
 public class PostgresAttributeRepositoryProvider implements AttributeRepositoryProvider {
+
+    static final String ERROR_MISSING_OR_INVALID_NUMBER = "attributerepository.%s is missing or not a valid number for pdpId '%s'.";
+    static final String ERROR_MISSING_STRING            = "attributerepository.%s is missing for pdpId '%s'.";
+
     private static final String TYPE = "postgres";
 
-    private static final String ERROR_INVALID_IDENTIFIER        = "attributerepository.%s='%s' for pdpId '%s' is invalid. "
-            + "Must match ^[A-Za-z_][A-Za-z0-9_]*$.";
-    private static final String ERROR_MISSING_STRING            = "attributerepository.%s is missing for pdpId '%s'.";
-    private static final String ERROR_MISSING_OR_INVALID_NUMBER = "attributerepository.%s is missing or not a valid number for pdpId '%s'.";
-
-    private static final String DEFAULT_NAME    = "attributes";
-    private static final String HOST_FIELD      = "host";
-    private static final String PORT_FIELD      = "port";
-    private static final String PASSWORD_FIELD  = "password";
-    private static final String DATABASE_FIELD  = "database";
-    private static final String USERNAME_FIELD  = "username";
-    private static final String TABLENAME_FIELD = "tableName";
-
-    private static final String POSTGRES_DRIVER = "postgresql";
-
-    private static final String REGEX_PATTERN = "[A-Za-z_][A-Za-z0-9_]*";
+    private static final String APPLICATION_NAME  = "sapl-attribute-repository";
+    private static final String DEFAULT_PREFIX    = "sapl_attributes";
+    private static final int    CONNECT_TIMEOUT_S = 10;
+    private static final int    SOCKET_TIMEOUT_S  = 60;
+    private static final String HOST_FIELD        = "host";
+    private static final String PORT_FIELD        = "port";
+    private static final String PASSWORD_FIELD    = "password";
+    private static final String DATABASE_FIELD    = "database";
+    private static final String USERNAME_FIELD    = "username";
+    private static final String TABLENAME_FIELD   = "tableName";
 
     @Override
     public String type() {
@@ -78,51 +74,43 @@ public class PostgresAttributeRepositoryProvider implements AttributeRepositoryP
     }
 
     /**
-     * Creates the PostgreSQL repository with the given fields and the R2DBC driver.
+     * Creates the PostgreSQL repository with the given fields. It connects when
+     * it first needs the database, so a database that cannot be reached yet
+     * makes the subscribed addresses unavailable until it can.
      *
      * @param config The configuration block of the extension.
      * @param pdpId The pdp id the repository is built for.
      * @return The PostgreSQL attribute repository.
      * @throws NullPointerException if a required field is missing. The message names the field and the pdp id.
-     * @throws IllegalStateException if {@code tableName} is not a valid SQL identifier.
+     * @throws IllegalArgumentException if {@code tableName} is not a valid prefix.
      */
     @Override
     public AttributeRepository create(ObjectValue config, String pdpId) {
-        val host     = Objects.requireNonNull(stringValue(config, HOST_FIELD),
-                () -> ERROR_MISSING_STRING.formatted(HOST_FIELD, pdpId));
-        val port     = Objects.requireNonNull(numberValue(config, PORT_FIELD),
-                () -> ERROR_MISSING_OR_INVALID_NUMBER.formatted(PORT_FIELD, pdpId));
-        val username = Objects.requireNonNull(stringValue(config, USERNAME_FIELD),
-                () -> ERROR_MISSING_STRING.formatted(USERNAME_FIELD, pdpId));
-        val password = Objects.requireNonNull(stringValue(config, PASSWORD_FIELD),
-                () -> ERROR_MISSING_STRING.formatted(PASSWORD_FIELD, pdpId));
-        val database = Objects.requireNonNull(stringValue(config, DATABASE_FIELD),
-                () -> ERROR_MISSING_STRING.formatted(DATABASE_FIELD, pdpId));
-
-        val connectionFactory = ConnectionFactories.get(
-                ConnectionFactoryOptions.builder().option(DRIVER, POSTGRES_DRIVER).option(HOST, host).option(PORT, port)
-                        .option(USER, username).option(PASSWORD, password).option(DATABASE, database).build());
-
-        val table = validIdentifier(config, TABLENAME_FIELD, pdpId);
-
-        return new PostgresAttributeRepository(DatabaseClient.create(connectionFactory), connectionFactory, pdpId,
-                table);
+        val dataSource = new PGSimpleDataSource();
+        dataSource.setServerNames(new String[] { Objects.requireNonNull(stringValue(config, HOST_FIELD),
+                () -> ERROR_MISSING_STRING.formatted(HOST_FIELD, pdpId)) });
+        dataSource.setPortNumbers(new int[] { Objects.requireNonNull(numberValue(config, PORT_FIELD),
+                () -> ERROR_MISSING_OR_INVALID_NUMBER.formatted(PORT_FIELD, pdpId)) });
+        dataSource.setUser(Objects.requireNonNull(stringValue(config, USERNAME_FIELD),
+                () -> ERROR_MISSING_STRING.formatted(USERNAME_FIELD, pdpId)));
+        dataSource.setPassword(Objects.requireNonNull(stringValue(config, PASSWORD_FIELD),
+                () -> ERROR_MISSING_STRING.formatted(PASSWORD_FIELD, pdpId)));
+        dataSource.setDatabaseName(Objects.requireNonNull(stringValue(config, DATABASE_FIELD),
+                () -> ERROR_MISSING_STRING.formatted(DATABASE_FIELD, pdpId)));
+        dataSource.setApplicationName(APPLICATION_NAME);
+        dataSource.setConnectTimeout(CONNECT_TIMEOUT_S);
+        dataSource.setSocketTimeout(SOCKET_TIMEOUT_S);
+        dataSource.setTcpKeepAlive(true);
+        val prefix = Objects.requireNonNullElse(stringValue(config, TABLENAME_FIELD), DEFAULT_PREFIX);
+        return new PersistentAttributeRepository(
+                new PostgresRepositoryStore(dataSource, prefix, PostgresRepositoryStore.DEFAULT_RETENTION));
     }
 
-    private String validIdentifier(ObjectValue config, String key, String pdpId) {
-        val value = Objects.requireNonNullElse(stringValue(config, key), DEFAULT_NAME);
-        if (!value.matches(REGEX_PATTERN)) {
-            throw new IllegalStateException(ERROR_INVALID_IDENTIFIER.formatted(key, value, pdpId));
-        }
-        return value;
-    }
-
-    private String stringValue(ObjectValue obj, String key) {
+    private static String stringValue(ObjectValue obj, String key) {
         return obj.get(key) instanceof TextValue text ? text.value() : null;
     }
 
-    private Integer numberValue(ObjectValue obj, String key) {
+    private static Integer numberValue(ObjectValue obj, String key) {
         return obj.get(key) instanceof NumberValue number ? number.value().intValue() : null;
     }
-
 }
