@@ -30,6 +30,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.sapl.api.model.ObjectValue;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
@@ -52,6 +54,7 @@ import lombok.SneakyThrows;
 import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
+import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -195,6 +198,116 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
         threads.forEach(PostgresRepositoryTests::join);
         assertThat(applications).allSatisfy(application -> assertThat(application.recorder().told()).hasSize(1).first()
                 .isEqualTo(new Recorder.Answer(Map.of(A, ABSENT))));
+    }
+
+    @Test
+    @DisplayName("A transaction id is not committed again after its record was trimmed and another writer wrote")
+    void whenRecordTrimmedThenTransactionIdStillNotCommittedAgain() {
+        val store = newStore();
+        try {
+            val id    = UUID.randomUUID();
+            val first = store.commit(id, PDP_ID, List.of(new Put(A, Value.of(1))));
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(2))));
+            execute("DELETE FROM {p}_transactions");
+            assertThat(store.commit(id, PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(first);
+            assertThat(application(Recorder.recording()).subscribe(A)).isEqualTo(Map.of(A, present(2)));
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test
+    @DisplayName("Two sessions that commit one transaction id at once both get its sequence number")
+    void whenSameTransactionIdCommittedConcurrentlyThenBothGetOneSequenceNumber() throws SQLException {
+        val id         = UUID.randomUUID();
+        val operations = operationsText(A, Value.of(1));
+        application(Recorder.recording()).subscribe(B);
+        try (val first = adminConnection(); val second = adminConnection()) {
+            first.setAutoCommit(false);
+            val firstNumber = commitThrough(first, id, operations);
+            val secondCall  = Thread.ofVirtual().start(() -> commitThroughQuietly(second, id, operations));
+            await().pollDelay(Duration.ofMillis(200)).atMost(WAIT).until(() -> true);
+            first.commit();
+            join(secondCall);
+            assertThat(secondResult.get()).isEqualTo(firstNumber);
+            assertThat(count("SELECT count(*) FROM {p}_transactions")).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @DisplayName("Two sweeps at once that find the same due value record its end once")
+    void whenTwoSweepsAtOnceThenOneRecord() throws SQLException {
+        val writer = newStore();
+        try {
+            writer.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1),
+                    new io.sapl.attributes.repository.TimeToLive.Limited(Duration.ofMillis(1)))));
+        } finally {
+            writer.close();
+        }
+        await().pollDelay(Duration.ofMillis(50)).atMost(WAIT).until(() -> true);
+        try (val first = adminConnection(); val second = adminConnection()) {
+            first.setAutoCommit(false);
+            try (val statement = first.createStatement()) {
+                statement.execute(sql("SELECT {p}_end_due('" + PDP_ID + "')"));
+            }
+            val secondSweep = Thread.ofVirtual()
+                    .start(() -> executeQuietly(second, "SELECT {p}_end_due('" + PDP_ID + "')"));
+            await().pollDelay(Duration.ofMillis(200)).atMost(WAIT).until(() -> true);
+            first.commit();
+            join(secondSweep);
+        }
+        assertThat(count("SELECT count(*) FROM {p}_transactions WHERE changes = '[]'::jsonb")).isZero();
+        assertThat(count("SELECT max(sequence_number) FROM {p}_sequence_numbers")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("After the database lost its schema an application connects again and creates it")
+    void whenSchemaDroppedThenCreatedAgainOnReconnect() {
+        val application = application(Recorder.recording());
+        application.publish(new Put(A, Value.of(1)));
+        setReachable(application.store(), false);
+        execute("""
+                DROP TABLE {p}_values, {p}_sequence_numbers, {p}_transactions, {p}_receipts CASCADE
+                """);
+        setReachable(application.store(), true);
+        await().atMost(WAIT).until(() -> application.publish(new Put(B, Value.of(2))) == APPLIED);
+        assertThat(application.subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, present(2)));
+    }
+
+    private final AtomicReference<Long> secondResult = new AtomicReference<>();
+
+    private void commitThroughQuietly(Connection connection, UUID id, String operations) {
+        try {
+            secondResult.set(commitThrough(connection, id, operations));
+        } catch (SQLException e) {
+            secondResult.set(-1L);
+        }
+    }
+
+    private long commitThrough(Connection connection, UUID id, String operations) throws SQLException {
+        try (val statement = connection.prepareStatement(sql("SELECT {p}_commit(?, ?, ?::jsonb)"))) {
+            statement.setString(1, PDP_ID);
+            statement.setObject(2, id);
+            statement.setString(3, operations);
+            try (val result = statement.executeQuery()) {
+                result.next();
+                return result.getLong(1);
+            }
+        }
+    }
+
+    private void executeQuietly(Connection connection, String statement) {
+        try (val sqlStatement = connection.createStatement()) {
+            sqlStatement.execute(sql(statement));
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String operationsText(AttributeAddress address, Value value) {
+        return RecordEncoding.jsonArray(List
+                .of(ObjectValue.builder().put(RecordEncoding.ADDRESS, Value.of(AttributeEncoding.addressText(address)))
+                        .put(RecordEncoding.VALUE, Value.of(AttributeEncoding.valueText(value))).build()));
     }
 
     @SneakyThrows
