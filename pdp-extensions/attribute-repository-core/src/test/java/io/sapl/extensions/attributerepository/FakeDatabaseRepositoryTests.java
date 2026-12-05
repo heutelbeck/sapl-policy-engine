@@ -17,18 +17,26 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import java.time.Duration;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.awaitility.Awaitility.await;
 
 @DisplayName("Persistent attribute repository on a database in memory")
@@ -78,5 +86,53 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         val application = application(Recorder.recording());
         application.repository().close();
         await().atMost(WAIT).until(() -> ((FakeDatabase.Store) application.store()).closed.get());
+    }
+
+    @Test
+    @DisplayName("After one lost record in the middle a subscriber gets the current values")
+    void whenRecordInTheMiddleLostThenCurrentValuesReported() {
+        val writer = application(Recorder.recording());
+        val reader = application(Recorder.holdingOn(HELD));
+        reader.subscribe(A, HELD);
+        writer.publish(new Put(HELD, Value.of(1)));
+        reader.recorder().awaitHeld();
+        val lost = database.commitOutside(PDP_ID, new Put(A, Value.of(1)));
+        writer.publish(new Put(A, Value.of(2)));
+        writer.publish(new Put(A, Value.of(3)));
+        database.loseRecord(PDP_ID, lost);
+        reader.recorder().release();
+        await().atMost(WAIT).until(() -> !reader.recorder().changesOf(A).isEmpty());
+        assertThat(reader.recorder().changesOf(A)).containsExactly(present(3));
+    }
+
+    @Test
+    @DisplayName("A callback that clears the interrupt flag of the caller does not change it for the caller")
+    void whenRejectedOnCallerThenInterruptFlagOfCallerKept() {
+        val application = application(Recorder.recording());
+        application.repository().close();
+        Thread.currentThread().interrupt();
+        try {
+            application.repository().publish(Transaction.of(new Put(A, Value.of(1))), result -> Thread.interrupted());
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidTimings")
+    @DisplayName("A repository refuses timings that would make it spin")
+    void whenTimingInvalidThenRefused(String description, Duration poll, Duration firstRetry, Duration maxRetry) {
+        val store = database.store();
+        assertThatThrownBy(() -> new PersistentAttributeRepository(store, 1, poll, firstRetry, maxRetry))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    static Stream<Arguments> invalidTimings() {
+        val second = Duration.ofSeconds(1);
+        return Stream.of(arguments("zero poll interval", Duration.ZERO, second, second),
+                arguments("negative first retry delay", second, Duration.ofMillis(-1), second),
+                arguments("zero longest retry delay", second, Duration.ZERO, Duration.ZERO),
+                arguments("first retry delay longer than the longest", second, second.multipliedBy(2), second));
     }
 }

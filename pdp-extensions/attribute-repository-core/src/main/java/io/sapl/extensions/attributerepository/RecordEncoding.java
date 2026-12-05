@@ -19,15 +19,17 @@ package io.sapl.extensions.attributerepository;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.NullValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeValue;
@@ -38,59 +40,73 @@ import lombok.val;
 /**
  * How the record of a transaction lists its changes, the same for every
  * database: a JSON array with one object per changed address,
- * {@code {"name": ..., "entity": ..., "arguments": [...], "value": ..., "expiresAt": ...}}.
- * The address and the value are written as {@link AttributeEncoding} writes
- * them. The value is {@code null} if the address has no value afterwards. The
- * end of its time to live is given in microseconds since the epoch of the
- * database clock, or {@code null}.
+ * {@code {"address": "...", "value": "...", "expiresAt": ...}}. The address
+ * and the value are JSON strings that hold their text as
+ * {@link AttributeEncoding} writes it, so a database that reads the record as
+ * JSON never touches a number of SAPL. The value is {@code null} if the
+ * address has no value afterwards. The end of its time to live is given in
+ * microseconds since the epoch of the database clock, or {@code null}.
  *
  * @since 5.0.0
  */
 @UtilityClass
 public class RecordEncoding {
 
-    /** The member that holds the value after the transaction. */
+    /** The member that holds the text of the address. */
+    public static final String ADDRESS = "address";
+
+    /** The member that holds the text of the value afterwards. */
     public static final String VALUE = "value";
 
     /** The member that holds when the time to live of the value ends. */
     public static final String EXPIRES_AT = "expiresAt";
 
     /**
-     * @param encodedAddress the address as {@link AttributeEncoding} writes it
+     * @param addressText the text of the address
      * @param value the value afterwards, or {@code null} for none
      * @param expiresAtMicros when its time to live ends, or {@code null}
      * @return the change as the record lists it
      */
-    public static ObjectValue encodeChange(ObjectValue encodedAddress, @Nullable Value value,
-            @Nullable Long expiresAtMicros) {
-        return ObjectValue.builder().putAll(encodedAddress)
-                .put(VALUE, value == null ? Value.NULL : AttributeEncoding.encodeValue(value))
+    public static ObjectValue change(String addressText, @Nullable Value value, @Nullable Long expiresAtMicros) {
+        return ObjectValue.builder().put(ADDRESS, Value.of(addressText))
+                .put(VALUE, value == null ? Value.NULL : Value.of(AttributeEncoding.valueText(value)))
                 .put(EXPIRES_AT, expiresAtMicros == null ? Value.NULL : Value.of(expiresAtMicros)).build();
     }
 
     /**
+     * @param changes the changes of a transaction, or the operations of a commit
+     * @return their JSON text
+     */
+    public static String jsonArray(List<ObjectValue> changes) {
+        return AttributeEncoding.toJson(Value.ofArray(new ArrayList<Value>(changes)));
+    }
+
+    /**
      * Reads the changes of a record. A later change of an address decides its
-     * value. A change whose address cannot be read concerns no address the
-     * repository can subscribe, and is left out.
+     * value.
      *
-     * @param json the changes as the record lists them
+     * @param json the text of the record
      * @param pdpId the PDP id of the record
      * @param nowMicros the time of the database clock when the record was read
-     * @return the value of every changed address afterwards
+     * @return the value of every changed address afterwards, or {@code null}
+     * if the record cannot be read
      */
-    public static Map<AttributeAddress, StoredValue> decodeChanges(String json, String pdpId, long nowMicros) {
-        val changes = new LinkedHashMap<AttributeAddress, StoredValue>();
+    public static @Nullable Map<AttributeAddress, StoredValue> decodeChanges(String json, String pdpId,
+            long nowMicros) {
         if (!(AttributeEncoding.fromJson(json) instanceof ArrayValue written)) {
-            return changes;
+            return null;
         }
+        val changes = new LinkedHashMap<AttributeAddress, StoredValue>();
         for (val change : written) {
-            if (change instanceof ObjectValue object) {
-                val address = AttributeEncoding.decodeAddress(object, pdpId);
-                if (address != null) {
-                    changes.remove(address);
-                    changes.put(address, decodeChange(object, nowMicros));
-                }
+            if (!(change instanceof ObjectValue object) || !(object.get(ADDRESS) instanceof TextValue(var text))) {
+                return null;
             }
+            val address = AttributeEncoding.addressFromText(text, pdpId);
+            if (address == null) {
+                return null;
+            }
+            changes.remove(address);
+            changes.put(address, decodeChange(object, nowMicros));
         }
         return changes;
     }
@@ -107,11 +123,10 @@ public class RecordEncoding {
     }
 
     private static StoredValue decodeChange(ObjectValue change, long nowMicros) {
-        val value = change.get(VALUE);
-        if (value == null || value instanceof NullValue) {
+        if (!(change.get(VALUE) instanceof TextValue(var text))) {
             return StoredValue.ABSENT;
         }
         val expiresAt = change.get(EXPIRES_AT) instanceof NumberValue(var micros) ? micros.longValue() : null;
-        return stored(AttributeEncoding.decodeValue(value), expiresAt, nowMicros);
+        return stored(AttributeEncoding.valueFromText(text), expiresAt, nowMicros);
     }
 }

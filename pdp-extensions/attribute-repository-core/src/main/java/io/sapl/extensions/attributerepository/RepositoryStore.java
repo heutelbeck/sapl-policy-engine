@@ -94,7 +94,8 @@ public interface RepositoryStore extends AutoCloseable {
 
     /**
      * Tells the recorded transactions of a PDP id after a sequence number, in
-     * order.
+     * order. A store may tell only the first of many and say that more
+     * follow.
      *
      * @param pdpId the PDP id
      * @param sequenceNumber the last sequence number the repository has seen
@@ -104,7 +105,7 @@ public interface RepositoryStore extends AutoCloseable {
     RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber);
 
     /**
-     * Reads attribute values of a PDP id at one point of its order, and the
+     * Reads attribute values of a PDP id at one point of its order, and all
      * recorded transactions up to this point.
      *
      * @param pdpId the PDP id
@@ -169,16 +170,21 @@ public interface RepositoryStore extends AutoCloseable {
      *
      * @param transactions the transactions
      * @param complete false if the database no longer holds every transaction
-     * that was asked for
+     * that was asked for, or holds one it cannot read
+     * @param more true if more transactions follow than one answer holds
      */
-    record RecordedTransactions(List<RecordedTransaction> transactions, boolean complete) {
+    record RecordedTransactions(List<RecordedTransaction> transactions, boolean complete, boolean more) {
 
         /** No transaction is missing and none follows. */
-        public static final RecordedTransactions NONE = new RecordedTransactions(List.of(), true);
+        public static final RecordedTransactions NONE = new RecordedTransactions(List.of(), true, false);
+
+        /** Transactions are missing. */
+        public static final RecordedTransactions MISSING = new RecordedTransactions(List.of(), false, false);
 
         /**
          * @param transactions the transactions
          * @param complete whether none is missing
+         * @param more whether more follow
          */
         public RecordedTransactions {
             transactions = List.copyOf(transactions);

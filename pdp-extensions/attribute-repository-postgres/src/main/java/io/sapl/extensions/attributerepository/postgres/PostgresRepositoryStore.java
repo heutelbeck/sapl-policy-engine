@@ -18,14 +18,11 @@
 package io.sapl.extensions.attributerepository.postgres;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,18 +34,15 @@ import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.postgresql.PGConnection;
 
-import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.NullValue;
-import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
-import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
+import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
@@ -61,20 +55,25 @@ import static io.sapl.extensions.attributerepository.postgres.PostgresSchema.wit
  * The PostgreSQL database behind a persistent attribute repository. See
  * {@link PostgresSchema} for its tables and the functions every writer uses.
  * <p>
- * The worker of the repository uses one connection. It reads the values and
- * the records of one point of the order in one read-only transaction at the
- * isolation level repeatable read. A second connection listens to the
- * notifications of the database and turns them into hints. It checks that its
- * connection lives at an interval and connects again when it is lost.
+ * The worker of the repository uses one connection, with a limit on how long
+ * a statement and a lock may take. It reads the values and the records of one
+ * point of the order in one read-only transaction at the isolation level
+ * repeatable read. A second connection listens to the notifications of the
+ * database and turns them into hints. It checks that its connection lives at
+ * an interval and connects again when it is lost. Every new connection of the
+ * worker creates what is missing of the schema.
+ * <p>
+ * The store deletes old records and receipts at an interval, as
+ * {@code <prefix>_trim} does.
  *
  * @since 5.0.0
  */
 @Slf4j
 public final class PostgresRepositoryStore implements RepositoryStore {
 
-    static final String ERROR_DATABASE_FAILED  = "The PostgreSQL database of the attribute repository failed: %s";
+    static final String ERROR_DATABASE_FAILED  = "The PostgreSQL database of the attribute repository failed with SQL state %s.";
     static final String ERROR_INVALID_PREFIX   = "The table prefix '%s' is not a valid name. It must match %s and have at most %d characters.";
-    static final String ERROR_LISTENING_FAILED = "The attribute repository lost its notifications from PostgreSQL and listens again in {} ms: {}";
+    static final String ERROR_LISTENING_FAILED = "The attribute repository lost its notifications from PostgreSQL with SQL state {} and listens again in {} ms.";
 
     /** The longest prefix, so that every derived name fits the name length of PostgreSQL. */
     static final int MAX_PREFIX_LENGTH = 40;
@@ -82,25 +81,32 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     /** How long the database keeps the record of a transaction by default. */
     public static final Duration DEFAULT_RETENTION = Duration.ofHours(1);
 
-    private static final Pattern  PREFIX_PATTERN = Pattern.compile("[a-z_][a-z0-9_]*");
-    private static final Duration TRIM_INTERVAL  = Duration.ofMinutes(1);
-    private static final Duration HEARTBEAT      = Duration.ofSeconds(5);
-    private static final int      LISTEN_WAIT_MS = 500;
-    private static final Duration FIRST_RETRY    = Duration.ofMillis(200);
-    private static final Duration MAX_RETRY      = Duration.ofSeconds(10);
-    private static final String   VALUE          = "value";
-    private static final String   EXPIRES_AT     = "expiresAt";
-    private static final String   TIME_TO_LIVE   = "timeToLive";
-    private static final Duration LOG_INTERVAL   = Duration.ofMinutes(1);
+    /**
+     * How long the database keeps the receipt of a transaction id by default.
+     * A held transaction committed again later can take effect twice.
+     */
+    public static final Duration DEFAULT_RECEIPT_RETENTION = Duration.ofDays(7);
+
+    private static final Pattern  PREFIX_PATTERN    = Pattern.compile("[a-z_][a-z0-9_]*");
+    private static final Duration TRIM_INTERVAL     = Duration.ofMinutes(1);
+    private static final Duration HEARTBEAT         = Duration.ofSeconds(5);
+    private static final int      LISTEN_WAIT_MS    = 500;
+    private static final Duration FIRST_RETRY       = Duration.ofMillis(200);
+    private static final Duration MAX_RETRY         = Duration.ofSeconds(10);
+    private static final String   TIME_TO_LIVE      = "timeToLive";
+    private static final Duration LOG_INTERVAL      = Duration.ofMinutes(1);
+    private static final int      PAGE_SIZE         = 256;
+    private static final String   STATEMENT_TIMEOUT = "SET statement_timeout = '30s'";
+    private static final String   LOCK_TIMEOUT      = "SET lock_timeout = '10s'";
 
     private final DataSource        dataSource;
     private final String            prefix;
     private final long              retentionMillis;
+    private final long              receiptRetentionMillis;
     private final RateLimitedLogger listeningFailureLog = new RateLimitedLogger(log, LOG_INTERVAL);
 
     /** Used by the worker of the repository only. */
     private @Nullable Connection connection;
-    private boolean              schemaCreated;
     private long                 nextTrim = System.nanoTime();
 
     private volatile boolean              closed;
@@ -108,23 +114,42 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private volatile @Nullable Thread     listener;
 
     /**
+     * A store that keeps receipts for {@link #DEFAULT_RECEIPT_RETENTION}.
+     *
      * @param dataSource where the connections come from
      * @param prefix the prefix of every table and function name
      * @param retention how long the database keeps the record of a
-     * transaction. An application that cannot read for longer misses records
-     * and reports the current values instead
+     * transaction
      * @throws IllegalArgumentException if the prefix is not a valid name
      */
     public PostgresRepositoryStore(@NonNull DataSource dataSource,
             @NonNull String prefix,
             @NonNull Duration retention) {
+        this(dataSource, prefix, retention, DEFAULT_RECEIPT_RETENTION);
+    }
+
+    /**
+     * @param dataSource where the connections come from
+     * @param prefix the prefix of every table and function name
+     * @param retention how long the database keeps the record of a
+     * transaction. An application that cannot read for longer misses records
+     * and reports the current values instead
+     * @param receiptRetention how long the database keeps the receipt of a
+     * transaction id. A transaction held longer can take effect twice
+     * @throws IllegalArgumentException if the prefix is not a valid name
+     */
+    public PostgresRepositoryStore(@NonNull DataSource dataSource,
+            @NonNull String prefix,
+            @NonNull Duration retention,
+            @NonNull Duration receiptRetention) {
         if (!PREFIX_PATTERN.matcher(prefix).matches() || prefix.length() > MAX_PREFIX_LENGTH) {
             throw new IllegalArgumentException(
                     ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern(), MAX_PREFIX_LENGTH));
         }
-        this.dataSource      = dataSource;
-        this.prefix          = prefix;
-        this.retentionMillis = retention.toMillis();
+        this.dataSource             = dataSource;
+        this.prefix                 = prefix;
+        this.retentionMillis        = retention.toMillis();
+        this.receiptRetentionMillis = receiptRetention.toMillis();
     }
 
     @Override
@@ -136,15 +161,18 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     @Override
     public long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations) {
         return withConnection(connection -> {
+            final long sequenceNumber;
             try (val statement = connection.prepareStatement(sql(PostgresSchema.COMMIT))) {
                 statement.setString(1, pdpId);
                 statement.setObject(2, transactionId);
-                statement.setString(3, AttributeEncoding.toJson(encode(operations)));
+                statement.setString(3, encode(operations));
                 try (val result = statement.executeQuery()) {
                     result.next();
-                    return result.getLong(1);
+                    sequenceNumber = result.getLong(1);
                 }
             }
+            trimIfDue(connection);
+            return sequenceNumber;
         });
     }
 
@@ -164,7 +192,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber) {
         return withConnection(connection -> inOnePoint(connection, () -> {
             val point = point(connection, pdpId);
-            return recordedAfter(connection, pdpId, sequenceNumber, point);
+            return page(connection, pdpId, sequenceNumber, point);
         }));
     }
 
@@ -173,7 +201,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         return withConnection(connection -> inOnePoint(connection, () -> {
             val point        = point(connection, pdpId);
             val transactions = sequenceNumber == null ? RecordedTransactions.NONE
-                    : recordedAfter(connection, pdpId, sequenceNumber, point);
+                    : allAfter(connection, pdpId, sequenceNumber, point);
             return new StoreRead(point.sequenceNumber(), transactions, values(connection, pdpId, addresses, point));
         }));
     }
@@ -196,6 +224,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             try (val listenConnection = dataSource.getConnection();
                     val statement = listenConnection.createStatement()) {
                 listening = listenConnection;
+                listenConnection.setAutoCommit(true);
                 statement.execute("LISTEN " + sql(PostgresSchema.CHANNEL));
                 events.mayHaveMissed();
                 delay = FIRST_RETRY;
@@ -213,11 +242,12 @@ public final class PostgresRepositoryStore implements RepositoryStore {
                         lastCheck = System.nanoTime();
                     }
                 }
+                statement.execute("UNLISTEN *");
             } catch (SQLException e) {
                 if (closed) {
                     return;
                 }
-                listeningFailureLog.warn(ERROR_LISTENING_FAILED, delay.toMillis(), e.getMessage());
+                listeningFailureLog.warn(ERROR_LISTENING_FAILED, e.getSQLState(), delay.toMillis());
                 if (!sleep(delay)) {
                     return;
                 }
@@ -244,28 +274,40 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         }
     }
 
+    /**
+     * Runs work on the connection of the worker. A failure gives up the
+     * connection and is reported by its SQL state only, since the message of
+     * the database may quote attribute values.
+     */
     private <T> T withConnection(SqlWork<T> work) {
         try {
             return work.perform(connection());
         } catch (SQLException e) {
             closeQuietly(connection);
             connection = null;
-            throw new IllegalStateException(ERROR_DATABASE_FAILED.formatted(e.getMessage()), e);
+            throw new IllegalStateException(ERROR_DATABASE_FAILED.formatted(e.getSQLState()));
         }
     }
 
     private Connection connection() throws SQLException {
-        var current = connection;
-        if (current == null || current.isClosed()) {
-            current    = dataSource.getConnection();
-            connection = current;
-            current.setAutoCommit(true);
+        val current = connection;
+        if (current != null && !current.isClosed()) {
+            return current;
         }
-        if (!schemaCreated) {
-            createSchema(current);
-            schemaCreated = true;
+        val fresh = dataSource.getConnection();
+        try {
+            fresh.setAutoCommit(true);
+            try (val statement = fresh.createStatement()) {
+                statement.execute(STATEMENT_TIMEOUT);
+                statement.execute(LOCK_TIMEOUT);
+            }
+            createSchema(fresh);
+        } catch (SQLException e) {
+            closeQuietly(fresh);
+            throw e;
         }
-        return current;
+        connection = fresh;
+        return fresh;
     }
 
     private void createSchema(Connection connection) throws SQLException {
@@ -288,7 +330,8 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         }
         try (val statement = connection.prepareStatement(sql(PostgresSchema.TRIM))) {
             statement.setLong(1, retentionMillis);
-            statement.executeUpdate();
+            statement.setLong(2, receiptRetentionMillis);
+            statement.executeQuery().close();
         }
         nextTrim = now + TRIM_INTERVAL.toNanos();
     }
@@ -322,32 +365,54 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         }
     }
 
-    private RecordedTransactions recordedAfter(Connection connection, String pdpId, long sequenceNumber, Point point)
+    private RecordedTransactions allAfter(Connection connection, String pdpId, long sequenceNumber, Point point)
+            throws SQLException {
+        val all  = new ArrayList<RecordedTransaction>();
+        var page = page(connection, pdpId, sequenceNumber, point);
+        all.addAll(page.transactions());
+        while (page.complete() && page.more()) {
+            page = page(connection, pdpId, all.getLast().sequenceNumber(), point);
+            all.addAll(page.transactions());
+        }
+        return page.complete() ? new RecordedTransactions(all, true, false) : RecordedTransactions.MISSING;
+    }
+
+    /**
+     * Reads the records after a sequence number up to the point, at most one
+     * page. Missing or unreadable records make the page incomplete.
+     */
+    private RecordedTransactions page(Connection connection, String pdpId, long sequenceNumber, Point point)
             throws SQLException {
         if (point.sequenceNumber() == sequenceNumber) {
             return RecordedTransactions.NONE;
         }
+        if (point.sequenceNumber() < sequenceNumber) {
+            return RecordedTransactions.MISSING;
+        }
+        val last         = Math.min(point.sequenceNumber(), sequenceNumber + PAGE_SIZE);
         val transactions = new ArrayList<RecordedTransaction>();
         try (val statement = connection.prepareStatement(sql(PostgresSchema.TRANSACTIONS_AFTER))) {
             statement.setString(1, pdpId);
             statement.setLong(2, sequenceNumber);
+            statement.setLong(3, last);
+            statement.setInt(4, PAGE_SIZE);
             try (val result = statement.executeQuery()) {
                 var expected = sequenceNumber + 1;
                 while (result.next()) {
-                    val number = result.getLong(1);
-                    if (number != expected) {
-                        return new RecordedTransactions(List.of(), false);
+                    val number  = result.getLong(1);
+                    val changes = RecordEncoding.decodeChanges(result.getString(2), pdpId, point.nowMicros());
+                    if (number != expected || changes == null) {
+                        return RecordedTransactions.MISSING;
                     }
-                    transactions.add(new RecordedTransaction(number,
-                            decodeChanges(result.getString(2), pdpId, point.nowMicros())));
+                    transactions.add(new RecordedTransaction(number, changes));
                     expected++;
                 }
-                if (expected != point.sequenceNumber() + 1) {
-                    return new RecordedTransactions(List.of(), false);
+                if (expected != last + 1) {
+                    return RecordedTransactions.MISSING;
                 }
             }
         }
-        return new RecordedTransactions(transactions, true);
+        return new RecordedTransactions(transactions, true, last < point.sequenceNumber());
     }
 
     private Map<AttributeAddress, StoredValue> values(Connection connection, String pdpId,
@@ -358,17 +423,15 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         if (ordered.isEmpty()) {
             return values;
         }
-        val requested = new ArrayList<Value>();
-        ordered.forEach(address -> requested.add(AttributeEncoding.encodeAddress(address)));
+        val texts = ordered.stream().map(AttributeEncoding::addressText).toArray(String[]::new);
         try (val statement = connection.prepareStatement(sql(PostgresSchema.VALUES))) {
-            statement.setString(1, AttributeEncoding.toJson(Value.ofArray(requested)));
+            statement.setArray(1, connection.createArrayOf("text", texts));
             statement.setString(2, pdpId);
             try (val result = statement.executeQuery()) {
                 while (result.next()) {
                     val address = ordered.get((int) result.getLong(1) - 1);
-                    values.put(address,
-                            stored(AttributeEncoding.decodeValue(AttributeEncoding.fromJson(result.getString(2))),
-                                    expiresAt(result, 3), point.nowMicros()));
+                    values.put(address, RecordEncoding.stored(AttributeEncoding.valueFromText(result.getString(2)),
+                            expiresAt(result, 3), point.nowMicros()));
                 }
             }
         }
@@ -380,56 +443,22 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         return result.wasNull() ? null : micros;
     }
 
-    /**
-     * Decodes the record of a transaction. A later change of an address
-     * decides its value. A change whose address cannot be read concerns no
-     * address the repository can subscribe and is left out.
-     */
-    private static Map<AttributeAddress, StoredValue> decodeChanges(String json, String pdpId, long nowMicros) {
-        val changes = new LinkedHashMap<AttributeAddress, StoredValue>();
-        if (!(AttributeEncoding.fromJson(json) instanceof ArrayValue written)) {
-            return changes;
-        }
-        for (val change : written) {
-            if (change instanceof ObjectValue object) {
-                val address = AttributeEncoding.decodeAddress(object, pdpId);
-                if (address != null) {
-                    changes.put(address, storedChange(object, nowMicros));
-                }
-            }
-        }
-        return changes;
-    }
-
-    private static StoredValue storedChange(ObjectValue change, long nowMicros) {
-        val value = change.get(VALUE);
-        if (value == null || value instanceof NullValue) {
-            return StoredValue.ABSENT;
-        }
-        val expiresAt = change.get(EXPIRES_AT) instanceof NumberValue(var micros) ? micros.longValue() : null;
-        return stored(AttributeEncoding.decodeValue(value), expiresAt, nowMicros);
-    }
-
-    private static StoredValue stored(AttributeValue value, @Nullable Long expiresAtMicros, long nowMicros) {
-        return new StoredValue(value,
-                expiresAtMicros == null ? null : Duration.of(expiresAtMicros - nowMicros, ChronoUnit.MICROS));
-    }
-
-    private static ArrayValue encode(List<AttributeOperation> operations) {
-        val encoded = new ArrayList<Value>();
+    private static String encode(List<AttributeOperation> operations) {
+        val encoded = new ArrayList<ObjectValue>();
         for (val operation : operations) {
-            val builder = ObjectValue.builder().putAll(AttributeEncoding.encodeAddress(operation.address()));
+            val builder = ObjectValue.builder().put(RecordEncoding.ADDRESS,
+                    Value.of(AttributeEncoding.addressText(operation.address())));
             switch (operation) {
             case Put(var ignored, var value, var timeToLive) -> {
-                builder.put(VALUE, AttributeEncoding.encodeValue(value));
+                builder.put(RecordEncoding.VALUE, Value.of(AttributeEncoding.valueText(value)));
                 builder.put(TIME_TO_LIVE,
                         timeToLive instanceof Limited(var duration) ? Value.of(microsRoundedUp(duration)) : Value.NULL);
             }
-            case Remove ignored                              -> builder.put(VALUE, Value.NULL);
+            case Remove ignored                              -> builder.put(RecordEncoding.VALUE, Value.NULL);
             }
             encoded.add(builder.build());
         }
-        return (ArrayValue) Value.ofArray(encoded);
+        return RecordEncoding.jsonArray(encoded);
     }
 
     /** A positive time to live below one microsecond still lives one microsecond. */

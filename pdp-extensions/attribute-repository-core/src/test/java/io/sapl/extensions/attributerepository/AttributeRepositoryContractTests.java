@@ -17,8 +17,10 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
@@ -76,6 +79,7 @@ public abstract class AttributeRepositoryContractTests {
     private static final Duration TIME_TO_LIVE   = Duration.ofSeconds(1);
     private static final int      SMALL_CAPACITY = 2;
     private static final int      USUAL_CAPACITY = 64;
+    private static final int      MANY           = 300;
     private static final Present  ONE            = present(1);
     private static final Present  TWO            = present(2);
 
@@ -141,8 +145,12 @@ public abstract class AttributeRepositoryContractTests {
     }
 
     protected Application application(Recorder recorder, int capacity) {
+        return application(recorder, capacity, NEVER);
+    }
+
+    protected Application application(Recorder recorder, int capacity, Duration pollInterval) {
         val store      = newStore();
-        val repository = new PersistentAttributeRepository(store, capacity, NEVER, FIRST_RETRY, MAX_RETRY);
+        val repository = new PersistentAttributeRepository(store, capacity, pollInterval, FIRST_RETRY, MAX_RETRY);
         repository.registerListener(recorder);
         applications.add(repository);
         return new Application(repository, store, recorder);
@@ -398,5 +406,83 @@ public abstract class AttributeRepositoryContractTests {
         assertThat(results.subList(0, SMALL_CAPACITY))
                 .allSatisfy(result -> assertThat(result).succeedsWithin(WAIT).isEqualTo(APPLIED));
         assertThat(application(Recorder.recording()).subscribe(B)).isEqualTo(Map.of(B, present(SMALL_CAPACITY - 1)));
+    }
+
+    @Test
+    @DisplayName("Values JSON cannot write exactly keep their value, alone and inside arrays and objects")
+    void whenValuesBeyondJsonPublishedThenSubscribersAtAnotherApplicationGetThemExactly() {
+        val values    = List.of(Value.of(new BigDecimal("1E+1000")), Value.ofArray(Value.of(1), Value.UNDEFINED),
+                ObjectValue.builder().put("broken", Value.error("Sensor offline.")).build(), Value.of("a\u0000b"),
+                Value.error("Sensor offline."));
+        val writer    = application(Recorder.recording());
+        val reader    = application(Recorder.recording());
+        val addresses = new ArrayList<AttributeAddress>();
+        val puts      = new ArrayList<AttributeOperation>();
+        for (var index = 0; index < values.size(); index++) {
+            addresses.add(address("test.exact" + index));
+            puts.add(new Put(addresses.getLast(), values.get(index)));
+        }
+        reader.subscribe(addresses.toArray(AttributeAddress[]::new));
+        writer.publish(puts.toArray(AttributeOperation[]::new));
+        val expected = new HashMap<AttributeAddress, AttributeValue>();
+        for (var index = 0; index < values.size(); index++) {
+            expected.put(addresses.get(index), new Present(values.get(index)));
+        }
+        await().atMost(WAIT).until(() -> reader.recorder().told().size() == 2);
+        assertThat(reader.recorder().told()).last().isEqualTo(new Change(expected));
+        assertThat(application(Recorder.recording()).subscribe(addresses.toArray(AttributeAddress[]::new)))
+                .isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("An address with a large entity and arguments beyond JSON is kept and found")
+    void whenAddressLargeAndBeyondJsonThenKeptAndFound() {
+        val large  = new AttributeAddress(Value.of("x".repeat(20_000)), "test.large",
+                List.of(Value.ofArray(Value.UNDEFINED), Value.of(new BigDecimal("1E+1000"))), PDP_ID);
+        val writer = application(Recorder.recording());
+        writer.publish(put(large, ONE));
+        assertThat(application(Recorder.recording()).subscribe(large)).isEqualTo(Map.of(large, ONE));
+    }
+
+    @Test
+    @DisplayName("A transaction published by the callback of another finds room, since only waiting ones count")
+    void whenCallbackPublishesAtCapacityOneThenAccepted() {
+        val application = application(Recorder.recording(), 1);
+        val second      = new CompletableFuture<PublishResult>();
+        val first       = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(put(A, ONE)), result -> {
+            application.repository().publish(Transaction.of(put(B, TWO)), second::complete);
+            first.complete(result);
+        });
+        assertThat(first).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
+    }
+
+    @Test
+    @DisplayName("A transaction committed without a hint reaches a subscriber by looking at the interval")
+    void whenCommittedWithoutHintThenPollingFindsIt() {
+        val reader = application(Recorder.recording(), USUAL_CAPACITY, Duration.ofMillis(100));
+        reader.subscribe(A);
+        commitWithoutHint(PDP_ID, put(A, ONE));
+        await().atMost(WAIT).until(() -> !reader.recorder().changesOf(A).isEmpty());
+        assertThat(reader.recorder().changesOf(A)).containsExactly(ONE);
+    }
+
+    @Test
+    @DisplayName("A subscriber that was busy for longer than one answer of the database holds still sees every transaction")
+    void whenManyTransactionsWhileBusyThenAllSeenInOrder() {
+        val writer = application(Recorder.recording());
+        val reader = application(Recorder.holdingOn(HELD));
+        reader.subscribe(A, HELD);
+        writer.publish(put(HELD, ONE));
+        reader.recorder().awaitHeld();
+        val expected = new ArrayList<Present>();
+        for (var i = 0; i < MANY; i++) {
+            expected.add(present(i));
+            writer.publish(put(A, present(i)));
+        }
+        reader.recorder().release();
+        await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).size() >= MANY);
+        assertThat(reader.recorder().changesOf(A)).containsExactlyElementsOf(expected);
     }
 }

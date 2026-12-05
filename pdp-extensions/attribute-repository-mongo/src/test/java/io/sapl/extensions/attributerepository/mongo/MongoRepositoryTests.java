@@ -105,7 +105,8 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
             val second = store.commit(id, PDP_ID, List.of(new Remove(A)));
             assertThat(second).isEqualTo(first);
             try (val client = MongoClients.create(MONGO.getConnectionString())) {
-                assertThat(client.getDatabase(DATABASE).getCollection(prefix).countDocuments(new Document()))
+                assertThat(
+                        client.getDatabase(DATABASE).getCollection(prefix + "_values").countDocuments(new Document()))
                         .isEqualTo(1);
             }
         } finally {

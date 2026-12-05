@@ -53,6 +53,9 @@ final class FakeDatabase {
 
     static final String ERROR_UNREACHABLE = "The fake database cannot be reached.";
 
+    /** Few, so that catching up takes several answers. */
+    private static final int PAGE_SIZE = 2;
+
     private final Map<AttributeAddress, Row>                rows            = new HashMap<>();
     private final Map<String, TreeMap<Long, RecordedEntry>> records         = new HashMap<>();
     private final Map<String, Long>                         sequenceNumbers = new HashMap<>();
@@ -78,6 +81,11 @@ final class FakeDatabase {
     /** Loses every record of a PDP id, as trimming old records does. */
     synchronized void loseRecords(String pdpId) {
         records.computeIfAbsent(pdpId, ignored -> new TreeMap<>()).clear();
+    }
+
+    /** Loses one record of a PDP id. */
+    synchronized void loseRecord(String pdpId, long sequenceNumber) {
+        records.computeIfAbsent(pdpId, ignored -> new TreeMap<>()).remove(sequenceNumber);
     }
 
     synchronized int recordCount(String pdpId) {
@@ -146,18 +154,29 @@ final class FakeDatabase {
             return RecordedTransactions.NONE;
         }
         val after = records.getOrDefault(pdpId, new TreeMap<>()).tailMap(sequenceNumber, false);
-        if (after.isEmpty() || after.firstKey() != sequenceNumber + 1) {
-            return new RecordedTransactions(List.of(), false);
+        if (after.size() != last - sequenceNumber || after.firstKey() != sequenceNumber + 1) {
+            return RecordedTransactions.MISSING;
         }
         val now          = System.nanoTime();
         val transactions = new ArrayList<RecordedTransaction>();
-        after.values().forEach(entry -> transactions.add(entry.toTransaction(now)));
-        return new RecordedTransactions(transactions, true);
+        after.values().stream().limit(PAGE_SIZE).forEach(entry -> transactions.add(entry.toTransaction(now)));
+        return new RecordedTransactions(transactions, true, after.size() > PAGE_SIZE);
+    }
+
+    private RecordedTransactions allTransactionsAfter(String pdpId, long sequenceNumber) {
+        val all  = new ArrayList<RecordedTransaction>();
+        var page = transactionsAfter(pdpId, sequenceNumber);
+        all.addAll(page.transactions());
+        while (page.complete() && page.more()) {
+            page = transactionsAfter(pdpId, all.getLast().sequenceNumber());
+            all.addAll(page.transactions());
+        }
+        return page.complete() ? new RecordedTransactions(all, true, false) : RecordedTransactions.MISSING;
     }
 
     private synchronized StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses) {
         val transactions = sequenceNumber == null ? RecordedTransactions.NONE
-                : transactionsAfter(pdpId, sequenceNumber);
+                : allTransactionsAfter(pdpId, sequenceNumber);
         val now          = System.nanoTime();
         val values       = new HashMap<AttributeAddress, StoredValue>();
         addresses.forEach(address -> values.put(address, Row.stored(rows.get(address), now)));

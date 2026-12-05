@@ -21,14 +21,15 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -72,16 +73,23 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * the listener and the callbacks: published transactions, subscriptions,
  * unsubscriptions, new transactions in the database, the end of a time to live
  * and closing. This gives the one order the repository guarantees. Only
- * published transactions count against the capacity of the queue.
+ * published transactions that wait count against the capacity of the queue.
  * <p>
  * The repository remembers the attribute value of every subscribed address and
  * the sequence number of the last transaction it has seen per PDP id. It
  * learns of new transactions from hints of the database and at an interval,
  * reads their records in order and reports each that changed a subscribed
- * address as one change. Before it answers a subscription it reads the values
- * at one point of the order, and first reports the transactions up to this
- * point. So a subscriber never sees a combination of values the database never
- * held.
+ * address as one change. A transaction of another application takes its place
+ * in the order when the repository reads its record. An address unsubscribed
+ * before then does not see it. Before the repository answers a subscription it
+ * reads the values at one point of the order of their PDP id, and first
+ * reports the transactions up to this point. So a subscriber never sees a
+ * combination of values of one PDP id the database never held.
+ * <p>
+ * The order holds per PDP id. Transactions of different PDP ids are
+ * independent: the database does not order them against each other, and a
+ * subscription to addresses of several PDP ids reads each PDP id at its own
+ * point.
  * <p>
  * The database decides when a value ends. The repository knows how long the
  * values at subscribed addresses live and asks the database to end them when
@@ -94,7 +102,7 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * again. Then it reads the attribute values of all subscribed addresses and
  * reports what changed. Changes in between are not reported one by one. The
  * same happens if the database no longer holds records the repository would
- * need.
+ * need. On close it tries the held transactions once more.
  * <p>
  * The listener and every callback run on the worker, or a callback on the
  * caller. Whatever they throw is caught and logged, and an interrupt flag they
@@ -108,16 +116,19 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     static final String ERROR_CALLBACK_THREW              = "A callback of the attribute repository threw, which it must never do.";
     static final String ERROR_CAPACITY_NOT_POSITIVE       = "The capacity of an attribute repository must be at least one, got %d.";
     static final String ERROR_CLOSED                      = "The attribute repository is closed.";
-    static final String ERROR_DATABASE_UNREACHABLE        = "The database of the attribute repository cannot be reached.";
     static final String ERROR_DATABASE_FAILED             = "The attribute repository cannot use its database and tries again in {} ms: {}";
+    static final String ERROR_DATABASE_UNREACHABLE        = "The database of the attribute repository cannot be reached.";
+    static final String ERROR_DURATION_NOT_POSITIVE       = "The %s of an attribute repository must be longer than zero.";
     static final String ERROR_JOB_FAILED                  = "The attribute repository failed to perform a job and goes on with the next one.";
     static final String ERROR_LISTENER_ALREADY_REGISTERED = "The attribute repository already has a listener.";
     static final String ERROR_LISTENER_THREW              = "The listener of the attribute repository threw, which it must never do.";
     static final String ERROR_NO_LISTENER                 = "The attribute repository has no listener. Register one before subscribing.";
+    static final String ERROR_OUTCOME_UNKNOWN             = "The attribute repository closed before it learned whether a transaction took effect. It reports it as rejected, but the database may hold it.";
     static final String ERROR_RECORDS_KEEP_MISSING        = "The database keeps losing transactions of PDP id %s before the attribute repository can read them.";
+    static final String ERROR_RETRY_DELAYS_UNORDERED      = "The first retry delay of an attribute repository must not be longer than the longest.";
     static final String ERROR_STORE_CLOSE_FAILED          = "The database of the attribute repository failed to close.";
     static final String ERROR_WORKER_INTERRUPTED          = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
-    static final String WARN_RECORDS_MISSING              = "The database no longer holds transactions of PDP id {} the attribute repository has not seen. It reports the current attribute values instead.";
+    static final String WARN_RECORDS_MISSING              = "The database no longer holds transactions of PDP id {} the attribute repository has not seen, or cannot read one. It reports the current attribute values instead.";
     static final String WARN_TRANSACTION_REJECTED         = "The attribute repository rejected a transaction published without a callback: {}";
 
     /** The number of waiting transactions a repository accepts by default. */
@@ -170,10 +181,13 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     private final Map<AttributeAddress, AttributeValue> attributeValues    = new HashMap<>();
     private final Map<String, Integer>                  subscribedPerPdpId = new HashMap<>();
     private final Map<String, Long>                     sequenceNumbers    = new HashMap<>();
-    private final Map<AttributeAddress, Long>           deadlines          = new HashMap<>();
-    private final PriorityQueue<Deadline>               deadlineOrder      = new PriorityQueue<>();
+    private final Map<AttributeAddress, Deadline>       deadlines          = new HashMap<>();
+    private final TreeSet<Deadline>                     deadlineOrder      = new TreeSet<>(Deadline.ORDER);
     private final Deque<Apply>                          held               = new ArrayDeque<>();
+    private final Set<UUID>                             attempted          = new HashSet<>();
     private boolean                                     reachable          = true;
+    private long                                        deadlinesCreated;
+    private long                                        readStartedAt;
     private long                                        retryDelay;
     private long                                        nextRetry;
     private long                                        nextPoll;
@@ -195,7 +209,9 @@ public final class PersistentAttributeRepository implements AttributeRepository 
      * @param firstRetryDelay how long the repository waits before it tries an
      * unreachable database again, at first. The wait doubles with each failure
      * @param maxRetryDelay the longest wait before the next try
-     * @throws IllegalArgumentException if the capacity is less than one
+     * @throws IllegalArgumentException if the capacity is less than one, a
+     * duration is not longer than zero, or the first retry delay is longer
+     * than the longest
      */
     public PersistentAttributeRepository(@NonNull RepositoryStore store,
             int capacity,
@@ -207,12 +223,22 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         }
         this.store           = store;
         this.capacity        = capacity;
-        this.pollInterval    = pollInterval.toNanos();
-        this.firstRetryDelay = firstRetryDelay.toNanos();
-        this.maxRetryDelay   = maxRetryDelay.toNanos();
-        this.nextPoll        = System.nanoTime() + this.pollInterval;
+        this.pollInterval    = positiveNanos(pollInterval, "poll interval");
+        this.firstRetryDelay = positiveNanos(firstRetryDelay, "first retry delay");
+        this.maxRetryDelay   = positiveNanos(maxRetryDelay, "longest retry delay");
+        if (this.firstRetryDelay > this.maxRetryDelay) {
+            throw new IllegalArgumentException(ERROR_RETRY_DELAYS_UNORDERED);
+        }
+        this.nextPoll = System.nanoTime() + this.pollInterval;
         store.watch(new Hints());
         Thread.ofVirtual().name("attribute-repository-worker").inheritInheritableThreadLocals(false).start(this::work);
+    }
+
+    private static long positiveNanos(Duration duration, String name) {
+        if (duration.isNegative() || duration.isZero()) {
+            throw new IllegalArgumentException(ERROR_DURATION_NOT_POSITIVE.formatted(name));
+        }
+        return duration.compareTo(Duration.ofDays(365)) > 0 ? Duration.ofDays(365).toNanos() : duration.toNanos();
     }
 
     @Override
@@ -369,11 +395,8 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     private long nanosUntilNextTimer() {
         val now  = System.nanoTime();
         var next = reachable ? nextPoll : nextRetry;
-        if (reachable) {
-            val earliest = earliestDeadline();
-            if (earliest != null && earliest - next < 0) {
-                next = earliest;
-            }
+        if (reachable && !deadlineOrder.isEmpty() && deadlineOrder.first().at() - next < 0) {
+            next = deadlineOrder.first().at();
         }
         return Math.max(0, next - now);
     }
@@ -390,6 +413,9 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         if (reachable && now - nextPoll >= 0) {
             nextPoll = now + pollInterval;
             for (val pdpId : List.copyOf(sequenceNumbers.keySet())) {
+                if (!reachable) {
+                    return;
+                }
                 endDue(pdpId);
                 catchUp(pdpId);
             }
@@ -397,39 +423,31 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     }
 
     private void apply(Apply apply) {
+        waitingTransactions.decrementAndGet();
         if (!reachable) {
-            held.addLast(apply);
+            hold(apply);
             return;
         }
-        if (commit(apply)) {
-            catchUp(pdpIdOf(apply.transaction()));
-            finish(apply, APPLIED);
-        } else {
-            held.addLast(apply);
-        }
-    }
-
-    /**
-     * @return whether the transaction took effect. If the database could not
-     * be reached, the repository is unreachable afterwards
-     */
-    private boolean commit(Apply apply) {
         val operations = apply.transaction().operations();
-        if (operations.isEmpty()) {
-            return true;
+        if (!operations.isEmpty()) {
+            attempted.add(apply.id());
+            try {
+                store.commit(apply.id(), pdpIdOf(operations), lastOperationPerAddress(operations));
+            } catch (RuntimeException e) {
+                hold(apply);
+                becomeUnreachable(e);
+                return;
+            }
+            attempted.remove(apply.id());
+            catchUp(pdpIdOf(operations));
         }
-        try {
-            store.commit(apply.id(), pdpIdOf(apply.transaction()), lastOperationPerAddress(operations));
-            return true;
-        } catch (RuntimeException e) {
-            becomeUnreachable(e);
-            return false;
-        }
+        tell(apply.callback(), APPLIED);
     }
 
-    private void finish(Apply apply, PublishResult result) {
-        waitingTransactions.decrementAndGet();
-        tell(apply.callback(), result);
+    /** Keeps a transaction until the database can be reached. It waits again and counts so. */
+    private void hold(Apply apply) {
+        waitingTransactions.incrementAndGet();
+        held.addLast(apply);
     }
 
     /** A later operation on an address decides its value, so only the last one is performed. */
@@ -442,9 +460,8 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         return List.copyOf(last.values());
     }
 
-    private static @Nullable String pdpIdOf(Transaction transaction) {
-        val operations = transaction.operations();
-        return operations.isEmpty() ? null : operations.getFirst().address().pdpId();
+    private static String pdpIdOf(List<AttributeOperation> operations) {
+        return operations.getFirst().address().pdpId();
     }
 
     private void subscribe(Subscribe subscription) {
@@ -482,8 +499,10 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             Map<AttributeAddress, StoredValue> read) {
         try {
             store.endDue(pdpId);
-            for (var attempt = 1; attempt <= MAX_READS; attempt++) {
-                val seen   = sequenceNumbers.get(pdpId);
+            catchUp(pdpId);
+            for (var attempt = 1; reachable && attempt <= MAX_READS; attempt++) {
+                val seen = sequenceNumbers.get(pdpId);
+                readStartedAt = System.nanoTime();
                 val result = store.read(pdpId, seen, addresses);
                 if (seen == null || result.transactions().complete()) {
                     result.transactions().transactions().forEach(transaction -> report(pdpId, transaction));
@@ -493,7 +512,10 @@ public final class PersistentAttributeRepository implements AttributeRepository 
                 }
                 readAgainAfterMissingRecords(pdpId);
             }
-            throw new IllegalStateException(ERROR_RECORDS_KEEP_MISSING.formatted(pdpId));
+            if (reachable) {
+                throw new IllegalStateException(ERROR_RECORDS_KEEP_MISSING.formatted(pdpId));
+            }
+            return false;
         } catch (RuntimeException e) {
             becomeUnreachable(e);
             return false;
@@ -512,7 +534,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             }
             subscriptionCounts.remove(address);
             attributeValues.remove(address);
-            deadlines.remove(address);
+            forgetDeadline(address);
             val pdpId     = address.pdpId();
             val remaining = subscribedPerPdpId.merge(pdpId, -1, Integer::sum);
             if (remaining == 0) {
@@ -525,7 +547,9 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     private void recorded(Recorded recorded) {
         if (recorded.pdpId() == null) {
             lookEverywhere.set(false);
-            List.copyOf(sequenceNumbers.keySet()).forEach(this::catchUp);
+            for (val pdpId : List.copyOf(sequenceNumbers.keySet())) {
+                catchUp(pdpId);
+            }
         } else {
             hintedPdpIds.remove(recorded.pdpId());
             catchUp(recorded.pdpId());
@@ -534,22 +558,21 @@ public final class PersistentAttributeRepository implements AttributeRepository 
 
     /**
      * Reports the recorded transactions of a PDP id the repository has not
-     * seen. Does nothing for a PDP id without subscribed addresses.
+     * seen, page by page. Does nothing for a PDP id without subscribed
+     * addresses.
      */
-    private void catchUp(@Nullable String pdpId) {
-        if (pdpId == null || !reachable) {
-            return;
-        }
-        val seen = sequenceNumbers.get(pdpId);
-        if (seen == null) {
-            return;
-        }
+    private void catchUp(String pdpId) {
         try {
-            val recorded = store.transactionsAfter(pdpId, seen);
-            if (recorded.complete()) {
+            var more = true;
+            while (more && reachable && sequenceNumbers.containsKey(pdpId)) {
+                readStartedAt = System.nanoTime();
+                val recorded = store.transactionsAfter(pdpId, sequenceNumbers.get(pdpId));
+                if (!recorded.complete()) {
+                    readAgainAfterMissingRecords(pdpId);
+                    return;
+                }
                 recorded.transactions().forEach(transaction -> report(pdpId, transaction));
-            } else {
-                readAgainAfterMissingRecords(pdpId);
+                more = recorded.more();
             }
         } catch (RuntimeException e) {
             becomeUnreachable(e);
@@ -558,6 +581,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
 
     private void readAgainAfterMissingRecords(String pdpId) {
         missingRecordsLog.warn(WARN_RECORDS_MISSING, pdpId);
+        readStartedAt = System.nanoTime();
         val result = store.read(pdpId, null, subscribedAddressesOf(pdpId));
         sequenceNumbers.put(pdpId, result.sequenceNumber());
         reportChanges(result.values());
@@ -578,35 +602,32 @@ public final class PersistentAttributeRepository implements AttributeRepository 
      */
     private void endDueValues(long now) {
         val pdpIds = new HashSet<String>();
-        for (var next = validEarliest(); next != null && next.at() - now <= 0; next = validEarliest()) {
-            deadlineOrder.poll();
-            pdpIds.add(next.address().pdpId());
-            setDeadline(next.address(), now + DUE_AGAIN_DELAY.toNanos());
+        while (!deadlineOrder.isEmpty() && deadlineOrder.first().at() - now <= 0) {
+            val due = deadlineOrder.first();
+            pdpIds.add(due.address().pdpId());
+            setDeadline(due.address(), now + DUE_AGAIN_DELAY.toNanos());
         }
         for (val pdpId : pdpIds) {
+            if (!reachable) {
+                return;
+            }
             endDue(pdpId);
             catchUp(pdpId);
         }
     }
 
-    private @Nullable Long earliestDeadline() {
-        val earliest = validEarliest();
-        return earliest == null ? null : earliest.at();
-    }
-
-    /** Drops deadlines that no longer apply and tells the earliest that does. */
-    private @Nullable Deadline validEarliest() {
-        var earliest = deadlineOrder.peek();
-        while (earliest != null && !Long.valueOf(earliest.at()).equals(deadlines.get(earliest.address()))) {
-            deadlineOrder.poll();
-            earliest = deadlineOrder.peek();
-        }
-        return earliest;
-    }
-
     private void setDeadline(AttributeAddress address, long at) {
-        deadlines.put(address, at);
-        deadlineOrder.add(new Deadline(at, address));
+        forgetDeadline(address);
+        val deadline = new Deadline(at, deadlinesCreated++, address);
+        deadlines.put(address, deadline);
+        deadlineOrder.add(deadline);
+    }
+
+    private void forgetDeadline(AttributeAddress address) {
+        val deadline = deadlines.remove(address);
+        if (deadline != null) {
+            deadlineOrder.remove(deadline);
+        }
     }
 
     /**
@@ -632,7 +653,15 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             retryDelay = Math.min(retryDelay * 2, maxRetryDelay);
         }
         nextRetry = System.nanoTime() + retryDelay;
-        databaseFailureLog.error(ERROR_DATABASE_FAILED, NANOSECONDS.toMillis(retryDelay), failure.getMessage());
+        logDatabaseFailure(failure);
+    }
+
+    private void logDatabaseFailure(RuntimeException failure) {
+        try {
+            databaseFailureLog.error(ERROR_DATABASE_FAILED, NANOSECONDS.toMillis(retryDelay), failure.getMessage());
+        } catch (RuntimeException unloggable) {
+            logWithoutFailure(ERROR_DATABASE_UNREACHABLE);
+        }
     }
 
     /**
@@ -642,16 +671,10 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     private void recover() {
         val committed = new ArrayList<Apply>();
         try {
-            while (!held.isEmpty()) {
-                val apply = held.peekFirst();
-                if (!apply.transaction().operations().isEmpty()) {
-                    store.commit(apply.id(), pdpIdOf(apply.transaction()),
-                            lastOperationPerAddress(apply.transaction().operations()));
-                }
-                committed.add(held.removeFirst());
-            }
+            commitHeld(committed);
             val current = new HashMap<AttributeAddress, StoredValue>();
             val read    = new HashMap<String, Long>();
+            readStartedAt = System.nanoTime();
             for (val group : byPdpId(subscriptionCounts.keySet()).entrySet()) {
                 store.endDue(group.getKey());
                 val result = store.read(group.getKey(), null, group.getValue());
@@ -665,7 +688,23 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         } catch (RuntimeException e) {
             becomeUnreachable(e);
         } finally {
-            committed.forEach(apply -> finish(apply, APPLIED));
+            committed.forEach(apply -> tell(apply.callback(), APPLIED));
+        }
+    }
+
+    /** Commits the held transactions in order until one fails, which stays held. */
+    private void commitHeld(List<Apply> committed) {
+        while (!held.isEmpty()) {
+            val apply      = held.peekFirst();
+            val operations = apply.transaction().operations();
+            if (!operations.isEmpty()) {
+                attempted.add(apply.id());
+                store.commit(apply.id(), pdpIdOf(operations), lastOperationPerAddress(operations));
+                attempted.remove(apply.id());
+            }
+            held.removeFirst();
+            waitingTransactions.decrementAndGet();
+            committed.add(apply);
         }
     }
 
@@ -706,31 +745,53 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         report(Map.copyOf(changes));
     }
 
+    /**
+     * Takes over a stored value. Its time to live counts from when the read
+     * that told it started, so that the time the read took does not lengthen
+     * it.
+     */
     private void remember(AttributeAddress address, StoredValue stored) {
         attributeValues.put(address, stored.value());
         val timeToLive = stored.timeToLive();
         if (timeToLive == null) {
-            deadlines.remove(address);
+            forgetDeadline(address);
         } else {
-            setDeadline(address, System.nanoTime() + timeToLive.toNanos());
+            setDeadline(address, readStartedAt + timeToLive.toNanos());
         }
     }
 
     /**
-     * Reports every subscribed address unavailable, closes the database and
-     * refuses every job still waiting and every held transaction.
+     * Reports every subscribed address unavailable and tries the held
+     * transactions once more. Closes the database and refuses every job still
+     * waiting and every transaction that stays held.
      */
     private void closeDown() {
         report(allOf(subscriptionCounts.keySet(), CLOSED_VALUE));
         subscriptionCounts.clear();
         attributeValues.clear();
+        subscribedPerPdpId.clear();
+        sequenceNumbers.clear();
+        deadlines.clear();
+        deadlineOrder.clear();
+        val committed = new ArrayList<Apply>();
+        try {
+            commitHeld(committed);
+        } catch (RuntimeException e) {
+            logDatabaseFailure(e);
+        }
+        committed.forEach(apply -> tell(apply.callback(), APPLIED));
         try {
             store.close();
         } catch (Throwable e) { // NOSONAR a failing store must not keep the worker from closing down
             logContained(jobFailureLog, ERROR_STORE_CLOSE_FAILED, e);
         }
         while (!held.isEmpty()) {
-            finish(held.removeFirst(), REJECTED_CLOSED);
+            val apply = held.removeFirst();
+            waitingTransactions.decrementAndGet();
+            if (attempted.remove(apply.id())) {
+                logWithoutFailure(ERROR_OUTCOME_UNKNOWN);
+            }
+            tell(apply.callback(), REJECTED_CLOSED);
         }
         do {
             for (var job = jobs.poll(); job != null; job = jobs.poll()) {
@@ -751,7 +812,8 @@ public final class PersistentAttributeRepository implements AttributeRepository 
 
     private void refuse(Job job) {
         if (job instanceof Apply apply) {
-            finish(apply, REJECTED_CLOSED);
+            waitingTransactions.decrementAndGet();
+            tell(apply.callback(), REJECTED_CLOSED);
         } else if (job instanceof Subscribe subscription) {
             tell(subscription.answer(), allOf(subscription.addresses(), CLOSED_VALUE));
         }
@@ -784,13 +846,15 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     }
 
     /**
-     * Tells a result on the caller. An interrupt flag the callback set is
-     * cleared, one the caller had set before is kept.
+     * Tells a result on the caller. The interrupt flag is as the caller had it
+     * before, whatever the callback did to it.
      */
     private <T> void tellOnCaller(Consumer<T> callback, T result) {
         val interruptedBefore = Thread.currentThread().isInterrupted();
         callContained(callback, result);
-        if (!interruptedBefore) {
+        if (interruptedBefore) {
+            Thread.currentThread().interrupt();
+        } else {
             Thread.interrupted();
         }
     }
@@ -842,12 +906,16 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         }
     }
 
-    /** When the value at an address is due, as a {@link System#nanoTime()} value. */
-    private record Deadline(long at, AttributeAddress address) implements Comparable<Deadline> {
-        @Override
-        public int compareTo(Deadline other) {
-            return Long.signum(at - other.at);
-        }
+    /**
+     * When the value at an address is due, as a {@link System#nanoTime()}
+     * value, ordered by time and then by creation.
+     */
+    private record Deadline(long at, long created, AttributeAddress address) {
+
+        static final Comparator<Deadline> ORDER = (first, second) -> {
+            val byTime = Long.signum(first.at - second.at);
+            return byTime != 0 ? byTime : Long.compare(first.created, second.created);
+        };
     }
 
     private sealed interface Job permits Apply, Subscribe, Unsubscribe, Recorded, Close {

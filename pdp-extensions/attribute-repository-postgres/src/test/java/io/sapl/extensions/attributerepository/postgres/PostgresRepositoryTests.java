@@ -38,12 +38,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
+import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.Recorder;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.SneakyThrows;
@@ -81,32 +83,40 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     @Override
     @SneakyThrows
     protected void commitWithoutHint(String pdpId, AttributeOperation... operations) {
-        val encoded = new ArrayList<Value>();
-        for (val operation : operations) {
-            val put = (Put) operation;
-            encoded.add(io.sapl.api.model.ObjectValue.builder().putAll(AttributeEncoding.encodeAddress(put.address()))
-                    .put("value", AttributeEncoding.encodeValue(put.value())).put("expiresAt", Value.NULL).build());
-        }
-        val changes = AttributeEncoding.toJson(Value.ofArray(encoded));
         try (val connection = adminConnection()) {
             connection.setAutoCommit(false);
+            val sequenceNumber = queryLong(connection, "SELECT {p}_lock(?) + 1", pdpId);
+            val changes        = new ArrayList<ObjectValue>();
+            for (val operation : operations) {
+                val put     = (Put) operation;
+                val address = AttributeEncoding.addressText(put.address());
+                val value   = AttributeEncoding.valueText(put.value());
+                try (val statement = connection.prepareStatement(sql("""
+                        INSERT INTO {p}_values (pdp_id, address_hash, address, value, expires_at, sequence_number)
+                        VALUES (?, {p}_address_hash(?), ?, ?, NULL, ?)
+                        ON CONFLICT ON CONSTRAINT {p}_values_address DO UPDATE SET value = EXCLUDED.value,
+                            expires_at = NULL, sequence_number = EXCLUDED.sequence_number
+                        """))) {
+                    statement.setString(1, pdpId);
+                    statement.setString(2, address);
+                    statement.setString(3, address);
+                    statement.setString(4, value);
+                    statement.setLong(5, sequenceNumber);
+                    statement.executeUpdate();
+                }
+                changes.add(RecordEncoding.change(address, put.value(), null));
+            }
             try (val statement = connection.prepareStatement(sql("""
-                    WITH s AS (SELECT {p}_next_sequence_number(?) AS n),
-                         c AS (SELECT * FROM jsonb_to_recordset(?::jsonb)
-                               AS r(name text, entity jsonb, arguments jsonb, value jsonb)),
-                         v AS (INSERT INTO {p} (pdp_id, name, entity, arguments, value, expires_at, sequence_number)
-                               SELECT ?, c.name, coalesce(c.entity, 'null'), c.arguments, c.value, NULL, s.n
-                               FROM c, s ON CONFLICT ON CONSTRAINT {p}_address DO UPDATE SET value = EXCLUDED.value,
-                               expires_at = NULL, sequence_number = EXCLUDED.sequence_number)
-                    INSERT INTO {p}_transactions (pdp_id, sequence_number, transaction_id, recorded_at, changes)
-                    SELECT ?, s.n, NULL, clock_timestamp(), ?::jsonb FROM s
+                    UPDATE {p}_sequence_numbers SET sequence_number = ? WHERE pdp_id = ?;
+                    INSERT INTO {p}_transactions (pdp_id, sequence_number, recorded_at, changes)
+                    VALUES (?, ?, clock_timestamp(), ?::jsonb)
                     """))) {
-                statement.setString(1, pdpId);
-                statement.setString(2, changes);
+                statement.setLong(1, sequenceNumber);
+                statement.setString(2, pdpId);
                 statement.setString(3, pdpId);
-                statement.setString(4, pdpId);
-                statement.setString(5, changes);
-                statement.executeUpdate();
+                statement.setLong(4, sequenceNumber);
+                statement.setString(5, RecordEncoding.jsonArray(changes));
+                statement.execute();
             }
             connection.commit();
         }
@@ -132,10 +142,11 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     void whenOutsideWriterCommitsThroughFunctionThenSubscriberSeesIt() {
         val reader = application(Recorder.recording());
         reader.subscribe(A);
-        execute("""
-                SELECT {p}_commit('alpha', NULL, '[{"name": "test.a", "entity": null, "arguments": [],
-                        "value": {"value": {"level": 3}}, "timeToLive": null}]')
-                """);
+        val operations = RecordEncoding.jsonArray(
+                List.of(ObjectValue.builder().put(RecordEncoding.ADDRESS, Value.of(AttributeEncoding.addressText(A)))
+                        .put(RecordEncoding.VALUE, Value.of(AttributeEncoding.valueText(Value.ofJson("""
+                                {"level": 3}""")))).build()));
+        execute("SELECT {p}_commit('" + PDP_ID + "', NULL, '" + operations + "')");
         await().atMost(WAIT).until(() -> !reader.recorder().changesOf(A).isEmpty());
         assertThat(reader.recorder().changesOf(A))
                 .containsExactly(new io.sapl.attributes.repository.AttributeValue.Present(Value.ofJson("""
@@ -152,7 +163,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
         writer.repository().close();
         await().pollDelay(Duration.ofMillis(400)).atMost(WAIT).until(() -> true);
         execute("SELECT {p}_end_due_everywhere()");
-        assertThat(count("SELECT count(*) FROM {p}")).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM {p}_values")).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM {p}_transactions")).isEqualTo(2);
         assertThat(application(Recorder.recording()).subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, present(2)));
     }
@@ -166,7 +177,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
             val first  = store.commit(id, PDP_ID, List.of(new Put(A, Value.of(1))));
             val second = store.commit(id, PDP_ID, List.of(new Remove(A)));
             assertThat(second).isEqualTo(first);
-            assertThat(count("SELECT count(*) FROM {p}")).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM {p}_values")).isEqualTo(1);
         } finally {
             store.close();
         }
@@ -209,6 +220,16 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
                 val result = statement.executeQuery(sql(query))) {
             result.next();
             return result.getLong(1);
+        }
+    }
+
+    private long queryLong(Connection connection, String query, String parameter) throws SQLException {
+        try (val statement = connection.prepareStatement(sql(query))) {
+            statement.setString(1, parameter);
+            try (val result = statement.executeQuery()) {
+                result.next();
+                return result.getLong(1);
+            }
         }
     }
 
