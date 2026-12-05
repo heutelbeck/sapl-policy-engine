@@ -240,7 +240,7 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     void whenDatabaseConfiguredThenValuesKeptThere() {
         val config     = Value.ofObject(Map.of("host", Value.of(REDIS.getHost()), "port",
                 Value.of(REDIS.getFirstMappedPort()), "database", Value.of(3), "keyPrefix", Value.of(prefix)));
-        val repository = (PersistentAttributeRepository) new RedisAttributeRepositoryProvider().create(config, PDP_ID);
+        val repository = new PersistentAttributeRepository(new RedisAttributeRepositoryProvider().createStore(config));
         try {
             val result = new CompletableFuture<PublishResult>();
             repository.publish(Transaction.of(new Put(A, Value.of(1))), result::complete);

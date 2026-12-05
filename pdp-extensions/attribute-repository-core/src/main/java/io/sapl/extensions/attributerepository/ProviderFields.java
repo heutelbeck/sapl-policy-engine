@@ -17,6 +17,7 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
 import java.util.Objects;
@@ -30,109 +31,119 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 
 /**
- * Reads the fields of the configuration block of an attribute repository
- * strictly: a field of the wrong kind is refused, never replaced by a default.
- * Every message names the field and the PDP id.
+ * Reads the settings of an attribute repository strictly: a setting of the
+ * wrong kind is refused, never replaced by a default. Every message names the
+ * setting. A whole number may also be written as a text, as settings from
+ * environment variables are.
  *
  * @since 5.0.0
  */
 @UtilityClass
 public class ProviderFields {
 
-    static final String ERROR_INVALID_DURATION = "attributerepository.%s must be an ISO-8601 duration such as P7D for pdpId '%s'.";
-    static final String ERROR_INVALID_NUMBER   = "attributerepository.%s must be a whole number from %d to %d for pdpId '%s'.";
-    static final String ERROR_INVALID_TEXT     = "attributerepository.%s must be a text for pdpId '%s'.";
-    static final String ERROR_MISSING_FIELD    = "attributerepository.%s is missing for pdpId '%s'.";
+    static final String ERROR_INVALID_DURATION = "The setting %s of the attribute repository must be an ISO-8601 duration such as P7D.";
+    static final String ERROR_INVALID_NUMBER   = "The setting %s of the attribute repository must be a whole number from %d to %d.";
+    static final String ERROR_INVALID_TEXT     = "The setting %s of the attribute repository must be a text.";
+    static final String ERROR_MISSING_SETTING  = "The setting %s of the attribute repository is missing.";
 
     /**
-     * @param config the configuration block
-     * @param key the name of the field
-     * @param pdpId the PDP id the repository is built for
-     * @return the text of the field, or {@code null} if the field is missing
-     * @throws IllegalArgumentException if the field is not a text
+     * @param settings the settings
+     * @param key the name of the setting
+     * @return the text of the setting, or {@code null} if the setting is missing
+     * @throws IllegalArgumentException if the setting is not a text
      */
-    public static @Nullable String text(ObjectValue config, String key, String pdpId) {
-        val value = config.get(key);
+    public static @Nullable String text(ObjectValue settings, String key) {
+        val value = settings.get(key);
         if (value == null) {
             return null;
         }
         if (value instanceof TextValue(var text)) {
             return text;
         }
-        throw new IllegalArgumentException(ERROR_INVALID_TEXT.formatted(key, pdpId));
+        throw new IllegalArgumentException(ERROR_INVALID_TEXT.formatted(key));
     }
 
     /**
-     * @param config the configuration block
-     * @param key the name of the field
-     * @param pdpId the PDP id the repository is built for
-     * @return the text of the field
-     * @throws NullPointerException if the field is missing
-     * @throws IllegalArgumentException if the field is not a text
+     * @param settings the settings
+     * @param key the name of the setting
+     * @return the text of the setting
+     * @throws NullPointerException if the setting is missing
+     * @throws IllegalArgumentException if the setting is not a text
      */
-    public static String requiredText(ObjectValue config, String key, String pdpId) {
-        return Objects.requireNonNull(text(config, key, pdpId), () -> ERROR_MISSING_FIELD.formatted(key, pdpId));
+    public static String requiredText(ObjectValue settings, String key) {
+        return Objects.requireNonNull(text(settings, key), () -> ERROR_MISSING_SETTING.formatted(key));
     }
 
     /**
-     * @param config the configuration block
-     * @param key the name of the field
+     * @param settings the settings
+     * @param key the name of the setting
      * @param least the least allowed number
      * @param greatest the greatest allowed number
-     * @param pdpId the PDP id the repository is built for
-     * @return the whole number of the field, or {@code null} if the field is
+     * @return the whole number of the setting, or {@code null} if the setting is
      * missing
-     * @throws IllegalArgumentException if the field is not a whole number from
+     * @throws IllegalArgumentException if the setting is not a whole number from
      * the least to the greatest
      */
-    public static @Nullable Integer wholeNumber(ObjectValue config, String key, int least, int greatest, String pdpId) {
-        val value = config.get(key);
+    public static @Nullable Integer wholeNumber(ObjectValue settings, String key, int least, int greatest) {
+        val value = settings.get(key);
         if (value == null) {
             return null;
         }
-        if (value instanceof NumberValue(var number)) {
-            try {
-                val whole = number.intValueExact();
-                if (whole >= least && whole <= greatest) {
-                    return whole;
-                }
-            } catch (ArithmeticException e) {
-                // Not a whole number of int range, refused below.
-            }
+        val whole = switch (value) {
+        case NumberValue(var number) -> wholeOrNull(number);
+        case TextValue(var text)     -> wholeOrNull(text);
+        default                      -> null;
+        };
+        if (whole != null && whole >= least && whole <= greatest) {
+            return whole;
         }
-        throw new IllegalArgumentException(ERROR_INVALID_NUMBER.formatted(key, least, greatest, pdpId));
+        throw new IllegalArgumentException(ERROR_INVALID_NUMBER.formatted(key, least, greatest));
     }
 
     /**
-     * @param config the configuration block
-     * @param key the name of the field
+     * @param settings the settings
+     * @param key the name of the setting
      * @param least the least allowed number
      * @param greatest the greatest allowed number
-     * @param pdpId the PDP id the repository is built for
-     * @return the whole number of the field
-     * @throws NullPointerException if the field is missing
-     * @throws IllegalArgumentException if the field is not a whole number from
+     * @return the whole number of the setting
+     * @throws NullPointerException if the setting is missing
+     * @throws IllegalArgumentException if the setting is not a whole number from
      * the least to the greatest
      */
-    public static int requiredWholeNumber(ObjectValue config, String key, int least, int greatest, String pdpId) {
-        return Objects.requireNonNull(wholeNumber(config, key, least, greatest, pdpId),
-                () -> ERROR_MISSING_FIELD.formatted(key, pdpId));
+    public static int requiredWholeNumber(ObjectValue settings, String key, int least, int greatest) {
+        return Objects.requireNonNull(wholeNumber(settings, key, least, greatest),
+                () -> ERROR_MISSING_SETTING.formatted(key));
+    }
+
+    private static @Nullable Integer wholeOrNull(BigDecimal number) {
+        try {
+            return number.intValueExact();
+        } catch (ArithmeticException e) {
+            return null;
+        }
+    }
+
+    private static @Nullable Integer wholeOrNull(String text) {
+        try {
+            return Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /**
      * Reads a retention, written as an ISO-8601 duration such as {@code P7D}
      * or {@code PT12H}.
      *
-     * @param config the configuration block
-     * @param key the name of the field
-     * @param fallback the retention if the field is missing
-     * @param pdpId the PDP id the repository is built for
+     * @param settings the settings
+     * @param key the name of the setting
+     * @param fallback the retention if the setting is missing
      * @return the retention
-     * @throws IllegalArgumentException if the field is not such a duration, or
+     * @throws IllegalArgumentException if the setting is not such a duration, or
      * not longer than zero or longer than ten years
      */
-    public static Duration retention(ObjectValue config, String key, Duration fallback, String pdpId) {
-        val text = text(config, key, pdpId);
+    public static Duration retention(ObjectValue settings, String key, Duration fallback) {
+        val text = text(settings, key);
         if (text == null) {
             return fallback;
         }
@@ -140,7 +151,7 @@ public class ProviderFields {
         try {
             retention = Duration.parse(text);
         } catch (DateTimeParseException e) {
-            throw new IllegalArgumentException(ERROR_INVALID_DURATION.formatted(key, pdpId));
+            throw new IllegalArgumentException(ERROR_INVALID_DURATION.formatted(key));
         }
         Retention.millis(retention);
         return retention;

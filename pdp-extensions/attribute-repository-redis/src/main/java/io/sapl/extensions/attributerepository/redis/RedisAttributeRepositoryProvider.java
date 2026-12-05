@@ -26,9 +26,8 @@ import io.lettuce.core.RedisURI;
 import io.lettuce.core.SocketOptions;
 import io.lettuce.core.TimeoutOptions;
 import io.sapl.api.model.ObjectValue;
-import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
-import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
+import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.val;
 
 import static io.sapl.extensions.attributerepository.ProviderFields.requiredText;
@@ -75,40 +74,27 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
         return TYPE;
     }
 
-    @Override
-    public boolean validate(ObjectValue config) {
-        try {
-            requiredText(config, HOST_FIELD, "");
-            requiredWholeNumber(config, PORT_FIELD, 1, MAX_PORT, "");
-            return true;
-        } catch (NullPointerException | IllegalArgumentException e) {
-            return false;
-        }
-    }
-
     /**
-     * Creates the Redis repository with the given fields. It connects when it
+     * Creates the access to the Redis database with the given settings. It connects when it
      * first needs the database, so a database that cannot be reached yet makes
      * the subscribed addresses unavailable until it can.
      *
-     * @param config The configuration block of the extension.
-     * @param pdpId The pdp id the repository is built for.
-     * @return The Redis attribute repository.
-     * @throws NullPointerException if a required field is missing. The message names the field and the pdp id.
+     * @param settings the settings of the database
+     * @return the access to the Redis database
+     * @throws NullPointerException if a required setting is missing. The message names the setting.
      * @throws IllegalArgumentException if {@code port} or {@code database} is not a whole number in its range,
      * a text field is not a text, {@code receiptRetention} is not a valid retention or {@code keyPrefix} is not
      * a valid prefix. Nothing is connected or started
      * then.
      */
     @Override
-    public AttributeRepository create(ObjectValue config, String pdpId) {
-        val host             = requiredText(config, HOST_FIELD, pdpId);
-        val port             = requiredWholeNumber(config, PORT_FIELD, 1, MAX_PORT, pdpId);
-        val password         = text(config, PASSWORD_FIELD, pdpId);
-        val database         = Objects.requireNonNullElse(wholeNumber(config, DATABASE_FIELD, 0, MAX_DATABASE, pdpId),
-                0);
-        val prefix           = Objects.requireNonNullElse(text(config, PREFIX_FIELD, pdpId), DEFAULT_PREFIX);
-        val receiptRetention = retention(config, RECEIPT_FIELD, RedisRepositoryStore.DEFAULT_RECEIPT_RETENTION, pdpId);
+    public RepositoryStore createStore(ObjectValue settings) {
+        val host             = requiredText(settings, HOST_FIELD);
+        val port             = requiredWholeNumber(settings, PORT_FIELD, 1, MAX_PORT);
+        val password         = text(settings, PASSWORD_FIELD);
+        val database         = Objects.requireNonNullElse(wholeNumber(settings, DATABASE_FIELD, 0, MAX_DATABASE), 0);
+        val prefix           = Objects.requireNonNullElse(text(settings, PREFIX_FIELD), DEFAULT_PREFIX);
+        val receiptRetention = retention(settings, RECEIPT_FIELD, RedisRepositoryStore.DEFAULT_RECEIPT_RETENTION);
         RedisRepositoryStore.requireValidPrefix(prefix);
         val uri = RedisURI.Builder.redis(host, port).withDatabase(database).withClientName(CLIENT_NAME)
                 .withTimeout(COMMAND_TIMEOUT);
@@ -117,8 +103,8 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
         }
         val client = RedisClient.create(uri.build());
         client.setOptions(clientOptions());
-        return new PersistentAttributeRepository(new RedisRepositoryStore(RedisRepositoryStore.connectionsOf(client),
-                prefix, RedisRepositoryStore.DEFAULT_RETENTION, receiptRetention));
+        return new RedisRepositoryStore(RedisRepositoryStore.connectionsOf(client), prefix,
+                RedisRepositoryStore.DEFAULT_RETENTION, receiptRetention);
     }
 
     /**

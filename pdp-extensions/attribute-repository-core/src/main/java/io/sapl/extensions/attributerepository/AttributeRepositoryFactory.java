@@ -17,94 +17,67 @@
  */
 package io.sapl.extensions.attributerepository;
 
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.TextValue;
-import io.sapl.attributes.repository.AttributeRepository;
-import io.sapl.pdp.configuration.source.PdpIdValidator;
-import lombok.experimental.UtilityClass;
-import lombok.extern.slf4j.Slf4j;
-import lombok.val;
-
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.TreeSet;
+
+import io.sapl.api.model.ObjectValue;
+import io.sapl.attributes.repository.AttributeRepository;
+import lombok.experimental.UtilityClass;
+import lombok.val;
 
 /**
- * Factory class to build a specific attribute repository using the interface
- * {@link io.sapl.attributes.repository.AttributeRepository}. This class is called
- * once per pdp-id whenever a new
- * configuration arrives.
- * <p>
- * The databases are not part of the PDP. Each database is a module with an
- * {@link AttributeRepositoryProvider} that is found via the
- * {@link ServiceLoader}. The factory class selects the provider by the
- * {@code type} field of the configuration. The provider validates the remaining
- * fields and builds the repository.
+ * Builds the attribute repository on a database. Each database is a module
+ * with an {@link AttributeRepositoryProvider}, found through the
+ * {@link ServiceLoader}. The factory selects the provider by the type, lets it
+ * create the access to the database from the settings and builds the
+ * {@link PersistentAttributeRepository} on it.
  *
  * @since 4.2.0
  */
-@Slf4j
 @UtilityClass
 public class AttributeRepositoryFactory {
-    private static final String                                   ERROR_UNKNOWN_TYPE = "The attributerepository.type='%s' for pdpId '%s' is not supported.";
-    private static final String                                   TYPE_FIELD         = "type";
-    private static final Map<String, AttributeRepositoryProvider> PROVIDERS          = loadProviders();
+
+    static final String ERROR_UNKNOWN_TYPE = "The attribute repository type '%s' is not available. Available types: %s.";
+
+    private static final Map<String, AttributeRepositoryProvider> PROVIDERS = loadProviders();
 
     /**
-     * Creates the specific {@code AttributeRepository} from a configuration for a
-     * specific pdp id.
-     *
-     * @param config The given configuration block to build the attribute repository.
-     * @param pdpId The pdp id that the repository is built for.
-     * @return The repository of the provider that matches the {@code type} field of {@code config}.
-     * @throws IllegalStateException if {@code type} is missing or no provider for it is on the classpath.
+     * @param type the type of the database, matched regardless of case
+     * @param settings the settings of the database
+     * @param capacity how many waiting transactions the repository accepts
+     * @return the repository on the database
+     * @throws IllegalArgumentException if no provider of the type is on the
+     * class path, a setting is invalid or the capacity is less than one
+     * @throws NullPointerException if a required setting is missing
      */
-    public AttributeRepository create(ObjectValue config, String pdpId) {
-        PdpIdValidator.validatePdpId(pdpId);
-        val type     = getTextValueOrNull(config, TYPE_FIELD);
-        val provider = providerFor(type);
-
+    public static AttributeRepository create(String type, ObjectValue settings, int capacity) {
+        val provider = PROVIDERS.get(type.toLowerCase(Locale.ROOT));
         if (provider == null) {
-            throw new IllegalStateException(ERROR_UNKNOWN_TYPE.formatted(type, pdpId));
+            throw new IllegalArgumentException(ERROR_UNKNOWN_TYPE.formatted(type, availableTypes()));
         }
-
-        return provider.create(config, pdpId);
+        val store = provider.createStore(settings);
+        try {
+            return new PersistentAttributeRepository(store, capacity,
+                    PersistentAttributeRepository.DEFAULT_POLL_INTERVAL,
+                    PersistentAttributeRepository.DEFAULT_FIRST_RETRY_DELAY,
+                    PersistentAttributeRepository.DEFAULT_MAX_RETRY_DELAY);
+        } catch (RuntimeException e) {
+            store.close();
+            throw e;
+        }
     }
 
     /**
-     * Validates if a given config matches one of the available attribute repository
-     * types and contains the required fields of that type.
-     *
-     * @param config The configuration block that is sent by the extension processor.
-     * @return {@code true} if a provider for the type exists and the required fields exist.
+     * @return the types of the providers on the class path, in lower case
      */
-    public boolean validate(ObjectValue config) {
-        val provider = providerFor(getTextValueOrNull(config, TYPE_FIELD));
-        return provider != null && provider.validate(config);
+    public static Set<String> availableTypes() {
+        return new TreeSet<>(PROVIDERS.keySet());
     }
 
-    /**
-     * Types of the providers that are found on the classpath.
-     *
-     * @return A set of available provider types found in the classpath
-     */
-    public Set<String> availableTypes() {
-        return PROVIDERS.keySet();
-    }
-
-    // Helper method: Reads a text field from the configuration
-    private String getTextValueOrNull(ObjectValue object, String key) {
-        return object.get(key) instanceof TextValue text ? text.value() : null;
-    }
-
-    // Helper method: Get the provider the given database type
-    private AttributeRepositoryProvider providerFor(String type) {
-        return type == null ? null : PROVIDERS.get(type.toLowerCase(Locale.ROOT));
-    }
-
-    // Loads providers via the Java service loader
     private static Map<String, AttributeRepositoryProvider> loadProviders() {
         val providers = new HashMap<String, AttributeRepositoryProvider>();
         for (val provider : ServiceLoader.load(AttributeRepositoryProvider.class)) {

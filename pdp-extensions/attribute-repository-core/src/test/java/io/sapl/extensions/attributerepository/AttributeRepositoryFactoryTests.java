@@ -17,126 +17,63 @@
  */
 package io.sapl.extensions.attributerepository;
 
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
-import io.sapl.attributes.repository.InMemoryAttributeRepository;
-import io.sapl.pdp.configuration.PDPConfigurationException;
-import lombok.val;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import java.util.Map;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
+import lombok.val;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+
 @DisplayName("AttributeRepositoryFactory")
 class AttributeRepositoryFactoryTests {
-    @Nested
-    @DisplayName("when attributerepository.type is not supported")
-    class WhenTypeIsUnsupported {
 
-        @Test
-        @DisplayName("then an unrecognized type fails fast instead of silently falling back to in-memory")
-        void thenAnUnrecognizedTypeThrows() {
-            val config = ObjectValue.builder().put("type", Value.of("not-a-real-backend")).build();
+    private static final ObjectValue SETTINGS = ObjectValue.builder().put("host", Value.of("database.invalid")).build();
 
-            assertThatThrownBy(() -> AttributeRepositoryFactory.create(config, "test-tenant"))
-                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("not-a-real-backend")
-                    .hasMessageContaining("test-tenant");
-        }
-
-        @Test
-        @DisplayName("then a missing type fails fast instead of silently falling back to in-memory")
-        void thenMissingTypeThrows() {
-            val config = Value.EMPTY_OBJECT;
-
-            assertThatThrownBy(() -> AttributeRepositoryFactory.create(config, "test-tenant"))
-                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("test-tenant");
-        }
-
-        @Test
-        @DisplayName("an unknown type repository type is invalid")
-        void whenTypeIsUnknownThenValidateReturnsFalse() {
-            val config = ObjectValue.builder().put("type", Value.of("fake-backend")).build();
-
-            assertThat(AttributeRepositoryFactory.validate(config)).isFalse();
+    @ParameterizedTest(name = "type {0}")
+    @ValueSource(strings = { "test", "TEST", "Test" })
+    @DisplayName("builds the repository on the database of the provider of the type, matched regardless of case")
+    void whenProviderOfTypePresentThenRepositoryBuilt(String type) {
+        val repository = AttributeRepositoryFactory.create(type, SETTINGS, 1);
+        try {
+            assertThat(repository).isInstanceOf(PersistentAttributeRepository.class);
+        } finally {
+            ((PersistentAttributeRepository) repository).close();
         }
     }
 
-    @Nested
-    @DisplayName("when the pdp id is invalid")
-    class WhenPdpIdIsInvalid {
-        @ParameterizedTest
-        @ValueSource(strings = { "", "bad pdp id" })
-        @DisplayName("then the pdp id is rejected before the config is read")
-        void thenPdpIdIsRejectedBeforeTheConfigIsRead(String pdpId) {
-            val config = Value
-                    .ofObject(Map.of("type", Value.of("redis"), "host", Value.of("h"), "port", Value.of(6379)));
-            assertThatThrownBy(() -> AttributeRepositoryFactory.create(config, pdpId))
-                    .isInstanceOf(PDPConfigurationException.class);
-        }
+    @ParameterizedTest(name = "type {0}")
+    @ValueSource(strings = { "not-a-real-backend", "redis", "" })
+    @DisplayName("refuses a type without a provider on the class path instead of falling back to memory")
+    void whenNoProviderOfTypeThenRefused(String type) {
+        assertThatIllegalArgumentException().isThrownBy(() -> AttributeRepositoryFactory.create(type, SETTINGS, 1))
+                .withMessage(AttributeRepositoryFactory.ERROR_UNKNOWN_TYPE.formatted(type,
+                        AttributeRepositoryFactory.availableTypes()));
     }
 
-    @Nested
-    @DisplayName("when a provider for the type is on the classpath")
-    class WhenProviderIsPresent {
-
-        @Test
-        @DisplayName("then create returns the repository of that provider")
-        void thenCreateReturnsTheRepositoryOfTheProvider() {
-            assertThat(AttributeRepositoryFactory.create(testConfig(), "test-pdp"))
-                    .isInstanceOf(InMemoryAttributeRepository.class);
-        }
-
-        @Test
-        @DisplayName("then the type is matched case-insensitively")
-        void thenTypeIsMatchedCaseInsensitively() {
-            val config = ObjectValue.builder().put("type", Value.of("TEST")).put("host", Value.of("localhost"))
-                    .put("port", Value.of(5432)).put("password", Value.of("secret")).build();
-
-            assertThat(AttributeRepositoryFactory.validate(config)).isTrue();
-        }
-
-        @Test
-        @DisplayName("then validate delegates to the provider")
-        void thenValidateDelegatesToTheProvider() {
-            val withoutPassword = ObjectValue.builder().put("type", Value.of(TestAttributeRepositoryProvider.TYPE))
-                    .put("host", Value.of("localhost")).put("port", Value.of(5432)).build();
-
-            assertThat(AttributeRepositoryFactory.validate(testConfig())).isTrue();
-            assertThat(AttributeRepositoryFactory.validate(withoutPassword)).isFalse();
-        }
+    @Test
+    @DisplayName("passes a missing setting on as the provider reports it")
+    void whenSettingMissingThenRefused() {
+        assertThatNullPointerException()
+                .isThrownBy(() -> AttributeRepositoryFactory.create("test", Value.EMPTY_OBJECT, 1))
+                .withMessage(ProviderFields.ERROR_MISSING_SETTING.formatted("host"));
     }
 
-    @Nested
-    @DisplayName("when the backend module is not on the classpath")
-    class WhenBackendModuleIsMissing {
-
-        @Test
-        @DisplayName("then a known backend type is not supported")
-        void thenKnownTypeWithoutModuleThrows() {
-            val config = Value
-                    .ofObject(Map.of("type", Value.of("redis"), "host", Value.of("h"), "port", Value.of(6379)));
-
-            assertThatThrownBy(() -> AttributeRepositoryFactory.create(config, "test-pdp"))
-                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("redis");
-        }
-
-        @Test
-        @DisplayName("then validate returns false for a known backend type")
-        void thenValidateReturnsFalseForKnownType() {
-            val config = Value
-                    .ofObject(Map.of("type", Value.of("redis"), "host", Value.of("h"), "port", Value.of(6379)));
-
-            assertThat(AttributeRepositoryFactory.validate(config)).isFalse();
-        }
+    @Test
+    @DisplayName("refuses a capacity of less than one and closes the access to the database it created")
+    void whenCapacityNotPositiveThenRefusedAndStoreClosed() {
+        assertThatIllegalArgumentException().isThrownBy(() -> AttributeRepositoryFactory.create("test", SETTINGS, 0));
+        assertThat(TestAttributeRepositoryProvider.LAST_STORE.get().closed).isTrue();
     }
 
-    private static ObjectValue testConfig() {
-        return ObjectValue.builder().put("type", Value.of(TestAttributeRepositoryProvider.TYPE))
-                .put("host", Value.of("localhost")).put("port", Value.of(5432)).put("password", Value.of("secret"))
-                .build();
+    @Test
+    @DisplayName("lists the types of the providers on the class path")
+    void whenTypesListedThenTestTypeIncluded() {
+        assertThat(AttributeRepositoryFactory.availableTypes()).containsExactly(TestAttributeRepositoryProvider.TYPE);
     }
 }

@@ -27,9 +27,8 @@ import com.mongodb.ServerAddress;
 import com.mongodb.client.MongoClients;
 
 import io.sapl.api.model.ObjectValue;
-import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
-import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
+import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.val;
 
 import static io.sapl.extensions.attributerepository.ProviderFields.requiredText;
@@ -75,56 +74,39 @@ public class MongoAttributeRepositoryProvider implements AttributeRepositoryProv
         return TYPE;
     }
 
-    @Override
-    public boolean validate(ObjectValue config) {
-        try {
-            requiredText(config, HOST_FIELD, "");
-            requiredWholeNumber(config, PORT_FIELD, 1, MAX_PORT, "");
-            requiredText(config, DATABASE_FIELD, "");
-            val username = text(config, USERNAME_FIELD, "");
-            if (username != null && !username.isBlank()) {
-                requiredText(config, PASSWORD_FIELD, "");
-            }
-            return true;
-        } catch (NullPointerException | IllegalArgumentException e) {
-            return false;
-        }
-    }
-
     /**
-     * Creates the MongoDB repository with the given fields. It connects when it
+     * Creates the access to the MongoDB database with the given settings. It connects when it
      * first needs the database.
      *
-     * @param config The configuration block of the extension.
-     * @param pdpId The pdp id the repository is built for.
-     * @return The MongoDB attribute repository.
-     * @throws NullPointerException if a required field is missing. The message names the field and the pdp id.
+     * @param settings the settings of the database
+     * @return the access to the MongoDB database
+     * @throws NullPointerException if a required setting is missing. The message names the setting.
      * @throws IllegalArgumentException if {@code port} is not a whole number in its range, a text field is not
      * a text, {@code receiptRetention} is not a valid retention or {@code collectionName} is not a valid prefix.
      */
     @Override
-    public AttributeRepository create(ObjectValue config, String pdpId) {
-        val host             = requiredText(config, HOST_FIELD, pdpId);
-        val port             = requiredWholeNumber(config, PORT_FIELD, 1, MAX_PORT, pdpId);
-        val database         = requiredText(config, DATABASE_FIELD, pdpId);
-        val username         = text(config, USERNAME_FIELD, pdpId);
-        val authDatabase     = text(config, AUTH_DB_FIELD, pdpId);
-        val prefix           = Objects.requireNonNullElse(text(config, COLLECTION_FIELD, pdpId), DEFAULT_PREFIX);
-        val receiptRetention = retention(config, RECEIPT_RETENTION_FIELD,
-                MongoRepositoryStore.DEFAULT_RECEIPT_RETENTION, pdpId);
-        val settings         = MongoClientSettings.builder()
+    public RepositoryStore createStore(ObjectValue settings) {
+        val host             = requiredText(settings, HOST_FIELD);
+        val port             = requiredWholeNumber(settings, PORT_FIELD, 1, MAX_PORT);
+        val database         = requiredText(settings, DATABASE_FIELD);
+        val username         = text(settings, USERNAME_FIELD);
+        val authDatabase     = text(settings, AUTH_DB_FIELD);
+        val prefix           = Objects.requireNonNullElse(text(settings, COLLECTION_FIELD), DEFAULT_PREFIX);
+        val receiptRetention = retention(settings, RECEIPT_RETENTION_FIELD,
+                MongoRepositoryStore.DEFAULT_RECEIPT_RETENTION);
+        val client           = MongoClientSettings.builder()
                 .applyToClusterSettings(cluster -> cluster.hosts(List.of(new ServerAddress(host, port)))
                         .serverSelectionTimeout(5, TimeUnit.SECONDS))
                 .applyToSocketSettings(
                         socket -> socket.connectTimeout(5, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS))
                 .applyToServerSettings(server -> server.heartbeatFrequency(500, TimeUnit.MILLISECONDS));
         if (username != null && !username.isBlank()) {
-            val password = requiredText(config, PASSWORD_FIELD, pdpId);
-            settings.credential(MongoCredential.createCredential(username,
+            val password = requiredText(settings, PASSWORD_FIELD);
+            client.credential(MongoCredential.createCredential(username,
                     Objects.requireNonNullElse(authDatabase, database), password.toCharArray()));
         }
-        val clientSettings = settings.build();
-        return new PersistentAttributeRepository(new MongoRepositoryStore(() -> MongoClients.create(clientSettings),
-                database, prefix, MongoRepositoryStore.DEFAULT_RETENTION, receiptRetention));
+        val clientSettings = client.build();
+        return new MongoRepositoryStore(() -> MongoClients.create(clientSettings), database, prefix,
+                MongoRepositoryStore.DEFAULT_RETENTION, receiptRetention);
     }
 }

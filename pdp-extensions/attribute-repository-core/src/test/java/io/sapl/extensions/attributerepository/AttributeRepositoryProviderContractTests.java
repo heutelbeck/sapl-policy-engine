@@ -31,26 +31,26 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import lombok.val;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * The guarantees of every provider of an attribute repository on a database,
- * tested without a database: it is found by its type, it refuses a missing or
- * invalid field instead of replacing it by a default, and it creates a
- * repository that connects only when it first needs the database. A subclass
- * provides the provider and its configurations.
+ * The guarantees of every provider of a database for the attribute
+ * repository, tested without a database: it is found by its type, it refuses
+ * a missing or invalid setting instead of replacing it by a default, and it
+ * creates the access to the database without connecting. A subclass provides
+ * the provider and its settings.
  */
 @TestInstance(Lifecycle.PER_CLASS)
 public abstract class AttributeRepositoryProviderContractTests {
-
-    protected static final String PDP_ID = "test-pdp";
 
     /** A generous and a tiny but valid receipt retention. */
     private static final List<String> VALID_RECEIPT_RETENTIONS = List.of("P30D", "PT0.001S");
@@ -66,23 +66,23 @@ public abstract class AttributeRepositoryProviderContractTests {
     protected abstract String type();
 
     /**
-     * @return the fields of a complete configuration with only the required
-     * fields, pointing at a host under {@code .invalid}, which never resolves,
-     * so that no test reaches a database that happens to run
+     * @return complete settings with only the required settings, pointing at a
+     * host under {@code .invalid}, which never resolves, so that no test
+     * reaches a database that happens to run
      */
-    protected abstract Map<String, Value> requiredFields();
+    protected abstract Map<String, Value> requiredSettings();
 
     /**
-     * @return configurations with optional fields, each named, that are added
-     * to the required fields
+     * @return optional settings, each named, that are added to the required
+     * settings
      */
-    protected abstract Stream<Arguments> optionalFields();
+    protected abstract Stream<Arguments> optionalSettings();
 
     /**
-     * @return invalid fields, each named, that replace or are added to the
-     * required fields
+     * @return invalid settings, each named, that replace or are added to the
+     * required settings
      */
-    protected abstract Stream<Arguments> invalidFields();
+    protected abstract Stream<Arguments> invalidSettings();
 
     @Test
     @DisplayName("The ServiceLoader finds the provider by its type")
@@ -93,52 +93,47 @@ public abstract class AttributeRepositoryProviderContractTests {
         assertThat(provider().type()).isEqualTo(type());
     }
 
-    @Test
-    @DisplayName("A configuration with the required fields is valid")
-    void whenRequiredFieldsGivenThenValid() {
-        assertThat(provider().validate(Value.ofObject(requiredFields()))).isTrue();
-    }
-
     @ParameterizedTest(name = "without {0}")
-    @MethodSource("requiredFieldNames")
-    @DisplayName("A configuration without a required field is invalid, and creating from it names the field and the PDP id")
-    void whenRequiredFieldMissingThenInvalidAndNamed(String missing) {
-        val fields = new HashMap<>(requiredFields());
-        fields.remove(missing);
-        val config = Value.ofObject(fields);
-        assertThat(provider().validate(config)).isFalse();
-        assertThatNullPointerException().isThrownBy(() -> provider().create(config, PDP_ID))
-                .withMessageContaining(missing).withMessageContaining(PDP_ID);
+    @MethodSource("requiredSettingNames")
+    @DisplayName("Settings without a required setting are refused with a message that names it")
+    void whenRequiredSettingMissingThenRefusedAndNamed(String missing) {
+        val settings = new HashMap<>(requiredSettings());
+        settings.remove(missing);
+        val incomplete = Value.ofObject(settings);
+        assertThatNullPointerException().isThrownBy(() -> provider().createStore(incomplete))
+                .withMessage(ProviderFields.ERROR_MISSING_SETTING.formatted(missing));
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("invalidFieldsAndRetentions")
-    @DisplayName("An invalid field is refused instead of replaced by a default")
-    void whenFieldInvalidThenRefused(String description, Map<String, Value> invalid) {
-        val config = withRequired(invalid);
-        assertThatIllegalArgumentException().isThrownBy(() -> provider().create(config, PDP_ID));
+    @MethodSource("invalidSettingsAndRetentions")
+    @DisplayName("An invalid setting is refused instead of replaced by a default")
+    void whenSettingInvalidThenRefused(String description, Map<String, Value> invalid) {
+        val settings = withRequired(invalid);
+        assertThatIllegalArgumentException().isThrownBy(() -> provider().createStore(settings));
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("optionalFieldsAndRetentions")
-    @DisplayName("A valid configuration creates a repository that connects when it first needs the database")
-    void whenConfigValidThenRepositoryCreated(String description, Map<String, Value> optional) {
-        val config = withRequired(optional);
-        assertThat(provider().validate(config)).isTrue();
-        val repository = provider().create(config, PDP_ID);
-        try {
-            assertThat(repository).isInstanceOf(PersistentAttributeRepository.class);
-        } finally {
-            ((PersistentAttributeRepository) repository).close();
-        }
+    @MethodSource("optionalSettingsAndRetentions")
+    @DisplayName("Valid settings create the access to the database without connecting")
+    void whenSettingsValidThenStoreCreated(String description, Map<String, Value> optional) {
+        assertStoreCreated(withRequired(optional));
     }
 
-    Stream<String> requiredFieldNames() {
-        return requiredFields().keySet().stream().sorted();
+    @Test
+    @DisplayName("Whole numbers may be written as texts, as settings from environment variables are")
+    void whenWholeNumbersWrittenAsTextsThenStoreCreated() {
+        val settings = new HashMap<String, Value>();
+        requiredSettings().forEach((name, value) -> settings.put(name,
+                value instanceof NumberValue(var number) ? Value.of(number.toPlainString()) : value));
+        assertStoreCreated(Value.ofObject(settings));
     }
 
-    Stream<Arguments> invalidFieldsAndRetentions() {
-        return Stream.concat(invalidFields(), Stream.of(
+    Stream<String> requiredSettingNames() {
+        return requiredSettings().keySet().stream().sorted();
+    }
+
+    Stream<Arguments> invalidSettingsAndRetentions() {
+        return Stream.concat(invalidSettings(), Stream.of(
                 arguments("a receipt retention given as a number", Map.of("receiptRetention", Value.of(7))),
                 arguments("a receipt retention that is no duration", Map.of("receiptRetention", Value.of("7 days"))),
                 arguments("a receipt retention of zero", Map.of("receiptRetention", Value.of("PT0S"))),
@@ -146,16 +141,20 @@ public abstract class AttributeRepositoryProviderContractTests {
                 arguments("a receipt retention beyond ten years", Map.of("receiptRetention", Value.of("P3651D")))));
     }
 
-    Stream<Arguments> optionalFieldsAndRetentions() {
+    Stream<Arguments> optionalSettingsAndRetentions() {
         return Stream.concat(
-                Stream.concat(Stream.of(arguments("with the required fields only", Map.of())), optionalFields()),
+                Stream.concat(Stream.of(arguments("with the required settings only", Map.of())), optionalSettings()),
                 VALID_RECEIPT_RETENTIONS.stream().map(retention -> arguments("with a receipt retention of " + retention,
                         Map.of("receiptRetention", Value.of(retention)))));
     }
 
-    private ObjectValue withRequired(Map<String, Value> fields) {
-        val all = new HashMap<>(requiredFields());
-        all.putAll(fields);
+    private void assertStoreCreated(ObjectValue settings) {
+        assertThatCode(() -> provider().createStore(settings).close()).doesNotThrowAnyException();
+    }
+
+    private ObjectValue withRequired(Map<String, Value> settings) {
+        val all = new HashMap<>(requiredSettings());
+        all.putAll(settings);
         return Value.ofObject(all);
     }
 }

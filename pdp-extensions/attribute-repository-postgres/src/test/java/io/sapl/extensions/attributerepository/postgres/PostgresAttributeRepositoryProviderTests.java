@@ -47,22 +47,23 @@ class PostgresAttributeRepositoryProviderTests extends AttributeRepositoryProvid
     }
 
     @Override
-    protected Map<String, Value> requiredFields() {
+    protected Map<String, Value> requiredSettings() {
         return Map.of("host", Value.of("database.invalid"), "port", Value.of(5432), "username", Value.of("sapl"),
                 "password", Value.of("secret"), "database", Value.of("sapl"));
     }
 
     @Override
-    protected Stream<Arguments> optionalFields() {
+    protected Stream<Arguments> optionalSettings() {
         return Stream.of(arguments("with a table name", Map.of("tableName", Value.of("my_attributes"))));
     }
 
     @Override
-    protected Stream<Arguments> invalidFields() {
+    protected Stream<Arguments> invalidSettings() {
         return Stream.of(arguments("a fractional port", Map.of("port", Value.of(5432.5))),
                 arguments("a port beyond its range", Map.of("port", Value.of(70_000))),
                 arguments("a port of zero", Map.of("port", Value.of(0))),
-                arguments("a port given as text", Map.of("port", Value.of("5432"))),
+                arguments("a port written as a fractional text", Map.of("port", Value.of("5432.5"))),
+                arguments("a port written as words", Map.of("port", Value.of("five"))),
                 arguments("a host given as a number", Map.of("host", Value.of(1))),
                 arguments("a password given as a number", Map.of("password", Value.of(1))),
                 arguments("a table name given as a number", Map.of("tableName", Value.of(1))),

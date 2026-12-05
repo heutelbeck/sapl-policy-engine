@@ -18,39 +18,34 @@
 package io.sapl.extensions.attributerepository;
 
 import io.sapl.api.model.ObjectValue;
-import io.sapl.attributes.repository.AttributeRepository;
 
 /**
- * Service provider interface (SPI) for an attribute repository backend. Each
- * backend has it own module and registers the provider in
+ * Service provider interface of a database for the attribute repository. Each
+ * database has its own module, which registers its provider in
  * {@code META-INF/services/io.sapl.extensions.attributerepository.AttributeRepositoryProvider}.
- * The {@link AttributeRepositoryFactory} locates the providers and the PDP only
- * loads the database of the backends that are needed.
+ * The {@link AttributeRepositoryFactory} finds the providers through the
+ * {@link java.util.ServiceLoader} and selects one by its type.
  *
  * @since 4.2.0
  */
 public interface AttributeRepositoryProvider {
+
     /**
-     * @return The value of the field {@code type} in the configuration for the
-     * database type.
+     * @return the type of the database, as the setting {@code type} names it
      */
     String type();
 
     /**
-     * Checks if the configuration contains all fields that are needed to build the
-     * repository properly.
+     * Creates the access to the database. It connects only when it first needs
+     * the database, so that a database that cannot be reached yet does not
+     * keep the application from starting.
      *
-     * @param config The configuration block of the extension.
-     * @return {@code true} if the required field exists.
+     * @param settings the settings of the database, without the type
+     * @return the access to the database
+     * @throws NullPointerException if a required setting is missing. The
+     * message names the setting
+     * @throws IllegalArgumentException if a setting is invalid. The message
+     * names the setting
      */
-    boolean validate(ObjectValue config);
-
-    /**
-     * Builds the repository for the given pdp id.
-     *
-     * @param config The configuration block of the extension.
-     * @param pdpId The pdp id the repository is built for.
-     * @return The attribute repository.
-     */
-    AttributeRepository create(ObjectValue config, String pdpId);
+    RepositoryStore createStore(ObjectValue settings);
 }

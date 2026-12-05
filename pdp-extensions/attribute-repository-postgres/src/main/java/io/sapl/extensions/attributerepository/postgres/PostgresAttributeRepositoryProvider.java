@@ -22,9 +22,8 @@ import java.util.Objects;
 import org.postgresql.ds.PGSimpleDataSource;
 
 import io.sapl.api.model.ObjectValue;
-import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
-import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
+import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.val;
 
 import static io.sapl.extensions.attributerepository.ProviderFields.requiredText;
@@ -71,48 +70,33 @@ public class PostgresAttributeRepositoryProvider implements AttributeRepositoryP
         return TYPE;
     }
 
-    @Override
-    public boolean validate(ObjectValue config) {
-        try {
-            requiredText(config, HOST_FIELD, "");
-            requiredWholeNumber(config, PORT_FIELD, 1, MAX_PORT, "");
-            requiredText(config, USERNAME_FIELD, "");
-            requiredText(config, PASSWORD_FIELD, "");
-            requiredText(config, DATABASE_FIELD, "");
-            return true;
-        } catch (NullPointerException | IllegalArgumentException e) {
-            return false;
-        }
-    }
-
     /**
-     * Creates the PostgreSQL repository with the given fields. It connects when
+     * Creates the access to the PostgreSQL database with the given settings. It connects when
      * it first needs the database, so a database that cannot be reached yet
      * makes the subscribed addresses unavailable until it can.
      *
-     * @param config The configuration block of the extension.
-     * @param pdpId The pdp id the repository is built for.
-     * @return The PostgreSQL attribute repository.
-     * @throws NullPointerException if a required field is missing. The message names the field and the pdp id.
+     * @param settings the settings of the database
+     * @return the access to the PostgreSQL database
+     * @throws NullPointerException if a required setting is missing. The message names the setting.
      * @throws IllegalArgumentException if {@code port} is not a whole number in its range, a text field is not
      * a text, {@code receiptRetention} is not a valid retention or {@code tableName} is not a valid prefix.
      */
     @Override
-    public AttributeRepository create(ObjectValue config, String pdpId) {
+    public RepositoryStore createStore(ObjectValue settings) {
         val dataSource = new PGSimpleDataSource();
-        dataSource.setServerNames(new String[] { requiredText(config, HOST_FIELD, pdpId) });
-        dataSource.setPortNumbers(new int[] { requiredWholeNumber(config, PORT_FIELD, 1, MAX_PORT, pdpId) });
-        dataSource.setUser(requiredText(config, USERNAME_FIELD, pdpId));
-        dataSource.setPassword(requiredText(config, PASSWORD_FIELD, pdpId));
-        dataSource.setDatabaseName(requiredText(config, DATABASE_FIELD, pdpId));
+        dataSource.setServerNames(new String[] { requiredText(settings, HOST_FIELD) });
+        dataSource.setPortNumbers(new int[] { requiredWholeNumber(settings, PORT_FIELD, 1, MAX_PORT) });
+        dataSource.setUser(requiredText(settings, USERNAME_FIELD));
+        dataSource.setPassword(requiredText(settings, PASSWORD_FIELD));
+        dataSource.setDatabaseName(requiredText(settings, DATABASE_FIELD));
         dataSource.setApplicationName(APPLICATION_NAME);
         dataSource.setConnectTimeout(CONNECT_TIMEOUT_S);
         dataSource.setSocketTimeout(SOCKET_TIMEOUT_S);
         dataSource.setTcpKeepAlive(true);
-        val prefix           = Objects.requireNonNullElse(text(config, TABLENAME_FIELD, pdpId), DEFAULT_PREFIX);
-        val receiptRetention = retention(config, RECEIPT_RETENTION_FIELD,
-                PostgresRepositoryStore.DEFAULT_RECEIPT_RETENTION, pdpId);
-        return new PersistentAttributeRepository(new PostgresRepositoryStore(dataSource, prefix,
-                PostgresRepositoryStore.DEFAULT_RETENTION, receiptRetention));
+        val prefix           = Objects.requireNonNullElse(text(settings, TABLENAME_FIELD), DEFAULT_PREFIX);
+        val receiptRetention = retention(settings, RECEIPT_RETENTION_FIELD,
+                PostgresRepositoryStore.DEFAULT_RECEIPT_RETENTION);
+        return new PostgresRepositoryStore(dataSource, prefix, PostgresRepositoryStore.DEFAULT_RETENTION,
+                receiptRetention);
     }
 }

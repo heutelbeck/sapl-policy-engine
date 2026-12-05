@@ -17,18 +17,22 @@
  */
 package io.sapl.extensions.attributerepository;
 
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
-import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.TextValue;
-import io.sapl.attributes.repository.AttributeRepository;
-import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import lombok.val;
 
+import static io.sapl.extensions.attributerepository.ProviderFields.requiredText;
+
+/**
+ * A provider of a fake database, registered for the tests. It requires the
+ * setting {@code host} and remembers the last store it created.
+ */
 public class TestAttributeRepositoryProvider implements AttributeRepositoryProvider {
-    static final String        TYPE                 = "test";
-    static final int           UNREACHABLE_PORT     = 1;
-    static final AtomicInteger UNREACHABLE_ATTEMPTS = new AtomicInteger();
+
+    static final String TYPE = "test";
+
+    static final AtomicReference<FakeDatabase.Store> LAST_STORE = new AtomicReference<>();
 
     @Override
     public String type() {
@@ -36,17 +40,10 @@ public class TestAttributeRepositoryProvider implements AttributeRepositoryProvi
     }
 
     @Override
-    public boolean validate(ObjectValue config) {
-        return (config.get("host") instanceof TextValue && config.get("port") instanceof NumberValue
-                && config.get("password") instanceof TextValue);
-    }
-
-    @Override
-    public AttributeRepository create(ObjectValue config, String pdpId) {
-        if (config.get("port") instanceof NumberValue port && port.value().intValue() == UNREACHABLE_PORT) {
-            UNREACHABLE_ATTEMPTS.incrementAndGet();
-            throw new IllegalStateException("Test backend is unreachable.");
-        }
-        return new InMemoryAttributeRepository();
+    public RepositoryStore createStore(ObjectValue settings) {
+        requiredText(settings, "host");
+        val store = new FakeDatabase().store();
+        LAST_STORE.set(store);
+        return store;
     }
 }
