@@ -37,10 +37,13 @@ import org.testcontainers.utility.DockerImageName;
 
 import com.redis.testcontainers.RedisContainer;
 
+import io.lettuce.core.AclSetuserArgs;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisConnectionException;
+import io.lettuce.core.RedisURI;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;
+import io.lettuce.core.protocol.CommandType;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -236,6 +239,25 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
             assertThat(connection.sync().exists(values)).isZero();
             connection.sync().select(3);
             assertThat(connection.sync().exists(values)).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @DisplayName("A commit whose trimming is not allowed still succeeds once")
+    void whenTrimmingDeniedThenCommitStillSucceeds() {
+        try (val admin = newClient().connect()) {
+            admin.sync().aclSetuser("no_trim_" + prefix, AclSetuserArgs.Builder.on().addPassword("secret").allKeys()
+                    .allChannels().allCommands().removeCommand(CommandType.XTRIM));
+        }
+        val client = RedisClient.create(RedisURI.Builder.redis(REDIS.getHost(), REDIS.getFirstMappedPort())
+                .withAuthentication("no_trim_" + prefix, "secret".toCharArray()).build());
+        client.setOptions(RedisAttributeRepositoryProvider.clientOptions());
+        CLIENTS.add(client);
+        val store = new RedisRepositoryStore(RedisRepositoryStore.connectionsOf(client), prefix);
+        try {
+            assertThat(store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(1);
+        } finally {
+            store.close();
         }
     }
 

@@ -65,7 +65,8 @@ class RecordEncodingTests {
             "[{\"address\":\"%s\",\"value\":\"v1\",\"expiresAt\":\"soon\"}]",
             "[{\"address\":\"%s\",\"value\":\"v1\",\"expiresAt\":1.5}]",
             "[{\"address\":\"%s\",\"value\":\"v1\",\"expiresAt\":1E+30}]",
-            "[{\"address\":\"%s\",\"value\":null,\"expiresAt\":5}]" })
+            "[{\"address\":\"%s\",\"value\":null,\"expiresAt\":5}]",
+            "[{\"address\":\"%s\",\"value\":\"v1\",\"value\":\"v2\",\"expiresAt\":null}]" })
     @DisplayName("A record with a change that cannot be read cannot be read as a whole")
     void whenChangeMalformedThenRecordUnreadable(String template) {
         val record = template.formatted(TEXT.replace("\"", "\\\""));

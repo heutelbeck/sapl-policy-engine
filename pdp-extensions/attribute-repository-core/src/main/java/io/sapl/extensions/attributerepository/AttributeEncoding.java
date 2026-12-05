@@ -93,9 +93,13 @@ public class AttributeEncoding {
     private static final String ENTITY    = "entity";
     private static final String ARGUMENTS = "arguments";
 
-    private static final Unavailable MALFORMED = new Unavailable(Value.error(ERROR_MALFORMED_VALUE));
-    private static final JsonMapper  READER    = JsonMapper
+    /** A value the database holds in a form this class never writes. */
+    public static final Unavailable MALFORMED     = new Unavailable(Value.error(ERROR_MALFORMED_VALUE));
+    private static final JsonMapper READER        = JsonMapper
             .builder(JsonFactory.builder().streamReadConstraints(storedTextConstraints()).build()).build();
+    private static final JsonMapper RECORD_READER = JsonMapper.builder(JsonFactory.builder()
+            .streamReadConstraints(storedTextConstraints().rebuild().maxStringLength(Integer.MAX_VALUE).build())
+            .build()).build();
 
     /**
      * @param value a value
@@ -157,8 +161,12 @@ public class AttributeEncoding {
             String      name      = null;
             Value       entity    = null;
             List<Value> arguments = null;
+            val         members   = new HashSet<String>();
             for (var token = parser.nextToken(); token == JsonToken.PROPERTY_NAME; token = parser.nextToken()) {
                 val member = parser.currentName();
+                if (!members.add(member)) {
+                    return null;
+                }
                 parser.nextToken();
                 switch (member) {
                 case NAME      -> name = parser.currentToken() == JsonToken.VALUE_STRING ? parser.getString() : null;
@@ -187,11 +195,21 @@ public class AttributeEncoding {
     }
 
     /**
+     * Reads the JSON text of a record. Its strings hold whole values as text,
+     * so a string may be as long as the text of any value.
+     *
      * @param json JSON text
-     * @return the value, or an error if the text is not JSON
+     * @return the value, or {@code null} if the text is not JSON or repeats a
+     * member
      */
-    static Value fromJson(String json) {
-        return ValueJsonMarshaller.json(json);
+    static @Nullable Value fromJson(String json) {
+        try (val parser = RECORD_READER.createParser(json)) {
+            parser.nextToken();
+            val value = read(parser, false);
+            return parser.nextToken() == null ? value : null;
+        } catch (JacksonException | MalformedText e) {
+            return null;
+        }
     }
 
     private static @Nullable Value valueOrNull(String text) {
@@ -386,10 +404,19 @@ public class AttributeEncoding {
         return escaped.toString();
     }
 
+    /** Reads an escaped name, which must be written as {@link #escapeName(String)} writes it. */
     private static String unescapeName(String escaped) {
         if (escaped.indexOf(NAME_ESCAPE) < 0) {
             return escaped;
         }
+        val name = unescapedName(escaped);
+        if (!escapeName(name).equals(escaped)) {
+            throw new MalformedText();
+        }
+        return name;
+    }
+
+    private static String unescapedName(String escaped) {
         val name = new StringBuilder();
         for (var index = 0; index < escaped.length(); index++) {
             val character = escaped.charAt(index);
@@ -411,7 +438,8 @@ public class AttributeEncoding {
     /** The surrogate written as four lower case hex digits at a position, which is all an escape may stand for. */
     private static char escapedSurrogate(String escaped, int start) {
         for (var index = start; index < start + 4; index++) {
-            if (Character.digit(escaped.charAt(index), 16) < 0 || Character.isUpperCase(escaped.charAt(index))) {
+            val digit = escaped.charAt(index);
+            if ((digit < '0' || digit > '9') && (digit < 'a' || digit > 'f')) {
                 throw new MalformedText();
             }
         }

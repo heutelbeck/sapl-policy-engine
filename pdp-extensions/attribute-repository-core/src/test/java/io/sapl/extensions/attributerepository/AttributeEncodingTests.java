@@ -110,7 +110,7 @@ class AttributeEncodingTests {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "", "x", "v", "v{", "t", "t\"x\"", "t\"uu\"", "t[\"u\"", "t1 2", "v1e2000", "t1e2000",
             "v{\"~0061\":1}", "v{\"~D800\":1}", "v{\"~zzzz\":1}", "v{\"~d8\":1}", "v{\"a\":1,\"a\":2}",
-            "t{\"a\":1,\"a\":2}" })
+            "t{\"a\":1,\"a\":2}", "v{\"~\uFF44800\":1}", "v{\"~d83d~de00\":1}" })
     @DisplayName("A text not written as a value is read as unavailable")
     void whenTextMalformedThenUnavailable(String text) {
         assertThat(AttributeEncoding.valueFromText(text)).isInstanceOf(Unavailable.class);
@@ -119,7 +119,7 @@ class AttributeEncodingTests {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "", "[]", "{}", "{\"name\":1,\"arguments\":[]}", "{\"name\":\"a\"}",
             "{\"name\":\"a\",\"arguments\":[\"x\"]}", "{\"name\":\"a\",\"arguments\":[],\"other\":1}",
-            "{\"name\":\"a\",\"arguments\":[]} 1" })
+            "{\"name\":\"a\",\"arguments\":[]} 1", "{\"name\":\"a\",\"name\":\"b\",\"arguments\":[]}" })
     @DisplayName("A text not written as an address is read as no address")
     void whenAddressTextMalformedThenNull(String text) {
         assertThat(AttributeEncoding.addressFromText(text, PDP_ID)).isNull();

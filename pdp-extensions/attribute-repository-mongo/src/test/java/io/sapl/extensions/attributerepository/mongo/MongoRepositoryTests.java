@@ -49,6 +49,7 @@ import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.TimeToLive;
+import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.Recorder;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
 import io.sapl.extensions.attributerepository.RepositoryStore;
@@ -269,6 +270,25 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
             assertThat(recorded.complete()).isTrue();
             assertThat(recorded.transactions()).extracting(RepositoryStore.RecordedTransaction::sequenceNumber)
                     .containsExactly(1L);
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test
+    @DisplayName("A value row not written by the repository is unavailable, and the other rows of the read are not")
+    void whenValueRowMalformedThenOnlyItUnavailable() {
+        val store = newStore();
+        try {
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1)), new Put(B, Value.of(2))));
+            try (val client = MongoClients.create(MONGO.getConnectionString())) {
+                client.getDatabase(DATABASE).getCollection(prefix + "_values").updateOne(
+                        Filters.eq("_id.key", AttributeEncoding.addressText(B)),
+                        new Document("$set", new Document("value", 5)));
+            }
+            assertThat(store.read(PDP_ID, Set.of(A, B)).values())
+                    .isEqualTo(Map.of(A, new RepositoryStore.StoredValue(present(1), null), B,
+                            new RepositoryStore.StoredValue(AttributeEncoding.MALFORMED, null)));
         } finally {
             store.close();
         }

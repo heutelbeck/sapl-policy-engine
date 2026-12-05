@@ -279,20 +279,22 @@ public final class MongoRepositoryStore implements RepositoryStore {
         val changes = new ArrayList<ObjectValue>();
         var bytes   = 0L;
         var full    = false;
-        for (val document : values
+        try (val due = values
                 .find(session,
                         Filters.and(Filters.eq(ID_PDP_ID, pdpId), Filters.type(EXPIRES_AT, "date"),
                                 Filters.expr(new Document("$lte", List.of("$" + EXPIRES_AT, "$$NOW")))))
-                .projection(new Document(ID, 1)).limit(MOST_ENDED)) {
-            val id     = document.get(ID, Document.class);
-            val change = RecordEncoding.change(id.getString(KEY), null, null);
-            bytes += bytesOf(RecordEncoding.jsonArray(List.of(change))) + bytesOf(id);
-            if (!ids.isEmpty() && bytes > MOST_BATCH_BYTES) {
-                full = true;
-                break;
+                .projection(new Document(ID, 1)).limit(MOST_ENDED).iterator()) {
+            while (due.hasNext()) {
+                val id     = due.next().get(ID, Document.class);
+                val change = RecordEncoding.change(id.getString(KEY), null, null);
+                bytes += bytesOf(RecordEncoding.jsonArray(List.of(change))) + bytesOf(id);
+                if (!ids.isEmpty() && bytes > MOST_BATCH_BYTES) {
+                    full = true;
+                    break;
+                }
+                ids.add(id);
+                changes.add(change);
             }
-            ids.add(id);
-            changes.add(change);
         }
         if (ids.isEmpty()) {
             return false;
@@ -549,15 +551,22 @@ public final class MongoRepositoryStore implements RepositoryStore {
             for (val document : values(database).find(session, Filters.in(ID, batch))) {
                 val address = byKey.get(document.get(ID, Document.class).getString(KEY));
                 if (address != null) {
-                    val expiresAt = document.getDate(EXPIRES_AT);
-                    result.put(address,
-                            RecordEncoding.stored(AttributeEncoding.valueFromText(document.getString(VALUE)),
-                                    expiresAt == null ? null : TimeUnit.MILLISECONDS.toMicros(expiresAt.getTime()),
-                                    point.nowMicros()));
+                    result.put(address, stored(document, point));
                 }
             }
         }
         return result;
+    }
+
+    /** The value a document holds, or unavailable if it is not written as this store writes it. */
+    private static StoredValue stored(Document document, Point point) {
+        val expiresAt = document.get(EXPIRES_AT);
+        if (!(document.get(VALUE) instanceof String text) || (expiresAt != null && !(expiresAt instanceof Date))) {
+            return new StoredValue(AttributeEncoding.MALFORMED, null);
+        }
+        return RecordEncoding.stored(AttributeEncoding.valueFromText(text),
+                expiresAt instanceof Date date ? TimeUnit.MILLISECONDS.toMicros(date.getTime()) : null,
+                point.nowMicros());
     }
 
     /** Splits ids into batches that each fit into {@value #MOST_BATCH_BYTES} bytes of a filter. */

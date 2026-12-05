@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -376,16 +377,19 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     }
 
     @Test
-    @DisplayName("A connection goes back with the timeouts it came with")
+    @DisplayName("A connection goes back with the timeouts and isolation it came with")
     void whenStoreClosedThenConnectionKeepsItsOwnTimeouts() throws SQLException {
         try (val physical = adminConnection()) {
             try (val statement = physical.createStatement()) {
                 statement.execute("SET statement_timeout = '4s'; SET lock_timeout = '2s'");
             }
+            physical.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
             val store = new PostgresRepositoryStore(new SingleConnection(physical), prefix,
                     PostgresRepositoryStore.DEFAULT_RETENTION);
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
+            store.read(PDP_ID, Set.of(A));
             store.close();
+            assertThat(physical.getTransactionIsolation()).isEqualTo(Connection.TRANSACTION_SERIALIZABLE);
             try (val statement = physical.createStatement();
                     val result = statement.executeQuery(
                             "SELECT current_setting('statement_timeout'), current_setting('lock_timeout')")) {

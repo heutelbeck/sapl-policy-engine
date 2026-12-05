@@ -64,12 +64,13 @@ class RedisScripts {
                     'changes', '[' .. table.concat(changes, ',') .. ']', 'at', string.format('%d', now))
             end
 
-            -- Runs after every write that decides the outcome, so that a
-            -- failure here cannot undo part of it. Trims at most the oldest
-            -- 100 records, and only those whose retention has passed.
+            -- Runs after every write that decides the outcome and never fails,
+            -- so that it cannot turn a commit into a failure. Trims at most the
+            -- oldest 100 records, and only those whose retention has passed.
             local function announce(transactions, now, retention, channel, pdp_id)
                 redis.pcall('PUBLISH', channel, pdp_id)
-                local oldest = redis.call('XRANGE', transactions, '-', '+', 'COUNT', 100)
+                local oldest = redis.pcall('XRANGE', transactions, '-', '+', 'COUNT', 100)
+                if type(oldest) ~= 'table' or oldest.err then return end
                 local first_kept = nil
                 local last_old = nil
                 for _, entry in ipairs(oldest) do
@@ -77,10 +78,10 @@ class RedisScripts {
                     last_old = entry[1]
                 end
                 if first_kept then
-                    redis.call('XTRIM', transactions, 'MINID', first_kept)
+                    redis.pcall('XTRIM', transactions, 'MINID', first_kept)
                 elseif last_old then
                     local number = string.match(last_old, '^(%d+)')
-                    redis.call('XTRIM', transactions, 'MINID', number .. '-1')
+                    redis.pcall('XTRIM', transactions, 'MINID', number .. '-1')
                 end
             end
             """;

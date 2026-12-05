@@ -438,6 +438,8 @@ public final class PostgresRepositoryStore implements RepositoryStore {
 
     /** Runs reads in one read-only transaction at the isolation level repeatable read. */
     private static <T> T inOnePoint(Connection connection, SqlRead<T> read) throws SQLException {
+        val isolation = connection.getTransactionIsolation();
+        val readOnly  = connection.isReadOnly();
         connection.setAutoCommit(false);
         connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
         connection.setReadOnly(true);
@@ -450,8 +452,8 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             throw e;
         } finally {
             connection.setAutoCommit(true);
-            connection.setReadOnly(false);
-            connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
+            connection.setReadOnly(readOnly);
+            connection.setTransactionIsolation(isolation);
         }
     }
 
