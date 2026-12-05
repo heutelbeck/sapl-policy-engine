@@ -55,11 +55,7 @@ public class AttributeRepositoryFactory {
      * @throws NullPointerException if a required setting is missing
      */
     public static AttributeRepository create(String type, ObjectValue settings, int capacity) {
-        val provider = PROVIDERS.get(type.toLowerCase(Locale.ROOT));
-        if (provider == null) {
-            throw new IllegalArgumentException(ERROR_UNKNOWN_TYPE.formatted(type, availableTypes()));
-        }
-        val store = provider.createStore(settings);
+        val store = providerOf(type).createStore(settings);
         try {
             return new PersistentAttributeRepository(store, capacity,
                     PersistentAttributeRepository.DEFAULT_POLL_INTERVAL,
@@ -69,6 +65,20 @@ public class AttributeRepositoryFactory {
             store.close();
             throw e;
         }
+    }
+
+    /**
+     * @param type the type of the database, matched regardless of case
+     * @return the provider of the type
+     * @throws IllegalArgumentException if no provider of the type is on the
+     * class path
+     */
+    static AttributeRepositoryProvider providerOf(String type) {
+        val provider = PROVIDERS.get(type.toLowerCase(Locale.ROOT));
+        if (provider == null) {
+            throw new IllegalArgumentException(ERROR_UNKNOWN_TYPE.formatted(type, availableTypes()));
+        }
+        return provider;
     }
 
     /**
