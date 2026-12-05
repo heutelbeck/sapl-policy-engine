@@ -75,7 +75,9 @@ public interface RepositoryStore extends AutoCloseable {
      * <p>
      * A transaction id that was already committed is not performed again: the
      * call returns the sequence number it got. So the repository can repeat a
-     * call whose answer was lost.
+     * call whose answer was lost. The store keeps the receipt of a transaction
+     * id for a bounded time only, after which a repeated call takes effect
+     * again.
      *
      * @param transactionId identifies the transaction
      * @param pdpId the PDP id all addresses belong to
