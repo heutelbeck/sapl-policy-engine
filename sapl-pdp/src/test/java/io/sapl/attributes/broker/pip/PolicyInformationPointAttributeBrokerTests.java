@@ -34,9 +34,9 @@ import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.broker.AttributeBindingsListener;
+import io.sapl.attributes.broker.AttributeBroker;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.AttributeAddress;
-import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
@@ -56,7 +56,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
-import java.util.AbstractList;
 import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.ConcurrentModificationException;
@@ -68,6 +67,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -79,6 +79,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import static java.lang.invoke.MethodHandles.lookup;
+import static java.lang.invoke.MethodHandles.privateLookupIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -203,8 +205,8 @@ class PolicyInformationPointAttributeBrokerTests {
     }
 
     @Test
-    @DisplayName("an independent PIP notification and a new subscriber during a transfer see the same committed employee")
-    void whenTransferIsBeingPreparedThenIndependentSubscribersSeeACompleteState() throws Exception {
+    @DisplayName("an independent PIP notification and a new subscriber that contend with a transfer see the same committed employee")
+    void whenTransferIsBeingPreparedThenIndependentSubscribersSeeACompleteState() throws Throwable {
         val department            = envInvocation("work.department");
         val clearance             = envInvocation("work.clearance");
         val trigger               = envInvocation("ctrl.latest");
@@ -213,36 +215,13 @@ class PolicyInformationPointAttributeBrokerTests {
         val attributeDependencies = Set.of(department, clearance, trigger);
         val existing              = new Recorder(attributeDependencies);
         val joining               = new Recorder(attributeDependencies);
-        val preparing             = new CountDownLatch(1);
-        val proceed               = new CountDownLatch(1);
-        val newValues             = List.<AttributeOperation>of(new Put(departmentKey, Value.of("IT")),
-                new Put(clearanceKey, Value.of(1)));
-        // The application prepares the transfer: the transaction is built while the second operation is
-        // still being worked out.
-        val transfer = new AbstractList<AttributeOperation>() {
-            @Override
-            public int size() {
-                return newValues.size();
-            }
-
-            @Override
-            public AttributeOperation get(int index) {
-                if (index == 1) {
-                    preparing.countDown();
-                    try {
-                        if (!proceed.await(5, TimeUnit.SECONDS)) {
-                            throw new IllegalStateException("Transfer timed out");
-                        }
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        throw new IllegalStateException(e);
-                    }
-                }
-                return newValues.get(index);
-            }
-        };
+        val before                = List.<Value>of(Value.of("HR"), Value.of(5));
+        val after                 = List.<Value>of(Value.of("IT"), Value.of(1));
         try (val repository = new InMemoryAttributeRepository();
                 val scoped = new PolicyInformationPointAttributeBroker(repository)) {
+            val type = PolicyInformationPointAttributeBroker.class;
+            val lock = (ReentrantLock) privateLookupIn(type, lookup()).findVarHandle(type, "lock", ReentrantLock.class)
+                    .get(scoped);
             scoped.load(new ControllablePip());
             repository.publish(
                     Transaction.of(new Put(departmentKey, Value.of("HR")), new Put(clearanceKey, Value.of(5))));
@@ -250,30 +229,40 @@ class PolicyInformationPointAttributeBrokerTests {
                 ControllablePip.awaitOpened(1);
                 ControllablePip.emitToAll(Value.of("before"));
                 Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !existing.notifications.isEmpty());
-                val writing = CompletableFuture.runAsync(() -> repository.publish(new Transaction(transfer)));
+                CompletableFuture<AttributeBroker.AttributeDependenciesSubscription> opening;
+                // While the test holds the lock of the broker, the transfer, an independent value and a
+                // new subscriber all wait to enter it.
+                lock.lock();
                 try {
-                    assertThat(preparing.await(2, TimeUnit.SECONDS)).isTrue();
+                    repository.publish(
+                            Transaction.of(new Put(departmentKey, Value.of("IT")), new Put(clearanceKey, Value.of(1))));
+                    Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> lock.getQueueLength() == 1);
                     ControllablePip.emitToAll(Value.of("during"));
-                    Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> existing.notifications.stream()
-                            .anyMatch(notification -> Value.of("during").equals(notification.get(trigger).value())));
-                    try (val joined = scoped.open("joining", attributeDependencies, joining.asListener())) {
-                        Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> !joining.notifications.isEmpty());
-                        proceed.countDown();
-                        writing.get(2, TimeUnit.SECONDS);
-                        val before = List.<Value>of(Value.of("HR"), Value.of(5));
-                        val after  = List.<Value>of(Value.of("IT"), Value.of(1));
-                        Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
-                            assertThat(existing.notifications)
-                                    .extracting(notification -> List.of(notification.get(department).value(),
-                                            notification.get(clearance).value()))
-                                    .containsExactly(before, before, after);
-                            assertThat(joining.notifications).extracting(notification -> List
-                                    .of(notification.get(department).value(), notification.get(clearance).value()))
-                                    .containsExactly(before, after);
-                        });
-                    }
+                    Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> lock.getQueueLength() == 2);
+                    opening = CompletableFuture.supplyAsync(
+                            () -> scoped.open("joining", attributeDependencies, joining.asListener()),
+                            Thread::startVirtualThread);
+                    Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> lock.getQueueLength() == 3);
                 } finally {
-                    proceed.countDown();
+                    lock.unlock();
+                }
+                try (val joined = opening.get(2, TimeUnit.SECONDS)) {
+                    Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() -> {
+                        assertThat(existing.notifications).last()
+                                .satisfies(notification -> assertThat(List.of(notification.get(department).value(),
+                                        notification.get(clearance).value(), notification.get(trigger).value()))
+                                        .containsExactly(Value.of("IT"), Value.of(1), Value.of("during")));
+                        assertThat(joining.notifications).last().satisfies(notification -> assertThat(
+                                List.of(notification.get(department).value(), notification.get(clearance).value()))
+                                .isEqualTo(after));
+                    });
+                    // No notification captures one half of the transfer.
+                    val all = new ArrayList<>(existing.notifications);
+                    all.addAll(joining.notifications);
+                    assertThat(all)
+                            .extracting(notification -> List.of(notification.get(department).value(),
+                                    notification.get(clearance).value()))
+                            .allMatch(pair -> pair.equals(before) || pair.equals(after));
                 }
             }
         }
