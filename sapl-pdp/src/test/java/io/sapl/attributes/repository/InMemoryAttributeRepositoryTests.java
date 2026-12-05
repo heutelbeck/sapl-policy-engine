@@ -353,15 +353,21 @@ class InMemoryAttributeRepositoryTests {
             assertThat(callerLeftInterrupted).isFalse();
         }
 
-        @Test
+        @ParameterizedTest(name = "a callback that {0}")
+        @MethodSource("callbacksOnInterruptedCaller")
         @DisplayName("an interrupt the caller had set before is kept when a result is told on the caller")
-        void whenCallerInterruptedBeforeThenFlagKept() {
+        void whenCallerInterruptedBeforeThenFlagKept(String behaviour, Consumer<PublishResult> callback) {
             repository.close();
             Thread.currentThread().interrupt();
 
-            repository.put(A, Value.of(1), result -> {});
+            repository.put(A, Value.of(1), callback);
 
             assertThat(Thread.interrupted()).isTrue();
+        }
+
+        static Stream<Arguments> callbacksOnInterruptedCaller() {
+            return Stream.of(arguments("does nothing", (Consumer<PublishResult>) result -> {}),
+                    arguments("clears the interrupt flag", (Consumer<PublishResult>) result -> Thread.interrupted()));
         }
 
         @Test
@@ -626,7 +632,7 @@ class InMemoryAttributeRepositoryTests {
             opened.add(withoutListener);
 
             assertThatThrownBy(() -> invocation.accept(withoutListener)).isInstanceOf(IllegalStateException.class)
-                    .hasMessage(InMemoryAttributeRepository.ERROR_NO_LISTENER);
+                    .hasMessage(RepositoryCallbacks.ERROR_NO_LISTENER);
         }
 
         @Test
@@ -635,7 +641,7 @@ class InMemoryAttributeRepositoryTests {
             val second = recording();
 
             assertThatThrownBy(() -> repository.registerListener(second)).isInstanceOf(IllegalStateException.class)
-                    .hasMessage(InMemoryAttributeRepository.ERROR_LISTENER_ALREADY_REGISTERED);
+                    .hasMessage(RepositoryCallbacks.ERROR_LISTENER_ALREADY_REGISTERED);
         }
 
         @Test

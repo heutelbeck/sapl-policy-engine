@@ -17,11 +17,14 @@
  */
 package io.sapl.pdp;
 
+import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -43,6 +46,9 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.Transaction;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource;
 import io.sapl.pdp.plugins.PluginsBundle;
@@ -100,7 +106,7 @@ class PolicyDecisionPointBuilderTests {
 
     @Test
     @DisplayName("a builder-created default repository is closed by PDPComponents.close() so its scheduler does not leak")
-    void whenBuilderOwnedRepositoryThenClosedOnClose() throws Exception {
+    void whenBuilderOwnedRepositoryThenClosedOnClose() {
         val components = PolicyDecisionPointBuilder.withDefaults().build();
         val repository = components.ownedRepository();
 
@@ -114,7 +120,7 @@ class PolicyDecisionPointBuilderTests {
 
     @Test
     @DisplayName("a caller-supplied repository is not owned and is left open by PDPComponents.close()")
-    void whenExternalRepositoryThenNotOwnedAndLeftOpen() throws Exception {
+    void whenExternalRepositoryThenNotOwnedAndLeftOpen() {
         val external   = new InMemoryAttributeRepository();
         val components = PolicyDecisionPointBuilder.withDefaults().withRepository(external).build();
 
@@ -126,10 +132,11 @@ class PolicyDecisionPointBuilderTests {
         external.close();
     }
 
-    private static boolean repositoryClosed(AttributeRepository repository) throws Exception {
-        val field = repository.getClass().getDeclaredField("closed");
-        field.setAccessible(true);
-        return (boolean) field.get(repository);
+    /** A closed repository rejects every transaction as closed, an open one applies an empty one. */
+    private static boolean repositoryClosed(AttributeRepository repository) {
+        val result = new CompletableFuture<PublishResult>();
+        repository.publish(Transaction.of(), result::complete);
+        return result.orTimeout(20, SECONDS).join().equals(new Rejected(CLOSED));
     }
 
     @Test
