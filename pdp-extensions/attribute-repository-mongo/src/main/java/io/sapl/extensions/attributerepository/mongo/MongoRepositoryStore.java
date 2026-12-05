@@ -487,8 +487,11 @@ public final class MongoRepositoryStore implements RepositoryStore {
         for (val document : records(database).find(session, Filters.and(Filters.eq(ID_PDP_ID, pdpId),
                 Filters.gt(ID_SEQUENCE, sequenceNumber), Filters.lte(ID_SEQUENCE, last)))
                 .sort(Sorts.ascending(ID_SEQUENCE))) {
-            val number  = document.get(ID, Document.class).getLong(SEQUENCE_NUMBER);
-            val changes = RecordEncoding.decodeChanges(document.getString(CHANGES), pdpId, point.nowMicros());
+            if (!(document.get(ID) instanceof Document id) || !(id.get(SEQUENCE_NUMBER) instanceof Long number)
+                    || !(document.get(CHANGES) instanceof String text)) {
+                return RecordedTransactions.MISSING;
+            }
+            val changes = RecordEncoding.decodeChanges(text, pdpId, point.nowMicros());
             if (number != expected || changes == null) {
                 return RecordedTransactions.MISSING;
             }

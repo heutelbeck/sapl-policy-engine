@@ -210,6 +210,22 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
                 .isEqualTo(Map.of(addresses.getFirst(), ABSENT, addresses.getLast(), ABSENT));
     }
 
+    @Test
+    @DisplayName("A record whose changes are not text counts as missing")
+    void whenRecordChangesOfWrongTypeThenMissing() {
+        val store = newStore();
+        try {
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
+            try (val client = MongoClients.create(MONGO.getConnectionString())) {
+                client.getDatabase(DATABASE).getCollection(prefix + "_transactions")
+                        .updateOne(Filters.eq("_id.pdpId", PDP_ID), new Document("$set", new Document("changes", 5)));
+            }
+            assertThat(store.transactionsAfter(PDP_ID, 0).complete()).isFalse();
+        } finally {
+            store.close();
+        }
+    }
+
     /** Creates the clients of one store and can cut them off the database. */
     private static final class SwitchableClients {
 

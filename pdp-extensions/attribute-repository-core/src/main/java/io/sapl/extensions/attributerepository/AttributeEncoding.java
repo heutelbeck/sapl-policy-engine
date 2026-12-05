@@ -19,6 +19,7 @@ package io.sapl.extensions.attributerepository;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.TreeSet;
 
@@ -43,6 +44,7 @@ import lombok.val;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
+import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -78,13 +80,14 @@ public class AttributeEncoding {
 
     static final String ERROR_MALFORMED_VALUE = "The database holds a value the attribute repository cannot read.";
 
-    private static final char PLAIN       = 'v';
-    private static final char TAGGED      = 't';
-    private static final char TEXT        = '\'';
-    private static final char UNDEFINED   = 'u';
-    private static final char ERROR       = 'e';
-    private static final char NO_MESSAGE  = 'E';
-    private static final char NAME_ESCAPE = '~';
+    private static final char PLAIN              = 'v';
+    private static final char TAGGED             = 't';
+    private static final char TEXT               = '\'';
+    private static final char UNDEFINED          = 'u';
+    private static final char ERROR              = 'e';
+    private static final char NO_MESSAGE         = 'E';
+    private static final char NAME_ESCAPE        = '~';
+    private static final int  NAME_ESCAPE_GROWTH = 5;
 
     private static final String NAME      = "name";
     private static final String ENTITY    = "entity";
@@ -92,8 +95,7 @@ public class AttributeEncoding {
 
     private static final Unavailable MALFORMED = new Unavailable(Value.error(ERROR_MALFORMED_VALUE));
     private static final JsonMapper  READER    = JsonMapper
-            .builder(JsonFactory.builder().streamReadConstraints(ValueJsonMarshaller.STREAM_READ_CONSTRAINTS).build())
-            .build();
+            .builder(JsonFactory.builder().streamReadConstraints(storedTextConstraints()).build()).build();
 
     /**
      * @param value a value
@@ -216,6 +218,16 @@ public class AttributeEncoding {
         return arguments;
     }
 
+    /**
+     * The limits of the value model, widened by what writing adds: a name
+     * grows at most five times by its escapes, a string by its tag.
+     */
+    private static StreamReadConstraints storedTextConstraints() {
+        val model = ValueJsonMarshaller.STREAM_READ_CONSTRAINTS;
+        return model.rebuild().maxNameLength(model.getMaxNameLength() * NAME_ESCAPE_GROWTH)
+                .maxStringLength(model.getMaxStringLength() + 1).build();
+    }
+
     /** Reads the value at the current token of the parser. */
     private static Value read(JsonParser parser, boolean tagged) {
         val token = parser.currentToken();
@@ -232,20 +244,38 @@ public class AttributeEncoding {
         }
         case START_OBJECT                         -> {
             val members = ObjectValue.builder();
+            val names   = new HashSet<String>();
             for (var next = parser.nextToken(); next == JsonToken.PROPERTY_NAME; next = parser.nextToken()) {
                 val name = unescapeName(parser.currentName());
+                if (!names.add(name)) {
+                    throw new MalformedText();
+                }
                 parser.nextToken();
                 members.put(name, read(parser, tagged));
             }
             yield members.build();
         }
         case VALUE_STRING                         -> tagged ? untag(parser.getString()) : Value.of(parser.getString());
-        case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> Value.of(new BigDecimal(parser.getString()));
+        case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> number(parser.getString());
         case VALUE_TRUE                           -> Value.TRUE;
         case VALUE_FALSE                          -> Value.FALSE;
         case VALUE_NULL                           -> Value.NULL;
         default                                   -> throw new MalformedText();
         };
+    }
+
+    /** A number of the value model. A number beyond its limits is not written as this class writes it. */
+    private static Value number(String text) {
+        final Value number;
+        try {
+            number = Value.of(new BigDecimal(text));
+        } catch (NumberFormatException e) {
+            throw new MalformedText();
+        }
+        if (!(number instanceof NumberValue)) {
+            throw new MalformedText();
+        }
+        return number;
     }
 
     private static Value untag(String text) {
@@ -369,17 +399,27 @@ public class AttributeEncoding {
                 name.append(NAME_ESCAPE);
                 index++;
             } else if (index + 4 < escaped.length()) {
-                try {
-                    name.append((char) Integer.parseInt(escaped, index + 1, index + 5, 16));
-                } catch (NumberFormatException e) {
-                    throw new MalformedText();
-                }
+                name.append(escapedSurrogate(escaped, index + 1));
                 index += 4;
             } else {
                 throw new MalformedText();
             }
         }
         return name.toString();
+    }
+
+    /** The surrogate written as four lower case hex digits at a position, which is all an escape may stand for. */
+    private static char escapedSurrogate(String escaped, int start) {
+        for (var index = start; index < start + 4; index++) {
+            if (Character.digit(escaped.charAt(index), 16) < 0 || Character.isUpperCase(escaped.charAt(index))) {
+                throw new MalformedText();
+            }
+        }
+        val character = (char) Integer.parseInt(escaped, start, start + 4, 16);
+        if (!Character.isSurrogate(character)) {
+            throw new MalformedText();
+        }
+        return character;
     }
 
     private static boolean isLoneSurrogate(String string, int index) {

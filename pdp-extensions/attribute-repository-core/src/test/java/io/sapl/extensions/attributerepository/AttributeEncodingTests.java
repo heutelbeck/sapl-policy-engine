@@ -56,6 +56,8 @@ class AttributeEncodingTests {
                 Value.of("a\uD800b"), Value.of("\uDC00"), Value.of("\uD83D\uDE00"),
                 ObjectValue.builder().put("\uD800", Value.UNDEFINED).build(),
                 ObjectValue.builder().put("~d800", Value.of(1)).put("~", Value.of(2)).build(),
+                ObjectValue.builder().put("~".repeat(30_000), Value.of(1)).build(),
+                ObjectValue.builder().put("\uD800".repeat(12_000), Value.of(1)).build(),
                 new ErrorValue(null, null, null), Value.of("\"\\"));
     }
 
@@ -106,7 +108,9 @@ class AttributeEncodingTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "", "x", "v", "v{", "t", "t\"x\"", "t\"uu\"", "t[\"u\"", "t1 2" })
+    @ValueSource(strings = { "", "x", "v", "v{", "t", "t\"x\"", "t\"uu\"", "t[\"u\"", "t1 2", "v1e2000", "t1e2000",
+            "v{\"~0061\":1}", "v{\"~D800\":1}", "v{\"~zzzz\":1}", "v{\"~d8\":1}", "v{\"a\":1,\"a\":2}",
+            "t{\"a\":1,\"a\":2}" })
     @DisplayName("A text not written as a value is read as unavailable")
     void whenTextMalformedThenUnavailable(String text) {
         assertThat(AttributeEncoding.valueFromText(text)).isInstanceOf(Unavailable.class);
