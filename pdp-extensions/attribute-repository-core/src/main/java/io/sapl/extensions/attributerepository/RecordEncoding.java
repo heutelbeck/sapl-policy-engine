@@ -32,7 +32,11 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.RepositoryStore.StoredValue;
 import lombok.experimental.UtilityClass;
 import lombok.val;
@@ -61,6 +65,9 @@ public class RecordEncoding {
     /** The member that holds when the time to live of the value ends. */
     public static final String EXPIRES_AT = "expiresAt";
 
+    /** The member of an operation that holds its time to live. */
+    public static final String TIME_TO_LIVE = "timeToLive";
+
     /**
      * @param addressText the text of the address
      * @param value the value afterwards, or {@code null} for none
@@ -79,6 +86,33 @@ public class RecordEncoding {
      */
     public static String jsonArray(List<ObjectValue> changes) {
         return AttributeEncoding.toJson(Value.ofArray(new ArrayList<Value>(changes)));
+    }
+
+    /**
+     * Lists operations for a commit as a JSON array, each
+     * {@code {"address": "...", "value": "...", "timeToLive": ...}} with the
+     * value {@code null} to remove and the time to live in microseconds, at
+     * least one, or {@code null}.
+     *
+     * @param operations the operations
+     * @return their JSON text
+     */
+    public static String operationsText(List<AttributeOperation> operations) {
+        val encoded = new ArrayList<ObjectValue>();
+        for (val operation : operations) {
+            val builder = ObjectValue.builder().put(ADDRESS,
+                    Value.of(AttributeEncoding.addressText(operation.address())));
+            switch (operation) {
+            case Put(var ignored, var value, var timeToLive) -> {
+                builder.put(VALUE, Value.of(AttributeEncoding.valueText(value)));
+                builder.put(TIME_TO_LIVE,
+                        timeToLive instanceof Limited(var duration) ? Value.of(microsRoundedUp(duration)) : Value.NULL);
+            }
+            case Remove ignored                              -> builder.put(VALUE, Value.NULL);
+            }
+            encoded.add(builder.build());
+        }
+        return jsonArray(encoded);
     }
 
     /**
@@ -120,6 +154,12 @@ public class RecordEncoding {
     public static StoredValue stored(AttributeValue value, @Nullable Long expiresAtMicros, long nowMicros) {
         return new StoredValue(value,
                 expiresAtMicros == null ? null : Duration.of(expiresAtMicros - nowMicros, ChronoUnit.MICROS));
+    }
+
+    /** A positive time to live below one microsecond still lives one microsecond. */
+    private static long microsRoundedUp(Duration duration) {
+        val micros = duration.toNanos() / 1000;
+        return duration.toNanos() % 1000 == 0 ? micros : micros + 1;
     }
 
     private static StoredValue decodeChange(ObjectValue change, long nowMicros) {

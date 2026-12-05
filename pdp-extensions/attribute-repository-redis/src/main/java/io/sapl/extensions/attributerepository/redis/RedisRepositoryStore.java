@@ -35,13 +35,8 @@ import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
-import io.sapl.attributes.repository.AttributeOperation.Put;
-import io.sapl.attributes.repository.AttributeOperation.Remove;
-import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
@@ -92,7 +87,6 @@ public final class RedisRepositoryStore implements RepositoryStore {
     private static final Duration FIRST_RETRY    = Duration.ofMillis(200);
     private static final Duration MAX_RETRY      = Duration.ofSeconds(10);
     private static final Duration LOG_INTERVAL   = Duration.ofMinutes(1);
-    private static final String   TIME_TO_LIVE   = "timeToLive";
     private static final int      PAGE_SIZE      = 256;
     private static final int      ALL            = Integer.MAX_VALUE;
 
@@ -180,8 +174,9 @@ public final class RedisRepositoryStore implements RepositoryStore {
     @Override
     public long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations) {
         val keys   = keysOf(pdpId, transactionId);
-        val answer = run(RedisScripts.COMMIT, ScriptOutputType.VALUE, keys, pdpId, channel, encode(operations),
-                Long.toString(receiptRetentionMillis), Long.toString(retentionMicros));
+        val answer = run(RedisScripts.COMMIT, ScriptOutputType.VALUE, keys, pdpId, channel,
+                RecordEncoding.operationsText(operations), Long.toString(receiptRetentionMillis),
+                Long.toString(retentionMicros));
         return parseLong(answer);
     }
 
@@ -363,30 +358,6 @@ public final class RedisRepositoryStore implements RepositoryStore {
                 lastCheck = System.nanoTime();
             }
         }
-    }
-
-    private static String encode(List<AttributeOperation> operations) {
-        val encoded = new ArrayList<ObjectValue>();
-        for (val operation : operations) {
-            val builder = ObjectValue.builder().put(RecordEncoding.ADDRESS,
-                    Value.of(AttributeEncoding.addressText(operation.address())));
-            switch (operation) {
-            case Put(var ignored, var value, var timeToLive) -> {
-                builder.put(RecordEncoding.VALUE, Value.of(AttributeEncoding.valueText(value)));
-                builder.put(TIME_TO_LIVE,
-                        timeToLive instanceof Limited(var duration) ? Value.of(microsRoundedUp(duration)) : Value.NULL);
-            }
-            case Remove ignored                              -> builder.put(RecordEncoding.VALUE, Value.NULL);
-            }
-            encoded.add(builder.build());
-        }
-        return RecordEncoding.jsonArray(encoded);
-    }
-
-    /** A positive time to live below one microsecond still lives one microsecond. */
-    private static long microsRoundedUp(Duration duration) {
-        val micros = duration.toNanos() / 1000;
-        return duration.toNanos() % 1000 == 0 ? micros : micros + 1;
     }
 
     private static long parseLong(@Nullable Object text) {

@@ -34,13 +34,8 @@ import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.postgresql.PGConnection;
 
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
-import io.sapl.attributes.repository.AttributeOperation.Put;
-import io.sapl.attributes.repository.AttributeOperation.Remove;
-import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
@@ -93,7 +88,6 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private static final int      LISTEN_WAIT_MS    = 500;
     private static final Duration FIRST_RETRY       = Duration.ofMillis(200);
     private static final Duration MAX_RETRY         = Duration.ofSeconds(10);
-    private static final String   TIME_TO_LIVE      = "timeToLive";
     private static final Duration LOG_INTERVAL      = Duration.ofMinutes(1);
     private static final int      PAGE_SIZE         = 256;
     private static final String   STATEMENT_TIMEOUT = "SET statement_timeout = '30s'";
@@ -165,7 +159,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             try (val statement = connection.prepareStatement(sql(PostgresSchema.COMMIT))) {
                 statement.setString(1, pdpId);
                 statement.setObject(2, transactionId);
-                statement.setString(3, encode(operations));
+                statement.setString(3, RecordEncoding.operationsText(operations));
                 try (val result = statement.executeQuery()) {
                     result.next();
                     sequenceNumber = result.getLong(1);
@@ -441,30 +435,6 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private static @Nullable Long expiresAt(ResultSet result, int column) throws SQLException {
         val micros = result.getLong(column);
         return result.wasNull() ? null : micros;
-    }
-
-    private static String encode(List<AttributeOperation> operations) {
-        val encoded = new ArrayList<ObjectValue>();
-        for (val operation : operations) {
-            val builder = ObjectValue.builder().put(RecordEncoding.ADDRESS,
-                    Value.of(AttributeEncoding.addressText(operation.address())));
-            switch (operation) {
-            case Put(var ignored, var value, var timeToLive) -> {
-                builder.put(RecordEncoding.VALUE, Value.of(AttributeEncoding.valueText(value)));
-                builder.put(TIME_TO_LIVE,
-                        timeToLive instanceof Limited(var duration) ? Value.of(microsRoundedUp(duration)) : Value.NULL);
-            }
-            case Remove ignored                              -> builder.put(RecordEncoding.VALUE, Value.NULL);
-            }
-            encoded.add(builder.build());
-        }
-        return RecordEncoding.jsonArray(encoded);
-    }
-
-    /** A positive time to live below one microsecond still lives one microsecond. */
-    private static long microsRoundedUp(Duration duration) {
-        val micros = duration.toNanos() / 1000;
-        return duration.toNanos() % 1000 == 0 ? micros : micros + 1;
     }
 
     private String sql(String statement) {
