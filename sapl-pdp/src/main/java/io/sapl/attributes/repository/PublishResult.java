@@ -29,11 +29,17 @@ public sealed interface PublishResult {
     /** The transaction took effect. */
     PublishResult APPLIED = new Applied();
 
-    /** The transaction took effect. */
+    /**
+     * The transaction took effect. A repository that keeps its values in a
+     * database has stored it there, and every later read and every later report
+     * to the listener includes it.
+     */
     record Applied() implements PublishResult {}
 
     /**
-     * The transaction did not take effect, and none of its operations did.
+     * The transaction was rejected. For {@link Reason#QUEUE_FULL} and
+     * {@link Reason#TOO_LARGE} none of its operations took effect. For
+     * {@link Reason#CLOSED} its outcome may be unknown, see there.
      *
      * @param reason why it was rejected
      */
@@ -46,7 +52,17 @@ public sealed interface PublishResult {
          * again later can succeed.
          */
         QUEUE_FULL,
-        /** The repository is closed. Trying again never succeeds. */
+        /**
+         * The transaction is larger than the repository can store. Trying again
+         * never succeeds.
+         */
+        TOO_LARGE,
+        /**
+         * The repository is closed. Trying again at this repository never
+         * succeeds. A transaction that waited for the database of the repository
+         * when it closed may have taken effect. Put and remove are idempotent, so
+         * publishing it again to the next repository is safe.
+         */
         CLOSED
     }
 }

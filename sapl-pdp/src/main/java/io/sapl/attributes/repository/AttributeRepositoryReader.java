@@ -45,12 +45,14 @@ public interface AttributeRepositoryReader {
     AttributeValue get(@NonNull AttributeAddress address);
 
     /**
-     * Reads one page of the values of a PDP id. The repository lists the
-     * values in an order of its own, which stays the same while the values do
-     * not change.
+     * Reads one page of the values of a PDP id whose addresses the filter
+     * selects. The repository lists the values in an order of its own, which
+     * stays the same while the values do not change, so the pages of the same
+     * filter list every selected value once.
      *
      * @param pdpId the PDP id
-     * @param offset how many values of the order to skip, at least zero
+     * @param filter selects the addresses, {@link AttributeFilter#ALL} for all
+     * @param offset how many selected values of the order to skip, at least zero
      * @param limit how many values to list at most, at least one
      * @return the values of the page by address, in the order of the
      * repository (unmodifiable)
@@ -59,15 +61,17 @@ public interface AttributeRepositoryReader {
      * @throws AttributeRepositoryUnavailableException if the repository cannot
      * read
      */
-    SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, int offset, int limit);
+    SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, @NonNull AttributeFilter filter, int offset,
+            int limit);
 
     /**
-     * Counts the values of a PDP id.
+     * Counts the values of a PDP id whose addresses the filter selects.
      *
      * @param pdpId the PDP id
-     * @return the number of addresses of the PDP id that hold a value
+     * @param filter selects the addresses, {@link AttributeFilter#ALL} for all
+     * @return the number of selected addresses of the PDP id that hold a value
      * @throws AttributeRepositoryUnavailableException if the repository cannot
      * read
      */
-    long count(@NonNull String pdpId);
+    long count(@NonNull String pdpId, @NonNull AttributeFilter filter);
 }

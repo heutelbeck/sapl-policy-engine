@@ -20,9 +20,13 @@ package io.sapl.attributes.repository;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation.Put;
@@ -34,6 +38,7 @@ import static io.sapl.attributes.repository.RepositoryTestSupport.B;
 import static io.sapl.attributes.repository.Transaction.ERROR_SEVERAL_PDP_IDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("Transaction")
 class TransactionTests {
@@ -73,5 +78,28 @@ class TransactionTests {
         val operations = Arrays.<AttributeOperation>asList(new Put(A, Value.of(1)), null);
 
         assertThatThrownBy(() -> new Transaction(operations)).isInstanceOf(NullPointerException.class);
+    }
+
+    @ParameterizedTest(name = "an error as {0}")
+    @MethodSource("putsWithError")
+    @DisplayName("an error is no attribute value, so a put with an error as entity, argument or value is rejected")
+    void whenPutHoldsErrorThenRejected(String where, AttributeAddress address, Value value) {
+        assertThatThrownBy(() -> new Put(address, value)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(Put.ERROR_ERROR_VALUE);
+    }
+
+    static Stream<Arguments> putsWithError() {
+        val error = Value.error("failed");
+        return Stream.of(arguments("value", A, error),
+                arguments("entity", new AttributeAddress(error, "test.a", List.of()), Value.of(1)),
+                arguments("argument", new AttributeAddress(null, "test.a", List.of(Value.of(1), error)), Value.of(1)));
+    }
+
+    @Test
+    @DisplayName("a remove of an address with an error is allowed, there is just never a value to remove")
+    void whenRemoveAddressHoldsErrorThenAllowed() {
+        val address = new AttributeAddress(Value.error("failed"), "test.a", List.of());
+
+        assertThat(new Remove(address).address()).isEqualTo(address);
     }
 }

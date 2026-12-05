@@ -28,6 +28,8 @@ import java.util.List;
 
 import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 import static io.sapl.api.shared.NameValidator.requireValidName;
+import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
+import static io.sapl.pdp.configuration.source.PdpIdValidator.isValidPdpId;
 
 /**
  * The address of an attribute value in an attribute repository. An address is
@@ -37,7 +39,9 @@ import static io.sapl.api.shared.NameValidator.requireValidName;
  * defensively copied at construction.
  * <p>
  * The {@code pdpId} partitions the addresses, so a value published for one PDP
- * id is never observed under another. Publishers that do not partition by PDP
+ * id is never observed under another. It follows the rules of the PDP ids of
+ * the configuration, so a repository may use it in the names of its keys.
+ * Publishers that do not partition by PDP
  * id may use the {@code (entity, name, arguments)} constructor, which targets
  * the default PDP id.
  * <p>
@@ -60,10 +64,14 @@ public record AttributeAddress(
         @NonNull List<Value> arguments,
         @NonNull String pdpId) {
 
+    static final String ERROR_INVALID_PDP_ID = "The PDP id of an address must have 1 to %d characters, each a letter, a digit, a dot, a hyphen or an underscore.";
     static final String ERROR_SEVERAL_PDP_IDS = "All addresses must belong to one PDP id.";
 
     public AttributeAddress {
         requireValidName(name);
+        if (!isValidPdpId(pdpId)) {
+            throw new IllegalArgumentException(ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
+        }
         arguments = List.copyOf(arguments);
     }
 
