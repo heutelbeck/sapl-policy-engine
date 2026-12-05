@@ -119,7 +119,9 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     /**
      * A store that keeps receipts for {@link #DEFAULT_RECEIPT_RETENTION}.
      *
-     * @param dataSource where the connections come from
+     * @param dataSource where the connections come from. It must bound the time
+     * to hand out a connection and to wait on the network, since the
+     * repository waits for it
      * @param prefix the prefix of every table and function name
      * @param retention how long the database keeps the record of a
      * transaction
@@ -133,7 +135,9 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     }
 
     /**
-     * @param dataSource where the connections come from
+     * @param dataSource where the connections come from. It must bound the time
+     * to hand out a connection and to wait on the network, since the
+     * repository waits for it
      * @param prefix the prefix of every table and function name
      * @param retention how long the database keeps the record of a
      * transaction. An application that cannot read for longer misses records
