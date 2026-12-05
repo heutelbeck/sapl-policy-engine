@@ -20,6 +20,7 @@ package io.sapl.extensions.attributerepository.postgres;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,9 +67,11 @@ import static io.sapl.extensions.attributerepository.postgres.PostgresSchema.wit
 @Slf4j
 public final class PostgresRepositoryStore implements RepositoryStore {
 
-    static final String ERROR_DATABASE_FAILED  = "The PostgreSQL database of the attribute repository failed with SQL state %s.";
-    static final String ERROR_INVALID_PREFIX   = "The table prefix '%s' is not a valid name. It must match %s and have at most %d characters.";
-    static final String ERROR_LISTENING_FAILED = "The attribute repository lost its notifications from PostgreSQL with SQL state {} and listens again in {} ms.";
+    static final String ERROR_DATABASE_FAILED        = "The PostgreSQL database of the attribute repository failed with SQL state %s.";
+    static final String ERROR_INVALID_PREFIX         = "The table prefix '%s' is not a valid name. It must match %s and have at most %d characters.";
+    static final String ERROR_LISTENING_FAILED       = "The attribute repository lost its notifications from PostgreSQL with SQL state {} and listens again in {} ms.";
+    static final String ERROR_RETENTION_OUT_OF_RANGE = "A retention must be longer than zero and at most %d days.";
+    static final String ERROR_TRIM_FAILED            = "The attribute repository failed to delete old records in PostgreSQL with SQL state {} and tries again later.";
 
     /** The longest prefix, so that every derived name fits the name length of PostgreSQL. */
     static final int MAX_PREFIX_LENGTH = 40;
@@ -92,12 +95,16 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private static final int      PAGE_SIZE         = 256;
     private static final String   STATEMENT_TIMEOUT = "SET statement_timeout = '30s'";
     private static final String   LOCK_TIMEOUT      = "SET lock_timeout = '10s'";
+    private static final String   RESET_TIMEOUTS    = "RESET statement_timeout; RESET lock_timeout";
+    private static final int      MOST_READ_RECORDS = 4 * PAGE_SIZE;
+    private static final Duration MAX_RETENTION     = Duration.ofDays(3650);
 
     private final DataSource        dataSource;
     private final String            prefix;
     private final long              retentionMillis;
     private final long              receiptRetentionMillis;
     private final RateLimitedLogger listeningFailureLog = new RateLimitedLogger(log, LOG_INTERVAL);
+    private final RateLimitedLogger trimFailureLog      = new RateLimitedLogger(log, LOG_INTERVAL);
 
     /** Used by the worker of the repository only. */
     private @Nullable Connection connection;
@@ -140,10 +147,18 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             throw new IllegalArgumentException(
                     ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern(), MAX_PREFIX_LENGTH));
         }
+        requirePositive(retention);
+        requirePositive(receiptRetention);
         this.dataSource             = dataSource;
         this.prefix                 = prefix;
         this.retentionMillis        = retention.toMillis();
         this.receiptRetentionMillis = receiptRetention.toMillis();
+    }
+
+    private static void requirePositive(Duration retention) {
+        if (retention.isNegative() || retention.isZero() || retention.compareTo(MAX_RETENTION) > 0) {
+            throw new IllegalArgumentException(ERROR_RETENTION_OUT_OF_RANGE.formatted(MAX_RETENTION.toDays()));
+        }
     }
 
     @Override
@@ -208,8 +223,24 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             thread.interrupt();
         }
         closeQuietly(listening);
-        closeQuietly(connection);
+        giveUp(connection);
         connection = null;
+    }
+
+    /**
+     * Gives a connection of the worker back as it came, so that a pool does
+     * not hand its timeouts to another user.
+     */
+    private static void giveUp(@Nullable Connection connection) {
+        if (connection == null) {
+            return;
+        }
+        try (val statement = connection.createStatement()) {
+            statement.execute(RESET_TIMEOUTS);
+        } catch (SQLException ignored) {
+            // A broken connection is closed either way.
+        }
+        closeQuietly(connection);
     }
 
     private void listen(Events events) {
@@ -220,23 +251,13 @@ public final class PostgresRepositoryStore implements RepositoryStore {
                 listening = listenConnection;
                 listenConnection.setAutoCommit(true);
                 statement.execute("LISTEN " + sql(PostgresSchema.CHANNEL));
-                events.mayHaveMissed();
-                delay = FIRST_RETRY;
-                val notifications = listenConnection.unwrap(PGConnection.class);
-                var lastCheck     = System.nanoTime();
-                while (!closed) {
-                    val received = notifications.getNotifications(LISTEN_WAIT_MS);
-                    if (received != null) {
-                        for (val notification : received) {
-                            hint(events, notification.getParameter());
-                        }
-                    }
-                    if (System.nanoTime() - lastCheck > HEARTBEAT.toNanos()) {
-                        statement.execute("SELECT 1");
-                        lastCheck = System.nanoTime();
-                    }
+                try {
+                    events.mayHaveMissed();
+                    delay = FIRST_RETRY;
+                    receive(events, listenConnection, statement);
+                } finally {
+                    unlisten(statement);
                 }
-                statement.execute("UNLISTEN *");
             } catch (SQLException e) {
                 if (closed) {
                     return;
@@ -247,6 +268,32 @@ public final class PostgresRepositoryStore implements RepositoryStore {
                 }
                 delay = delay.multipliedBy(2).compareTo(MAX_RETRY) > 0 ? MAX_RETRY : delay.multipliedBy(2);
             }
+        }
+    }
+
+    private void receive(Events events, Connection listenConnection, Statement statement) throws SQLException {
+        val notifications = listenConnection.unwrap(PGConnection.class);
+        var lastCheck     = System.nanoTime();
+        while (!closed) {
+            val received = notifications.getNotifications(LISTEN_WAIT_MS);
+            if (received != null) {
+                for (val notification : received) {
+                    hint(events, notification.getParameter());
+                }
+            }
+            if (System.nanoTime() - lastCheck > HEARTBEAT.toNanos()) {
+                statement.execute("SELECT 1");
+                lastCheck = System.nanoTime();
+            }
+        }
+    }
+
+    /** Ends the listening before the connection goes back to a pool. */
+    private static void unlisten(Statement statement) {
+        try {
+            statement.execute("UNLISTEN *");
+        } catch (SQLException ignored) {
+            // A broken connection is closed either way.
         }
     }
 
@@ -277,7 +324,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         try {
             return work.perform(connection());
         } catch (SQLException e) {
-            closeQuietly(connection);
+            giveUp(connection);
             connection = null;
             throw new IllegalStateException(ERROR_DATABASE_FAILED.formatted(e.getSQLState()));
         }
@@ -297,14 +344,18 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             }
             createSchema(fresh);
         } catch (SQLException e) {
-            closeQuietly(fresh);
+            giveUp(fresh);
             throw e;
         }
         connection = fresh;
         return fresh;
     }
 
+    /** Creates the tables and functions unless this version of them exists, which needs no lock. */
     private void createSchema(Connection connection) throws SQLException {
+        if (schemaIsCurrent(connection)) {
+            return;
+        }
         connection.setAutoCommit(false);
         try (val statement = connection.createStatement()) {
             statement.execute(sql(PostgresSchema.CREATE));
@@ -317,17 +368,36 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         }
     }
 
-    private void trimIfDue(Connection connection) throws SQLException {
+    /**
+     * Deletes old records and receipts once a minute. A failure does not
+     * fail what was done before. It is logged and tried again a minute later.
+     */
+    private boolean schemaIsCurrent(Connection connection) throws SQLException {
+        try (val statement = connection.createStatement();
+                val exists = statement.executeQuery(sql(PostgresSchema.CURRENT))) {
+            if (!exists.next() || !exists.getBoolean(1)) {
+                return false;
+            }
+        }
+        try (val statement = connection.createStatement();
+                val version = statement.executeQuery(sql(PostgresSchema.VERSION_OF))) {
+            return version.next() && version.getInt(1) == PostgresSchema.VERSION;
+        }
+    }
+
+    private void trimIfDue(Connection connection) {
         val now = System.nanoTime();
         if (now - nextTrim < 0) {
             return;
         }
+        nextTrim = now + TRIM_INTERVAL.toNanos();
         try (val statement = connection.prepareStatement(sql(PostgresSchema.TRIM))) {
             statement.setLong(1, retentionMillis);
             statement.setLong(2, receiptRetentionMillis);
             statement.executeQuery().close();
+        } catch (SQLException e) {
+            trimFailureLog.warn(ERROR_TRIM_FAILED, e.getSQLState());
         }
-        nextTrim = now + TRIM_INTERVAL.toNanos();
     }
 
     /** Runs reads in one read-only transaction at the isolation level repeatable read. */
@@ -364,9 +434,12 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         val all  = new ArrayList<RecordedTransaction>();
         var page = page(connection, pdpId, sequenceNumber, point);
         all.addAll(page.transactions());
-        while (page.complete() && page.more()) {
+        while (page.complete() && page.more() && all.size() < MOST_READ_RECORDS) {
             page = page(connection, pdpId, all.getLast().sequenceNumber(), point);
             all.addAll(page.transactions());
+        }
+        if (page.more()) {
+            return RecordedTransactions.MISSING;
         }
         return page.complete() ? new RecordedTransactions(all, true, false) : RecordedTransactions.MISSING;
     }

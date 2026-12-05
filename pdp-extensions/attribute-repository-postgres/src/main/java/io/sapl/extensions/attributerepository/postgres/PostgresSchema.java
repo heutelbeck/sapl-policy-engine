@@ -17,6 +17,7 @@
  */
 package io.sapl.extensions.attributerepository.postgres;
 
+import io.sapl.attributes.repository.TimeToLive;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -50,7 +51,8 @@ import lombok.experimental.UtilityClass;
  * {@code {"address": "...", "value": "...", "timeToLive": ...}} with the
  * address and the value as JSON strings that hold their text, the value
  * {@code null} to remove and the time to live in microseconds or
- * {@code null}. The time to live counts from the call. A transaction id it
+ * {@code null}, longer than zero and at most 100 years. The time to live
+ * counts from the call. A transaction id it
  * already committed is not committed again, also not by two calls at once.
  * {@code <prefix>_end_due(pdp_id)} ends the values of a PDP id whose time to
  * live has passed. {@code <prefix>_end_due_everywhere()} does so for every PDP
@@ -105,6 +107,9 @@ class PostgresSchema {
 
             CREATE INDEX IF NOT EXISTS {p}_receipts_committed_at ON {p}_receipts (committed_at);
 
+            CREATE OR REPLACE FUNCTION {p}_schema_version() RETURNS integer
+            LANGUAGE sql IMMUTABLE AS $f$ SELECT {version} $f$;
+
             CREATE OR REPLACE FUNCTION {p}_address_hash(p_address text) RETURNS bytea
             LANGUAGE sql IMMUTABLE AS $f$
                 SELECT sha256(convert_to(p_address, 'UTF8'))
@@ -146,6 +151,7 @@ class PostgresSchema {
                 v_expires_at      timestamptz;
                 v_changes         jsonb := '[]';
             BEGIN
+                v_now := clock_timestamp();
                 IF p_transaction_id IS NOT NULL THEN
                     INSERT INTO {p}_receipts (transaction_id, sequence_number, committed_at)
                     VALUES (p_transaction_id, 0, clock_timestamp()) ON CONFLICT (transaction_id) DO NOTHING;
@@ -156,7 +162,6 @@ class PostgresSchema {
                     END IF;
                 END IF;
                 v_sequence_number := {p}_lock(p_pdp_id) + 1;
-                v_now := clock_timestamp();
                 FOR v_operation IN SELECT o.value FROM jsonb_array_elements(p_operations) AS o LOOP
                     v_address := v_operation->>'address';
                     IF v_address IS NULL THEN
@@ -167,8 +172,16 @@ class PostgresSchema {
                             AND a.address_hash = {p}_address_hash(v_address) AND a.address = v_address;
                         v_expires_at := NULL;
                     ELSE
-                        v_expires_at := CASE WHEN coalesce(v_operation->'timeToLive', 'null') = 'null' THEN NULL
-                            ELSE v_now + (v_operation->>'timeToLive')::bigint * interval '1 microsecond' END;
+                        IF coalesce(v_operation->'timeToLive', 'null') = 'null' THEN
+                            v_expires_at := NULL;
+                        ELSIF jsonb_typeof(v_operation->'timeToLive') <> 'number'
+                                OR (v_operation->>'timeToLive')::numeric <= 0
+                                OR (v_operation->>'timeToLive')::numeric > {max_ttl_micros} THEN
+                            RAISE EXCEPTION 'A time to live must be longer than zero and at most 100 years.'
+                                USING ERRCODE = '22023';
+                        ELSE
+                            v_expires_at := v_now + (v_operation->>'timeToLive')::bigint * interval '1 microsecond';
+                        END IF;
                         INSERT INTO {p}_values AS a (pdp_id, address_hash, address, value, expires_at, sequence_number)
                         VALUES (p_pdp_id, {p}_address_hash(v_address), v_address, v_operation->>'value',
                                 v_expires_at, v_sequence_number)
@@ -230,10 +243,26 @@ class PostgresSchema {
 
             CREATE OR REPLACE FUNCTION {p}_trim(p_records interval, p_receipts interval) RETURNS void
             LANGUAGE sql AS $f$
-                DELETE FROM {p}_transactions WHERE recorded_at < clock_timestamp() - p_records;
-                DELETE FROM {p}_receipts WHERE committed_at < clock_timestamp() - p_receipts;
+                DELETE FROM {p}_transactions WHERE (pdp_id, sequence_number) IN (
+                    SELECT t.pdp_id, t.sequence_number FROM {p}_transactions t
+                    WHERE t.recorded_at < clock_timestamp() - p_records FOR UPDATE SKIP LOCKED);
+                DELETE FROM {p}_receipts WHERE transaction_id IN (
+                    SELECT r.transaction_id FROM {p}_receipts r
+                    WHERE r.committed_at < clock_timestamp() - p_receipts FOR UPDATE SKIP LOCKED);
             $f$;
             """;
+
+    /** The version of the tables and functions. Raised whenever they change. */
+    static final int VERSION = 1;
+
+    /** Whether the tables and functions of this version exist, without taking a lock. */
+    static final String CURRENT = """
+            SELECT to_regclass('{p}_values') IS NOT NULL AND to_regclass('{p}_sequence_numbers') IS NOT NULL
+               AND to_regclass('{p}_transactions') IS NOT NULL AND to_regclass('{p}_receipts') IS NOT NULL
+               AND to_regprocedure('{p}_schema_version()') IS NOT NULL
+            """;
+
+    static final String VERSION_OF = "SELECT {p}_schema_version()";
 
     static final String COMMIT = "SELECT {p}_commit(?, ?, ?::jsonb)";
 
@@ -269,6 +298,7 @@ class PostgresSchema {
      * @return the statement for the prefix
      */
     static String withPrefix(String statement, String prefix) {
-        return statement.replace(PREFIX, prefix);
+        return statement.replace(PREFIX, prefix).replace("{version}", Integer.toString(VERSION))
+                .replace("{max_ttl_micros}", Long.toString(TimeToLive.Limited.MAX.toNanos() / 1000));
     }
 }

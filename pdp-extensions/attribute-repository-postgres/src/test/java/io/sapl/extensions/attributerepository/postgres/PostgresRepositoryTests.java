@@ -34,6 +34,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.postgresql.ds.PGSimpleDataSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -56,6 +58,7 @@ import lombok.val;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 @Testcontainers
@@ -72,15 +75,20 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
 
     @Override
     protected RepositoryStore newStore() {
+        val dataSource = dataSourceFor();
+        val store      = new PostgresRepositoryStore(dataSource, prefix, PostgresRepositoryStore.DEFAULT_RETENTION);
+        dataSources.put(store, dataSource);
+        return store;
+    }
+
+    private SwitchableDataSource dataSourceFor() {
         val dataSource = new SwitchableDataSource();
         dataSource.setUrl(POSTGRES.getJdbcUrl());
         dataSource.setUser(POSTGRES.getUsername());
         dataSource.setPassword(POSTGRES.getPassword());
         dataSource.setApplicationName(prefix + "_" + INSTANCES.incrementAndGet());
         dataSource.setSocketTimeout(10);
-        val store = new PostgresRepositoryStore(dataSource, prefix, PostgresRepositoryStore.DEFAULT_RETENTION);
-        dataSources.put(store, dataSource);
-        return store;
+        return dataSource;
     }
 
     @Override
@@ -272,6 +280,66 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
         setReachable(application.store(), true);
         await().atMost(WAIT).until(() -> application.publish(new Put(B, Value.of(2))) == APPLIED);
         assertThat(application.subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, present(2)));
+    }
+
+    @ParameterizedTest(name = "{0} microseconds")
+    @ValueSource(longs = { 0, -1, 12_623_040_000_000_001L })
+    @DisplayName("The commit function refuses a time to live of zero, below zero or over 100 years")
+    void whenTimeToLiveOutOfRangeThenCommitRefused(long micros) {
+        application(Recorder.recording()).subscribe(B);
+        val operations = RecordEncoding.jsonArray(
+                List.of(ObjectValue.builder().put(RecordEncoding.ADDRESS, Value.of(AttributeEncoding.addressText(A)))
+                        .put(RecordEncoding.VALUE, Value.of(AttributeEncoding.valueText(Value.of(1))))
+                        .put(RecordEncoding.TIME_TO_LIVE, Value.of(micros)).build()));
+        assertThatThrownBy(() -> execute("SELECT {p}_commit('" + PDP_ID + "', NULL, '" + operations + "')"))
+                .isInstanceOf(SQLException.class);
+    }
+
+    @Test
+    @DisplayName("A new application does not wait for a writer that holds a lock, since the schema exists")
+    void whenWriterHoldsLockThenNewApplicationStillAnswers() throws SQLException {
+        val writer = application(Recorder.recording());
+        writer.publish(new Put(A, Value.of(1)));
+        try (val holding = adminConnection()) {
+            holding.setAutoCommit(false);
+            try (val statement = holding.createStatement()) {
+                statement.execute(sql("UPDATE {p}_values SET value = value WHERE pdp_id = '" + PDP_ID + "'"));
+            }
+            val started = System.nanoTime();
+            val other   = new AttributeAddress(null, "test.other", List.of(), OTHER_PDP_ID);
+            assertThat(application(Recorder.recording()).subscribe(other)).isEqualTo(Map.of(other, ABSENT));
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+            holding.rollback();
+        }
+    }
+
+    @Test
+    @DisplayName("A commit succeeds while another session holds an old record that is due for deletion")
+    void whenOldRecordLockedThenCommitStillSucceeds() throws SQLException {
+        val store = new PostgresRepositoryStore(dataSourceFor(), prefix, PostgresRepositoryStore.DEFAULT_RETENTION);
+        try {
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
+            try (val holding = adminConnection()) {
+                holding.setAutoCommit(false);
+                try (val statement = holding.createStatement()) {
+                    assertThat(statement.executeQuery(sql("SELECT * FROM {p}_transactions FOR UPDATE")).next())
+                            .isTrue();
+                }
+                await().pollDelay(Duration.ofMillis(20)).atMost(WAIT).until(() -> true);
+                val fresh = new PostgresRepositoryStore(dataSourceFor(), prefix, Duration.ofMillis(1));
+                try {
+                    val started = System.nanoTime();
+                    assertThat(fresh.commit(UUID.randomUUID(), OTHER_PDP_ID, List.of(new Put(B, Value.of(2)))))
+                            .isEqualTo(1);
+                    assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+                } finally {
+                    fresh.close();
+                }
+                holding.rollback();
+            }
+        } finally {
+            store.close();
+        }
     }
 
     private final AtomicReference<Long> secondResult = new AtomicReference<>();

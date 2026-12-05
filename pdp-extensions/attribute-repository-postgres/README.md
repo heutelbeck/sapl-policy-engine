@@ -6,7 +6,7 @@ The Postgres attribute repository extension stores the attributes of a PDP in a 
 
 ## Setup
 
-The repository creates its tables and functions when it first connects. Every name starts with the table prefix, `sapl_attributes` by default:
+The repository creates its tables and functions when it first connects. A connection that finds them in the current version changes nothing and takes no lock. Every name starts with the table prefix, `sapl_attributes` by default:
 
 | Name | Holds |
 |------|-------|
@@ -46,7 +46,7 @@ Never delete rows of the tables directly. A value deleted without a record stays
 
 ### Writers outside SAPL
 
-Other applications change attribute values through the function `<prefix>_commit(pdp_id, transaction_id, operations)`. It takes a JSON array of operations, each `{"address": "...", "value": "...", "timeToLive": ...}`. The address and the value are JSON strings that hold their text as `AttributeEncoding` writes it, the value `null` removes the attribute and the time to live is given in microseconds or `null`. A transaction id that was committed before is not committed again, so a writer may repeat a call whose answer it lost. The transaction id may be `NULL`.
+Other applications change attribute values through the function `<prefix>_commit(pdp_id, transaction_id, operations)`. It takes a JSON array of operations, each `{"address": "...", "value": "...", "timeToLive": ...}`. The address and the value are JSON strings that hold their text as `AttributeEncoding` writes it, the value `null` removes the attribute and the time to live is given in microseconds, longer than zero and at most 100 years, or `null`. A transaction id that was committed before is not committed again, so a writer may repeat a call whose answer it lost, as long as the receipt is kept, seven days by default. The transaction id may be `NULL`. Then nothing protects the call against being repeated.
 
 ## Configuration
 
