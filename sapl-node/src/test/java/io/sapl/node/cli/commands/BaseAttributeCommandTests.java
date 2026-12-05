@@ -76,19 +76,24 @@ class BaseAttributeCommandTests {
                     .isEqualTo("Bearer sapl_somekey12345");
         }
 
-        @ParameterizedTest
-        @CsvSource(nullValues = "NULL", value = { "true,  true", "TRUE,  true", "false, false", "42,    42",
-                "4.2,   4.2", "text,  text" })
-        @DisplayName("then literals are parsed into the matching type")
-        void thenLiteralsAreParsedIntoMatchingType(String input, String expected) {
-            val parsed = new GetAttributeCommand().parseLiteral(input);
-            assertThat(String.valueOf(parsed)).isEqualTo(expected);
-        }
-
-        @Test
-        @DisplayName("then null is parsed into the null type")
-        void thenNullIsParsedIntoNullType() {
-            assertThat(new GetAttributeCommand().parseLiteral("null")).isNull();
+        @ParameterizedTest(name = "{0} is sent as {1}")
+        @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+                true         | true
+                false        | false
+                null         | null
+                42           | 42
+                4.2          | 4.2
+                "42"         | "42"
+                {"level":3}  | {"level":3}
+                [42,"eu"]    | [42,"eu"]
+                text         | "text"
+                TRUE         | "TRUE"
+                42 eu        | "42 eu"
+                ``           | ""
+                """)
+        @DisplayName("then a value that is JSON is sent as that JSON value and any other text as a string")
+        void thenJsonIsSentAsJsonAndOtherTextAsString(String input, String expectedJson) {
+            assertThat(new GetAttributeCommand().parseLiteral(input)).hasToString(expectedJson);
         }
 
         @Test

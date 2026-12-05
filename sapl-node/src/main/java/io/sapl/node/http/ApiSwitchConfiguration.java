@@ -42,8 +42,8 @@ import lombok.val;
  * Switches the APIs of the node on and off at runtime. The PDP API answers
  * authorization subscriptions over the SAPL HTTP API, the OpenID Authorization
  * API and RSocket. The Attribute API changes and reads the attribute values of
- * the attribute repository. Loading the configuration of the PDPs runs in any
- * case.
+ * the attribute repository. The OpenID Authorization API can be switched off
+ * on its own. Loading the configuration of the PDPs runs in any case.
  * <p>
  * A disabled API answers {@code 404} and is left out of the OpenAPI document.
  * The switches are checked at runtime instead of with {@code @Conditional}, so
@@ -53,16 +53,19 @@ import lombok.val;
 @Configuration(proxyBeanMethods = false)
 class ApiSwitchConfiguration {
 
-    static final String ATTRIBUTE_API_ENABLED = "${io.sapl.attribute-api.enabled:true}";
-    static final String PDP_API_ENABLED       = "${io.sapl.node.pdp-api.enabled:true}";
+    static final String ATTRIBUTE_API_ENABLED    = "${io.sapl.attribute-api.enabled:true}";
+    static final String OPENID_AUTHZ_API_ENABLED = "${io.sapl.node.openid-authz-api.enabled:true}";
+    static final String PDP_API_ENABLED          = "${io.sapl.node.pdp-api.enabled:true}";
 
-    static final List<String> ATTRIBUTE_API_PATHS = List.of("/api/attributes/*");
-    static final List<String> PDP_API_PATHS       = List.of("/api/pdp/*", "/access/v1/*");
+    static final String ATTRIBUTE_API_PATH    = "/api/attributes/*";
+    static final String OPENID_AUTHZ_API_PATH = "/access/v1/*";
+    static final String SAPL_HTTP_API_PATH    = "/api/pdp/*";
 
     @Bean
     ServletContextInitializer disabledApiFilter(@Value(PDP_API_ENABLED) boolean pdpApiEnabled,
+            @Value(OPENID_AUTHZ_API_ENABLED) boolean openIdAuthzApiEnabled,
             @Value(ATTRIBUTE_API_ENABLED) boolean attributeApiEnabled) {
-        val disabledPaths = disabledPaths(pdpApiEnabled, attributeApiEnabled);
+        val disabledPaths = disabledPaths(pdpApiEnabled, openIdAuthzApiEnabled, attributeApiEnabled);
         if (disabledPaths.isEmpty()) {
             return servletContext -> {};
         }
@@ -79,19 +82,24 @@ class ApiSwitchConfiguration {
      */
     @Bean
     OpenApiCustomizer disabledApiDocumentation(@Value(PDP_API_ENABLED) boolean pdpApiEnabled,
+            @Value(OPENID_AUTHZ_API_ENABLED) boolean openIdAuthzApiEnabled,
             @Value(ATTRIBUTE_API_ENABLED) boolean attributeApiEnabled) {
-        val prefixes = disabledPaths(pdpApiEnabled, attributeApiEnabled).stream()
+        val prefixes = disabledPaths(pdpApiEnabled, openIdAuthzApiEnabled, attributeApiEnabled).stream()
                 .map(pattern -> pattern.substring(0, pattern.length() - 2)).toList();
         return openApi -> removePaths(openApi, prefixes);
     }
 
-    static List<String> disabledPaths(boolean pdpApiEnabled, boolean attributeApiEnabled) {
+    static List<String> disabledPaths(boolean pdpApiEnabled, boolean openIdAuthzApiEnabled,
+            boolean attributeApiEnabled) {
         val paths = new ArrayList<String>();
         if (!pdpApiEnabled) {
-            paths.addAll(PDP_API_PATHS);
+            paths.add(SAPL_HTTP_API_PATH);
+        }
+        if (!pdpApiEnabled || !openIdAuthzApiEnabled) {
+            paths.add(OPENID_AUTHZ_API_PATH);
         }
         if (!attributeApiEnabled) {
-            paths.addAll(ATTRIBUTE_API_PATHS);
+            paths.add(ATTRIBUTE_API_PATH);
         }
         return paths;
     }

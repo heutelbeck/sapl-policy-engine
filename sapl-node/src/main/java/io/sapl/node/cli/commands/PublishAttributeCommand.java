@@ -36,10 +36,10 @@ public class PublishAttributeCommand extends BaseAttributeCommand {
     @Option(names = "--entity", description = "The subject or resource the attribute belongs to (omit for global attributes)")
     String entity;
 
-    @Option(names = "--name", required = true, description = "The attribute name e.g. role or user.role")
+    @Option(names = "--name", required = true, description = "The fully qualified attribute name, a library and a name, e.g. user.role")
     String name;
 
-    @Option(names = "--value", required = true, description = "The value of the attribute (JSON literal or plain string)")
+    @Option(names = "--value", required = true, description = "The value of the attribute as JSON, e.g. 42, true or {\"level\":3}. Any other text is a string.")
     String value;
 
     @Option(names = "--arguments", description = "Comma-separated list of arguments", defaultValue = "", split = ",")

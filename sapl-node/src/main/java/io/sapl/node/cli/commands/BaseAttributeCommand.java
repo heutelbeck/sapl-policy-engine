@@ -22,12 +22,16 @@ import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.reactive.function.client.WebClient;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PdpSetup;
+import lombok.val;
 import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 import reactor.netty.http.HttpProtocol;
-import java.io.Serializable;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.StringNode;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -37,8 +41,10 @@ import java.util.function.Function;
  * and only needs to be defined once.
  */
 public abstract class BaseAttributeCommand implements Callable<Integer> {
-    private static final String DEFAULT_URL = "http://localhost:8080";
-    Function<String, String>    environment = System::getenv;
+    private static final String     DEFAULT_URL = "http://localhost:8080";
+    private static final JsonMapper JSON        = JsonMapper.builder().build();
+
+    Function<String, String> environment = System::getenv;
 
     @Spec
     CommandSpec spec;
@@ -54,33 +60,24 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
             .build();
 
     /**
-     * Converts the {@code --value} text into a JSON value. Booleans, null and
-     * numbers are detected. Everything else will be a string.
+     * Converts the {@code --value} text into a JSON value. Text that is JSON,
+     * such as {@code 42}, {@code true}, {@code null}, {@code "42"},
+     * {@code {"level":3}} or {@code [1,2]}, is that value. Any other text is a
+     * string.
      *
      * @param rawValue the value as given on the command line.
-     * @return a {@link Boolean}, {@link Long}, {@link Double}, {@link String} or
-     * {@code null}.
+     * @return the JSON value.
      */
-    Serializable parseLiteral(String rawValue) {
-        if ("true".equalsIgnoreCase(rawValue))
-            return Boolean.TRUE;
-        if ("false".equalsIgnoreCase(rawValue))
-            return Boolean.FALSE;
-        if ("null".equalsIgnoreCase(rawValue))
-            return null;
-
+    JsonNode parseLiteral(String rawValue) {
         try {
-            return Long.valueOf(rawValue);
-        } catch (NumberFormatException ignored) {
-            // try next, if its not a long
+            val json = JSON.readTree(rawValue);
+            if (!json.isMissingNode()) {
+                return json;
+            }
+        } catch (JacksonException notJson) {
+            // Text that is no JSON is sent as a string.
         }
-
-        try {
-            return Double.valueOf(rawValue);
-        } catch (NumberFormatException ignored) {
-            // try next (string), if its not a double
-        }
-        return rawValue;
+        return StringNode.valueOf(rawValue);
     }
 
     /**

@@ -113,5 +113,17 @@ class PublishAttributeCommandTests {
             assertThat(exitCode).isZero();
             assertThat(apiServer.lastRequest().body()).contains("\"ttl\":60");
         }
+
+        @Test
+        @DisplayName("then an object given as value arrives as a JSON object, not as text")
+        void thenAnObjectValueIsSentAsJsonObject() {
+            apiServer.respondWith(204, "");
+            val exitCode = cmd.execute("--url", apiServer.url(), "--name", NAME, "--value", """
+                    {"level":3}""");
+
+            assertThat(exitCode).isZero();
+            assertThat(apiServer.lastRequest().body()).contains("""
+                    "value":{"level":3}""");
+        }
     }
 }

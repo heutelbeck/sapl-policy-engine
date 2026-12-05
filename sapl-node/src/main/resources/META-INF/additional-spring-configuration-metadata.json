@@ -59,7 +59,7 @@
   {
     "name": "io.sapl.node.openid-authz-api.enabled",
     "type": "java.lang.Boolean",
-    "description": "Enables the OpenID Authorization API 1.0 binding at /access/v1/evaluation."
+    "description": "Enables the OpenID Authorization API 1.0 binding at /access/v1/evaluation. Off, it answers 404. It is also off while io.sapl.node.pdp-api.enabled is false."
   },
   {
     "name": "io.sapl.pdp.embedded.policies-path",
