@@ -109,30 +109,31 @@ public final class MongoRepositoryStore implements RepositoryStore {
      */
     public static final Duration DEFAULT_RECEIPT_RETENTION = Duration.ofDays(7);
 
-    private static final Pattern  PREFIX_PATTERN     = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
-    private static final Duration TRIM_INTERVAL      = Duration.ofMinutes(1);
-    private static final Duration FIRST_RETRY        = Duration.ofMillis(200);
-    private static final Duration MAX_RETRY          = Duration.ofSeconds(10);
-    private static final Duration LOG_INTERVAL       = Duration.ofMinutes(1);
-    private static final long     AWAIT_MS           = 500;
-    private static final String   ID                 = "_id";
-    private static final String   PDP_ID             = "pdpId";
-    private static final String   KEY                = "key";
-    private static final String   ID_PDP_ID          = "_id.pdpId";
-    private static final String   ID_SEQUENCE        = "_id.sequenceNumber";
-    private static final String   VALUE              = "value";
-    private static final String   EXPIRES_AT         = "expiresAt";
-    private static final String   SEQUENCE_NUMBER    = "sequenceNumber";
-    private static final String   RECORDED_AT        = "recordedAt";
-    private static final String   CHANGES            = "changes";
-    private static final String   NOW                = "now";
-    private static final String   CLOCK              = "clock";
-    private static final String   COMMITTED_AT       = "committedAt";
-    private static final int      PAGE_SIZE          = 256;
-    private static final int      MOST_ENDED         = 1000;
-    private static final int      MOST_ENDED_BATCHES = 10;
-    private static final long     MOST_BATCH_BYTES   = 8L * 1024 * 1024;
-    private static final long     ID_OVERHEAD_BYTES  = 64;
+    private static final Pattern  PREFIX_PATTERN      = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
+    private static final Duration TRIM_INTERVAL       = Duration.ofMinutes(1);
+    private static final Duration FIRST_RETRY         = Duration.ofMillis(200);
+    private static final Duration MAX_RETRY           = Duration.ofSeconds(10);
+    private static final Duration LOG_INTERVAL        = Duration.ofMinutes(1);
+    private static final long     AWAIT_MS            = 500;
+    private static final String   ID                  = "_id";
+    private static final String   PDP_ID              = "pdpId";
+    private static final String   KEY                 = "key";
+    private static final String   ID_PDP_ID           = "_id.pdpId";
+    private static final String   ID_SEQUENCE         = "_id.sequenceNumber";
+    private static final String   VALUE               = "value";
+    private static final String   EXPIRES_AT          = "expiresAt";
+    private static final String   SEQUENCE_NUMBER     = "sequenceNumber";
+    private static final String   RECORDED_AT         = "recordedAt";
+    private static final String   CHANGES             = "changes";
+    private static final String   NOW                 = "now";
+    private static final String   CLOCK               = "clock";
+    private static final String   COMMITTED_AT        = "committedAt";
+    private static final int      PAGE_SIZE           = 256;
+    private static final int      MOST_ENDED          = 1000;
+    private static final int      MOST_ENDED_BATCHES  = 10;
+    private static final long     MOST_BATCH_BYTES    = 8L * 1024 * 1024;
+    private static final long     MOST_DOCUMENT_BYTES = 16L * 1024 * 1024;
+    private static final long     ID_OVERHEAD_BYTES   = 64;
 
     private static final TransactionOptions WRITING = TransactionOptions.builder()
             .readPreference(ReadPreference.primary()).readConcern(ReadConcern.SNAPSHOT)
@@ -536,6 +537,11 @@ public final class MongoRepositoryStore implements RepositoryStore {
         return new RecordedTransactions(transactions, true, last < point.sequenceNumber());
     }
 
+    /**
+     * Reads the values of addresses. An address whose id alone does not fit
+     * into a document of {@value #MOST_DOCUMENT_BYTES} bytes can never have
+     * been stored, so it is absent without asking the database.
+     */
     private Map<AttributeAddress, StoredValue> valuesAt(ClientSession session, MongoDatabase database, String pdpId,
             Set<AttributeAddress> addresses, Point point) {
         val byKey  = new HashMap<String, AttributeAddress>();
@@ -543,9 +549,11 @@ public final class MongoRepositoryStore implements RepositoryStore {
         val result = new HashMap<AttributeAddress, StoredValue>();
         addresses.forEach(address -> {
             val id = valueId(address);
-            byKey.put(id.getString(KEY), address);
-            ids.add(id);
             result.put(address, StoredValue.ABSENT);
+            if (bytesOf(id) < MOST_DOCUMENT_BYTES) {
+                byKey.put(id.getString(KEY), address);
+                ids.add(id);
+            }
         });
         for (val batch : batches(ids)) {
             for (val document : values(database).find(session, Filters.in(ID, batch))) {

@@ -294,6 +294,20 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
         }
     }
 
+    @Test
+    @DisplayName("An address too large to ever be stored is absent, and the other addresses of the read keep their values")
+    void whenAddressTooLargeToStoreThenAbsentAndOthersRead() {
+        val store = newStore();
+        try {
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
+            val huge = new AttributeAddress(Value.of("x".repeat(17_500_000)), "test.huge", List.of(), PDP_ID);
+            assertThat(store.read(PDP_ID, Set.of(A, huge)).values()).isEqualTo(Map.of(A,
+                    new RepositoryStore.StoredValue(present(1), null), huge, RepositoryStore.StoredValue.ABSENT));
+        } finally {
+            store.close();
+        }
+    }
+
     /** Creates the clients of one store and can cut them off the database. */
     private static final class SwitchableClients {
 
