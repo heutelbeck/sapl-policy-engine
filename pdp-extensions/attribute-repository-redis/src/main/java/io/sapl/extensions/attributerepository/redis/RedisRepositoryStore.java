@@ -88,7 +88,8 @@ public final class RedisRepositoryStore implements RepositoryStore {
     private static final Duration MAX_RETRY      = Duration.ofSeconds(10);
     private static final Duration LOG_INTERVAL   = Duration.ofMinutes(1);
     private static final int      PAGE_SIZE      = 256;
-    private static final int      ALL            = Integer.MAX_VALUE;
+    private static final int      MOST_READ      = 4 * PAGE_SIZE;
+    private static final int      MOST_ENDED     = 1000;
 
     private final Connections         connections;
     private final String              prefix;
@@ -180,10 +181,17 @@ public final class RedisRepositoryStore implements RepositoryStore {
         return parseLong(answer);
     }
 
+    /**
+     * Ends the due values in transactions of at most {@value #MOST_ENDED}
+     * values each, so that no script keeps Redis busy for long.
+     */
     @Override
     public void endDue(String pdpId) {
-        run(RedisScripts.END_DUE, ScriptOutputType.INTEGER, keysOf(pdpId, null), pdpId, channel,
-                Long.toString(retentionMicros));
+        var ended = (long) MOST_ENDED;
+        while (ended == MOST_ENDED) {
+            ended = parseLong(run(RedisScripts.END_DUE, ScriptOutputType.INTEGER, keysOf(pdpId, null), pdpId, channel,
+                    Long.toString(retentionMicros), Integer.toString(MOST_ENDED)));
+        }
     }
 
     @Override
@@ -194,7 +202,11 @@ public final class RedisRepositoryStore implements RepositoryStore {
 
     @Override
     public StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses) {
-        return read(pdpId, sequenceNumber, List.copyOf(addresses), ALL);
+        val read = read(pdpId, sequenceNumber, List.copyOf(addresses), MOST_READ);
+        if (read.transactions().more()) {
+            return new StoreRead(read.sequenceNumber(), RecordedTransactions.MISSING, read.values());
+        }
+        return read;
     }
 
     @Override

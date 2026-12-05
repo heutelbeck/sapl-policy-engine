@@ -17,6 +17,7 @@
  */
 package io.sapl.extensions.attributerepository.redis;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,9 +43,11 @@ import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
 import io.sapl.extensions.attributerepository.RecordEncoding;
@@ -52,7 +55,9 @@ import io.sapl.extensions.attributerepository.Recorder;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.val;
 
+import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @Testcontainers
 @DisplayName("Persistent attribute repository on Redis")
@@ -134,6 +139,33 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
         } finally {
             store.close();
         }
+    }
+
+    @Test
+    @DisplayName("Many values that are due at once end in several short scripts")
+    void whenManyValuesDueThenAllEndInSeveralRecords() {
+        val operations = new ArrayList<AttributeOperation>();
+        val addresses  = new ArrayList<AttributeAddress>();
+        for (var i = 0; i < 2_500; i++) {
+            val address = new AttributeAddress(null, "test.many", List.of(Value.of(i)), PDP_ID);
+            addresses.add(address);
+            operations.add(new Put(address, Value.of(i), new TimeToLive.Limited(Duration.ofMillis(1))));
+        }
+        val store = newStore();
+        try {
+            store.commit(UUID.randomUUID(), PDP_ID, operations);
+            await().pollDelay(Duration.ofMillis(50)).atMost(WAIT).until(() -> true);
+            store.endDue(PDP_ID);
+        } finally {
+            store.close();
+        }
+        try (val connection = newClient().connect()) {
+            val tag = "{" + prefix + ":" + PDP_ID + "}:";
+            assertThat(connection.sync().hlen(tag + "values")).isZero();
+            assertThat(connection.sync().xlen(tag + "transactions")).isEqualTo(4);
+        }
+        assertThat(application(Recorder.recording()).subscribe(addresses.getFirst(), addresses.getLast()))
+                .isEqualTo(Map.of(addresses.getFirst(), ABSENT, addresses.getLast(), ABSENT));
     }
 
     private static RedisClient newClient() {

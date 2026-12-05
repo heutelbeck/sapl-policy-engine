@@ -115,13 +115,14 @@ class RedisScripts {
             """;
 
     /**
-     * Ends the values whose time to live has passed, as one recorded
-     * transaction. Keys: values, expires, sequence, transactions. Arguments:
-     * PDP id, channel, record retention in microseconds.
+     * Ends at most a number of the values whose time to live has passed, as
+     * one recorded transaction. Keys: values, expires, sequence, transactions.
+     * Arguments: PDP id, channel, record retention in microseconds, the most
+     * values. Returns how many values ended.
      */
     static final String END_DUE = COMMON + """
             local now = now_micros()
-            local due = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', string.format('%d', now))
+            local due = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', string.format('%d', now), 'LIMIT', 0, ARGV[4])
             if #due == 0 then return 0 end
             local sequence_number = redis.call('INCR', KEYS[3])
             local changes = {}
@@ -131,7 +132,7 @@ class RedisScripts {
                 changes[#changes + 1] = change(address, nil, nil)
             end
             record(KEYS[4], sequence_number, changes, now, tonumber(ARGV[3]), ARGV[2], ARGV[1])
-            return 1
+            return #due
             """;
 
     /**

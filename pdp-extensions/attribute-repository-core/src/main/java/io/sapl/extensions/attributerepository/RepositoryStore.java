@@ -86,7 +86,8 @@ public interface RepositoryStore extends AutoCloseable {
 
     /**
      * Ends every value of the PDP id whose time to live has passed, as one
-     * recorded transaction. Does nothing if no value is due.
+     * recorded transaction, or as several if many are due at once. Does
+     * nothing if no value is due.
      *
      * @param pdpId the PDP id
      */
@@ -106,7 +107,9 @@ public interface RepositoryStore extends AutoCloseable {
 
     /**
      * Reads attribute values of a PDP id at one point of its order, and all
-     * recorded transactions up to this point.
+     * recorded transactions up to this point. A store that would have to read
+     * too many of them may say that they are missing instead. The repository
+     * then reports the values it read.
      *
      * @param pdpId the PDP id
      * @param sequenceNumber the last sequence number the repository has seen,
