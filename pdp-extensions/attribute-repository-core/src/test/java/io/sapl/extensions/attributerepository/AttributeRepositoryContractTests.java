@@ -25,7 +25,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
@@ -88,6 +90,7 @@ public abstract class AttributeRepositoryContractTests {
     private static final Present  TWO            = present(2);
 
     private final List<PersistentAttributeRepository> applications = new ArrayList<>();
+    private final List<AtomicInteger>                 callbacks    = new CopyOnWriteArrayList<>();
 
     /**
      * @return the store of a new application on the shared database
@@ -119,9 +122,20 @@ public abstract class AttributeRepositoryContractTests {
      */
     protected abstract void setReachable(RepositoryStore store, boolean reachable);
 
+    /**
+     * Closes every application and waits until each has done all it was
+     * asked before, so that a second answer to a publication or subscription
+     * of the test, also one only closing gives, fails the test.
+     */
     @AfterEach
-    void closeApplications() {
+    void closeApplicationsAndCheckEveryCallbackCalledOnce() {
         applications.forEach(PersistentAttributeRepository::close);
+        for (val application : applications) {
+            val done = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
+            application.subscribe(Set.of(A), done::complete);
+            assertThat(done).succeedsWithin(WAIT);
+        }
+        assertThat(callbacks).allSatisfy(count -> assertThat(count).hasValue(1));
     }
 
     protected static AttributeAddress address(String name) {
@@ -132,15 +146,26 @@ public abstract class AttributeRepositoryContractTests {
         return new Present(Value.of(number));
     }
 
-    /** An application on the shared database. */
-    protected record Application(PersistentAttributeRepository repository, RepositoryStore store, Recorder recorder) {
+    /**
+     * An application on the shared database. Counts the calls of every
+     * callback it hands over.
+     */
+    protected record Application(
+            PersistentAttributeRepository repository,
+            RepositoryStore store,
+            Recorder recorder,
+            List<AtomicInteger> callbacks) {
 
         public PublishResult publish(AttributeOperation... operations) {
-            return publishAndWait(repository, Transaction.of(operations));
+            val count = new AtomicInteger();
+            callbacks.add(count);
+            return publishAndWait(repository, Transaction.of(operations), count);
         }
 
         public Map<AttributeAddress, AttributeValue> subscribe(AttributeAddress... addresses) {
-            return subscribeAndWait(repository, recorder, addresses);
+            val count = new AtomicInteger();
+            callbacks.add(count);
+            return subscribeAndWait(repository, recorder, count, addresses);
         }
     }
 
@@ -157,22 +182,27 @@ public abstract class AttributeRepositoryContractTests {
         val repository = new PersistentAttributeRepository(store, capacity, pollInterval, FIRST_RETRY, MAX_RETRY);
         repository.registerListener(recorder);
         applications.add(repository);
-        return new Application(repository, store, recorder);
+        return new Application(repository, store, recorder, callbacks);
     }
 
     @SneakyThrows
-    protected static PublishResult publishAndWait(PersistentAttributeRepository repository, Transaction transaction) {
+    private static PublishResult publishAndWait(PersistentAttributeRepository repository, Transaction transaction,
+            AtomicInteger calls) {
         val result = new CompletableFuture<PublishResult>();
-        repository.publish(transaction, result::complete);
+        repository.publish(transaction, outcome -> {
+            calls.incrementAndGet();
+            result.complete(outcome);
+        });
         return result.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     /** Subscribes and waits for the answer, which the recorder also records. */
     @SneakyThrows
-    protected static Map<AttributeAddress, AttributeValue> subscribeAndWait(PersistentAttributeRepository repository,
-            Recorder recorder, AttributeAddress... addresses) {
+    private static Map<AttributeAddress, AttributeValue> subscribeAndWait(PersistentAttributeRepository repository,
+            Recorder recorder, AtomicInteger calls, AttributeAddress... addresses) {
         val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
         repository.subscribe(Set.of(addresses), values -> {
+            calls.incrementAndGet();
             recorder.answer().accept(values);
             answer.complete(values);
         });
@@ -232,7 +262,8 @@ public abstract class AttributeRepositoryContractTests {
         reader.subscribe(A, B);
         writer.publish(put(A, ONE), put(B, TWO));
         await().atMost(WAIT).until(() -> !reader.recorder().changesOf(A).isEmpty());
-        assertThat(reader.recorder().told()).last().isEqualTo(new Change(Map.of(A, ONE, B, TWO)));
+        assertThat(reader.recorder().told()).containsExactly(new Answer(Map.of(A, ABSENT, B, ABSENT)),
+                new Change(Map.of(A, ONE, B, TWO)));
     }
 
     @Test
