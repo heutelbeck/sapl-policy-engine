@@ -42,7 +42,8 @@ import lombok.val;
  * <p>
  * Required fields are {@code host}, {@code port} and {@code database}. The optional fields
  * {@code username}, {@code password}, {@code authDatabase} defaults to {@code database}
- * and {@code collectionName} defaults to {@code attributes}.
+ * and {@code collectionName}, the prefix of every collection name, defaults to
+ * {@code sapl_attributes}.
  *
  * @since 4.2.0
  */

@@ -31,6 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.bson.Document;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mongodb.MongoDBContainer;
@@ -43,6 +45,7 @@ import com.mongodb.client.MongoClients;
 import com.mongodb.client.model.Filters;
 
 import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
@@ -52,7 +55,9 @@ import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.val;
 
+import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 @Testcontainers
@@ -164,6 +169,58 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
             assertThat(client.getDatabase(DATABASE).getCollection(prefix + "_transactions")
                     .countDocuments(Filters.eq("_id.pdpId", PDP_ID))).isEqualTo(2);
         }
+    }
+
+    @Test
+    @DisplayName("Records written after the collection of records was dropped are still noticed without polling")
+    void whenRecordCollectionDroppedThenChangesStillNoticed() {
+        val reader = application(Recorder.recording(), 16, Duration.ofHours(1));
+        reader.subscribe(A);
+        try (val client = MongoClients.create(MONGO.getConnectionString())) {
+            client.getDatabase(DATABASE).getCollection(prefix + "_transactions").drop();
+        }
+        await().pollDelay(Duration.ofMillis(500)).atMost(WAIT).until(() -> true);
+        commitWithoutHint(PDP_ID, new Put(A, Value.of(1)));
+        await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).contains(present(1)));
+    }
+
+    @Test
+    @DisplayName("Many values that are due at once end in several records that each stay small")
+    void whenManyValuesDueThenAllEndInSeveralRecords() {
+        val count      = 2_500;
+        val operations = new ArrayList<AttributeOperation>();
+        val addresses  = new ArrayList<AttributeAddress>();
+        for (var i = 0; i < count; i++) {
+            val address = new AttributeAddress(null, "test.many", List.of(Value.of(i)), PDP_ID);
+            addresses.add(address);
+            operations.add(new Put(address, Value.of(i), new TimeToLive.Limited(Duration.ofMillis(1))));
+        }
+        commitWithoutHint(PDP_ID, operations.toArray(AttributeOperation[]::new));
+        await().pollDelay(Duration.ofMillis(50)).atMost(WAIT).until(() -> true);
+        val store = newStore();
+        try {
+            store.endDue(PDP_ID);
+        } finally {
+            store.close();
+        }
+        try (val client = MongoClients.create(MONGO.getConnectionString())) {
+            val database = client.getDatabase(DATABASE);
+            assertThat(database.getCollection(prefix + "_values").countDocuments(new Document())).isZero();
+            assertThat(database.getCollection(prefix + "_transactions").countDocuments(Filters.eq("_id.pdpId", PDP_ID)))
+                    .isEqualTo(4);
+        }
+        assertThat(application(Recorder.recording()).subscribe(addresses.getFirst(), addresses.getLast()))
+                .isEqualTo(Map.of(addresses.getFirst(), ABSENT, addresses.getLast(), ABSENT));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "PT0S", "PT-1S", "PT87601H" })
+    @DisplayName("A retention of zero, below zero or over ten years is refused")
+    void whenRetentionOutOfRangeThenRefused(String retention) {
+        val duration = Duration.parse(retention);
+        assertThatThrownBy(() -> new MongoRepositoryStore(() -> null, DATABASE, prefix, duration))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(MongoRepositoryStore.ERROR_RETENTION_OUT_OF_RANGE.formatted(3650));
     }
 
     /** Creates the clients of one store and can cut them off the database. */

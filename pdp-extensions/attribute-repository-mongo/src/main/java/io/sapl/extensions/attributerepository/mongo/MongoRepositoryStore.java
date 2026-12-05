@@ -92,9 +92,11 @@ import lombok.val;
 @Slf4j
 public final class MongoRepositoryStore implements RepositoryStore {
 
-    static final String ERROR_DATABASE_FAILED = "The MongoDB database of the attribute repository failed with error code %d.";
-    static final String ERROR_INVALID_PREFIX  = "The collection prefix '%s' is not a valid name. It must match %s.";
-    static final String ERROR_WATCHING_FAILED = "The attribute repository lost the change stream of MongoDB with error code {} and watches again in {} ms.";
+    static final String ERROR_DATABASE_FAILED        = "The MongoDB database of the attribute repository failed with error code %d.";
+    static final String ERROR_INVALID_PREFIX         = "The collection prefix '%s' is not a valid name. It must match %s.";
+    static final String ERROR_RETENTION_OUT_OF_RANGE = "A retention must be longer than zero and at most %d days.";
+    static final String ERROR_TRIM_FAILED            = "The attribute repository failed to delete old records in MongoDB with error code {} and tries again later.";
+    static final String ERROR_WATCHING_FAILED        = "The attribute repository lost the change stream of MongoDB with error code {} and watches again in {} ms.";
 
     /** How long the database keeps the record of a transaction by default. */
     public static final Duration DEFAULT_RETENTION = Duration.ofHours(1);
@@ -125,6 +127,9 @@ public final class MongoRepositoryStore implements RepositoryStore {
     private static final String   CLOCK           = "clock";
     private static final String   COMMITTED_AT    = "committedAt";
     private static final int      PAGE_SIZE       = 256;
+    private static final int      MOST_READ       = 4 * PAGE_SIZE;
+    private static final int      MOST_ENDED      = 1000;
+    private static final Duration MAX_RETENTION   = Duration.ofDays(3650);
 
     private static final TransactionOptions WRITING = TransactionOptions.builder()
             .readPreference(ReadPreference.primary()).readConcern(ReadConcern.SNAPSHOT)
@@ -136,6 +141,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
     private final long                  retentionMillis;
     private final long                  receiptRetentionMillis;
     private final RateLimitedLogger     watchingFailureLog = new RateLimitedLogger(log, LOG_INTERVAL);
+    private final RateLimitedLogger     trimFailureLog     = new RateLimitedLogger(log, LOG_INTERVAL);
 
     /** Used by the worker of the repository only. */
     private @Nullable MongoClient client;
@@ -155,7 +161,8 @@ public final class MongoRepositoryStore implements RepositoryStore {
      * @param prefix the prefix of every collection name
      * @param retention how long the database keeps the record of a
      * transaction
-     * @throws IllegalArgumentException if the prefix is not a valid name
+     * @throws IllegalArgumentException if the prefix is not a valid name or the
+     * retention is not longer than zero or longer than ten years
      */
     public MongoRepositoryStore(@NonNull Supplier<MongoClient> clients,
             @NonNull String databaseName,
@@ -174,7 +181,8 @@ public final class MongoRepositoryStore implements RepositoryStore {
      * and reports the current values instead
      * @param receiptRetention how long the database keeps the receipt of a
      * transaction id. A transaction held longer can take effect twice
-     * @throws IllegalArgumentException if the prefix is not a valid name
+     * @throws IllegalArgumentException if the prefix is not a valid name or a
+     * retention is not longer than zero or longer than ten years
      */
     public MongoRepositoryStore(@NonNull Supplier<MongoClient> clients,
             @NonNull String databaseName,
@@ -184,11 +192,19 @@ public final class MongoRepositoryStore implements RepositoryStore {
         if (!PREFIX_PATTERN.matcher(prefix).matches()) {
             throw new IllegalArgumentException(ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern()));
         }
+        requireInRange(retention);
+        requireInRange(receiptRetention);
         this.clients                = clients;
         this.databaseName           = databaseName;
         this.prefix                 = prefix;
         this.retentionMillis        = retention.toMillis();
         this.receiptRetentionMillis = receiptRetention.toMillis();
+    }
+
+    private static void requireInRange(Duration retention) {
+        if (retention.isNegative() || retention.isZero() || retention.compareTo(MAX_RETENTION) > 0) {
+            throw new IllegalArgumentException(ERROR_RETENTION_OUT_OF_RANGE.formatted(MAX_RETENTION.toDays()));
+        }
     }
 
     @Override
@@ -239,28 +255,39 @@ public final class MongoRepositoryStore implements RepositoryStore {
         return sequenceNumber;
     }
 
+    /**
+     * Ends the due values in transactions of at most {@value #MOST_ENDED}
+     * values each, so that no record outgrows the size limit of a document.
+     */
     @Override
     public void endDue(String pdpId) {
-        inTransaction(WRITING, (session, database) -> {
-            val values  = values(database);
-            val ids     = new ArrayList<Document>();
-            val changes = new ArrayList<ObjectValue>();
-            for (val document : values.find(session,
-                    Filters.and(Filters.eq(ID_PDP_ID, pdpId), Filters.type(EXPIRES_AT, "date"),
-                            Filters.expr(new Document("$lte", List.of("$" + EXPIRES_AT, "$$NOW")))))) {
-                val id = document.get(ID, Document.class);
-                ids.add(id);
-                changes.add(RecordEncoding.change(id.getString(KEY), null, null));
-            }
-            if (ids.isEmpty()) {
-                return null;
-            }
-            val next = nextSequenceNumber(session, database, pdpId);
-            values.deleteMany(session, Filters.in(ID, ids));
-            record(session, database, pdpId, next, changes);
-            return null;
-        });
+        var ended = MOST_ENDED;
+        while (ended == MOST_ENDED) {
+            ended = inTransaction(WRITING, (session, database) -> endSomeDue(session, database, pdpId));
+        }
         trimIfDue();
+    }
+
+    private int endSomeDue(ClientSession session, MongoDatabase database, String pdpId) {
+        val values  = values(database);
+        val ids     = new ArrayList<Document>();
+        val changes = new ArrayList<ObjectValue>();
+        for (val document : values
+                .find(session,
+                        Filters.and(Filters.eq(ID_PDP_ID, pdpId), Filters.type(EXPIRES_AT, "date"),
+                                Filters.expr(new Document("$lte", List.of("$" + EXPIRES_AT, "$$NOW")))))
+                .projection(new Document(ID, 1)).limit(MOST_ENDED)) {
+            val id = document.get(ID, Document.class);
+            ids.add(id);
+            changes.add(RecordEncoding.change(id.getString(KEY), null, null));
+        }
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        val next = nextSequenceNumber(session, database, pdpId);
+        values.deleteMany(session, Filters.in(ID, ids));
+        record(session, database, pdpId, next, changes);
+        return ids.size();
     }
 
     @Override
@@ -319,12 +346,20 @@ public final class MongoRepositoryStore implements RepositoryStore {
         }
     }
 
+    /**
+     * Passes the PDP id of every inserted record on until the store closes or
+     * the stream ends, for example since the collection was dropped.
+     */
     private void watchChanges(Events events, MongoClient watching) {
         try (val cursor = records(watching.getDatabase(databaseName))
                 .watch(List.of(Aggregates.match(Filters.eq("operationType", "insert"))))
                 .maxAwaitTime(AWAIT_MS, TimeUnit.MILLISECONDS).cursor()) {
             events.mayHaveMissed();
             while (!closed) {
+                if (cursor.getServerCursor() == null) {
+                    sleep(FIRST_RETRY);
+                    return;
+                }
                 val change = cursor.tryNext();
                 if (change != null && change.getDocumentKey() != null) {
                     val id = change.getDocumentKey().get(ID);
@@ -386,21 +421,26 @@ public final class MongoRepositoryStore implements RepositoryStore {
         values(database).createIndex(Indexes.ascending(ID_PDP_ID, EXPIRES_AT),
                 new IndexOptions().partialFilterExpression(Filters.type(EXPIRES_AT, "date")));
         records(database).createIndex(Indexes.ascending(RECORDED_AT));
+        records(database).createIndex(Indexes.ascending(ID_PDP_ID, ID_SEQUENCE));
         receipts(database).createIndex(Indexes.ascending(COMMITTED_AT));
     }
 
+    /**
+     * Deletes old records and receipts once a minute. A failure does not fail
+     * what was done before. It is logged and tried again a minute later.
+     */
     private void trimIfDue() {
         val now = System.nanoTime();
         if (now - nextTrim < 0) {
             return;
         }
+        nextTrim = now + TRIM_INTERVAL.toNanos();
         try {
             val database = database();
             records(database).deleteMany(olderThan(RECORDED_AT, retentionMillis));
             receipts(database).deleteMany(olderThan(COMMITTED_AT, receiptRetentionMillis));
-            nextTrim = now + TRIM_INTERVAL.toNanos();
         } catch (MongoException | IllegalStateException e) {
-            throw failed(e);
+            trimFailureLog.warn(ERROR_TRIM_FAILED, errorCode(e));
         }
     }
 
@@ -443,11 +483,14 @@ public final class MongoRepositoryStore implements RepositoryStore {
         val all  = new ArrayList<RecordedTransaction>();
         var page = page(session, database, pdpId, sequenceNumber, point);
         all.addAll(page.transactions());
-        while (page.complete() && page.more()) {
+        while (page.complete() && page.more() && all.size() < MOST_READ) {
             page = page(session, database, pdpId, all.getLast().sequenceNumber(), point);
             all.addAll(page.transactions());
         }
-        return page.complete() ? new RecordedTransactions(all, true, false) : RecordedTransactions.MISSING;
+        if (!page.complete() || page.more()) {
+            return RecordedTransactions.MISSING;
+        }
+        return new RecordedTransactions(all, true, false);
     }
 
     /**
