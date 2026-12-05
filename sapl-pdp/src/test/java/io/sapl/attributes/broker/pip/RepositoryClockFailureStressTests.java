@@ -127,13 +127,17 @@ class RepositoryClockFailureStressTests {
                         .as("the latest values of %s", subscriber.id).containsOnly(last));
             });
             assertThat(failures).as("failures of the workers and of the subscribers").isEmpty();
+            repository.subscribersLeave.set(true);
             subscribers.forEach(RecordingSubscriber::close);
         }
         assertThat(clockFailures).as("times the clock threw during the outages").hasPositiveValue();
         assertThat(errorsObserved).as("error values the subscribers observed").hasValue(0);
-        assertThat(repository.subscribed).as("keys subscribed at the repository").hasPositiveValue();
-        assertThat(repository.unsubscribed).as("subscriptions taken back after the broker is closed")
-                .hasValue(repository.subscribed.get());
+        // The stable subscribers depend on every address throughout, so none is taken back and subscribed again.
+        assertThat(repository.unsubscribedWhileNeeded).as("addresses taken back while subscribers depend on them")
+                .isEmpty();
+        assertThat(repository.subscribed).as("keys subscribed at the repository").hasValue(NUMBER_OF_INVOCATIONS);
+        assertThat(repository.unsubscribed).as("subscriptions taken back once the subscribers left")
+                .hasValue(NUMBER_OF_INVOCATIONS);
     }
 
     private static List<AttributeFinderInvocation> invocations() {
@@ -211,10 +215,12 @@ class RepositoryClockFailureStressTests {
      * transaction and counts how often addresses are subscribed and taken back.
      */
     private static final class PublishingRepository implements AttributeRepository {
-        final AtomicInteger                  subscribed   = new AtomicInteger();
-        final AtomicInteger                  unsubscribed = new AtomicInteger();
-        private final AttributeRepository    delegate     = new InMemoryAttributeRepository();
-        private final List<AttributeAddress> addresses    = new ArrayList<>(NUMBER_OF_INVOCATIONS);
+        final AtomicInteger                  subscribed              = new AtomicInteger();
+        final AtomicInteger                  unsubscribed            = new AtomicInteger();
+        final AtomicBoolean                  subscribersLeave        = new AtomicBoolean();
+        final List<AttributeAddress>         unsubscribedWhileNeeded = new CopyOnWriteArrayList<>();
+        private final AttributeRepository    delegate                = new InMemoryAttributeRepository();
+        private final List<AttributeAddress> addresses               = new ArrayList<>(NUMBER_OF_INVOCATIONS);
 
         PublishingRepository() {
             for (val invocation : invocations()) {
@@ -252,6 +258,9 @@ class RepositoryClockFailureStressTests {
         @Override
         public void unsubscribe(Set<AttributeAddress> unsubscribedAddresses) {
             unsubscribed.addAndGet(unsubscribedAddresses.size());
+            if (!subscribersLeave.get()) {
+                unsubscribedWhileNeeded.addAll(unsubscribedAddresses);
+            }
             delegate.unsubscribe(unsubscribedAddresses);
         }
 
