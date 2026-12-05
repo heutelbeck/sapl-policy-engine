@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
@@ -484,5 +485,20 @@ public abstract class AttributeRepositoryContractTests {
         reader.recorder().release();
         await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).size() >= MANY);
         assertThat(reader.recorder().changesOf(A)).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    @DisplayName("A value nested as deep as SAPL allows is kept, also with UNDEFINED at its bottom")
+    void whenValueNestedToTheLimitThenKept() {
+        var plain     = (Value) Value.of(1);
+        var undefined = (Value) Value.UNDEFINED;
+        for (var level = 1; level < ValueJsonMarshaller.MAX_DEPTH; level++) {
+            plain     = Value.ofArray(plain);
+            undefined = Value.ofArray(undefined);
+        }
+        val writer = application(Recorder.recording());
+        writer.publish(new Put(A, plain), new Put(B, undefined));
+        assertThat(application(Recorder.recording()).subscribe(A, B))
+                .isEqualTo(Map.of(A, new Present(plain), B, new Present(undefined)));
     }
 }
