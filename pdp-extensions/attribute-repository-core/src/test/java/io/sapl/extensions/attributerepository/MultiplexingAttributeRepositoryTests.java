@@ -23,6 +23,7 @@ import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.entry;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
@@ -89,6 +90,20 @@ class MultiplexingAttributeRepositoryTests {
         multiplexer.use("alpha", own);
 
         assertThat(List.of(answerOf(ALPHA), answerOf(BETA))).containsExactly(TWO, ONE);
+    }
+
+    @Test
+    @DisplayName("A read, a page and a count go to the repository the PDP id uses")
+    void whenReadThenFromTheRepositoryThePdpIdUses() {
+        val own = new InMemoryAttributeRepository();
+        assertThat(List.of(publish(own, ALPHA, TWO), publish(shared, ALPHA, ONE), publish(shared, BETA, ONE)))
+                .containsOnly(APPLIED);
+
+        multiplexer.use("alpha", own);
+
+        assertThat(List.of(multiplexer.get(ALPHA), multiplexer.get(BETA))).containsExactly(TWO, ONE);
+        assertThat(multiplexer.list("alpha", 0, 10)).containsExactly(entry(ALPHA, TWO.value()));
+        assertThat(List.of(multiplexer.count("alpha"), multiplexer.count("beta"))).containsExactly(1L, 1L);
     }
 
     @Test

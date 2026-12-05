@@ -19,9 +19,12 @@ package io.sapl.extensions.attributerepository;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -172,6 +175,18 @@ final class FakeDatabase {
         return new StoreRead(sequenceNumbers.getOrDefault(pdpId, RepositoryStore.NO_TRANSACTION), values);
     }
 
+    private synchronized SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
+        val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
+        rows.entrySet().stream().filter(entry -> entry.getKey().pdpId().equals(pdpId))
+                .sorted(Comparator.comparing(entry -> AttributeEncoding.addressText(entry.getKey()))).skip(offset)
+                .limit(limit).forEach(entry -> page.put(entry.getKey(), entry.getValue().value()));
+        return page;
+    }
+
+    private synchronized long count(String pdpId) {
+        return rows.keySet().stream().filter(address -> address.pdpId().equals(pdpId)).count();
+    }
+
     private record Row(Present value, @Nullable Long expiresAt) {
 
         static StoredValue stored(@Nullable Row row, long now) {
@@ -248,6 +263,18 @@ final class FakeDatabase {
             val read = FakeDatabase.this.read(pdpId, addresses);
             afterRead.get().run();
             return read;
+        }
+
+        @Override
+        public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
+            requireReachable();
+            return FakeDatabase.this.list(pdpId, offset, limit);
+        }
+
+        @Override
+        public long count(String pdpId) {
+            requireReachable();
+            return FakeDatabase.this.count(pdpId);
         }
 
         @Override

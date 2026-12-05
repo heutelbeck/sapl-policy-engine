@@ -28,11 +28,16 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
@@ -41,6 +46,7 @@ import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
@@ -58,8 +64,10 @@ import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The guarantees of an attribute repository on a database, for every
@@ -573,5 +581,103 @@ public abstract class AttributeRepositoryContractTests {
         writer.publish(new Put(A, plain), new Put(B, undefined));
         assertThat(application(Recorder.recording()).subscribe(A, B))
                 .isEqualTo(Map.of(A, new Present(plain), B, new Present(undefined)));
+    }
+
+    @Test
+    @DisplayName("A read finds the value another application published, and absent where there is none")
+    void whenReadThenValueOfAnotherApplicationOrAbsent() {
+        application(Recorder.recording()).publish(put(A, ONE));
+        val reader = application(Recorder.recording()).repository();
+        assertThat(List.of(reader.get(A), reader.get(B))).containsExactly(ONE, ABSENT);
+    }
+
+    @Test
+    @DisplayName("The values of a PDP id are listed page by page in one order, each once, counted, and without those of another PDP id")
+    void whenListedThenEveryValueOncePageByPageInOneOrder() {
+        val writer    = application(Recorder.recording());
+        val addresses = new ArrayList<AttributeAddress>();
+        for (var index = 0; index < 5; index++) {
+            addresses.add(address("test.listed" + index));
+            writer.publish(put(addresses.getLast(), present(index)));
+        }
+        writer.publish(put(new AttributeAddress(null, A.name(), List.of(), OTHER_PDP_ID), ONE));
+        val reader = application(Recorder.recording()).repository();
+        val pages  = List.of(reader.list(PDP_ID, 0, 2), reader.list(PDP_ID, 2, 2), reader.list(PDP_ID, 4, 2));
+        val listed = new ArrayList<AttributeAddress>();
+        val values = new HashMap<AttributeAddress, Value>();
+        pages.forEach(page -> {
+            listed.addAll(page.keySet());
+            values.putAll(page);
+        });
+        assertThat(pages).extracting(Map::size).containsExactly(2, 2, 1);
+        assertThat(listed).containsExactlyElementsOf(reader.list(PDP_ID, 0, 5).keySet())
+                .containsExactlyInAnyOrderElementsOf(addresses);
+        assertThat(values)
+                .allSatisfy((address, value) -> assertThat(value).isEqualTo(Value.of(addresses.indexOf(address))));
+        assertThat(List.of(reader.count(PDP_ID), reader.count(OTHER_PDP_ID))).containsExactly(5L, 1L);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("readings")
+    @DisplayName("A value whose time to live passed is neither read, listed nor counted, also when nobody subscribed it")
+    void whenTimeToLivePassedThenNeitherReadListedNorCounted(String reading,
+            Consumer<PersistentAttributeRepository> seesOnlyB) {
+        val application = application(Recorder.recording());
+        application.publish(putLimited(A, ONE, Duration.ofMillis(300)), put(B, TWO));
+        await().pollDelay(Duration.ofMillis(600)).atMost(WAIT).until(() -> true);
+        seesOnlyB.accept(application.repository());
+    }
+
+    static Stream<Arguments> readings() {
+        return Stream.of(
+                arguments("read",
+                        (Consumer<PersistentAttributeRepository>) reader -> assertThat(reader.get(A))
+                                .isEqualTo(ABSENT)),
+                arguments("listed",
+                        (Consumer<PersistentAttributeRepository>) reader -> assertThat(reader.list(PDP_ID, 0, 1))
+                                .containsOnlyKeys(B)),
+                arguments("counted",
+                        (Consumer<PersistentAttributeRepository>) reader -> assertThat(reader.count(PDP_ID)).isOne()));
+    }
+
+    @Test
+    @DisplayName("A page with a negative offset or a limit below one is a programming error")
+    void whenPageInvalidThenThrows() {
+        val reader = application(Recorder.recording()).repository();
+        assertThatIllegalArgumentException().isThrownBy(() -> reader.list(PDP_ID, -1, 1))
+                .withMessage(PersistentAttributeRepository.ERROR_INVALID_PAGE.formatted(-1, 1));
+        assertThatIllegalArgumentException().isThrownBy(() -> reader.list(PDP_ID, 0, 0))
+                .withMessage(PersistentAttributeRepository.ERROR_INVALID_PAGE.formatted(0, 0));
+    }
+
+    @Test
+    @DisplayName("A read that cannot reach the database is unavailable and makes subscribed addresses unavailable, and afterwards reads work again")
+    void whenDatabaseUnreachableThenReadsUnavailableAndAfterwardsRecovered() {
+        val application = application(Recorder.recording());
+        application.publish(put(A, ONE));
+        application.subscribe(B);
+        val reader = application.repository();
+        setReachable(application.store(), false);
+        assertThat(reader.get(A)).isInstanceOf(Unavailable.class);
+        assertThat(application.recorder().changesOf(B)).singleElement().isInstanceOf(Unavailable.class);
+        assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
+                .isThrownBy(() -> reader.list(PDP_ID, 0, 1));
+        assertThatExceptionOfType(AttributeRepositoryUnavailableException.class).isThrownBy(() -> reader.count(PDP_ID));
+        setReachable(application.store(), true);
+        await().atMost(WAIT).until(() -> ONE.equals(reader.get(A)));
+        assertThat(reader.count(PDP_ID)).isOne();
+    }
+
+    @Test
+    @DisplayName("After close a read is unavailable and listing and counting fail as unavailable")
+    void whenClosedThenReadsUnavailable() {
+        val application = application(Recorder.recording());
+        application.publish(put(A, ONE));
+        val reader = application.repository();
+        reader.close();
+        assertThat(reader.get(A)).isInstanceOf(Unavailable.class);
+        assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
+                .isThrownBy(() -> reader.list(PDP_ID, 0, 1)).withMessage(PersistentAttributeRepository.ERROR_CLOSED);
+        assertThatExceptionOfType(AttributeRepositoryUnavailableException.class).isThrownBy(() -> reader.count(PDP_ID));
     }
 }

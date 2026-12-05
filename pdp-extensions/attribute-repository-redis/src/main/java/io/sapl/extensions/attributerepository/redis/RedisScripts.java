@@ -27,7 +27,9 @@ import lombok.experimental.UtilityClass;
  * Every key of a PDP id starts with the hash tag {@code {<prefix>:<pdpId>}},
  * so that all of them lie in one slot of a cluster:
  * {@code ...:values} is a hash from the text of an address to the text of its
- * value, {@code ...:expires} a sorted set of the addresses with a limited time
+ * value, {@code ...:addresses} a sorted set of the text of every address that
+ * holds a value, all with the score zero so that they are listed in the order
+ * of their text, {@code ...:expires} a sorted set of the addresses with a limited time
  * to live by its end in microseconds of the Redis clock, {@code ...:sequence}
  * the last sequence number and {@code ...:transactions} a stream with the
  * record of every transaction under the id {@code <sequence number>-0}.
@@ -104,18 +106,18 @@ class RedisScripts {
 
     /**
      * Commits a transaction unless its id was committed before. Keys: values,
-     * expires, sequence, transactions, receipt. Arguments: PDP id, channel,
+     * expires, sequence, transactions, addresses, receipt. Arguments: PDP id, channel,
      * operations as JSON, receipt lifetime in milliseconds, record retention
      * in microseconds. Returns the sequence number as text.
      */
     static final String COMMIT = COMMON
             + """
-                    local known = redis.call('GET', KEYS[5])
+                    local known = redis.call('GET', KEYS[6])
                     if known then return known end
                     local operations = cjson.decode(ARGV[3])
                     local refused = denied({{'HSET', KEYS[1], 'a', 'v'}, {'HDEL', KEYS[1], 'a'}, {'ZADD', KEYS[2], '0', 'a'},
                         {'ZREM', KEYS[2], 'a'}, {'INCR', KEYS[3]}, {'XADD', KEYS[4], '1-0', 'changes', '[]', 'at', '0'},
-                        {'SET', KEYS[5], '1', 'PX', ARGV[4]}})
+                        {'ZADD', KEYS[5], '0', 'a'}, {'ZREM', KEYS[5], 'a'}, {'SET', KEYS[6], '1', 'PX', ARGV[4]}})
                     if refused then return redis.error_reply('NOPERM The attribute repository may not run ' .. refused .. '.') end
                     local now = now_micros()
                     local sequence_number = redis.call('INCR', KEYS[3])
@@ -128,8 +130,10 @@ class RedisScripts {
                             value = nil
                             redis.call('HDEL', KEYS[1], address)
                             redis.call('ZREM', KEYS[2], address)
+                            redis.call('ZREM', KEYS[5], address)
                         else
                             redis.call('HSET', KEYS[1], address, value)
+                            redis.call('ZADD', KEYS[5], 0, address)
                             local time_to_live = operation['timeToLive']
                             if time_to_live == nil or time_to_live == cjson.null then
                                 redis.call('ZREM', KEYS[2], address)
@@ -141,16 +145,16 @@ class RedisScripts {
                         changes[#changes + 1] = change(address, value, expires_at)
                     end
                     record(KEYS[4], sequence_number, changes, now)
-                    redis.call('SET', KEYS[5], sequence_number, 'PX', ARGV[4])
+                    redis.call('SET', KEYS[6], sequence_number, 'PX', ARGV[4])
                     announce(KEYS[4], now, tonumber(ARGV[5]), ARGV[2], ARGV[1])
                     return string.format('%d', sequence_number)
                     """;
 
     /**
      * Ends at most a number of the values whose time to live has passed, as
-     * one recorded transaction. Keys: values, expires, sequence, transactions.
-     * Arguments: PDP id, channel, record retention in microseconds, the most
-     * values. Returns how many values ended.
+     * one recorded transaction. Keys: values, expires, sequence, transactions,
+     * addresses. Arguments: PDP id, channel, record retention in microseconds,
+     * the most values. Returns how many values ended.
      */
     static final String END_DUE = COMMON
             + """
@@ -158,13 +162,14 @@ class RedisScripts {
                     local due = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', string.format('%d', now), 'LIMIT', 0, ARGV[4])
                     if #due == 0 then return 0 end
                     local refused = denied({{'HDEL', KEYS[1], 'a'}, {'ZREM', KEYS[2], 'a'}, {'INCR', KEYS[3]},
-                        {'XADD', KEYS[4], '1-0', 'changes', '[]', 'at', '0'}})
+                        {'XADD', KEYS[4], '1-0', 'changes', '[]', 'at', '0'}, {'ZREM', KEYS[5], 'a'}})
                     if refused then return redis.error_reply('NOPERM The attribute repository may not run ' .. refused .. '.') end
                     local sequence_number = redis.call('INCR', KEYS[3])
                     local changes = {}
                     for _, address in ipairs(due) do
                         redis.call('HDEL', KEYS[1], address)
                         redis.call('ZREM', KEYS[2], address)
+                        redis.call('ZREM', KEYS[5], address)
                         changes[#changes + 1] = change(address, nil, nil)
                     end
                     record(KEYS[4], sequence_number, changes, now)
@@ -203,5 +208,30 @@ class RedisScripts {
                 values[#values + 1] = expires_at
             end
             return {point, string.format('%d', now), records, values}
+            """;
+
+    /**
+     * Lists one page of the values in the order of their addresses. Keys:
+     * values, expires, sequence, transactions, addresses. Arguments: offset,
+     * limit. Returns pairs of address and value.
+     */
+    static final String LIST = """
+            #!lua flags=no-writes
+            local addresses = redis.call('ZRANGEBYLEX', KEYS[5], '-', '+', 'LIMIT', ARGV[1], ARGV[2])
+            local page = {}
+            for _, address in ipairs(addresses) do
+                local value = redis.call('HGET', KEYS[1], address)
+                if value then
+                    page[#page + 1] = address
+                    page[#page + 1] = value
+                end
+            end
+            return page
+            """;
+
+    /** Counts the values. Keys: values. Returns their number. */
+    static final String COUNT = """
+            #!lua flags=no-writes
+            return redis.call('HLEN', KEYS[1])
             """;
 }

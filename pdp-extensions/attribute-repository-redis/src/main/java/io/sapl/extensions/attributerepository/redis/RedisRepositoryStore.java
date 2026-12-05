@@ -20,8 +20,10 @@ package io.sapl.extensions.attributerepository.redis;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -37,6 +39,7 @@ import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
@@ -219,6 +222,28 @@ public final class RedisRepositoryStore implements RepositoryStore {
         return new StoreRead(read.sequenceNumber(), read.values());
     }
 
+    @Override
+    public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
+        val answer = run(RedisScripts.LIST, ScriptOutputType.MULTI, keysOf(pdpId, null), Integer.toString(offset),
+                Integer.toString(limit));
+        if (!(answer instanceof List<?> pairs)) {
+            throw new IllegalStateException(ERROR_UNEXPECTED_ANSWER);
+        }
+        val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
+        for (var index = 0; index + 1 < pairs.size(); index += 2) {
+            val address = AttributeEncoding.addressFromText(String.valueOf(pairs.get(index)), pdpId);
+            if (address != null) {
+                page.put(address, AttributeEncoding.valueFromText(String.valueOf(pairs.get(index + 1))));
+            }
+        }
+        return page;
+    }
+
+    @Override
+    public long count(String pdpId) {
+        return parseLong(run(RedisScripts.COUNT, ScriptOutputType.INTEGER, keysOf(pdpId, null)));
+    }
+
     /**
      * Stops the subscriber and waits for it a bounded time before the
      * connections close, so that it does not open one while they close.
@@ -311,7 +336,8 @@ public final class RedisRepositoryStore implements RepositoryStore {
 
     private String[] keysOf(String pdpId, @Nullable UUID transactionId) {
         val tag  = "{" + prefix + ":" + pdpId + "}:";
-        val keys = new ArrayList<>(List.of(tag + "values", tag + "expires", tag + "sequence", tag + "transactions"));
+        val keys = new ArrayList<>(
+                List.of(tag + "values", tag + "expires", tag + "sequence", tag + "transactions", tag + "addresses"));
         if (transactionId != null) {
             keys.add(tag + "receipt:" + transactionId);
         }

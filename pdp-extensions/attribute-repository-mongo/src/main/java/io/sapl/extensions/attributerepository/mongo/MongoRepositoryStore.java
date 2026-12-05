@@ -22,8 +22,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -56,6 +58,7 @@ import com.mongodb.client.model.Sorts;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.TimeToLive.Limited;
@@ -119,6 +122,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
     private static final String   PDP_ID              = "pdpId";
     private static final String   KEY                 = "key";
     private static final String   ID_PDP_ID           = "_id.pdpId";
+    private static final String   ID_KEY              = "_id.key";
     private static final String   ID_SEQUENCE         = "_id.sequenceNumber";
     private static final String   VALUE               = "value";
     private static final String   EXPIRES_AT          = "expiresAt";
@@ -334,6 +338,28 @@ public final class MongoRepositoryStore implements RepositoryStore {
     }
 
     @Override
+    public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
+        return inTransaction(WRITING, (session, database) -> {
+            val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
+            for (val document : values(database).find(session, Filters.eq(ID_PDP_ID, pdpId))
+                    .sort(Sorts.ascending(ID_KEY)).skip(offset).limit(limit)) {
+                val address = AttributeEncoding.addressFromText(document.get(ID, Document.class).getString(KEY), pdpId);
+                if (address != null) {
+                    page.put(address, document.get(VALUE) instanceof String text ? AttributeEncoding.valueFromText(text)
+                            : AttributeEncoding.MALFORMED);
+                }
+            }
+            return page;
+        });
+    }
+
+    @Override
+    public long count(String pdpId) {
+        return inTransaction(WRITING,
+                (session, database) -> values(database).countDocuments(session, Filters.eq(ID_PDP_ID, pdpId)));
+    }
+
+    @Override
     public void close() {
         closed = true;
         val thread = watcher;
@@ -444,6 +470,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
     private void createIndexes(MongoDatabase database) {
         values(database).createIndex(Indexes.ascending(ID_PDP_ID, EXPIRES_AT),
                 new IndexOptions().partialFilterExpression(Filters.type(EXPIRES_AT, "date")));
+        values(database).createIndex(Indexes.ascending(ID_PDP_ID, ID_KEY));
         records(database).createIndex(Indexes.ascending(RECORDED_AT));
         records(database).createIndex(Indexes.ascending(ID_PDP_ID, ID_SEQUENCE));
         receipts(database).createIndex(Indexes.ascending(COMMITTED_AT));

@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -48,6 +49,7 @@ import com.mongodb.client.model.Filters;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.TimeToLive;
@@ -363,6 +365,16 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
         @Override
         public StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
             return store.read(pdpId, addresses);
+        }
+
+        @Override
+        public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
+            return store.list(pdpId, offset, limit);
+        }
+
+        @Override
+        public long count(String pdpId) {
+            return store.count(pdpId);
         }
 
         @Override

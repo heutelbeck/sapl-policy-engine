@@ -24,8 +24,10 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -39,6 +41,7 @@ import org.postgresql.PGConnection;
 
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
@@ -217,6 +220,40 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             val point = point(connection, pdpId);
             return new StoreRead(point.sequenceNumber(), values(connection, pdpId, addresses, point));
         }));
+    }
+
+    @Override
+    public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
+        return withConnection(connection -> {
+            val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
+            try (val statement = connection.prepareStatement(sql(PostgresSchema.LIST))) {
+                statement.setString(1, pdpId);
+                statement.setInt(2, offset);
+                statement.setInt(3, limit);
+                try (val result = statement.executeQuery()) {
+                    while (result.next()) {
+                        val address = AttributeEncoding.addressFromText(result.getString(1), pdpId);
+                        if (address != null) {
+                            page.put(address, AttributeEncoding.valueFromText(result.getString(2)));
+                        }
+                    }
+                }
+            }
+            return page;
+        });
+    }
+
+    @Override
+    public long count(String pdpId) {
+        return withConnection(connection -> {
+            try (val statement = connection.prepareStatement(sql(PostgresSchema.COUNT))) {
+                statement.setString(1, pdpId);
+                try (val result = statement.executeQuery()) {
+                    result.next();
+                    return result.getLong(1);
+                }
+            }
+        });
     }
 
     /**

@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -32,8 +33,12 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryReader;
+import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.RepositoryCallbacks;
 import io.sapl.attributes.repository.RepositoryListener;
@@ -59,11 +64,16 @@ import lombok.val;
  * the callbacks on one thread, in the order the multiplexer took them in. So
  * the answer of a new repository can never overtake what the replaced one told
  * before.
+ * <p>
+ * A read goes to the repository the PDP id uses at the moment. A read that
+ * meets a replacement may find its repository closed and fail as unavailable.
  *
  * @since 5.0.0
  */
 @Slf4j
-public final class MultiplexingAttributeRepository implements AttributeRepository {
+public final class MultiplexingAttributeRepository implements AttributeRepository, AttributeRepositoryReader {
+
+    static final String ERROR_NOT_READABLE = "The attribute repository of the PDP id %s cannot be read.";
 
     private final AttributeRepository shared;
     private final RepositoryCallbacks callbacks = new RepositoryCallbacks(log);
@@ -371,6 +381,45 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
         } finally {
             lock.unlock();
         }
+    }
+
+    @Override
+    public AttributeValue get(@NonNull AttributeAddress address) {
+        try {
+            return readerOf(address.pdpId()).get(address);
+        } catch (AttributeRepositoryUnavailableException e) {
+            return new Unavailable(Value.error(e.getMessage()));
+        }
+    }
+
+    @Override
+    public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, int offset, int limit) {
+        return readerOf(pdpId).list(pdpId, offset, limit);
+    }
+
+    @Override
+    public long count(@NonNull String pdpId) {
+        return readerOf(pdpId).count(pdpId);
+    }
+
+    /**
+     * The repository a PDP id uses, to read from it outside the lock, since a
+     * read waits.
+     *
+     * @throws AttributeRepositoryUnavailableException if it cannot be read
+     */
+    private AttributeRepositoryReader readerOf(String pdpId) {
+        final AttributeRepository repository;
+        lock.lock();
+        try {
+            repository = repositoryOf(pdpId);
+        } finally {
+            lock.unlock();
+        }
+        if (repository instanceof AttributeRepositoryReader reader) {
+            return reader;
+        }
+        throw new AttributeRepositoryUnavailableException(ERROR_NOT_READABLE.formatted(pdpId));
     }
 
     /** Guarded by {@link #lock}. */

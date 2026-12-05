@@ -20,6 +20,7 @@ package io.sapl.extensions.attributerepository;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.UUID;
 
@@ -117,6 +118,29 @@ public interface RepositoryStore extends AutoCloseable {
      * @return the attribute value of every given address, and the point
      */
     StoreRead read(String pdpId, Set<AttributeAddress> addresses);
+
+    /**
+     * Reads one page of the values of a PDP id, in an order of the database
+     * that stays the same while the values do not change. A value whose time
+     * to live has passed may be listed until it is ended. An address the
+     * database holds in a form it cannot read is left out.
+     *
+     * @param pdpId the PDP id
+     * @param offset how many values of the order to skip, at least zero
+     * @param limit how many values to list at most, at least one
+     * @return the attribute value per address, in the order of the database,
+     * {@link AttributeEncoding#MALFORMED} for a value it cannot read
+     */
+    SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit);
+
+    /**
+     * Counts the values of a PDP id. A value whose time to live has passed
+     * counts until it is ended.
+     *
+     * @param pdpId the PDP id
+     * @return the number of addresses of the PDP id that hold a value
+     */
+    long count(String pdpId);
 
     /** Stops watching and releases the connections. Never throws. */
     @Override

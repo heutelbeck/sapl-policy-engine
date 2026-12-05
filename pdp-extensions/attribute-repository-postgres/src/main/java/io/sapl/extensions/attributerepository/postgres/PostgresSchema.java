@@ -324,6 +324,13 @@ class PostgresSchema {
                               AND a.address = r.address
             """;
 
+    static final String LIST = """
+            SELECT a.address, a.value FROM {p}_values a WHERE a.pdp_id = ?
+            ORDER BY a.address_hash, a.address OFFSET ? LIMIT ?
+            """;
+
+    static final String COUNT = "SELECT count(*) FROM {p}_values a WHERE a.pdp_id = ?";
+
     static final String CHANNEL = "{p}_transactions";
 
     /**

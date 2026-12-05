@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -28,12 +29,16 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 
@@ -41,7 +46,11 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepositoryReader;
+import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Absent;
+import io.sapl.attributes.repository.AttributeValue.Present;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
@@ -107,6 +116,14 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * same happens if the database no longer holds records the repository would
  * need. On close it tries the held transactions once more.
  * <p>
+ * A read waits for the worker and then reads the database, so it reflects
+ * every transaction published before it at this repository. Before it lists
+ * or counts the values of a PDP id, it asks the database to end those whose
+ * time to live has passed. A read that fails makes the database unreachable,
+ * as every other failure does. While the database cannot be reached, a read
+ * fails at once. A listener or a callback of this repository never reads from
+ * it, since the read would wait for the worker that runs it.
+ * <p>
  * The listener and every callback run on the worker, or a callback on the
  * caller. Whatever they throw is caught and logged, and an interrupt flag they
  * leave set is cleared. The worker ends only by closing.
@@ -114,12 +131,13 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * @since 5.0.0
  */
 @Slf4j
-public final class PersistentAttributeRepository implements AttributeRepository {
+public final class PersistentAttributeRepository implements AttributeRepository, AttributeRepositoryReader {
 
     static final String ERROR_CLOSED                 = "The attribute repository is closed.";
     static final String ERROR_DATABASE_FAILED        = "The attribute repository cannot use its database and tries again in {} ms: {}";
     static final String ERROR_DATABASE_UNREACHABLE   = "The database of the attribute repository cannot be reached.";
     static final String ERROR_DURATION_NOT_POSITIVE  = "The %s of an attribute repository must be longer than zero.";
+    static final String ERROR_INVALID_PAGE           = "The offset must be at least zero and the limit at least one, but they are %d and %d.";
     static final String ERROR_JOB_FAILED             = "The attribute repository failed to perform a job and goes on with the next one.";
     static final String ERROR_OUTCOME_UNKNOWN        = "The attribute repository closed before it learned whether a transaction took effect. It reports it as rejected, but the database may hold it.";
     static final String ERROR_RETRY_DELAYS_UNORDERED = "The first retry delay of an attribute repository must not be longer than the longest.";
@@ -267,8 +285,71 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     }
 
     @Override
+    public AttributeValue get(@NonNull AttributeAddress address) {
+        try {
+            return read(() -> {
+                val stored     = store.read(address.pdpId(), Set.of(address)).values().get(address);
+                val timeToLive = stored == null ? null : stored.timeToLive();
+                if (stored == null || (timeToLive != null && (timeToLive.isNegative() || timeToLive.isZero()))) {
+                    return ABSENT;
+                }
+                return stored.value();
+            });
+        } catch (AttributeRepositoryUnavailableException e) {
+            return new Unavailable(Value.error(e.getMessage()));
+        }
+    }
+
+    @Override
+    public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, int offset, int limit) {
+        if (offset < 0 || limit < 1) {
+            throw new IllegalArgumentException(ERROR_INVALID_PAGE.formatted(offset, limit));
+        }
+        return read(() -> {
+            store.endDue(pdpId);
+            val page = new LinkedHashMap<AttributeAddress, Value>();
+            store.list(pdpId, offset, limit).forEach((address, value) -> {
+                switch (value) {
+                case Present(var present)    -> page.put(address, present);
+                case Unavailable(var reason) -> page.put(address, reason);
+                case Absent ignored          -> {
+                    // a store lists only addresses that hold a value
+                }
+                }
+            });
+            return Collections.unmodifiableSequencedMap(page);
+        });
+    }
+
+    @Override
+    public long count(@NonNull String pdpId) {
+        return read(() -> {
+            store.endDue(pdpId);
+            return store.count(pdpId);
+        });
+    }
+
+    @Override
     public void close() {
         jobs.close(new Close());
+    }
+
+    /**
+     * Hands over a read to the worker and waits for its result.
+     *
+     * @throws AttributeRepositoryUnavailableException if the repository is
+     * closed or its database cannot be reached
+     */
+    private <T> T read(Supplier<T> query) {
+        val read = new Read<>(query, new CompletableFuture<T>());
+        if (!jobs.handOverUnlessStopped(read)) {
+            throw new AttributeRepositoryUnavailableException(ERROR_CLOSED);
+        }
+        try {
+            return read.result().join();
+        } catch (CompletionException e) {
+            throw new AttributeRepositoryUnavailableException(e.getCause().getMessage());
+        }
     }
 
     private void work() {
@@ -300,6 +381,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             case Subscribe subscription  -> subscribe(subscription);
             case Unsubscribe unsubscribe -> unsubscribe(unsubscribe);
             case Recorded recorded       -> recorded(recorded);
+            case Read<?> read            -> performRead(read);
             case Close ignored           -> throw new IllegalStateException(ERROR_CLOSED);
             }
         });
@@ -474,6 +556,23 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
             becomeUnreachable(e);
             return false;
+        }
+    }
+
+    /**
+     * Performs a read on the database. A failure makes the database
+     * unreachable, and the read fails.
+     */
+    private void performRead(Read<?> read) {
+        if (!reachable) {
+            read.fail(ERROR_DATABASE_UNREACHABLE);
+            return;
+        }
+        try {
+            read.answer();
+        } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
+            becomeUnreachable(e);
+            read.fail(ERROR_DATABASE_UNREACHABLE);
         }
     }
 
@@ -801,6 +900,8 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             answer(apply, REJECTED_CLOSED);
         } else if (job instanceof Subscribe subscription) {
             callbacks.tell(subscription.answer(), allOf(subscription.addresses(), CLOSED_VALUE));
+        } else if (job instanceof Read<?> read) {
+            read.fail(ERROR_CLOSED);
         }
     }
 
@@ -841,7 +942,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         };
     }
 
-    private sealed interface Job permits Apply, Subscribe, Unsubscribe, Recorded, Close {
+    private sealed interface Job permits Apply, Subscribe, Unsubscribe, Recorded, Read, Close {
     }
 
     private record Apply(UUID id, Transaction transaction, Consumer<PublishResult> callback) implements Job {}
@@ -856,6 +957,18 @@ public final class PersistentAttributeRepository implements AttributeRepository 
 
     /** Transactions of a PDP id were recorded, or of any PDP id if it is {@code null}. */
     private record Recorded(@Nullable String pdpId) implements Job {}
+
+    /** A read whose result the caller waits for. */
+    private record Read<T>(Supplier<T> query, CompletableFuture<T> result) implements Job {
+
+        void answer() {
+            result.complete(query.get());
+        }
+
+        void fail(String reason) {
+            result.completeExceptionally(new AttributeRepositoryUnavailableException(reason));
+        }
+    }
 
     private record Close() implements Job {}
 }
