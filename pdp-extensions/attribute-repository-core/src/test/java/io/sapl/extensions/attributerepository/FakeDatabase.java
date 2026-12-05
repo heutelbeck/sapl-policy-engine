@@ -165,24 +165,11 @@ final class FakeDatabase {
         return new RecordedTransactions(transactions, true, after.size() > PAGE_SIZE);
     }
 
-    private RecordedTransactions allTransactionsAfter(String pdpId, long sequenceNumber) {
-        val all  = new ArrayList<RecordedTransaction>();
-        var page = transactionsAfter(pdpId, sequenceNumber);
-        all.addAll(page.transactions());
-        while (page.complete() && page.more()) {
-            page = transactionsAfter(pdpId, all.getLast().sequenceNumber());
-            all.addAll(page.transactions());
-        }
-        return page.complete() ? new RecordedTransactions(all, true, false) : RecordedTransactions.MISSING;
-    }
-
-    private synchronized StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses) {
-        val transactions = sequenceNumber == null ? RecordedTransactions.NONE
-                : allTransactionsAfter(pdpId, sequenceNumber);
-        val now          = System.nanoTime();
-        val values       = new HashMap<AttributeAddress, StoredValue>();
+    private synchronized StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
+        val now    = System.nanoTime();
+        val values = new HashMap<AttributeAddress, StoredValue>();
         addresses.forEach(address -> values.put(address, Row.stored(rows.get(address), now)));
-        return new StoreRead(sequenceNumbers.getOrDefault(pdpId, RepositoryStore.NO_TRANSACTION), transactions, values);
+        return new StoreRead(sequenceNumbers.getOrDefault(pdpId, RepositoryStore.NO_TRANSACTION), values);
     }
 
     private record Row(Present value, @Nullable Long expiresAt) {
@@ -247,9 +234,9 @@ final class FakeDatabase {
         }
 
         @Override
-        public StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses) {
+        public StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
             requireReachable();
-            return FakeDatabase.this.read(pdpId, sequenceNumber, addresses);
+            return FakeDatabase.this.read(pdpId, addresses);
         }
 
         @Override

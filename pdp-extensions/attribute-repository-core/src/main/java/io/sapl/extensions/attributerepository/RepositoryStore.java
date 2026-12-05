@@ -106,18 +106,13 @@ public interface RepositoryStore extends AutoCloseable {
     RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber);
 
     /**
-     * Reads attribute values of a PDP id at one point of its order, and all
-     * recorded transactions up to this point. A store that would have to read
-     * too many of them may say that they are missing instead. The repository
-     * then reports the values it read.
+     * Reads attribute values of a PDP id at one point of its order.
      *
      * @param pdpId the PDP id
-     * @param sequenceNumber the last sequence number the repository has seen,
-     * or {@code null} if it needs no transactions
      * @param addresses the addresses to read
-     * @return the attribute value of every given address
+     * @return the attribute value of every given address, and the point
      */
-    StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses);
+    StoreRead read(String pdpId, Set<AttributeAddress> addresses);
 
     /** Stops watching and releases the connections. Never throws. */
     @Override
@@ -199,18 +194,12 @@ public interface RepositoryStore extends AutoCloseable {
      *
      * @param sequenceNumber the sequence number of the last transaction the
      * values reflect
-     * @param transactions the recorded transactions after the sequence number
-     * the repository had seen, up to this point
      * @param values the attribute value of every address that was read
      */
-    record StoreRead(
-            long sequenceNumber,
-            RecordedTransactions transactions,
-            Map<AttributeAddress, StoredValue> values) {
+    record StoreRead(long sequenceNumber, Map<AttributeAddress, StoredValue> values) {
 
         /**
          * @param sequenceNumber the sequence number the values reflect
-         * @param transactions the transactions up to this point
          * @param values the attribute value per address
          */
         public StoreRead {

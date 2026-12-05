@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,8 +68,10 @@ public abstract class AttributeRepositoryContractTests {
     /** The longest a test waits. Generous for slow CI. */
     protected static final Duration WAIT = Duration.ofSeconds(30);
 
-    protected static final String PDP_ID       = "alpha";
-    protected static final String OTHER_PDP_ID = "beta";
+    protected static final String PDP_ID             = "alpha";
+    protected static final String OTHER_PDP_ID       = "beta";
+    /** More transactions than a few pages of the database hold. */
+    protected static final int    QUIET_TRANSACTIONS = 12;
 
     protected static final AttributeAddress A    = address("test.a");
     protected static final AttributeAddress B    = address("test.b");
@@ -457,6 +460,35 @@ public abstract class AttributeRepositoryContractTests {
         });
         assertThat(first).succeedsWithin(WAIT).isEqualTo(APPLIED);
         assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
+    }
+
+    @Test
+    @DisplayName("Every transaction before a new subscription reaches the addresses subscribed before, in order")
+    void whenManyQuietTransactionsBeforeSubscriptionThenEarlierSubscriberSeesEach() {
+        val reader = application(Recorder.recording(), USUAL_CAPACITY, Duration.ofHours(1));
+        reader.subscribe(A);
+        val expected = new ArrayList<AttributeValue>();
+        for (var i = 1; i <= QUIET_TRANSACTIONS; i++) {
+            commitWithoutHint(PDP_ID, put(A, present(i)));
+            expected.add(present(i));
+        }
+        reader.subscribe(B);
+        assertThat(reader.recorder().changesOf(A)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("A published transaction is reported to its subscribed address before it is answered")
+    void whenPublishedAfterQuietTransactionsThenReportedBeforeAnswer() {
+        val application = application(Recorder.recording(), USUAL_CAPACITY, Duration.ofHours(1));
+        application.subscribe(A);
+        for (var i = 1; i <= QUIET_TRANSACTIONS; i++) {
+            commitWithoutHint(PDP_ID, put(A, present(i)));
+        }
+        val seenAtAnswer = new CompletableFuture<List<AttributeValue>>();
+        application.repository().publish(Transaction.of(put(A, present(100))),
+                ignored -> seenAtAnswer.complete(List.copyOf(application.recorder().changesOf(A))));
+        assertThat(seenAtAnswer).succeedsWithin(WAIT).asInstanceOf(InstanceOfAssertFactories.LIST)
+                .endsWith(present(100));
     }
 
     @Test

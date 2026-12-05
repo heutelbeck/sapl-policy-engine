@@ -96,7 +96,6 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private static final String   STATEMENT_TIMEOUT = "SET statement_timeout = '30s'";
     private static final String   LOCK_TIMEOUT      = "SET lock_timeout = '10s'";
     private static final String   RESET_TIMEOUTS    = "RESET statement_timeout; RESET lock_timeout";
-    private static final int      MOST_READ_RECORDS = 4 * PAGE_SIZE;
     private static final Duration MAX_RETENTION     = Duration.ofDays(3650);
 
     private final DataSource        dataSource;
@@ -206,12 +205,10 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     }
 
     @Override
-    public StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses) {
+    public StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
         return withConnection(connection -> inOnePoint(connection, () -> {
-            val point        = point(connection, pdpId);
-            val transactions = sequenceNumber == null ? RecordedTransactions.NONE
-                    : allAfter(connection, pdpId, sequenceNumber, point);
-            return new StoreRead(point.sequenceNumber(), transactions, values(connection, pdpId, addresses, point));
+            val point = point(connection, pdpId);
+            return new StoreRead(point.sequenceNumber(), values(connection, pdpId, addresses, point));
         }));
     }
 
@@ -427,21 +424,6 @@ public final class PostgresRepositoryStore implements RepositoryStore {
                 return new Point(result.getLong(1), result.getLong(2));
             }
         }
-    }
-
-    private RecordedTransactions allAfter(Connection connection, String pdpId, long sequenceNumber, Point point)
-            throws SQLException {
-        val all  = new ArrayList<RecordedTransaction>();
-        var page = page(connection, pdpId, sequenceNumber, point);
-        all.addAll(page.transactions());
-        while (page.complete() && page.more() && all.size() < MOST_READ_RECORDS) {
-            page = page(connection, pdpId, all.getLast().sequenceNumber(), point);
-            all.addAll(page.transactions());
-        }
-        if (page.more()) {
-            return RecordedTransactions.MISSING;
-        }
-        return page.complete() ? new RecordedTransactions(all, true, false) : RecordedTransactions.MISSING;
     }
 
     /**

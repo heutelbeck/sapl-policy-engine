@@ -127,7 +127,6 @@ public final class MongoRepositoryStore implements RepositoryStore {
     private static final String   CLOCK           = "clock";
     private static final String   COMMITTED_AT    = "committedAt";
     private static final int      PAGE_SIZE       = 256;
-    private static final int      MOST_READ       = 4 * PAGE_SIZE;
     private static final int      MOST_ENDED      = 1000;
     private static final Duration MAX_RETENTION   = Duration.ofDays(3650);
 
@@ -299,13 +298,10 @@ public final class MongoRepositoryStore implements RepositoryStore {
     }
 
     @Override
-    public StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses) {
+    public StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
         return inTransaction(WRITING, (session, database) -> {
-            val point        = point(session, database, pdpId);
-            val transactions = sequenceNumber == null ? RecordedTransactions.NONE
-                    : allAfter(session, database, pdpId, sequenceNumber, point);
-            return new StoreRead(point.sequenceNumber(), transactions,
-                    valuesAt(session, database, pdpId, addresses, point));
+            val point = point(session, database, pdpId);
+            return new StoreRead(point.sequenceNumber(), valuesAt(session, database, pdpId, addresses, point));
         });
     }
 
@@ -476,21 +472,6 @@ public final class MongoRepositoryStore implements RepositoryStore {
         }
         return new Point(counter.getLong(SEQUENCE_NUMBER),
                 TimeUnit.MILLISECONDS.toMicros(counter.getDate(CLOCK).getTime()));
-    }
-
-    private RecordedTransactions allAfter(ClientSession session, MongoDatabase database, String pdpId,
-            long sequenceNumber, Point point) {
-        val all  = new ArrayList<RecordedTransaction>();
-        var page = page(session, database, pdpId, sequenceNumber, point);
-        all.addAll(page.transactions());
-        while (page.complete() && page.more() && all.size() < MOST_READ) {
-            page = page(session, database, pdpId, all.getLast().sequenceNumber(), point);
-            all.addAll(page.transactions());
-        }
-        if (!page.complete() || page.more()) {
-            return RecordedTransactions.MISSING;
-        }
-        return new RecordedTransactions(all, true, false);
     }
 
     /**

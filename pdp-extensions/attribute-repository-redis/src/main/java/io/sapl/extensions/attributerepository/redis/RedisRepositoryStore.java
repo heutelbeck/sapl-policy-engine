@@ -88,7 +88,6 @@ public final class RedisRepositoryStore implements RepositoryStore {
     private static final Duration MAX_RETRY      = Duration.ofSeconds(10);
     private static final Duration LOG_INTERVAL   = Duration.ofMinutes(1);
     private static final int      PAGE_SIZE      = 256;
-    private static final int      MOST_READ      = 4 * PAGE_SIZE;
     private static final int      MOST_ENDED     = 1000;
 
     private final Connections         connections;
@@ -196,17 +195,13 @@ public final class RedisRepositoryStore implements RepositoryStore {
 
     @Override
     public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber) {
-        val read = read(pdpId, sequenceNumber, List.of(), PAGE_SIZE);
-        return read.transactions();
+        return read(pdpId, sequenceNumber, List.of()).transactions();
     }
 
     @Override
-    public StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses) {
-        val read = read(pdpId, sequenceNumber, List.copyOf(addresses), MOST_READ);
-        if (read.transactions().more()) {
-            return new StoreRead(read.sequenceNumber(), RecordedTransactions.MISSING, read.values());
-        }
-        return read;
+    public StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
+        val read = read(pdpId, null, List.copyOf(addresses));
+        return new StoreRead(read.sequenceNumber(), read.values());
     }
 
     @Override
@@ -222,11 +217,11 @@ public final class RedisRepositoryStore implements RepositoryStore {
         closeQuietly(connections);
     }
 
-    private StoreRead read(String pdpId, @Nullable Long sequenceNumber, List<AttributeAddress> addresses,
-            int mostRecords) {
+    /** Reads at one point the records after a sequence number, at most one page, and the values of addresses. */
+    private ScriptRead read(String pdpId, @Nullable Long sequenceNumber, List<AttributeAddress> addresses) {
         val arguments = new ArrayList<String>();
         arguments.add(sequenceNumber == null ? "" : Long.toString(sequenceNumber));
-        arguments.add(Integer.toString(mostRecords));
+        arguments.add(Integer.toString(PAGE_SIZE));
         addresses.forEach(address -> arguments.add(AttributeEncoding.addressText(address)));
         val answer = run(RedisScripts.READ, ScriptOutputType.MULTI, keysOf(pdpId, null),
                 arguments.toArray(String[]::new));
@@ -237,7 +232,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
         val point        = parseLong(parts.get(0));
         val nowMicros    = parseLong(parts.get(1));
         val transactions = sequenceNumber == null ? RecordedTransactions.NONE
-                : transactions(pdpId, sequenceNumber, point, records, nowMicros, mostRecords);
+                : transactions(pdpId, sequenceNumber, point, records, nowMicros);
         val stored       = new HashMap<AttributeAddress, StoredValue>();
         for (var index = 0; index < addresses.size(); index++) {
             val text      = values.get(2 * index);
@@ -247,7 +242,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
                             : RecordEncoding.stored(AttributeEncoding.valueFromText(text.toString()),
                                     expiresAt == null ? null : parseLong(expiresAt), nowMicros));
         }
-        return new StoreRead(point, transactions, stored);
+        return new ScriptRead(point, transactions, stored);
     }
 
     /**
@@ -255,7 +250,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
      * them incomplete.
      */
     private static RecordedTransactions transactions(String pdpId, long sequenceNumber, long point, List<?> records,
-            long nowMicros, int mostRecords) {
+            long nowMicros) {
         if (point == sequenceNumber) {
             return RecordedTransactions.NONE;
         }
@@ -274,7 +269,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
             transactions.add(new RecordedTransaction(number, changes));
             expected++;
         }
-        val last = Math.min(point, sequenceNumber + mostRecords);
+        val last = Math.min(point, sequenceNumber + PAGE_SIZE);
         if (expected != last + 1) {
             return RecordedTransactions.MISSING;
         }
@@ -423,4 +418,10 @@ public final class RedisRepositoryStore implements RepositoryStore {
             // Nothing to release unless an implementation says otherwise.
         }
     }
+
+    /** What the read script told. */
+    private record ScriptRead(
+            long sequenceNumber,
+            RecordedTransactions transactions,
+            Map<AttributeAddress, StoredValue> values) {}
 }

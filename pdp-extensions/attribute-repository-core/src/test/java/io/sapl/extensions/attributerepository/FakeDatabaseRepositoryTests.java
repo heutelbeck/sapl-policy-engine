@@ -35,10 +35,12 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
+import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -142,8 +144,8 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     }
 
     @Test
-    @DisplayName("A held transaction being committed again does not count as waiting")
-    void whenHeldTransactionRetriedThenItDoesNotTakeTheOnlyPlace() throws InterruptedException {
+    @DisplayName("A transaction takes its place until it is answered, also while it is committed again")
+    void whenHeldTransactionRetriedThenItKeepsItsPlaceUntilAnswered() throws InterruptedException {
         val application = application(Recorder.recording(), 1);
         val store       = (FakeDatabase.Store) application.store();
         val gate        = new CountDownLatch(1);
@@ -157,10 +159,12 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         assertThat(store.commitEntered.await(WAIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
         val second = new CompletableFuture<PublishResult>();
         application.repository().publish(Transaction.of(new Put(B, Value.of(2))), second::complete);
-        assertThat(second).isNotDone();
+        assertThat(second).isCompletedWithValue(new Rejected(QUEUE_FULL));
         gate.countDown();
         assertThat(first).succeedsWithin(WAIT).isEqualTo(APPLIED);
-        assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        val third = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(B, Value.of(3))), third::complete);
+        assertThat(third).succeedsWithin(WAIT).isEqualTo(APPLIED);
     }
 
     @Test
