@@ -28,6 +28,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
@@ -114,6 +116,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
 
     /** Whether the last connection of the listener got as far as listening, so that retrying starts over. */
     private boolean                       listenedLastTime;
+    private final CountDownLatch          closing = new CountDownLatch(1);
     private volatile boolean              closed;
     private volatile @Nullable Connection listening;
     private volatile @Nullable Thread     listener;
@@ -225,9 +228,9 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     @Override
     public void close() {
         closed = true;
+        closing.countDown();
         val thread = listener;
         if (thread != null) {
-            thread.interrupt();
             try {
                 if (!thread.join(LISTENER_STOP_WAIT)) {
                     discard(listening);
@@ -276,7 +279,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
                     delay = FIRST_RETRY;
                 }
                 listeningFailureLog.warn(ERROR_LISTENING_FAILED, e.getSQLState(), delay.toMillis());
-                if (!sleep(delay)) {
+                if (!waitUnlessClosing(delay)) {
                     return;
                 }
                 delay = delay.multipliedBy(2).compareTo(MAX_RETRY) > 0 ? MAX_RETRY : delay.multipliedBy(2);
@@ -376,10 +379,16 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         }
     }
 
-    private static boolean sleep(Duration delay) {
+    /**
+     * Waits before the listener tries again. Closing ends the wait without an
+     * interrupt, since an interrupt of a virtual thread that reads from a
+     * socket closes the socket, and with it a pooled connection.
+     *
+     * @return false if the store closes
+     */
+    private boolean waitUnlessClosing(Duration delay) {
         try {
-            Thread.sleep(delay);
-            return true;
+            return !closing.await(delay.toNanos(), TimeUnit.NANOSECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
