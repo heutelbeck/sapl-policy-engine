@@ -23,8 +23,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
-import java.time.Instant;
-import java.time.InstantSource;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +31,6 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.DisplayName;
@@ -70,19 +67,7 @@ class AttributeSourceReplacementTests {
     @Test
     @DisplayName("a closed source cannot deliver a value it already read before it was replaced")
     void whenAReadCompletesBeforeReplacementThenItCannotChangeTheCurrentAttributeBinding() throws Exception {
-        val           testThread      = Thread.currentThread();
-        val           firstPublisher  = new AtomicReference<Thread>();
-        val           nextObservation = new CompletableFuture<Void>();
-        val           allowTimestamp  = new CompletableFuture<Void>();
-        InstantSource clock           = () -> {
-                                          if (Thread.currentThread() != testThread
-                                                  && !firstPublisher.compareAndSet(null, Thread.currentThread())
-                                                  && firstPublisher.get() == Thread.currentThread()) {
-                                              nextObservation.complete(null);
-                                              allowTimestamp.orTimeout(LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
-                                          }
-                                          return Instant.EPOCH;
-                                      };
+        val clock = new DeliveredValueClock();
         try (val broker = new PolicyInformationPointAttributeBroker(null, clock)) {
             val old         = new LatestSlotStream<Value>();
             val replacement = new LatestSlotStream<Value>();
@@ -95,17 +80,16 @@ class AttributeSourceReplacementTests {
             })) {
                 old.put(BLUE);
                 await().atMost(LIMIT).until(() -> received.contains(BLUE));
-                val publisher = firstPublisher.get();
+                clock.arm();
                 old.put(RED);
                 try {
-                    nextObservation.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-                    // The old delivery thread has a real value, but it cannot be accepted until the timestamp is
-                    // available.
+                    // The old source has read RED and waits for its timestamp to hand it to the broker.
+                    clock.holding.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
                     broker.swap(handle, new Palette(() -> replacement));
                 } finally {
-                    allowTimestamp.complete(null);
+                    clock.released.complete(null);
                 }
-                assertThat(publisher.join(LIMIT)).isTrue();
+                assertThat(clock.holder.get().join(LIMIT)).isTrue();
                 assertThat(received).containsExactly(BLUE);
                 replacement.put(GRAY);
                 await().atMost(LIMIT).untilAsserted(() -> assertThat(received).containsExactly(BLUE, GRAY));
@@ -222,7 +206,7 @@ class AttributeSourceReplacementTests {
     }
 
     @Test
-    @DisplayName("a source that is replaced delivers nothing any more, also not its first value")
+    @DisplayName("a source that is replaced delivers nothing any more, also not a first value it read before")
     void whenThePreviousSourceDeliversAfterItWasReplacedThenThatValueIsDropped() throws Exception {
         val shortWait  = new AttributeOptions(Duration.ofMillis(200), Duration.ofHours(1), Duration.ofSeconds(1),
                 Duration.ZERO, 5L, false);
@@ -232,20 +216,28 @@ class AttributeSourceReplacementTests {
         val previous   = new LatestSlotStream<Value>();
         val attempts   = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
         val received   = new CopyOnWriteArrayList<Value>();
-        try (val broker = new PolicyInformationPointAttributeBroker()) {
+        val clock      = new DeliveredValueClock();
+        clock.arm();
+        try (val broker = new PolicyInformationPointAttributeBroker(null, clock)) {
             val handle = broker.load(new Palette(() -> previous));
             try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
                 received.add(inputs.get(invocation).value());
                 return Set.of(invocation);
             })) {
-                // Whoever replaces a PIP wants the new one to deliver. The replacement opens its
-                // source anew for every attempt to get a first value.
-                broker.swap(handle, new Palette(() -> {
-                    val attempt = new LatestSlotStream<Value>();
-                    attempts.add(attempt);
-                    return attempt;
-                }));
                 previous.put(BLUE);
+                try {
+                    // The previous source has read its first value and waits for its timestamp.
+                    clock.holding.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+                    // Whoever replaces a PIP wants the new one to deliver. The replacement opens its
+                    // source anew for every attempt to get a first value.
+                    broker.swap(handle, new Palette(() -> {
+                        val attempt = new LatestSlotStream<Value>();
+                        attempts.add(attempt);
+                        return attempt;
+                    }));
+                } finally {
+                    clock.released.complete(null);
+                }
                 await().atMost(LIMIT).untilAsserted(() -> {
                     attempts.forEach(attempt -> attempt.put(RED));
                     assertThat(received).endsWith(RED);
