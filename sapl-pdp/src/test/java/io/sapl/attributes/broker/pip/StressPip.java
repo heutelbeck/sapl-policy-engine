@@ -44,6 +44,8 @@ public abstract class StressPip {
     private final Map<String, CopyOnWriteArrayList<LatestSlotStream<Value>>> openStreams = new ConcurrentHashMap<>();
     private final AtomicLong                                                 opens       = new AtomicLong();
     private final AtomicLong                                                 closes      = new AtomicLong();
+    // The last value each open stream was given.
+    private final Map<LatestSlotStream<Value>, Value> lastPut = new ConcurrentHashMap<>();
 
     protected StressPip() {
         this("default");
@@ -76,7 +78,9 @@ public abstract class StressPip {
 
     /**
      * Pushes {@code value} into every attribute subscription for
-     * {@code attribute}. No-op if no invocations are registered.
+     * {@code attribute}. No-op if no invocations are registered. A stream that
+     * was given the same value last gets it no second time, so that repeating
+     * an emission reaches only the streams that opened since.
      */
     public void emit(String attribute, Value value) {
         val bucket = openStreams.get(attribute);
@@ -84,16 +88,22 @@ public abstract class StressPip {
             return;
         }
         for (val slot : bucket) {
-            slot.put(value);
+            put(slot, value);
         }
     }
 
-    /** Pushes {@code value} into every attribute subscription across all attributes. */
+    /** Pushes {@code value} into every attribute subscription across all attributes, as {@link #emit} does. */
     public void emitAll(Value value) {
         for (val bucket : openStreams.values()) {
             for (val slot : bucket) {
-                slot.put(value);
+                put(slot, value);
             }
+        }
+    }
+
+    private void put(LatestSlotStream<Value> slot, Value value) {
+        if (!value.equals(lastPut.put(slot, value))) {
+            slot.put(value);
         }
     }
 
@@ -155,6 +165,7 @@ public abstract class StressPip {
         slot.onClose(() -> {
             closes.incrementAndGet();
             bucket.remove(slot);
+            lastPut.remove(slot);
         });
         return slot;
     }
