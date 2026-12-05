@@ -141,6 +141,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     public void subscribe(@NonNull Set<AttributeAddress> addresses,
             @NonNull Consumer<Map<AttributeAddress, AttributeValue>> answer) {
         callbacks.requireListener();
+        AttributeAddress.pdpIdOf(addresses);
         val subscription = new Subscribe(Set.copyOf(addresses), answer);
         if (!jobs.handOverUnlessStopped(subscription)) {
             callbacks.tellOnCaller(answer, unavailable(subscription.addresses()));
@@ -150,6 +151,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     @Override
     public void unsubscribe(@NonNull Set<AttributeAddress> addresses) {
         callbacks.requireListener();
+        AttributeAddress.pdpIdOf(addresses);
         jobs.handOverUnlessClosed(new Unsubscribe(Set.copyOf(addresses)));
     }
 

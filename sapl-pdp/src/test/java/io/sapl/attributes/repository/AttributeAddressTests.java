@@ -20,6 +20,8 @@ package io.sapl.attributes.repository;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -79,6 +81,27 @@ class AttributeAddressTests {
 
         assertThat(AttributeAddress.fromInvocation(slow)).isEqualTo(AttributeAddress.fromInvocation(fast))
                 .isEqualTo(new AttributeAddress(Value.of("weber"), "test.a", List.of(Value.of(1)), "tenant"));
+    }
+
+    @Test
+    @DisplayName("addresses of one PDP id have it in common, no address has none")
+    void whenAddressesOfOnePdpIdThenItIsTheirs() {
+        val first  = new AttributeAddress(null, "test.a", List.of(), "tenant");
+        val second = new AttributeAddress(Value.of("weber"), "test.b", List.of(), "tenant");
+
+        assertThat(List.of(Optional.ofNullable(AttributeAddress.pdpIdOf(Set.of(first, second))),
+                Optional.ofNullable(AttributeAddress.pdpIdOf(Set.of()))))
+                .containsExactly(Optional.of("tenant"), Optional.empty());
+    }
+
+    @Test
+    @DisplayName("addresses of several PDP ids have none in common")
+    void whenAddressesOfSeveralPdpIdsThenRejected() {
+        val severalPdpIds = Set.of(new AttributeAddress(null, "test.a", List.of(), "tenant"),
+                new AttributeAddress(null, "test.a", List.of(), "other"));
+
+        assertThatThrownBy(() -> AttributeAddress.pdpIdOf(severalPdpIds)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(AttributeAddress.ERROR_SEVERAL_PDP_IDS);
     }
 
     private static AttributeFinderInvocation invocation(AttributeOptions options) {

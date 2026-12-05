@@ -20,8 +20,10 @@ package io.sapl.attributes.repository;
 import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.Value;
 import lombok.NonNull;
+import lombok.val;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collection;
 import java.util.List;
 
 import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
@@ -58,6 +60,8 @@ public record AttributeAddress(
         @NonNull List<Value> arguments,
         @NonNull String pdpId) {
 
+    static final String ERROR_SEVERAL_PDP_IDS = "All addresses must belong to one PDP id.";
+
     public AttributeAddress {
         requireValidName(name);
         arguments = List.copyOf(arguments);
@@ -84,5 +88,24 @@ public record AttributeAddress(
     public static AttributeAddress fromInvocation(@NonNull AttributeFinderInvocation invocation) {
         return new AttributeAddress(invocation.entity(), invocation.attributeName().full(), invocation.arguments(),
                 invocation.pdpId());
+    }
+
+    /**
+     * The PDP id that all of the given addresses belong to.
+     *
+     * @param addresses the addresses
+     * @return their PDP id, or {@code null} if there is no address
+     * @throws IllegalArgumentException if they belong to several PDP ids
+     */
+    public static @Nullable String pdpIdOf(@NonNull Collection<AttributeAddress> addresses) {
+        String pdpId = null;
+        for (val address : addresses) {
+            if (pdpId == null) {
+                pdpId = address.pdpId();
+            } else if (!pdpId.equals(address.pdpId())) {
+                throw new IllegalArgumentException(ERROR_SEVERAL_PDP_IDS);
+            }
+        }
+        return pdpId;
     }
 }
