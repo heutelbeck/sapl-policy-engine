@@ -2,30 +2,32 @@
 
 ## Overview
 
-The Redis attribute repository extension stores the attributes of a PDP in a Redis database. All SAPL Node or PDP instances that share the database see the same attributes and are notified about changes via Redis Pub/Sub. It is intended to be used with the Attribute API Server, either embedded in the SAPL Node or as a standalone server.
+The Redis attribute repository extension stores the attributes of a PDP in a Redis database. All SAPL Node or PDP instances that share the database see the same attributes. Every change is recorded as a transaction with a sequence number per PDP id, and every instance reports the transactions in this order. Each change runs as one Lua script, which Redis performs without anything in between. Instances learn of new transactions through Redis Pub/Sub and also look for them every second. It is intended to be used with the Attribute API Server, either embedded in the SAPL Node or as a standalone server.
 
 ## Setup
 
-### Mandatory steps
+Redis 7 or later is needed. No setup of Redis is required. Every key of a PDP id starts with the hash tag `{<prefix>:<pdpId>}`, so that all of them lie in one slot of a cluster. The prefix is `sapl_attributes` by default:
 
-1. Enable keyspace events for expired keys in the `redis.conf`:
+| Key | Holds |
+|-----|-------|
+| `{<prefix>:<pdpId>}:values` | A hash of the attribute values by address |
+| `{<prefix>:<pdpId>}:expires` | A sorted set of the addresses whose time to live is limited, by its end |
+| `{<prefix>:<pdpId>}:sequence` | The last sequence number |
+| `{<prefix>:<pdpId>}:transactions` | A stream with the record of every transaction, kept for one hour |
+| `{<prefix>:<pdpId>}:receipt:<transactionId>` | The sequence number of a committed transaction id, kept for seven days |
 
-    ```
-    notify-keyspace-events Ex
-    ```
+The database decides when a time to live ends, but by a recorded transaction, not by an expiry of Redis. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. Never change these keys directly. A value changed without a record stays with every instance that watches it.
 
-    The extension checks this setting with `CONFIG GET` on startup and fails if it is missing.
+Values under keys of an earlier version of this extension are not taken over.
 
 ### Recommended steps
 
 1. Enable persistence in the `redis.conf`. Otherwise all attributes are lost when Redis restarts:
-   
+
    ```
    appendonly yes
    appendfsync everysec
    ```
-
-**Important**: The extension uses the key prefixes `sapl:attribute:*`, `sapl:changes:*` and `sapl:batch:*`.
 
 ## Configuration
 
@@ -34,7 +36,7 @@ The Redis attribute repository extension stores the attributes of a PDP in a Red
    <dependency>
      <groupId>io.sapl</groupId>
      <artifactId>attribute-repository-redis</artifactId>
-     <version>4.2.0-SNAPSHOT</version>
+     <version>5.0.0-SNAPSHOT</version>
    </dependency>
    ```
 
@@ -47,6 +49,7 @@ The Redis attribute repository extension stores the attributes of a PDP in a Red
     | `port` | yes | | Port of the Redis server |
     | `password` | no | | Password, ignored if blank |
     | `database` | no | `0` | Redis database index |
+    | `keyPrefix` | no | `sapl_attributes` | Prefix of the keys, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
 
 ### Examples
 
@@ -91,8 +94,7 @@ A cleartext secrets file is only for development use. You need to set `io.sapl.p
 The official Redis image can be used:
 
 ```bash
-docker run -d --name sapl-redis -p 6379:6379 redis:8 \
-  redis-server --notify-keyspace-events Ex --appendonly yes --appendfsync everysec
+docker run -d --name sapl-redis -p 6379:6379 redis:8 redis-server --appendonly yes --appendfsync everysec
 ```
 
 The example uses no password. For production environments add authentication, see [Redis security](https://redis.io/docs/latest/operate/oss_and_stack/management/security/).
