@@ -209,13 +209,13 @@ public final class RedisRepositoryStore implements RepositoryStore {
     }
 
     @Override
-    public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber) {
-        return read(pdpId, sequenceNumber, List.of()).transactions();
+    public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber, long through) {
+        return read(pdpId, sequenceNumber, through, List.of()).transactions();
     }
 
     @Override
     public StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
-        val read = read(pdpId, null, List.copyOf(addresses));
+        val read = read(pdpId, null, Long.MAX_VALUE, List.copyOf(addresses));
         return new StoreRead(read.sequenceNumber(), read.values());
     }
 
@@ -243,8 +243,12 @@ public final class RedisRepositoryStore implements RepositoryStore {
         closeQuietly(connections);
     }
 
-    /** Reads at one point the records after a sequence number, at most one page, and the values of addresses. */
-    private ScriptRead read(String pdpId, @Nullable Long sequenceNumber, List<AttributeAddress> addresses) {
+    /**
+     * Reads at one point the records after a sequence number up to another,
+     * at most one page, and the values of addresses.
+     */
+    private ScriptRead read(String pdpId, @Nullable Long sequenceNumber, long through,
+            List<AttributeAddress> addresses) {
         val arguments = new ArrayList<String>();
         arguments.add(sequenceNumber == null ? "" : Long.toString(sequenceNumber));
         arguments.add(Integer.toString(PAGE_SIZE));
@@ -258,7 +262,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
         val point        = parseLong(parts.get(0));
         val nowMicros    = parseLong(parts.get(1));
         val transactions = sequenceNumber == null ? RecordedTransactions.NONE
-                : transactions(pdpId, sequenceNumber, point, records, nowMicros);
+                : transactions(pdpId, sequenceNumber, Math.min(point, through), records, nowMicros);
         val stored       = new HashMap<AttributeAddress, StoredValue>();
         for (var index = 0; index < addresses.size(); index++) {
             val text      = values.get(2 * index);
@@ -272,8 +276,8 @@ public final class RedisRepositoryStore implements RepositoryStore {
     }
 
     /**
-     * Reads the records the script told. Missing or unreadable records make
-     * them incomplete.
+     * Reads the records the script told up to a point. Missing or unreadable
+     * records up to it make them incomplete. Records after it are left out.
      */
     private static RecordedTransactions transactions(String pdpId, long sequenceNumber, long point, List<?> records,
             long nowMicros) {
@@ -285,9 +289,13 @@ public final class RedisRepositoryStore implements RepositoryStore {
         }
         val transactions = new ArrayList<RecordedTransaction>();
         var expected     = sequenceNumber + 1;
+        val last         = Math.min(point, sequenceNumber + PAGE_SIZE);
         for (var index = 0; index + 1 < records.size(); index += 2) {
-            val id      = String.valueOf(records.get(index));
-            val number  = parseLong(id.substring(0, Math.max(0, id.indexOf('-'))));
+            val id     = String.valueOf(records.get(index));
+            val number = parseLong(id.substring(0, Math.max(0, id.indexOf('-'))));
+            if (number > last) {
+                break;
+            }
             val changes = RecordEncoding.decodeChanges(String.valueOf(records.get(index + 1)), pdpId, nowMicros);
             if (number != expected || changes == null) {
                 return RecordedTransactions.MISSING;
@@ -295,7 +303,6 @@ public final class RedisRepositoryStore implements RepositoryStore {
             transactions.add(new RecordedTransaction(number, changes));
             expected++;
         }
-        val last = Math.min(point, sequenceNumber + PAGE_SIZE);
         if (expected != last + 1) {
             return RecordedTransactions.MISSING;
         }

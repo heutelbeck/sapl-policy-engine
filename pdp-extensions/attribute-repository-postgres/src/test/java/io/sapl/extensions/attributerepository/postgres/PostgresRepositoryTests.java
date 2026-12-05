@@ -395,6 +395,23 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
         }
     }
 
+    @Test
+    @DisplayName("An unreadable record after the last one asked for does not hide the ones before it")
+    void whenLaterRecordUnreadableThenEarlierStillTold() {
+        val store = newStore();
+        try {
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(99))));
+            execute("UPDATE {p}_transactions SET changes = '\"x\"' WHERE sequence_number = 2");
+            val recorded = store.transactionsAfter(PDP_ID, 0, 1);
+            assertThat(recorded.complete()).isTrue();
+            assertThat(recorded.transactions()).extracting(RepositoryStore.RecordedTransaction::sequenceNumber)
+                    .containsExactly(1L);
+        } finally {
+            store.close();
+        }
+    }
+
     private final AtomicReference<Long> secondResult = new AtomicReference<>();
 
     private void commitThroughQuietly(Connection connection, UUID id, String operations) {

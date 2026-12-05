@@ -314,10 +314,11 @@ public final class MongoRepositoryStore implements RepositoryStore {
     }
 
     @Override
-    public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber) {
+    public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber, long through) {
         return inTransaction(WRITING, (session, database) -> {
             val point = point(session, database, pdpId);
-            return page(session, database, pdpId, sequenceNumber, point);
+            return page(session, database, pdpId, sequenceNumber,
+                    new Point(Math.min(point.sequenceNumber(), through), point.nowMicros()));
         });
     }
 

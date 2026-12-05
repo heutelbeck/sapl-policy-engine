@@ -198,10 +198,11 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     }
 
     @Override
-    public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber) {
+    public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber, long through) {
         return withConnection(connection -> inOnePoint(connection, () -> {
             val point = point(connection, pdpId);
-            return page(connection, pdpId, sequenceNumber, point);
+            return page(connection, pdpId, sequenceNumber,
+                    new Point(Math.min(point.sequenceNumber(), through), point.nowMicros()));
         }));
     }
 

@@ -95,15 +95,17 @@ public interface RepositoryStore extends AutoCloseable {
 
     /**
      * Tells the recorded transactions of a PDP id after a sequence number, in
-     * order. A store may tell only the first of many and say that more
-     * follow.
+     * order, up to another one at most. A store may tell only the first of many
+     * and say that more follow. A record after the last one asked for does not
+     * count, also if it cannot be read.
      *
      * @param pdpId the PDP id
      * @param sequenceNumber the last sequence number the repository has seen
+     * @param through the last sequence number to tell
      * @return the transactions, and whether the database still holds all of
      * them
      */
-    RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber);
+    RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber, long through);
 
     /**
      * Reads attribute values of a PDP id at one point of its order.

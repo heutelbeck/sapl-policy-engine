@@ -247,7 +247,28 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
                 client.getDatabase(DATABASE).getCollection(prefix + "_transactions")
                         .updateOne(Filters.eq("_id.pdpId", PDP_ID), new Document("$set", new Document("changes", 5)));
             }
-            assertThat(store.transactionsAfter(PDP_ID, 0).complete()).isFalse();
+            assertThat(store.transactionsAfter(PDP_ID, 0, Long.MAX_VALUE).complete()).isFalse();
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test
+    @DisplayName("An unreadable record after the last one asked for does not hide the ones before it")
+    void whenLaterRecordUnreadableThenEarlierStillTold() {
+        val store = newStore();
+        try {
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(99))));
+            try (val client = MongoClients.create(MONGO.getConnectionString())) {
+                client.getDatabase(DATABASE).getCollection(prefix + "_transactions").updateOne(
+                        Filters.eq("_id", new Document("pdpId", PDP_ID).append("sequenceNumber", 2L)),
+                        new Document("$set", new Document("changes", 5)));
+            }
+            val recorded = store.transactionsAfter(PDP_ID, 0, 1);
+            assertThat(recorded.complete()).isTrue();
+            assertThat(recorded.transactions()).extracting(RepositoryStore.RecordedTransaction::sequenceNumber)
+                    .containsExactly(1L);
         } finally {
             store.close();
         }

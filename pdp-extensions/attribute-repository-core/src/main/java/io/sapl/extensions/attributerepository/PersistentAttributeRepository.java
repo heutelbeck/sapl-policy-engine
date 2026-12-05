@@ -608,7 +608,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
                     return;
                 }
                 readStartedAt = System.nanoTime();
-                val recorded = store.transactionsAfter(pdpId, sequenceNumbers.get(pdpId));
+                val recorded = store.transactionsAfter(pdpId, sequenceNumbers.get(pdpId), Long.MAX_VALUE);
                 if (!recorded.complete()) {
                     readAgainAfterMissingRecords(pdpId);
                     return;
@@ -631,7 +631,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     private boolean catchUpThrough(String pdpId, long target) {
         while (reachable && sequenceNumbers.containsKey(pdpId) && sequenceNumbers.get(pdpId) < target) {
             readStartedAt = System.nanoTime();
-            val recorded = store.transactionsAfter(pdpId, sequenceNumbers.get(pdpId));
+            val recorded = store.transactionsAfter(pdpId, sequenceNumbers.get(pdpId), target);
             if (!recorded.complete() || recorded.transactions().isEmpty()) {
                 readAgainAfterMissingRecords(pdpId);
                 return false;

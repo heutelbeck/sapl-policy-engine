@@ -150,12 +150,12 @@ final class FakeDatabase {
         watchers.forEach(watcher -> watcher.recorded(pdpId));
     }
 
-    private synchronized RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber) {
-        val last = sequenceNumbers.getOrDefault(pdpId, RepositoryStore.NO_TRANSACTION);
+    private synchronized RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber, long through) {
+        val last = Math.min(through, sequenceNumbers.getOrDefault(pdpId, RepositoryStore.NO_TRANSACTION));
         if (last == sequenceNumber) {
             return RecordedTransactions.NONE;
         }
-        val after = records.getOrDefault(pdpId, new TreeMap<>()).tailMap(sequenceNumber, false);
+        val after = records.getOrDefault(pdpId, new TreeMap<>()).subMap(sequenceNumber, false, last, true);
         if (after.size() != last - sequenceNumber || after.firstKey() != sequenceNumber + 1) {
             return RecordedTransactions.MISSING;
         }
@@ -236,9 +236,9 @@ final class FakeDatabase {
         }
 
         @Override
-        public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber) {
+        public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber, long through) {
             requireReachable();
-            return FakeDatabase.this.transactionsAfter(pdpId, sequenceNumber);
+            return FakeDatabase.this.transactionsAfter(pdpId, sequenceNumber, through);
         }
 
         @Override

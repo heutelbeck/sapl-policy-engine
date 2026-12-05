@@ -187,7 +187,7 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
             val kept = store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(101))));
             await().pollDelay(Duration.ofMillis(900)).atMost(WAIT).until(() -> true);
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(102))));
-            val recorded = store.transactionsAfter(PDP_ID, kept - 1);
+            val recorded = store.transactionsAfter(PDP_ID, kept - 1, Long.MAX_VALUE);
             assertThat(recorded.complete()).isTrue();
             assertThat(recorded.transactions()).extracting(RecordedTransaction::sequenceNumber).containsExactly(kept,
                     kept + 1);
