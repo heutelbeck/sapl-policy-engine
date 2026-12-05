@@ -372,20 +372,52 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         return fresh;
     }
 
-    /** Creates the tables and functions unless this version of them exists, which needs no lock. */
+    /**
+     * Creates the tables and functions unless this version of them exists. The
+     * check holds the lock of the schema shared, so that no application changes
+     * the schema between reading its version and its parts. Creating holds the
+     * lock alone and checks again first, so that a schema another application
+     * just completed is not changed again. That check runs in a transaction
+     * begun after the lock was granted, because a transaction keeps seeing a
+     * function as missing that it once looked up as missing.
+     */
     private void createSchema(Connection connection) throws SQLException {
-        if (schemaIsCurrent(connection)) {
-            return;
-        }
         connection.setAutoCommit(false);
-        try (val statement = connection.createStatement()) {
-            statement.execute(sql(PostgresSchema.CREATE));
+        try {
+            run(connection, PostgresSchema.SHARED_LOCK);
+            val current = schemaIsCurrent(connection);
             connection.commit();
+            if (!current) {
+                createSchemaAlone(connection);
+            }
         } catch (SQLException e) {
             connection.rollback();
             throw e;
         } finally {
             connection.setAutoCommit(true);
+        }
+    }
+
+    private void createSchemaAlone(Connection connection) throws SQLException {
+        run(connection, PostgresSchema.LOCK_ALONE);
+        connection.commit();
+        try {
+            if (!schemaIsCurrent(connection)) {
+                run(connection, PostgresSchema.CREATE);
+            }
+            connection.commit();
+        } catch (SQLException e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            run(connection, PostgresSchema.UNLOCK_ALONE);
+            connection.commit();
+        }
+    }
+
+    private void run(Connection connection, String statement) throws SQLException {
+        try (val sqlStatement = connection.createStatement()) {
+            sqlStatement.execute(sql(statement));
         }
     }
 

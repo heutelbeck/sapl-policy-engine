@@ -286,6 +286,15 @@ class PostgresSchema {
     /** The version of the tables and functions. */
     static final String VERSION_OF = "SELECT {p}_schema_version()";
 
+    /** Holds the lock of the schema shared until the end of the transaction, as checking it does. */
+    static final String SHARED_LOCK = "SELECT pg_advisory_xact_lock_shared(hashtext('sapl-attribute-repository:{p}'))";
+
+    /** Holds the lock of the schema alone for the session until {@link #UNLOCK_ALONE}, as changing it does. */
+    static final String LOCK_ALONE = "SELECT pg_advisory_lock(hashtext('sapl-attribute-repository:{p}'))";
+
+    /** Gives the lock of {@link #LOCK_ALONE} back. */
+    static final String UNLOCK_ALONE = "SELECT pg_advisory_unlock(hashtext('sapl-attribute-repository:{p}'))";
+
     /** The SQL state of a schema of a newer version. */
     static final String NEWER_VERSION_STATE = "55000";
 

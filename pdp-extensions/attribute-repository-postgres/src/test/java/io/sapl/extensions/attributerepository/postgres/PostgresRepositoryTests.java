@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -355,6 +356,52 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
             assertThat(store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(1);
         } finally {
             store.close();
+        }
+    }
+
+    @Test
+    @DisplayName("A schema another application completes while this one waits to create it is not changed again")
+    void whenSchemaCompletedWhileWaitingThenNotChangedAgain() throws Exception {
+        application(Recorder.recording()).publish(new Put(A, Value.of(1)));
+        final String definition;
+        try (val reading = adminConnection();
+                val statement = reading.createStatement();
+                val result = statement
+                        .executeQuery(sql("SELECT pg_get_functiondef('{p}_trim(interval, interval)'::regprocedure)"))) {
+            result.next();
+            definition = result.getString(1);
+        }
+        execute("DROP FUNCTION {p}_trim(interval, interval)");
+        try (val checking = adminConnection(); val writing = adminConnection()) {
+            checking.setAutoCommit(false);
+            try (val statement = checking.createStatement()) {
+                statement.execute(sql(PostgresSchema.SHARED_LOCK));
+            }
+            val store  = newStore();
+            val commit = CompletableFuture
+                    .supplyAsync(() -> store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(B, Value.of(2)))));
+            try {
+                await().atMost(WAIT).until(() -> waitsForExclusiveSchemaLock());
+                execute(definition);
+                writing.setAutoCommit(false);
+                try (val statement = writing.createStatement()) {
+                    statement.execute(sql("UPDATE {p}_values SET value = value"));
+                }
+                checking.commit();
+                assertThat(commit).succeedsWithin(Duration.ofSeconds(5)).isEqualTo(2L);
+            } finally {
+                writing.rollback();
+                store.close();
+            }
+        }
+    }
+
+    private boolean waitsForExclusiveSchemaLock() throws SQLException {
+        try (val connection = adminConnection();
+                val statement = connection.createStatement();
+                val result = statement.executeQuery(
+                        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND mode = 'ExclusiveLock' AND NOT granted")) {
+            return result.next() && result.getLong(1) > 0;
         }
     }
 
