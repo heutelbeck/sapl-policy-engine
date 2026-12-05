@@ -240,13 +240,17 @@ The server offers two APIs, both on by default:
 | PDP API: the SAPL HTTP API, the OpenID Authorization API and RSocket | `/api/pdp/*`, `/access/v1/*`, RSocket port | `--no-pdp-api` or `io.sapl.node.pdp-api.enabled=false` |
 | Attribute API: changes and reads the attribute values of the PDP ids | `/api/attributes` | `--no-attribute-api` or `io.sapl.attribute-api.enabled=false` |
 
-A turned off API answers `404` and is left out of the API reference at `/scalar`. The configuration of the PDPs is loaded in any case, so a node with only the Attribute API is administered with the same bundles and extensions as one that decides:
+The OpenID Authorization API alone is turned off with `io.sapl.node.openid-authz-api.enabled=false`. The SAPL HTTP API and RSocket stay on.
+
+A turned off API answers `404` and is left out of the API reference at `/scalar`. All switches are checked at runtime, so they also work in the native image. The configuration of the PDPs is loaded in any case, so a node with only the Attribute API is administered with the same bundles and extensions as one that decides:
 
 ```shell
 sapl server --no-pdp-api
 ```
 
 Such a node warns at start that a PDP id without a database in `ext-attributerepository.json` keeps its values in the memory of this node, where no client gets a decision from them. See the README of `sapl-attribute-api` for the requests.
+
+With `allow-no-auth`, the node warns at start for each transport bound to an address other than loopback. The warning names what clients without authentication may do there: request authorization decisions, change and read attribute values, or both, depending on the APIs that are on.
 
 ## CLI Reference
 

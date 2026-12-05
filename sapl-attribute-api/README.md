@@ -110,7 +110,7 @@ sapl attributes delete --url http://localhost:8080 --token sapl_a1b2c3_secret --
 
 `--arguments 42,eu` adds arguments. `--basic-auth user:password` authenticates with HTTP Basic instead of a token. A command exits with `0` on success and `1` otherwise.
 
-`publish` sends `true`, `false`, `null` and numbers as JSON and every other value as text. An object or an array arrives as text.
+`publish` sends a `--value` that is JSON as that JSON value, for example `42`, `true`, `null`, `'{"level":3}'` or `'[1,2]'`. Any other text is sent as a string, so `--value admin` and `--value '"admin"'` are the same. To send the text `42`, write `--value '"42"'`.
 
 ## Configuration
 
