@@ -148,14 +148,24 @@ class PolicyInformationPointAttributeBrokerTests {
         return r.notifications.get(notificationIndex).get(invocation).value();
     }
 
-    private static void simulateSlowListener(long millis) {
+    /** Waits for a latch on a thread of the broker, which must not end the wait by an interrupt. */
+    private static void awaitUninterruptibly(CountDownLatch latch) {
+        var interrupted = false;
         try {
-            // No state to await: concurrent notifications only coincide if each listener holds
-            // for a real interval.
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
+            while (true) {
+                try {
+                    if (!latch.await(5, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("The test did not release the latch in time.");
+                    }
+                    return;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -1296,7 +1306,7 @@ class PolicyInformationPointAttributeBrokerTests {
     class CloseLifecycle {
 
         @Test
-        @DisplayName("closing the only subscriber of an attribute subscription closes it (refcount=0)")
+        @DisplayName("closing the only subscriber of an attribute subscription closes it and the stream of its PIP")
         void whenLastSubscriberClosesThenAttributeSubscriptionIsClosed() {
             broker.load(new ControllablePip());
             val invocation = envInvocation("ctrl.latest");
@@ -1304,15 +1314,13 @@ class PolicyInformationPointAttributeBrokerTests {
 
             val sub = broker.open("s1", Set.of(invocation), recorder.asListener());
             ControllablePip.awaitOpened(1);
-            assertThat(ControllablePip.STREAMS).hasSize(1);
-
+            // A first value keeps the stream open, so that only the release can close it.
+            ControllablePip.emitToAll(Value.of("value"));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> recorder.notifications.size() == 1);
             sub.close();
 
-            val recorder2 = new Recorder(Set.of(invocation));
-            val sub2      = broker.open("s2", Set.of(invocation), recorder2.asListener());
-            ControllablePip.awaitOpened(2);
-            assertThat(ControllablePip.STREAMS).hasSizeGreaterThanOrEqualTo(2);
-            sub2.close();
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> ControllablePip.CLOSES.get() == 1);
+            assertThat(broker.attributeSubscriptionCount()).isZero();
         }
 
         @Test
@@ -1327,15 +1335,24 @@ class PolicyInformationPointAttributeBrokerTests {
         }
 
         @Test
-        @DisplayName("Broker.close releases all subscribers and attribute subscriptions")
+        @DisplayName("Broker.close releases every attribute subscription and the stream of its PIP, and no value reaches a subscriber afterwards")
         void whenStoreCloseThenEverythingReleased() {
             broker.load(new ControllablePip());
             val invocation = envInvocation("ctrl.latest");
             val recorder   = new Recorder(Set.of(invocation));
             broker.open("s1", Set.of(invocation), recorder.asListener());
+            ControllablePip.awaitOpened(1);
+            ControllablePip.emitToAll(Value.of("before"));
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> recorder.notifications.size() == 1);
 
             broker.close();
             broker.close(); // idempotent
+            ControllablePip.emitToAll(Value.of("after"));
+
+            Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> ControllablePip.CLOSES.get() == 1);
+            assertThat(broker.attributeSubscriptionCount()).isZero();
+            Awaitility.await().during(Duration.ofMillis(200)).atMost(Duration.ofSeconds(5))
+                    .until(() -> recorder.notifications.size() == 1);
         }
     }
 
@@ -1368,41 +1385,55 @@ class PolicyInformationPointAttributeBrokerTests {
     class Threading {
 
         @Test
-        @DisplayName("rapid pushes to one attribute subscription call the listener of the subscriber serially (never concurrently)")
-        void whenRapidPushesThenListenerNeverConcurrent() {
-            broker.load(new ControllablePip());
-            val invocation          = envInvocation("ctrl.latest");
-            val concurrentEntries   = new AtomicInteger();
-            val maxConcurrent       = new AtomicInteger();
-            val concurrencyDetected = new AtomicBoolean(false);
-
-            try (val sub = broker.open("s1", Set.of(invocation), bindings -> {
-                val cur = concurrentEntries.incrementAndGet();
-                if (cur > 1) {
-                    concurrencyDetected.set(true);
+        @DisplayName("a second source that delivers while the listener runs does not call it again before it returns, and the subscriber catches up afterwards")
+        void whenASecondSourceDeliversWhileTheListenerRunsThenTheListenerIsNotEnteredTwice() throws Exception {
+            val clock = new DeliveredValueClock();
+            val first = envInvocation("ctrl.latest");
+            // Other options make another key, so a second attribute subscription with a source of its own.
+            val second = new AttributeFinderInvocation("test-pdp", "ctrl.latest", List.of(),
+                    new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(200), Duration.ofMillis(100),
+                            Duration.ZERO, 0L, false),
+                    new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
+            val both   = Set.of(first, second);
+            val inside = new AtomicInteger();
+            val most   = new AtomicInteger();
+            val calls  = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, Value>>();
+            val held   = new CountDownLatch(1);
+            val goOn   = new CountDownLatch(1);
+            try (val ownBroker = new PolicyInformationPointAttributeBroker(null, clock)) {
+                ownBroker.load(new ControllablePip());
+                try (val sub = ownBroker.open("s1", both, bindings -> {
+                    most.accumulateAndGet(inside.incrementAndGet(), Math::max);
+                    try {
+                        val values = new HashMap<AttributeFinderInvocation, Value>();
+                        bindings.forEach((invocation, binding) -> values.put(invocation, binding.value()));
+                        calls.add(values);
+                        if (calls.size() == 2) {
+                            held.countDown();
+                            awaitUninterruptibly(goOn);
+                        }
+                    } finally {
+                        inside.decrementAndGet();
+                    }
+                    return both;
+                })) {
+                    ControllablePip.awaitOpened(2);
+                    ControllablePip.emitToAll(Value.of(0));
+                    Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> calls.size() == 1);
+                    // The source of the first stream runs the second notification and holds it.
+                    ControllablePip.STREAMS.get(0).put(Value.of(1));
+                    assertThat(held.await(5, TimeUnit.SECONDS)).isTrue();
+                    // The other source delivers to the broker while the listener is held.
+                    ControllablePip.STREAMS.get(1).put(Value.of(2));
+                    Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> clock.delivered() == 4);
+                    Awaitility.await().during(Duration.ofMillis(200)).atMost(Duration.ofSeconds(5))
+                            .until(() -> calls.size() == 2);
+                    goOn.countDown();
+                    Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> calls.size() == 3);
                 }
-                maxConcurrent.accumulateAndGet(cur, Math::max);
-                try {
-                    simulateSlowListener(5);
-                } finally {
-                    concurrentEntries.decrementAndGet();
-                }
-                return Set.of(invocation);
-            })) {
-                for (int i = 0; i < 50; i++) {
-                    ControllablePip.awaitOpened(1);
-                    ControllablePip.emitToAll(Value.of(i));
-                }
-                // Wait until the listener has been called at least once AND the broker
-                // has quiesced. Without the "maxConcurrent >= 1" condition, the await would return
-                // immediately because concurrentEntries starts at 0. That would race the test
-                // against the very first notification.
-                Awaitility.await().atMost(Duration.ofSeconds(10))
-                        .until(() -> maxConcurrent.get() >= 1 && concurrentEntries.get() == 0);
             }
-
-            assertThat(concurrencyDetected).isFalse();
-            assertThat(maxConcurrent.get()).isEqualTo(1);
+            assertThat(most.get()).isEqualTo(1);
+            assertThat(calls.getLast()).containsValue(Value.of(2));
         }
     }
 
@@ -1747,6 +1778,7 @@ class PolicyInformationPointAttributeBrokerTests {
     @PolicyInformationPoint(name = "ctrl")
     static class ControllablePip {
         static final List<LatestSlotStream<Value>> STREAMS = new CopyOnWriteArrayList<>();
+        static final AtomicInteger                 CLOSES  = new AtomicInteger();
 
         static void reset() {
             for (val s : new ArrayList<>(STREAMS)) {
@@ -1757,6 +1789,7 @@ class PolicyInformationPointAttributeBrokerTests {
                 }
             }
             STREAMS.clear();
+            CLOSES.set(0);
         }
 
         /** Waits until the wrappers have called the attribute finder at least {@code count} times. */
@@ -1774,6 +1807,7 @@ class PolicyInformationPointAttributeBrokerTests {
         @EnvironmentAttribute
         public Stream<Value> latest() {
             val s = new LatestSlotStream<Value>();
+            s.onClose(CLOSES::incrementAndGet);
             STREAMS.add(s);
             return s;
         }

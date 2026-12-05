@@ -42,7 +42,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -134,48 +136,49 @@ class PipBrokerSpecTests {
     class NotificationCoalescing {
 
         @Test
-        @DisplayName("rapid PIP emissions during a slow listener yield far fewer notifications than emissions. "
-                + "The last notification reflects the last published value.")
-        void whenRapidPipEmissionsAndSlowListenerThenNotificationsCoalesce() {
-            val broker = new PolicyInformationPointAttributeBroker();
+        @DisplayName("values that reach the broker while the listener runs lead to one notification afterwards, with the last value")
+        void whenValuesReachTheBrokerWhileTheListenerRunsThenTheyCoalesceIntoOneNotification() throws Exception {
+            val clock  = new DeliveredValueClock();
+            val broker = new PolicyInformationPointAttributeBroker(null, clock);
+            val held   = invocation("instrumented.tracked");
+            // Other options make another key, so an attribute subscription with a source of its own.
+            val delivering = invocation("instrumented.tracked", false, Duration.ofSeconds(1), 0L);
+            val both       = Set.of(held, delivering);
+            val calls      = new CopyOnWriteArrayList<Map<AttributeFinderInvocation, AttributeBinding>>();
+            val holding    = new CompletableFuture<Void>();
+            val goOn       = new CompletableFuture<Void>();
+            val emissions  = 50;
             try {
                 broker.load(new InstrumentedPip());
-                val k                 = invocation("instrumented.tracked");
-                val recorder          = new Recorder(Set.of(k));
-                val notificationCount = new AtomicInteger();
-                val countingListener  = (AttributeBindingsListener) bindings -> {
-                                          notificationCount.incrementAndGet();
-                                          recorder.notifications.add(bindings);
-                                          sleepUninterruptibly(Duration.ofMillis(40));
-                                          return Set.of(k);
-                                      };
-                try (val ignored = broker.open("s1", Set.of(k), countingListener)) {
-                    val emissions = 200;
-                    InstrumentedPip.awaitOpened(1);
-                    for (int i = 0; i < emissions; i++) {
-                        InstrumentedPip.emitToAll(Value.of(i));
+                try (val ignored = broker.open("s1", both, bindings -> {
+                    calls.add(bindings);
+                    if (calls.size() == 2) {
+                        holding.complete(null);
+                        goOn.orTimeout(5, TimeUnit.SECONDS).join();
                     }
-                    Awaitility.await().atMost(AWAIT)
-                            .until(() -> Value.of(emissions - 1).equals(lastObservedValue(recorder, k)));
-
-                    // Coalescing: the subscriber must NOT have been notified once per emission.
-                    // With a 40ms listener and 200 emissions, an uncoalesced run would
-                    // need ~8s just to drain the queue. We bound by half the emission
-                    // count to leave generous slack while still proving the coalescing runner
-                    // collapsed the storm.
-                    assertThat(notificationCount.get()).isLessThan(emissions / 2);
-                    assertThat(lastObservedValue(recorder, k)).isEqualTo(Value.of(emissions - 1));
+                    return both;
+                })) {
+                    InstrumentedPip.awaitOpened(2);
+                    InstrumentedPip.emitToAll(Value.of(-1));
+                    Awaitility.await().atMost(AWAIT).until(() -> calls.size() == 1);
+                    // The source of the first stream runs the second notification and holds it.
+                    InstrumentedPip.innerStreams.get(0).put(Value.of(-2));
+                    holding.get(5, TimeUnit.SECONDS);
+                    // Every value of the other source reaches the broker while the listener is held.
+                    for (int i = 0; i < emissions; i++) {
+                        val deliveredBefore = clock.delivered();
+                        InstrumentedPip.innerStreams.get(1).put(Value.of(i));
+                        Awaitility.await().atMost(AWAIT).until(() -> clock.delivered() > deliveredBefore);
+                    }
+                    goOn.complete(null);
+                    Awaitility.await().atMost(AWAIT).until(() -> calls.size() == 3);
+                    Awaitility.await().during(Duration.ofMillis(200)).atMost(AWAIT).until(() -> calls.size() == 3);
                 }
             } finally {
+                goOn.complete(null);
                 broker.close();
             }
-        }
-
-        private Value lastObservedValue(Recorder r, AttributeFinderInvocation k) {
-            if (r.notifications.isEmpty()) {
-                return null;
-            }
-            return r.notifications.get(r.notifications.size() - 1).get(k).value();
+            assertThat(calls.getLast().values()).extracting(AttributeBinding::value).contains(Value.of(emissions - 1));
         }
     }
 

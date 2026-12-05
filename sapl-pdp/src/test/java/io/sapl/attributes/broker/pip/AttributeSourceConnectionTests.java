@@ -224,15 +224,30 @@ class AttributeSourceConnectionTests {
     }
 
     @Test
-    @DisplayName("closing the broker disconnects peer subscribers from a shared attribute subscription")
+    @DisplayName("closing the broker disconnects peer subscribers from a shared attribute subscription and closes its source")
     void whenTheBrokerClosesThenAHeldSubscriptionReleasesItsRoutesAndPeerReferences() {
         val invocation = invocation();
+        val source     = new LatestSlotStream<Value>();
+        val closed     = new CountDownLatch(1);
+        source.onClose(closed::countDown);
+        val received = new CopyOnWriteArrayList<String>();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
-            broker.open("one", Set.of(invocation), inputs -> Set.of(invocation));
-            broker.open("two", Set.of(invocation), inputs -> Set.of(invocation));
+            broker.load(new Palette(() -> source));
+            broker.open("one", Set.of(invocation), inputs -> {
+                received.add("one");
+                return Set.of(invocation);
+            });
+            broker.open("two", Set.of(invocation), inputs -> {
+                received.add("two");
+                return Set.of(invocation);
+            });
+            source.put(Value.of("blue"));
+            await().atMost(LIMIT).untilAsserted(() -> assertThat(received).containsExactlyInAnyOrder("one", "two"));
             assertThat(broker.attributeSubscriptionCount()).isEqualTo(1);
             broker.close();
             assertThat(broker.attributeSubscriptionCount()).isZero();
+            await().atMost(LIMIT).until(() -> closed.getCount() == 0);
+            assertThat(received).hasSize(2);
         }
     }
 
