@@ -53,6 +53,7 @@ import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.Recorder;
 import io.sapl.extensions.attributerepository.RepositoryStore;
+import io.sapl.extensions.attributerepository.RepositoryStore.RecordedTransaction;
 import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
@@ -166,6 +167,40 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
         }
         assertThat(application(Recorder.recording()).subscribe(addresses.getFirst(), addresses.getLast()))
                 .isEqualTo(Map.of(addresses.getFirst(), ABSENT, addresses.getLast(), ABSENT));
+    }
+
+    @Test
+    @DisplayName("Trimming keeps every record whose retention has not passed, behind many that have")
+    void whenManyOldRecordsThenYoungerRecordsStay() {
+        val store = new RedisRepositoryStore(new SwitchableConnections(newClient()), prefix, Duration.ofMillis(1500),
+                RedisRepositoryStore.DEFAULT_RECEIPT_RETENTION);
+        try {
+            for (var i = 0; i < 150; i++) {
+                store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(i))));
+            }
+            await().pollDelay(Duration.ofMillis(700)).atMost(WAIT).until(() -> true);
+            val kept = store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(101))));
+            await().pollDelay(Duration.ofMillis(900)).atMost(WAIT).until(() -> true);
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(102))));
+            val recorded = store.transactionsAfter(PDP_ID, kept - 1);
+            assertThat(recorded.complete()).isTrue();
+            assertThat(recorded.transactions()).extracting(RecordedTransaction::sequenceNumber).containsExactly(kept,
+                    kept + 1);
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test
+    @DisplayName("A receipt kept for less than a millisecond is kept for one, so that the commit succeeds")
+    void whenReceiptRetentionBelowMillisecondThenCommitSucceeds() {
+        val store = new RedisRepositoryStore(new SwitchableConnections(newClient()), prefix,
+                RedisRepositoryStore.DEFAULT_RETENTION, Duration.ofNanos(999_999));
+        try {
+            assertThat(store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(1);
+        } finally {
+            store.close();
+        }
     }
 
     private static RedisClient newClient() {

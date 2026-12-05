@@ -13,16 +13,20 @@ Redis 7 or later is needed. No setup of Redis is required. Every key of a PDP id
 | `{<prefix>:<pdpId>}:values` | A hash of the attribute values by address |
 | `{<prefix>:<pdpId>}:expires` | A sorted set of the addresses whose time to live is limited, by its end |
 | `{<prefix>:<pdpId>}:sequence` | The last sequence number |
-| `{<prefix>:<pdpId>}:transactions` | A stream with the record of every transaction, kept for one hour |
+| `{<prefix>:<pdpId>}:transactions` | A stream with the record of every transaction, kept for at least one hour |
 | `{<prefix>:<pdpId>}:receipt:<transactionId>` | The sequence number of a committed transaction id, kept for seven days |
 
 The database decides when a time to live ends, but by a recorded transaction, not by an expiry of Redis. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. Never change these keys directly. A value changed without a record stays with every instance that watches it.
+
+Old records are deleted when a PDP id records its next transaction. The stream of a PDP id that stays quiet keeps its last records until then.
 
 Values under keys of an earlier version of this extension are not taken over.
 
 ### Recommended steps
 
-1. Enable persistence in the `redis.conf`. Otherwise all attributes are lost when Redis restarts:
+1. Let Redis never evict keys of the repository, with `maxmemory-policy noeviction`, or give the repository a Redis of its own. An evicted receipt lets a repeated transaction take effect twice, and an evicted sequence number breaks the order of a PDP id. Do not share the Redis with a cache that relies on eviction.
+
+2. Enable persistence in the `redis.conf`. Otherwise all attributes are lost when Redis restarts:
 
    ```
    appendonly yes

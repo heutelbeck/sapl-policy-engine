@@ -59,20 +59,28 @@ class RedisScripts {
                 return text .. '}'
             end
 
-            local function record(transactions, sequence_number, changes, now, retention, channel, pdp_id)
+            local function record(transactions, sequence_number, changes, now)
                 redis.call('XADD', transactions, string.format('%d', sequence_number) .. '-0',
                     'changes', '[' .. table.concat(changes, ',') .. ']', 'at', string.format('%d', now))
-                redis.call('PUBLISH', channel, pdp_id)
+            end
+
+            -- Runs after every write that decides the outcome, so that a
+            -- failure here cannot undo part of it. Trims at most the oldest
+            -- 100 records, and only those whose retention has passed.
+            local function announce(transactions, now, retention, channel, pdp_id)
+                redis.pcall('PUBLISH', channel, pdp_id)
                 local oldest = redis.call('XRANGE', transactions, '-', '+', 'COUNT', 100)
-                local keep = nil
+                local first_kept = nil
+                local last_old = nil
                 for _, entry in ipairs(oldest) do
-                    local at = tonumber(entry[2][4])
-                    if at >= now - retention then keep = entry[1] break end
+                    if tonumber(entry[2][4]) >= now - retention then first_kept = entry[1] break end
+                    last_old = entry[1]
                 end
-                if keep then
-                    redis.call('XTRIM', transactions, 'MINID', keep)
-                elseif #oldest > 0 then
-                    redis.call('XTRIM', transactions, 'MINID', string.format('%d', sequence_number) .. '-0')
+                if first_kept then
+                    redis.call('XTRIM', transactions, 'MINID', first_kept)
+                elseif last_old then
+                    local number = string.match(last_old, '^(%d+)')
+                    redis.call('XTRIM', transactions, 'MINID', number .. '-1')
                 end
             end
             """;
@@ -86,10 +94,11 @@ class RedisScripts {
     static final String COMMIT = COMMON + """
             local known = redis.call('GET', KEYS[5])
             if known then return known end
+            local operations = cjson.decode(ARGV[3])
             local now = now_micros()
             local sequence_number = redis.call('INCR', KEYS[3])
             local changes = {}
-            for _, operation in ipairs(cjson.decode(ARGV[3])) do
+            for _, operation in ipairs(operations) do
                 local address = operation['address']
                 local value = operation['value']
                 local expires_at = nil
@@ -109,8 +118,9 @@ class RedisScripts {
                 end
                 changes[#changes + 1] = change(address, value, expires_at)
             end
-            record(KEYS[4], sequence_number, changes, now, tonumber(ARGV[5]), ARGV[2], ARGV[1])
+            record(KEYS[4], sequence_number, changes, now)
             redis.call('SET', KEYS[5], sequence_number, 'PX', ARGV[4])
+            announce(KEYS[4], now, tonumber(ARGV[5]), ARGV[2], ARGV[1])
             return string.format('%d', sequence_number)
             """;
 
@@ -131,7 +141,8 @@ class RedisScripts {
                 redis.call('ZREM', KEYS[2], address)
                 changes[#changes + 1] = change(address, nil, nil)
             end
-            record(KEYS[4], sequence_number, changes, now, tonumber(ARGV[3]), ARGV[2], ARGV[1])
+            record(KEYS[4], sequence_number, changes, now)
+            announce(KEYS[4], now, tonumber(ARGV[3]), ARGV[2], ARGV[1])
             return #due
             """;
 

@@ -31,8 +31,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.bson.Document;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mongodb.MongoDBContainer;
@@ -57,7 +55,6 @@ import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 @Testcontainers
@@ -211,16 +208,6 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
         }
         assertThat(application(Recorder.recording()).subscribe(addresses.getFirst(), addresses.getLast()))
                 .isEqualTo(Map.of(addresses.getFirst(), ABSENT, addresses.getLast(), ABSENT));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "PT0S", "PT-1S", "PT87601H" })
-    @DisplayName("A retention of zero, below zero or over ten years is refused")
-    void whenRetentionOutOfRangeThenRefused(String retention) {
-        val duration = Duration.parse(retention);
-        assertThatThrownBy(() -> new MongoRepositoryStore(() -> null, DATABASE, prefix, duration))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(MongoRepositoryStore.ERROR_RETENTION_OUT_OF_RANGE.formatted(3650));
     }
 
     /** Creates the clients of one store and can cut them off the database. */

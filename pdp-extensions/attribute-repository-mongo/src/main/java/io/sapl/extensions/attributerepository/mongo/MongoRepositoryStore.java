@@ -60,6 +60,7 @@ import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
+import io.sapl.extensions.attributerepository.Retention;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -92,11 +93,10 @@ import lombok.val;
 @Slf4j
 public final class MongoRepositoryStore implements RepositoryStore {
 
-    static final String ERROR_DATABASE_FAILED        = "The MongoDB database of the attribute repository failed with error code %d.";
-    static final String ERROR_INVALID_PREFIX         = "The collection prefix '%s' is not a valid name. It must match %s.";
-    static final String ERROR_RETENTION_OUT_OF_RANGE = "A retention must be longer than zero and at most %d days.";
-    static final String ERROR_TRIM_FAILED            = "The attribute repository failed to delete old records in MongoDB with error code {} and tries again later.";
-    static final String ERROR_WATCHING_FAILED        = "The attribute repository lost the change stream of MongoDB with error code {} and watches again in {} ms.";
+    static final String ERROR_DATABASE_FAILED = "The MongoDB database of the attribute repository failed with error code %d.";
+    static final String ERROR_INVALID_PREFIX  = "The collection prefix '%s' is not a valid name. It must match %s.";
+    static final String ERROR_TRIM_FAILED     = "The attribute repository failed to delete old records in MongoDB with error code {} and tries again later.";
+    static final String ERROR_WATCHING_FAILED = "The attribute repository lost the change stream of MongoDB with error code {} and watches again in {} ms.";
 
     /** How long the database keeps the record of a transaction by default. */
     public static final Duration DEFAULT_RETENTION = Duration.ofHours(1);
@@ -107,28 +107,28 @@ public final class MongoRepositoryStore implements RepositoryStore {
      */
     public static final Duration DEFAULT_RECEIPT_RETENTION = Duration.ofDays(7);
 
-    private static final Pattern  PREFIX_PATTERN  = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
-    private static final Duration TRIM_INTERVAL   = Duration.ofMinutes(1);
-    private static final Duration FIRST_RETRY     = Duration.ofMillis(200);
-    private static final Duration MAX_RETRY       = Duration.ofSeconds(10);
-    private static final Duration LOG_INTERVAL    = Duration.ofMinutes(1);
-    private static final long     AWAIT_MS        = 500;
-    private static final String   ID              = "_id";
-    private static final String   PDP_ID          = "pdpId";
-    private static final String   KEY             = "key";
-    private static final String   ID_PDP_ID       = "_id.pdpId";
-    private static final String   ID_SEQUENCE     = "_id.sequenceNumber";
-    private static final String   VALUE           = "value";
-    private static final String   EXPIRES_AT      = "expiresAt";
-    private static final String   SEQUENCE_NUMBER = "sequenceNumber";
-    private static final String   RECORDED_AT     = "recordedAt";
-    private static final String   CHANGES         = "changes";
-    private static final String   NOW             = "now";
-    private static final String   CLOCK           = "clock";
-    private static final String   COMMITTED_AT    = "committedAt";
-    private static final int      PAGE_SIZE       = 256;
-    private static final int      MOST_ENDED      = 1000;
-    private static final Duration MAX_RETENTION   = Duration.ofDays(3650);
+    private static final Pattern  PREFIX_PATTERN     = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
+    private static final Duration TRIM_INTERVAL      = Duration.ofMinutes(1);
+    private static final Duration FIRST_RETRY        = Duration.ofMillis(200);
+    private static final Duration MAX_RETRY          = Duration.ofSeconds(10);
+    private static final Duration LOG_INTERVAL       = Duration.ofMinutes(1);
+    private static final long     AWAIT_MS           = 500;
+    private static final String   ID                 = "_id";
+    private static final String   PDP_ID             = "pdpId";
+    private static final String   KEY                = "key";
+    private static final String   ID_PDP_ID          = "_id.pdpId";
+    private static final String   ID_SEQUENCE        = "_id.sequenceNumber";
+    private static final String   VALUE              = "value";
+    private static final String   EXPIRES_AT         = "expiresAt";
+    private static final String   SEQUENCE_NUMBER    = "sequenceNumber";
+    private static final String   RECORDED_AT        = "recordedAt";
+    private static final String   CHANGES            = "changes";
+    private static final String   NOW                = "now";
+    private static final String   CLOCK              = "clock";
+    private static final String   COMMITTED_AT       = "committedAt";
+    private static final int      PAGE_SIZE          = 256;
+    private static final int      MOST_ENDED         = 1000;
+    private static final int      MOST_ENDED_BATCHES = 10;
 
     private static final TransactionOptions WRITING = TransactionOptions.builder()
             .readPreference(ReadPreference.primary()).readConcern(ReadConcern.SNAPSHOT)
@@ -191,19 +191,11 @@ public final class MongoRepositoryStore implements RepositoryStore {
         if (!PREFIX_PATTERN.matcher(prefix).matches()) {
             throw new IllegalArgumentException(ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern()));
         }
-        requireInRange(retention);
-        requireInRange(receiptRetention);
         this.clients                = clients;
         this.databaseName           = databaseName;
         this.prefix                 = prefix;
-        this.retentionMillis        = retention.toMillis();
-        this.receiptRetentionMillis = receiptRetention.toMillis();
-    }
-
-    private static void requireInRange(Duration retention) {
-        if (retention.isNegative() || retention.isZero() || retention.compareTo(MAX_RETENTION) > 0) {
-            throw new IllegalArgumentException(ERROR_RETENTION_OUT_OF_RANGE.formatted(MAX_RETENTION.toDays()));
-        }
+        this.retentionMillis        = Retention.millis(retention);
+        this.receiptRetentionMillis = Retention.millis(receiptRetention);
     }
 
     @Override
@@ -257,11 +249,14 @@ public final class MongoRepositoryStore implements RepositoryStore {
     /**
      * Ends the due values in transactions of at most {@value #MOST_ENDED}
      * values each, so that no record outgrows the size limit of a document.
+     * Ends at most {@value #MOST_ENDED_BATCHES} of them per call, so that
+     * values that keep becoming due do not keep the repository waiting. The
+     * rest are ended at the next call.
      */
     @Override
     public void endDue(String pdpId) {
         var ended = MOST_ENDED;
-        while (ended == MOST_ENDED) {
+        for (var batch = 0; ended == MOST_ENDED && batch < MOST_ENDED_BATCHES; batch++) {
             ended = inTransaction(WRITING, (session, database) -> endSomeDue(session, database, pdpId));
         }
         trimIfDue();

@@ -40,6 +40,7 @@ import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
+import io.sapl.extensions.attributerepository.Retention;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -67,11 +68,10 @@ import static io.sapl.extensions.attributerepository.postgres.PostgresSchema.wit
 @Slf4j
 public final class PostgresRepositoryStore implements RepositoryStore {
 
-    static final String ERROR_DATABASE_FAILED        = "The PostgreSQL database of the attribute repository failed with SQL state %s.";
-    static final String ERROR_INVALID_PREFIX         = "The table prefix '%s' is not a valid name. It must match %s and have at most %d characters.";
-    static final String ERROR_LISTENING_FAILED       = "The attribute repository lost its notifications from PostgreSQL with SQL state {} and listens again in {} ms.";
-    static final String ERROR_RETENTION_OUT_OF_RANGE = "A retention must be longer than zero and at most %d days.";
-    static final String ERROR_TRIM_FAILED            = "The attribute repository failed to delete old records in PostgreSQL with SQL state {} and tries again later.";
+    static final String ERROR_DATABASE_FAILED  = "The PostgreSQL database of the attribute repository failed with SQL state %s.";
+    static final String ERROR_INVALID_PREFIX   = "The table prefix '%s' is not a valid name. It must match %s and have at most %d characters.";
+    static final String ERROR_LISTENING_FAILED = "The attribute repository lost its notifications from PostgreSQL with SQL state {} and listens again in {} ms.";
+    static final String ERROR_TRIM_FAILED      = "The attribute repository failed to delete old records in PostgreSQL with SQL state {} and tries again later.";
 
     /** The longest prefix, so that every derived name fits the name length of PostgreSQL. */
     static final int MAX_PREFIX_LENGTH = 40;
@@ -96,7 +96,6 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private static final String   STATEMENT_TIMEOUT = "SET statement_timeout = '30s'";
     private static final String   LOCK_TIMEOUT      = "SET lock_timeout = '10s'";
     private static final String   RESET_TIMEOUTS    = "RESET statement_timeout; RESET lock_timeout";
-    private static final Duration MAX_RETENTION     = Duration.ofDays(3650);
 
     private final DataSource        dataSource;
     private final String            prefix;
@@ -120,7 +119,8 @@ public final class PostgresRepositoryStore implements RepositoryStore {
      * @param prefix the prefix of every table and function name
      * @param retention how long the database keeps the record of a
      * transaction
-     * @throws IllegalArgumentException if the prefix is not a valid name
+     * @throws IllegalArgumentException if the prefix is not a valid name or a
+     * retention is not longer than zero or longer than ten years
      */
     public PostgresRepositoryStore(@NonNull DataSource dataSource,
             @NonNull String prefix,
@@ -136,7 +136,8 @@ public final class PostgresRepositoryStore implements RepositoryStore {
      * and reports the current values instead
      * @param receiptRetention how long the database keeps the receipt of a
      * transaction id. A transaction held longer can take effect twice
-     * @throws IllegalArgumentException if the prefix is not a valid name
+     * @throws IllegalArgumentException if the prefix is not a valid name or a
+     * retention is not longer than zero or longer than ten years
      */
     public PostgresRepositoryStore(@NonNull DataSource dataSource,
             @NonNull String prefix,
@@ -146,18 +147,10 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             throw new IllegalArgumentException(
                     ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern(), MAX_PREFIX_LENGTH));
         }
-        requirePositive(retention);
-        requirePositive(receiptRetention);
+        this.retentionMillis        = Retention.millis(retention);
+        this.receiptRetentionMillis = Retention.millis(receiptRetention);
         this.dataSource             = dataSource;
         this.prefix                 = prefix;
-        this.retentionMillis        = retention.toMillis();
-        this.receiptRetentionMillis = receiptRetention.toMillis();
-    }
-
-    private static void requirePositive(Duration retention) {
-        if (retention.isNegative() || retention.isZero() || retention.compareTo(MAX_RETENTION) > 0) {
-            throw new IllegalArgumentException(ERROR_RETENTION_OUT_OF_RANGE.formatted(MAX_RETENTION.toDays()));
-        }
     }
 
     @Override

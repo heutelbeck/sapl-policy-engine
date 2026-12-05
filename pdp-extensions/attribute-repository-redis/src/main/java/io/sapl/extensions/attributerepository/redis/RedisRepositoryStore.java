@@ -40,6 +40,7 @@ import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
+import io.sapl.extensions.attributerepository.Retention;
 import io.sapl.util.RateLimitedLogger;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -81,14 +82,15 @@ public final class RedisRepositoryStore implements RepositoryStore {
      */
     public static final Duration DEFAULT_RECEIPT_RETENTION = Duration.ofDays(7);
 
-    private static final Pattern  PREFIX_PATTERN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
-    private static final Duration HEARTBEAT      = Duration.ofSeconds(5);
-    private static final Duration CHECK_INTERVAL = Duration.ofMillis(500);
-    private static final Duration FIRST_RETRY    = Duration.ofMillis(200);
-    private static final Duration MAX_RETRY      = Duration.ofSeconds(10);
-    private static final Duration LOG_INTERVAL   = Duration.ofMinutes(1);
-    private static final int      PAGE_SIZE      = 256;
-    private static final int      MOST_ENDED     = 1000;
+    private static final Pattern  PREFIX_PATTERN     = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
+    private static final Duration HEARTBEAT          = Duration.ofSeconds(5);
+    private static final Duration CHECK_INTERVAL     = Duration.ofMillis(500);
+    private static final Duration FIRST_RETRY        = Duration.ofMillis(200);
+    private static final Duration MAX_RETRY          = Duration.ofSeconds(10);
+    private static final Duration LOG_INTERVAL       = Duration.ofMinutes(1);
+    private static final int      PAGE_SIZE          = 256;
+    private static final int      MOST_ENDED         = 1000;
+    private static final int      MOST_ENDED_BATCHES = 10;
 
     private final Connections         connections;
     private final String              prefix;
@@ -125,7 +127,8 @@ public final class RedisRepositoryStore implements RepositoryStore {
      * and reports the current values instead
      * @param receiptRetention how long the database keeps the receipt of a
      * transaction id. A transaction held longer can take effect twice
-     * @throws IllegalArgumentException if the prefix is not a valid name
+     * @throws IllegalArgumentException if the prefix is not a valid name or a
+     * retention is not longer than zero or longer than ten years
      */
     public RedisRepositoryStore(@NonNull Connections connections,
             @NonNull String prefix,
@@ -137,8 +140,8 @@ public final class RedisRepositoryStore implements RepositoryStore {
         this.connections            = connections;
         this.prefix                 = prefix;
         this.channel                = prefix + ":transactions";
-        this.retentionMicros        = retention.toNanos() / 1000;
-        this.receiptRetentionMillis = receiptRetention.toMillis();
+        this.retentionMicros        = Retention.micros(retention);
+        this.receiptRetentionMillis = Retention.millis(receiptRetention);
     }
 
     /**
@@ -182,12 +185,15 @@ public final class RedisRepositoryStore implements RepositoryStore {
 
     /**
      * Ends the due values in transactions of at most {@value #MOST_ENDED}
-     * values each, so that no script keeps Redis busy for long.
+     * values each, so that no script keeps Redis busy for long. Ends at most
+     * {@value #MOST_ENDED_BATCHES} of them per call, so that values that keep
+     * becoming due do not keep the repository waiting. The rest are ended at
+     * the next call.
      */
     @Override
     public void endDue(String pdpId) {
         var ended = (long) MOST_ENDED;
-        while (ended == MOST_ENDED) {
+        for (var batch = 0; ended == MOST_ENDED && batch < MOST_ENDED_BATCHES; batch++) {
             ended = parseLong(run(RedisScripts.END_DUE, ScriptOutputType.INTEGER, keysOf(pdpId, null), pdpId, channel,
                     Long.toString(retentionMicros), Integer.toString(MOST_ENDED)));
         }
