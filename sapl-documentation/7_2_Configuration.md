@@ -56,7 +56,7 @@ All properties live under the prefix `io.sapl.node`:
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
-| `allow-no-auth` | `boolean` | `false` | Permits unauthenticated requests. Disabled by default (fail-closed). Set to `true` for local exploration when no upstream authentication is in place. |
+| `allow-no-auth` | `boolean` | `false` | Permits unauthenticated requests. Disabled by default (fail-closed). Set to `true` for local exploration when no upstream authentication is in place. For each transport bound to an address other than loopback, the node then warns at start and names what clients without authentication may do there: request authorization decisions, change and read attribute values, or both. |
 | `allow-basic-auth` | `boolean` | `false` | Enables HTTP Basic authentication. |
 | `allow-api-key-auth` | `boolean` | `false` | Enables API key authentication via Bearer tokens. |
 | `allow-oauth2-auth` | `boolean` | `false` | Enables OAuth2/JWT authentication. |
@@ -182,9 +182,42 @@ io.sapl.node:
       requests-per-second: 50000
 ```
 
+### APIs of the Node
+
+The node offers two APIs, both on by default. Each can be turned off on its own:
+
+| API | Paths | Turn off |
+|-----|-------|----------|
+| PDP API: the SAPL HTTP API, the OpenID Authorization API and RSocket | `/api/pdp/*`, `/access/v1/*`, the RSocket port | `--no-pdp-api` or `io.sapl.node.pdp-api.enabled=false` |
+| Attribute API: changes and reads the attribute values of the attribute repository of the PDP id of the client | `/api/attributes` | `--no-attribute-api` or `io.sapl.attribute-api.enabled=false` |
+
+A turned off API answers `404` and is left out of the API reference at `/scalar`. The switches are checked at runtime, so they also work in the native image. The configuration of the PDPs is loaded in any case, so a node with only the Attribute API is administered with the same bundles and extensions as one that decides:
+
+```shell
+sapl server --no-pdp-api
+```
+
+A PDP id without a database in `ext-attributerepository.json` keeps its attribute values in the memory of the node. A node with the Attribute API but without the PDP API warns about this at start, since no client gets a decision from these values there.
+
+The Attribute API answers a change with `204` once it took effect, and with `202` if the database of the repository could not be reached within 10 seconds. The change then takes effect once the database is back. A repository that cannot read or does not accept the change answers `503` with a `Retry-After` header. The `sapl attributes` commands send the same requests:
+
+```shell
+sapl attributes publish --url http://localhost:8080 --token sapl_a1b2c3_secret --entity alice --name user.role --value admin --ttl 60
+sapl attributes get --url http://localhost:8080 --token sapl_a1b2c3_secret --entity alice --name user.role
+```
+
+A `--value` that is JSON, such as `42` or `'{"level":3}'`, is sent as that JSON value. Any other text is sent as a string.
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `io.sapl.node.pdp-api.enabled` | `boolean` | `true` | Turns the SAPL HTTP API, the OpenID Authorization API and RSocket on or off. |
+| `io.sapl.attribute-api.enabled` | `boolean` | `true` | Turns the Attribute API on or off. |
+| `io.sapl.attribute-api.max-arguments` | `int` | `50` | The most arguments of one attribute address. More are rejected with `400`. |
+| `io.sapl.attribute-api.max-limit` | `int` | `1000` | The most values of one page of `GET /api/attributes`, and the size of a page without `limit`. |
+
 ### OpenID Authorization API Properties
 
-The OpenID Authorization API binding at `/access/v1/evaluation` is enabled by default and shares the authentication configuration with the rest of the HTTP transport. Use `io.sapl.node.openid-authz-api.enabled=false` to disable it.
+The OpenID Authorization API binding at `/access/v1/evaluation` is enabled by default and shares the authentication configuration with the rest of the HTTP transport. Use `io.sapl.node.openid-authz-api.enabled=false` to disable it. It is also off while the PDP API is off. A disabled binding answers `404`.
 
 Before SAPL Node 4.1.0 prerelease builds used `io.sapl.server.openid-authz-api.enabled`. That legacy key is not read anymore. Update deployments to the `io.sapl.node` property before upgrading.
 
