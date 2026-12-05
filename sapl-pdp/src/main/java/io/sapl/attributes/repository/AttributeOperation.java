@@ -17,7 +17,9 @@
  */
 package io.sapl.attributes.repository;
 
+import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import lombok.NonNull;
 
@@ -39,7 +41,8 @@ public sealed interface AttributeOperation {
     /**
      * Puts a value at an address. The value the address had before ends, also
      * when it is equal. An error is no attribute value: neither the value, the
-     * entity nor an argument of a put is one.
+     * entity nor an argument of a put is one or holds one in an array or an
+     * object.
      *
      * @param address the address that gets the value
      * @param value the value a policy sees, including SAPL null and an explicit
@@ -49,17 +52,17 @@ public sealed interface AttributeOperation {
     record Put(@NonNull AttributeAddress address, @NonNull Value value, @NonNull TimeToLive timeToLive)
             implements AttributeOperation {
 
-        static final String ERROR_ERROR_VALUE = "An error is no attribute value, so it can be neither the entity, an argument nor the value of a put.";
+        static final String ERROR_ERROR_VALUE = "An error is no attribute value, so it can be neither the entity, an argument nor the value of a put, nor be held in one.";
 
         /**
          * Checks that the put holds no error.
          *
          * @throws IllegalArgumentException if the value, the entity or an argument
-         * is an error
+         * is an error or holds one
          */
         public Put {
-            if (value instanceof ErrorValue || address.entity() instanceof ErrorValue
-                    || address.arguments().stream().anyMatch(ErrorValue.class::isInstance)) {
+            if (holdsError(value) || (address.entity() != null && holdsError(address.entity()))
+                    || address.arguments().stream().anyMatch(Put::holdsError)) {
                 throw new IllegalArgumentException(ERROR_ERROR_VALUE);
             }
         }
@@ -72,6 +75,15 @@ public sealed interface AttributeOperation {
          */
         public Put(@NonNull AttributeAddress address, @NonNull Value value) {
             this(address, value, TimeToLive.UNLIMITED);
+        }
+
+        private static boolean holdsError(Value value) {
+            return switch (value) {
+            case ErrorValue ignored -> true;
+            case ArrayValue array   -> array.stream().anyMatch(Put::holdsError);
+            case ObjectValue object -> object.values().stream().anyMatch(Put::holdsError);
+            default                 -> false;
+            };
         }
     }
 
