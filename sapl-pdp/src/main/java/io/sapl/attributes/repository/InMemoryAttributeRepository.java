@@ -19,14 +19,21 @@ package io.sapl.attributes.repository;
 
 import java.time.Duration;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.DelayQueue;
 import java.util.concurrent.Delayed;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation.Put;
@@ -51,10 +58,14 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * <p>
  * One worker thread takes the jobs of the repository from one queue and alone
  * changes its state and reports to the listener and the callbacks: published
- * transactions, subscriptions, unsubscriptions, the end of a time to live and
- * closing. This gives the one order the repository guarantees. Only published
- * transactions count against the capacity of the queue. Every other job is
- * always accepted.
+ * transactions, subscriptions, unsubscriptions, reads, the end of a time to
+ * live and closing. This gives the one order the repository guarantees. Only
+ * published transactions count against the capacity of the queue. Every other
+ * job is always accepted. A read waits for the worker, so a listener or a
+ * callback of this repository never reads from it.
+ * <p>
+ * It lists the values of a PDP id ordered by attribute name, then by entity,
+ * then by arguments.
  * <p>
  * Every transaction gets a sequence number, and every value carries the
  * sequence number of the transaction that put it. A second thread waits for
@@ -77,9 +88,10 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * @since 5.0.0
  */
 @Slf4j
-public final class InMemoryAttributeRepository implements AttributeRepository {
+public final class InMemoryAttributeRepository implements AttributeRepository, AttributeRepositoryReader {
 
     static final String ERROR_CLOSED             = "The attribute repository is closed.";
+    static final String ERROR_INVALID_PAGE       = "The offset must be at least zero and the limit at least one, but they are %d and %d.";
     static final String ERROR_JOB_FAILED         = "The attribute repository failed to perform a job and goes on with the next one.";
     static final String ERROR_WORKER_INTERRUPTED = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
 
@@ -88,6 +100,10 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
 
     private static final PublishResult REJECTED_CLOSED = new Rejected(CLOSED);
     private static final Unavailable   UNAVAILABLE     = new Unavailable(Value.error(ERROR_CLOSED));
+
+    private static final Comparator<AttributeAddress> ORDER = Comparator.comparing(AttributeAddress::name)
+            .thenComparing(address -> String.valueOf(address.entity()))
+            .thenComparing(address -> address.arguments().toString());
 
     private final RepositoryJobs<Job> jobs;
     private final RepositoryCallbacks callbacks     = new RepositoryCallbacks(log);
@@ -156,8 +172,51 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     }
 
     @Override
+    public AttributeValue get(@NonNull AttributeAddress address) {
+        return read(() -> valueAt(address)).orElse(UNAVAILABLE);
+    }
+
+    @Override
+    public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, int offset, int limit) {
+        if (offset < 0 || limit < 1) {
+            throw new IllegalArgumentException(ERROR_INVALID_PAGE.formatted(offset, limit));
+        }
+        return read(() -> page(pdpId, offset, limit)).orElseThrow(InMemoryAttributeRepository::unavailableToRead);
+    }
+
+    @Override
+    public long count(@NonNull String pdpId) {
+        return read(() -> values.keySet().stream().filter(address -> address.pdpId().equals(pdpId)).count())
+                .orElseThrow(InMemoryAttributeRepository::unavailableToRead);
+    }
+
+    @Override
     public void close() {
         jobs.close(new Close());
+    }
+
+    /**
+     * Hands over a read to the worker and waits for its result.
+     *
+     * @return the result, or empty if the repository is closed
+     */
+    private <T> Optional<T> read(Supplier<T> query) {
+        val read = new Read<>(query, new CompletableFuture<Optional<T>>());
+        if (!jobs.handOverUnlessStopped(read)) {
+            return Optional.empty();
+        }
+        return read.result().join();
+    }
+
+    private SequencedMap<AttributeAddress, Value> page(String pdpId, int offset, int limit) {
+        val page = new LinkedHashMap<AttributeAddress, Value>();
+        values.keySet().stream().filter(address -> address.pdpId().equals(pdpId)).sorted(ORDER).skip(offset)
+                .limit(limit).forEach(address -> page.put(address, values.get(address).value()));
+        return Collections.unmodifiableSequencedMap(page);
+    }
+
+    private static AttributeRepositoryUnavailableException unavailableToRead() {
+        return new AttributeRepositoryUnavailableException(ERROR_CLOSED);
     }
 
     private void work() {
@@ -181,6 +240,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
             case Subscribe subscription  -> subscribe(subscription);
             case Unsubscribe unsubscribe -> unsubscribe(unsubscribe);
             case Expire expire           -> expire(expire);
+            case Read<?> read            -> read.answer();
             case Close ignored           -> {
                 closeDown();
                 return false;
@@ -282,6 +342,8 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
             callbacks.tell(apply.callback(), REJECTED_CLOSED);
         } else if (job instanceof Subscribe subscription) {
             callbacks.tell(subscription.answer(), unavailable(subscription.addresses()));
+        } else if (job instanceof Read<?> read) {
+            read.refuse();
         }
     }
 
@@ -332,7 +394,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
 
     private record StoredValue(Value value, long sequenceNumber) {}
 
-    private sealed interface Job permits Apply, Subscribe, Unsubscribe, Expire, Close {
+    private sealed interface Job permits Apply, Subscribe, Unsubscribe, Expire, Read, Close {
     }
 
     private record Apply(Transaction transaction, Consumer<PublishResult> callback) implements Job {}
@@ -343,6 +405,26 @@ public final class InMemoryAttributeRepository implements AttributeRepository {
     private record Unsubscribe(Set<AttributeAddress> addresses) implements Job {}
 
     private record Expire(Set<AttributeAddress> addresses, long sequenceNumber) implements Job {}
+
+    /**
+     * A read whose result the caller waits for. The result is always completed,
+     * empty if the read is refused or fails, so that the caller never waits
+     * forever.
+     */
+    private record Read<T>(Supplier<T> query, CompletableFuture<Optional<T>> result) implements Job {
+
+        void answer() {
+            try {
+                result.complete(Optional.of(query.get()));
+            } finally {
+                refuse();
+            }
+        }
+
+        void refuse() {
+            result.complete(Optional.empty());
+        }
+    }
 
     private record Close() implements Job {}
 
