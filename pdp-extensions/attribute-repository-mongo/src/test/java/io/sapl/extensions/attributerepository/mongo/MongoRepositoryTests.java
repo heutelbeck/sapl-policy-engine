@@ -18,11 +18,13 @@
 package io.sapl.extensions.attributerepository.mongo;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -33,8 +35,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mongodb.MongoDBContainer;
 
-import com.mongodb.MongoClientSettings;
 import com.mongodb.ConnectionString;
+import com.mongodb.MongoClientSettings;
 import com.mongodb.MongoTimeoutException;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
@@ -44,11 +46,14 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.TimeToLive;
+import io.sapl.extensions.attributerepository.Recorder;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.val;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @Testcontainers
 @DisplayName("Persistent attribute repository on MongoDB")
@@ -114,6 +119,53 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
         }
     }
 
+    @Test
+    @DisplayName("A transaction id is not committed again after its record was trimmed and another writer wrote")
+    void whenRecordTrimmedThenTransactionIdStillNotCommittedAgain() {
+        val store = newStore();
+        try {
+            val id    = UUID.randomUUID();
+            val first = store.commit(id, PDP_ID, List.of(new Put(A, Value.of(1))));
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(2))));
+            loseRecords(PDP_ID);
+            assertThat(store.commit(id, PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(first);
+            assertThat(application(Recorder.recording()).subscribe(A)).isEqualTo(Map.of(A, present(2)));
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test
+    @DisplayName("Two applications that end the same due value at once record its end once")
+    void whenTwoApplicationsEndDueAtOnceThenOneRecord() throws InterruptedException {
+        val writer = newStore();
+        try {
+            writer.commit(UUID.randomUUID(), PDP_ID,
+                    List.of(new Put(A, Value.of(1), new TimeToLive.Limited(Duration.ofMillis(1)))));
+        } finally {
+            writer.close();
+        }
+        await().pollDelay(Duration.ofMillis(50)).atMost(WAIT).until(() -> true);
+        val sweepers = new ArrayList<Thread>();
+        for (var i = 0; i < 4; i++) {
+            val store = newStore();
+            sweepers.add(Thread.ofVirtual().start(() -> {
+                try {
+                    store.endDue(PDP_ID);
+                } finally {
+                    store.close();
+                }
+            }));
+        }
+        for (val sweeper : sweepers) {
+            sweeper.join(WAIT);
+        }
+        try (val client = MongoClients.create(MONGO.getConnectionString())) {
+            assertThat(client.getDatabase(DATABASE).getCollection(prefix + "_transactions")
+                    .countDocuments(Filters.eq("_id.pdpId", PDP_ID))).isEqualTo(2);
+        }
+    }
+
     /** Creates the clients of one store and can cut them off the database. */
     private static final class SwitchableClients {
 
@@ -124,11 +176,12 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
             if (!reachable.get()) {
                 throw new MongoTimeoutException("The test cut the application off the database.");
             }
-            val client = MongoClients.create(MongoClientSettings.builder()
-                    .applyConnectionString(new ConnectionString(MONGO.getConnectionString()))
-                    .applyToClusterSettings(cluster -> cluster.serverSelectionTimeout(Duration.ofSeconds(5).toMillis(),
-                            java.util.concurrent.TimeUnit.MILLISECONDS))
-                    .build());
+            val client = MongoClients
+                    .create(MongoClientSettings.builder()
+                            .applyConnectionString(new ConnectionString(MONGO.getConnectionString()))
+                            .applyToClusterSettings(cluster -> cluster
+                                    .serverSelectionTimeout(Duration.ofSeconds(5).toMillis(), TimeUnit.MILLISECONDS))
+                            .build());
             created.add(client);
             return client;
         }
