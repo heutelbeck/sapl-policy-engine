@@ -14,7 +14,7 @@ Redis 7 or later is needed. No setup of Redis is required. A user restricted by 
 | `{<prefix>:<pdpId>}:expires` | A sorted set of the addresses whose time to live is limited, by its end |
 | `{<prefix>:<pdpId>}:sequence` | The last sequence number |
 | `{<prefix>:<pdpId>}:transactions` | A stream with the record of every transaction, kept for at least one hour |
-| `{<prefix>:<pdpId>}:receipt:<transactionId>` | The sequence number of a committed transaction id, kept for seven days |
+| `{<prefix>:<pdpId>}:receipt:<transactionId>` | The sequence number of a committed transaction id, kept for seven days or the configured `receiptRetention` |
 
 The database decides when a time to live ends, but by a recorded transaction, not by an expiry of Redis. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. Never change these keys directly. A value changed without a record stays with every instance that watches it.
 
@@ -32,6 +32,10 @@ Values under keys of an earlier version of this extension are not taken over.
    appendonly yes
    appendfsync everysec
    ```
+
+### Restoring a backup
+
+The repository of every application remembers per PDP id the last transaction it has seen. Restoring a backup or rolling the database back to an earlier point lets the database count transactions again from an earlier number, and an application can then miss changes. Restart the PDPs after restoring a backup or rolling the database back.
 
 ## Configuration
 
@@ -54,6 +58,7 @@ Values under keys of an earlier version of this extension are not taken over.
     | `password` | no | | Password, ignored if blank |
     | `database` | no | `0` | Redis database index |
     | `keyPrefix` | no | `sapl_attributes` | Prefix of the keys, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
+    | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, as an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
 
 ### Examples
 

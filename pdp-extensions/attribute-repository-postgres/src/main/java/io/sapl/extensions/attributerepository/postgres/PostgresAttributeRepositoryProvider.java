@@ -21,45 +21,50 @@ import java.util.Objects;
 
 import org.postgresql.ds.PGSimpleDataSource;
 
-import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.TextValue;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
 import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
 import lombok.val;
 
+import static io.sapl.extensions.attributerepository.ProviderFields.requiredText;
+import static io.sapl.extensions.attributerepository.ProviderFields.requiredWholeNumber;
+import static io.sapl.extensions.attributerepository.ProviderFields.retention;
+import static io.sapl.extensions.attributerepository.ProviderFields.text;
+
 /**
  * Provider for a PostgreSQL attribute repository with the type
  * {@code postgres}. It's registered in
  * {@code META-INF/services/io.sapl.extensions.attributerepository.AttributeRepositoryProvider}
- * and found by {@link io.sapl.extensions.attributerepository.AttributeRepositoryFactory} via
+ * and found by
+ * {@link io.sapl.extensions.attributerepository.AttributeRepositoryFactory} via
  * {@link java.util.ServiceLoader}.
  * <p>
  * Required fields are {@code host}, {@code port}, {@code username},
  * {@code password} and {@code database}. The optional field {@code tableName}
  * is the prefix of the tables and functions. It defaults to
- * {@code sapl_attributes}.
+ * {@code sapl_attributes}. The optional field {@code receiptRetention} says as
+ * an ISO-8601 duration how long the database recognizes a repeated
+ * transaction. It defaults to {@code P7D}.
  *
  * @since 5.0.0
  */
 public class PostgresAttributeRepositoryProvider implements AttributeRepositoryProvider {
 
-    static final String ERROR_MISSING_OR_INVALID_NUMBER = "attributerepository.%s is missing or not a valid number for pdpId '%s'.";
-    static final String ERROR_MISSING_STRING            = "attributerepository.%s is missing for pdpId '%s'.";
-
     private static final String TYPE = "postgres";
 
-    private static final String APPLICATION_NAME  = "sapl-attribute-repository";
-    private static final String DEFAULT_PREFIX    = "sapl_attributes";
-    private static final int    CONNECT_TIMEOUT_S = 10;
-    private static final int    SOCKET_TIMEOUT_S  = 60;
-    private static final String HOST_FIELD        = "host";
-    private static final String PORT_FIELD        = "port";
-    private static final String PASSWORD_FIELD    = "password";
-    private static final String DATABASE_FIELD    = "database";
-    private static final String USERNAME_FIELD    = "username";
-    private static final String TABLENAME_FIELD   = "tableName";
+    private static final String APPLICATION_NAME        = "sapl-attribute-repository";
+    private static final String DEFAULT_PREFIX          = "sapl_attributes";
+    private static final int    CONNECT_TIMEOUT_S       = 10;
+    private static final int    SOCKET_TIMEOUT_S        = 60;
+    private static final int    MAX_PORT                = 65_535;
+    private static final String HOST_FIELD              = "host";
+    private static final String PORT_FIELD              = "port";
+    private static final String PASSWORD_FIELD          = "password";
+    private static final String DATABASE_FIELD          = "database";
+    private static final String USERNAME_FIELD          = "username";
+    private static final String TABLENAME_FIELD         = "tableName";
+    private static final String RECEIPT_RETENTION_FIELD = "receiptRetention";
 
     @Override
     public String type() {
@@ -68,9 +73,16 @@ public class PostgresAttributeRepositoryProvider implements AttributeRepositoryP
 
     @Override
     public boolean validate(ObjectValue config) {
-        return stringValue(config, HOST_FIELD) != null && numberValue(config, PORT_FIELD) != null
-                && stringValue(config, USERNAME_FIELD) != null && stringValue(config, PASSWORD_FIELD) != null
-                && stringValue(config, DATABASE_FIELD) != null;
+        try {
+            requiredText(config, HOST_FIELD, "");
+            requiredWholeNumber(config, PORT_FIELD, 1, MAX_PORT, "");
+            requiredText(config, USERNAME_FIELD, "");
+            requiredText(config, PASSWORD_FIELD, "");
+            requiredText(config, DATABASE_FIELD, "");
+            return true;
+        } catch (NullPointerException | IllegalArgumentException e) {
+            return false;
+        }
     }
 
     /**
@@ -82,35 +94,25 @@ public class PostgresAttributeRepositoryProvider implements AttributeRepositoryP
      * @param pdpId The pdp id the repository is built for.
      * @return The PostgreSQL attribute repository.
      * @throws NullPointerException if a required field is missing. The message names the field and the pdp id.
-     * @throws IllegalArgumentException if {@code tableName} is not a valid prefix.
+     * @throws IllegalArgumentException if {@code port} is not a whole number in its range, a text field is not
+     * a text, {@code receiptRetention} is not a valid retention or {@code tableName} is not a valid prefix.
      */
     @Override
     public AttributeRepository create(ObjectValue config, String pdpId) {
         val dataSource = new PGSimpleDataSource();
-        dataSource.setServerNames(new String[] { Objects.requireNonNull(stringValue(config, HOST_FIELD),
-                () -> ERROR_MISSING_STRING.formatted(HOST_FIELD, pdpId)) });
-        dataSource.setPortNumbers(new int[] { Objects.requireNonNull(numberValue(config, PORT_FIELD),
-                () -> ERROR_MISSING_OR_INVALID_NUMBER.formatted(PORT_FIELD, pdpId)) });
-        dataSource.setUser(Objects.requireNonNull(stringValue(config, USERNAME_FIELD),
-                () -> ERROR_MISSING_STRING.formatted(USERNAME_FIELD, pdpId)));
-        dataSource.setPassword(Objects.requireNonNull(stringValue(config, PASSWORD_FIELD),
-                () -> ERROR_MISSING_STRING.formatted(PASSWORD_FIELD, pdpId)));
-        dataSource.setDatabaseName(Objects.requireNonNull(stringValue(config, DATABASE_FIELD),
-                () -> ERROR_MISSING_STRING.formatted(DATABASE_FIELD, pdpId)));
+        dataSource.setServerNames(new String[] { requiredText(config, HOST_FIELD, pdpId) });
+        dataSource.setPortNumbers(new int[] { requiredWholeNumber(config, PORT_FIELD, 1, MAX_PORT, pdpId) });
+        dataSource.setUser(requiredText(config, USERNAME_FIELD, pdpId));
+        dataSource.setPassword(requiredText(config, PASSWORD_FIELD, pdpId));
+        dataSource.setDatabaseName(requiredText(config, DATABASE_FIELD, pdpId));
         dataSource.setApplicationName(APPLICATION_NAME);
         dataSource.setConnectTimeout(CONNECT_TIMEOUT_S);
         dataSource.setSocketTimeout(SOCKET_TIMEOUT_S);
         dataSource.setTcpKeepAlive(true);
-        val prefix = Objects.requireNonNullElse(stringValue(config, TABLENAME_FIELD), DEFAULT_PREFIX);
-        return new PersistentAttributeRepository(
-                new PostgresRepositoryStore(dataSource, prefix, PostgresRepositoryStore.DEFAULT_RETENTION));
-    }
-
-    private static String stringValue(ObjectValue obj, String key) {
-        return obj.get(key) instanceof TextValue text ? text.value() : null;
-    }
-
-    private static Integer numberValue(ObjectValue obj, String key) {
-        return obj.get(key) instanceof NumberValue number ? number.value().intValue() : null;
+        val prefix           = Objects.requireNonNullElse(text(config, TABLENAME_FIELD, pdpId), DEFAULT_PREFIX);
+        val receiptRetention = retention(config, RECEIPT_RETENTION_FIELD,
+                PostgresRepositoryStore.DEFAULT_RECEIPT_RETENTION, pdpId);
+        return new PersistentAttributeRepository(new PostgresRepositoryStore(dataSource, prefix,
+                PostgresRepositoryStore.DEFAULT_RETENTION, receiptRetention));
     }
 }

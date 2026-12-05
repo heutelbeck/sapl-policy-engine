@@ -13,7 +13,7 @@ The repository creates its tables and functions when it first connects. A connec
 | `<prefix>_values` | The attribute values, one row per address and PDP id |
 | `<prefix>_transactions` | The record of every transaction, kept for one hour |
 | `<prefix>_sequence_numbers` | The last sequence number per PDP id |
-| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days |
+| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days or the configured `receiptRetention` |
 
 The database decides when a time to live ends. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. The extension `pg_cron` is recommended to end them and to delete old records at an interval, also while no instance runs.
 
@@ -48,6 +48,10 @@ Never delete rows of the tables directly. A value deleted without a record stays
 
 Other applications change attribute values through the function `<prefix>_commit(pdp_id, transaction_id, operations)`. It takes a JSON array of operations, each `{"address": "...", "value": "...", "timeToLive": ...}`. The address and the value are JSON strings that hold their text as `AttributeEncoding` writes it, the value `null` removes the attribute and the time to live is given in microseconds, longer than zero and at most 100 years, or `null`. A transaction id that was committed before is not committed again, so a writer may repeat a call whose answer it lost, as long as the receipt is kept, seven days by default. The transaction id may be `NULL`. Then nothing protects the call against being repeated.
 
+### Restoring a backup
+
+The repository of every application remembers per PDP id the last transaction it has seen. Restoring a backup or rolling the database back to an earlier point lets the database count transactions again from an earlier number, and an application can then miss changes. Restart the PDPs after restoring a backup or rolling the database back.
+
 ## Configuration
 
 1. Include the extension into the `pom.xml` of the PDP. The SAPL Node has it already included.
@@ -70,6 +74,7 @@ Other applications change attribute values through the function `<prefix>_commit
     | `password` | yes | | Password of the user/role used by the application |
     | `database` | yes | | Database that stores the attributes |
     | `tableName` | no | `sapl_attributes` | Prefix of the tables and functions. It must match the regex pattern `[a-z_][a-z0-9_]*` and have at most 40 characters |
+    | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, as an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
 
 ### Examples
 

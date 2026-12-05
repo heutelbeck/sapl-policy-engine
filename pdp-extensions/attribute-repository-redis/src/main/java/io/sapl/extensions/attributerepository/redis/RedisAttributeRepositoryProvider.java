@@ -20,20 +20,22 @@ package io.sapl.extensions.attributerepository.redis;
 import java.time.Duration;
 import java.util.Objects;
 
-import org.jspecify.annotations.Nullable;
-
 import io.lettuce.core.ClientOptions;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.SocketOptions;
 import io.lettuce.core.TimeoutOptions;
-import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.TextValue;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
 import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
 import lombok.val;
+
+import static io.sapl.extensions.attributerepository.ProviderFields.requiredText;
+import static io.sapl.extensions.attributerepository.ProviderFields.requiredWholeNumber;
+import static io.sapl.extensions.attributerepository.ProviderFields.retention;
+import static io.sapl.extensions.attributerepository.ProviderFields.text;
+import static io.sapl.extensions.attributerepository.ProviderFields.wholeNumber;
 
 /**
  * Provider for a Redis attribute repository with the type {@code redis}. It's
@@ -46,15 +48,13 @@ import lombok.val;
  * Required fields are {@code host} and {@code port}. The optional field
  * {@code password} enables authentication, {@code database} selects the Redis
  * database index and defaults to {@code 0}, {@code keyPrefix} is the prefix of
- * every key and defaults to {@code sapl_attributes}.
+ * every key and defaults to {@code sapl_attributes}, {@code receiptRetention}
+ * says as an ISO-8601 duration how long Redis recognizes a repeated
+ * transaction and defaults to {@code P7D}.
  *
  * @since 5.0.0
  */
 public class RedisAttributeRepositoryProvider implements AttributeRepositoryProvider {
-
-    static final String ERROR_INVALID_NUMBER = "attributerepository.%s must be a whole number from %d to %d for pdpId '%s'.";
-    static final String ERROR_INVALID_TEXT   = "attributerepository.%s must be a text for pdpId '%s'.";
-    static final String ERROR_MISSING_FIELD  = "attributerepository.%s is missing for pdpId '%s'.";
 
     private static final String   TYPE            = "redis";
     private static final String   DEFAULT_PREFIX  = "sapl_attributes";
@@ -66,6 +66,7 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
     private static final String   DATABASE_FIELD  = "database";
     private static final String   PASSWORD_FIELD  = "password";
     private static final String   PREFIX_FIELD    = "keyPrefix";
+    private static final String   RECEIPT_FIELD   = "receiptRetention";
     private static final int      MAX_PORT        = 65_535;
     private static final int      MAX_DATABASE    = 1_000_000;
 
@@ -77,9 +78,10 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
     @Override
     public boolean validate(ObjectValue config) {
         try {
-            return stringValue(config, HOST_FIELD, "") != null
-                    && wholeNumber(config, PORT_FIELD, 1, MAX_PORT, "") != null;
-        } catch (IllegalArgumentException e) {
+            requiredText(config, HOST_FIELD, "");
+            requiredWholeNumber(config, PORT_FIELD, 1, MAX_PORT, "");
+            return true;
+        } catch (NullPointerException | IllegalArgumentException e) {
             return false;
         }
     }
@@ -94,18 +96,19 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
      * @return The Redis attribute repository.
      * @throws NullPointerException if a required field is missing. The message names the field and the pdp id.
      * @throws IllegalArgumentException if {@code port} or {@code database} is not a whole number in its range,
-     * a text field is not a text, or {@code keyPrefix} is not a valid prefix. Nothing is connected or started
+     * a text field is not a text, {@code receiptRetention} is not a valid retention or {@code keyPrefix} is not
+     * a valid prefix. Nothing is connected or started
      * then.
      */
     @Override
     public AttributeRepository create(ObjectValue config, String pdpId) {
-        val host     = Objects.requireNonNull(stringValue(config, HOST_FIELD, pdpId),
-                () -> ERROR_MISSING_FIELD.formatted(HOST_FIELD, pdpId));
-        val port     = Objects.requireNonNull(wholeNumber(config, PORT_FIELD, 1, MAX_PORT, pdpId),
-                () -> ERROR_MISSING_FIELD.formatted(PORT_FIELD, pdpId));
-        val password = stringValue(config, PASSWORD_FIELD, pdpId);
-        val database = Objects.requireNonNullElse(wholeNumber(config, DATABASE_FIELD, 0, MAX_DATABASE, pdpId), 0);
-        val prefix   = Objects.requireNonNullElse(stringValue(config, PREFIX_FIELD, pdpId), DEFAULT_PREFIX);
+        val host             = requiredText(config, HOST_FIELD, pdpId);
+        val port             = requiredWholeNumber(config, PORT_FIELD, 1, MAX_PORT, pdpId);
+        val password         = text(config, PASSWORD_FIELD, pdpId);
+        val database         = Objects.requireNonNullElse(wholeNumber(config, DATABASE_FIELD, 0, MAX_DATABASE, pdpId),
+                0);
+        val prefix           = Objects.requireNonNullElse(text(config, PREFIX_FIELD, pdpId), DEFAULT_PREFIX);
+        val receiptRetention = retention(config, RECEIPT_FIELD, RedisRepositoryStore.DEFAULT_RECEIPT_RETENTION, pdpId);
         RedisRepositoryStore.requireValidPrefix(prefix);
         val uri = RedisURI.Builder.redis(host, port).withDatabase(database).withClientName(CLIENT_NAME)
                 .withTimeout(COMMAND_TIMEOUT);
@@ -114,8 +117,8 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
         }
         val client = RedisClient.create(uri.build());
         client.setOptions(clientOptions());
-        return new PersistentAttributeRepository(
-                new RedisRepositoryStore(RedisRepositoryStore.connectionsOf(client), prefix));
+        return new PersistentAttributeRepository(new RedisRepositoryStore(RedisRepositoryStore.connectionsOf(client),
+                prefix, RedisRepositoryStore.DEFAULT_RETENTION, receiptRetention));
     }
 
     /**
@@ -128,44 +131,5 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
         return ClientOptions.builder().autoReconnect(false)
                 .socketOptions(SocketOptions.builder().connectTimeout(CONNECT_TIMEOUT).keepAlive(true).build())
                 .timeoutOptions(TimeoutOptions.enabled(COMMAND_TIMEOUT)).build();
-    }
-
-    /**
-     * @return the text of a field, or {@code null} if the field is missing
-     * @throws IllegalArgumentException if the field is not a text
-     */
-    private static @Nullable String stringValue(ObjectValue obj, String key, String pdpId) {
-        val value = obj.get(key);
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof TextValue(var text)) {
-            return text;
-        }
-        throw new IllegalArgumentException(ERROR_INVALID_TEXT.formatted(key, pdpId));
-    }
-
-    /**
-     * @return the whole number of a field, or {@code null} if the field is
-     * missing
-     * @throws IllegalArgumentException if the field is not a whole number from
-     * the least to the greatest
-     */
-    private static @Nullable Integer wholeNumber(ObjectValue obj, String key, int least, int greatest, String pdpId) {
-        val value = obj.get(key);
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof NumberValue(var number)) {
-            try {
-                val whole = number.intValueExact();
-                if (whole >= least && whole <= greatest) {
-                    return whole;
-                }
-            } catch (ArithmeticException e) {
-                // Not a whole number of int range, refused below.
-            }
-        }
-        throw new IllegalArgumentException(ERROR_INVALID_NUMBER.formatted(key, least, greatest, pdpId));
     }
 }

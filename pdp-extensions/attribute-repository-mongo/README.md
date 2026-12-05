@@ -13,7 +13,7 @@ The repository creates its indexes when it connects. Every collection name start
 | `<prefix>_values` | The attribute values, one document per address and PDP id |
 | `<prefix>_transactions` | The record of every transaction, kept for one hour |
 | `<prefix>_sequence_numbers` | The last sequence number per PDP id |
-| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days |
+| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days or the configured `receiptRetention` |
 
 The database decides when a time to live ends, but by a recorded transaction, not by a TTL index. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. Never delete documents of the collections directly. A value deleted without a record stays with every instance that watches it.
 
@@ -30,6 +30,10 @@ replication:
 ```
 
 Restart MongoDB and initiate the replica set once within `mongosh` with `rs.initiate()`.
+
+### Restoring a backup
+
+The repository of every application remembers per PDP id the last transaction it has seen. Restoring a backup or rolling the database back to an earlier point lets the database count transactions again from an earlier number, and an application can then miss changes. Restart the PDPs after restoring a backup or rolling the database back.
 
 ## Configuration
 
@@ -54,6 +58,7 @@ Restart MongoDB and initiate the replica set once within `mongosh` with `rs.init
     | `database` | yes | | Database that stores the attributes |
     | `authDatabase` | no | | Database that authenticates the user, Only used with `username`. If not set, `database` is used as default. |
     | `collectionName` | no | `sapl_attributes` | Prefix of the collections, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
+    | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, as an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
 
 ### Examples
 
