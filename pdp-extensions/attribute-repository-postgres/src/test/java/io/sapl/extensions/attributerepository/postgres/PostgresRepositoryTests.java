@@ -18,6 +18,8 @@
 package io.sapl.extensions.attributerepository.postgres;
 
 import java.io.Serial;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -342,6 +344,57 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
         }
     }
 
+    @Test
+    @DisplayName("A missing function is created again although the version of the tables is current")
+    void whenFunctionMissingThenCreatedAgain() {
+        application(Recorder.recording()).subscribe(B);
+        execute("DROP FUNCTION {p}_commit(text, uuid, jsonb)");
+        val store = newStore();
+        try {
+            assertThat(store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(1);
+        } finally {
+            store.close();
+        }
+    }
+
+    @Test
+    @DisplayName("Tables of a newer version are refused and left as they are")
+    void whenSchemaNewerThenRefusedAndKept() {
+        application(Recorder.recording()).subscribe(B);
+        execute("CREATE OR REPLACE FUNCTION {p}_schema_version() RETURNS integer LANGUAGE sql IMMUTABLE AS $f$ SELECT "
+                + (PostgresSchema.VERSION + 1) + " $f$");
+        val store = newStore();
+        try {
+            val operations = List.<AttributeOperation>of(new Put(A, Value.of(1)));
+            assertThatThrownBy(() -> store.commit(UUID.randomUUID(), PDP_ID, operations))
+                    .isInstanceOf(IllegalStateException.class).hasMessage(PostgresRepositoryStore.ERROR_DATABASE_FAILED
+                            .formatted(PostgresSchema.NEWER_VERSION_STATE));
+        } finally {
+            store.close();
+        }
+        assertThat(count("SELECT {p}_schema_version()")).isEqualTo(PostgresSchema.VERSION + 1);
+    }
+
+    @Test
+    @DisplayName("A connection goes back with the timeouts it came with")
+    void whenStoreClosedThenConnectionKeepsItsOwnTimeouts() throws SQLException {
+        try (val physical = adminConnection()) {
+            try (val statement = physical.createStatement()) {
+                statement.execute("SET statement_timeout = '4s'; SET lock_timeout = '2s'");
+            }
+            val store = new PostgresRepositoryStore(new SingleConnection(physical), prefix,
+                    PostgresRepositoryStore.DEFAULT_RETENTION);
+            store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))));
+            store.close();
+            try (val statement = physical.createStatement();
+                    val result = statement.executeQuery(
+                            "SELECT current_setting('statement_timeout'), current_setting('lock_timeout')")) {
+                result.next();
+                assertThat(List.of(result.getString(1), result.getString(2))).containsExactly("4s", "2s");
+            }
+        }
+    }
+
     private final AtomicReference<Long> secondResult = new AtomicReference<>();
 
     private void commitThroughQuietly(Connection connection, UUID id, String operations) {
@@ -411,6 +464,31 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
                 result.next();
                 return result.getLong(1);
             }
+        }
+    }
+
+    /** A data source that lends one connection again and again, as a pool of one would. */
+    private static final class SingleConnection extends PGSimpleDataSource {
+
+        private final transient Connection connection;
+
+        SingleConnection(Connection connection) {
+            this.connection = connection;
+        }
+
+        @Override
+        public Connection getConnection() {
+            return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(),
+                    new Class<?>[] { Connection.class }, (proxy, method, arguments) -> {
+                        if ("close".equals(method.getName()) || "isClosed".equals(method.getName())) {
+                            return "isClosed".equals(method.getName()) ? Boolean.FALSE : null;
+                        }
+                        try {
+                            return method.invoke(connection, arguments);
+                        } catch (InvocationTargetException e) {
+                            throw e.getCause();
+                        }
+                    });
         }
     }
 

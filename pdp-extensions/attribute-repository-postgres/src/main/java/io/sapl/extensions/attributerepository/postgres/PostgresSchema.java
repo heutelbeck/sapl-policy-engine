@@ -71,6 +71,17 @@ class PostgresSchema {
     static final String CREATE = """
             SELECT pg_advisory_xact_lock(hashtext('sapl-attribute-repository:{p}'));
 
+            DO $d$
+            BEGIN
+                IF to_regprocedure('{p}_schema_version()') IS NOT NULL THEN
+                    IF {p}_schema_version() > {version} THEN
+                        RAISE EXCEPTION 'The tables of the attribute repository are of a newer version.'
+                            USING ERRCODE = '55000';
+                    END IF;
+                END IF;
+            END
+            $d$;
+
             CREATE TABLE IF NOT EXISTS {p}_values (
                 pdp_id          text        NOT NULL,
                 address_hash    bytea       NOT NULL,
@@ -255,14 +266,28 @@ class PostgresSchema {
     /** The version of the tables and functions. Raised whenever they change. */
     static final int VERSION = 1;
 
-    /** Whether the tables and functions of this version exist, without taking a lock. */
-    static final String CURRENT = """
+    /** Whether every table and function exists, without taking a lock. */
+    static final String COMPLETE = """
             SELECT to_regclass('{p}_values') IS NOT NULL AND to_regclass('{p}_sequence_numbers') IS NOT NULL
                AND to_regclass('{p}_transactions') IS NOT NULL AND to_regclass('{p}_receipts') IS NOT NULL
                AND to_regprocedure('{p}_schema_version()') IS NOT NULL
+               AND to_regprocedure('{p}_address_hash(text)') IS NOT NULL
+               AND to_regprocedure('{p}_lock(text)') IS NOT NULL
+               AND to_regprocedure('{p}_record(text, bigint, jsonb)') IS NOT NULL
+               AND to_regprocedure('{p}_commit(text, uuid, jsonb)') IS NOT NULL
+               AND to_regprocedure('{p}_end_due(text)') IS NOT NULL
+               AND to_regprocedure('{p}_end_due_everywhere()') IS NOT NULL
+               AND to_regprocedure('{p}_trim(interval, interval)') IS NOT NULL
             """;
 
+    /** Whether the function that tells the version exists. */
+    static final String HAS_VERSION = "SELECT to_regprocedure('{p}_schema_version()') IS NOT NULL";
+
+    /** The version of the tables and functions. */
     static final String VERSION_OF = "SELECT {p}_schema_version()";
+
+    /** The SQL state of a schema of a newer version. */
+    static final String NEWER_VERSION_STATE = "55000";
 
     static final String COMMIT = "SELECT {p}_commit(?, ?, ?::jsonb)";
 
