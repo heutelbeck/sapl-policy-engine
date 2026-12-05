@@ -315,25 +315,22 @@ public class PDPAutoConfiguration {
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
     PolicyInformationPointAttributeBroker policyInformationPointAttributeBroker(JsonMapper mapper, Clock clock,
             InstantSource timestampSource, ApplicationContext applicationContext,
-            InMemoryAttributeRepository inMemoryAttributeRepository) {
+            AttributeRepository attributeRepository) {
         val pips = collectPolicyInformationPoints(applicationContext);
         log.debug("Building catalog AttributeBroker: SAPL default PIPs plus {} custom PIP instances.", pips.size());
         return buildPolicyInformationPointAttributeBroker(clock, timestampSource, mapper, true, pips,
-                inMemoryAttributeRepository);
+                attributeRepository);
     }
 
+    /**
+     * The attribute repository in memory, unless another one is configured,
+     * such as one on a database.
+     */
     @Bean
     @ConditionalOnMissingBean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    InMemoryAttributeRepository inMemoryAttributeRepository(EmbeddedPDPProperties properties) {
+    AttributeRepository attributeRepository(EmbeddedPDPProperties properties) {
         return new InMemoryAttributeRepository(properties.getAttributeRepository().getCapacity());
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    AttributeRepository attributeRepository(InMemoryAttributeRepository inMemoryAttributeRepository) {
-        return inMemoryAttributeRepository;
     }
 
     @Bean

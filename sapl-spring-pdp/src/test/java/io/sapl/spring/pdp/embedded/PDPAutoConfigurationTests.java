@@ -160,6 +160,15 @@ class PDPAutoConfigurationTests {
     }
 
     @Test
+    @DisplayName("an attribute repository of the application replaces the one in memory")
+    void whenAttributeRepositoryProvidedThenItIsTheOnlyOne() {
+        val provided = mock(AttributeRepository.class);
+        contextRunner.withBean(AttributeRepository.class, () -> provided)
+                .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies").run(context -> assertThat(context)
+                        .hasNotFailed().getBean(AttributeRepository.class).isSameAs(provided));
+    }
+
+    @Test
     @DisplayName("an attribute repository capacity below one fails startup closed")
     void whenAttributeRepositoryCapacityBelowOneThenStartupFails() {
         contextRunner
