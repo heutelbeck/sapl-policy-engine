@@ -93,6 +93,12 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * subscription to addresses of several PDP ids reads each PDP id at its own
  * point.
  * <p>
+ * Before it answers a subscription, the repository reports all transactions of
+ * its PDP id it has not seen up to the point of the read, in one go. While it
+ * does, every other job waits, those of other PDP ids included. This takes
+ * long only if the repository is behind by many transactions, as after a bulk
+ * import by another application.
+ * <p>
  * The database decides when a value ends. The repository knows how long the
  * values at subscribed addresses live and asks the database to end them when
  * they are due. The end arrives as a recorded transaction like any other. If

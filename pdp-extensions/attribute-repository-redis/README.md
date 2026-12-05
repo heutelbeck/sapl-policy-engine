@@ -37,6 +37,10 @@ Values under keys of an earlier version of this extension are not taken over.
 
 The repository of every application remembers per PDP id the last transaction it has seen. Restoring a backup or rolling the database back to an earlier point lets the database count transactions again from an earlier number, and an application can then miss changes. Restart the PDPs after restoring a backup or rolling the database back.
 
+### Many transactions at once
+
+Before the repository of an application answers a subscription, it reports every transaction of the PDP id it has not seen yet. Until it is done, subscriptions and changes of all other PDP ids of this application wait. This is noticeable only if the application is behind by many transactions, for example right after another application imported many attributes at once.
+
 ## Configuration
 
 1. Include the extension into the `pom.xml` of the PDP. The SAPL Node has it already included.
