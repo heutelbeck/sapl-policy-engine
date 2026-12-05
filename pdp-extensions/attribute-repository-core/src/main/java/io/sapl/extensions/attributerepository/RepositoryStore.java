@@ -1,0 +1,211 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.extensions.attributerepository;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeValue;
+
+/**
+ * The database behind a {@link PersistentAttributeRepository}.
+ * <p>
+ * The database holds the attribute values and a record of every transaction
+ * that changed them. The transactions of one PDP id have consecutive sequence
+ * numbers, starting at one, in the order in which they took effect. A record
+ * holds the attribute value each address of the transaction has afterwards.
+ * Every writer of the database, also an application outside SAPL, changes
+ * attribute values only together with such a record, in one database
+ * transaction. So a reader that knows the sequence number it has seen can tell
+ * every later change, in order, and can tell when records it would need are
+ * gone.
+ * <p>
+ * The database decides when a value with a limited time to live ends: a value
+ * ends by a recorded transaction that removes it, which
+ * {@link #endDue(String)} performs. Until then a read returns it, as every
+ * record before says. So a read and the records never contradict each other.
+ * <p>
+ * The repository calls {@link #watch(Events)} once and then every other method
+ * except {@link #close()} from its one worker, one call at a time. A method
+ * that cannot reach the database throws a {@link RuntimeException}. The
+ * repository then reports the subscribed addresses unavailable and calls again
+ * later. A method must give up within a bounded time, so that the repository
+ * can go on.
+ *
+ * @since 5.0.0
+ */
+public interface RepositoryStore extends AutoCloseable {
+
+    /** The sequence number of a PDP id before its first transaction. */
+    long NO_TRANSACTION = 0;
+
+    /**
+     * Starts telling the repository that transactions were recorded. A hint
+     * may be missing or come twice: the repository also looks for new
+     * transactions on its own, at an interval.
+     *
+     * @param events receives the hints
+     */
+    void watch(Events events);
+
+    /**
+     * Performs a transaction and records it, as one database transaction.
+     * <p>
+     * A transaction id that was already committed is not performed again: the
+     * call returns the sequence number it got. So the repository can repeat a
+     * call whose answer was lost.
+     *
+     * @param transactionId identifies the transaction
+     * @param pdpId the PDP id all addresses belong to
+     * @param operations at most one operation per address
+     * @return the sequence number of the transaction
+     */
+    long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations);
+
+    /**
+     * Ends every value of the PDP id whose time to live has passed, as one
+     * recorded transaction. Does nothing if no value is due.
+     *
+     * @param pdpId the PDP id
+     */
+    void endDue(String pdpId);
+
+    /**
+     * Tells the recorded transactions of a PDP id after a sequence number, in
+     * order.
+     *
+     * @param pdpId the PDP id
+     * @param sequenceNumber the last sequence number the repository has seen
+     * @return the transactions, and whether the database still holds all of
+     * them
+     */
+    RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber);
+
+    /**
+     * Reads attribute values of a PDP id at one point of its order, and the
+     * recorded transactions up to this point.
+     *
+     * @param pdpId the PDP id
+     * @param sequenceNumber the last sequence number the repository has seen,
+     * or {@code null} if it needs no transactions
+     * @param addresses the addresses to read
+     * @return the attribute value of every given address
+     */
+    StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses);
+
+    /** Stops watching and releases the connections. Never throws. */
+    @Override
+    void close();
+
+    /** Hints that transactions were recorded. Called on any thread. */
+    interface Events {
+
+        /**
+         * Transactions of a PDP id were recorded.
+         *
+         * @param pdpId the PDP id
+         */
+        void recorded(String pdpId);
+
+        /** Hints of any PDP id may have been missed. */
+        void mayHaveMissed();
+    }
+
+    /**
+     * An attribute value as the database holds it.
+     *
+     * @param value the attribute value, {@link AttributeValue#ABSENT} for none
+     * @param timeToLive how long the value still lives when it was read, or
+     * {@code null} if it is not limited. Zero or negative if it is due.
+     */
+    record StoredValue(AttributeValue value, @Nullable Duration timeToLive) {
+
+        /** No value. */
+        public static final StoredValue ABSENT = new StoredValue(AttributeValue.ABSENT, null);
+    }
+
+    /**
+     * A recorded transaction.
+     *
+     * @param sequenceNumber its sequence number
+     * @param values the attribute value of every address it changed,
+     * afterwards
+     */
+    record RecordedTransaction(long sequenceNumber, Map<AttributeAddress, StoredValue> values) {
+
+        /**
+         * @param sequenceNumber its sequence number
+         * @param values the attribute value of every address it changed
+         */
+        public RecordedTransaction {
+            values = Map.copyOf(values);
+        }
+    }
+
+    /**
+     * Recorded transactions in order.
+     *
+     * @param transactions the transactions
+     * @param complete false if the database no longer holds every transaction
+     * that was asked for
+     */
+    record RecordedTransactions(List<RecordedTransaction> transactions, boolean complete) {
+
+        /** No transaction is missing and none follows. */
+        public static final RecordedTransactions NONE = new RecordedTransactions(List.of(), true);
+
+        /**
+         * @param transactions the transactions
+         * @param complete whether none is missing
+         */
+        public RecordedTransactions {
+            transactions = List.copyOf(transactions);
+        }
+    }
+
+    /**
+     * Attribute values at one point of the order of a PDP id.
+     *
+     * @param sequenceNumber the sequence number of the last transaction the
+     * values reflect
+     * @param transactions the recorded transactions after the sequence number
+     * the repository had seen, up to this point
+     * @param values the attribute value of every address that was read
+     */
+    record StoreRead(
+            long sequenceNumber,
+            RecordedTransactions transactions,
+            Map<AttributeAddress, StoredValue> values) {
+
+        /**
+         * @param sequenceNumber the sequence number the values reflect
+         * @param transactions the transactions up to this point
+         * @param values the attribute value per address
+         */
+        public StoreRead {
+            values = Map.copyOf(values);
+        }
+    }
+}

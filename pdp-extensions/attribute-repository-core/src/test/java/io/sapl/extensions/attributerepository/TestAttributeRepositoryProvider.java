@@ -22,8 +22,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
-import io.sapl.attributes.broker.AttributeRepository;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
 
 public class TestAttributeRepositoryProvider implements AttributeRepositoryProvider {
     static final String        TYPE                 = "test";

@@ -1,0 +1,241 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.extensions.attributerepository;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.jspecify.annotations.Nullable;
+
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Present;
+import io.sapl.attributes.repository.TimeToLive.Limited;
+import io.sapl.extensions.attributerepository.RepositoryStore.RecordedTransaction;
+import io.sapl.extensions.attributerepository.RepositoryStore.RecordedTransactions;
+import io.sapl.extensions.attributerepository.RepositoryStore.StoreRead;
+import io.sapl.extensions.attributerepository.RepositoryStore.StoredValue;
+import lombok.val;
+
+/**
+ * A database in memory that keeps the records a {@link RepositoryStore}
+ * promises. Several stores, one per application, share it. Tests can make a
+ * store unreachable, lose records and lose the answer to a commit.
+ */
+final class FakeDatabase {
+
+    static final String ERROR_UNREACHABLE = "The fake database cannot be reached.";
+
+    private final Map<AttributeAddress, Row>                rows            = new HashMap<>();
+    private final Map<String, TreeMap<Long, RecordedEntry>> records         = new HashMap<>();
+    private final Map<String, Long>                         sequenceNumbers = new HashMap<>();
+    private final Map<UUID, Long>                           committed       = new HashMap<>();
+    private final List<RepositoryStore.Events>              watchers        = new CopyOnWriteArrayList<>();
+    final AtomicInteger                                     commits         = new AtomicInteger();
+
+    /** A store of one application. */
+    Store store() {
+        return new Store();
+    }
+
+    /** Commits as a writer outside the repositories does, and hints the watchers. */
+    synchronized long commitOutside(String pdpId, AttributeOperation... operations) {
+        return commit(UUID.randomUUID(), pdpId, List.of(operations), true);
+    }
+
+    /** Commits as a writer outside the repositories does, without a hint. */
+    synchronized long commitQuietly(String pdpId, AttributeOperation... operations) {
+        return commit(UUID.randomUUID(), pdpId, List.of(operations), false);
+    }
+
+    /** Loses every record of a PDP id, as trimming old records does. */
+    synchronized void loseRecords(String pdpId) {
+        records.computeIfAbsent(pdpId, ignored -> new TreeMap<>()).clear();
+    }
+
+    synchronized int recordCount(String pdpId) {
+        return records.getOrDefault(pdpId, new TreeMap<>()).size();
+    }
+
+    synchronized AttributeValue valueAt(AttributeAddress address) {
+        val row = rows.get(address);
+        return row == null ? AttributeValue.ABSENT : new Present(row.value().value());
+    }
+
+    private long commit(UUID id, String pdpId, List<AttributeOperation> operations, boolean hint) {
+        val known = committed.get(id);
+        if (known != null) {
+            return known;
+        }
+        val sequenceNumber = sequenceNumbers.merge(pdpId, 1L, Long::sum);
+        val now            = System.nanoTime();
+        val changed        = new HashMap<AttributeAddress, Long>();
+        for (val operation : operations) {
+            switch (operation) {
+            case Put(var address, var value, var timeToLive) -> {
+                val expiresAt = timeToLive instanceof Limited(var duration) ? now + duration.toNanos() : null;
+                rows.put(address, new Row(new Present(value), expiresAt));
+                changed.put(address, expiresAt);
+            }
+            case Remove(var address)                         -> {
+                rows.remove(address);
+                changed.put(address, null);
+            }
+            }
+        }
+        record(pdpId, sequenceNumber, changed.keySet());
+        committed.put(id, sequenceNumber);
+        commits.incrementAndGet();
+        if (hint) {
+            watchers.forEach(watcher -> watcher.recorded(pdpId));
+        }
+        return sequenceNumber;
+    }
+
+    private void record(String pdpId, long sequenceNumber, Set<AttributeAddress> addresses) {
+        val values = new HashMap<AttributeAddress, @Nullable Row>();
+        addresses.forEach(address -> values.put(address, rows.get(address)));
+        records.computeIfAbsent(pdpId, ignored -> new TreeMap<>()).put(sequenceNumber,
+                new RecordedEntry(sequenceNumber, values));
+    }
+
+    private synchronized void endDue(String pdpId) {
+        val now = System.nanoTime();
+        val due = rows.entrySet().stream().filter(entry -> entry.getKey().pdpId().equals(pdpId))
+                .filter(entry -> entry.getValue().expiresAt() != null && entry.getValue().expiresAt() - now <= 0)
+                .map(Map.Entry::getKey).toList();
+        if (due.isEmpty()) {
+            return;
+        }
+        val sequenceNumber = sequenceNumbers.merge(pdpId, 1L, Long::sum);
+        due.forEach(rows::remove);
+        record(pdpId, sequenceNumber, Set.copyOf(due));
+        watchers.forEach(watcher -> watcher.recorded(pdpId));
+    }
+
+    private synchronized RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber) {
+        val last = sequenceNumbers.getOrDefault(pdpId, RepositoryStore.NO_TRANSACTION);
+        if (last == sequenceNumber) {
+            return RecordedTransactions.NONE;
+        }
+        val after = records.getOrDefault(pdpId, new TreeMap<>()).tailMap(sequenceNumber, false);
+        if (after.isEmpty() || after.firstKey() != sequenceNumber + 1) {
+            return new RecordedTransactions(List.of(), false);
+        }
+        val now          = System.nanoTime();
+        val transactions = new ArrayList<RecordedTransaction>();
+        after.values().forEach(entry -> transactions.add(entry.toTransaction(now)));
+        return new RecordedTransactions(transactions, true);
+    }
+
+    private synchronized StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses) {
+        val transactions = sequenceNumber == null ? RecordedTransactions.NONE
+                : transactionsAfter(pdpId, sequenceNumber);
+        val now          = System.nanoTime();
+        val values       = new HashMap<AttributeAddress, StoredValue>();
+        addresses.forEach(address -> values.put(address, Row.stored(rows.get(address), now)));
+        return new StoreRead(sequenceNumbers.getOrDefault(pdpId, RepositoryStore.NO_TRANSACTION), transactions, values);
+    }
+
+    private record Row(Present value, @Nullable Long expiresAt) {
+
+        static StoredValue stored(@Nullable Row row, long now) {
+            if (row == null) {
+                return StoredValue.ABSENT;
+            }
+            val expiresAt = row.expiresAt();
+            return new StoredValue(row.value(), expiresAt == null ? null : Duration.ofNanos(expiresAt - now));
+        }
+    }
+
+    private record RecordedEntry(long sequenceNumber, Map<AttributeAddress, @Nullable Row> values) {
+
+        RecordedTransaction toTransaction(long now) {
+            val stored = new HashMap<AttributeAddress, StoredValue>();
+            values.forEach((address, row) -> stored.put(address, Row.stored(row, now)));
+            return new RecordedTransaction(sequenceNumber, stored);
+        }
+    }
+
+    /** The store of one application. */
+    final class Store implements RepositoryStore {
+
+        final AtomicBoolean unreachable    = new AtomicBoolean();
+        final AtomicBoolean loseNextAnswer = new AtomicBoolean();
+        final AtomicBoolean closed         = new AtomicBoolean();
+
+        @Override
+        public void watch(Events events) {
+            watchers.add(events);
+        }
+
+        @Override
+        public long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations) {
+            requireReachable();
+            synchronized (FakeDatabase.this) {
+                val sequenceNumber = FakeDatabase.this.commit(transactionId, pdpId, operations, true);
+                if (loseNextAnswer.getAndSet(false)) {
+                    unreachable.set(true);
+                    throw new IllegalStateException(ERROR_UNREACHABLE);
+                }
+                return sequenceNumber;
+            }
+        }
+
+        @Override
+        public void endDue(String pdpId) {
+            requireReachable();
+            FakeDatabase.this.endDue(pdpId);
+        }
+
+        @Override
+        public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber) {
+            requireReachable();
+            return FakeDatabase.this.transactionsAfter(pdpId, sequenceNumber);
+        }
+
+        @Override
+        public StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses) {
+            requireReachable();
+            return FakeDatabase.this.read(pdpId, sequenceNumber, addresses);
+        }
+
+        @Override
+        public void close() {
+            closed.set(true);
+        }
+
+        private void requireReachable() {
+            if (unreachable.get()) {
+                throw new IllegalStateException(ERROR_UNREACHABLE);
+            }
+        }
+    }
+}

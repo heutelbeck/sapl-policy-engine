@@ -19,7 +19,7 @@ package io.sapl.extensions.attributerepository;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
-import io.sapl.attributes.broker.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.pdp.configuration.source.PdpIdValidator;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
@@ -33,8 +33,8 @@ import java.util.Set;
 
 /**
  * Factory class to build a specific attribute repository using the interface
- * {@link io.sapl.attributes.broker.AttributeRepository}. This class is called
- * by {@link RoutingAttributeRepository} once per pdp-id whenever a new
+ * {@link io.sapl.attributes.repository.AttributeRepository}. This class is called
+ * once per pdp-id whenever a new
  * configuration arrives.
  * <p>
  * The databases are not part of the PDP. Each database is a module with an

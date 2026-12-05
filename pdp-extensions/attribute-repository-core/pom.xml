@@ -24,17 +24,16 @@
 	<parent>
 		<groupId>io.sapl</groupId>
 		<artifactId>sapl-policy-engine</artifactId>
-		<version>4.2.0-SNAPSHOT</version>
+		<version>5.0.0-SNAPSHOT</version>
 		<relativePath>../../pom.xml</relativePath>
 	</parent>
 
 	<artifactId>attribute-repository-core</artifactId>
 	<packaging>jar</packaging>
 	<name>SAPL Attribute Repository Extension</name>
-	<description>Routes the attribute repository of each PDP to a persistent
-		backend configured in ext-attributerepository.json. Plugs into the PDP
-		via withRepository and withExtensionsProcessor. The backends are
-		separate modules found via ServiceLoader.</description>
+	<description>The attribute repository on a database: one worker that keeps
+		the order of the repository, and the interface each database module
+		implements. The database modules are found via ServiceLoader.</description>
 
 	<properties>
 		<main.basedir>${project.basedir}/../../</main.basedir>
@@ -45,10 +44,6 @@
 			<groupId>io.sapl</groupId>
 			<artifactId>sapl-pdp</artifactId>
 			<version>${project.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>io.projectreactor</groupId>
-			<artifactId>reactor-core</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.projectlombok</groupId>
@@ -92,4 +87,20 @@
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
+
+	<build>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-jar-plugin</artifactId>
+				<executions>
+					<execution>
+						<goals>
+							<goal>test-jar</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
 </project>

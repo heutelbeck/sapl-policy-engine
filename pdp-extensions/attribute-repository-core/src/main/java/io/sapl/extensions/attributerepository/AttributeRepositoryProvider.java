@@ -18,7 +18,7 @@
 package io.sapl.extensions.attributerepository;
 
 import io.sapl.api.model.ObjectValue;
-import io.sapl.attributes.broker.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepository;
 
 /**
  * Service provider interface (SPI) for an attribute repository backend. Each

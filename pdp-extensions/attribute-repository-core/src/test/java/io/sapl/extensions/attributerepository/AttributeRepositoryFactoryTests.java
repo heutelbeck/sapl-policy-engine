@@ -19,7 +19,7 @@ package io.sapl.extensions.attributerepository;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.pdp.configuration.PDPConfigurationException;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
