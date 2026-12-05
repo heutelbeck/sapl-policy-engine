@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
@@ -82,7 +83,7 @@ class TransactionTests {
 
     @ParameterizedTest(name = "an error as {0}")
     @MethodSource("putsWithError")
-    @DisplayName("an error is no attribute value, so a put with an error as entity, argument or value is rejected")
+    @DisplayName("an error is no attribute value, so a put with an error as or in its entity, an argument or its value is rejected")
     void whenPutHoldsErrorThenRejected(String where, AttributeAddress address, Value value) {
         assertThatThrownBy(() -> new Put(address, value)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(Put.ERROR_ERROR_VALUE);
@@ -92,7 +93,10 @@ class TransactionTests {
         val error = Value.error("failed");
         return Stream.of(arguments("value", A, error),
                 arguments("entity", new AttributeAddress(error, "test.a", List.of()), Value.of(1)),
-                arguments("argument", new AttributeAddress(null, "test.a", List.of(Value.of(1), error)), Value.of(1)));
+                arguments("argument", new AttributeAddress(null, "test.a", List.of(Value.of(1), error)), Value.of(1)),
+                arguments("member of the value", A, ObjectValue.builder().put("broken", error).build()),
+                arguments("element of an argument",
+                        new AttributeAddress(null, "test.a", List.of(Value.ofArray(Value.of(1), error))), Value.of(1)));
     }
 
     @Test
