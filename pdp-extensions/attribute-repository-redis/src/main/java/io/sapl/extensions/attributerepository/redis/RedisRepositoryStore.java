@@ -82,15 +82,16 @@ public final class RedisRepositoryStore implements RepositoryStore {
      */
     public static final Duration DEFAULT_RECEIPT_RETENTION = Duration.ofDays(7);
 
-    private static final Pattern  PREFIX_PATTERN     = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
-    private static final Duration HEARTBEAT          = Duration.ofSeconds(5);
-    private static final Duration CHECK_INTERVAL     = Duration.ofMillis(500);
-    private static final Duration FIRST_RETRY        = Duration.ofMillis(200);
-    private static final Duration MAX_RETRY          = Duration.ofSeconds(10);
-    private static final Duration LOG_INTERVAL       = Duration.ofMinutes(1);
-    private static final int      PAGE_SIZE          = 256;
-    private static final int      MOST_ENDED         = 1000;
-    private static final int      MOST_ENDED_BATCHES = 10;
+    private static final Pattern  PREFIX_PATTERN       = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
+    private static final Duration HEARTBEAT            = Duration.ofSeconds(5);
+    private static final Duration CHECK_INTERVAL       = Duration.ofMillis(500);
+    private static final Duration FIRST_RETRY          = Duration.ofMillis(200);
+    private static final Duration MAX_RETRY            = Duration.ofSeconds(10);
+    private static final Duration LOG_INTERVAL         = Duration.ofMinutes(1);
+    private static final int      PAGE_SIZE            = 256;
+    private static final int      MOST_ENDED           = 1000;
+    private static final Duration SUBSCRIBER_STOP_WAIT = Duration.ofSeconds(5);
+    private static final int      MOST_ENDED_BATCHES   = 10;
 
     private final Connections         connections;
     private final String              prefix;
@@ -134,14 +135,22 @@ public final class RedisRepositoryStore implements RepositoryStore {
             @NonNull String prefix,
             @NonNull Duration retention,
             @NonNull Duration receiptRetention) {
-        if (!PREFIX_PATTERN.matcher(prefix).matches()) {
-            throw new IllegalArgumentException(ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern()));
-        }
+        requireValidPrefix(prefix);
         this.connections            = connections;
         this.prefix                 = prefix;
         this.channel                = prefix + ":transactions";
         this.retentionMicros        = Retention.micros(retention);
         this.receiptRetentionMillis = Retention.millis(receiptRetention);
+    }
+
+    /**
+     * @param prefix a prefix of keys
+     * @throws IllegalArgumentException if the prefix is not a valid name
+     */
+    static void requireValidPrefix(String prefix) {
+        if (!PREFIX_PATTERN.matcher(prefix).matches()) {
+            throw new IllegalArgumentException(ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern()));
+        }
     }
 
     /**
@@ -210,6 +219,10 @@ public final class RedisRepositoryStore implements RepositoryStore {
         return new StoreRead(read.sequenceNumber(), read.values());
     }
 
+    /**
+     * Stops the subscriber and waits for it a bounded time before the
+     * connections close, so that it does not open one while they close.
+     */
     @Override
     public void close() {
         closed = true;
@@ -218,6 +231,13 @@ public final class RedisRepositoryStore implements RepositoryStore {
             thread.interrupt();
         }
         closeQuietly(subscribed);
+        if (thread != null) {
+            try {
+                thread.join(SUBSCRIBER_STOP_WAIT);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
         closeQuietly(connection);
         connection = null;
         closeQuietly(connections);
@@ -334,6 +354,9 @@ public final class RedisRepositoryStore implements RepositoryStore {
             try {
                 pubSub     = connections.connectPubSub();
                 subscribed = pubSub;
+                if (closed) {
+                    return;
+                }
                 pubSub.addListener(new RedisPubSubAdapter<>() {
                     @Override
                     public void message(String ignored, String pdpId) {
@@ -344,7 +367,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
                 events.mayHaveMissed();
                 delay = FIRST_RETRY;
                 watchConnection(pubSub);
-            } catch (RedisException e) {
+            } catch (RuntimeException e) {
                 if (closed) {
                     return;
                 }

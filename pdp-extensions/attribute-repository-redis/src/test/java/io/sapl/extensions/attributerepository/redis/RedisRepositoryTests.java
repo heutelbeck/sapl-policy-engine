@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -47,9 +48,12 @@ import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.TimeToLive;
+import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
+import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.Recorder;
 import io.sapl.extensions.attributerepository.RepositoryStore;
@@ -70,8 +74,9 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     private static final AtomicInteger     INSTANCES = new AtomicInteger();
     private static final List<RedisClient> CLIENTS   = new CopyOnWriteArrayList<>();
 
-    private final String                                      prefix      = "test_" + INSTANCES.incrementAndGet();
-    private final Map<RepositoryStore, SwitchableConnections> connections = new ConcurrentHashMap<>();
+    private final String                                      prefix         = "test_" + INSTANCES.incrementAndGet();
+    private final Map<RepositoryStore, SwitchableConnections> connections    = new ConcurrentHashMap<>();
+    private final AtomicInteger                               pubSubFailures = new AtomicInteger();
 
     @AfterAll
     static void shutDownClients() {
@@ -80,7 +85,7 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
 
     @Override
     protected RepositoryStore newStore() {
-        val switchable = new SwitchableConnections(newClient());
+        val switchable = new SwitchableConnections(newClient(), pubSubFailures);
         val store      = new RedisRepositoryStore(switchable, prefix);
         connections.put(store, switchable);
         return store;
@@ -172,8 +177,8 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("Trimming keeps every record whose retention has not passed, behind many that have")
     void whenManyOldRecordsThenYoungerRecordsStay() {
-        val store = new RedisRepositoryStore(new SwitchableConnections(newClient()), prefix, Duration.ofMillis(1500),
-                RedisRepositoryStore.DEFAULT_RECEIPT_RETENTION);
+        val store = new RedisRepositoryStore(new SwitchableConnections(newClient(), new AtomicInteger()), prefix,
+                Duration.ofMillis(1500), RedisRepositoryStore.DEFAULT_RECEIPT_RETENTION);
         try {
             for (var i = 0; i < 150; i++) {
                 store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(i))));
@@ -194,12 +199,43 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A receipt kept for less than a millisecond is kept for one, so that the commit succeeds")
     void whenReceiptRetentionBelowMillisecondThenCommitSucceeds() {
-        val store = new RedisRepositoryStore(new SwitchableConnections(newClient()), prefix,
+        val store = new RedisRepositoryStore(new SwitchableConnections(newClient(), new AtomicInteger()), prefix,
                 RedisRepositoryStore.DEFAULT_RETENTION, Duration.ofNanos(999_999));
         try {
             assertThat(store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(1);
         } finally {
             store.close();
+        }
+    }
+
+    @Test
+    @DisplayName("A subscription that fails once with an unexpected failure is tried again, so hints keep coming")
+    void whenSubscriptionFailsOnceThenHintsStillArrive() {
+        pubSubFailures.set(1);
+        val reader = application(Recorder.recording(), USUAL_CAPACITY, Duration.ofHours(1));
+        reader.subscribe(A);
+        application(Recorder.recording()).publish(new Put(A, Value.of(1)));
+        await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).contains(present(1)));
+    }
+
+    @Test
+    @DisplayName("A repository created from a configuration keeps its values in the configured Redis database")
+    void whenDatabaseConfiguredThenValuesKeptThere() {
+        val config     = Value.ofObject(Map.of("host", Value.of(REDIS.getHost()), "port",
+                Value.of(REDIS.getFirstMappedPort()), "database", Value.of(3), "keyPrefix", Value.of(prefix)));
+        val repository = (PersistentAttributeRepository) new RedisAttributeRepositoryProvider().create(config, PDP_ID);
+        try {
+            val result = new CompletableFuture<PublishResult>();
+            repository.publish(Transaction.of(new Put(A, Value.of(1))), result::complete);
+            assertThat(result).succeedsWithin(WAIT).isEqualTo(PublishResult.APPLIED);
+        } finally {
+            repository.close();
+        }
+        val values = "{" + prefix + ":" + PDP_ID + "}:values";
+        try (val connection = newClient().connect()) {
+            assertThat(connection.sync().exists(values)).isZero();
+            connection.sync().select(3);
+            assertThat(connection.sync().exists(values)).isEqualTo(1);
         }
     }
 
@@ -214,11 +250,13 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     private static final class SwitchableConnections implements RedisRepositoryStore.Connections {
 
         private final RedisRepositoryStore.Connections opened;
+        private final AtomicInteger                    pubSubFailures;
         private final AtomicBoolean                    reachable = new AtomicBoolean(true);
         private final List<AutoCloseable>              created   = new CopyOnWriteArrayList<>();
 
-        SwitchableConnections(RedisClient client) {
-            this.opened = RedisRepositoryStore.connectionsOf(client);
+        SwitchableConnections(RedisClient client, AtomicInteger pubSubFailures) {
+            this.opened         = RedisRepositoryStore.connectionsOf(client);
+            this.pubSubFailures = pubSubFailures;
         }
 
         @Override
@@ -232,6 +270,9 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
         @Override
         public StatefulRedisPubSubConnection<String, String> connectPubSub() {
             requireReachable();
+            if (pubSubFailures.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
+                throw new IllegalStateException("The test failed the subscription once.");
+            }
             val connection = opened.connectPubSub();
             created.add(connection);
             return connection;

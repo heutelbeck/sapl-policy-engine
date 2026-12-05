@@ -82,7 +82,7 @@ public abstract class AttributeRepositoryContractTests {
     private static final Duration MAX_RETRY      = Duration.ofMillis(200);
     private static final Duration TIME_TO_LIVE   = Duration.ofSeconds(1);
     private static final int      SMALL_CAPACITY = 2;
-    private static final int      USUAL_CAPACITY = 64;
+    protected static final int    USUAL_CAPACITY = 64;
     private static final int      MANY           = 300;
     private static final Present  ONE            = present(1);
     private static final Present  TWO            = present(2);

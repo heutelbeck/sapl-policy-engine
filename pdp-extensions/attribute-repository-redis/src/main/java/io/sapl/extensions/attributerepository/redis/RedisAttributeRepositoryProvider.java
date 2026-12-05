@@ -20,6 +20,8 @@ package io.sapl.extensions.attributerepository.redis;
 import java.time.Duration;
 import java.util.Objects;
 
+import org.jspecify.annotations.Nullable;
+
 import io.lettuce.core.ClientOptions;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
@@ -50,8 +52,9 @@ import lombok.val;
  */
 public class RedisAttributeRepositoryProvider implements AttributeRepositoryProvider {
 
-    static final String ERROR_MISSING_OR_INVALID_NUMBER = "attributerepository.%s is missing or not a valid number for pdpId '%s'.";
-    static final String ERROR_MISSING_STRING            = "attributerepository.%s is missing for pdpId '%s'.";
+    static final String ERROR_INVALID_NUMBER = "attributerepository.%s must be a whole number from %d to %d for pdpId '%s'.";
+    static final String ERROR_INVALID_TEXT   = "attributerepository.%s must be a text for pdpId '%s'.";
+    static final String ERROR_MISSING_FIELD  = "attributerepository.%s is missing for pdpId '%s'.";
 
     private static final String   TYPE            = "redis";
     private static final String   DEFAULT_PREFIX  = "sapl_attributes";
@@ -63,6 +66,8 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
     private static final String   DATABASE_FIELD  = "database";
     private static final String   PASSWORD_FIELD  = "password";
     private static final String   PREFIX_FIELD    = "keyPrefix";
+    private static final int      MAX_PORT        = 65_535;
+    private static final int      MAX_DATABASE    = 1_000_000;
 
     @Override
     public String type() {
@@ -71,7 +76,12 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
 
     @Override
     public boolean validate(ObjectValue config) {
-        return stringValue(config, HOST_FIELD) != null && numberValue(config, PORT_FIELD) != null;
+        try {
+            return stringValue(config, HOST_FIELD, "") != null
+                    && wholeNumber(config, PORT_FIELD, 1, MAX_PORT, "") != null;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     /**
@@ -83,18 +93,21 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
      * @param pdpId The pdp id the repository is built for.
      * @return The Redis attribute repository.
      * @throws NullPointerException if a required field is missing. The message names the field and the pdp id.
-     * @throws IllegalArgumentException if {@code keyPrefix} is not a valid prefix.
+     * @throws IllegalArgumentException if {@code port} or {@code database} is not a whole number in its range,
+     * a text field is not a text, or {@code keyPrefix} is not a valid prefix. Nothing is connected or started
+     * then.
      */
     @Override
     public AttributeRepository create(ObjectValue config, String pdpId) {
-        val host     = Objects.requireNonNull(stringValue(config, HOST_FIELD),
-                () -> ERROR_MISSING_STRING.formatted(HOST_FIELD, pdpId));
-        val port     = Objects.requireNonNull(numberValue(config, PORT_FIELD),
-                () -> ERROR_MISSING_OR_INVALID_NUMBER.formatted(PORT_FIELD, pdpId));
-        val password = stringValue(config, PASSWORD_FIELD);
-        val database = Objects.requireNonNullElse(numberValue(config, DATABASE_FIELD), 0);
-        val prefix   = Objects.requireNonNullElse(stringValue(config, PREFIX_FIELD), DEFAULT_PREFIX);
-        val uri      = RedisURI.Builder.redis(host, port).withDatabase(database).withClientName(CLIENT_NAME)
+        val host     = Objects.requireNonNull(stringValue(config, HOST_FIELD, pdpId),
+                () -> ERROR_MISSING_FIELD.formatted(HOST_FIELD, pdpId));
+        val port     = Objects.requireNonNull(wholeNumber(config, PORT_FIELD, 1, MAX_PORT, pdpId),
+                () -> ERROR_MISSING_FIELD.formatted(PORT_FIELD, pdpId));
+        val password = stringValue(config, PASSWORD_FIELD, pdpId);
+        val database = Objects.requireNonNullElse(wholeNumber(config, DATABASE_FIELD, 0, MAX_DATABASE, pdpId), 0);
+        val prefix   = Objects.requireNonNullElse(stringValue(config, PREFIX_FIELD, pdpId), DEFAULT_PREFIX);
+        RedisRepositoryStore.requireValidPrefix(prefix);
+        val uri = RedisURI.Builder.redis(host, port).withDatabase(database).withClientName(CLIENT_NAME)
                 .withTimeout(COMMAND_TIMEOUT);
         if (password != null && !password.isBlank()) {
             uri.withPassword(password.toCharArray());
@@ -117,11 +130,42 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
                 .timeoutOptions(TimeoutOptions.enabled(COMMAND_TIMEOUT)).build();
     }
 
-    private static String stringValue(ObjectValue obj, String key) {
-        return obj.get(key) instanceof TextValue text ? text.value() : null;
+    /**
+     * @return the text of a field, or {@code null} if the field is missing
+     * @throws IllegalArgumentException if the field is not a text
+     */
+    private static @Nullable String stringValue(ObjectValue obj, String key, String pdpId) {
+        val value = obj.get(key);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof TextValue(var text)) {
+            return text;
+        }
+        throw new IllegalArgumentException(ERROR_INVALID_TEXT.formatted(key, pdpId));
     }
 
-    private static Integer numberValue(ObjectValue obj, String key) {
-        return obj.get(key) instanceof NumberValue number ? number.value().intValue() : null;
+    /**
+     * @return the whole number of a field, or {@code null} if the field is
+     * missing
+     * @throws IllegalArgumentException if the field is not a whole number from
+     * the least to the greatest
+     */
+    private static @Nullable Integer wholeNumber(ObjectValue obj, String key, int least, int greatest, String pdpId) {
+        val value = obj.get(key);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof NumberValue(var number)) {
+            try {
+                val whole = number.intValueExact();
+                if (whole >= least && whole <= greatest) {
+                    return whole;
+                }
+            } catch (ArithmeticException e) {
+                // Not a whole number of int range, refused below.
+            }
+        }
+        throw new IllegalArgumentException(ERROR_INVALID_NUMBER.formatted(key, least, greatest, pdpId));
     }
 }

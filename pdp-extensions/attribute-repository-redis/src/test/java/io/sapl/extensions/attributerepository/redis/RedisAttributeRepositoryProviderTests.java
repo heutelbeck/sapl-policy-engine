@@ -18,9 +18,11 @@
 package io.sapl.extensions.attributerepository.redis;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.stream.Stream;
@@ -101,6 +103,14 @@ class RedisAttributeRepositoryProviderTests {
 
             assertThat(provider.validate(config)).isFalse();
         }
+
+        @Test
+        @DisplayName("then a fractional port returns false")
+        void whenPortIsFractionalThenValidateReturnsFalse() {
+            val config = ObjectValue.builder().put("host", Value.of("localhost")).put("port", Value.of(6379.5)).build();
+
+            assertThat(provider.validate(config)).isFalse();
+        }
     }
 
     @Nested
@@ -115,15 +125,23 @@ class RedisAttributeRepositoryProviderTests {
         static Stream<Arguments> redisConfigs() {
             return Stream.of(
                     arguments("without database and password",
-                            Value.ofObject(Map.of("host", Value.of("h"), "port", Value.of(6379))), 0),
+                            Value.ofObject(Map.of("host", Value.of("h"), "port", Value.of(6379)))),
                     arguments("with password and database",
                             Value.ofObject(Map.of("host", Value.of("h"), "port", Value.of(6379), "password",
-                                    Value.of("secret"), "database", Value.of(3))),
-                            3),
-                    arguments("with blank password",
-                            Value.ofObject(
-                                    Map.of("host", Value.of("h"), "port", Value.of(6379), "password", Value.of("  "))),
-                            0));
+                                    Value.of("secret"), "database", Value.of(3)))),
+                    arguments("with blank password", Value.ofObject(
+                            Map.of("host", Value.of("h"), "port", Value.of(6379), "password", Value.of("  ")))));
+        }
+
+        static Stream<Arguments> invalidConfigs() {
+            return Stream.of(arguments("a fractional port", Map.of("port", Value.of(6379.5))),
+                    arguments("a port beyond its range", Map.of("port", Value.of(70_000))),
+                    arguments("a port of zero", Map.of("port", Value.of(0))),
+                    arguments("a database given as text", Map.of("database", Value.of("3"))),
+                    arguments("a negative database", Map.of("database", Value.of(-1))),
+                    arguments("a key prefix given as a number", Map.of("keyPrefix", Value.of(1))),
+                    arguments("an invalid key prefix", Map.of("keyPrefix", Value.of("a-b"))),
+                    arguments("a password given as a number", Map.of("password", Value.of(1))));
         }
 
         @ParameterizedTest(name = "without {0}")
@@ -137,13 +155,23 @@ class RedisAttributeRepositoryProviderTests {
         @ParameterizedTest(name = "{0}")
         @MethodSource("redisConfigs")
         @DisplayName("then redis configs create a persistent repository that connects when it first needs Redis")
-        void thenRedisConfigsCreatePersistentRepository(String description, ObjectValue config, int ignoredDatabase) {
+        void thenRedisConfigsCreatePersistentRepository(String description, ObjectValue config) {
             val repository = provider.create(config, PDP_ID);
             try {
                 assertThat(repository).isInstanceOf(PersistentAttributeRepository.class);
             } finally {
                 ((PersistentAttributeRepository) repository).close();
             }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("invalidConfigs")
+        @DisplayName("then an invalid field is refused instead of replaced by a default")
+        void thenInvalidFieldRefused(String description, Map<String, Value> invalid) {
+            val fields = new HashMap<String, Value>(Map.of("host", Value.of("h"), "port", Value.of(6379)));
+            fields.putAll(invalid);
+            val config = Value.ofObject(fields);
+            assertThatIllegalArgumentException().isThrownBy(() -> provider.create(config, PDP_ID));
         }
     }
 }
