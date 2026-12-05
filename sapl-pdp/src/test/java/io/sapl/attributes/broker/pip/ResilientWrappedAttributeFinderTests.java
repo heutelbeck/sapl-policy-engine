@@ -118,33 +118,32 @@ class ResilientWrappedAttributeFinderTests {
         @Test
         @DisplayName("source emits one value then completes; reader thread waits pollInterval and re-invokes the supplier")
         void whenAPollEndsCleanlyThenPollIntervalThenNextPoll() throws Exception {
-            val source = new ControlledSource(() -> oneShot(Value.of("v1")), () -> oneShot(Value.of("v2")));
+            val v1Seen = new CountDownLatch(1);
+            val v2Seen = new CountDownLatch(1);
+            // Every next poll waits until the value of the previous one is seen, so none overwrites it unseen.
+            val source = new ControlledSource(() -> oneShot(Value.of("v1")),
+                    gated(v1Seen, () -> oneShot(Value.of("v2"))), gated(v2Seen, ScriptedStream::new));
             try (val stream = new ResilientWrappedAttributeFinder(invocation("a"), source)) {
-
                 assertThat(stream.awaitNext()).isEqualTo(Value.of("v1"));
+                v1Seen.countDown();
                 assertThat(stream.awaitNext()).isEqualTo(Value.of("v2"));
-                Awaitility.await().atMost(AWAIT_BUDGET).until(() -> source.invocations() >= 2);
+            } finally {
+                v1Seen.countDown();
+                v2Seen.countDown();
             }
         }
 
         @Test
         @DisplayName("source emits multiple values within a poll and all reach the sink (latest-wins)")
         void whenMultipleEmissionsThenAllReachSink() throws Exception {
-            val raw = new ScriptedStream();
-            raw.emit(Value.of("a"));
-            raw.emit(Value.of("b"));
-            // Intentionally do not complete: keeping the poll open
-            // isolates this test from what happens at the end of a poll (an empty
-            // completion publishes UNDEFINED, which would race with
-            // the assertion below).
+            // The stream stays open, so the poll does not end between the values.
+            val raw    = new ScriptedStream();
             val source = new ControlledSource(() -> raw);
-
             try (val stream = new ResilientWrappedAttributeFinder(invocation("multi"), source)) {
-
-                // Latest-wins semantics in the slot, so we may see "b" directly
-                // or "a" then "b" depending on the cadence of the sink.
-                Awaitility.await().atMost(AWAIT_BUDGET)
-                        .until(() -> Value.of("b").equals(valueOrNull(stream.tryNext())));
+                raw.emit(Value.of("a"));
+                assertThat(stream.awaitNext()).isEqualTo(Value.of("a"));
+                raw.emit(Value.of("b"));
+                assertThat(stream.awaitNext()).isEqualTo(Value.of("b"));
             }
         }
     }
@@ -161,37 +160,34 @@ class ResilientWrappedAttributeFinderTests {
             secondInner.emit(Value.of("recovered"));
             // Intentionally do not complete: keeps the poll open and isolates
             // this test from the empty-completion path.
-            val source = new ControlledSource(() -> firstInner, () -> secondInner);
+            val errorSeen = new CountDownLatch(1);
+            val source    = new ControlledSource(() -> firstInner, gated(errorSeen, () -> secondInner));
 
             try (val stream = new ResilientWrappedAttributeFinder(
                     invocation("slow", Duration.ofMillis(50), POLL_INTERVAL, BACKOFF, 1L), source)) {
-
-                final Value timedOut = Value.error(ResilientWrappedAttributeFinder.ERROR_TIME_OUT.formatted(50L));
-                assertThat(stream.awaitNext()).isEqualTo(timedOut);
-
-                val recovered = stream.awaitNext();
-                assertThat(recovered).isEqualTo(Value.of("recovered"));
+                assertThat(stream.awaitNext())
+                        .isEqualTo(Value.error(ResilientWrappedAttributeFinder.ERROR_TIME_OUT.formatted(50L)));
+                errorSeen.countDown();
+                assertThat(stream.awaitNext()).isEqualTo(Value.of("recovered"));
+            } finally {
+                errorSeen.countDown();
             }
         }
 
         @Test
         @DisplayName("the time the attribute finder takes to return its stream counts against initialTimeOut")
         void whenTheAttributeFinderIsSlowToReturnThenThatTimeCountsAgainstTheTimeOut() throws Exception {
-            val timeOut = Duration.ofMillis(1000);
-            val call    = Duration.ofMillis(800);
-            val source  = new ControlledSource(() -> {
-                            LockSupport.parkNanos(call.toNanos());
-                            return new ScriptedStream();
-                        });
-            val started = System.nanoTime();
+            // The call takes 800 ms of the 1000 ms and the first value follows 400 ms later. Counted from
+            // before the call that is late. Counted from after the call it would be in time.
+            val source = new ControlledSource(() -> {
+                LockSupport.parkNanos(Duration.ofMillis(800).toNanos());
+                return readLate(Duration.ofMillis(400), Value.of("late"));
+            });
             try (val stream = new ResilientWrappedAttributeFinder(
-                    invocation("slowCall", timeOut, POLL_INTERVAL, BACKOFF, 1L), source)) {
-                final Value timedOut = Value.error(ResilientWrappedAttributeFinder.ERROR_TIME_OUT.formatted(1000L));
-                val         observed = stream.awaitNext();
-                val         elapsed  = Duration.ofNanos(System.nanoTime() - started);
-                assertThat(observed).isEqualTo(timedOut);
-                // A time out that began after the call would end after 1800 ms.
-                assertThat(elapsed).isBetween(timeOut, timeOut.plus(call).minusMillis(200));
+                    invocation("slowCall", Duration.ofMillis(1000), Duration.ofHours(1), Duration.ofHours(1), 1L),
+                    source)) {
+                assertThat(stream.awaitNext())
+                        .isEqualTo(Value.error(ResilientWrappedAttributeFinder.ERROR_TIME_OUT.formatted(1000L)));
             }
         }
 
@@ -320,12 +316,14 @@ class ResilientWrappedAttributeFinderTests {
             val third = new ScriptedStream();
             third.emit(Value.of("after-burst"));
             third.complete();
-            val source = new ControlledSource(() -> first, () -> second, () -> third);
+            val errorSeen = new CountDownLatch(1);
+            val source    = new ControlledSource(() -> first, () -> second, gated(errorSeen, () -> third));
 
             try (val stream = new ResilientWrappedAttributeFinder(
                     invocation("burst", INITIAL_TIMEOUT, POLL_INTERVAL, BACKOFF, 1L), source)) {
 
                 val transientErr = stream.awaitNext();
+                errorSeen.countDown();
                 assertThat(transientErr).isInstanceOf(ErrorValue.class);
 
                 assertThat(firstValueAfterErrors(stream)).isEqualTo(Value.of("after-burst"));
@@ -650,6 +648,21 @@ class ResilientWrappedAttributeFinderTests {
         late.emit(value);
         late.complete();
         return late;
+    }
+
+    /** A call of the attribute finder that waits until the test has seen the value before. */
+    private static Supplier<Stream<Value>> gated(CountDownLatch seen, Supplier<Stream<Value>> call) {
+        return () -> {
+            try {
+                if (!seen.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("The test did not see the value before in time.");
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+            return call.get();
+        };
     }
 
     private static final class ReadyStream extends ScriptedStream {
