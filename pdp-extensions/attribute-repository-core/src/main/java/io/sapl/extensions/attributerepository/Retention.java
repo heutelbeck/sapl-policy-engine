@@ -40,7 +40,7 @@ public class Retention {
     /**
      * @param retention a retention
      * @return the retention in milliseconds, rounded up
-     * @throws IllegalArgumentException if the retention is not longer than
+     * @throws InvalidSettingsException if the retention is not longer than
      * zero or longer than ten years
      */
     public static long millis(Duration retention) {
@@ -51,7 +51,7 @@ public class Retention {
     /**
      * @param retention a retention
      * @return the retention in microseconds, rounded up
-     * @throws IllegalArgumentException if the retention is not longer than
+     * @throws InvalidSettingsException if the retention is not longer than
      * zero or longer than ten years
      */
     public static long micros(Duration retention) {
@@ -61,7 +61,7 @@ public class Retention {
 
     private static long nanosInRange(Duration retention) {
         if (retention.isNegative() || retention.isZero() || retention.compareTo(MAX) > 0) {
-            throw new IllegalArgumentException(ERROR_RETENTION_OUT_OF_RANGE.formatted(MAX.toDays()));
+            throw new InvalidSettingsException(ERROR_RETENTION_OUT_OF_RANGE.formatted(MAX.toDays()));
         }
         return retention.toNanos();
     }

@@ -56,8 +56,9 @@ import static io.sapl.extensions.attributerepository.ProviderFields.requiredText
 @Slf4j
 public final class AttributeRepositoryExtensionsProcessor implements ExtensionsProcessor {
 
-    static final String ERROR_BUILD_FAILED  = "The attribute repository of the PDP id {} could not be built, so its attributes are unavailable. It failed with {}.";
-    static final String ERROR_NOT_AN_OBJECT = "The extension %s and its secrets must each be a JSON object.";
+    static final String ERROR_BUILD_FAILED     = "The attribute repository of the PDP id {} could not be built, so its attributes are unavailable. It failed with {}.";
+    static final String ERROR_INVALID_SETTINGS = "The attribute repository of the PDP id {} could not be built, so its attributes are unavailable. {}";
+    static final String ERROR_NOT_AN_OBJECT    = "The extension %s and its secrets must each be a JSON object.";
 
     static final String EXTENSION = "attributerepository";
     static final String TYPE      = "type";
@@ -89,7 +90,7 @@ public final class AttributeRepositoryExtensionsProcessor implements ExtensionsP
                 AttributeRepositoryFactory.providerOf(requiredText(settings, TYPE));
             }
             return new Accepted();
-        } catch (IllegalArgumentException | NullPointerException e) {
+        } catch (InvalidSettingsException e) {
             return new Rejected(e.getMessage());
         }
     }
@@ -128,12 +129,17 @@ public final class AttributeRepositoryExtensionsProcessor implements ExtensionsP
 
     /**
      * Lets a PDP id use a closed repository, whose subscribed addresses are
-     * unavailable and which rejects every transaction. Only the kind of the
-     * failure is logged, since the message of a driver may contain a
-     * credential.
+     * unavailable and which rejects every transaction. Invalid settings are
+     * logged with their message, which names no credential. Of any other
+     * failure only the kind is logged, since the message of a driver may
+     * contain a credential.
      */
     private void unavailable(String pdpId, RuntimeException failure) {
-        log.error(ERROR_BUILD_FAILED, pdpId, failure.getClass().getName());
+        if (failure instanceof InvalidSettingsException) {
+            log.error(ERROR_INVALID_SETTINGS, pdpId, failure.getMessage());
+        } else {
+            log.error(ERROR_BUILD_FAILED, pdpId, failure.getClass().getName());
+        }
         val closed = new InMemoryAttributeRepository(1);
         closed.close();
         repositories.use(pdpId, closed);
@@ -151,7 +157,7 @@ public final class AttributeRepositoryExtensionsProcessor implements ExtensionsP
             if (part instanceof ObjectValue object) {
                 settings.putAll(object);
             } else if (part != null) {
-                throw new IllegalArgumentException(ERROR_NOT_AN_OBJECT.formatted(EXTENSION));
+                throw new InvalidSettingsException(ERROR_NOT_AN_OBJECT.formatted(EXTENSION));
             }
         }
         return settings.build();

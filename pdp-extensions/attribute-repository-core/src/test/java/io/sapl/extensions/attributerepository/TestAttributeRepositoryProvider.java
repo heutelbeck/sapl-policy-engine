@@ -26,11 +26,15 @@ import static io.sapl.extensions.attributerepository.ProviderFields.requiredText
 
 /**
  * A provider of a fake database, registered for the tests. It requires the
- * setting {@code host} and remembers the last store it created.
+ * setting {@code host} and remembers the last store it created. On the host
+ * {@link #FAILING_HOST} it fails like a driver whose message carries a
+ * credential.
  */
 public class TestAttributeRepositoryProvider implements AttributeRepositoryProvider {
 
-    static final String TYPE = "test";
+    static final String TYPE              = "test";
+    static final String FAILING_HOST      = "failing";
+    static final String DRIVER_CREDENTIAL = "password=secret";
 
     static final AtomicReference<FakeDatabase.Store> LAST_STORE = new AtomicReference<>();
 
@@ -41,7 +45,9 @@ public class TestAttributeRepositoryProvider implements AttributeRepositoryProvi
 
     @Override
     public RepositoryStore createStore(ObjectValue settings) {
-        requiredText(settings, "host");
+        if (FAILING_HOST.equals(requiredText(settings, "host"))) {
+            throw new IllegalStateException(DRIVER_CREDENTIAL);
+        }
         val store = new FakeDatabase().store();
         LAST_STORE.set(store);
         return store;

@@ -37,9 +37,8 @@ import io.sapl.api.model.Value;
 import lombok.val;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
-import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -100,7 +99,7 @@ public abstract class AttributeRepositoryProviderContractTests {
         val settings = new HashMap<>(requiredSettings());
         settings.remove(missing);
         val incomplete = Value.ofObject(settings);
-        assertThatNullPointerException().isThrownBy(() -> provider().createStore(incomplete))
+        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider().createStore(incomplete))
                 .withMessage(ProviderFields.ERROR_MISSING_SETTING.formatted(missing));
     }
 
@@ -109,7 +108,7 @@ public abstract class AttributeRepositoryProviderContractTests {
     @DisplayName("An invalid setting is refused instead of replaced by a default")
     void whenSettingInvalidThenRefused(String description, Map<String, Value> invalid) {
         val settings = withRequired(invalid);
-        assertThatIllegalArgumentException().isThrownBy(() -> provider().createStore(settings));
+        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider().createStore(settings));
     }
 
     @ParameterizedTest(name = "{0}")

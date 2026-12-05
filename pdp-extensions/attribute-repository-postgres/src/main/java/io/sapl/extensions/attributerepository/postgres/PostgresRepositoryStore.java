@@ -43,6 +43,7 @@ import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
+import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.Retention;
@@ -133,7 +134,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
      * @param prefix the prefix of every table and function name
      * @param retention how long the database keeps the record of a
      * transaction
-     * @throws IllegalArgumentException if the prefix is not a valid name or a
+     * @throws InvalidSettingsException if the prefix is not a valid name or a
      * retention is not longer than zero or longer than ten years
      */
     public PostgresRepositoryStore(@NonNull DataSource dataSource,
@@ -152,7 +153,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
      * and reports the current values instead
      * @param receiptRetention how long the database keeps the receipt of a
      * transaction id. A transaction held longer can take effect twice
-     * @throws IllegalArgumentException if the prefix is not a valid name or a
+     * @throws InvalidSettingsException if the prefix is not a valid name or a
      * retention is not longer than zero or longer than ten years
      */
     public PostgresRepositoryStore(@NonNull DataSource dataSource,
@@ -160,7 +161,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             @NonNull Duration retention,
             @NonNull Duration receiptRetention) {
         if (!PREFIX_PATTERN.matcher(prefix).matches() || prefix.length() > MAX_PREFIX_LENGTH) {
-            throw new IllegalArgumentException(
+            throw new InvalidSettingsException(
                     ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern(), MAX_PREFIX_LENGTH));
         }
         this.retentionMillis        = Retention.millis(retention);

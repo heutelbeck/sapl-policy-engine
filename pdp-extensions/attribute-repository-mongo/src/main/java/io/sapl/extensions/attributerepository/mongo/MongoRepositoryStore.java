@@ -63,6 +63,7 @@ import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
+import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.Retention;
@@ -169,7 +170,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
      * @param prefix the prefix of every collection name
      * @param retention how long the database keeps the record of a
      * transaction
-     * @throws IllegalArgumentException if the prefix is not a valid name or the
+     * @throws InvalidSettingsException if the prefix is not a valid name or the
      * retention is not longer than zero or longer than ten years
      */
     public MongoRepositoryStore(@NonNull Supplier<MongoClient> clients,
@@ -189,7 +190,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
      * and reports the current values instead
      * @param receiptRetention how long the database keeps the receipt of a
      * transaction id. A transaction held longer can take effect twice
-     * @throws IllegalArgumentException if the prefix is not a valid name or a
+     * @throws InvalidSettingsException if the prefix is not a valid name or a
      * retention is not longer than zero or longer than ten years
      */
     public MongoRepositoryStore(@NonNull Supplier<MongoClient> clients,
@@ -198,7 +199,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
             @NonNull Duration retention,
             @NonNull Duration receiptRetention) {
         if (!PREFIX_PATTERN.matcher(prefix).matches()) {
-            throw new IllegalArgumentException(ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern()));
+            throw new InvalidSettingsException(ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern()));
         }
         this.clients                = clients;
         this.databaseName           = databaseName;

@@ -50,9 +50,9 @@ public class AttributeRepositoryFactory {
      * @param settings the settings of the database
      * @param capacity how many waiting transactions the repository accepts
      * @return the repository on the database
-     * @throws IllegalArgumentException if no provider of the type is on the
-     * class path, a setting is invalid or the capacity is less than one
-     * @throws NullPointerException if a required setting is missing
+     * @throws InvalidSettingsException if no provider of the type is on the
+     * class path, or a setting is missing or invalid
+     * @throws IllegalArgumentException if the capacity is less than one
      */
     public static AttributeRepository create(String type, ObjectValue settings, int capacity) {
         val store = providerOf(type).createStore(settings);
@@ -70,13 +70,13 @@ public class AttributeRepositoryFactory {
     /**
      * @param type the type of the database, matched regardless of case
      * @return the provider of the type
-     * @throws IllegalArgumentException if no provider of the type is on the
+     * @throws InvalidSettingsException if no provider of the type is on the
      * class path
      */
     static AttributeRepositoryProvider providerOf(String type) {
         val provider = PROVIDERS.get(type.toLowerCase(Locale.ROOT));
         if (provider == null) {
-            throw new IllegalArgumentException(ERROR_UNKNOWN_TYPE.formatted(type, availableTypes()));
+            throw new InvalidSettingsException(ERROR_UNKNOWN_TYPE.formatted(type, availableTypes()));
         }
         return provider;
     }

@@ -27,8 +27,8 @@ import io.sapl.api.model.Value;
 import lombok.val;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
-import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 @DisplayName("AttributeRepositoryFactory")
 class AttributeRepositoryFactoryTests {
@@ -51,7 +51,8 @@ class AttributeRepositoryFactoryTests {
     @ValueSource(strings = { "not-a-real-backend", "redis", "" })
     @DisplayName("refuses a type without a provider on the class path instead of falling back to memory")
     void whenNoProviderOfTypeThenRefused(String type) {
-        assertThatIllegalArgumentException().isThrownBy(() -> AttributeRepositoryFactory.create(type, SETTINGS, 1))
+        assertThatExceptionOfType(InvalidSettingsException.class)
+                .isThrownBy(() -> AttributeRepositoryFactory.create(type, SETTINGS, 1))
                 .withMessage(AttributeRepositoryFactory.ERROR_UNKNOWN_TYPE.formatted(type,
                         AttributeRepositoryFactory.availableTypes()));
     }
@@ -59,7 +60,7 @@ class AttributeRepositoryFactoryTests {
     @Test
     @DisplayName("passes a missing setting on as the provider reports it")
     void whenSettingMissingThenRefused() {
-        assertThatNullPointerException()
+        assertThatExceptionOfType(InvalidSettingsException.class)
                 .isThrownBy(() -> AttributeRepositoryFactory.create("test", Value.EMPTY_OBJECT, 1))
                 .withMessage(ProviderFields.ERROR_MISSING_SETTING.formatted("host"));
     }

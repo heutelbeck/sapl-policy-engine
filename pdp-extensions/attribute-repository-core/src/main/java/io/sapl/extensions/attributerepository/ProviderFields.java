@@ -20,7 +20,6 @@ package io.sapl.extensions.attributerepository;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
-import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
@@ -50,7 +49,7 @@ public class ProviderFields {
      * @param settings the settings
      * @param key the name of the setting
      * @return the text of the setting, or {@code null} if the setting is missing
-     * @throws IllegalArgumentException if the setting is not a text
+     * @throws InvalidSettingsException if the setting is not a text
      */
     public static @Nullable String text(ObjectValue settings, String key) {
         val value = settings.get(key);
@@ -60,18 +59,18 @@ public class ProviderFields {
         if (value instanceof TextValue(var text)) {
             return text;
         }
-        throw new IllegalArgumentException(ERROR_INVALID_TEXT.formatted(key));
+        throw new InvalidSettingsException(ERROR_INVALID_TEXT.formatted(key));
     }
 
     /**
      * @param settings the settings
      * @param key the name of the setting
      * @return the text of the setting
-     * @throws NullPointerException if the setting is missing
-     * @throws IllegalArgumentException if the setting is not a text
+     * @throws InvalidSettingsException if the setting is missing
+     * @throws InvalidSettingsException if the setting is not a text
      */
     public static String requiredText(ObjectValue settings, String key) {
-        return Objects.requireNonNull(text(settings, key), () -> ERROR_MISSING_SETTING.formatted(key));
+        return required(text(settings, key), key);
     }
 
     /**
@@ -81,7 +80,7 @@ public class ProviderFields {
      * @param greatest the greatest allowed number
      * @return the whole number of the setting, or {@code null} if the setting is
      * missing
-     * @throws IllegalArgumentException if the setting is not a whole number from
+     * @throws InvalidSettingsException if the setting is not a whole number from
      * the least to the greatest
      */
     public static @Nullable Integer wholeNumber(ObjectValue settings, String key, int least, int greatest) {
@@ -97,7 +96,7 @@ public class ProviderFields {
         if (whole != null && whole >= least && whole <= greatest) {
             return whole;
         }
-        throw new IllegalArgumentException(ERROR_INVALID_NUMBER.formatted(key, least, greatest));
+        throw new InvalidSettingsException(ERROR_INVALID_NUMBER.formatted(key, least, greatest));
     }
 
     /**
@@ -106,13 +105,19 @@ public class ProviderFields {
      * @param least the least allowed number
      * @param greatest the greatest allowed number
      * @return the whole number of the setting
-     * @throws NullPointerException if the setting is missing
-     * @throws IllegalArgumentException if the setting is not a whole number from
+     * @throws InvalidSettingsException if the setting is missing
+     * @throws InvalidSettingsException if the setting is not a whole number from
      * the least to the greatest
      */
     public static int requiredWholeNumber(ObjectValue settings, String key, int least, int greatest) {
-        return Objects.requireNonNull(wholeNumber(settings, key, least, greatest),
-                () -> ERROR_MISSING_SETTING.formatted(key));
+        return required(wholeNumber(settings, key, least, greatest), key);
+    }
+
+    private static <T> T required(@Nullable T value, String key) {
+        if (value == null) {
+            throw new InvalidSettingsException(ERROR_MISSING_SETTING.formatted(key));
+        }
+        return value;
     }
 
     private static @Nullable Integer wholeOrNull(BigDecimal number) {
@@ -139,7 +144,7 @@ public class ProviderFields {
      * @param key the name of the setting
      * @param fallback the retention if the setting is missing
      * @return the retention
-     * @throws IllegalArgumentException if the setting is not such a duration, or
+     * @throws InvalidSettingsException if the setting is not such a duration, or
      * not longer than zero or longer than ten years
      */
     public static Duration retention(ObjectValue settings, String key, Duration fallback) {
@@ -151,7 +156,7 @@ public class ProviderFields {
         try {
             retention = Duration.parse(text);
         } catch (DateTimeParseException e) {
-            throw new IllegalArgumentException(ERROR_INVALID_DURATION.formatted(key));
+            throw new InvalidSettingsException(ERROR_INVALID_DURATION.formatted(key));
         }
         Retention.millis(retention);
         return retention;

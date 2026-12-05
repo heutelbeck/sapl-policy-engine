@@ -41,6 +41,7 @@ import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
+import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.RecordEncoding;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.Retention;
@@ -117,7 +118,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
      *
      * @param connections opens the connections of the store
      * @param prefix the prefix of every key and the channel
-     * @throws IllegalArgumentException if the prefix is not a valid name
+     * @throws InvalidSettingsException if the prefix is not a valid name
      */
     public RedisRepositoryStore(@NonNull Connections connections, @NonNull String prefix) {
         this(connections, prefix, DEFAULT_RETENTION, DEFAULT_RECEIPT_RETENTION);
@@ -131,7 +132,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
      * and reports the current values instead
      * @param receiptRetention how long the database keeps the receipt of a
      * transaction id. A transaction held longer can take effect twice
-     * @throws IllegalArgumentException if the prefix is not a valid name or a
+     * @throws InvalidSettingsException if the prefix is not a valid name or a
      * retention is not longer than zero or longer than ten years
      */
     public RedisRepositoryStore(@NonNull Connections connections,
@@ -148,11 +149,11 @@ public final class RedisRepositoryStore implements RepositoryStore {
 
     /**
      * @param prefix a prefix of keys
-     * @throws IllegalArgumentException if the prefix is not a valid name
+     * @throws InvalidSettingsException if the prefix is not a valid name
      */
     static void requireValidPrefix(String prefix) {
         if (!PREFIX_PATTERN.matcher(prefix).matches()) {
-            throw new IllegalArgumentException(ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern()));
+            throw new InvalidSettingsException(ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern()));
         }
     }
 

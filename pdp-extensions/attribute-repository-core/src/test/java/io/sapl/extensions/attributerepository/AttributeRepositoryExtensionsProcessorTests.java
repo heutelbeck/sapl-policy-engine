@@ -20,6 +20,10 @@ package io.sapl.extensions.attributerepository;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
+import static com.github.valfirst.slf4jtest.LoggingEvent.error;
+import static com.github.valfirst.slf4jtest.TestLoggerFactory.getTestLogger;
+import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessor.ERROR_BUILD_FAILED;
+import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessor.ERROR_INVALID_SETTINGS;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessor.ERROR_NOT_AN_OBJECT;
 import static io.sapl.extensions.attributerepository.AttributeRepositoryExtensionsProcessor.EXTENSION;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -172,6 +176,33 @@ class AttributeRepositoryExtensionsProcessorTests {
 
             assertThat(publish(repositories)).isEqualTo(new Rejected(CLOSED));
             assertThat(answerOf(repositories)).isInstanceOf(Unavailable.class);
+        }
+
+        @Test
+        @DisplayName("logs why the settings of a PDP id are invalid, since that message names no credential")
+        void whenSettingsInvalidThenTheirMessageIsLogged() {
+            val log         = getTestLogger(AttributeRepositoryExtensionsProcessor.class);
+            val withoutHost = ObjectValue.builder().put("type", Value.of(TestAttributeRepositoryProvider.TYPE)).build();
+            log.clearAll();
+
+            processor.commit(PDP_ID, configuration(withoutHost, null));
+
+            assertThat(log.getLoggingEvents()).containsExactly(
+                    error(ERROR_INVALID_SETTINGS, PDP_ID, ProviderFields.ERROR_MISSING_SETTING.formatted("host")));
+        }
+
+        @Test
+        @DisplayName("logs only the kind of a failure of the database driver, whose message may carry a credential")
+        void whenDriverFailsThenOnlyItsKindIsLogged() {
+            val log     = getTestLogger(AttributeRepositoryExtensionsProcessor.class);
+            val failing = ObjectValue.builder().put("type", Value.of(TestAttributeRepositoryProvider.TYPE))
+                    .put("host", Value.of(TestAttributeRepositoryProvider.FAILING_HOST)).build();
+            log.clearAll();
+
+            processor.commit(PDP_ID, configuration(failing, null));
+
+            assertThat(log.getLoggingEvents())
+                    .containsExactly(error(ERROR_BUILD_FAILED, PDP_ID, IllegalStateException.class.getName()));
         }
 
         @ParameterizedTest(name = "{0}")
