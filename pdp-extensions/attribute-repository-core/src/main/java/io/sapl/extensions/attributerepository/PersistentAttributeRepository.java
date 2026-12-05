@@ -85,9 +85,8 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
  * combination of values of one PDP id the database never held.
  * <p>
  * The order holds per PDP id. Transactions of different PDP ids are
- * independent: the database does not order them against each other, and a
- * subscription to addresses of several PDP ids reads each PDP id at its own
- * point.
+ * independent: the database does not order them against each other. So a
+ * transaction and a subscription each belong to one PDP id.
  * <p>
  * Before it answers a subscription, the repository reports all transactions of
  * its PDP id it has not seen up to the point of the read, in one go. While it
@@ -253,6 +252,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     public void subscribe(@NonNull Set<AttributeAddress> addresses,
             @NonNull Consumer<Map<AttributeAddress, AttributeValue>> answer) {
         callbacks.requireListener();
+        AttributeAddress.pdpIdOf(addresses);
         val subscription = new Subscribe(Set.copyOf(addresses), answer);
         if (!jobs.handOverUnlessStopped(subscription)) {
             callbacks.tellOnCaller(answer, allOf(subscription.addresses(), CLOSED_VALUE));
@@ -262,6 +262,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     @Override
     public void unsubscribe(@NonNull Set<AttributeAddress> addresses) {
         callbacks.requireListener();
+        AttributeAddress.pdpIdOf(addresses);
         jobs.handOverUnlessClosed(new Unsubscribe(Set.copyOf(addresses)));
     }
 

@@ -58,6 +58,7 @@ import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.awaitility.Awaitility.await;
 
 /**
@@ -292,6 +293,15 @@ public abstract class AttributeRepositoryContractTests {
         writer.publish(put(A, ONE));
         val other = new AttributeAddress(null, A.name(), List.of(), OTHER_PDP_ID);
         assertThat(writer.subscribe(other)).isEqualTo(Map.of(other, ABSENT));
+    }
+
+    @Test
+    @DisplayName("A subscription or unsubscription over addresses of several PDP ids is refused")
+    void whenAddressesOfSeveralPdpIdsThenRefused() {
+        val repository    = application(Recorder.recording()).repository();
+        val severalPdpIds = Set.of(A, new AttributeAddress(null, A.name(), List.of(), OTHER_PDP_ID));
+        assertThatIllegalArgumentException().isThrownBy(() -> repository.subscribe(severalPdpIds, answer -> {}));
+        assertThatIllegalArgumentException().isThrownBy(() -> repository.unsubscribe(severalPdpIds));
     }
 
     @Test
