@@ -44,11 +44,27 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 class RedisScripts {
 
-    /** Shared by every script: the time of Redis and the trimming of old records. */
+    /**
+     * Shared by every writing script: the time of Redis, the check that every
+     * write is allowed and the trimming of old records. The first line tells
+     * Redis that the script writes, so that Redis refuses it as a whole when
+     * it is out of memory instead of failing it after a first write.
+     */
     private static final String COMMON = """
+            #!lua
             local function now_micros()
                 local time = redis.call('TIME')
                 return tonumber(time[1]) * 1000000 + tonumber(time[2])
+            end
+
+            -- Redis does not undo the writes of a script that fails, so a script
+            -- checks every write it may make before its first write. Returns
+            -- the first command the user may not run, or nil.
+            local function denied(commands)
+                for _, command in ipairs(commands) do
+                    if not redis.acl_check_cmd(unpack(command)) then return command[1] end
+                end
+                return nil
             end
 
             local function change(address, value, expires_at)
@@ -92,38 +108,43 @@ class RedisScripts {
      * operations as JSON, receipt lifetime in milliseconds, record retention
      * in microseconds. Returns the sequence number as text.
      */
-    static final String COMMIT = COMMON + """
-            local known = redis.call('GET', KEYS[5])
-            if known then return known end
-            local operations = cjson.decode(ARGV[3])
-            local now = now_micros()
-            local sequence_number = redis.call('INCR', KEYS[3])
-            local changes = {}
-            for _, operation in ipairs(operations) do
-                local address = operation['address']
-                local value = operation['value']
-                local expires_at = nil
-                if value == nil or value == cjson.null then
-                    value = nil
-                    redis.call('HDEL', KEYS[1], address)
-                    redis.call('ZREM', KEYS[2], address)
-                else
-                    redis.call('HSET', KEYS[1], address, value)
-                    local time_to_live = operation['timeToLive']
-                    if time_to_live == nil or time_to_live == cjson.null then
-                        redis.call('ZREM', KEYS[2], address)
-                    else
-                        expires_at = now + time_to_live
-                        redis.call('ZADD', KEYS[2], expires_at, address)
+    static final String COMMIT = COMMON
+            + """
+                    local known = redis.call('GET', KEYS[5])
+                    if known then return known end
+                    local operations = cjson.decode(ARGV[3])
+                    local refused = denied({{'HSET', KEYS[1], 'a', 'v'}, {'HDEL', KEYS[1], 'a'}, {'ZADD', KEYS[2], '0', 'a'},
+                        {'ZREM', KEYS[2], 'a'}, {'INCR', KEYS[3]}, {'XADD', KEYS[4], '1-0', 'changes', '[]', 'at', '0'},
+                        {'SET', KEYS[5], '1', 'PX', ARGV[4]}})
+                    if refused then return redis.error_reply('NOPERM The attribute repository may not run ' .. refused .. '.') end
+                    local now = now_micros()
+                    local sequence_number = redis.call('INCR', KEYS[3])
+                    local changes = {}
+                    for _, operation in ipairs(operations) do
+                        local address = operation['address']
+                        local value = operation['value']
+                        local expires_at = nil
+                        if value == nil or value == cjson.null then
+                            value = nil
+                            redis.call('HDEL', KEYS[1], address)
+                            redis.call('ZREM', KEYS[2], address)
+                        else
+                            redis.call('HSET', KEYS[1], address, value)
+                            local time_to_live = operation['timeToLive']
+                            if time_to_live == nil or time_to_live == cjson.null then
+                                redis.call('ZREM', KEYS[2], address)
+                            else
+                                expires_at = now + time_to_live
+                                redis.call('ZADD', KEYS[2], expires_at, address)
+                            end
+                        end
+                        changes[#changes + 1] = change(address, value, expires_at)
                     end
-                end
-                changes[#changes + 1] = change(address, value, expires_at)
-            end
-            record(KEYS[4], sequence_number, changes, now)
-            redis.call('SET', KEYS[5], sequence_number, 'PX', ARGV[4])
-            announce(KEYS[4], now, tonumber(ARGV[5]), ARGV[2], ARGV[1])
-            return string.format('%d', sequence_number)
-            """;
+                    record(KEYS[4], sequence_number, changes, now)
+                    redis.call('SET', KEYS[5], sequence_number, 'PX', ARGV[4])
+                    announce(KEYS[4], now, tonumber(ARGV[5]), ARGV[2], ARGV[1])
+                    return string.format('%d', sequence_number)
+                    """;
 
     /**
      * Ends at most a number of the values whose time to live has passed, as
@@ -131,21 +152,25 @@ class RedisScripts {
      * Arguments: PDP id, channel, record retention in microseconds, the most
      * values. Returns how many values ended.
      */
-    static final String END_DUE = COMMON + """
-            local now = now_micros()
-            local due = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', string.format('%d', now), 'LIMIT', 0, ARGV[4])
-            if #due == 0 then return 0 end
-            local sequence_number = redis.call('INCR', KEYS[3])
-            local changes = {}
-            for _, address in ipairs(due) do
-                redis.call('HDEL', KEYS[1], address)
-                redis.call('ZREM', KEYS[2], address)
-                changes[#changes + 1] = change(address, nil, nil)
-            end
-            record(KEYS[4], sequence_number, changes, now)
-            announce(KEYS[4], now, tonumber(ARGV[3]), ARGV[2], ARGV[1])
-            return #due
-            """;
+    static final String END_DUE = COMMON
+            + """
+                    local now = now_micros()
+                    local due = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', string.format('%d', now), 'LIMIT', 0, ARGV[4])
+                    if #due == 0 then return 0 end
+                    local refused = denied({{'HDEL', KEYS[1], 'a'}, {'ZREM', KEYS[2], 'a'}, {'INCR', KEYS[3]},
+                        {'XADD', KEYS[4], '1-0', 'changes', '[]', 'at', '0'}})
+                    if refused then return redis.error_reply('NOPERM The attribute repository may not run ' .. refused .. '.') end
+                    local sequence_number = redis.call('INCR', KEYS[3])
+                    local changes = {}
+                    for _, address in ipairs(due) do
+                        redis.call('HDEL', KEYS[1], address)
+                        redis.call('ZREM', KEYS[2], address)
+                        changes[#changes + 1] = change(address, nil, nil)
+                    end
+                    record(KEYS[4], sequence_number, changes, now)
+                    announce(KEYS[4], now, tonumber(ARGV[3]), ARGV[2], ARGV[1])
+                    return #due
+                    """;
 
     /**
      * Reads at one point: the last sequence number, the time, the records
@@ -157,6 +182,7 @@ class RedisScripts {
      * value and the end of its time to live, each or {@code false}.
      */
     static final String READ = """
+            #!lua flags=no-writes
             local time = redis.call('TIME')
             local now = tonumber(time[1]) * 1000000 + tonumber(time[2])
             local point = redis.call('GET', KEYS[3]) or '0'

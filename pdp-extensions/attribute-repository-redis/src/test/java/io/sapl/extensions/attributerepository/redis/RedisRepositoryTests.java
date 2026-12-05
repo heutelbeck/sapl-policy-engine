@@ -31,6 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
@@ -65,6 +67,7 @@ import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 @Testcontainers
@@ -245,20 +248,47 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A commit whose trimming is not allowed still succeeds once")
     void whenTrimmingDeniedThenCommitStillSucceeds() {
-        try (val admin = newClient().connect()) {
-            admin.sync().aclSetuser("no_trim_" + prefix, AclSetuserArgs.Builder.on().addPassword("secret").allKeys()
-                    .allChannels().allCommands().removeCommand(CommandType.XTRIM));
-        }
-        val client = RedisClient.create(RedisURI.Builder.redis(REDIS.getHost(), REDIS.getFirstMappedPort())
-                .withAuthentication("no_trim_" + prefix, "secret".toCharArray()).build());
-        client.setOptions(RedisAttributeRepositoryProvider.clientOptions());
-        CLIENTS.add(client);
-        val store = new RedisRepositoryStore(RedisRepositoryStore.connectionsOf(client), prefix);
+        val store = storeOfUserWithout(CommandType.XTRIM);
         try {
             assertThat(store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(1);
         } finally {
             store.close();
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = CommandType.class, names = { "SET", "XADD", "INCR", "HSET" })
+    @DisplayName("A commit with a write that is not allowed fails without changing anything, also when repeated")
+    void whenWriteDeniedThenCommitChangesNothing(CommandType deniedCommand) {
+        val store         = storeOfUserWithout(deniedCommand);
+        val transactionId = UUID.randomUUID();
+        val operations    = List.<AttributeOperation>of(new Put(A, Value.of(1)));
+        try {
+            assertThatThrownBy(() -> store.commit(transactionId, PDP_ID, operations))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> store.commit(transactionId, PDP_ID, operations))
+                    .isInstanceOf(IllegalStateException.class);
+        } finally {
+            store.close();
+        }
+        try (val admin = newClient().connect()) {
+            val tag = "{" + prefix + ":" + PDP_ID + "}:";
+            assertThat(admin.sync().exists(tag + "values", tag + "sequence", tag + "transactions",
+                    tag + "receipt:" + transactionId)).isZero();
+        }
+    }
+
+    private RedisRepositoryStore storeOfUserWithout(CommandType deniedCommand) {
+        val user = "without_" + deniedCommand.name().toLowerCase() + "_" + prefix;
+        try (val admin = newClient().connect()) {
+            admin.sync().aclSetuser(user, AclSetuserArgs.Builder.on().addPassword("secret").allKeys().allChannels()
+                    .allCommands().removeCommand(deniedCommand));
+        }
+        val client = RedisClient.create(RedisURI.Builder.redis(REDIS.getHost(), REDIS.getFirstMappedPort())
+                .withAuthentication(user, "secret".toCharArray()).build());
+        client.setOptions(RedisAttributeRepositoryProvider.clientOptions());
+        CLIENTS.add(client);
+        return new RedisRepositoryStore(RedisRepositoryStore.connectionsOf(client), prefix);
     }
 
     private static RedisClient newClient() {

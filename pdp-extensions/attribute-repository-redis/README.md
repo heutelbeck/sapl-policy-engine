@@ -6,7 +6,7 @@ The Redis attribute repository extension stores the attributes of a PDP in a Red
 
 ## Setup
 
-Redis 7 or later is needed. No setup of Redis is required. Every key of a PDP id starts with the hash tag `{<prefix>:<pdpId>}`, so that all of them lie in one slot of a cluster. The prefix is `sapl_attributes` by default:
+Redis 7 or later is needed. No setup of Redis is required. A user restricted by ACL needs the commands `GET`, `SET`, `INCR`, `HSET`, `HDEL`, `HGET`, `ZADD`, `ZREM`, `ZSCORE`, `ZRANGEBYSCORE`, `XADD`, `XRANGE`, `TIME`, `EVALSHA`, `EVAL`, `SCRIPT` and `SUBSCRIBE` on these keys and channels. Without one of the writing commands a commit fails before it changes anything. `PUBLISH` and `XTRIM` are optional: without them other nodes notice changes only by polling, and old records stay. Every key of a PDP id starts with the hash tag `{<prefix>:<pdpId>}`, so that all of them lie in one slot of a cluster. The prefix is `sapl_attributes` by default:
 
 | Key | Holds |
 |-----|-------|
