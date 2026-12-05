@@ -1,0 +1,500 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.extensions.attributerepository.mongo;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+
+import org.bson.Document;
+import org.bson.conversions.Bson;
+import org.jspecify.annotations.Nullable;
+
+import com.mongodb.MongoException;
+import com.mongodb.ReadConcern;
+import com.mongodb.ReadPreference;
+import com.mongodb.TransactionOptions;
+import com.mongodb.WriteConcern;
+import com.mongodb.client.ClientSession;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.Aggregates;
+import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.FindOneAndUpdateOptions;
+import com.mongodb.client.model.IndexOptions;
+import com.mongodb.client.model.Indexes;
+import com.mongodb.client.model.ReplaceOptions;
+import com.mongodb.client.model.ReturnDocument;
+import com.mongodb.client.model.Sorts;
+
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.TimeToLive.Limited;
+import io.sapl.extensions.attributerepository.AttributeEncoding;
+import io.sapl.extensions.attributerepository.RecordEncoding;
+import io.sapl.extensions.attributerepository.RepositoryStore;
+import io.sapl.util.RateLimitedLogger;
+import lombok.NonNull;
+import lombok.extern.slf4j.Slf4j;
+import lombok.val;
+
+/**
+ * The MongoDB database behind a persistent attribute repository. It needs a
+ * replica set, for transactions and change streams.
+ * <p>
+ * The collection {@code <prefix>} holds the attribute values, one document
+ * per address and PDP id with the id {@code {pdpId, key}}. The key is the
+ * canonical text of the address, so that equal addresses in another notation
+ * meet. {@code <prefix>_transactions} holds the record of every transaction
+ * with the id {@code {pdpId, sequenceNumber}}, and
+ * {@code <prefix>_sequence_numbers} the last sequence number per PDP id.
+ * <p>
+ * Every writer changes values in one MongoDB transaction that first raises the
+ * sequence number of the PDP id and takes the time of the database from it.
+ * Two transactions of one PDP id conflict on this document, so one waits for
+ * the other and the sequence numbers become visible in their order. A value
+ * with a limited time to live ends by such a transaction too, not by a TTL
+ * index, so that every end is recorded. Reads run in a transaction with the
+ * read concern snapshot. A change stream on the records gives the hints.
+ *
+ * @since 5.0.0
+ */
+@Slf4j
+public final class MongoRepositoryStore implements RepositoryStore {
+
+    static final String ERROR_DATABASE_FAILED = "The MongoDB database of the attribute repository failed: %s";
+    static final String ERROR_INVALID_PREFIX  = "The collection prefix '%s' is not a valid name. It must match %s.";
+    static final String ERROR_WATCHING_FAILED = "The attribute repository lost the change stream of MongoDB and watches again in {} ms: {}";
+
+    /** How long the database keeps the record of a transaction by default. */
+    public static final Duration DEFAULT_RETENTION = Duration.ofHours(1);
+
+    private static final Pattern  PREFIX_PATTERN  = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
+    private static final Duration TRIM_INTERVAL   = Duration.ofMinutes(1);
+    private static final Duration FIRST_RETRY     = Duration.ofMillis(200);
+    private static final Duration MAX_RETRY       = Duration.ofSeconds(10);
+    private static final Duration LOG_INTERVAL    = Duration.ofMinutes(1);
+    private static final long     AWAIT_MS        = 500;
+    private static final String   ID              = "_id";
+    private static final String   PDP_ID          = "pdpId";
+    private static final String   KEY             = "key";
+    private static final String   ID_PDP_ID       = "_id.pdpId";
+    private static final String   ID_SEQUENCE     = "_id.sequenceNumber";
+    private static final String   ADDRESS         = "address";
+    private static final String   VALUE           = "value";
+    private static final String   EXPIRES_AT      = "expiresAt";
+    private static final String   SEQUENCE_NUMBER = "sequenceNumber";
+    private static final String   TRANSACTION_ID  = "transactionId";
+    private static final String   RECORDED_AT     = "recordedAt";
+    private static final String   CHANGES         = "changes";
+    private static final String   NOW             = "now";
+    private static final String   CLOCK           = "clock";
+
+    private static final TransactionOptions WRITING = TransactionOptions.builder()
+            .readPreference(ReadPreference.primary()).readConcern(ReadConcern.SNAPSHOT)
+            .writeConcern(WriteConcern.MAJORITY).build();
+
+    private final Supplier<MongoClient> clients;
+    private final String                databaseName;
+    private final String                prefix;
+    private final long                  retentionMillis;
+    private final RateLimitedLogger     watchingFailureLog = new RateLimitedLogger(log, LOG_INTERVAL);
+
+    /** Used by the worker of the repository only. */
+    private @Nullable MongoClient client;
+    private boolean               indexesCreated;
+    private long                  nextTrim = System.nanoTime();
+
+    private volatile boolean               closed;
+    private volatile @Nullable MongoClient watchingClient;
+    private volatile @Nullable Thread      watcher;
+
+    /**
+     * @param clients creates a client whenever the store connects. The store
+     * closes each client it no longer uses
+     * @param databaseName the database
+     * @param prefix the prefix of every collection name
+     * @param retention how long the database keeps the record of a
+     * transaction
+     * @throws IllegalArgumentException if the prefix is not a valid name
+     */
+    public MongoRepositoryStore(@NonNull Supplier<MongoClient> clients,
+            @NonNull String databaseName,
+            @NonNull String prefix,
+            @NonNull Duration retention) {
+        if (!PREFIX_PATTERN.matcher(prefix).matches()) {
+            throw new IllegalArgumentException(ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern()));
+        }
+        this.clients         = clients;
+        this.databaseName    = databaseName;
+        this.prefix          = prefix;
+        this.retentionMillis = retention.toMillis();
+    }
+
+    @Override
+    public void watch(Events events) {
+        watcher = Thread.ofVirtual().name("attribute-repository-mongo-watcher").inheritInheritableThreadLocals(false)
+                .start(() -> watchRecords(events));
+    }
+
+    @Override
+    public long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations) {
+        return inTransaction(WRITING, (session, database) -> {
+            val records = records(database);
+            val known   = records.find(session, Filters.eq(TRANSACTION_ID, transactionId.toString())).first();
+            if (known != null) {
+                return known.get(ID, Document.class).getLong(SEQUENCE_NUMBER);
+            }
+            val next    = nextSequenceNumber(session, database, pdpId);
+            val values  = values(database);
+            val changes = new ArrayList<Value>();
+            for (val operation : operations) {
+                val address = operation.address();
+                val id      = valueId(address);
+                switch (operation) {
+                case Put(var ignored, var value, var timeToLive) -> {
+                    val expiresAt = timeToLive instanceof Limited(var duration)
+                            ? next.nowMillis() + millisRoundedUp(duration)
+                            : null;
+                    values.replaceOne(session, Filters.eq(ID, id),
+                            new Document(ID, id)
+                                    .append(ADDRESS, AttributeEncoding.toJson(AttributeEncoding.encodeAddress(address)))
+                                    .append(VALUE, AttributeEncoding.toJson(AttributeEncoding.encodeValue(value)))
+                                    .append(EXPIRES_AT, expiresAt == null ? null : new Date(expiresAt))
+                                    .append(SEQUENCE_NUMBER, next.sequenceNumber()),
+                            new ReplaceOptions().upsert(true));
+                    changes.add(RecordEncoding.encodeChange(AttributeEncoding.encodeAddress(address), value,
+                            expiresAt == null ? null : TimeUnit.MILLISECONDS.toMicros(expiresAt)));
+                }
+                case Remove ignored                              -> {
+                    values.deleteOne(session, Filters.eq(ID, id));
+                    changes.add(RecordEncoding.encodeChange(AttributeEncoding.encodeAddress(address), null, null));
+                }
+                }
+            }
+            record(session, database, pdpId, next, transactionId, changes);
+            return next.sequenceNumber();
+        });
+    }
+
+    @Override
+    public void endDue(String pdpId) {
+        inTransaction(WRITING, (session, database) -> {
+            val values = values(database);
+            val anyDue = values
+                    .find(session, Filters.and(Filters.eq(ID_PDP_ID, pdpId), Filters.type(EXPIRES_AT, "date"),
+                            Filters.expr(new Document("$lte", List.of("$" + EXPIRES_AT, "$$NOW")))))
+                    .first();
+            if (anyDue == null) {
+                return null;
+            }
+            val next    = nextSequenceNumber(session, database, pdpId);
+            val due     = Filters.and(Filters.eq(ID_PDP_ID, pdpId), Filters.type(EXPIRES_AT, "date"),
+                    Filters.lte(EXPIRES_AT, new Date(next.nowMillis())));
+            val changes = new ArrayList<Value>();
+            for (val document : values.find(session, due)) {
+                if (AttributeEncoding.fromJson(document.getString(ADDRESS)) instanceof ObjectValue address) {
+                    changes.add(RecordEncoding.encodeChange(address, null, null));
+                }
+            }
+            values.deleteMany(session, due);
+            record(session, database, pdpId, next, null, changes);
+            return null;
+        });
+        trimIfDue();
+    }
+
+    @Override
+    public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber) {
+        return inTransaction(WRITING, (session, database) -> {
+            val point = point(session, database, pdpId);
+            return recordedAfter(session, database, pdpId, sequenceNumber, point);
+        });
+    }
+
+    @Override
+    public StoreRead read(String pdpId, @Nullable Long sequenceNumber, Set<AttributeAddress> addresses) {
+        return inTransaction(WRITING, (session, database) -> {
+            val point        = point(session, database, pdpId);
+            val transactions = sequenceNumber == null ? RecordedTransactions.NONE
+                    : recordedAfter(session, database, pdpId, sequenceNumber, point);
+            return new StoreRead(point.sequenceNumber(), transactions,
+                    valuesAt(session, database, pdpId, addresses, point));
+        });
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        val thread = watcher;
+        if (thread != null) {
+            thread.interrupt();
+        }
+        closeQuietly(watchingClient);
+        closeQuietly(client);
+        client = null;
+    }
+
+    private void watchRecords(Events events) {
+        var delay = FIRST_RETRY;
+        while (!closed) {
+            MongoClient watching = null;
+            try {
+                watching       = clients.get();
+                watchingClient = watching;
+                watchChanges(events, watching);
+            } catch (MongoException | IllegalStateException e) {
+                if (closed) {
+                    return;
+                }
+                watchingFailureLog.warn(ERROR_WATCHING_FAILED, delay.toMillis(), e.getMessage());
+                if (!sleep(delay)) {
+                    return;
+                }
+                delay = delay.multipliedBy(2).compareTo(MAX_RETRY) > 0 ? MAX_RETRY : delay.multipliedBy(2);
+                continue;
+            } finally {
+                closeQuietly(watching);
+            }
+            delay = FIRST_RETRY;
+        }
+    }
+
+    private void watchChanges(Events events, MongoClient watching) {
+        try (val cursor = records(watching.getDatabase(databaseName))
+                .watch(List.of(Aggregates.match(Filters.eq("operationType", "insert"))))
+                .maxAwaitTime(AWAIT_MS, TimeUnit.MILLISECONDS).cursor()) {
+            events.mayHaveMissed();
+            while (!closed) {
+                val change = cursor.tryNext();
+                if (change != null && change.getDocumentKey() != null) {
+                    val id = change.getDocumentKey().get(ID);
+                    if (id != null && id.isDocument() && id.asDocument().isString(PDP_ID)) {
+                        events.recorded(id.asDocument().getString(PDP_ID).getValue());
+                    } else {
+                        events.mayHaveMissed();
+                    }
+                }
+            }
+        }
+    }
+
+    private <T> T inTransaction(TransactionOptions options, MongoWork<T> work) {
+        try {
+            val database = database();
+            try (val session = currentClient().startSession()) {
+                return session.withTransaction(() -> work.perform(session, database), options);
+            }
+        } catch (MongoException | IllegalStateException e) {
+            closeQuietly(client);
+            client = null;
+            throw new IllegalStateException(ERROR_DATABASE_FAILED.formatted(e.getMessage()), e);
+        }
+    }
+
+    private MongoClient currentClient() {
+        var current = client;
+        if (current == null) {
+            current = clients.get();
+            client  = current;
+        }
+        return current;
+    }
+
+    private MongoDatabase database() {
+        val database = currentClient().getDatabase(databaseName);
+        if (!indexesCreated) {
+            createIndexes(database);
+            indexesCreated = true;
+        }
+        return database;
+    }
+
+    private void createIndexes(MongoDatabase database) {
+        values(database).createIndex(Indexes.ascending(ID_PDP_ID, EXPIRES_AT),
+                new IndexOptions().partialFilterExpression(Filters.type(EXPIRES_AT, "date")));
+        records(database).createIndex(Indexes.ascending(TRANSACTION_ID),
+                new IndexOptions().unique(true).partialFilterExpression(Filters.type(TRANSACTION_ID, "string")));
+        records(database).createIndex(Indexes.ascending(RECORDED_AT));
+    }
+
+    private void trimIfDue() {
+        val now = System.nanoTime();
+        if (now - nextTrim < 0) {
+            return;
+        }
+        try {
+            records(database()).deleteMany(Filters.expr(new Document("$lt",
+                    List.of("$" + RECORDED_AT, new Document("$subtract", List.of("$$NOW", retentionMillis))))));
+            nextTrim = now + TRIM_INTERVAL.toNanos();
+        } catch (MongoException | IllegalStateException e) {
+            closeQuietly(client);
+            client = null;
+            throw new IllegalStateException(ERROR_DATABASE_FAILED.formatted(e.getMessage()), e);
+        }
+    }
+
+    /** Raises the sequence number of the PDP id and takes the time of the database. */
+    private Next nextSequenceNumber(ClientSession session, MongoDatabase database, String pdpId) {
+        val update  = List.<Bson>of(new Document("$set",
+                new Document(SEQUENCE_NUMBER,
+                        new Document("$add", List.of(new Document("$ifNull", List.of("$" + SEQUENCE_NUMBER, 0L)), 1L)))
+                        .append(NOW, "$$NOW")));
+        val counter = counters(database).findOneAndUpdate(session, Filters.eq(ID, pdpId), update,
+                new FindOneAndUpdateOptions().upsert(true).returnDocument(ReturnDocument.AFTER));
+        return new Next(counter.getLong(SEQUENCE_NUMBER), counter.getDate(NOW).getTime());
+    }
+
+    private void record(ClientSession session, MongoDatabase database, String pdpId, Next next,
+            @Nullable UUID transactionId, List<Value> changes) {
+        records(database).insertOne(session,
+                new Document(ID, new Document(PDP_ID, pdpId).append(SEQUENCE_NUMBER, next.sequenceNumber()))
+                        .append(TRANSACTION_ID, transactionId == null ? null : transactionId.toString())
+                        .append(RECORDED_AT, new Date(next.nowMillis()))
+                        .append(CHANGES, AttributeEncoding.toJson(Value.ofArray(changes))));
+    }
+
+    private Point point(ClientSession session, MongoDatabase database, String pdpId) {
+        val counter = counters(database).find(session, Filters.eq(ID, pdpId))
+                .projection(new Document(SEQUENCE_NUMBER, 1).append(CLOCK, "$$NOW")).first();
+        if (counter == null) {
+            return new Point(NO_TRANSACTION, 0);
+        }
+        return new Point(counter.getLong(SEQUENCE_NUMBER),
+                TimeUnit.MILLISECONDS.toMicros(counter.getDate(CLOCK).getTime()));
+    }
+
+    private RecordedTransactions recordedAfter(ClientSession session, MongoDatabase database, String pdpId,
+            long sequenceNumber, Point point) {
+        if (point.sequenceNumber() == sequenceNumber) {
+            return RecordedTransactions.NONE;
+        }
+        val transactions = new ArrayList<RecordedTransaction>();
+        var expected     = sequenceNumber + 1;
+        for (val document : records(database)
+                .find(session, Filters.and(Filters.eq(ID_PDP_ID, pdpId), Filters.gt(ID_SEQUENCE, sequenceNumber)))
+                .sort(Sorts.ascending(ID_SEQUENCE))) {
+            val number = document.get(ID, Document.class).getLong(SEQUENCE_NUMBER);
+            if (number != expected) {
+                return new RecordedTransactions(List.of(), false);
+            }
+            transactions.add(new RecordedTransaction(number,
+                    RecordEncoding.decodeChanges(document.getString(CHANGES), pdpId, point.nowMicros())));
+            expected++;
+        }
+        if (expected != point.sequenceNumber() + 1) {
+            return new RecordedTransactions(List.of(), false);
+        }
+        return new RecordedTransactions(transactions, true);
+    }
+
+    private Map<AttributeAddress, StoredValue> valuesAt(ClientSession session, MongoDatabase database, String pdpId,
+            Set<AttributeAddress> addresses, Point point) {
+        val byKey  = new HashMap<String, AttributeAddress>();
+        val ids    = new ArrayList<Document>();
+        val result = new HashMap<AttributeAddress, StoredValue>();
+        addresses.forEach(address -> {
+            val id = valueId(address);
+            byKey.put(id.getString(KEY), address);
+            ids.add(id);
+            result.put(address, StoredValue.ABSENT);
+        });
+        if (ids.isEmpty()) {
+            return result;
+        }
+        for (val document : values(database).find(session, Filters.in(ID, ids))) {
+            val address = byKey.get(document.get(ID, Document.class).getString(KEY));
+            if (address != null) {
+                val expiresAt = document.getDate(EXPIRES_AT);
+                result.put(address,
+                        RecordEncoding.stored(
+                                AttributeEncoding.decodeValue(AttributeEncoding.fromJson(document.getString(VALUE))),
+                                expiresAt == null ? null : TimeUnit.MILLISECONDS.toMicros(expiresAt.getTime()),
+                                point.nowMicros()));
+            }
+        }
+        return result;
+    }
+
+    private static Document valueId(AttributeAddress address) {
+        return new Document(PDP_ID, address.pdpId()).append(KEY, AttributeEncoding.canonicalAddress(address));
+    }
+
+    /** A positive time to live below one millisecond still lives one millisecond. */
+    private static long millisRoundedUp(Duration duration) {
+        val millis = duration.toMillis();
+        return duration.minusMillis(millis).isZero() ? millis : millis + 1;
+    }
+
+    private MongoCollection<Document> values(MongoDatabase database) {
+        return database.getCollection(prefix);
+    }
+
+    private MongoCollection<Document> records(MongoDatabase database) {
+        return database.getCollection(prefix + "_transactions");
+    }
+
+    private MongoCollection<Document> counters(MongoDatabase database) {
+        return database.getCollection(prefix + "_sequence_numbers");
+    }
+
+    private static boolean sleep(Duration delay) {
+        try {
+            Thread.sleep(delay);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private static void closeQuietly(@Nullable MongoClient client) {
+        if (client == null) {
+            return;
+        }
+        try {
+            client.close();
+        } catch (RuntimeException ignored) {
+            // The client is given up either way.
+        }
+    }
+
+    /** The next sequence number and the time of the database, in milliseconds. */
+    private record Next(long sequenceNumber, long nowMillis) {}
+
+    /** A point of the order of a PDP id: its sequence number and the time of the database. */
+    private record Point(long sequenceNumber, long nowMicros) {}
+
+    @FunctionalInterface
+    private interface MongoWork<T> {
+        T perform(ClientSession session, MongoDatabase database);
+    }
+}

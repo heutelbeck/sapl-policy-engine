@@ -1,0 +1,142 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.extensions.attributerepository.mongo;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.bson.Document;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mongodb.MongoDBContainer;
+
+import com.mongodb.MongoClientSettings;
+import com.mongodb.ConnectionString;
+import com.mongodb.MongoTimeoutException;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoClients;
+import com.mongodb.client.model.Filters;
+
+import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
+import io.sapl.extensions.attributerepository.RepositoryStore;
+import lombok.val;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Testcontainers
+@DisplayName("Persistent attribute repository on MongoDB")
+class MongoRepositoryTests extends AttributeRepositoryContractTests {
+
+    @Container
+    static final MongoDBContainer MONGO = new MongoDBContainer("mongo:8.0").withReplicaSet();
+
+    private static final String        DATABASE  = "sapl";
+    private static final AtomicInteger INSTANCES = new AtomicInteger();
+
+    private final String                                  prefix  = "test_" + INSTANCES.incrementAndGet();
+    private final Map<RepositoryStore, SwitchableClients> clients = new ConcurrentHashMap<>();
+
+    @Override
+    protected RepositoryStore newStore() {
+        val switchable = new SwitchableClients();
+        val store      = new MongoRepositoryStore(switchable::create, DATABASE, prefix,
+                MongoRepositoryStore.DEFAULT_RETENTION);
+        clients.put(store, switchable);
+        return store;
+    }
+
+    @Override
+    protected void commitWithoutHint(String pdpId, AttributeOperation... operations) {
+        val store = newStore();
+        try {
+            store.commit(UUID.randomUUID(), pdpId, List.of(operations));
+        } finally {
+            store.close();
+        }
+    }
+
+    @Override
+    protected void loseRecords(String pdpId) {
+        try (val client = MongoClients.create(MONGO.getConnectionString())) {
+            client.getDatabase(DATABASE).getCollection(prefix + "_transactions")
+                    .deleteMany(Filters.eq("_id.pdpId", pdpId));
+        }
+    }
+
+    @Override
+    protected void setReachable(RepositoryStore store, boolean reachable) {
+        clients.get(store).setReachable(reachable);
+    }
+
+    @Test
+    @DisplayName("A transaction id committed before is not committed again")
+    void whenSameTransactionIdCommittedTwiceThenOneEffect() {
+        val store = newStore();
+        try {
+            val id     = UUID.randomUUID();
+            val first  = store.commit(id, PDP_ID, List.of(new Put(A, Value.of(1))));
+            val second = store.commit(id, PDP_ID, List.of(new Remove(A)));
+            assertThat(second).isEqualTo(first);
+            try (val client = MongoClients.create(MONGO.getConnectionString())) {
+                assertThat(client.getDatabase(DATABASE).getCollection(prefix).countDocuments(new Document()))
+                        .isEqualTo(1);
+            }
+        } finally {
+            store.close();
+        }
+    }
+
+    /** Creates the clients of one store and can cut them off the database. */
+    private static final class SwitchableClients {
+
+        private final AtomicBoolean     reachable = new AtomicBoolean(true);
+        private final List<MongoClient> created   = new CopyOnWriteArrayList<>();
+
+        MongoClient create() {
+            if (!reachable.get()) {
+                throw new MongoTimeoutException("The test cut the application off the database.");
+            }
+            val client = MongoClients.create(MongoClientSettings.builder()
+                    .applyConnectionString(new ConnectionString(MONGO.getConnectionString()))
+                    .applyToClusterSettings(cluster -> cluster.serverSelectionTimeout(Duration.ofSeconds(5).toMillis(),
+                            java.util.concurrent.TimeUnit.MILLISECONDS))
+                    .build());
+            created.add(client);
+            return client;
+        }
+
+        void setReachable(boolean reachable) {
+            this.reachable.set(reachable);
+            if (!reachable) {
+                created.forEach(MongoClient::close);
+            }
+        }
+    }
+}

@@ -19,6 +19,7 @@ package io.sapl.extensions.attributerepository;
 
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.TreeSet;
 
 import org.jspecify.annotations.Nullable;
 
@@ -26,6 +27,7 @@ import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NullValue;
+import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
@@ -173,6 +175,51 @@ public class AttributeEncoding {
             return new AttributeAddress(entity, name, arguments, pdpId);
         } catch (IllegalArgumentException e) {
             return null;
+        }
+    }
+
+    /**
+     * The canonical text of an address, without its PDP id: equal addresses
+     * have the same text, whatever the order of the members of an object and
+     * the scale of a number. Suits a key in a database that compares text.
+     *
+     * @param address an address
+     * @return the canonical text
+     */
+    public static String canonicalAddress(AttributeAddress address) {
+        val text = new StringBuilder();
+        appendCanonical(encodeAddress(address), text);
+        return text.toString();
+    }
+
+    private static void appendCanonical(Value value, StringBuilder text) {
+        switch (value) {
+        case ObjectValue object      -> {
+            text.append('{');
+            var first = true;
+            for (val key : new TreeSet<>(object.keySet())) {
+                if (!first) {
+                    text.append(',');
+                }
+                first = false;
+                text.append(toJson(Value.of(key))).append(':');
+                appendCanonical(object.get(key), text);
+            }
+            text.append('}');
+        }
+        case ArrayValue array        -> {
+            text.append('[');
+            for (var index = 0; index < array.size(); index++) {
+                if (index > 0) {
+                    text.append(',');
+                }
+                appendCanonical(array.get(index), text);
+            }
+            text.append(']');
+        }
+        case NumberValue(var number) ->
+            text.append(number.signum() == 0 ? "0" : number.stripTrailingZeros().toString());
+        default                      -> text.append(toJson(value));
         }
     }
 }

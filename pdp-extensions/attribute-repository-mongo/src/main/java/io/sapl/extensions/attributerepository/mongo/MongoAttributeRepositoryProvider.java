@@ -17,22 +17,21 @@
  */
 package io.sapl.extensions.attributerepository.mongo;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
-
-import com.mongodb.ConnectionString;
 import com.mongodb.MongoClientSettings;
-import com.mongodb.reactivestreams.client.MongoClients;
+import com.mongodb.MongoCredential;
+import com.mongodb.ServerAddress;
+import com.mongodb.client.MongoClients;
 
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
-import io.sapl.attributes.broker.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
+import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
 import lombok.val;
 
 /**
@@ -55,7 +54,7 @@ public class MongoAttributeRepositoryProvider implements AttributeRepositoryProv
     private static final String ERROR_MISSING_STRING            = "attributerepository.%s is missing for pdpId '%s'.";
     private static final String ERROR_MISSING_OR_INVALID_NUMBER = "attributerepository.%s is missing or not a valid number for pdpId '%s'.";
 
-    private static final String DEFAULT_NAME     = "attributes";
+    private static final String DEFAULT_NAME     = "sapl_attributes";
     private static final String HOST_FIELD       = "host";
     private static final String PORT_FIELD       = "port";
     private static final String PASSWORD_FIELD   = "password";
@@ -82,7 +81,8 @@ public class MongoAttributeRepositoryProvider implements AttributeRepositoryProv
     }
 
     /**
-     * Creates the MongoDB repository with the given fields and the reactive Mongo driver.
+     * Creates the MongoDB repository with the given fields. It connects when it
+     * first needs the database.
      *
      * @param config The configuration block of the extension.
      * @param pdpId The pdp id the repository is built for.
@@ -102,20 +102,22 @@ public class MongoAttributeRepositoryProvider implements AttributeRepositoryProv
         val authDb     = stringValue(config, AUTH_DB_FIELD);
         val collection = validIdentifier(config, COLLECTION_FIELD, pdpId);
 
-        val hasCredentials  = username != null && !username.isBlank();
-        val password        = hasCredentials ? Objects.requireNonNull(stringValue(config, PASSWORD_FIELD),
-                () -> ERROR_MISSING_STRING.formatted(PASSWORD_FIELD, pdpId)) : null;
-        val credentials     = hasCredentials ? encode(username) + ":" + encode(password) + "@" : "";
-        val effectiveAuthDb = authDb != null ? authDb : database;
-        val authSourceQuery = hasCredentials ? "?authSource=" + effectiveAuthDb : "";
-        val cs              = new ConnectionString(
-                "mongodb://" + credentials + host + ":" + port + "/" + database + authSourceQuery);
-        val clientSettings  = MongoClientSettings.builder().applyConnectionString(cs)
-                .applyToClusterSettings(b -> b.serverSelectionTimeout(5, TimeUnit.SECONDS))
-                .applyToServerSettings(b -> b.heartbeatFrequency(500, TimeUnit.MILLISECONDS)).build();
-
-        return new MongoAttributeRepository(new ReactiveMongoTemplate(MongoClients.create(clientSettings),
-                Objects.requireNonNull(cs.getDatabase())), pdpId, collection);
+        val hasCredentials = username != null && !username.isBlank();
+        val settings       = MongoClientSettings.builder()
+                .applyToClusterSettings(cluster -> cluster.hosts(List.of(new ServerAddress(host, port)))
+                        .serverSelectionTimeout(5, TimeUnit.SECONDS))
+                .applyToSocketSettings(
+                        socket -> socket.connectTimeout(5, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS))
+                .applyToServerSettings(server -> server.heartbeatFrequency(500, TimeUnit.MILLISECONDS));
+        if (hasCredentials) {
+            val password = Objects.requireNonNull(stringValue(config, PASSWORD_FIELD),
+                    () -> ERROR_MISSING_STRING.formatted(PASSWORD_FIELD, pdpId));
+            settings.credential(MongoCredential.createCredential(username, authDb != null ? authDb : database,
+                    password.toCharArray()));
+        }
+        val clientSettings = settings.build();
+        return new PersistentAttributeRepository(new MongoRepositoryStore(() -> MongoClients.create(clientSettings),
+                database, collection, MongoRepositoryStore.DEFAULT_RETENTION));
     }
 
     private String stringValue(ObjectValue obj, String key) {
@@ -132,9 +134,5 @@ public class MongoAttributeRepositoryProvider implements AttributeRepositoryProv
             throw new IllegalStateException(ERROR_INVALID_IDENTIFIER.formatted(key, value, pdpId));
         }
         return value;
-    }
-
-    private String encode(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 }
