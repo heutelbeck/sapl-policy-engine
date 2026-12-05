@@ -128,7 +128,7 @@ class AttributeSourceReplacementTests {
                     late.add(values.get(invocation).value());
                     return Set.of(invocation);
                 })) {
-                    assertThat(late).containsExactly(expected.getLast());
+                    await().atMost(LIMIT).untilAsserted(() -> assertThat(late).containsExactly(expected.getLast()));
                     broker.swap(next, publishing(GRAY));
                     await().atMost(LIMIT)
                             .untilAsserted(() -> assertThat(late).containsExactly(expected.getLast(), GRAY));

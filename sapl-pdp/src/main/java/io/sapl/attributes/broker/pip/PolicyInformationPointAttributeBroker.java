@@ -578,32 +578,28 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
     }
 
     /**
-     * Runs the notifications of a subscriber. On a thread that runs code of a
-     * PIP they run on a thread of their own, so that the PIP is not held up by
-     * an evaluation and an evaluation does not run inside the PIP.
+     * Runs the notifications of a subscriber on a thread of its own. The thread
+     * that asked for them, of a PIP, of the repository or of an evaluation, is
+     * never held up by a listener, and a listener that does not return holds up
+     * only its own subscriber. The request carries the claim on the
+     * notifications, so a subscriber has one such thread at a time.
      */
     private void requestNotification(long subscriberId) {
-        if (AttributeSourceCall.active()) {
-            Thread.startVirtualThread(() -> runNotifications(subscriberId));
-        } else {
-            runNotifications(subscriberId);
-        }
+        Thread.startVirtualThread(() -> runNotifications(subscriberId));
     }
 
     private void runNotifications(long subscriberId) {
-        var holdsClaim = false;
         while (true) {
             Notification notification;
             lock.lock();
             try {
-                notification = state.startNotification(subscriberId, holdsClaim);
+                notification = state.startNotification(subscriberId);
             } finally {
                 lock.unlock();
             }
             if (notification == null) {
                 return;
             }
-            holdsClaim = true;
             val wanted = notify(subscriberId, notification);
             val now    = now();
             transition(() -> state.finishNotification(subscriberId, wanted, now));
@@ -616,22 +612,19 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      */
     private @Nullable Set<AttributeFinderInvocation> notify(long subscriberId, Notification notification) {
         Set<AttributeFinderInvocation> wanted;
-        val                            interruptedBefore = Thread.currentThread().isInterrupted();
         try {
             wanted = listen(notification);
         } catch (RuntimeException | Error e) {
             // Engine invariant: the listener must never throw. As a last resort this is
-            // logged and survived. Nothing is thrown onto this thread, which sources share.
+            // logged and survived, so the further notifications of the subscriber still run.
             if (listenerFailureLog.isDue()) {
                 log.error(ERROR_LISTENER_THREW, subscriberName(subscriberId), e.getMessage(), e);
             }
             return null;
         } finally {
-            // An interrupt the listener left is cleared, so that it reaches neither the next
-            // listener nor the source that shares this thread. One the caller had set stays.
-            if (!interruptedBefore) {
-                Thread.interrupted();
-            }
+            // An interrupt the listener left is cleared, so that it does not reach the next
+            // notification of the subscriber, which runs on this thread.
+            Thread.interrupted();
         }
         if (wanted == null || wanted.isEmpty()) {
             if (listenerFailureLog.isDue()) {

@@ -193,7 +193,7 @@ class AttributeSourceConnectionTests {
                     late.add(inputs.get(invocation).value());
                     return Set.of(invocation);
                 })) {
-                    assertThat(late).containsExactly(Value.TRUE);
+                    await().atMost(LIMIT).untilAsserted(() -> assertThat(late).containsExactly(Value.TRUE));
                     assertThat(values).containsExactly(Value.TRUE);
                 }
             }
@@ -600,22 +600,54 @@ class AttributeSourceConnectionTests {
     void whenTheDeliveringThreadIsInterruptedWhileItWaitsThenTheSourceGoesOnDelivering() throws Exception {
         val source     = new LatestSlotStream<Value>();
         val values     = new LinkedBlockingQueue<Value>();
-        val delivering = new CompletableFuture<Thread>();
+        val clock      = new DeliveredValueClock();
         val invocation = invocation();
-        try (val broker = new PolicyInformationPointAttributeBroker()) {
+        try (val broker = new PolicyInformationPointAttributeBroker(null, clock)) {
             broker.load(new Palette(() -> source));
             try (val subscriber = broker.open("subscriber", Set.of(invocation), inputs -> {
-                delivering.complete(Thread.currentThread());
                 values.add(inputs.get(invocation).value());
                 return Set.of(invocation);
             })) {
+                clock.arm();
                 source.put(Value.of("v1"));
+                clock.holding.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+                val thread = clock.holder.get();
+                clock.released.complete(null);
                 assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.of("v1"));
-                val thread = delivering.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
                 await().atMost(LIMIT).until(() -> thread.getState() == Thread.State.WAITING);
                 thread.interrupt();
                 source.put(Value.of("v2"));
                 assertThat(values.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo(Value.of("v2"));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("an interrupt a listener leaves does not reach the next notification of its subscriber")
+    void whenAListenerLeavesAnInterruptThenItsNextNotificationDoesNotSeeIt() throws Exception {
+        val source      = new LatestSlotStream<Value>();
+        val clock       = new DeliveredValueClock();
+        val secondValue = new CountDownLatch(1);
+        val interrupted = new LinkedBlockingQueue<Boolean>();
+        val invocation  = invocation();
+        try (val broker = new PolicyInformationPointAttributeBroker(null, clock)) {
+            broker.load(new Palette(() -> source));
+            try (val subscriber = broker.open("interrupting", Set.of(invocation), inputs -> {
+                if (inputs.get(invocation).value().equals(Value.of("v1"))) {
+                    // Return only after v2 is bound, so that its notification runs on this thread.
+                    UninterruptibleStream.awaitUninterruptibly(secondValue);
+                    Thread.currentThread().interrupt();
+                } else {
+                    interrupted.add(Thread.currentThread().isInterrupted());
+                }
+                return Set.of(invocation);
+            })) {
+                source.put(Value.of("v1"));
+                await().atMost(LIMIT).until(() -> clock.delivered() == 1);
+                source.put(Value.of("v2"));
+                await().atMost(LIMIT).until(() -> clock.delivered() == 2);
+                secondValue.countDown();
+                assertThat(interrupted.poll(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isFalse();
             }
         }
     }

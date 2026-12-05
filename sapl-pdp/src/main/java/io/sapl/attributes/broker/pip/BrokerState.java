@@ -360,20 +360,19 @@ final class BrokerState {
     }
 
     /**
-     * Claims the notifications of a subscriber and hands out its listener and the
-     * attribute bindings of the notification that is needed. Whoever gets a
-     * notification runs every further one, with {@code holdsClaim} set, until none
-     * is needed, which ends the claim. Whoever does not hold the claim gets no
-     * notification while another one holds it: that one captures every binding
-     * that is in place by then.
+     * Hands out the listener of a subscriber and the attribute bindings of the
+     * notification that is needed, to the one who holds the claim on its
+     * notifications. The claim is given with the request for a notification, and
+     * its holder runs every further notification until none is needed, which
+     * ends the claim. Bindings that arrive meanwhile ask for no further
+     * notification: the holder captures every binding that is in place by then.
      *
-     * @return the notification, or {@code null} if none is needed or another one
-     * holds the claim
+     * @return the notification, or {@code null} if none is needed any more
      */
     @Nullable
-    Notification startNotification(long id, boolean holdsClaim) {
+    Notification startNotification(long id) {
         val subscriber = subscribers.get(id);
-        if (subscriber == null || subscriber.notifying && !holdsClaim) {
+        if (subscriber == null) {
             return null;
         }
         subscriber.notifying = needsNotification(subscriber);
@@ -868,11 +867,15 @@ final class BrokerState {
         }
     }
 
-    /** Asks for the notifications of a subscriber if one is needed and nobody runs its notifications. */
+    /**
+     * Asks for the notifications of a subscriber if one is needed and nobody runs
+     * its notifications. The request carries the claim on them, so that the
+     * subscriber gets one runner, however many transitions ask for it.
+     */
     private void requestNotification(long id, Effects effects) {
         val subscriber = subscribers.get(id);
-        if (subscriber != null && !subscriber.notifying && needsNotification(subscriber)
-                && !effects.notify.contains(id)) {
+        if (subscriber != null && !subscriber.notifying && needsNotification(subscriber)) {
+            subscriber.notifying = true;
             effects.notify.add(id);
         }
     }

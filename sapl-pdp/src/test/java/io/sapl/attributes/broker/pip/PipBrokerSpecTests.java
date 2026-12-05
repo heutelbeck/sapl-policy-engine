@@ -451,8 +451,8 @@ class PipBrokerSpecTests {
                 try (val sub2 = broker.open("s2", Set.of(k), r2.asListener())) {
                     assertThat(InstrumentedPip.openCount.get()).isEqualTo(1);
                     assertThat(InstrumentedPip.closeCount.get()).isZero();
-                    // The cached value is delivered immediately to the re-attaching subscriber.
-                    assertThat(r2.notifications).isNotEmpty();
+                    // The cached value is delivered to the re-attaching subscriber without a new value.
+                    Awaitility.await().atMost(AWAIT).untilAsserted(() -> assertThat(r2.notifications).isNotEmpty());
                     assertThat(lastValue(r2, k)).isEqualTo(Value.of("v1"));
                 }
             } finally {

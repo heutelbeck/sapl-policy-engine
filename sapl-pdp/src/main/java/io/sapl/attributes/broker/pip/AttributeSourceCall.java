@@ -47,10 +47,6 @@ class AttributeSourceCall {
     private static final Origin              UNKNOWN   = new Origin(null, 0);
     private static final ThreadLocal<Origin> IN_SOURCE = new ThreadLocal<>();
 
-    static boolean active() {
-        return IN_SOURCE.get() != null;
-    }
-
     /** The origin of the PIP code this thread runs, or {@code null} if it runs none. */
     static @Nullable Origin origin() {
         return IN_SOURCE.get();
