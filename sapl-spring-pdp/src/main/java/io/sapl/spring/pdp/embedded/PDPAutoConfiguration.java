@@ -63,9 +63,9 @@ import io.sapl.api.functions.FunctionLibraryProvider;
 import io.sapl.api.pdp.DecisionInterceptor;
 import io.sapl.api.pdp.SubscriptionLifecycleListener;
 import io.sapl.attributes.broker.AttributeBroker;
-import io.sapl.attributes.broker.AttributeRepository;
+import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.functions.libraries.crypto.PemUtils;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.CoarseClock;
@@ -325,8 +325,8 @@ public class PDPAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-    InMemoryAttributeRepository inMemoryAttributeRepository() {
-        return new InMemoryAttributeRepository();
+    InMemoryAttributeRepository inMemoryAttributeRepository(EmbeddedPDPProperties properties) {
+        return new InMemoryAttributeRepository(properties.getAttributeRepository().getCapacity());
     }
 
     @Bean

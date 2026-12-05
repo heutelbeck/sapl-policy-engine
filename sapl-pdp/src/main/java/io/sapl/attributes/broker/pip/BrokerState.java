@@ -1,0 +1,980 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.attributes.broker.pip;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+
+import org.jspecify.annotations.Nullable;
+
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
+import io.sapl.api.model.AttributeBinding;
+import io.sapl.api.model.Value;
+import io.sapl.attributes.broker.AttributeBindingsListener;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Absent;
+import io.sapl.attributes.repository.AttributeValue.Present;
+import io.sapl.attributes.repository.AttributeValue.Unavailable;
+import lombok.val;
+
+/**
+ * The state of the attribute broker: which attribute subscription serves which
+ * invocation, what its source is, which subscriber depends on which attribute
+ * subscription, and when a subscriber needs a notification.
+ * <p>
+ * The state is a state machine without a clock, a thread or a lock of its own.
+ * Every method is one state transition of the broker: it takes what happened,
+ * changes the state, and returns the {@link Effects} the broker carries out. The
+ * broker hands over the subscriptions at the attribute repository at the end of
+ * the state transition, still under the lock that guards the state, and carries
+ * out everything else after it has released the lock. So no code of a PIP or of
+ * a subscriber ever runs inside a state transition, and nobody waits inside one.
+ * <p>
+ * Whether something that comes back from outside still applies is decided by one
+ * number: the generation of an attribute subscription counts its sources. What a
+ * source of an earlier generation reports is ignored.
+ */
+final class BrokerState {
+
+    static final String ERROR_DEPENDENCY_CYCLE = "Cyclic attribute dependency detected: the attribute depends on its own value.";
+    static final String ERROR_BROKER_CLOSED    = "Cannot open a subscription: the attribute broker is closed.";
+
+    private final boolean                                                                     hasRepository;
+    private final Function<AttributeFinderInvocation, @Nullable AttributeFinderSpecification> resolve;
+
+    private final Map<Long, AttributeSubscriptionState>      attributeSubscriptions = new HashMap<>();
+    private final Map<AttributeFinderInvocation, List<Long>> byInvocationKey        = new HashMap<>();
+    private final Map<Long, SubscriberState>                 subscribers            = new LinkedHashMap<>();
+    // What the broker holds of the repository, per subscribed address.
+    private final Map<AttributeAddress, SubscribedAddress> subscribedAddresses = new HashMap<>();
+    // Counts everything that needs a number of its own.
+    private long    numbered;
+    private boolean closed;
+
+    /**
+     * @param hasRepository whether an attribute repository serves the invocations
+     * no PIP serves
+     * @param resolve the attribute finder that serves an invocation according to
+     * the catalog of loaded PIPs, or {@code null} if none does
+     */
+    BrokerState(boolean hasRepository,
+            Function<AttributeFinderInvocation, @Nullable AttributeFinderSpecification> resolve) {
+        this.hasRepository = hasRepository;
+        this.resolve       = resolve;
+    }
+
+    /**
+     * What the broker carries out after a state transition: the subscriptions at
+     * the repository still under the lock, everything else outside of it.
+     */
+    static final class Effects {
+        // What the state transition let go of. It is closed first.
+        final List<AutoCloseable> released = new ArrayList<>();
+        // The PIP sources to connect and follow from now on.
+        final List<SourceStart> start = new ArrayList<>();
+        // The grace periods to wait for.
+        final List<GraceStart> grace = new ArrayList<>();
+        // The addresses whose subscription at the repository is taken back. Taken back first.
+        final Set<AttributeAddress> unsubscribe = new HashSet<>();
+        // The addresses to subscribe at the repository, all in one subscription.
+        final Set<AttributeAddress> subscribe = new HashSet<>();
+        // The number of that subscription, to tell its answer from the answer to another one.
+        long subscription;
+        // The subscribers a notification is needed for.
+        final List<Long> notify = new ArrayList<>();
+
+        /** Whether there is something to carry out outside the lock. */
+        boolean isEmptyOutsideTheLock() {
+            return released.isEmpty() && start.isEmpty() && grace.isEmpty() && notify.isEmpty();
+        }
+    }
+
+    /**
+     * A PIP source to connect and follow.
+     *
+     * @param attributeSubscriptionId the attribute subscription it feeds
+     * @param generation tells this source from the one before and after it
+     * @param specification the attribute finder
+     * @param invocation the invocation key
+     * @param retained whether the attribute subscription holds a value of an
+     * earlier source, which stays until this source delivers a value
+     * @param running the handle that stops the source when it is released
+     */
+    record SourceStart(
+            long attributeSubscriptionId,
+            long generation,
+            AttributeFinderSpecification specification,
+            AttributeFinderInvocation invocation,
+            boolean retained,
+            Running running) {}
+
+    /**
+     * A grace period to wait for.
+     *
+     * @param attributeSubscriptionId the attribute subscription nobody depends on
+     * @param timer tells this grace period from an earlier one
+     * @param period how long to wait
+     * @param running the handle that ends the wait when it is released
+     */
+    record GraceStart(long attributeSubscriptionId, long timer, Duration period, Running running) {}
+
+    /**
+     * What a notification hands to the listener of a subscriber.
+     *
+     * @param listener the listener
+     * @param bindings the attribute bindings captured for this notification
+     * @param origin the attribute subscription whose source opened the
+     * subscriber, or {@code null} if no source did
+     */
+    record Notification(
+            AttributeBindingsListener listener,
+            Map<AttributeFinderInvocation, AttributeBinding> bindings,
+            @Nullable Long origin) {}
+
+    /**
+     * Something that runs outside the state and can be stopped: a source that is
+     * followed, or the wait for a grace period. The state creates the handle
+     * within a state transition, the broker attaches what runs, and releasing the handle stops
+     * it, also when it is released before anything was attached.
+     */
+    static final class Running implements AutoCloseable {
+        private @Nullable AutoCloseable attached;
+        private boolean                 released;
+
+        /** Attaches what runs. If the handle is released already, it is stopped at once. */
+        void attach(AutoCloseable running) {
+            boolean stopNow;
+            synchronized (this) {
+                stopNow = released;
+                if (!stopNow) {
+                    attached = running;
+                }
+            }
+            if (stopNow) {
+                stop(running);
+            }
+        }
+
+        synchronized boolean isReleased() {
+            return released;
+        }
+
+        @Override
+        public void close() {
+            AutoCloseable toStop;
+            synchronized (this) {
+                released = true;
+                toStop   = attached;
+                attached = null;
+            }
+            if (toStop != null) {
+                stop(toStop);
+            }
+        }
+
+        private static void stop(AutoCloseable running) {
+            try {
+                running.close();
+            } catch (Exception ignored) {
+                // What is stopped is best effort. A source that fails to stop is abandoned.
+            }
+        }
+    }
+
+    private record SequencedBinding(AttributeBinding binding, long sequence) {}
+
+    /** What feeds an attribute subscription. */
+    private sealed interface Source {
+        record Pip(AttributeFinderSpecification specification) implements Source {}
+
+        record Nothing() implements Source {}
+
+        // A source that could not be connected. Whatever the catalog names takes its place.
+        record Failed() implements Source {}
+
+        record Repository(AttributeAddress address) implements Source {}
+    }
+
+    /**
+     * An address the broker has subscribed at the repository once, for every
+     * attribute subscription the repository serves through it.
+     */
+    private static final class SubscribedAddress {
+        final Set<Long> attributeSubscriptions = new HashSet<>();
+        // The number of the subscription at the repository whose answer counts.
+        final long subscription;
+        // The value a policy sees, once the repository answered. Null until then.
+        @Nullable
+        Value value;
+
+        SubscribedAddress(long subscription) {
+            this.subscription = subscription;
+        }
+    }
+
+    private static final Source NOTHING = new Source.Nothing();
+    private static final Source FAILED  = new Source.Failed();
+
+    private static final class AttributeSubscriptionState {
+        final AttributeFinderInvocation invocation;
+        Source                          source = NOTHING;
+        // Counts the sources that have fed this attribute subscription.
+        long             generation;
+        @Nullable
+        SequencedBinding binding;
+        long             bindingSequences;
+        // The binding stems from the source before this one and is kept until this one delivers.
+        boolean retained;
+        // How many attribute dependencies of each subscriber this serves.
+        final Map<Long, Integer> subscribers = new LinkedHashMap<>();
+        // Holds the error of a dependency cycle and never gets a source.
+        boolean holdsDependencyCycleError;
+        // What follows the PIP source.
+        @Nullable
+        Running running;
+        // The grace period that runs since the last subscriber left, by its number.
+        long    graceTimer;
+        @Nullable
+        Running grace;
+
+        AttributeSubscriptionState(AttributeFinderInvocation invocation) {
+            this.invocation = invocation;
+        }
+
+        void bind(Value value, Instant timestamp) {
+            bindingSequences++;
+            binding  = new SequencedBinding(new AttributeBinding(value, timestamp), bindingSequences);
+            retained = false;
+        }
+    }
+
+    private static final class SubscriberState {
+        final String                    name;
+        final AttributeBindingsListener listener;
+        // The attribute subscription whose source opened this subscriber, or null.
+        final @Nullable Long origin;
+        // The generation of the source that opened this subscriber. A later source of the origin did not.
+        final long                                 originGeneration;
+        Set<AttributeFinderInvocation>             attributeDependencies  = Set.of();
+        final Map<AttributeFinderInvocation, Long> attributeSubscriptions = new HashMap<>();
+        // The binding of each invocation a notification of this subscriber has captured.
+        final Map<AttributeFinderInvocation, Long> deliveredBindings = new HashMap<>();
+        // The notifications of this subscriber are claimed: someone runs them until none is needed.
+        boolean notifying;
+
+        SubscriberState(String name, AttributeBindingsListener listener, @Nullable Long origin, long originGeneration) {
+            this.name             = name;
+            this.listener         = listener;
+            this.origin           = origin;
+            this.originGeneration = originGeneration;
+        }
+    }
+
+    /**
+     * What opening a subscriber leads to.
+     *
+     * @param subscriberId the number of the subscriber
+     * @param effects what the broker carries out
+     */
+    record Opened(long subscriberId, Effects effects) {}
+
+    /**
+     * Opens a subscriber.
+     *
+     * @param name the id of the authorization subscription, for log messages
+     * @param attributeDependencies the initial attribute dependencies
+     * @param listener the listener of the subscriber
+     * @param origin the attribute subscription whose source opens this
+     * subscriber, or {@code null} if no source does
+     * @param now the time
+     * @return the number of the subscriber and what the broker carries out
+     * @throws IllegalStateException if the broker is closed
+     */
+    Opened open(String name, Set<AttributeFinderInvocation> attributeDependencies, AttributeBindingsListener listener,
+            @Nullable Long origin, Instant now) {
+        if (closed) {
+            throw new IllegalStateException(ERROR_BROKER_CLOSED);
+        }
+        val effects    = new Effects();
+        val id         = nextNumber();
+        val subscriber = new SubscriberState(name, listener, origin, generationOf(origin));
+        subscribers.put(id, subscriber);
+        applyAttributeDependencies(id, subscriber, attributeDependencies, now, effects);
+        requestNotification(id, effects);
+        return new Opened(id, effects);
+    }
+
+    private long generationOf(@Nullable Long attributeSubscriptionId) {
+        if (attributeSubscriptionId == null) {
+            return 0;
+        }
+        val attributeSubscription = attributeSubscriptions.get(attributeSubscriptionId);
+        return attributeSubscription == null ? 0 : attributeSubscription.generation;
+    }
+
+    /** Closes a subscriber. Closing one that is closed does nothing. */
+    Effects closeSubscriber(long id) {
+        val effects    = new Effects();
+        val subscriber = subscribers.remove(id);
+        if (subscriber != null) {
+            for (val attributeSubscriptionId : subscriber.attributeSubscriptions.values()) {
+                detach(attributeSubscriptionId, id, effects);
+            }
+        }
+        return effects;
+    }
+
+    /** The name of a subscriber that is open, or {@code null}. */
+    @Nullable
+    String subscriberName(long id) {
+        val subscriber = subscribers.get(id);
+        return subscriber == null ? null : subscriber.name;
+    }
+
+    /**
+     * Claims the notifications of a subscriber and hands out its listener and the
+     * attribute bindings of the notification that is needed. Whoever gets a
+     * notification runs every further one, with {@code holdsClaim} set, until none
+     * is needed, which ends the claim. Whoever does not hold the claim gets no
+     * notification while another one holds it: that one captures every binding
+     * that is in place by then.
+     *
+     * @return the notification, or {@code null} if none is needed or another one
+     * holds the claim
+     */
+    @Nullable
+    Notification startNotification(long id, boolean holdsClaim) {
+        val subscriber = subscribers.get(id);
+        if (subscriber == null || subscriber.notifying && !holdsClaim) {
+            return null;
+        }
+        subscriber.notifying = needsNotification(subscriber);
+        if (!subscriber.notifying) {
+            return null;
+        }
+        val bindings = HashMap
+                .<AttributeFinderInvocation, AttributeBinding>newHashMap(subscriber.attributeDependencies.size());
+        for (val invocation : subscriber.attributeDependencies) {
+            val current = bindingOf(subscriber, invocation);
+            if (current != null) {
+                bindings.put(invocation, current.binding());
+                subscriber.deliveredBindings.put(invocation, current.sequence());
+            }
+        }
+        return new Notification(subscriber.listener, Map.copyOf(bindings), subscriber.origin);
+    }
+
+    /**
+     * Takes over the attribute dependencies a listener returned. A notification
+     * that returned nothing, or no attribute dependency, changes nothing. The
+     * claim stays with whoever ran the notification.
+     */
+    Effects finishNotification(long id, @Nullable Set<AttributeFinderInvocation> wanted, Instant now) {
+        val effects    = new Effects();
+        val subscriber = subscribers.get(id);
+        if (subscriber != null && wanted != null && !wanted.isEmpty()
+                && !wanted.equals(subscriber.attributeDependencies)) {
+            applyAttributeDependencies(id, subscriber, wanted, now, effects);
+        }
+        return effects;
+    }
+
+    /**
+     * Takes over a value the PIP source of an attribute subscription delivers. A
+     * value of a source that does not feed the attribute subscription any more is
+     * ignored.
+     */
+    Effects accept(long attributeSubscriptionId, long generation, Value value, Instant now) {
+        val effects               = new Effects();
+        val attributeSubscription = attributeSubscriptions.get(attributeSubscriptionId);
+        if (attributeSubscription == null || attributeSubscription.generation != generation) {
+            return effects;
+        }
+        attributeSubscription.bind(value, now);
+        requestNotifications(attributeSubscriptionId, effects);
+        return effects;
+    }
+
+    /**
+     * A source that could not be connected is not a reason to end a subscription.
+     * The attribute subscription is left without a source and holds the failure
+     * as an error value, until the next change of the catalog attaches what the
+     * catalog names then: an attribute finder, or the repository.
+     */
+    Effects sourceFailed(long attributeSubscriptionId, long generation, Value failure, Instant now) {
+        val effects               = new Effects();
+        val attributeSubscription = attributeSubscriptions.get(attributeSubscriptionId);
+        if (attributeSubscription == null || attributeSubscription.generation != generation) {
+            return effects;
+        }
+        detachSource(attributeSubscriptionId, effects);
+        attributeSubscription.generation++;
+        attributeSubscription.source = FAILED;
+        attributeSubscription.bind(failure, now);
+        requestNotifications(attributeSubscriptionId, effects);
+        return effects;
+    }
+
+    /** Ends the grace period of an attribute subscription nobody has depended on since it began. */
+    Effects graceElapsed(long attributeSubscriptionId, long timer) {
+        val effects               = new Effects();
+        val attributeSubscription = attributeSubscriptions.get(attributeSubscriptionId);
+        if (attributeSubscription != null && attributeSubscription.subscribers.isEmpty()
+                && attributeSubscription.grace != null && attributeSubscription.graceTimer == timer) {
+            removeAttributeSubscription(attributeSubscriptionId, effects);
+        }
+        return effects;
+    }
+
+    /**
+     * After a change of the catalog, every attribute dependency whose attribute
+     * subscription is no longer served by what the catalog names is taken up as
+     * if it were new: an invocation that asks for a fresh attribute subscription
+     * gets one of its own when a PIP serves it, every other one shares one with
+     * the same key. A new attribute subscription keeps the binding of the one it
+     * replaces until its source delivers. The attribute subscriptions that were
+     * replaced are released, also those in their grace period.
+     */
+    Effects catalogChanged(Instant now) {
+        val effects  = new Effects();
+        val replaced = new ArrayList<Long>();
+        attributeSubscriptions.forEach((id, attributeSubscription) -> {
+            if (!attributeSubscription.holdsDependencyCycleError
+                    && !isServedBy(attributeSubscription.source, resolve.apply(attributeSubscription.invocation))) {
+                replaced.add(id);
+            }
+        });
+        // An attribute subscription that is replaced is shared by no invocation that is taken up again.
+        for (val id : replaced) {
+            val key     = attributeSubscriptions.get(id).invocation;
+            val sharing = byInvocationKey.get(key);
+            if (sharing != null && sharing.remove(id) && sharing.isEmpty()) {
+                byInvocationKey.remove(key);
+            }
+        }
+        val moved = new LinkedHashSet<Long>();
+        for (val id : replaced) {
+            val attributeSubscription = attributeSubscriptions.get(id);
+            for (val subscriberId : List.copyOf(attributeSubscription.subscribers.keySet())) {
+                takeUpAgain(subscriberId, id, attributeSubscription.binding, now, effects);
+                moved.add(subscriberId);
+            }
+            removeAttributeSubscription(id, effects);
+        }
+        moved.forEach(subscriberId -> requestNotification(subscriberId, effects));
+        return effects;
+    }
+
+    /**
+     * Takes up the attribute dependencies a subscriber has on a replaced
+     * attribute subscription as if they were new, those that ask for a fresh one
+     * first, as when they are applied. A dependency that comes to share another
+     * attribute subscription counts as never delivered, so that the subscriber
+     * gets the binding it finds there.
+     */
+    private void takeUpAgain(long subscriberId, long replacedId, @Nullable SequencedBinding binding, Instant now,
+            Effects effects) {
+        val subscriber = subscribers.get(subscriberId);
+        for (val fresh : List.of(true, false)) {
+            for (val invocation : List.copyOf(subscriber.attributeSubscriptions.keySet())) {
+                if (invocation.options().fresh() == fresh
+                        && subscriber.attributeSubscriptions.get(invocation) == replacedId) {
+                    val id = attributeSubscriptionFor(subscriber, invocation, binding, now, effects);
+                    attributeSubscriptions.get(id).subscribers.merge(subscriberId, 1, Integer::sum);
+                    subscriber.attributeSubscriptions.put(invocation, id);
+                    if (attributeSubscriptions.get(id).binding != binding) {
+                        subscriber.deliveredBindings.remove(invocation);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether a source is the one the catalog names: the attribute finder, otherwise the repository if there is one.
+     */
+    private boolean isServedBy(Source source, @Nullable AttributeFinderSpecification desired) {
+        if (desired != null) {
+            return source instanceof Source.Pip(var specification) && specification == desired;
+        }
+        if (hasRepository) {
+            return source instanceof Source.Repository;
+        }
+        return source instanceof Source.Nothing;
+    }
+
+    /**
+     * Takes over the answer of the repository to a subscription: the attribute
+     * value at every address it subscribed, all from one moment. An address
+     * whose subscription was taken back since, or that a later subscription
+     * subscribes again, is left out: that answer is not the one that counts.
+     */
+    Effects repositoryAnswered(long subscription, Map<AttributeAddress, AttributeValue> answer, Instant now) {
+        val changed = new HashSet<Long>();
+        answer.forEach((address, value) -> {
+            val subscribed = subscribedAddresses.get(address);
+            if (subscribed != null && subscribed.subscription == subscription && subscribed.value == null) {
+                bindAddress(subscribed, valueForPolicy(value), now, changed);
+            }
+        });
+        return notificationsFor(changed);
+    }
+
+    /**
+     * Takes over a change the repository tells: the new attribute values of one
+     * transaction or of the end of a time to live. All bindings of the change are
+     * in place before a notification can capture any of them. An address whose
+     * answer has not arrived yet is left out: its answer comes later and is newer.
+     */
+    Effects repositoryChanged(Map<AttributeAddress, AttributeValue> changes, Instant now) {
+        val changed = new HashSet<Long>();
+        changes.forEach((address, value) -> {
+            val subscribed = subscribedAddresses.get(address);
+            if (subscribed != null && subscribed.value != null) {
+                bindAddress(subscribed, valueForPolicy(value), now, changed);
+            }
+        });
+        return notificationsFor(changed);
+    }
+
+    /** Closes the broker: every subscriber and every attribute subscription is let go of. */
+    Effects close() {
+        val effects = new Effects();
+        closed = true;
+        subscribers.clear();
+        byInvocationKey.clear();
+        for (val attributeSubscription : attributeSubscriptions.values()) {
+            release(attributeSubscription.running, effects);
+            release(attributeSubscription.grace, effects);
+        }
+        attributeSubscriptions.clear();
+        effects.unsubscribe.addAll(subscribedAddresses.keySet());
+        subscribedAddresses.clear();
+        return effects;
+    }
+
+    boolean isClosed() {
+        return closed;
+    }
+
+    /** How many attribute subscriptions there are right now, those in their grace period included. */
+    int attributeSubscriptionCount() {
+        return attributeSubscriptions.size();
+    }
+
+    private long nextNumber() {
+        numbered++;
+        return numbered;
+    }
+
+    private static void release(@Nullable Running running, Effects effects) {
+        if (running != null) {
+            effects.released.add(running);
+        }
+    }
+
+    @Nullable
+    private SequencedBinding bindingOf(SubscriberState subscriber, AttributeFinderInvocation invocation) {
+        val id                    = subscriber.attributeSubscriptions.get(invocation);
+        val attributeSubscription = id == null ? null : attributeSubscriptions.get(id);
+        return attributeSubscription == null ? null : attributeSubscription.binding;
+    }
+
+    /**
+     * Takes over the attribute dependencies of a subscriber: invocations that are
+     * new get an attribute subscription, invocations that are gone are released
+     * for this subscriber.
+     */
+    private void applyAttributeDependencies(long id, SubscriberState subscriber, Set<AttributeFinderInvocation> wanted,
+            Instant now, Effects effects) {
+        // An invocation that asks for a fresh attribute subscription comes first, so that one
+        // with the same key that does not ask for it shares the new one.
+        for (val fresh : List.of(true, false)) {
+            for (val invocation : wanted) {
+                if (invocation.options().fresh() == fresh
+                        && !subscriber.attributeSubscriptions.containsKey(invocation)) {
+                    val attributeSubscriptionId = attributeSubscriptionFor(subscriber, invocation, now, effects);
+                    attributeSubscriptions.get(attributeSubscriptionId).subscribers.merge(id, 1, Integer::sum);
+                    subscriber.attributeSubscriptions.put(invocation, attributeSubscriptionId);
+                }
+            }
+        }
+        for (val invocation : List.copyOf(subscriber.attributeSubscriptions.keySet())) {
+            if (!wanted.contains(invocation)) {
+                subscriber.deliveredBindings.remove(invocation);
+                detach(subscriber.attributeSubscriptions.remove(invocation), id, effects);
+            }
+        }
+        subscriber.attributeDependencies = Set.copyOf(wanted);
+    }
+
+    /**
+     * The attribute subscription that serves an invocation. An invocation that
+     * asks for a fresh one and is served by a PIP never shares one, so a new
+     * wrapper of the attribute finder is made for it. Any other invocation shares
+     * one with the same key, by preference the one its subscriber depends on
+     * already. One in its grace period is taken up again. At the attribute
+     * repository fresh has no meaning, so every invocation with the same key
+     * shares one attribute subscription there. An invocation that would make an
+     * attribute depend on its own value gets an attribute subscription of its own
+     * that holds an error value.
+     */
+    private long attributeSubscriptionFor(SubscriberState subscriber, AttributeFinderInvocation invocation, Instant now,
+            Effects effects) {
+        return attributeSubscriptionFor(subscriber, invocation, null, now, effects);
+    }
+
+    /**
+     * The attribute subscription that serves an invocation, as above. A new one
+     * starts with the given binding, which a source that is replaced leaves.
+     */
+    private long attributeSubscriptionFor(SubscriberState subscriber, AttributeFinderInvocation invocation,
+            @Nullable SequencedBinding binding, Instant now, Effects effects) {
+        val key = invocationKey(invocation);
+        if (closesADependencyCycle(subscriber, key)) {
+            return dependencyCycle(key, now);
+        }
+        val desired = resolve.apply(key);
+        val shared  = byInvocationKey.get(key);
+        val isFresh = invocation.options().fresh() && desired != null;
+        if (!isFresh && shared != null && !shared.isEmpty()) {
+            val id                    = sharedBy(subscriber, shared);
+            val attributeSubscription = attributeSubscriptions.get(id);
+            release(attributeSubscription.grace, effects);
+            attributeSubscription.grace = null;
+            return id;
+        }
+        val id                    = nextNumber();
+        val attributeSubscription = new AttributeSubscriptionState(key);
+        if (binding != null) {
+            attributeSubscription.binding          = binding;
+            attributeSubscription.bindingSequences = binding.sequence();
+        }
+        attributeSubscriptions.put(id, attributeSubscription);
+        byInvocationKey.computeIfAbsent(key, absent -> new ArrayList<>()).add(id);
+        attachSource(id, desired, now, effects);
+        return id;
+    }
+
+    /**
+     * The attribute subscription to share: the one the subscriber depends on
+     * already, so that it sees one attribute binding for the key, otherwise the
+     * first.
+     */
+    private static long sharedBy(SubscriberState subscriber, List<Long> shared) {
+        for (val id : shared) {
+            if (subscriber.attributeSubscriptions.containsValue(id)) {
+                return id;
+            }
+        }
+        return shared.getFirst();
+    }
+
+    /**
+     * Whether a subscriber that was opened by a source would depend on its own
+     * result through an invocation with this key. A subscriber feeds the
+     * attribute subscription whose source opened it, and an attribute
+     * subscription feeds every subscriber that depends on it. What an invocation
+     * is about decides, not its options, so that neither asking for a fresh
+     * attribute subscription nor other options hide a dependency cycle. A
+     * subscriber a replaced source opened feeds nothing any more.
+     */
+    private boolean closesADependencyCycle(SubscriberState subscriber, AttributeFinderInvocation key) {
+        if (subscriber.origin == null) {
+            return false;
+        }
+        val fed     = new HashSet<Long>();
+        val pending = new ArrayDeque<Long>();
+        pending.add(subscriber.origin);
+        while (!pending.isEmpty()) {
+            val current               = pending.poll();
+            val attributeSubscription = attributeSubscriptions.get(current);
+            if (attributeSubscription == null || !fed.add(current)) {
+                continue;
+            }
+            if (isAboutTheSame(attributeSubscription.invocation, key)) {
+                return true;
+            }
+            for (val dependent : attributeSubscription.subscribers.keySet()) {
+                val dependentSubscriber = subscribers.get(dependent);
+                if (dependentSubscriber != null && dependentSubscriber.origin != null
+                        && dependentSubscriber.originGeneration == generationOf(dependentSubscriber.origin)) {
+                    pending.add(dependentSubscriber.origin);
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether two invocations are about the same: the same PDP id, attribute
+     * name, entity, arguments and access context, whatever their options.
+     */
+    private static boolean isAboutTheSame(AttributeFinderInvocation one, AttributeFinderInvocation other) {
+        return one.pdpId().equals(other.pdpId()) && one.attributeName().equals(other.attributeName())
+                && Objects.equals(one.entity(), other.entity()) && one.arguments().equals(other.arguments())
+                && one.ctx().equals(other.ctx());
+    }
+
+    /** An attribute subscription of its own, without a source, that holds the error of a dependency cycle. */
+    private long dependencyCycle(AttributeFinderInvocation key, Instant now) {
+        val id                    = nextNumber();
+        val attributeSubscription = new AttributeSubscriptionState(key);
+        attributeSubscription.holdsDependencyCycleError = true;
+        attributeSubscription.bind(Value.error(ERROR_DEPENDENCY_CYCLE), now);
+        attributeSubscriptions.put(id, attributeSubscription);
+        // It is shared with nobody, so it is not listed under its invocation key.
+        return id;
+    }
+
+    /**
+     * Lets what the catalog names feed an attribute subscription. The binding it
+     * has stays until a PIP delivers. The absence of every source binds at once,
+     * the repository once it has answered for the address. An address is
+     * subscribed at the repository only by the first attribute subscription that
+     * needs it.
+     */
+    private void attachSource(long id, @Nullable AttributeFinderSpecification desired, Instant now, Effects effects) {
+        val attributeSubscription = attributeSubscriptions.get(id);
+        attributeSubscription.generation++;
+        if (desired != null) {
+            val running = new Running();
+            attributeSubscription.source   = new Source.Pip(desired);
+            attributeSubscription.running  = running;
+            attributeSubscription.retained = attributeSubscription.binding != null;
+            effects.start.add(new SourceStart(id, attributeSubscription.generation, desired,
+                    attributeSubscription.invocation, attributeSubscription.retained, running));
+        } else if (hasRepository) {
+            val address = AttributeAddress.fromInvocation(attributeSubscription.invocation);
+            attributeSubscription.source   = new Source.Repository(address);
+            attributeSubscription.retained = false;
+            val subscribed = subscribedAddresses.computeIfAbsent(address, absent -> subscribe(absent, effects));
+            subscribed.attributeSubscriptions.add(id);
+            if (subscribed.value != null) {
+                attributeSubscription.bind(subscribed.value, now);
+            }
+        } else {
+            attributeSubscription.source = NOTHING;
+            attributeSubscription.bind(Value.UNDEFINED, now);
+        }
+    }
+
+    /** Ends what feeds an attribute subscription, without touching its binding. */
+    private void detachSource(long id, Effects effects) {
+        val attributeSubscription = attributeSubscriptions.get(id);
+        if (attributeSubscription == null) {
+            return;
+        }
+        release(attributeSubscription.running, effects);
+        attributeSubscription.running = null;
+        if (attributeSubscription.source instanceof Source.Repository(var address)) {
+            val subscribed = subscribedAddresses.get(address);
+            if (subscribed != null && subscribed.attributeSubscriptions.remove(id)
+                    && subscribed.attributeSubscriptions.isEmpty()) {
+                subscribedAddresses.remove(address);
+                // Subscribed and let go of within this state transition, the repository need not see it.
+                if (!effects.subscribe.remove(address)) {
+                    effects.unsubscribe.add(address);
+                }
+            }
+        }
+    }
+
+    /** Adds an address to the one subscription at the repository of this state transition. */
+    private SubscribedAddress subscribe(AttributeAddress address, Effects effects) {
+        if (effects.subscription == 0) {
+            effects.subscription = nextNumber();
+        }
+        effects.subscribe.add(address);
+        return new SubscribedAddress(effects.subscription);
+    }
+
+    /**
+     * Takes an attribute dependency of a subscriber off its attribute
+     * subscription. An attribute subscription nobody depends on any more is kept
+     * for the grace period or removed.
+     */
+    private void detach(long attributeSubscriptionId, long subscriberId, Effects effects) {
+        val attributeSubscription = attributeSubscriptions.get(attributeSubscriptionId);
+        if (attributeSubscription == null) {
+            return;
+        }
+        attributeSubscription.subscribers.computeIfPresent(subscriberId, (id, count) -> count > 1 ? count - 1 : null);
+        if (!attributeSubscription.subscribers.isEmpty()) {
+            return;
+        }
+        val sharing = byInvocationKey.get(attributeSubscription.invocation);
+        val isAlone = sharing != null && sharing.size() == 1 && sharing.contains(attributeSubscriptionId);
+        val period  = attributeSubscription.invocation.options().gracePeriod();
+        if (closed || !isAlone || !period.isPositive()) {
+            removeAttributeSubscription(attributeSubscriptionId, effects);
+        } else if (attributeSubscription.grace == null) {
+            val running = new Running();
+            attributeSubscription.grace      = running;
+            attributeSubscription.graceTimer = nextNumber();
+            effects.grace
+                    .add(new GraceStart(attributeSubscriptionId, attributeSubscription.graceTimer, period, running));
+        }
+    }
+
+    private void removeAttributeSubscription(long id, Effects effects) {
+        detachSource(id, effects);
+        val attributeSubscription = attributeSubscriptions.remove(id);
+        if (attributeSubscription == null) {
+            return;
+        }
+        release(attributeSubscription.grace, effects);
+        val sharing = byInvocationKey.get(attributeSubscription.invocation);
+        if (sharing != null && sharing.remove(id) && sharing.isEmpty()) {
+            byInvocationKey.remove(attributeSubscription.invocation);
+        }
+    }
+
+    /** Asks for a notification of every subscriber that depends on an attribute subscription and needs one. */
+    private void requestNotifications(long attributeSubscriptionId, Effects effects) {
+        val attributeSubscription = attributeSubscriptions.get(attributeSubscriptionId);
+        if (attributeSubscription != null) {
+            for (val subscriberId : List.copyOf(attributeSubscription.subscribers.keySet())) {
+                requestNotification(subscriberId, effects);
+            }
+        }
+    }
+
+    /** Asks for the notifications of a subscriber if one is needed and nobody runs its notifications. */
+    private void requestNotification(long id, Effects effects) {
+        val subscriber = subscribers.get(id);
+        if (subscriber != null && !subscriber.notifying && needsNotification(subscriber)
+                && !effects.notify.contains(id)) {
+            effects.notify.add(id);
+        }
+    }
+
+    /**
+     * Whether a subscriber needs a notification. First attribute bindings are
+     * collected: an attribute dependency whose binding was never delivered leads
+     * to a notification once every attribute dependency is bound. Updates are not
+     * held back: a new binding of an attribute dependency whose binding was
+     * delivered before leads to a notification at once. A subscriber with a
+     * binding that waits for the answer of the repository gets no notification
+     * until the answer is in place: that binding stems from before, and a change
+     * that arrived in the meantime may have bound other attribute dependencies
+     * to newer values of the same transaction.
+     */
+    private boolean needsNotification(SubscriberState subscriber) {
+        if (holdsABindingThatAwaitsTheRepository(subscriber)) {
+            return false;
+        }
+        boolean allDependenciesBound       = true;
+        boolean hasUndeliveredFirstBinding = false;
+        for (val invocation : subscriber.attributeDependencies) {
+            val current = bindingOf(subscriber, invocation);
+            if (current == null) {
+                allDependenciesBound = false;
+                continue;
+            }
+            val delivered = subscriber.deliveredBindings.get(invocation);
+            if (delivered == null) {
+                hasUndeliveredFirstBinding = true;
+            } else if (delivered != current.sequence()) {
+                // An undelivered update.
+                return true;
+            }
+        }
+        return allDependenciesBound && hasUndeliveredFirstBinding;
+    }
+
+    /**
+     * Whether an attribute dependency of a subscriber has a binding while the
+     * repository serves it through an address it has not answered yet.
+     */
+    private boolean holdsABindingThatAwaitsTheRepository(SubscriberState subscriber) {
+        for (val id : subscriber.attributeSubscriptions.values()) {
+            val attributeSubscription = attributeSubscriptions.get(id);
+            if (attributeSubscription != null && attributeSubscription.binding != null
+                    && attributeSubscription.source instanceof Source.Repository(var address)) {
+                val subscribed = subscribedAddresses.get(address);
+                if (subscribed != null && subscribed.value == null) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Binds a new value to every attribute subscription the repository serves
+     * through an address. A value a policy sees as unchanged is no new binding,
+     * so an absent value and an explicit UNDEFINED do not lead to a notification.
+     */
+    private void bindAddress(SubscribedAddress subscribed, Value value, Instant now, Set<Long> changed) {
+        if (value.equals(subscribed.value)) {
+            return;
+        }
+        subscribed.value = value;
+        for (val id : subscribed.attributeSubscriptions) {
+            attributeSubscriptions.get(id).bind(value, now);
+            changed.add(id);
+        }
+    }
+
+    private Effects notificationsFor(Set<Long> changedAttributeSubscriptions) {
+        val effects = new Effects();
+        for (val id : changedAttributeSubscriptions) {
+            requestNotifications(id, effects);
+        }
+        return effects;
+    }
+
+    /** The value a policy sees for an attribute value of the repository. */
+    static Value valueForPolicy(AttributeValue attributeValue) {
+        return switch (attributeValue) {
+        case Present(var value)      -> value;
+        case Absent ignored          -> Value.UNDEFINED;
+        case Unavailable(var reason) -> reason;
+        };
+    }
+
+    /**
+     * The key of an invocation: the invocation without its wish for a fresh
+     * attribute subscription. Invocations with the same key share an attribute
+     * subscription.
+     */
+    static AttributeFinderInvocation invocationKey(AttributeFinderInvocation invocation) {
+        val options = invocation.options();
+        if (!options.fresh()) {
+            return invocation;
+        }
+        return new AttributeFinderInvocation(invocation.pdpId(), invocation.attributeName(), invocation.entity(),
+                invocation.arguments(), new AttributeOptions(options.initialTimeOut(), options.pollInterval(),
+                        options.backoff(), options.gracePeriod(), options.retries(), false),
+                invocation.ctx());
+    }
+}

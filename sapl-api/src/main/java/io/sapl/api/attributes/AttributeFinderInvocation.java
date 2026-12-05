@@ -22,6 +22,7 @@ import java.util.List;
 import io.sapl.api.model.Value;
 import io.sapl.api.shared.FullyQualifiedName;
 import lombok.NonNull;
+import lombok.val;
 
 /**
  * The read of an attribute from a policy information point: which attribute,
@@ -35,7 +36,8 @@ import lombok.NonNull;
  * @param attributeName the fully qualified name of the attribute
  * @param entity the entity whose attribute is read, or null for an environment
  * attribute
- * @param arguments the values of the arguments
+ * @param arguments the values of the arguments, copied so that the
+ * invocation does not change once created
  * @param options how the attribute is fetched
  * @param ctx what the policy information point may use besides the arguments
  */
@@ -46,6 +48,23 @@ public record AttributeFinderInvocation(
         @NonNull List<Value> arguments,
         @NonNull AttributeOptions options,
         @NonNull AttributeAccessContext ctx) {
+
+    static final String ERROR_ARGUMENT_NULL = "An argument of an attribute finder invocation must not be null.";
+
+    /**
+     * Copies the arguments. An invocation is a key the attribute broker shares
+     * attribute subscriptions by, so it must not change once created.
+     *
+     * @throws IllegalArgumentException if an argument is null
+     */
+    public AttributeFinderInvocation {
+        for (val argument : arguments) {
+            if (argument == null) {
+                throw new IllegalArgumentException(ERROR_ARGUMENT_NULL);
+            }
+        }
+        arguments = List.copyOf(arguments);
+    }
 
     /**
      * Creates the read of an attribute whose name is given as text. The text is

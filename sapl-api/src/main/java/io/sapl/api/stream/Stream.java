@@ -139,6 +139,16 @@ public interface Stream<T> extends AutoCloseable {
             val timeoutFailure = new TimeoutException();
             timeoutFailure.initCause(e);
             throw timeoutFailure;
+        } catch (RuntimeException | Error e) {
+            // The read failed. The watchdog must not outlive it: a later read
+            // on this thread would be interrupted at the deadline of this one.
+            if (state.compareAndSet(WatchdogState.PENDING, WatchdogState.CANCELLED)) {
+                watchdog.interrupt();
+            } else {
+                joinUninterruptibly(watchdog);
+                Thread.interrupted();
+            }
+            throw e;
         }
     }
 

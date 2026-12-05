@@ -46,9 +46,10 @@ import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
 import io.sapl.attributes.broker.pip.PolicyInformationPointAttributeBroker;
-import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.Transaction;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.compiler.document.VoteResult;
 import io.sapl.pdp.PolicyDecisionPointBuilder;
 import lombok.val;
@@ -82,7 +83,7 @@ class PendingAttributeReevaluationTests {
         val initial = voter.evaluate(context);
         val a       = initial.attributeDependencies().invocations().iterator().next();
         assertThat(initial.attributeDependencies().headDependencies().values()).containsExactly(a);
-        val aKey         = RepositoryKey.fromInvocation(a);
+        val aKey         = AttributeAddress.fromInvocation(a);
         val evaluations  = new CopyOnWriteArrayList<EvaluationRecord>();
         val result       = new CompletableFuture<EvaluationRecord>();
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
@@ -90,7 +91,7 @@ class PendingAttributeReevaluationTests {
                 val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(pip);
-            repository.publish(List.of(new BoundValue(aKey, Value.TRUE, null)));
+            repository.publish(Transaction.of(new Put(aKey, Value.TRUE)));
             try (val subscription = followVotes(broker, "head-with-pending-b", voter::evaluate, context,
                     (vote, inputs) -> {
                         val evaluation = new EvaluationRecord(inputs, vote);
@@ -101,7 +102,7 @@ class PendingAttributeReevaluationTests {
                     }, terminations::add)) {
                 // Discovery can return while the finder connects. Change A once B is connected and still has no value.
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
-                repository.publish(List.of(new BoundValue(aKey, Value.FALSE, null)));
+                repository.publish(Transaction.of(new Put(aKey, Value.FALSE)));
                 assertThat(evaluations).singleElement().satisfies(evaluation -> {
                     assertThat(evaluation.inputs().get(a).value()).isEqualTo(Value.TRUE);
                     assertThat(evaluation.result().vote()).isNull();
@@ -124,8 +125,8 @@ class PendingAttributeReevaluationTests {
         val items = group.iterator();
         val first = items.next().subscriptionId();
         val last  = items.next().subscriptionId();
-        val gate  = new RepositoryKey(null, "access.open", List.of(), "default");
-        val label = new RepositoryKey(null, "labels.value", List.of(), "default");
+        val gate  = new AttributeAddress(null, "access.open", List.of(), "default");
+        val label = new AttributeAddress(null, "labels.value", List.of(), "default");
         val limit = Duration.ofSeconds(5);
         try (val pip = new PendingPip();
                 val repository = new InMemoryAttributeRepository();
@@ -134,17 +135,16 @@ class PendingAttributeReevaluationTests {
             components.pdpVoterSource().loadConfiguration(configuration("""
                     policy "approval" permit subject == "%s"; <access.open> || %s;""".formatted(first, PENDING_B), """
                     policy "label" permit subject == "%s"; advice |<labels.value>""".formatted(last)));
-            repository.publish(
-                    List.of(new BoundValue(gate, Value.TRUE, null), new BoundValue(label, Value.of("original"), null)));
+            repository.publish(Transaction.of(new Put(gate, Value.TRUE), new Put(label, Value.of("original"))));
             try (val stream = components.pdp().decideAll(group)) {
                 val initial = stream.awaitNext(limit);
                 assertThat(initial.getDecisionType(first)).isEqualTo(Decision.PERMIT);
                 assertThat(initial.getDecision(last).advice()).containsExactly(Value.of("original"));
                 assertThat(pip.opened).hasValue(0);
 
-                repository.publish(gate, Value.FALSE);
+                repository.put(gate, Value.FALSE);
                 await().atMost(limit).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
-                repository.publish(label, Value.of("updated"));
+                repository.put(label, Value.of("updated"));
                 assertThat(stream.tryNext()).isEqualTo(Poll.empty());
                 pip.emit(Value.FALSE);
 
@@ -171,8 +171,8 @@ class PendingAttributeReevaluationTests {
         assertThat(initial.attributeDependencies().invocations()).hasSize(1);
         val a = initial.attributeDependencies().invocations().iterator().next();
         assertThat(a.attributeName().full()).isEqualTo("access.a");
-        val aKey         = RepositoryKey.fromInvocation(a);
-        val cKey         = new RepositoryKey(null, "access.c", List.of(), context.pdpId());
+        val aKey         = AttributeAddress.fromInvocation(a);
+        val cKey         = new AttributeAddress(null, "access.c", List.of(), context.pdpId());
         val evaluations  = new CopyOnWriteArrayList<EvaluationRecord>();
         val decisions    = new CopyOnWriteArrayList<Decision>();
         val terminations = new CopyOnWriteArrayList<RuntimeException>();
@@ -189,7 +189,7 @@ class PendingAttributeReevaluationTests {
                 val repository = new InMemoryAttributeRepository();
                 val broker = new PolicyInformationPointAttributeBroker(repository)) {
             broker.load(pip);
-            repository.publish(List.of(new BoundValue(aKey, initialA, null), new BoundValue(cKey, Value.TRUE, null)));
+            repository.publish(Transaction.of(new Put(aKey, initialA), new Put(cKey, Value.TRUE)));
             try (val subscription = followVotes(broker, "pending-b", voter::evaluate, context, (result, inputs) -> {
                 val evaluation = new EvaluationRecord(inputs, result);
                 evaluations.add(evaluation);
@@ -208,7 +208,7 @@ class PendingAttributeReevaluationTests {
                     // An attribute that is discovered by an evaluation is subscribed at the repository afterwards.
                     await().atMost(Duration.ofSeconds(5))
                             .untilAsserted(() -> assertThat(decisions).containsExactly(Decision.PERMIT));
-                    repository.publish(List.of(new BoundValue(cKey, Value.FALSE, null)));
+                    repository.publish(Transaction.of(new Put(cKey, Value.FALSE)));
                 }
                 // Discovery can return while the finder connects. Change A once B is connected and still has no value.
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.opened).hasValue(1));
@@ -222,7 +222,7 @@ class PendingAttributeReevaluationTests {
                             .doesNotContain("access.b");
                 });
 
-                repository.publish(List.of(new BoundValue(aKey, changedA, null)));
+                repository.publish(Transaction.of(new Put(aKey, changedA)));
                 val withoutB         = beforeB.completeOnTimeout(null, 1, TimeUnit.SECONDS).get(2, TimeUnit.SECONDS);
                 val decisionsBeforeB = List.copyOf(decisions);
                 if (withoutB == null) {

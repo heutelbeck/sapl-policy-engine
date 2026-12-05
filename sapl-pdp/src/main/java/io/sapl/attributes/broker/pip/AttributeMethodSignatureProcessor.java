@@ -78,6 +78,7 @@ public class AttributeMethodSignatureProcessor {
     public static final String ERROR_BAD_PARAMETER_TYPE             = "Attributes must only have Value or its Sub-Types as parameters, but found: %s.";
     public static final String ERROR_BAD_RETURN_TYPE                = "Attribute method must return Stream<Value> or a Value subtype, but returns: %s.";
     public static final String ERROR_BAD_VARARGS_PARAMETER_TYPE     = "Varargs array must have Value or its Sub-Types as component type, but found: %s.";
+    public static final String ERROR_ENTITY_TYPE_TEMPLATE           = "The entity of the attribute '%%s' must be %s, but was %%s.";
     public static final String ERROR_EXACT_ARG_COUNT_TEMPLATE       = "The attribute '%%s' takes exactly %s arguments, but received %%s.";
     public static final String ERROR_FAILED_TO_CREATE_METHOD_HANDLE = "Failed to create MethodHandle for attribute: %s.";
     public static final String ERROR_MIN_ARG_COUNT_TEMPLATE         = "The attribute '%%s' takes at least %s arguments, but received %%s.";
@@ -240,6 +241,11 @@ public class AttributeMethodSignatureProcessor {
                 return Streams.just(validationError);
             }
 
+            val entityError = validateEntityType(invocationConfig, invocation);
+            if (entityError != null) {
+                return Streams.just(entityError);
+            }
+
             val methodParameters = buildMethodParameters(invocationConfig, invocation, arguments);
             if (methodParameters instanceof Value errorValue) {
                 return Streams.just(errorValue);
@@ -255,13 +261,11 @@ public class AttributeMethodSignatureProcessor {
                 // unconditionally per JLS.
                 throw e;
             } catch (Throwable t) {
-                // Checked exceptions are unusual via MethodHandle.invokeWithArguments
-                // but the JLS allows them. Treat as an inline error rather than a
-                // retry candidate. The typical source is a misdeclared throws clause
-                // on the PIP method, which is deterministic and would just exhaust
-                // retries.
-                return Streams.just(Value.error(ERROR_ATTRIBUTE_EXECUTION_TEMPLATE
-                        .formatted(invocation.attributeName().full(), t.getMessage())));
+                // A checked exception such as an IOException is as transient as a runtime
+                // failure, so it fails the call and the retries of the attribute recover from it.
+                throw new IllegalStateException(
+                        ERROR_ATTRIBUTE_EXECUTION_TEMPLATE.formatted(invocation.attributeName().full(), t.getMessage()),
+                        t);
             }
             if (result == null) {
                 return Streams
@@ -299,6 +303,14 @@ public class AttributeMethodSignatureProcessor {
             }
         }
         return null;
+    }
+
+    private static Value validateEntityType(InvocationConfig config, AttributeFinderInvocation invocation) {
+        if (config.entityType == null || config.entityType.isInstance(invocation.entity())) {
+            return null;
+        }
+        return Value.error(config.entityTypeError.formatted(invocation.attributeName().full(),
+                ValueKindNames.of(invocation.entity())));
     }
 
     private static Object buildMethodParameters(InvocationConfig config, AttributeFinderInvocation invocation,
@@ -403,7 +415,9 @@ public class AttributeMethodSignatureProcessor {
             String[] fixedParamErrorTemplates,
             String exactArgCountError,
             String minArgCountError,
-            String varArgErrorTemplate) {
+            String varArgErrorTemplate,
+            Class<?> entityType,
+            String entityTypeError) {
 
         @Override
         public String toString() {
@@ -412,7 +426,8 @@ public class AttributeMethodSignatureProcessor {
                     + ", methodParameterCount=" + methodParameterCount + ", parameterTypes=" + parameterTypes
                     + ", varArgsParameterType=" + varArgsParameterType + ", fixedParamErrorTemplates="
                     + Arrays.toString(fixedParamErrorTemplates) + ", exactArgCountError=" + exactArgCountError
-                    + ", minArgCountError=" + minArgCountError + ", varArgErrorTemplate=" + varArgErrorTemplate + "]";
+                    + ", minArgCountError=" + minArgCountError + ", varArgErrorTemplate=" + varArgErrorTemplate
+                    + ", entityType=" + entityType + ", entityTypeError=" + entityTypeError + "]";
         }
 
         InvocationConfig(Method method, SignatureInfo signatureInfo) {
@@ -427,7 +442,8 @@ public class AttributeMethodSignatureProcessor {
                     signatureInfo.varArgsParameterType != null
                             ? ERROR_VARARG_TYPE_TEMPLATE
                                     .formatted(ValueKindNames.of(signatureInfo.varArgsParameterType))
-                            : null);
+                            : null,
+                    entityTypeOf(method), entityTypeErrorOf(method));
         }
 
         @Override
@@ -435,13 +451,13 @@ public class AttributeMethodSignatureProcessor {
             return Objects.hash(minArgCount, hasVarArgs, hasEntityParam, hasAttributeAccessContextParam,
                     methodParameterCount, parameterTypes, varArgsParameterType,
                     Arrays.hashCode(fixedParamErrorTemplates), exactArgCountError, minArgCountError,
-                    varArgErrorTemplate);
+                    varArgErrorTemplate, entityType, entityTypeError);
         }
 
         @Override
         public boolean equals(Object o) {
             return this == o
-                    || (o instanceof InvocationConfig(var oMinArgCount, var oHasVarArgs, var oHasEntityParam, var oHasAttrCtxParam, var oMethodParamCount, var oParamTypes, var oVarArgsParamType, var oFixedParamErrors, var oExactArgError, var oMinArgError, var oVarArgError)
+                    || (o instanceof InvocationConfig(var oMinArgCount, var oHasVarArgs, var oHasEntityParam, var oHasAttrCtxParam, var oMethodParamCount, var oParamTypes, var oVarArgsParamType, var oFixedParamErrors, var oExactArgError, var oMinArgError, var oVarArgError, var oEntityType, var oEntityTypeError)
                             && minArgCount == oMinArgCount && hasVarArgs == oHasVarArgs
                             && hasEntityParam == oHasEntityParam && hasAttributeAccessContextParam == oHasAttrCtxParam
                             && methodParameterCount == oMethodParamCount && Objects.equals(parameterTypes, oParamTypes)
@@ -449,7 +465,9 @@ public class AttributeMethodSignatureProcessor {
                             && Arrays.equals(fixedParamErrorTemplates, oFixedParamErrors)
                             && Objects.equals(exactArgCountError, oExactArgError)
                             && Objects.equals(minArgCountError, oMinArgError)
-                            && Objects.equals(varArgErrorTemplate, oVarArgError));
+                            && Objects.equals(varArgErrorTemplate, oVarArgError)
+                            && Objects.equals(entityType, oEntityType)
+                            && Objects.equals(entityTypeError, oEntityTypeError));
         }
 
         private static int calculateMethodParameterCount(Method method, boolean hasVarArgs, int minArgCount) {
@@ -462,6 +480,20 @@ public class AttributeMethodSignatureProcessor {
             }
             count += hasVarArgs ? minArgCount + 1 : minArgCount;
             return count;
+        }
+
+        private static Class<?> entityTypeOf(Method method) {
+            if (!hasEntityParameter(method)) {
+                return null;
+            }
+            return method.getParameterTypes()[0];
+        }
+
+        private static String entityTypeErrorOf(Method method) {
+            if (!hasEntityParameter(method)) {
+                return null;
+            }
+            return ERROR_ENTITY_TYPE_TEMPLATE.formatted(ValueKindNames.of(method.getParameterTypes()[0]));
         }
 
         private static boolean hasEntityParameter(Method method) {

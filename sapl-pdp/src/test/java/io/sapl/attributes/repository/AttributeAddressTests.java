@@ -1,0 +1,88 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.attributes.repository;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.sapl.api.attributes.AttributeAccessContext;
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.attributes.AttributeOptions;
+import io.sapl.api.model.Value;
+import lombok.val;
+
+import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@DisplayName("AttributeAddress")
+class AttributeAddressTests {
+
+    private static final AttributeAccessContext CONTEXT = new AttributeAccessContext(Value.EMPTY_OBJECT,
+            Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
+
+    @Test
+    @DisplayName("is unaffected by later changes to the given arguments")
+    void whenGivenArgumentsChangeLaterThenAddressUnaffected() {
+        val arguments = new ArrayList<Value>(List.of(Value.of(1)));
+
+        val address = new AttributeAddress(Value.of("weber"), "test.a", arguments);
+        arguments.clear();
+
+        assertThat(address.arguments()).containsExactly(Value.of(1));
+    }
+
+    @Test
+    @DisplayName("without a PDP id belongs to the default PDP id")
+    void whenNoPdpIdThenDefault() {
+        assertThat(new AttributeAddress(null, "test.a", List.of()).pdpId()).isEqualTo(DEFAULT_PDP_ID);
+    }
+
+    @ParameterizedTest(name = "\"{0}\" is rejected")
+    @ValueSource(strings = { "", "a", "a.", ".a", "a b.c" })
+    @DisplayName("an invalid attribute name is rejected")
+    void whenNameInvalidThenRejected(String name) {
+        val noArguments = List.<Value>of();
+
+        assertThatThrownBy(() -> new AttributeAddress(null, name, noArguments))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("invocations that differ only in their options have the same address, under their PDP id")
+    void whenInvocationsDifferOnlyInOptionsThenSameAddress() {
+        val slow = invocation(new AttributeOptions(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ofSeconds(1),
+                Duration.ZERO, 3L, false));
+        val fast = invocation(new AttributeOptions(Duration.ofMillis(50), Duration.ofMillis(50), Duration.ofMillis(10),
+                Duration.ofSeconds(1), 1L, true));
+
+        assertThat(AttributeAddress.fromInvocation(slow)).isEqualTo(AttributeAddress.fromInvocation(fast))
+                .isEqualTo(new AttributeAddress(Value.of("weber"), "test.a", List.of(Value.of(1)), "tenant"));
+    }
+
+    private static AttributeFinderInvocation invocation(AttributeOptions options) {
+        return new AttributeFinderInvocation("tenant", "test.a", Value.of("weber"), List.of(Value.of(1)), options,
+                CONTEXT);
+    }
+}

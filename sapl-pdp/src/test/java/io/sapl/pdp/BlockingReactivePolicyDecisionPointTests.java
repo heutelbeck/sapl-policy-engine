@@ -27,9 +27,10 @@ import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode;
-import io.sapl.attributes.broker.repository.AttributeAssignment.BoundValue;
-import io.sapl.attributes.broker.repository.InMemoryAttributeRepository;
-import io.sapl.attributes.broker.repository.RepositoryKey;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.Transaction;
+import io.sapl.attributes.repository.InMemoryAttributeRepository;
+import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.pdp.configuration.PdpVoterSource;
 import lombok.val;
 import org.junit.jupiter.api.BeforeEach;
@@ -231,7 +232,7 @@ class BlockingReactivePolicyDecisionPointTests {
     void whenMultiSubscriptionEntryChangesRepeatedlyBeforeNextConsumeThenNextBundleContainsLatestState()
             throws Exception {
         val attribute = environmentAttribute("test.flag");
-        repository.publish(attribute, Value.of("initial"));
+        repository.put(attribute, Value.of("initial"));
         loadConfiguration(DENY_OVERRIDES, """
                 policy "first permitted unless stale"
                 permit
@@ -258,8 +259,8 @@ class BlockingReactivePolicyDecisionPointTests {
             assertDecision(initial, "second", Decision.PERMIT);
             assertObligation(initial, "first", "initial");
 
-            repository.publish(attribute, Value.of("stale"));
-            repository.publish(attribute, Value.of("latest"));
+            repository.put(attribute, Value.of("stale"));
+            repository.put(attribute, Value.of("latest"));
             Thread.sleep(Duration.ofMillis(100L));
 
             val latest = stream.awaitNext(Duration.ofSeconds(2L));
@@ -369,8 +370,7 @@ class BlockingReactivePolicyDecisionPointTests {
     void whenDepartmentAndClearanceChangeTogetherThenEveryTransferVoteDenies() throws Exception {
         val department = environmentAttribute("work.department");
         val clearance  = environmentAttribute("work.clearance");
-        repository.publish(List.of(new BoundValue(department, Value.of("HR"), null),
-                new BoundValue(clearance, Value.of(5), null)));
+        repository.publish(Transaction.of(new Put(department, Value.of("HR")), new Put(clearance, Value.of(5))));
         loadConfiguration(DENY_UNLESS_PERMIT, """
                 policy "allow IT at clearance five"
                 permit
@@ -380,11 +380,10 @@ class BlockingReactivePolicyDecisionPointTests {
         try (val rounds = pdp.decideWithCoverage(employee)) {
             assertThat(rounds.awaitNext().vote().authorizationDecision().decision()).isEqualTo(Decision.DENY);
 
-            repository.publish(List.of(new BoundValue(department, Value.of("IT"), null),
-                    new BoundValue(clearance, Value.of(1), null)));
+            repository.publish(Transaction.of(new Put(department, Value.of("IT")), new Put(clearance, Value.of(1))));
             assertThat(rounds.awaitNext().vote().authorizationDecision().decision()).isEqualTo(Decision.DENY);
 
-            repository.publish(clearance, Value.of(5));
+            repository.put(clearance, Value.of(5));
             assertThat(rounds.awaitNext().vote().authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
         }
     }
@@ -393,8 +392,8 @@ class BlockingReactivePolicyDecisionPointTests {
         pdpVoterSource.loadConfiguration(configuration(algorithm, policies));
     }
 
-    private static RepositoryKey environmentAttribute(String attributeName) {
-        return new RepositoryKey(null, attributeName, List.of());
+    private static AttributeAddress environmentAttribute(String attributeName) {
+        return new AttributeAddress(null, attributeName, List.of());
     }
 
     private static void assertDecision(MultiAuthorizationDecision decisions, String subscriptionId, Decision expected) {

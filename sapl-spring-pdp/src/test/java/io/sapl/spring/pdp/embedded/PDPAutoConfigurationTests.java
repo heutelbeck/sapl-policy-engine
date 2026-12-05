@@ -17,6 +17,13 @@
  */
 package io.sapl.spring.pdp.embedded;
 
+import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeRepository;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.Transaction;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import io.sapl.reactive.pdp.DelegatingReactivePolicyDecisionPoint;
 import io.sapl.secrets.SecretSealing;
@@ -31,7 +38,14 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
+import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -112,6 +126,54 @@ class PDPAutoConfigurationTests {
         properties.setPrivateKeys(java.util.List.of(secret));
 
         assertThat(properties.toString()).doesNotContain(secret);
+    }
+
+    @Test
+    @DisplayName("the configured capacity of the attribute repository decides how many transactions may wait")
+    void whenAttributeRepositoryCapacityConfiguredThenTransactionsBeyondItAreRejected() {
+        contextRunner.withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies",
+                "io.sapl.pdp.embedded.attribute-repository.capacity=1").run(context -> {
+                    assertThat(context).hasNotFailed();
+                    val repository = context.getBean(AttributeRepository.class);
+                    val address = new AttributeAddress(null, "test.capacity", List.of());
+                    val transaction = Transaction.of(new Put(address, Value.TRUE));
+                    val holding = new CountDownLatch(1);
+                    val release = new CountDownLatch(1);
+                    // The answer runs on the worker of the repository. While it waits, no transaction is applied.
+                    repository.subscribe(Set.of(address), answer -> {
+                        holding.countDown();
+                        awaitQuietly(release);
+                    });
+                    try {
+                        assertThat(holding.await(5, TimeUnit.SECONDS)).isTrue();
+                        val waiting = new CompletableFuture<PublishResult>();
+                        val rejected = new CompletableFuture<PublishResult>();
+                        repository.publish(transaction, waiting::complete);
+                        repository.publish(transaction, rejected::complete);
+                        assertThat(rejected).succeedsWithin(Duration.ofSeconds(5)).isEqualTo(new Rejected(QUEUE_FULL));
+                        release.countDown();
+                        assertThat(waiting).succeedsWithin(Duration.ofSeconds(5)).isEqualTo(PublishResult.APPLIED);
+                    } finally {
+                        release.countDown();
+                    }
+                });
+    }
+
+    @Test
+    @DisplayName("an attribute repository capacity below one fails startup closed")
+    void whenAttributeRepositoryCapacityBelowOneThenStartupFails() {
+        contextRunner
+                .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies",
+                        "io.sapl.pdp.embedded.attribute-repository.capacity=0")
+                .run(context -> assertThat(context).hasFailed());
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
 }

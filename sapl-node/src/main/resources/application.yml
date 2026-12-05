@@ -201,6 +201,13 @@ io.sapl:
     policies-path: .
     metrics-enabled: true
 
+    # --- Attribute Repository ---
+    #
+    # How many published transactions may wait to be applied. A transaction
+    # published while this many wait is rejected. Must be at least 1.
+    # attribute-repository:
+    #   capacity: 1024
+
     # --- Decision Reporting ---
     # print-trace: false
     # print-json-report: false

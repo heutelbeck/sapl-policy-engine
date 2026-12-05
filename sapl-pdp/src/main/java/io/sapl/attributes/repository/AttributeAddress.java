@@ -1,0 +1,88 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.attributes.repository;
+
+import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.model.Value;
+import lombok.NonNull;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+
+import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
+import static io.sapl.api.shared.NameValidator.requireValidName;
+
+/**
+ * The address of an attribute value in an attribute repository. An address is
+ * always complete: the attribute name, the entity or none, the arguments and
+ * the PDP id. It is an {@link AttributeFinderInvocation} without its options.
+ * A {@code null} {@code entity} denotes an environment attribute. Arguments are
+ * defensively copied at construction.
+ * <p>
+ * The {@code pdpId} partitions the addresses, so a value published for one PDP
+ * id is never observed under another. Publishers that do not partition by PDP
+ * id may use the {@code (entity, name, arguments)} constructor, which targets
+ * the default PDP id.
+ * <p>
+ * An {@link AttributeFinderInvocation} is projected onto an address with
+ * {@link #fromInvocation(AttributeFinderInvocation)}. The options of an
+ * invocation (initial time out, poll interval, backoff, grace period, retries,
+ * fresh) are not part of the address. A repository holds attribute values and
+ * does not fetch them, so these options have no meaning there.
+ *
+ * @param entity entity, or {@code null} for an environment attribute
+ * @param name fully qualified attribute name
+ * @param arguments attribute arguments (defensively copied)
+ * @param pdpId PDP id the address belongs to
+ *
+ * @since 5.0.0
+ */
+public record AttributeAddress(
+        @Nullable Value entity,
+        @NonNull String name,
+        @NonNull List<Value> arguments,
+        @NonNull String pdpId) {
+
+    public AttributeAddress {
+        requireValidName(name);
+        arguments = List.copyOf(arguments);
+    }
+
+    /**
+     * Convenience for publishers that use one PDP id: targets the default PDP id.
+     *
+     * @param entity entity, or {@code null} for an environment attribute
+     * @param name fully qualified attribute name
+     * @param arguments attribute arguments (defensively copied)
+     */
+    public AttributeAddress(@Nullable Value entity, @NonNull String name, @NonNull List<Value> arguments) {
+        this(entity, name, arguments, DEFAULT_PDP_ID);
+    }
+
+    /**
+     * Projects an {@link AttributeFinderInvocation} onto an address by leaving
+     * out its options and keeping its PDP id.
+     *
+     * @param invocation the invocation to project
+     * @return the corresponding address
+     */
+    public static AttributeAddress fromInvocation(@NonNull AttributeFinderInvocation invocation) {
+        return new AttributeAddress(invocation.entity(), invocation.attributeName().full(), invocation.arguments(),
+                invocation.pdpId());
+    }
+}

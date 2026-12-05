@@ -81,7 +81,8 @@ class EvaluationLoopTests {
 
     static Stream<Arguments> throwables() {
         return Stream.of(arguments("a runtime exception", new IllegalStateException("broken")),
-                arguments("a stack overflow", new StackOverflowError("overflow")));
+                arguments("a stack overflow", new StackOverflowError("overflow")),
+                arguments("an assertion error", new AssertionError("broken")));
     }
 
     @MethodSource("throwables")
