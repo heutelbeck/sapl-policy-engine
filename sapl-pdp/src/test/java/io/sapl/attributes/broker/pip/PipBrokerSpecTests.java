@@ -283,18 +283,18 @@ class PipBrokerSpecTests {
                     ThrowingThenSucceedingPipForRebind.recoverOnInvocation = 3;
                     broker.swap(v1Handle, new ThrowingThenSucceedingPipForRebind());
 
-                    // The transitional notifications before recovery must not include
-                    // a transient ErrorValue or UNDEFINED for k. The gate hides
-                    // those. The next real value the subscriber observes after the
-                    // swap is the recovered value.
-                    Awaitility.await().atMost(AWAIT).untilAsserted(() -> {
-                        assertThat(lastValue(r, k)).isEqualTo(Value.of("rebind-recovered"));
-                    });
+                    // Until the replacement delivers, the subscriber sees the prior value, neither an
+                    // error nor UNDEFINED. Then it sees the recovered value.
+                    Awaitility.await().atMost(AWAIT)
+                            .untilAsserted(() -> assertThat(lastValue(r, k)).isEqualTo(Value.of("rebind-recovered")));
+                    val seen = new ArrayList<Value>();
                     for (val snap : r.notifications) {
                         val v = snap.get(k).value();
-                        assertThat(v).as("transient values during rebind must not be ErrorValue")
-                                .isNotInstanceOf(ErrorValue.class);
+                        if (seen.isEmpty() || !seen.getLast().equals(v)) {
+                            seen.add(v);
+                        }
                     }
+                    assertThat(seen).containsExactly(Value.of("v1"), Value.of("rebind-recovered"));
                 }
             } finally {
                 ThrowingThenSucceedingPipForRebind.recoverOnInvocation = 0;
