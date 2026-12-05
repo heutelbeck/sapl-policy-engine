@@ -332,8 +332,10 @@ class PolicyInformationPointAttributeBrokerTests {
                                     .satisfies(notification -> assertThat(notification.get(second).value())
                                             .isEqualTo(Value.FALSE)));
                     try (val warm = scoped.open("warm", Set.of(second), joined.asListener())) {
-                        assertThat(joined.notifications).last().satisfies(
-                                notification -> assertThat(notification.get(second).value()).isEqualTo(Value.FALSE));
+                        Awaitility.await().atMost(Duration.ofSeconds(2))
+                                .untilAsserted(() -> assertThat(joined.notifications).singleElement()
+                                        .satisfies(notification -> assertThat(notification.get(second).value())
+                                                .isEqualTo(Value.FALSE)));
                     }
                 } finally {
                     release.countDown();

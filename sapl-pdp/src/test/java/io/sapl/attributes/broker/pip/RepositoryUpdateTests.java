@@ -123,6 +123,45 @@ class RepositoryUpdateTests {
     }
 
     @Test
+    @DisplayName("a listener that does not return holds up only its own subscriber, not another one of the same value")
+    void whenAListenerDoesNotReturnThenAnotherSubscriberOfTheSameValueStillGetsIt() throws Exception {
+        val invocation = invocation();
+        val holding    = new CountDownLatch(1);
+        val release    = new CountDownLatch(1);
+        val seen       = new CopyOnWriteArrayList<Value>();
+        try (val repository = new InMemoryAttributeRepository();
+                val broker = new PolicyInformationPointAttributeBroker(repository);
+                val holder = broker.open("holder", Set.of(invocation), inputs -> {
+                    if (STORED.equals(inputs.get(invocation).value())) {
+                        holding.countDown();
+                        awaitQuietly(release);
+                    }
+                    return Set.of(invocation);
+                });
+                val other = broker.open("other", Set.of(invocation), inputs -> {
+                    seen.add(inputs.get(invocation).value());
+                    return Set.of(invocation);
+                })) {
+            try {
+                repository.put(AttributeAddress.fromInvocation(invocation), STORED);
+
+                assertThat(holding.await(LIMIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+                await().atMost(LIMIT).untilAsserted(() -> assertThat(seen).contains(STORED));
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Test
     @DisplayName("closing the repository makes every attribute it serves an error value")
     void whenTheRepositoryClosesThenItsAttributesBecomeErrorValues() {
         val values     = new CopyOnWriteArrayList<Value>();

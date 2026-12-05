@@ -203,16 +203,16 @@ class BrokerStateTests {
             return byAddress;
         }
 
-        /** Starts a notification as someone who does not run the notifications of the subscriber yet. */
+        /** Starts the first notification as the one a state transition gave the claim. */
         @Nullable
         Map<AttributeFinderInvocation, Value> start(long subscriber) {
-            return valuesOf(state.startNotification(subscriber, false));
+            return valuesOf(state.startNotification(subscriber));
         }
 
         /** Starts the next notification as the one who runs the notifications of the subscriber. */
         @Nullable
         Map<AttributeFinderInvocation, Value> next(long subscriber) {
-            return valuesOf(state.startNotification(subscriber, true));
+            return valuesOf(state.startNotification(subscriber));
         }
 
         /** The listener returns the attribute dependencies it wants from now on. */
@@ -373,16 +373,16 @@ class BrokerStateTests {
         }
 
         @Test
-        @DisplayName("the notifications of a subscriber never overlap: while one runs, nobody else starts one")
-        void whenANotificationRunsThenNobodyElseStartsOne() {
+        @DisplayName("the notifications of a subscriber never overlap: while one runs, nobody else is asked to run one")
+        void whenANotificationRunsThenNobodyElseIsAskedToRunOne() {
             val driven     = Driven.serving(A);
             val subscriber = driven.open(A);
             driven.deliver(A, value("a1"));
-            val running = driven.start(subscriber);
             driven.deliver(A, value("a2"));
-            assertThat(running).isEqualTo(Map.of(A, value("a1")));
-            assertThat(driven.start(subscriber)).isNull();
-            // The state transition that bound the new value asked for no notification: the running one will pick it up.
+            val running = driven.start(subscriber);
+            driven.deliver(A, value("a3"));
+            assertThat(running).isEqualTo(Map.of(A, value("a2")));
+            // Only the first state transition asked for a runner. The later ones found it asked for or running.
             assertThat(driven.requested).containsExactly(subscriber);
         }
 
@@ -525,7 +525,7 @@ class BrokerStateTests {
             val answeredAt = driven.now();
             driven.carryOut(driven.state.repositoryAnswered(driven.subscriptionOf(X).number(),
                     Map.of(AttributeAddress.fromInvocation(X), present("x1")), answeredAt));
-            assertThat(driven.state.startNotification(subscriber, false)).isNotNull()
+            assertThat(driven.state.startNotification(subscriber)).isNotNull()
                     .extracting(BrokerState.Notification::bindings)
                     .isEqualTo(Map.of(X, new AttributeBinding(value("x1"), answeredAt)));
         }

@@ -112,12 +112,13 @@ public interface AttributeBroker extends AutoCloseable {
      * dependencies and the listener are registered together, so that a change
      * cannot reach a half-registered subscriber. If the initial attribute
      * dependencies are already bound, opening requests a notification
-     * immediately and may run the listener inline before it returns the handle.
-     * A source that delivers at the same moment may run the notification
-     * instead. Callers cannot rely on a particular thread for the listener or
-     * on its completion before the return. They must be ready to receive
-     * results before they obtain the handle. Otherwise the first notification
-     * waits for the last unbound attribute dependency.
+     * immediately, which may run before it returns the handle. Callers cannot
+     * rely on a particular thread for the listener or on its completion before
+     * the return. They must be ready to receive results before they obtain the
+     * handle. Otherwise the first notification waits for the last unbound
+     * attribute dependency. The PIP broker runs the notifications of each
+     * subscriber on a thread of its own, so a listener that does not return
+     * holds up only its own subscriber.
      * <p>
      * The listener receives an immutable map of the attribute bindings and
      * returns its complete, non-empty set of attribute dependencies. An
