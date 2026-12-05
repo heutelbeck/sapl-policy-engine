@@ -23,8 +23,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -69,20 +71,32 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
     private static final String        DATABASE  = "sapl";
     private static final AtomicInteger INSTANCES = new AtomicInteger();
 
-    private final String                                  prefix  = "test_" + INSTANCES.incrementAndGet();
-    private final Map<RepositoryStore, SwitchableClients> clients = new ConcurrentHashMap<>();
+    private final String                                  prefix   = "test_" + INSTANCES.incrementAndGet();
+    private final Map<RepositoryStore, SwitchableClients> clients  = new ConcurrentHashMap<>();
+    private final AtomicBoolean                           hintsOff = new AtomicBoolean();
 
     @Override
     protected RepositoryStore newStore() {
         val switchable = new SwitchableClients();
-        val store      = new MongoRepositoryStore(switchable::create, DATABASE, prefix,
-                MongoRepositoryStore.DEFAULT_RETENTION);
+        val store      = new HintsOffStore(
+                new MongoRepositoryStore(switchable::create, DATABASE, prefix, MongoRepositoryStore.DEFAULT_RETENTION),
+                hintsOff);
         clients.put(store, switchable);
         return store;
     }
 
+    /**
+     * Commits through a store of its own. MongoDB tells every watcher of a
+     * written record, so the hints of every application are dropped from now
+     * on, and only reading finds the transaction.
+     */
     @Override
     protected void commitWithoutHint(String pdpId, AttributeOperation... operations) {
+        hintsOff.set(true);
+        commitThroughOwnStore(pdpId, operations);
+    }
+
+    private void commitThroughOwnStore(String pdpId, AttributeOperation... operations) {
         val store = newStore();
         try {
             store.commit(UUID.randomUUID(), pdpId, List.of(operations));
@@ -141,7 +155,7 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
 
     @Test
     @DisplayName("Two applications that end the same due value at once record its end once")
-    void whenTwoApplicationsEndDueAtOnceThenOneRecord() throws InterruptedException {
+    void whenTwoApplicationsEndDueAtOnceThenOneRecord() {
         val writer = newStore();
         try {
             writer.commit(UUID.randomUUID(), PDP_ID,
@@ -150,19 +164,19 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
             writer.close();
         }
         await().pollDelay(Duration.ofMillis(50)).atMost(WAIT).until(() -> true);
-        val sweepers = new ArrayList<Thread>();
-        for (var i = 0; i < 4; i++) {
-            val store = newStore();
-            sweepers.add(Thread.ofVirtual().start(() -> {
-                try {
-                    store.endDue(PDP_ID);
-                } finally {
-                    store.close();
-                }
-            }));
-        }
-        for (val sweeper : sweepers) {
-            sweeper.join(WAIT);
+        try (val executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            val sweepers = new ArrayList<CompletableFuture<Void>>();
+            for (var i = 0; i < 4; i++) {
+                val store = newStore();
+                sweepers.add(CompletableFuture.runAsync(() -> {
+                    try {
+                        store.endDue(PDP_ID);
+                    } finally {
+                        store.close();
+                    }
+                }, executor));
+            }
+            assertThat(sweepers).allSatisfy(sweeper -> assertThat(sweeper).succeedsWithin(WAIT));
         }
         try (val client = MongoClients.create(MONGO.getConnectionString())) {
             assertThat(client.getDatabase(DATABASE).getCollection(prefix + "_transactions")
@@ -179,7 +193,7 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
             client.getDatabase(DATABASE).getCollection(prefix + "_transactions").drop();
         }
         await().pollDelay(Duration.ofMillis(500)).atMost(WAIT).until(() -> true);
-        commitWithoutHint(PDP_ID, new Put(A, Value.of(1)));
+        commitThroughOwnStore(PDP_ID, new Put(A, Value.of(1)));
         await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).contains(present(1)));
     }
 
@@ -309,6 +323,54 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
     }
 
     /** Creates the clients of one store and can cut them off the database. */
+    /** A store whose hints are dropped once the test turns them off. */
+    private record HintsOffStore(RepositoryStore store, AtomicBoolean hintsOff) implements RepositoryStore {
+
+        @Override
+        public void watch(Events events) {
+            store.watch(new Events() {
+                @Override
+                public void recorded(String pdpId) {
+                    if (!hintsOff.get()) {
+                        events.recorded(pdpId);
+                    }
+                }
+
+                @Override
+                public void mayHaveMissed() {
+                    if (!hintsOff.get()) {
+                        events.mayHaveMissed();
+                    }
+                }
+            });
+        }
+
+        @Override
+        public long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations) {
+            return store.commit(transactionId, pdpId, operations);
+        }
+
+        @Override
+        public void endDue(String pdpId) {
+            store.endDue(pdpId);
+        }
+
+        @Override
+        public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber, long through) {
+            return store.transactionsAfter(pdpId, sequenceNumber, through);
+        }
+
+        @Override
+        public StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
+            return store.read(pdpId, addresses);
+        }
+
+        @Override
+        public void close() {
+            store.close();
+        }
+    }
+
     private static final class SwitchableClients {
 
         private final AtomicBoolean     reachable = new AtomicBoolean(true);

@@ -264,11 +264,11 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
             try (val statement = first.createStatement()) {
                 statement.execute(sql("SELECT {p}_end_due('" + PDP_ID + "')"));
             }
-            val secondSweep = Thread.ofVirtual()
-                    .start(() -> executeQuietly(second, "SELECT {p}_end_due('" + PDP_ID + "')"));
+            val secondSweep = CompletableFuture
+                    .runAsync(() -> executeQuietly(second, "SELECT {p}_end_due('" + PDP_ID + "')"));
             await().pollDelay(Duration.ofMillis(200)).atMost(WAIT).until(() -> true);
             first.commit();
-            join(secondSweep);
+            assertThat(secondSweep).succeedsWithin(WAIT);
         }
         assertThat(count("SELECT count(*) FROM {p}_transactions WHERE changes = '[]'::jsonb")).isZero();
         assertThat(count("SELECT max(sequence_number) FROM {p}_sequence_numbers")).isEqualTo(2);
