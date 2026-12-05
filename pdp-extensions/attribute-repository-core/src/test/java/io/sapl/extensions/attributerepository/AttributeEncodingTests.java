@@ -29,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
@@ -51,7 +52,11 @@ class AttributeEncodingTests {
                 Value.ofArray(Value.error("u")), ObjectValue.builder().build(),
                 ObjectValue.builder().put("'", Value.UNDEFINED).build(),
                 ObjectValue.builder().put("u", Value.of("u")).build(),
-                ObjectValue.builder().put("x", Value.ofArray(Value.NULL, Value.of("a\u0000b"))).build());
+                ObjectValue.builder().put("x", Value.ofArray(Value.NULL, Value.of("a\u0000b"))).build(),
+                Value.of("a\uD800b"), Value.of("\uDC00"), Value.of("\uD83D\uDE00"),
+                ObjectValue.builder().put("\uD800", Value.UNDEFINED).build(),
+                ObjectValue.builder().put("~d800", Value.of(1)).put("~", Value.of(2)).build(),
+                new ErrorValue(null, null, null), Value.of("\"\\"));
     }
 
     @ParameterizedTest(name = "{0}")

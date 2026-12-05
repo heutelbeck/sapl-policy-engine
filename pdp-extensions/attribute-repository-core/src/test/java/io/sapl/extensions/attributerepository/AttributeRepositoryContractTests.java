@@ -414,7 +414,7 @@ public abstract class AttributeRepositoryContractTests {
     void whenValuesBeyondJsonPublishedThenSubscribersAtAnotherApplicationGetThemExactly() {
         val values    = List.of(Value.of(new BigDecimal("1E+1000")), Value.ofArray(Value.of(1), Value.UNDEFINED),
                 ObjectValue.builder().put("broken", Value.error("Sensor offline.")).build(), Value.of("a\u0000b"),
-                Value.error("Sensor offline."));
+                Value.error("Sensor offline."), Value.of("a\uD800b"));
         val writer    = application(Recorder.recording());
         val reader    = application(Recorder.recording());
         val addresses = new ArrayList<AttributeAddress>();
@@ -438,7 +438,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("An address with a large entity and arguments beyond JSON is kept and found")
     void whenAddressLargeAndBeyondJsonThenKeptAndFound() {
-        val large  = new AttributeAddress(Value.of("x".repeat(20_000)), "test.large",
+        val large  = new AttributeAddress(Value.of("x".repeat(20_000) + "\uD800"), "test.large",
                 List.of(Value.ofArray(Value.UNDEFINED), Value.of(new BigDecimal("1E+1000"))), PDP_ID);
         val writer = application(Recorder.recording());
         writer.publish(put(large, ONE));

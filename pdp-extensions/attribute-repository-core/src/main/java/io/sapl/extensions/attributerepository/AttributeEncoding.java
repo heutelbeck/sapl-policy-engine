@@ -55,9 +55,12 @@ import tools.jackson.databind.json.JsonMapper;
  * A value JSON can express is written as {@code v} followed by its JSON. Any
  * other value is written as {@code t} followed by its tagged JSON: arrays,
  * objects, numbers, booleans and null as in JSON, every text as a JSON string
- * that starts with {@code '}, UNDEFINED as the string {@code u} and an error as
- * a string that starts with {@code e} followed by its message. An error keeps
- * only its message.
+ * that starts with {@code '}, UNDEFINED as the string {@code u}, an error as a
+ * string that starts with {@code e} followed by its message and an error
+ * without message as the string {@code E}. An error keeps only its message.
+ * Strings escape control characters and a surrogate without its partner. The
+ * name of a member writes {@code ~} as {@code ~~} and a surrogate without its
+ * partner as {@code ~} followed by its four hex digits.
  * <p>
  * An address is written as the JSON object
  * {@code {"arguments":[...],"entity":...,"name":"..."}} with the entity and
@@ -75,11 +78,13 @@ public class AttributeEncoding {
 
     static final String ERROR_MALFORMED_VALUE = "The database holds a value the attribute repository cannot read.";
 
-    private static final char PLAIN     = 'v';
-    private static final char TAGGED    = 't';
-    private static final char TEXT      = '\'';
-    private static final char UNDEFINED = 'u';
-    private static final char ERROR     = 'e';
+    private static final char PLAIN       = 'v';
+    private static final char TAGGED      = 't';
+    private static final char TEXT        = '\'';
+    private static final char UNDEFINED   = 'u';
+    private static final char ERROR       = 'e';
+    private static final char NO_MESSAGE  = 'E';
+    private static final char NAME_ESCAPE = '~';
 
     private static final String NAME      = "name";
     private static final String ENTITY    = "entity";
@@ -95,11 +100,9 @@ public class AttributeEncoding {
      * @return its text for the database
      */
     public static String valueText(Value value) {
-        if (ValueJsonMarshaller.isJsonCompatible(value)) {
-            return PLAIN + ValueJsonMarshaller.toJsonString(value);
-        }
-        val text = new StringBuilder().append(TAGGED);
-        appendTagged(value, text, false);
+        val tagged = !ValueJsonMarshaller.isJsonCompatible(value);
+        val text   = new StringBuilder().append(tagged ? TAGGED : PLAIN);
+        append(value, text, tagged, false);
         return text.toString();
     }
 
@@ -124,15 +127,17 @@ public class AttributeEncoding {
                 text.append(',');
             }
             first = false;
-            appendTagged(argument, text, true);
+            append(argument, text, true, true);
         }
         text.append(']');
         val entity = address.entity();
         if (entity != null) {
             text.append(",\"").append(ENTITY).append("\":");
-            appendTagged(entity, text, true);
+            append(entity, text, true, true);
         }
-        text.append(",\"").append(NAME).append("\":").append(jsonString(address.name())).append('}');
+        text.append(",\"").append(NAME).append("\":");
+        appendString(address.name(), text);
+        text.append('}');
         return text.toString();
     }
 
@@ -188,20 +193,12 @@ public class AttributeEncoding {
     }
 
     private static @Nullable Value valueOrNull(String text) {
-        if (text.isEmpty()) {
+        if (text.isEmpty() || (text.charAt(0) != PLAIN && text.charAt(0) != TAGGED)) {
             return null;
         }
-        val rest = text.substring(1);
-        if (text.charAt(0) == PLAIN) {
-            val value = ValueJsonMarshaller.json(rest);
-            return value instanceof ErrorValue ? null : value;
-        }
-        if (text.charAt(0) != TAGGED) {
-            return null;
-        }
-        try (val parser = READER.createParser(rest)) {
+        try (val parser = READER.createParser(text.substring(1))) {
             parser.nextToken();
-            val value = read(parser, true);
+            val value = read(parser, text.charAt(0) == TAGGED);
             return parser.nextToken() == null ? value : null;
         } catch (JacksonException | MalformedText e) {
             return null;
@@ -236,7 +233,7 @@ public class AttributeEncoding {
         case START_OBJECT                         -> {
             val members = ObjectValue.builder();
             for (var next = parser.nextToken(); next == JsonToken.PROPERTY_NAME; next = parser.nextToken()) {
-                val name = parser.currentName();
+                val name = unescapeName(parser.currentName());
                 parser.nextToken();
                 members.put(name, read(parser, tagged));
             }
@@ -256,23 +253,29 @@ public class AttributeEncoding {
             throw new MalformedText();
         }
         return switch (text.charAt(0)) {
-        case TEXT      -> Value.of(text.substring(1));
-        case UNDEFINED -> {
+        case TEXT       -> Value.of(text.substring(1));
+        case UNDEFINED  -> {
             if (text.length() != 1) {
                 throw new MalformedText();
             }
             yield Value.UNDEFINED;
         }
-        case ERROR     -> Value.error(text.substring(1));
-        default        -> throw new MalformedText();
+        case ERROR      -> Value.error(text.substring(1));
+        case NO_MESSAGE -> {
+            if (text.length() != 1) {
+                throw new MalformedText();
+            }
+            yield new ErrorValue(null, null, null);
+        }
+        default         -> throw new MalformedText();
         };
     }
 
     /**
-     * Writes a value as tagged JSON. Canonical text orders the members of an
-     * object by name and writes numbers in their shortest form.
+     * Writes a value as JSON, or as tagged JSON. Canonical text orders the
+     * members of an object by name and writes numbers in their shortest form.
      */
-    private static void appendTagged(Value value, StringBuilder text, boolean canonical) {
+    private static void append(Value value, StringBuilder text, boolean tagged, boolean canonical) {
         switch (value) {
         case ObjectValue object      -> {
             text.append('{');
@@ -282,8 +285,9 @@ public class AttributeEncoding {
                     text.append(',');
                 }
                 first = false;
-                text.append(jsonString(name)).append(':');
-                appendTagged(object.get(name), text, canonical);
+                appendString(escapeName(name), text);
+                text.append(':');
+                append(object.get(name), text, tagged, canonical);
             }
             text.append('}');
         }
@@ -293,26 +297,102 @@ public class AttributeEncoding {
                 if (index > 0) {
                     text.append(',');
                 }
-                appendTagged(array.get(index), text, canonical);
+                append(array.get(index), text, tagged, canonical);
             }
             text.append(']');
         }
         case NumberValue(var number) -> text.append(canonical ? shortest(number) : number.toString());
-        case TextValue(var string)   -> text.append(jsonString(TEXT + string));
-        case UndefinedValue ignored  -> text.append(jsonString(String.valueOf(UNDEFINED)));
-        case ErrorValue error        -> text.append(jsonString(ERROR + String.valueOf(error.message())));
+        case TextValue(var string)   -> appendString(tagged ? TEXT + string : string, text);
+        case UndefinedValue ignored  -> appendString(String.valueOf(UNDEFINED), text);
+        case ErrorValue error        ->
+            appendString(error.message() == null ? String.valueOf(NO_MESSAGE) : ERROR + error.message(), text);
         case BooleanValue bool       -> text.append(bool.value());
         case NullValue ignored       -> text.append("null");
-        default                      -> text.append(toJson(value));
+        default                      -> throw new IllegalArgumentException(value.getClass().getName());
         }
+    }
+
+    /**
+     * Writes a JSON string. Control characters and a surrogate without its
+     * partner are escaped, so that the text is valid Unicode and keeps every
+     * Java string as it is.
+     */
+    private static void appendString(String string, StringBuilder text) {
+        text.append('"');
+        for (var index = 0; index < string.length(); index++) {
+            val character = string.charAt(index);
+            if (character == '"' || character == '\\') {
+                text.append('\\').append(character);
+            } else if (character < 0x20 || isLoneSurrogate(string, index)) {
+                text.append("\\u%04x".formatted((int) character));
+            } else {
+                text.append(character);
+            }
+        }
+        text.append('"');
+    }
+
+    /**
+     * Escapes the name of a member, since a JSON reader does not keep a
+     * surrogate without its partner in a name: {@code ~} becomes {@code ~~}
+     * and such a surrogate {@code ~} followed by its four hex digits.
+     */
+    private static String escapeName(String name) {
+        if (name.indexOf(NAME_ESCAPE) < 0
+                && name.chars().noneMatch(character -> Character.isSurrogate((char) character))) {
+            return name;
+        }
+        val escaped = new StringBuilder();
+        for (var index = 0; index < name.length(); index++) {
+            val character = name.charAt(index);
+            if (character == NAME_ESCAPE) {
+                escaped.append(NAME_ESCAPE).append(NAME_ESCAPE);
+            } else if (isLoneSurrogate(name, index)) {
+                escaped.append(NAME_ESCAPE).append("%04x".formatted((int) character));
+            } else {
+                escaped.append(character);
+            }
+        }
+        return escaped.toString();
+    }
+
+    private static String unescapeName(String escaped) {
+        if (escaped.indexOf(NAME_ESCAPE) < 0) {
+            return escaped;
+        }
+        val name = new StringBuilder();
+        for (var index = 0; index < escaped.length(); index++) {
+            val character = escaped.charAt(index);
+            if (character != NAME_ESCAPE) {
+                name.append(character);
+            } else if (index + 1 < escaped.length() && escaped.charAt(index + 1) == NAME_ESCAPE) {
+                name.append(NAME_ESCAPE);
+                index++;
+            } else if (index + 4 < escaped.length()) {
+                try {
+                    name.append((char) Integer.parseInt(escaped, index + 1, index + 5, 16));
+                } catch (NumberFormatException e) {
+                    throw new MalformedText();
+                }
+                index += 4;
+            } else {
+                throw new MalformedText();
+            }
+        }
+        return name.toString();
+    }
+
+    private static boolean isLoneSurrogate(String string, int index) {
+        val character = string.charAt(index);
+        if (Character.isHighSurrogate(character)) {
+            return index + 1 >= string.length() || !Character.isLowSurrogate(string.charAt(index + 1));
+        }
+        return Character.isLowSurrogate(character)
+                && (index == 0 || !Character.isHighSurrogate(string.charAt(index - 1)));
     }
 
     private static String shortest(BigDecimal number) {
         return number.signum() == 0 ? "0" : number.stripTrailingZeros().toString();
-    }
-
-    private static String jsonString(String string) {
-        return toJson(Value.of(string));
     }
 
     /** The text is not written as this class writes it. */
