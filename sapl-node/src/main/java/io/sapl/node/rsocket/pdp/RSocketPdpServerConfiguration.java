@@ -103,6 +103,7 @@ public class RSocketPdpServerConfiguration {
 
     @Bean
     RSocketPdpServerLifecycle rsocketPdpServer(@Value("${sapl.pdp.rsocket.enabled:true}") boolean enabled,
+            @Value("${io.sapl.node.pdp-api.enabled:true}") boolean pdpApiEnabled,
             @Value("${sapl.pdp.rsocket.address:127.0.0.1}") String bindAddress,
             @Value("${sapl.pdp.rsocket.port:7000}") int port,
             @Value("${sapl.pdp.rsocket.socket-path:#{null}}") @Nullable String socketPath,
@@ -118,8 +119,9 @@ public class RSocketPdpServerConfiguration {
         val sslContext = resolveSslContext(sslBundleName, sslBundles.getIfAvailable());
         val limiter    = RSocketLimiter.of(maxConnections, maxStreamsPerConnection, requestsPerSecond,
                 meterRegistry.getIfAvailable());
-        return new RSocketPdpServerLifecycle(enabled, bindAddress, port, socketPath, maxInboundPayloadSize,
-                maxMultiSubscriptionCount, blockingPdp, pdp, authenticator.getIfAvailable(), limiter, sslContext);
+        return new RSocketPdpServerLifecycle(enabled && pdpApiEnabled, bindAddress, port, socketPath,
+                maxInboundPayloadSize, maxMultiSubscriptionCount, blockingPdp, pdp, authenticator.getIfAvailable(),
+                limiter, sslContext);
     }
 
     private static @Nullable SslContext resolveSslContext(@Nullable String bundleName,

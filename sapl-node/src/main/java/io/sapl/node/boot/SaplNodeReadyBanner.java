@@ -41,11 +41,13 @@ import lombok.val;
 @RequiredArgsConstructor
 class SaplNodeReadyBanner {
 
+    private static final String API_ATTRIBUTES = "attributes";
+    private static final String API_PDP        = "pdp";
     private static final String AUTH_NONE      = "no-auth";
     private static final String AUTH_BASIC     = "basic-auth";
     private static final String AUTH_API_KEY   = "api-key";
     private static final String AUTH_OAUTH2    = "oauth2";
-    private static final String AUTH_SEPARATOR = ", ";
+    private static final String SEPARATOR      = ", ";
     private static final String DISABLED       = "disabled";
 
     private final SaplNodeProperties properties;
@@ -55,6 +57,12 @@ class SaplNodeReadyBanner {
 
     @Value("${sapl.pdp.rsocket.enabled:true}")
     private boolean rsocketEnabled;
+
+    @Value("${io.sapl.node.pdp-api.enabled:true}")
+    private boolean pdpApiEnabled;
+
+    @Value("${io.sapl.attribute-api.enabled:true}")
+    private boolean attributeApiEnabled;
 
     @Value("${sapl.pdp.rsocket.port:7000}")
     private int rsocketPort;
@@ -79,6 +87,7 @@ class SaplNodeReadyBanner {
         log.info("SAPL Node ready");
         log.info("HTTP    {}", httpEndpoint());
         log.info("RSocket {}", rsocketEndpoint());
+        log.info("APIs    {}", apis());
         log.info("Auth    {}", authMethods());
     }
 
@@ -111,7 +120,7 @@ class SaplNodeReadyBanner {
     }
 
     private String rsocketEndpoint() {
-        if (!rsocketEnabled) {
+        if (!rsocketEnabled || !pdpApiEnabled) {
             return DISABLED;
         }
         val tls = rsocketSslBundle != null && !rsocketSslBundle.isBlank() ? "tls" : "tcp";
@@ -119,6 +128,17 @@ class SaplNodeReadyBanner {
             return "unix:%s  (%s)".formatted(rsocketSocketPath, tls);
         }
         return "%s://localhost:%d".formatted(tls, rsocketPort);
+    }
+
+    private String apis() {
+        val active = new ArrayList<String>();
+        if (pdpApiEnabled) {
+            active.add(API_PDP);
+        }
+        if (attributeApiEnabled) {
+            active.add(API_ATTRIBUTES);
+        }
+        return active.isEmpty() ? DISABLED : String.join(SEPARATOR, active);
     }
 
     private String authMethods() {
@@ -135,7 +155,7 @@ class SaplNodeReadyBanner {
         if (properties.isAllowOauth2Auth()) {
             active.add(AUTH_OAUTH2);
         }
-        return active.isEmpty() ? DISABLED : String.join(AUTH_SEPARATOR, active);
+        return active.isEmpty() ? DISABLED : String.join(SEPARATOR, active);
     }
 
 }

@@ -53,9 +53,19 @@ import java.util.concurrent.Callable;
           --sapl.pdp.rsocket.enabled=false
           --sapl.pdp.rsocket.port=7000
 
-        Shortcut for local development:
-          --no-auth   accept unauthenticated requests
-                      (alias for --io.sapl.node.allow-no-auth=true)
+        Shortcuts:
+          --no-auth           accept unauthenticated requests
+                              (alias for --io.sapl.node.allow-no-auth=true)
+          --no-pdp-api        answer no authorization subscriptions: turns off
+                              the SAPL HTTP API, the OpenID Authorization API
+                              and RSocket
+                              (alias for --io.sapl.node.pdp-api.enabled=false)
+          --no-attribute-api  turn off the Attribute API at /api/attributes
+                              (alias for --io.sapl.attribute-api.enabled=false)
+
+        Both APIs are on by default. The configuration of the PDPs is loaded
+        in any case, so a node with only the Attribute API is administered
+        with the same bundles and extensions as one that decides.
 
         Key configuration areas: policy source type (DIRECTORY, BUNDLES),
         authentication (no-auth, basic, API key, OAuth2), TLS, RSocket,
@@ -73,6 +83,9 @@ import java.util.concurrent.Callable;
 
           # Local development without authentication
           sapl server --no-auth
+
+          # Only administer attribute values, decide nothing
+          sapl server --no-pdp-api
 
           # Start on a custom port
           sapl server --server.port=9090

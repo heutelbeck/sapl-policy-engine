@@ -130,6 +130,12 @@ io.sapl:
     # scalar:
     #   oauth-client-id: "sapl-node-scalar"
 
+    # The PDP API answers authorization subscriptions over the SAPL HTTP API,
+    # the OpenID Authorization API and RSocket. Turn it off for a node that
+    # only administers attribute values (sapl server --no-pdp-api).
+    # pdp-api:
+    #   enabled: true
+
     # OpenID Authorization API 1.0 binding at /access/v1/evaluation.
     # openid-authz-api:
     #   enabled: true
@@ -193,6 +199,12 @@ io.sapl:
   #   RESOURCES        - Load from classpath (fixed, no runtime updates)
   #   BUNDLES          - Monitor directory for .saplbundle files
   #   REMOTE_BUNDLES   - Fetch .saplbundle files from HTTP server
+
+  # The Attribute API at /api/attributes changes and reads the attribute
+  # values of the attribute repository. It uses the authentication of the
+  # node. Turn it off with sapl server --no-attribute-api.
+  # attribute-api:
+  #   enabled: true
 
   pdp.embedded:
     enabled: true

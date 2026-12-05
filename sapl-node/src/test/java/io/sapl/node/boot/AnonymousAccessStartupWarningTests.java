@@ -77,6 +77,7 @@ class AnonymousAccessStartupWarningTests {
         val sut = new AnonymousAccessStartupWarning(properties);
         set(sut, "httpAddress", httpAddress);
         set(sut, "rsocketEnabled", rsocketEnabled);
+        set(sut, "pdpApiEnabled", true);
         set(sut, "rsocketAddress", rsocketAddress);
         set(sut, "rsocketSocketPath", rsocketSocketPath);
         return sut;
@@ -155,6 +156,17 @@ class AnonymousAccessStartupWarningTests {
         @DisplayName("a disabled RSocket transport stays silent even with a non-loopback address")
         void whenRsocketDisabledThenSilent() throws Exception {
             val sut = warning(true, "127.0.0.1", false, "0.0.0.0", null);
+
+            sut.warnIfAnonymousAndNetworkExposed();
+
+            assertThat(appender.list).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a disabled PDP API stays silent for RSocket, since RSocket does not start without it")
+        void whenPdpApiDisabledThenRsocketSilent() throws Exception {
+            val sut = warning(true, "127.0.0.1", true, "0.0.0.0", null);
+            set(sut, "pdpApiEnabled", false);
 
             sut.warnIfAnonymousAndNetworkExposed();
 

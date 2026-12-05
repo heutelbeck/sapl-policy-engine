@@ -59,6 +59,9 @@ class AnonymousAccessStartupWarning {
     @Value("${sapl.pdp.rsocket.enabled:true}")
     private boolean rsocketEnabled;
 
+    @Value("${io.sapl.node.pdp-api.enabled:true}")
+    private boolean pdpApiEnabled;
+
     @Value("${sapl.pdp.rsocket.address:127.0.0.1}")
     private String rsocketAddress;
 
@@ -77,7 +80,7 @@ class AnonymousAccessStartupWarning {
         if (isNetworkExposed(httpAddress)) {
             log.warn(WARN_ANONYMOUS_NETWORK_EXPOSURE, TRANSPORT_HTTP, httpAddress);
         }
-        if (rsocketEnabled && !isUnixSocket() && isNetworkExposed(rsocketAddress)) {
+        if (rsocketEnabled && pdpApiEnabled && !isUnixSocket() && isNetworkExposed(rsocketAddress)) {
             log.warn(WARN_ANONYMOUS_NETWORK_EXPOSURE, TRANSPORT_RSOCKET, rsocketAddress);
         }
     }

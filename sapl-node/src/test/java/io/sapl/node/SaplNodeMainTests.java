@@ -23,11 +23,16 @@ import static org.junit.jupiter.api.parallel.Resources.SYSTEM_OUT;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 
+import lombok.val;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceAccessMode;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.core.env.SimpleCommandLinePropertySource;
 
 @ResourceLock(value = SYSTEM_OUT, mode = ResourceAccessMode.READ_WRITE)
 class SaplNodeMainTests {
@@ -67,6 +72,18 @@ class SaplNodeMainTests {
         assertThat(SaplNodeApplication.isServerMode(new String[] {})).isTrue();
         assertThat(SaplNodeApplication.isServerMode(new String[] { "server" })).isTrue();
         assertThat(SaplNodeApplication.isServerMode(new String[] { "--server.port=9000" })).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0} sets {1} to {2}")
+    @CsvSource({ "--no-auth, io.sapl.node.allow-no-auth, true", "--no-pdp-api, io.sapl.node.pdp-api.enabled, false",
+            "--no-attribute-api, io.sapl.attribute-api.enabled, false" })
+    void whenShortcutGivenThenServerGetsItsProperty(String flag, String property, String value) {
+        val arguments = SaplNodeApplication.expandShortcuts(new String[] { "--server.port=9000", flag });
+
+        assertThat(new SimpleCommandLinePropertySource(arguments)).satisfies(source -> {
+            assertThat(source.getProperty(property)).isEqualTo(value);
+            assertThat(source.getProperty("server.port")).isEqualTo("9000");
+        });
     }
 
     @Test
