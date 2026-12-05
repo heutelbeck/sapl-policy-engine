@@ -502,10 +502,17 @@ class PolicyInformationPointAttributeBrokerTests {
                     ControllablePip.emitToAll(Value.of("ready"));
                     Awaitility.await().atMost(Duration.ofSeconds(2))
                             .until(() -> maps.stream().anyMatch(notification -> notification.containsKey(extra)));
-                    assertThat(maps).extracting(Map::keySet).containsExactly(initial, initial, initial, expanded);
-                    assertThat(maps.get(2)).containsOnlyKeys(department).extractingByKey(department)
-                            .extracting(AttributeBinding::value).isEqualTo(Value.of("legal"));
-                    assertThat(maps.getLast().get(department).value()).isEqualTo(Value.of("legal"));
+                    // The update may come alone or together with the first value of the new dependency.
+                    val beforeDiscovery = maps.subList(0, 2);
+                    val afterDiscovery  = maps.subList(2, maps.size());
+                    assertThat(beforeDiscovery).extracting(notification -> notification.get(department).value())
+                            .containsExactly(Value.of("HR"), Value.of("IT"));
+                    assertThat(afterDiscovery).isNotEmpty()
+                            .allSatisfy(notification -> assertThat(notification.get(department).value())
+                                    .isEqualTo(Value.of("legal")));
+                    assertThat(maps.subList(0, maps.size() - 1))
+                            .allSatisfy(notification -> assertThat(notification).containsOnlyKeys(department));
+                    assertThat(maps.getLast().get(extra).value()).isEqualTo(Value.of("ready"));
                 } finally {
                     proceed.countDown();
                 }
