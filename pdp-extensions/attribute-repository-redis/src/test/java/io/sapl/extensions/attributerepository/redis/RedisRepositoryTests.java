@@ -27,12 +27,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
@@ -68,6 +72,7 @@ import lombok.val;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.awaitility.Awaitility.await;
 
 @Testcontainers
@@ -80,9 +85,9 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     private static final AtomicInteger     INSTANCES = new AtomicInteger();
     private static final List<RedisClient> CLIENTS   = new CopyOnWriteArrayList<>();
 
-    private final String                                      prefix         = "test_" + INSTANCES.incrementAndGet();
-    private final Map<RepositoryStore, SwitchableConnections> connections    = new ConcurrentHashMap<>();
-    private final AtomicInteger                               pubSubFailures = new AtomicInteger();
+    private final String                                      prefix        = "test_" + INSTANCES.incrementAndGet();
+    private final Map<RepositoryStore, SwitchableConnections> connections   = new ConcurrentHashMap<>();
+    private final AtomicReference<Throwable>                  pubSubFailure = new AtomicReference<>();
 
     @AfterAll
     static void shutDownClients() {
@@ -91,7 +96,7 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
 
     @Override
     protected RepositoryStore newStore() {
-        val switchable = new SwitchableConnections(newClient(), pubSubFailures);
+        val switchable = new SwitchableConnections(newClient(), pubSubFailure);
         val store      = new RedisRepositoryStore(switchable, prefix);
         connections.put(store, switchable);
         return store;
@@ -183,7 +188,7 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("Trimming keeps every record whose retention has not passed, behind many that have")
     void whenManyOldRecordsThenYoungerRecordsStay() {
-        val store = new RedisRepositoryStore(new SwitchableConnections(newClient(), new AtomicInteger()), prefix,
+        val store = new RedisRepositoryStore(new SwitchableConnections(newClient(), new AtomicReference<>()), prefix,
                 Duration.ofMillis(1500), RedisRepositoryStore.DEFAULT_RECEIPT_RETENTION);
         try {
             for (var i = 0; i < 150; i++) {
@@ -205,7 +210,7 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A receipt kept for less than a millisecond is kept for one, so that the commit succeeds")
     void whenReceiptRetentionBelowMillisecondThenCommitSucceeds() {
-        val store = new RedisRepositoryStore(new SwitchableConnections(newClient(), new AtomicInteger()), prefix,
+        val store = new RedisRepositoryStore(new SwitchableConnections(newClient(), new AtomicReference<>()), prefix,
                 RedisRepositoryStore.DEFAULT_RETENTION, Duration.ofNanos(999_999));
         try {
             assertThat(store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(1);
@@ -214,10 +219,16 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
         }
     }
 
-    @Test
+    static Stream<Arguments> unexpectedFailures() {
+        return Stream.of(arguments("an exception", new IllegalStateException("The test failed the subscription.")),
+                arguments("an error", new AssertionError("The test failed the subscription.")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unexpectedFailures")
     @DisplayName("A subscription that fails once with an unexpected failure is tried again, so hints keep coming")
-    void whenSubscriptionFailsOnceThenHintsStillArrive() {
-        pubSubFailures.set(1);
+    void whenSubscriptionFailsOnceThenHintsStillArrive(String ignored, Throwable failure) {
+        pubSubFailure.set(failure);
         val reader = application(Recorder.recording(), USUAL_CAPACITY, Duration.ofHours(1));
         reader.subscribe(A);
         application(Recorder.recording()).publish(new Put(A, Value.of(1)));
@@ -302,13 +313,13 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     private static final class SwitchableConnections implements RedisRepositoryStore.Connections {
 
         private final RedisRepositoryStore.Connections opened;
-        private final AtomicInteger                    pubSubFailures;
+        private final AtomicReference<Throwable>       pubSubFailure;
         private final AtomicBoolean                    reachable = new AtomicBoolean(true);
         private final List<AutoCloseable>              created   = new CopyOnWriteArrayList<>();
 
-        SwitchableConnections(RedisClient client, AtomicInteger pubSubFailures) {
-            this.opened         = RedisRepositoryStore.connectionsOf(client);
-            this.pubSubFailures = pubSubFailures;
+        SwitchableConnections(RedisClient client, AtomicReference<Throwable> pubSubFailure) {
+            this.opened        = RedisRepositoryStore.connectionsOf(client);
+            this.pubSubFailure = pubSubFailure;
         }
 
         @Override
@@ -322,8 +333,12 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
         @Override
         public StatefulRedisPubSubConnection<String, String> connectPubSub() {
             requireReachable();
-            if (pubSubFailures.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
-                throw new IllegalStateException("The test failed the subscription once.");
+            switch (pubSubFailure.getAndSet(null)) {
+            case Error error                -> throw error;
+            case RuntimeException exception -> throw exception;
+            case null, default              -> {
+                // no failure to inject
+            }
             }
             val connection = opened.connectPubSub();
             created.add(connection);

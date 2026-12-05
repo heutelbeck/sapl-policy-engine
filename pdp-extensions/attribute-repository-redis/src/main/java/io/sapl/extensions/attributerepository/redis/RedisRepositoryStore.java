@@ -374,7 +374,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
                 events.mayHaveMissed();
                 delay = FIRST_RETRY;
                 watchConnection(pubSub);
-            } catch (RuntimeException e) {
+            } catch (Throwable e) { // NOSONAR the subscriber survives every failure, an Error included
                 if (closed) {
                     return;
                 }
