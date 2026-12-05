@@ -941,4 +941,95 @@ class InMemoryAttributeRepositoryTests {
             assertThat(listener.received()).hasSize(1);
         }
     }
+
+    @Nested
+    @DisplayName("reading")
+    class Reading {
+
+        private static final AttributeAddress OTHER = new AttributeAddress(null, "test.a", List.of(), "other");
+
+        private AttributeRepositoryReader reader() {
+            return (AttributeRepositoryReader) repository;
+        }
+
+        @Test
+        @DisplayName("an address with a value reads as present, one without as absent")
+        void whenReadThenPresentOrAbsent() {
+            putAndWait(repository, A, 1);
+
+            assertThat(List.of(reader().get(A), reader().get(B))).containsExactly(present(1), ABSENT);
+        }
+
+        @Test
+        @DisplayName("a read reflects every transaction published before it, also one still waiting")
+        void whenTransactionWaitingThenReadReflectsIt() {
+            holdWorker();
+            repository.put(A, Value.of(1));
+
+            val read = CompletableFuture.supplyAsync(() -> reader().get(A),
+                    Executors.newVirtualThreadPerTaskExecutor());
+            pause();
+            listener.release();
+
+            assertThat(read).succeedsWithin(WAIT).isEqualTo(present(1));
+        }
+
+        @Test
+        @DisplayName("the values of a PDP id are listed page by page in a fixed order and counted, without those of another PDP id")
+        void whenListedThenPagesInOrderOfOnePdpId() {
+            for (val address : List.of(C, A, OTHER, B)) {
+                putAndWait(repository, address, 1);
+            }
+
+            assertThat(List.<Map<AttributeAddress, Value>>of(reader().list(A.pdpId(), 0, 2),
+                    reader().list(A.pdpId(), 2, 2)))
+                    .containsExactly(Map.of(A, Value.of(1), B, Value.of(1)), Map.of(C, Value.of(1)));
+            assertThat(List.copyOf(reader().list(A.pdpId(), 0, 3).keySet())).containsExactly(A, B, C);
+            assertThat(List.of(reader().count(A.pdpId()), reader().count(OTHER.pdpId()))).containsExactly(3L, 1L);
+        }
+
+        @ParameterizedTest(name = "offset {0} and limit {1}")
+        @MethodSource("invalidPages")
+        @DisplayName("a page with a negative offset or a limit below one is a programming error")
+        void whenPageInvalidThenThrows(int offset, int limit) {
+            val pdpId = A.pdpId();
+
+            assertThatThrownBy(() -> reader().list(pdpId, offset, limit)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(InMemoryAttributeRepository.ERROR_INVALID_PAGE.formatted(offset, limit));
+        }
+
+        static Stream<Arguments> invalidPages() {
+            return Stream.of(arguments(-1, 1), arguments(0, 0));
+        }
+
+        @Test
+        @DisplayName("after close an address reads as unavailable, and listing and counting fail as unavailable")
+        void whenClosedThenReadsUnavailable() {
+            putAndWait(repository, A, 1);
+            repository.close();
+            awaitStopped(repository);
+            val pdpId = A.pdpId();
+
+            assertThat(reader().get(A)).isInstanceOf(Unavailable.class);
+            assertThatThrownBy(() -> reader().list(pdpId, 0, 1))
+                    .isInstanceOf(AttributeRepositoryUnavailableException.class)
+                    .hasMessage(InMemoryAttributeRepository.ERROR_CLOSED);
+            assertThatThrownBy(() -> reader().count(pdpId)).isInstanceOf(AttributeRepositoryUnavailableException.class);
+        }
+
+        @Test
+        @DisplayName("a read handed over after close, while the worker is still busy, is answered as unavailable and does not wait forever")
+        void whenReadAfterCloseWhileWorkerBusyThenAnsweredUnavailable() {
+            putAndWait(repository, A, 1);
+            holdWorker();
+            repository.close();
+
+            val read = CompletableFuture.supplyAsync(() -> reader().get(A),
+                    Executors.newVirtualThreadPerTaskExecutor());
+            pause();
+            listener.release();
+
+            assertThat(read).succeedsWithin(WAIT).isInstanceOf(Unavailable.class);
+        }
+    }
 }
