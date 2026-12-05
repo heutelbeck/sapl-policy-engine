@@ -231,6 +231,23 @@ sapl
 
 The server loads all bundles from the `bundles/` directory and watches for changes. When you replace a bundle file, the server reloads it automatically.
 
+### APIs of the server
+
+The server offers two APIs, both on by default:
+
+| API | Paths | Turn off |
+|-----|-------|----------|
+| PDP API: the SAPL HTTP API, the OpenID Authorization API and RSocket | `/api/pdp/*`, `/access/v1/*`, RSocket port | `--no-pdp-api` or `io.sapl.node.pdp-api.enabled=false` |
+| Attribute API: changes and reads the attribute values of the PDP ids | `/api/attributes` | `--no-attribute-api` or `io.sapl.attribute-api.enabled=false` |
+
+A turned off API answers `404` and is left out of the API reference at `/scalar`. The configuration of the PDPs is loaded in any case, so a node with only the Attribute API is administered with the same bundles and extensions as one that decides:
+
+```shell
+sapl server --no-pdp-api
+```
+
+Such a node warns at start that a PDP id without a database in `ext-attributerepository.json` keeps its values in the memory of this node, where no client gets a decision from them. See the README of `sapl-attribute-api` for the requests.
+
 ## CLI Reference
 
 SAPL Node includes CLI tools that run without starting the server.
