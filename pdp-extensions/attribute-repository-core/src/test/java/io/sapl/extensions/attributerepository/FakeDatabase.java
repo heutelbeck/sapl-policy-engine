@@ -201,6 +201,7 @@ final class FakeDatabase {
         final CountDownLatch                  commitEntered  = new CountDownLatch(1);
         final AtomicReference<CountDownLatch> commitGate     = new AtomicReference<>();
         final AtomicReference<Error>          commitError    = new AtomicReference<>();
+        final AtomicBoolean                   endingDelayed  = new AtomicBoolean();
 
         @Override
         public void watch(Events events) {
@@ -229,7 +230,9 @@ final class FakeDatabase {
         @Override
         public void endDue(String pdpId) {
             requireReachable();
-            FakeDatabase.this.endDue(pdpId);
+            if (!endingDelayed.get()) {
+                FakeDatabase.this.endDue(pdpId);
+            }
         }
 
         @Override

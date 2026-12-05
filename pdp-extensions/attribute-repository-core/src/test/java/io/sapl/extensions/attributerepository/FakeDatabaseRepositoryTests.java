@@ -36,9 +36,11 @@ import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 
+import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -180,6 +182,32 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         store.commitError.set(new AssertionError("The test failed the commit with an error."));
         store.unreachable.set(false);
         assertThat(result).succeedsWithin(WAIT).isEqualTo(APPLIED);
+    }
+
+    @Test
+    @DisplayName("A transaction whose first commit fails with an error is held, and a later one is not mistaken for it")
+    void whenFirstCommitFailsWithErrorThenEachTransactionAnsweredForItself() {
+        val application = application(Recorder.recording());
+        val store       = (FakeDatabase.Store) application.store();
+        store.commitError.set(new AssertionError("The test failed the commit with an error."));
+        val first  = new CompletableFuture<PublishResult>();
+        val second = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), first::complete);
+        application.repository().publish(Transaction.of(new Put(B, Value.of(2))), second::complete);
+        assertThat(first).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        assertThat(application(Recorder.recording()).subscribe(A, B)).isEqualTo(Map.of(A, present(1), B, present(2)));
+    }
+
+    @Test
+    @DisplayName("A value whose time to live has passed is answered absent although the database has not ended it yet")
+    void whenValueDueButNotEndedThenAnsweredAbsent() {
+        val writer = application(Recorder.recording());
+        writer.publish(new Put(A, Value.of(1), new TimeToLive.Limited(Duration.ofMillis(1))));
+        val reader = application(Recorder.recording());
+        ((FakeDatabase.Store) reader.store()).endingDelayed.set(true);
+        await().pollDelay(Duration.ofMillis(20)).atMost(WAIT).until(() -> true);
+        assertThat(reader.subscribe(A)).isEqualTo(Map.of(A, ABSENT));
     }
 
     @Test

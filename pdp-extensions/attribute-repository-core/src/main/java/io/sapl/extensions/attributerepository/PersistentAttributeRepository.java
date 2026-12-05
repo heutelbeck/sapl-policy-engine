@@ -60,6 +60,7 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
+import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
@@ -448,13 +449,13 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             final long sequenceNumber;
             try {
                 sequenceNumber = commitHead();
-            } catch (RuntimeException e) {
+            } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
                 becomeUnreachable(e);
                 return;
             }
             try {
                 catchUpThrough(pdpIdOf(operations), sequenceNumber);
-            } catch (RuntimeException e) {
+            } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
                 becomeUnreachable(e);
             }
         } else {
@@ -551,7 +552,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
                 throw new IllegalStateException(ERROR_RECORDS_KEEP_MISSING.formatted(pdpId));
             }
             return false;
-        } catch (RuntimeException e) {
+        } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
             becomeUnreachable(e);
             return false;
         }
@@ -615,7 +616,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
                 recorded.transactions().forEach(transaction -> report(pdpId, transaction));
                 more = recorded.more();
             }
-        } catch (RuntimeException e) {
+        } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
             becomeUnreachable(e);
         }
     }
@@ -656,7 +657,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     private void endDue(String pdpId) {
         try {
             store.endDue(pdpId);
-        } catch (RuntimeException e) {
+        } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
             becomeUnreachable(e);
         }
     }
@@ -700,7 +701,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
      * Holds the published transactions until the database can be reached
      * again, and reports every subscribed address unavailable.
      */
-    private void becomeUnreachable(RuntimeException failure) {
+    private void becomeUnreachable(Throwable failure) {
         if (reachable) {
             reachable  = false;
             retryDelay = firstRetryDelay;
@@ -758,7 +759,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
                 takeOver(groupRead.read().values(), changes);
             }
             report(Map.copyOf(changes));
-        } catch (RuntimeException e) {
+        } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
             becomeUnreachable(e);
         } finally {
             committed.forEach(apply -> answer(apply, APPLIED));
@@ -813,8 +814,9 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             if (subscriptionCounts.containsKey(address)) {
                 val before = attributeValues.get(address);
                 remember(address, stored, readStartedAt);
-                if (!stored.value().equals(before)) {
-                    changes.put(address, stored.value());
+                val after = attributeValues.get(address);
+                if (!after.equals(before)) {
+                    changes.put(address, after);
                 }
             }
         });
@@ -824,15 +826,19 @@ public final class PersistentAttributeRepository implements AttributeRepository 
      * Takes over a stored value. Its time to live counts from when the read
      * that told it started, so that the time the read took does not lengthen
      * it. A time to live longer than a year is looked at again after a year.
+     * A value whose time to live has passed is absent, and the repository
+     * asks the database to end it.
      */
     private void remember(AttributeAddress address, StoredValue stored, long readAt) {
-        attributeValues.put(address, stored.value());
         val timeToLive = stored.timeToLive();
         if (timeToLive == null) {
+            attributeValues.put(address, stored.value());
             forgetDeadline(address);
         } else if (timeToLive.isNegative() || timeToLive.isZero()) {
+            attributeValues.put(address, ABSENT);
             setDeadline(address, readAt);
         } else {
+            attributeValues.put(address, stored.value());
             setDeadline(address, readAt + cappedNanos(timeToLive));
         }
     }
