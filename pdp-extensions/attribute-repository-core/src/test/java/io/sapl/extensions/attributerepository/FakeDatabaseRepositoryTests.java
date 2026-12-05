@@ -19,6 +19,10 @@ package io.sapl.extensions.attributerepository;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +34,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.Transaction;
 import lombok.val;
 
@@ -134,5 +139,48 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
                 arguments("negative first retry delay", second, Duration.ofMillis(-1), second),
                 arguments("zero longest retry delay", second, Duration.ZERO, Duration.ZERO),
                 arguments("first retry delay longer than the longest", second, second.multipliedBy(2), second));
+    }
+
+    @Test
+    @DisplayName("A held transaction being committed again does not count as waiting")
+    void whenHeldTransactionRetriedThenItDoesNotTakeTheOnlyPlace() throws InterruptedException {
+        val application = application(Recorder.recording(), 1);
+        val store       = (FakeDatabase.Store) application.store();
+        val gate        = new CountDownLatch(1);
+        application.subscribe(B);
+        store.unreachable.set(true);
+        val first = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), first::complete);
+        await().atMost(WAIT).until(() -> !application.recorder().changesOf(B).isEmpty());
+        store.commitGate.set(gate);
+        store.unreachable.set(false);
+        assertThat(store.commitEntered.await(WAIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        val second = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(B, Value.of(2))), second::complete);
+        assertThat(second).isNotDone();
+        gate.countDown();
+        assertThat(first).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
+    }
+
+    @Test
+    @DisplayName("A PDP id whose transactions never stop coming does not keep close waiting")
+    void whenWritesNeverStopThenCloseStillHappens() {
+        val reader = application(Recorder.recording());
+        reader.subscribe(A);
+        val writing = new AtomicBoolean(true);
+        val writer  = Thread.ofVirtual().start(() -> {
+                        for (var i = 0; writing.get(); i++) {
+                            database.commitOutside(PDP_ID, new Put(A, Value.of(i)));
+                        }
+                    });
+        try {
+            await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).size() > 100);
+            reader.repository().close();
+            await().atMost(WAIT).until(() -> ((FakeDatabase.Store) reader.store()).closed.get());
+        } finally {
+            writing.set(false);
+            writer.interrupt();
+        }
     }
 }

@@ -26,8 +26,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.jspecify.annotations.Nullable;
 
@@ -206,9 +208,11 @@ final class FakeDatabase {
     /** The store of one application. */
     final class Store implements RepositoryStore {
 
-        final AtomicBoolean unreachable    = new AtomicBoolean();
-        final AtomicBoolean loseNextAnswer = new AtomicBoolean();
-        final AtomicBoolean closed         = new AtomicBoolean();
+        final AtomicBoolean                   unreachable    = new AtomicBoolean();
+        final AtomicBoolean                   loseNextAnswer = new AtomicBoolean();
+        final AtomicBoolean                   closed         = new AtomicBoolean();
+        final CountDownLatch                  commitEntered  = new CountDownLatch(1);
+        final AtomicReference<CountDownLatch> commitGate     = new AtomicReference<>();
 
         @Override
         public void watch(Events events) {
@@ -218,6 +222,8 @@ final class FakeDatabase {
         @Override
         public long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations) {
             requireReachable();
+            commitEntered.countDown();
+            awaitGate();
             synchronized (FakeDatabase.this) {
                 val sequenceNumber = FakeDatabase.this.commit(transactionId, pdpId, operations, true);
                 if (loseNextAnswer.getAndSet(false)) {
@@ -249,6 +255,19 @@ final class FakeDatabase {
         @Override
         public void close() {
             closed.set(true);
+        }
+
+        /** Waits until the test opens the gate, if it closed one. */
+        private void awaitGate() {
+            val gate = commitGate.get();
+            if (gate == null) {
+                return;
+            }
+            try {
+                gate.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
 
         private void requireReachable() {
