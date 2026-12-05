@@ -27,6 +27,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.NullValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
@@ -36,6 +37,7 @@ import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeValue;
+import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.RepositoryStore.StoredValue;
 import lombok.experimental.UtilityClass;
@@ -123,7 +125,7 @@ public class RecordEncoding {
      * @param pdpId the PDP id of the record
      * @param nowMicros the time of the database clock when the record was read
      * @return the value of every changed address afterwards, or {@code null}
-     * if the record cannot be read
+     * if the record or one of its changes cannot be read
      */
     public static @Nullable Map<AttributeAddress, StoredValue> decodeChanges(String json, String pdpId,
             long nowMicros) {
@@ -139,8 +141,12 @@ public class RecordEncoding {
             if (address == null) {
                 return null;
             }
+            val stored = decodeChange(object, nowMicros);
+            if (stored == null) {
+                return null;
+            }
             changes.remove(address);
-            changes.put(address, decodeChange(object, nowMicros));
+            changes.put(address, stored);
         }
         return changes;
     }
@@ -152,8 +158,10 @@ public class RecordEncoding {
      * @return the stored value with the time to live it still has
      */
     public static StoredValue stored(AttributeValue value, @Nullable Long expiresAtMicros, long nowMicros) {
-        return new StoredValue(value,
-                expiresAtMicros == null ? null : Duration.of(expiresAtMicros - nowMicros, ChronoUnit.MICROS));
+        if (expiresAtMicros == null) {
+            return new StoredValue(value, null);
+        }
+        return new StoredValue(value, Duration.of(Math.subtractExact(expiresAtMicros, nowMicros), ChronoUnit.MICROS));
     }
 
     /** A positive time to live below one microsecond still lives one microsecond. */
@@ -162,11 +170,33 @@ public class RecordEncoding {
         return duration.toNanos() % 1000 == 0 ? micros : micros + 1;
     }
 
-    private static StoredValue decodeChange(ObjectValue change, long nowMicros) {
-        if (!(change.get(VALUE) instanceof TextValue(var text))) {
+    /**
+     * @return the value of a change, or {@code null} if a member is missing or
+     * not written as {@link #change(String, Value, Long)} writes it
+     */
+    private static @Nullable StoredValue decodeChange(ObjectValue change, long nowMicros) {
+        val value     = change.get(VALUE);
+        val expiresAt = change.get(EXPIRES_AT);
+        if (value instanceof NullValue && expiresAt instanceof NullValue) {
             return StoredValue.ABSENT;
         }
-        val expiresAt = change.get(EXPIRES_AT) instanceof NumberValue(var micros) ? micros.longValue() : null;
-        return stored(AttributeEncoding.valueFromText(text), expiresAt, nowMicros);
+        if (!(value instanceof TextValue(var text))) {
+            return null;
+        }
+        val decoded = AttributeEncoding.valueFromText(text);
+        if (decoded instanceof Unavailable) {
+            return null;
+        }
+        if (expiresAt instanceof NullValue) {
+            return stored(decoded, null, nowMicros);
+        }
+        if (!(expiresAt instanceof NumberValue(var micros))) {
+            return null;
+        }
+        try {
+            return stored(decoded, micros.longValueExact(), nowMicros);
+        } catch (ArithmeticException e) {
+            return null;
+        }
     }
 }
