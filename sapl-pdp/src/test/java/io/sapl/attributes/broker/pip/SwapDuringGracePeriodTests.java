@@ -38,16 +38,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Exercises a swap that runs while an attribute subscription sits in its
- * refcount-zero grace period, the path on which {@code migrate} promotes a
- * replacement with no inherited subscribers and {@code reclaimIfOrphaned} must
- * reclaim it. This is a regression guard for the swap-during-grace-period path and the
- * opens/closes balance invariant. It does not by itself isolate the underlying
- * race (the leak it guards against was confirmed by code inspection, and the
- * reclaim is applied defensively).
+ * A swap while an attribute subscription without subscribers waits out its
+ * grace period. Nobody depends on it, so the swap releases its source and opens
+ * no replacement for it.
  */
-@DisplayName("A swap during the grace period keeps the opens and closes of PIP streams balanced")
+@DisplayName("A swap during the grace period")
 class SwapDuringGracePeriodTests {
+
+    // Long enough that the swap falls into it.
+    private static final Duration GRACE_PERIOD = Duration.ofSeconds(1);
 
     @PolicyInformationPoint(name = "reclaim")
     public static class CountingPip {
@@ -67,14 +66,14 @@ class SwapDuringGracePeriodTests {
     private static AttributeFinderInvocation envInvocation(String fqn) {
         val invocation = new AttributeFinderInvocation("test-pdp", fqn, List.of(),
                 new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100),
-                        Duration.ofMillis(200), 0L, false),
+                        GRACE_PERIOD, 0L, false),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
         return invocation;
     }
 
     @Test
-    @DisplayName("opened PIP streams are eventually all closed after a swap during the grace period")
-    void whenSwapDuringGracePeriodThenStreamsBalance() {
+    @DisplayName("releases the source of an attribute subscription in its grace period at once and opens no replacement")
+    void whenSwapDuringGracePeriodThenItsSourceIsReleasedAtOnce() {
         CountingPip.OPENS.set(0);
         CountingPip.CLOSES.set(0);
         try (val broker = new PolicyInformationPointAttributeBroker()) {
@@ -82,13 +81,17 @@ class SwapDuringGracePeriodTests {
             val invocation = envInvocation("reclaim.latest");
 
             val subscription = broker.open("s1", Set.of(invocation), bindings -> Set.of(invocation));
-            Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> CountingPip.OPENS.get() >= 1);
+            Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> CountingPip.OPENS.get() == 1);
 
             subscription.close();
+            assertThat(broker.attributeSubscriptionCount()).isOne();
             broker.swap(handle, new CountingPip());
 
-            Awaitility.await().atMost(Duration.ofSeconds(3))
-                    .untilAsserted(() -> assertThat(CountingPip.CLOSES.get()).isEqualTo(CountingPip.OPENS.get()));
+            assertThat(broker.attributeSubscriptionCount()).isZero();
+            Awaitility.await().atMost(Duration.ofSeconds(2)).until(() -> CountingPip.CLOSES.get() == 1);
+            // Not even the end of the grace period brings up a replacement.
+            Awaitility.await().during(GRACE_PERIOD.multipliedBy(3).dividedBy(2)).atMost(Duration.ofSeconds(5))
+                    .until(() -> CountingPip.OPENS.get() == 1 && broker.attributeSubscriptionCount() == 0);
         }
     }
 }

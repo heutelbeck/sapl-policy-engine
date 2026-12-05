@@ -186,13 +186,14 @@ class AttributeSourceConnectionTests {
                     release.complete(null);
                 }
                 earlier.get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
+                // Once the obsolete stream is closed, nothing it read can still reach a subscriber.
+                await().atMost(LIMIT).until(() -> closes.get() == 1);
                 val late = new CopyOnWriteArrayList<Value>();
                 try (val joiner = broker.open("late", Set.of(invocation), inputs -> {
                     late.add(inputs.get(invocation).value());
                     return Set.of(invocation);
                 })) {
                     assertThat(late).containsExactly(Value.TRUE);
-                    assertThat(closes).hasValue(1);
                     assertThat(values).containsExactly(Value.TRUE);
                 }
             }
@@ -256,11 +257,12 @@ class AttributeSourceConnectionTests {
     void whenASubscriberRenewsTheGracePeriodThenAnOlderElapsingOneLeavesItsAttributeSubscriptionOpen()
             throws Exception {
         val invocation = invocation("palette.color", Duration.ofMillis(750));
-        val opens      = new AtomicInteger();
+        val streams    = new CopyOnWriteArrayList<LatestSlotStream<Value>>();
         try (val broker = new PolicyInformationPointAttributeBroker()) {
             broker.load(new Palette(() -> {
-                opens.incrementAndGet();
-                return new LatestSlotStream<>();
+                val stream = new LatestSlotStream<Value>();
+                streams.add(stream);
+                return stream;
             }));
             val type      = PolicyInformationPointAttributeBroker.class;
             val lookup    = privateLookupIn(type, lookup());
@@ -268,19 +270,26 @@ class AttributeSourceConnectionTests {
             val scheduler = (ScheduledExecutorService) lookup
                     .findVarHandle(type, "gracePeriodScheduler", ScheduledExecutorService.class).get(broker);
             val first     = broker.open("first", Set.of(invocation), ignored -> Set.of(invocation));
-            first.close();
+            // Held from before the grace period starts, so its timer cannot end it before it is renewed.
             lock.lock();
             try {
-                // The timer is running and waiting to enter. Reuse and release the same source while it is queued.
+                first.close();
                 await().atMost(LIMIT).until(lock::hasQueuedThreads);
+                // The timer waits to enter. Reuse and release the same source while it is queued.
                 broker.open("second", Set.of(invocation), ignored -> Set.of(invocation)).close();
             } finally {
                 lock.unlock();
             }
             // The single scheduler runs this immediate task after the old expiry and ahead of the renewed grace period.
             scheduler.submit(() -> {}).get(LIMIT.toMillis(), TimeUnit.MILLISECONDS);
-            try (val third = broker.open("third", Set.of(invocation), ignored -> Set.of(invocation))) {
-                assertThat(opens).hasValue(1);
+            val received = new CopyOnWriteArrayList<Value>();
+            try (val third = broker.open("third", Set.of(invocation), inputs -> {
+                received.add(inputs.get(invocation).value());
+                return Set.of(invocation);
+            })) {
+                streams.getFirst().put(Value.TRUE);
+                await().atMost(LIMIT).until(() -> received.contains(Value.TRUE));
+                assertThat(streams).hasSize(1);
             }
         }
     }
