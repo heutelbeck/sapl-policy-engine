@@ -2,15 +2,26 @@
 
 ## Overview
 
-The Mongo attribute repository extension stores the attributes of a PDP in a MongoDB database. All SAPL Node or PDP instances that share the database see the same attributes and are notified about changes via Change Streams. It is intended to be used with the Attribute API Server, either embedded in the SAPL Node or as a standalone server.
+The Mongo attribute repository extension stores the attributes of a PDP in a MongoDB database. All SAPL Node or PDP instances that share the database see the same attributes. Every change is recorded as a transaction with a sequence number per PDP id, and every instance reports the transactions in this order. Instances learn of new transactions through a change stream and also look for them every second. It is intended to be used with the Attribute API Server, either embedded in the SAPL Node or as a standalone server.
 
 ## Setup
 
-The database must be prepared before its first use. The setup is separated into mandatory and optional steps. The PDP ignores expired attributes and deletes them from the Collection when their TTL expires while it is running. The TTL index also deletes attributes that expire while no PDP is running.
+The repository creates its indexes when it connects. Every collection name starts with the collection prefix, `sapl_attributes` by default:
+
+| Collection | Holds |
+|------------|-------|
+| `<prefix>_values` | The attribute values, one document per address and PDP id |
+| `<prefix>_transactions` | The record of every transaction, kept for one hour |
+| `<prefix>_sequence_numbers` | The last sequence number per PDP id |
+| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days |
+
+The database decides when a time to live ends, but by a recorded transaction, not by a TTL index. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. Never delete documents of the collections directly. A value deleted without a record stays with every instance that watches it.
+
+Values in a collection of an earlier version of this extension are not taken over.
 
 ### Mandatory steps
 
-Add a replica set config to the `mongod.conf`:
+The extension needs a replica set, for transactions and change streams. Add a replica set config to the `mongod.conf`:
 
 **mongod.conf**:
 ```yaml
@@ -20,35 +31,6 @@ replication:
 
 Restart MongoDB and initiate the replica set once within `mongosh` with `rs.initiate()`.
 
-### Optional steps
-
-The following steps are optional but should be considered depending on the environment.
-
-1. The indexes are created automatically on startup. If you want to create them manually, you can use the following statements within `mongosh`. Replace `attributes` with your `collectionName` if you changed it.
-
-    ```js
-    db.attributes.createIndex(
-      { pdpId: 1, name: 1, entity: 1, arguments: 1 },
-      { unique: true }
-    )
-    db.attributes.createIndex(
-      { expiresAt: 1 },
-      { expireAfterSeconds: 0 }
-    )
-    ```
-
-    The unique index prevents duplicate attributes when several instances write the same attribute at the same time. The TTL index deletes expired attributes, even if no PDP is running.
-
-2. You can set an expiry for pre- and post-images (MongoDB 6.0 or later, requires admin privileges). This setting is cluster-wide, not per collection. If the cluster is shared with other applications that also rely on change stream pre- and post-images, coordinate this value with them before changing it.
-
-    The extension only needs pre- and post-images for a short period. A shorter period keeps the used
-    disk space low. You can set it within `mongosh`:
-
-    ```js
-    db.adminCommand({ setClusterParameter: { changeStreamOptions: { preAndPostImages: { expireAfterSeconds: 120 } } } })
-    ```
-
-
 ## Configuration
 
 1. Include the extension into the `pom.xml` of the PDP. The SAPL Node has it already included.
@@ -56,7 +38,7 @@ The following steps are optional but should be considered depending on the envir
    <dependency>
      <groupId>io.sapl</groupId>
      <artifactId>attribute-repository-mongo</artifactId>
-     <version>4.2.0-SNAPSHOT</version>
+     <version>5.0.0-SNAPSHOT</version>
    </dependency>
    ```
 
@@ -71,7 +53,7 @@ The following steps are optional but should be considered depending on the envir
     | `password` | no | | Password of the user. Only mandatory when user is set. |
     | `database` | yes | | Database that stores the attributes |
     | `authDatabase` | no | | Database that authenticates the user, Only used with `username`. If not set, `database` is used as default. |
-    | `collectionName` | no | `attributes` | Collection name, must match `[A-Za-z_][A-Za-z0-9_]*` |
+    | `collectionName` | no | `sapl_attributes` | Prefix of the collections, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
 
 ### Examples
 
@@ -99,7 +81,7 @@ A full and recommended configuration. The credentials are stored in the secrets 
     "port": 27017,
     "database": "sapl",
     "authDatabase": "admin",
-    "collectionName": "attributes"
+    "collectionName": "sapl_attributes"
 }
 ```
 

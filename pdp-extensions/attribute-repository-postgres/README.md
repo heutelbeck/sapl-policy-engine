@@ -2,23 +2,30 @@
 
 ## Overview
 
-The Postgres attribute repository extension stores the attributes of a PDP in a PostgreSQL database. All SAPL Node or PDP instances that share the database see the same attributes and are notified about changes via `LISTEN` and `NOTIFY`. It is intended to be used with the Attribute API Server, either embedded in the SAPL Node or as a standalone server.
+The Postgres attribute repository extension stores the attributes of a PDP in a PostgreSQL database. All SAPL Node or PDP instances that share the database see the same attributes. Every change is recorded as a transaction with a sequence number per PDP id, and every instance reports the transactions in this order. Instances learn of new transactions through `LISTEN` and `NOTIFY` and also look for them every second. It is intended to be used with the Attribute API Server, either embedded in the SAPL Node or as a standalone server.
 
 ## Setup
 
-The database must be prepared before its first use. The setup is separated into mandatory, recommended and optional steps. The PDP ignores expired attributes and deletes them from the table when their TTL expires while it is running. Attributes that expire while no PDP is running remain in the table. The extension `pg_cron` is highly recommended to remove them with a cleanup job.
+The repository creates its tables and functions when it first connects. Every name starts with the table prefix, `sapl_attributes` by default:
+
+| Name | Holds |
+|------|-------|
+| `<prefix>_values` | The attribute values, one row per address and PDP id |
+| `<prefix>_transactions` | The record of every transaction, kept for one hour |
+| `<prefix>_sequence_numbers` | The last sequence number per PDP id |
+| `<prefix>_receipts` | The sequence number of every committed transaction id, kept for seven days |
+
+The database decides when a time to live ends. A running instance ends the values it watches when they are due. Values of addresses nobody watches end when the next instance looks at them. The extension `pg_cron` is recommended to end them and to delete old records at an interval, also while no instance runs.
+
+Values in a table of an earlier version of this extension are not taken over.
 
 ### Mandatory steps
 
-The following steps must be executed before usage: 
+1. Create a database, e.g. `CREATE DATABASE sapl_attributes;`
 
-1. Create a database e.g. `CREATE DATABASE sapl_attributes;`
-
-2. If the table is created automatically, the role needs the privilege to create tables in the schema `GRANT CREATE, USAGE ON SCHEMA public TO <role>;`. Since PostgreSQL 15 this privilege is no longer granted by default.
+2. The role needs the privilege to create tables and functions in the schema: `GRANT CREATE, USAGE ON SCHEMA public TO <role>;`. Since PostgreSQL 15 this privilege is no longer granted by default.
 
 ### Recommended steps
-
-The following steps are highly recommended to execute before usage:
 
 1. Add the line `cron.database_name = 'sapl_attributes'` to the file `postgresql.conf`. This sets the default name for the cronjob database.
 
@@ -26,52 +33,20 @@ The following steps are highly recommended to execute before usage:
 
 3. Connect as a superuser to the database `sapl_attributes` and activate the extension: `CREATE EXTENSION pg_cron;`
 
-4. Grant a PostgreSQL role privileges to use the schema `GRANT USAGE ON SCHEMA cron TO <role>;`.
+4. Grant the role privileges to use the schema `GRANT USAGE ON SCHEMA cron TO <role>;`.
 
-The cleanup job is scheduled automatically on startup with `cron.schedule`. It runs every minute as the application role in the database `cron.database_name`. The application role needs neither superuser nor `CREATEDB` privileges.
-
-### Optional steps
-
-The database table will be automatically created if missing during startup. If you want to create the table manually, you can use the following statement:
+5. Once an instance has created the functions, schedule the jobs as the role:
 
 ```sql
-    CREATE TABLE IF NOT EXISTS attributes (
-      id         BIGINT      GENERATED ALWAYS AS IDENTITY,
-      pdp_id     TEXT        NOT NULL,
-      name       TEXT        NOT NULL,
-      entity     JSONB,
-      arguments  JSONB       NOT NULL DEFAULT '[]',
-      value      JSONB       NOT NULL,
-      expires_at TIMESTAMPTZ,
-      CONSTRAINT attributes_pdp_id_name_entity_arguments_key
-          UNIQUE NULLS NOT DISTINCT (pdp_id, name, entity, arguments)
-    );
-```
-If you want to create the cleanup job by your own, use the following statement:
-```sql
-SELECT cron.schedule(
-    'ttl-cleanup-attributes',
-    '* * * * *',
-    $$
-    WITH deleted AS (
-        DELETE FROM attributes
-        WHERE expires_at < now()
-        RETURNING pdp_id, name, entity, arguments
-    )
-    SELECT pg_notify(
-        'attribute_changes',
-        json_build_object(
-            'pdpId', pdp_id,
-            'name', name,
-            'entity', entity,
-            'arguments', arguments
-        )::text
-    )
-    FROM deleted
-    $$
-);
+SELECT cron.schedule('sapl-attributes-end-due', '* * * * *', $$SELECT sapl_attributes_end_due_everywhere()$$);
+SELECT cron.schedule('sapl-attributes-trim', '*/10 * * * *', $$SELECT sapl_attributes_trim(interval '1 hour', interval '7 days')$$);
 ```
 
+Never delete rows of the tables directly. A value deleted without a record stays with every instance that watches it.
+
+### Writers outside SAPL
+
+Other applications change attribute values through the function `<prefix>_commit(pdp_id, transaction_id, operations)`. It takes a JSON array of operations, each `{"address": "...", "value": "...", "timeToLive": ...}`. The address and the value are JSON strings that hold their text as `AttributeEncoding` writes it, the value `null` removes the attribute and the time to live is given in microseconds or `null`. A transaction id that was committed before is not committed again, so a writer may repeat a call whose answer it lost. The transaction id may be `NULL`.
 
 ## Configuration
 
@@ -80,7 +55,7 @@ SELECT cron.schedule(
    <dependency>
      <groupId>io.sapl</groupId>
      <artifactId>attribute-repository-postgres</artifactId>
-     <version>4.2.0-SNAPSHOT</version>
+     <version>5.0.0-SNAPSHOT</version>
    </dependency>
    ```
 
@@ -94,7 +69,7 @@ SELECT cron.schedule(
     | `username` | yes | | User/Role used by the application |
     | `password` | yes | | Password of the user/role used by the application |
     | `database` | yes | | Database that stores the attributes |
-    | `tableName` | no | `attributes` | Table name for the attributes table. It must match the regex pattern`[A-Za-z_][A-Za-z0-9_]*` |
+    | `tableName` | no | `sapl_attributes` | Prefix of the tables and functions. It must match the regex pattern `[a-z_][a-z0-9_]*` and have at most 40 characters |
 
 ### Examples
 
@@ -109,7 +84,7 @@ A configuration that contains all non-secret fields:
   "host": "localhost",
   "port": 5432,
   "database": "sapl_attributes",
-  "tableName": "attributes"
+  "tableName": "sapl_attributes"
 }
 ```
 
@@ -125,7 +100,7 @@ A cleartext secrets file is only for development use. You need to set `io.sapl.p
 }
 ```
 
-A configuration without the table name. The secret file is unchanged. By default the name is `attributes`:
+A configuration without the table name. The secret file is unchanged. By default the prefix is `sapl_attributes`:
 
 **`ext-attributerepository.json`**
 ```json
