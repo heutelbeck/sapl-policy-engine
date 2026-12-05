@@ -17,6 +17,7 @@
  */
 package io.sapl.extensions.attributerepository.mongo;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Date;
@@ -29,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+import org.bson.BSONException;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.jspecify.annotations.Nullable;
@@ -129,6 +131,8 @@ public final class MongoRepositoryStore implements RepositoryStore {
     private static final int      PAGE_SIZE          = 256;
     private static final int      MOST_ENDED         = 1000;
     private static final int      MOST_ENDED_BATCHES = 10;
+    private static final long     MOST_BATCH_BYTES   = 8L * 1024 * 1024;
+    private static final long     ID_OVERHEAD_BYTES  = 64;
 
     private static final TransactionOptions WRITING = TransactionOptions.builder()
             .readPreference(ReadPreference.primary()).readConcern(ReadConcern.SNAPSHOT)
@@ -255,33 +259,58 @@ public final class MongoRepositoryStore implements RepositoryStore {
      */
     @Override
     public void endDue(String pdpId) {
-        var ended = MOST_ENDED;
-        for (var batch = 0; ended == MOST_ENDED && batch < MOST_ENDED_BATCHES; batch++) {
-            ended = inTransaction(WRITING, (session, database) -> endSomeDue(session, database, pdpId));
+        var more = true;
+        for (var batch = 0; more && batch < MOST_ENDED_BATCHES; batch++) {
+            more = inTransaction(WRITING, (session, database) -> endSomeDue(session, database, pdpId));
         }
         trimIfDue();
     }
 
-    private int endSomeDue(ClientSession session, MongoDatabase database, String pdpId) {
+    /**
+     * Ends due values, at most {@value #MOST_ENDED} and as many as fit into
+     * {@value #MOST_BATCH_BYTES} bytes of the record and of the filter, half
+     * of what a document may hold, in one recorded transaction.
+     *
+     * @return true if more values may be due
+     */
+    private boolean endSomeDue(ClientSession session, MongoDatabase database, String pdpId) {
         val values  = values(database);
         val ids     = new ArrayList<Document>();
         val changes = new ArrayList<ObjectValue>();
+        var bytes   = 0L;
+        var full    = false;
         for (val document : values
                 .find(session,
                         Filters.and(Filters.eq(ID_PDP_ID, pdpId), Filters.type(EXPIRES_AT, "date"),
                                 Filters.expr(new Document("$lte", List.of("$" + EXPIRES_AT, "$$NOW")))))
                 .projection(new Document(ID, 1)).limit(MOST_ENDED)) {
-            val id = document.get(ID, Document.class);
+            val id     = document.get(ID, Document.class);
+            val change = RecordEncoding.change(id.getString(KEY), null, null);
+            bytes += bytesOf(RecordEncoding.jsonArray(List.of(change))) + bytesOf(id);
+            if (!ids.isEmpty() && bytes > MOST_BATCH_BYTES) {
+                full = true;
+                break;
+            }
             ids.add(id);
-            changes.add(RecordEncoding.change(id.getString(KEY), null, null));
+            changes.add(change);
         }
         if (ids.isEmpty()) {
-            return 0;
+            return false;
         }
         val next = nextSequenceNumber(session, database, pdpId);
         values.deleteMany(session, Filters.in(ID, ids));
         record(session, database, pdpId, next, changes);
-        return ids.size();
+        return full || ids.size() == MOST_ENDED;
+    }
+
+    /** How many bytes a text takes in a document. */
+    private static long bytesOf(String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length;
+    }
+
+    /** How many bytes the id of a value takes in a filter, with room for its member names. */
+    private static long bytesOf(Document id) {
+        return bytesOf(id.getString(PDP_ID)) + bytesOf(id.getString(KEY)) + ID_OVERHEAD_BYTES;
     }
 
     @Override
@@ -370,7 +399,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
             try (val session = currentClient().startSession()) {
                 return session.withTransaction(() -> work.perform(session, database), options);
             }
-        } catch (MongoException | IllegalStateException e) {
+        } catch (MongoException | BSONException | IllegalStateException e) {
             throw failed(e);
         }
     }
@@ -515,20 +544,40 @@ public final class MongoRepositoryStore implements RepositoryStore {
             ids.add(id);
             result.put(address, StoredValue.ABSENT);
         });
-        if (ids.isEmpty()) {
-            return result;
-        }
-        for (val document : values(database).find(session, Filters.in(ID, ids))) {
-            val address = byKey.get(document.get(ID, Document.class).getString(KEY));
-            if (address != null) {
-                val expiresAt = document.getDate(EXPIRES_AT);
-                result.put(address,
-                        RecordEncoding.stored(AttributeEncoding.valueFromText(document.getString(VALUE)),
-                                expiresAt == null ? null : TimeUnit.MILLISECONDS.toMicros(expiresAt.getTime()),
-                                point.nowMicros()));
+        for (val batch : batches(ids)) {
+            for (val document : values(database).find(session, Filters.in(ID, batch))) {
+                val address = byKey.get(document.get(ID, Document.class).getString(KEY));
+                if (address != null) {
+                    val expiresAt = document.getDate(EXPIRES_AT);
+                    result.put(address,
+                            RecordEncoding.stored(AttributeEncoding.valueFromText(document.getString(VALUE)),
+                                    expiresAt == null ? null : TimeUnit.MILLISECONDS.toMicros(expiresAt.getTime()),
+                                    point.nowMicros()));
+                }
             }
         }
         return result;
+    }
+
+    /** Splits ids into batches that each fit into {@value #MOST_BATCH_BYTES} bytes of a filter. */
+    private static List<List<Document>> batches(List<Document> ids) {
+        val batches = new ArrayList<List<Document>>();
+        var batch   = new ArrayList<Document>();
+        var bytes   = 0L;
+        for (val id : ids) {
+            val size = bytesOf(id);
+            if (!batch.isEmpty() && bytes + size > MOST_BATCH_BYTES) {
+                batches.add(batch);
+                batch = new ArrayList<>();
+                bytes = 0;
+            }
+            batch.add(id);
+            bytes += size;
+        }
+        if (!batch.isEmpty()) {
+            batches.add(batch);
+        }
+        return batches;
     }
 
     private static Document valueId(AttributeAddress address) {

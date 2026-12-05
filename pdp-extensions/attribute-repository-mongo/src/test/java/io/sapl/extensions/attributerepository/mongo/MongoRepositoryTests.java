@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -208,6 +209,32 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
         }
         assertThat(application(Recorder.recording()).subscribe(addresses.getFirst(), addresses.getLast()))
                 .isEqualTo(Map.of(addresses.getFirst(), ABSENT, addresses.getLast(), ABSENT));
+    }
+
+    @Test
+    @DisplayName("Due values whose addresses together exceed the size of one document still end and are read")
+    void whenDueAddressesExceedDocumentSizeThenAllEnd() {
+        val entity    = Value.of("x".repeat(17_000));
+        val addresses = new ArrayList<AttributeAddress>();
+        val store     = newStore();
+        try {
+            for (var commit = 0; commit < 10; commit++) {
+                val operations = new ArrayList<AttributeOperation>();
+                for (var i = 0; i < 100; i++) {
+                    val address = new AttributeAddress(entity, "test.large", List.of(Value.of(commit * 100 + i)),
+                            PDP_ID);
+                    addresses.add(address);
+                    operations.add(new Put(address, Value.of(i), new TimeToLive.Limited(Duration.ofMillis(1))));
+                }
+                store.commit(UUID.randomUUID(), PDP_ID, operations);
+            }
+            await().pollDelay(Duration.ofMillis(50)).atMost(WAIT).until(() -> true);
+            store.endDue(PDP_ID);
+            assertThat(store.read(PDP_ID, Set.copyOf(addresses)).values().values())
+                    .containsOnly(RepositoryStore.StoredValue.ABSENT);
+        } finally {
+            store.close();
+        }
     }
 
     @Test
