@@ -31,13 +31,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
@@ -50,6 +45,8 @@ import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.RepositoryCallbacks;
+import io.sapl.attributes.repository.RepositoryJobs;
 import io.sapl.attributes.repository.RepositoryListener;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.RepositoryStore.RecordedTransaction;
@@ -63,7 +60,6 @@ import lombok.val;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
-import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
 /**
@@ -121,22 +117,16 @@ import static java.util.concurrent.TimeUnit.NANOSECONDS;
 @Slf4j
 public final class PersistentAttributeRepository implements AttributeRepository {
 
-    static final String ERROR_CALLBACK_THREW              = "A callback of the attribute repository threw, which it must never do.";
-    static final String ERROR_CAPACITY_NOT_POSITIVE       = "The capacity of an attribute repository must be at least one, got %d.";
-    static final String ERROR_CLOSED                      = "The attribute repository is closed.";
-    static final String ERROR_DATABASE_FAILED             = "The attribute repository cannot use its database and tries again in {} ms: {}";
-    static final String ERROR_DATABASE_UNREACHABLE        = "The database of the attribute repository cannot be reached.";
-    static final String ERROR_DURATION_NOT_POSITIVE       = "The %s of an attribute repository must be longer than zero.";
-    static final String ERROR_JOB_FAILED                  = "The attribute repository failed to perform a job and goes on with the next one.";
-    static final String ERROR_LISTENER_ALREADY_REGISTERED = "The attribute repository already has a listener.";
-    static final String ERROR_LISTENER_THREW              = "The listener of the attribute repository threw, which it must never do.";
-    static final String ERROR_NO_LISTENER                 = "The attribute repository has no listener. Register one before subscribing.";
-    static final String ERROR_OUTCOME_UNKNOWN             = "The attribute repository closed before it learned whether a transaction took effect. It reports it as rejected, but the database may hold it.";
-    static final String ERROR_RETRY_DELAYS_UNORDERED      = "The first retry delay of an attribute repository must not be longer than the longest.";
-    static final String ERROR_STORE_CLOSE_FAILED          = "The database of the attribute repository failed to close.";
-    static final String ERROR_WORKER_INTERRUPTED          = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
-    static final String WARN_RECORDS_MISSING              = "The database no longer holds transactions of PDP id {} the attribute repository has not seen, or cannot read one. It reports the current attribute values instead.";
-    static final String WARN_TRANSACTION_REJECTED         = "The attribute repository rejected a transaction published without a callback: {}";
+    static final String ERROR_CLOSED                 = "The attribute repository is closed.";
+    static final String ERROR_DATABASE_FAILED        = "The attribute repository cannot use its database and tries again in {} ms: {}";
+    static final String ERROR_DATABASE_UNREACHABLE   = "The database of the attribute repository cannot be reached.";
+    static final String ERROR_DURATION_NOT_POSITIVE  = "The %s of an attribute repository must be longer than zero.";
+    static final String ERROR_JOB_FAILED             = "The attribute repository failed to perform a job and goes on with the next one.";
+    static final String ERROR_OUTCOME_UNKNOWN        = "The attribute repository closed before it learned whether a transaction took effect. It reports it as rejected, but the database may hold it.";
+    static final String ERROR_RETRY_DELAYS_UNORDERED = "The first retry delay of an attribute repository must not be longer than the longest.";
+    static final String ERROR_STORE_CLOSE_FAILED     = "The database of the attribute repository failed to close.";
+    static final String ERROR_WORKER_INTERRUPTED     = "The worker of the attribute repository was interrupted, which only code it calls can cause. It goes on.";
+    static final String WARN_RECORDS_MISSING         = "The database no longer holds transactions of PDP id {} the attribute repository has not seen, or cannot read one. It reports the current attribute values instead.";
 
     /** The number of waiting transactions a repository accepts by default. */
     public static final int DEFAULT_CAPACITY = 1024;
@@ -153,37 +143,23 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     private static final Duration      DUE_AGAIN_DELAY = Duration.ofMillis(50);
     private static final Duration      LONGEST_WAIT    = Duration.ofDays(365);
     private static final int           PAGES_PER_JOB   = 4;
-    private static final Duration      LOG_INTERVAL    = Duration.ofMinutes(1);
     private static final PublishResult REJECTED_CLOSED = new Rejected(CLOSED);
-    private static final PublishResult REJECTED_FULL   = new Rejected(QUEUE_FULL);
     private static final Unavailable   CLOSED_VALUE    = new Unavailable(Value.error(ERROR_CLOSED));
     private static final Unavailable   UNREACHABLE     = new Unavailable(Value.error(ERROR_DATABASE_UNREACHABLE));
 
-    private final RepositoryStore                     store;
-    private final int                                 capacity;
-    private final long                                pollInterval;
-    private final long                                firstRetryDelay;
-    private final long                                maxRetryDelay;
-    private final ReentrantLock                       handOver            = new ReentrantLock();
-    private final BlockingQueue<Job>                  jobs                = new LinkedBlockingQueue<>();
-    private final AtomicInteger                       waitingTransactions = new AtomicInteger();
-    private final AtomicReference<RepositoryListener> listener            = new AtomicReference<>();
-    private final Set<String>                         hintedPdpIds        = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean                       lookEverywhere      = new AtomicBoolean();
-    private final Hints                               hints               = new Hints();
-    private final RateLimitedLogger                   callbackFailureLog  = new RateLimitedLogger(log, LOG_INTERVAL);
-    private final RateLimitedLogger                   listenerFailureLog  = new RateLimitedLogger(log, LOG_INTERVAL);
-    private final RateLimitedLogger                   jobFailureLog       = new RateLimitedLogger(log, LOG_INTERVAL);
-    private final RateLimitedLogger                   rejectionLog        = new RateLimitedLogger(log, LOG_INTERVAL);
-    private final RateLimitedLogger                   interruptLog        = new RateLimitedLogger(log, LOG_INTERVAL);
-    private final RateLimitedLogger                   databaseFailureLog  = new RateLimitedLogger(log, LOG_INTERVAL);
-    private final RateLimitedLogger                   missingRecordsLog   = new RateLimitedLogger(log, LOG_INTERVAL);
-
-    /** Guarded by {@link #handOver}. Set by close. No transaction is accepted afterwards. */
-    private boolean closed;
-
-    /** Guarded by {@link #handOver}. Set by the worker when it ends. No job is accepted afterwards. */
-    private boolean stopped;
+    private final RepositoryStore     store;
+    private final long                pollInterval;
+    private final long                firstRetryDelay;
+    private final long                maxRetryDelay;
+    private final RepositoryJobs<Job> jobs;
+    private final RepositoryCallbacks callbacks          = new RepositoryCallbacks(log);
+    private final Set<String>         hintedPdpIds       = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean       lookEverywhere     = new AtomicBoolean();
+    private final Hints               hints              = new Hints();
+    private final RateLimitedLogger   jobFailureLog      = callbacks.rateLimited();
+    private final RateLimitedLogger   interruptLog       = callbacks.rateLimited();
+    private final RateLimitedLogger   databaseFailureLog = callbacks.rateLimited();
+    private final RateLimitedLogger   missingRecordsLog  = callbacks.rateLimited();
 
     /** Changed by the worker only. */
     private final Map<AttributeAddress, Integer>        subscriptionCounts = new HashMap<>();
@@ -228,9 +204,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             @NonNull Duration pollInterval,
             @NonNull Duration firstRetryDelay,
             @NonNull Duration maxRetryDelay) {
-        if (capacity < 1) {
-            throw new IllegalArgumentException(ERROR_CAPACITY_NOT_POSITIVE.formatted(capacity));
-        }
+        this.jobs = new RepositoryJobs<>(capacity);
         requirePositive(pollInterval, "poll interval");
         requirePositive(firstRetryDelay, "first retry delay");
         requirePositive(maxRetryDelay, "longest retry delay");
@@ -238,7 +212,6 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             throw new IllegalArgumentException(ERROR_RETRY_DELAYS_UNORDERED);
         }
         this.store           = store;
-        this.capacity        = capacity;
         this.pollInterval    = cappedNanos(pollInterval);
         this.firstRetryDelay = cappedNanos(firstRetryDelay);
         this.maxRetryDelay   = cappedNanos(maxRetryDelay);
@@ -260,123 +233,54 @@ public final class PersistentAttributeRepository implements AttributeRepository 
 
     @Override
     public void publish(@NonNull Transaction transaction, @NonNull Consumer<PublishResult> callback) {
-        val rejection = handOverTransaction(new Apply(UUID.randomUUID(), transaction, callback));
+        val rejection = jobs.handOverTransaction(new Apply(UUID.randomUUID(), transaction, callback));
         if (rejection != null) {
-            tellOnCaller(callback, rejection);
+            callbacks.tellOnCaller(callback, rejection);
         }
     }
 
     @Override
     public void publish(@NonNull Transaction transaction) {
-        publish(transaction, this::logRejection);
+        publish(transaction, callbacks::logRejection);
     }
 
     @Override
     public void registerListener(@NonNull RepositoryListener listener) {
-        if (!this.listener.compareAndSet(null, listener)) {
-            throw new IllegalStateException(ERROR_LISTENER_ALREADY_REGISTERED);
-        }
+        callbacks.registerListener(listener);
     }
 
     @Override
     public void subscribe(@NonNull Set<AttributeAddress> addresses,
             @NonNull Consumer<Map<AttributeAddress, AttributeValue>> answer) {
-        requireListener();
+        callbacks.requireListener();
         val subscription = new Subscribe(Set.copyOf(addresses), answer);
-        if (!handOverUnlessStopped(subscription)) {
-            tellOnCaller(answer, allOf(subscription.addresses(), CLOSED_VALUE));
+        if (!jobs.handOverUnlessStopped(subscription)) {
+            callbacks.tellOnCaller(answer, allOf(subscription.addresses(), CLOSED_VALUE));
         }
     }
 
     @Override
     public void unsubscribe(@NonNull Set<AttributeAddress> addresses) {
-        requireListener();
-        handOverUnlessClosed(new Unsubscribe(Set.copyOf(addresses)));
+        callbacks.requireListener();
+        jobs.handOverUnlessClosed(new Unsubscribe(Set.copyOf(addresses)));
     }
 
     @Override
     public void close() {
-        handOver.lock();
-        try {
-            if (!closed) {
-                closed = true;
-                jobs.add(new Close());
-            }
-        } finally {
-            handOver.unlock();
-        }
-    }
-
-    private @Nullable PublishResult handOverTransaction(Apply apply) {
-        handOver.lock();
-        try {
-            if (closed) {
-                return REJECTED_CLOSED;
-            }
-            if (waitingTransactions.get() >= capacity) {
-                return REJECTED_FULL;
-            }
-            waitingTransactions.incrementAndGet();
-            jobs.add(apply);
-            return null;
-        } finally {
-            handOver.unlock();
-        }
-    }
-
-    private boolean handOverUnlessClosed(Job job) {
-        handOver.lock();
-        try {
-            if (closed) {
-                return false;
-            }
-            jobs.add(job);
-            return true;
-        } finally {
-            handOver.unlock();
-        }
-    }
-
-    /**
-     * Hands over a subscription also after close, so that its answer keeps its
-     * place in the order while the worker still performs jobs accepted before.
-     */
-    private boolean handOverUnlessStopped(Subscribe subscription) {
-        handOver.lock();
-        try {
-            if (stopped) {
-                return false;
-            }
-            jobs.add(subscription);
-            return true;
-        } finally {
-            handOver.unlock();
-        }
-    }
-
-    private void requireListener() {
-        if (listener.get() == null) {
-            throw new IllegalStateException(ERROR_NO_LISTENER);
-        }
-    }
-
-    private void logRejection(PublishResult result) {
-        if (result instanceof Rejected(var reason)) {
-            rejectionLog.warn(WARN_TRANSACTION_REJECTED, reason);
-        }
+        jobs.close(new Close());
     }
 
     private void work() {
         var running = true;
         while (running) {
             try {
-                val job = jobs.poll(nanosUntilNextTimer(), NANOSECONDS);
+                val job = jobs.poll(nanosUntilNextTimer());
                 running = job == null || perform(job);
                 if (running) {
                     performContained(this::runDueTimers);
                 }
             } catch (InterruptedException e) {
-                logContained(interruptLog, ERROR_WORKER_INTERRUPTED, e);
+                callbacks.logContained(interruptLog, ERROR_WORKER_INTERRUPTED, e);
             }
         }
     }
@@ -405,7 +309,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         try {
             action.run();
         } catch (Throwable e) { // NOSONAR the worker must outlive every failure, an Error included
-            logContained(jobFailureLog, ERROR_JOB_FAILED, e);
+            callbacks.logContained(jobFailureLog, ERROR_JOB_FAILED, e);
         }
     }
 
@@ -489,8 +393,8 @@ public final class PersistentAttributeRepository implements AttributeRepository 
 
     /** Answers a transaction, which then no longer waits. */
     private void answer(Apply apply, PublishResult result) {
-        waitingTransactions.decrementAndGet();
-        tell(apply.callback(), result);
+        jobs.transactionDone();
+        callbacks.tell(apply.callback(), result);
     }
 
     /** A later operation on an address decides its value, so only the last one is performed. */
@@ -529,7 +433,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             }
             answer.put(address, attributeValues.get(address));
         }
-        tell(subscription.answer(), Map.copyOf(answer));
+        callbacks.tell(subscription.answer(), Map.copyOf(answer));
     }
 
     /**
@@ -728,7 +632,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
                     entry.setValue(UNREACHABLE);
                 }
             }
-            report(Map.copyOf(changes));
+            callbacks.report(Map.copyOf(changes));
         } else {
             retryDelay = Math.min(retryDelay * 2, maxRetryDelay);
         }
@@ -745,7 +649,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
             databaseFailureLog.error(ERROR_DATABASE_FAILED, NANOSECONDS.toMillis(retryDelay),
                     failure.getClass().getName());
         } catch (Throwable unloggable) { // NOSONAR a failing log backend must not stop the worker
-            logWithoutFailure(ERROR_DATABASE_UNREACHABLE);
+            callbacks.logWithoutFailure(ERROR_DATABASE_UNREACHABLE);
         }
     }
 
@@ -771,7 +675,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
                 readStartedAt = groupRead.readAt();
                 takeOver(groupRead.read().values(), changes);
             }
-            report(Map.copyOf(changes));
+            callbacks.report(Map.copyOf(changes));
         } catch (Throwable e) { // NOSONAR every failure of the store is an outage, an Error included
             becomeUnreachable(e);
         } finally {
@@ -818,7 +722,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
     private void reportChanges(Map<AttributeAddress, StoredValue> values) {
         val changes = new HashMap<AttributeAddress, AttributeValue>();
         takeOver(values, changes);
-        report(Map.copyOf(changes));
+        callbacks.report(Map.copyOf(changes));
     }
 
     /** Takes over stored values of subscribed addresses and collects those that changed. */
@@ -862,7 +766,7 @@ public final class PersistentAttributeRepository implements AttributeRepository 
      * waiting and every transaction that stays held.
      */
     private void closeDown() {
-        report(allOf(subscriptionCounts.keySet(), CLOSED_VALUE));
+        callbacks.report(allOf(subscriptionCounts.keySet(), CLOSED_VALUE));
         subscriptionCounts.clear();
         attributeValues.clear();
         subscribedPerPdpId.clear();
@@ -879,37 +783,23 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         try {
             store.close();
         } catch (Throwable e) { // NOSONAR a failing store must not keep the worker from closing down
-            logContained(jobFailureLog, ERROR_STORE_CLOSE_FAILED, e);
+            callbacks.logContained(jobFailureLog, ERROR_STORE_CLOSE_FAILED, e);
         }
         while (!held.isEmpty()) {
             val apply = held.removeFirst();
             if (attempted.remove(apply.id())) {
-                logWithoutFailure(ERROR_OUTCOME_UNKNOWN);
+                callbacks.logWithoutFailure(ERROR_OUTCOME_UNKNOWN);
             }
             answer(apply, REJECTED_CLOSED);
         }
-        do {
-            for (var job = jobs.poll(); job != null; job = jobs.poll()) {
-                refuse(job);
-            }
-        } while (!stopIfNothingWaits());
-    }
-
-    private boolean stopIfNothingWaits() {
-        handOver.lock();
-        try {
-            stopped = jobs.isEmpty();
-            return stopped;
-        } finally {
-            handOver.unlock();
-        }
+        jobs.refuseUntilStopped(this::refuse);
     }
 
     private void refuse(Job job) {
         if (job instanceof Apply apply) {
             answer(apply, REJECTED_CLOSED);
         } else if (job instanceof Subscribe subscription) {
-            tell(subscription.answer(), allOf(subscription.addresses(), CLOSED_VALUE));
+            callbacks.tell(subscription.answer(), allOf(subscription.addresses(), CLOSED_VALUE));
         }
     }
 
@@ -920,81 +810,19 @@ public final class PersistentAttributeRepository implements AttributeRepository 
         return Map.copyOf(result);
     }
 
-    private void report(Map<AttributeAddress, AttributeValue> changes) {
-        if (changes.isEmpty()) {
-            return;
-        }
-        try {
-            listener.get().onChange(changes);
-        } catch (Throwable e) { // NOSONAR foreign code must not stop the worker, an Error included
-            logContained(listenerFailureLog, ERROR_LISTENER_THREW, e);
-        }
-        // The listener may have left the flag set. The next foreign code must not see it.
-        Thread.interrupted();
-    }
-
-    /** Tells a result on the worker and clears an interrupt flag the callback left set. */
-    private <T> void tell(Consumer<T> callback, T result) {
-        callContained(callback, result);
-        Thread.interrupted();
-    }
-
-    /**
-     * Tells a result on the caller. The interrupt flag is as the caller had it
-     * before, whatever the callback did to it.
-     */
-    private <T> void tellOnCaller(Consumer<T> callback, T result) {
-        val interruptedBefore = Thread.currentThread().isInterrupted();
-        callContained(callback, result);
-        if (interruptedBefore) {
-            Thread.currentThread().interrupt();
-        } else {
-            Thread.interrupted();
-        }
-    }
-
-    private <T> void callContained(Consumer<T> callback, T result) {
-        try {
-            callback.accept(result);
-        } catch (Throwable e) { // NOSONAR foreign code must not stop the worker or escape to the caller
-            logContained(callbackFailureLog, ERROR_CALLBACK_THREW, e);
-        }
-    }
-
-    /**
-     * Logs a failure. A failure that cannot even be logged is logged without
-     * it. A log backend that fails as well is ignored, since nothing is left to
-     * report it to.
-     */
-    private static void logContained(RateLimitedLogger failureLog, String message, Throwable failure) {
-        try {
-            failureLog.error(message, failure);
-        } catch (Throwable unloggable) { // NOSONAR logging a foreign failure must not stop the worker either
-            logWithoutFailure(message);
-        }
-    }
-
-    private static void logWithoutFailure(String message) {
-        try {
-            log.error(message);
-        } catch (Throwable ignored) { // NOSONAR a failing log backend has nowhere left to be reported
-            // Deliberately empty.
-        }
-    }
-
     /** Turns hints of the database into jobs, at most one waiting per PDP id. */
     private final class Hints implements RepositoryStore.Events {
 
         @Override
         public void recorded(String pdpId) {
-            if (hintedPdpIds.add(pdpId) && !handOverUnlessClosed(new Recorded(pdpId))) {
+            if (hintedPdpIds.add(pdpId) && !jobs.handOverUnlessClosed(new Recorded(pdpId))) {
                 hintedPdpIds.remove(pdpId);
             }
         }
 
         @Override
         public void mayHaveMissed() {
-            if (lookEverywhere.compareAndSet(false, true) && !handOverUnlessClosed(new Recorded(null))) {
+            if (lookEverywhere.compareAndSet(false, true) && !jobs.handOverUnlessClosed(new Recorded(null))) {
                 lookEverywhere.set(false);
             }
         }
