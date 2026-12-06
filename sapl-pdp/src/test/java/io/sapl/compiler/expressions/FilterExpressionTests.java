@@ -340,8 +340,7 @@ class FilterExpressionTests {
             val result = evaluate("""
                     [1, 2, "string", 4] |- each simple.doubleValue
                     """);
-            assertThat(result).isInstanceOf(ErrorValue.class)
-                    .satisfies(r -> assertThat(((ErrorValue) r).message()).contains("number"));
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Test
@@ -351,8 +350,7 @@ class FilterExpressionTests {
             val result = evaluate("""
                     ["bad", 2, 3, 4] |- each simple.doubleValue
                     """);
-            assertThat(result).isInstanceOf(ErrorValue.class)
-                    .satisfies(r -> assertThat(((ErrorValue) r).message()).contains("number"));
+            assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Test

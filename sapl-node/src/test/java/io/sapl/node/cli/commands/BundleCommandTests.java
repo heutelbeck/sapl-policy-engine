@@ -522,7 +522,7 @@ class BundleCommandTests {
 
             val exitCode = cmd.execute("bundle", "unpack", "-b", bundle.toString(), "-o", outDir.toString());
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("already exists").contains("--force");
+            assertThat(err.toString()).contains(HINT_USE_FORCE);
 
             val forcedExit = cmd.execute("bundle", "unpack", "-b", bundle.toString(), "-o", outDir.toString(),
                     "--force");
@@ -779,7 +779,7 @@ class BundleCommandTests {
                     tempDir.resolve("recipientA.jwk").toString(), "--seal-to",
                     tempDir.resolve("recipientB.pub.jwk").toString());
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("already exists").contains("--force");
+            assertThat(err.toString()).contains(HINT_USE_FORCE);
 
             val forcedExit = cmd.execute("bundle", "reseal", "-i", dir.toString(), "--unseal-with",
                     tempDir.resolve("recipientA.jwk").toString(), "--seal-to",
@@ -1071,7 +1071,7 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "verify", "-b", bundleFile.toString(), "-k", publicKeyPem.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("not signed");
+            assertThat(err.toString()).contains(ERROR_VERIFICATION_FAILED.formatted(""));
         }
 
     }

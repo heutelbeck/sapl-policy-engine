@@ -26,7 +26,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
@@ -40,10 +39,13 @@ import org.apache.maven.plugin.logging.Log;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import io.sapl.api.coverage.PolicyCoverageData;
 import io.sapl.api.pdp.Decision;
@@ -51,9 +53,11 @@ import io.sapl.test.coverage.CoverageWriter;
 import io.sapl.test.coverage.TestCoverageRecord;
 import lombok.val;
 
+@ExtendWith(MockitoExtension.class)
 @DisplayName("ReportCoverageInformationMojo")
 class ReportCoverageInformationMojoTests {
 
+    @Mock
     private Log                           log;
     private ReportCoverageInformationMojo mojo;
 
@@ -62,7 +66,6 @@ class ReportCoverageInformationMojoTests {
 
     @BeforeEach
     void setup() throws Exception {
-        log  = mock(Log.class);
         mojo = new ReportCoverageInformationMojo();
         mojo.setLog(log);
 

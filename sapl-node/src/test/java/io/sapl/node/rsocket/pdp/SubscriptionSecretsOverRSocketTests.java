@@ -25,7 +25,6 @@ import static io.sapl.node.SubscriptionSecretsFixtures.subscriptionWith;
 import static io.sapl.node.rsocket.pdp.SetupPayloads.protobufSetup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -38,8 +37,11 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.reactivestreams.Publisher;
 
 import io.rsocket.Payload;
@@ -56,22 +58,25 @@ import lombok.val;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
+@ExtendWith(MockitoExtension.class)
 @DisplayName("Secrets of subscriptions over the RSocket API of the PDP")
 class SubscriptionSecretsOverRSocketTests {
 
     private static final String   PDP_ID  = "default";
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
+    @Mock
     private MultiplexingBlockingPolicyDecisionPoint blockingPdp;
+    @Mock
     private ReactivePolicyDecisionPoint             pdp;
+    @Mock
+    private RSocket                                 sendingSocket;
     private RSocket                                 node;
 
     @BeforeEach
     void connect() {
-        blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
-        pdp         = mock(ReactivePolicyDecisionPoint.class);
-        node        = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITH_KEY)
-                .accept(protobufSetup(), mock(RSocket.class)).block(TIMEOUT);
+        node = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITH_KEY).accept(protobufSetup(), sendingSocket)
+                .block(TIMEOUT);
     }
 
     private static boolean isMulti(String route) {
