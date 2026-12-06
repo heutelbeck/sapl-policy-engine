@@ -119,35 +119,37 @@ public final class MongoRepositoryStore implements RepositoryStore {
      */
     public static final Duration DEFAULT_RECEIPT_RETENTION = Duration.ofDays(7);
 
-    private static final Pattern  PREFIX_PATTERN      = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
-    private static final Duration TRIM_INTERVAL       = Duration.ofMinutes(1);
-    private static final Duration FIRST_RETRY         = Duration.ofMillis(200);
-    private static final Duration MAX_RETRY           = Duration.ofSeconds(10);
-    private static final Duration LOG_INTERVAL        = Duration.ofMinutes(1);
-    private static final long     AWAIT_MS            = 500;
-    private static final String   ID                  = "_id";
-    private static final String   PDP_ID              = "pdpId";
-    private static final String   KEY                 = "key";
-    private static final String   ID_PDP_ID           = "_id.pdpId";
-    private static final String   ID_KEY              = "_id.key";
-    private static final String   ID_SEQUENCE         = "_id.sequenceNumber";
-    private static final String   VALUE               = "value";
-    private static final String   NAME                = "name";
-    private static final String   ENTITY              = "entity";
-    private static final String   ARGUMENTS           = "arguments";
-    private static final String   EXPIRES_AT          = "expiresAt";
-    private static final String   SEQUENCE_NUMBER     = "sequenceNumber";
-    private static final String   RECORDED_AT         = "recordedAt";
-    private static final String   CHANGES             = "changes";
-    private static final String   NOW                 = "now";
-    private static final String   CLOCK               = "clock";
-    private static final String   COMMITTED_AT        = "committedAt";
-    private static final int      PAGE_SIZE           = 256;
-    private static final int      MOST_ENDED          = 1000;
-    private static final int      MOST_ENDED_BATCHES  = 10;
-    private static final long     MOST_BATCH_BYTES    = 8L * 1024 * 1024;
-    private static final long     MOST_DOCUMENT_BYTES = 16L * 1024 * 1024;
-    private static final long     ID_OVERHEAD_BYTES   = 64;
+    private static final Pattern  PREFIX_PATTERN         = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
+    private static final Duration TRIM_INTERVAL          = Duration.ofMinutes(1);
+    private static final Duration FIRST_RETRY            = Duration.ofMillis(200);
+    private static final Duration MAX_RETRY              = Duration.ofSeconds(10);
+    private static final Duration LOG_INTERVAL           = Duration.ofMinutes(1);
+    private static final long     AWAIT_MS               = 500;
+    private static final String   ID                     = "_id";
+    private static final String   PDP_ID                 = "pdpId";
+    private static final String   KEY                    = "key";
+    private static final String   ID_PDP_ID              = "_id.pdpId";
+    private static final String   ID_KEY                 = "_id.key";
+    private static final String   ID_SEQUENCE            = "_id.sequenceNumber";
+    private static final String   VALUE                  = "value";
+    private static final String   NAME                   = "name";
+    private static final String   ENTITY                 = "entity";
+    private static final String   ARGUMENTS              = "arguments";
+    private static final String   EXPIRES_AT             = "expiresAt";
+    private static final String   SEQUENCE_NUMBER        = "sequenceNumber";
+    private static final String   RECORDED_AT            = "recordedAt";
+    private static final String   CHANGES                = "changes";
+    private static final String   NOW                    = "now";
+    private static final String   CLOCK                  = "clock";
+    private static final String   COMMITTED_AT           = "committedAt";
+    private static final int      PAGE_SIZE              = 256;
+    private static final int      MOST_ENDED             = 1000;
+    private static final int      MOST_ENDED_BATCHES     = 10;
+    private static final long     MOST_BATCH_BYTES       = 8L * 1024 * 1024;
+    private static final long     MOST_DOCUMENT_BYTES    = 16L * 1024 * 1024;
+    /** Room in a document for its member names, ids, numbers and dates beside its texts. */
+    private static final long     DOCUMENT_MEMBERS_BYTES = 4L * 1024;
+    private static final long     ID_OVERHEAD_BYTES      = 64;
 
     private static final TransactionOptions WRITING = TransactionOptions.builder()
             .readPreference(ReadPreference.primary()).readConcern(ReadConcern.SNAPSHOT)
@@ -263,6 +265,30 @@ public final class MongoRepositoryStore implements RepositoryStore {
         });
         trimIfDue();
         return sequenceNumber;
+    }
+
+    /**
+     * A transaction fits if its record and every document of a value it puts
+     * stay below the size limit of a document. The document of a value holds
+     * the text of its address twice, as key and as parts, beside its value.
+     */
+    @Override
+    public boolean fits(List<AttributeOperation> operations) {
+        val changes = new ArrayList<ObjectValue>();
+        for (val operation : operations) {
+            val key = AttributeEncoding.addressText(operation.address());
+            switch (operation) {
+            case Put(var ignored, var value, var timeToLive) -> {
+                if (2 * bytesOf(key) + bytesOf(AttributeEncoding.valueText(value))
+                        + DOCUMENT_MEMBERS_BYTES > MOST_DOCUMENT_BYTES) {
+                    return false;
+                }
+                changes.add(RecordEncoding.change(key, value, timeToLive instanceof Limited ? Long.MAX_VALUE : null));
+            }
+            case Remove ignored                              -> changes.add(RecordEncoding.change(key, null, null));
+            }
+        }
+        return bytesOf(RecordEncoding.jsonArray(changes)) + DOCUMENT_MEMBERS_BYTES <= MOST_DOCUMENT_BYTES;
     }
 
     /**

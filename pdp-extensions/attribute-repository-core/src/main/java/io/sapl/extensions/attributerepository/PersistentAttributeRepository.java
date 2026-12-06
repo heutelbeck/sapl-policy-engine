@@ -70,6 +70,7 @@ import lombok.val;
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
+import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static java.util.concurrent.TimeUnit.NANOSECONDS;
 
 /**
@@ -158,12 +159,13 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     /** How long the repository waits at most before it tries the database again. */
     public static final Duration DEFAULT_MAX_RETRY_DELAY = Duration.ofSeconds(30);
 
-    private static final Duration      DUE_AGAIN_DELAY = Duration.ofMillis(50);
-    private static final Duration      LONGEST_WAIT    = Duration.ofDays(365);
-    private static final int           PAGES_PER_JOB   = 4;
-    private static final PublishResult REJECTED_CLOSED = new Rejected(CLOSED);
-    private static final Unavailable   CLOSED_VALUE    = new Unavailable(Value.error(ERROR_CLOSED));
-    private static final Unavailable   UNREACHABLE     = new Unavailable(Value.error(ERROR_DATABASE_UNREACHABLE));
+    private static final Duration      DUE_AGAIN_DELAY    = Duration.ofMillis(50);
+    private static final Duration      LONGEST_WAIT       = Duration.ofDays(365);
+    private static final int           PAGES_PER_JOB      = 4;
+    private static final PublishResult REJECTED_CLOSED    = new Rejected(CLOSED);
+    private static final PublishResult REJECTED_TOO_LARGE = new Rejected(TOO_LARGE);
+    private static final Unavailable   CLOSED_VALUE       = new Unavailable(Value.error(ERROR_CLOSED));
+    private static final Unavailable   UNREACHABLE        = new Unavailable(Value.error(ERROR_DATABASE_UNREACHABLE));
 
     private final RepositoryStore     store;
     private final long                pollInterval;
@@ -251,6 +253,10 @@ public final class PersistentAttributeRepository implements AttributeRepository,
 
     @Override
     public void publish(@NonNull Transaction transaction, @NonNull Consumer<PublishResult> callback) {
+        if (!store.fits(transaction.operations())) {
+            callbacks.tellOnCaller(callback, REJECTED_TOO_LARGE);
+            return;
+        }
         val rejection = jobs.handOverTransaction(new Apply(UUID.randomUUID(), transaction, callback));
         if (rejection != null) {
             callbacks.tellOnCaller(callback, rejection);

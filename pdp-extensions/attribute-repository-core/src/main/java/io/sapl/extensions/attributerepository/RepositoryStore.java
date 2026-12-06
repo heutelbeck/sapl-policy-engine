@@ -89,6 +89,19 @@ public interface RepositoryStore extends AutoCloseable {
     long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations);
 
     /**
+     * Tells whether the database can store a transaction. The repository asks
+     * before it accepts a transaction, on the thread that publishes it, so the
+     * store answers without asking the database. A transaction it cannot store
+     * is rejected, so that it never holds up the transactions after it.
+     *
+     * @param operations the operations of the transaction
+     * @return whether the database can store it, by default always
+     */
+    default boolean fits(List<AttributeOperation> operations) {
+        return true;
+    }
+
+    /**
      * Ends every value of the PDP id whose time to live has passed, as one
      * recorded transaction, or as several if many are due at once. Does
      * nothing if no value is due.

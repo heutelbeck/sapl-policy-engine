@@ -53,7 +53,10 @@ import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.TimeToLive;
+import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.Recorder;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
@@ -61,6 +64,8 @@ import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.val;
 
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
+import static io.sapl.attributes.repository.PublishResult.APPLIED;
+import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -325,6 +330,21 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
         }
     }
 
+    @Test
+    @DisplayName("A transaction too large for a document of MongoDB is rejected at once, changes nothing, and the next transaction takes effect")
+    void whenTransactionTooLargeForDocumentThenRejectedAndNextApplied() {
+        val writer   = application(Recorder.recording()).repository();
+        val tooLarge = new CompletableFuture<PublishResult>();
+        val next     = new CompletableFuture<PublishResult>();
+
+        writer.publish(Transaction.of(new Put(A, Value.of("x".repeat(17_000_000)))), tooLarge::complete);
+        writer.publish(Transaction.of(new Put(B, Value.of(1))), next::complete);
+
+        assertThat(tooLarge).isCompletedWithValue(new Rejected(TOO_LARGE));
+        assertThat(next).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        assertThat(application(Recorder.recording()).subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, present(1)));
+    }
+
     /** Creates the clients of one store and can cut them off the database. */
     /** A store whose hints are dropped once the test turns them off. */
     private record HintsOffStore(RepositoryStore store, AtomicBoolean hintsOff) implements RepositoryStore {
@@ -361,6 +381,11 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
         @Override
         public RecordedTransactions transactionsAfter(String pdpId, long sequenceNumber, long through) {
             return store.transactionsAfter(pdpId, sequenceNumber, through);
+        }
+
+        @Override
+        public boolean fits(List<AttributeOperation> operations) {
+            return store.fits(operations);
         }
 
         @Override
