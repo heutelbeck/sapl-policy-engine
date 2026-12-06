@@ -36,7 +36,12 @@ import picocli.CommandLine.Option;
 /**
  * Writes and deletes values in one transaction.
  */
-@Command(name = "write", mixinStandardHelpOptions = true, description = "Writes and deletes values in one transaction in the Attribute API of a running SAPL node.")
+@Command(name = "write", mixinStandardHelpOptions = true, description = "Writes and deletes values in one transaction in the Attribute API of a running SAPL node.", footerHeading = "%nExamples:%n", footer = {
+        "  sapl attributes write --entity '\"alice\"' --name user.role --value '\"admin\"'",
+        "  sapl attributes write --name site.mode --value '\"maintenance\"' --ttl 600",
+        "  sapl attributes write -f operations.json", "", "  operations.json:",
+        "  {\"operations\": [{\"entity\": \"alice\", \"name\": \"user.role\", \"value\": \"admin\"},",
+        "                  {\"op\": \"delete\", \"name\": \"site.mode\"}]}" })
 public class WriteAttributeCommand extends BaseAttributeCommand {
 
     static final String ERROR_FILE_NOT_JSON   = "The file %s is no JSON: %s";
@@ -54,7 +59,7 @@ public class WriteAttributeCommand extends BaseAttributeCommand {
         Single single;
 
         @Option(names = { "-f",
-                "--file" }, description = "A JSON file with the operations, as the Attribute API takes them. Use - for stdin.")
+                "--file" }, description = "A JSON file with the operations, as the Attribute API takes them in /api/attributes/write. Use - for stdin.")
         Path file;
     }
 
@@ -64,10 +69,10 @@ public class WriteAttributeCommand extends BaseAttributeCommand {
         @ArgGroup(exclusive = false, multiplicity = "1")
         AddressOptions address;
 
-        @Option(names = "--value", required = true, converter = JsonOptions.JsonValue.class, description = "The value as JSON, e.g. 42, true, '\"admin\"' or '{\"level\":3}'")
+        @Option(names = "--value", required = true, converter = JsonOptions.JsonValue.class, description = "The value as JSON, e.g. 42, true, '\"admin\"' or '{\"level\":3}'.")
         Value value;
 
-        @Option(names = "--ttl", description = "The time to live in seconds. Omit it for a value that stays.")
+        @Option(names = "--ttl", description = "The time to live as a whole number of seconds, at least 1. Omit it for a value that stays until it is deleted.")
         Long ttl;
     }
 

@@ -32,10 +32,10 @@ public class AddressOptions {
     @Option(names = "--entity", converter = JsonOptions.JsonValue.class, description = "The entity as JSON, e.g. '\"alice\"' or '{\"id\":7}'. Omit it for an environment attribute.")
     Value entity;
 
-    @Option(names = "--name", required = true, description = "The fully qualified attribute name, a library and a name, e.g. user.role")
+    @Option(names = "--name", required = true, description = "The fully qualified attribute name, a library and a name, e.g. user.role.")
     String name;
 
-    @Option(names = "--arguments", converter = JsonOptions.JsonArray.class, description = "The arguments as a JSON array, e.g. '[42, \"eu\"]'")
+    @Option(names = "--arguments", converter = JsonOptions.JsonArray.class, description = "The arguments as a JSON array, e.g. '[42, \"eu\"]'. Omit it for an attribute without arguments.")
     Value arguments;
 
     /**

@@ -189,7 +189,7 @@ The node offers two APIs, both on by default. Each can be turned off on its own:
 | API | Paths | Turn off |
 |-----|-------|----------|
 | PDP API: the SAPL HTTP API, the OpenID Authorization API and RSocket | `/api/pdp/*`, `/access/v1/*`, the RSocket port | `--no-pdp-api` or `io.sapl.node.pdp-api.enabled=false` |
-| Attribute API: changes and reads the attribute values of the attribute repository of the PDP id of the client | `/api/attributes` | `--no-attribute-api` or `io.sapl.attribute-api.enabled=false` |
+| Attribute API: writes, reads, deletes, lists and counts the attribute values of the attribute repository of the PDP id of the client | `/api/attributes/*` | `--no-attribute-api` or `io.sapl.attribute-api.enabled=false` |
 
 A turned off API answers `404` and is left out of the API reference at `/scalar`. The switches are checked at runtime, so they also work in the native image. The configuration of the PDPs is loaded in any case, so a node with only the Attribute API is administered with the same bundles and extensions as one that decides:
 
@@ -199,21 +199,27 @@ sapl server --no-pdp-api
 
 A PDP id without a database in `ext-attributerepository.json` keeps its attribute values in the memory of the node. A node with the Attribute API but without the PDP API warns about this at start, since no client gets a decision from these values there.
 
-The Attribute API answers a change with `204` once it took effect, and with `202` if the database of the repository could not be reached within 10 seconds. The change then takes effect once the database is back. A repository that cannot read or does not accept the change answers `503` with a `Retry-After` header. The `sapl attributes` commands send the same requests:
+Every request of the Attribute API is a `POST` with a JSON object as body to `/api/attributes/read`, `write`, `delete`, `list` or `count`. A member the operation does not know is rejected with `400`. `write` and `delete` apply all their operations in one transaction. `list` and `count` take a filter on the name, the library, the entity, the arguments and their number. The README of `sapl-attribute-api` describes every member.
+
+The Attribute API answers a change with `204` once it took effect, and with `202` if the database of the repository could not be reached within 10 seconds. The change then takes effect once the database is back. A change the database can never store answers `413`. A repository that cannot read or does not accept the change answers `503` with a `Retry-After` header. The `sapl attributes` commands send the same requests:
 
 ```shell
-sapl attributes publish --url http://localhost:8080 --token sapl_a1b2c3_secret --entity alice --name user.role --value admin --ttl 60
-sapl attributes get --url http://localhost:8080 --token sapl_a1b2c3_secret --entity alice --name user.role
+sapl attributes write --url http://localhost:8080 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role --value '"admin"' --ttl 60
+sapl attributes read --url http://localhost:8080 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
+sapl attributes list --url http://localhost:8080 --token sapl_a1b2c3_secret --filter '{"library":"user"}' --limit 10
+sapl attributes count --url http://localhost:8080 --token sapl_a1b2c3_secret --filter '{"environment":true}'
+sapl attributes delete --url http://localhost:8080 --token sapl_a1b2c3_secret --entity '"alice"' --name user.role
+sapl attributes write --url http://localhost:8080 --token sapl_a1b2c3_secret -f operations.json
 ```
 
-A `--value` that is JSON, such as `42` or `'{"level":3}'`, is sent as that JSON value. Any other text is sent as a string.
+Every option that takes JSON, `--entity`, `--arguments`, `--value` and `--filter` included, must be exactly one JSON value. A text is written in quotes, so `--entity alice` is a usage error and `--entity '"alice"'` is the text `alice`. A usage error exits with `2` and sends nothing. A request the API rejects exits with `1`.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
 | `io.sapl.node.pdp-api.enabled` | `boolean` | `true` | Turns the SAPL HTTP API, the OpenID Authorization API and RSocket on or off. |
 | `io.sapl.attribute-api.enabled` | `boolean` | `true` | Turns the Attribute API on or off. |
 | `io.sapl.attribute-api.max-arguments` | `int` | `50` | The most arguments of one attribute address. More are rejected with `400`. |
-| `io.sapl.attribute-api.max-limit` | `int` | `1000` | The most values of one page of `GET /api/attributes`, and the size of a page without `limit`. |
+| `io.sapl.attribute-api.max-limit` | `int` | `1000` | The most values of one page of `list`, and the size of a page without `limit`. |
 
 ### OpenID Authorization API Properties
 

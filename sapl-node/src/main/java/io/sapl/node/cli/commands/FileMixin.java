@@ -35,7 +35,7 @@ public class FileMixin implements AutoCloseable {
     @Spec
     CommandSpec spec;
 
-    @CommandLine.Option(names = "--output")
+    @CommandLine.Option(names = "--output", paramLabel = "<file>", description = "Writes the answer to this file instead of the console.")
     Path file;
 
     private PrintWriter writer;

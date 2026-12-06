@@ -26,7 +26,8 @@ import picocli.CommandLine.Command;
 /**
  * Deletes the value at an address.
  */
-@Command(name = "delete", mixinStandardHelpOptions = true, description = "Deletes the value at an address in the Attribute API of a running SAPL node.")
+@Command(name = "delete", mixinStandardHelpOptions = true, description = "Deletes the value at an address in the Attribute API of a running SAPL node. Deleting where there is no value is no error.", footerHeading = "%nExamples:%n", footer = {
+        "  sapl attributes delete --entity '\"alice\"' --name user.role" })
 public class DeleteAttributeCommand extends BaseAttributeCommand {
 
     @ArgGroup(exclusive = false, multiplicity = "1")

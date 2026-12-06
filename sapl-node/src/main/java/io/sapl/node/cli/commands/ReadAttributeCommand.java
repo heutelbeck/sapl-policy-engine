@@ -27,7 +27,9 @@ import picocli.CommandLine.Mixin;
 /**
  * Reads the value at an address.
  */
-@Command(name = "read", mixinStandardHelpOptions = true, description = "Reads the value at an address in the Attribute API of a running SAPL node.")
+@Command(name = "read", mixinStandardHelpOptions = true, description = "Reads the value at an address in the Attribute API of a running SAPL node.", footerHeading = "%nExamples:%n", footer = {
+        "  sapl attributes read --entity '\"alice\"' --name user.role",
+        "  sapl attributes read --name site.mode --arguments '[42, \"eu\"]'" })
 public class ReadAttributeCommand extends BaseAttributeCommand {
 
     @ArgGroup(exclusive = false, multiplicity = "1")

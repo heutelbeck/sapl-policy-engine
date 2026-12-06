@@ -238,7 +238,7 @@ The server offers two APIs, both on by default:
 | API | Paths | Turn off |
 |-----|-------|----------|
 | PDP API: the SAPL HTTP API, the OpenID Authorization API and RSocket | `/api/pdp/*`, `/access/v1/*`, RSocket port | `--no-pdp-api` or `io.sapl.node.pdp-api.enabled=false` |
-| Attribute API: changes and reads the attribute values of the PDP ids | `/api/attributes` | `--no-attribute-api` or `io.sapl.attribute-api.enabled=false` |
+| Attribute API: writes, reads, deletes, lists and counts the attribute values of the PDP ids | `/api/attributes/*` | `--no-attribute-api` or `io.sapl.attribute-api.enabled=false` |
 
 The OpenID Authorization API alone is turned off with `io.sapl.node.openid-authz-api.enabled=false`. The SAPL HTTP API and RSocket stay on.
 
@@ -260,8 +260,9 @@ SAPL Node includes CLI tools that run without starting the server.
 sapl [COMMAND]
 
 Commands:
-  bundle    Policy bundle operations
-  generate  Generate authentication credentials
+  bundle      Policy bundle operations
+  generate    Generate authentication credentials
+  attributes  Read, write, delete, list and count attribute values
 ```
 
 Check the version:
@@ -358,6 +359,32 @@ sapl generate apikey --id <id> --pdp-id <pdpId>
 Options:
   -i, --id       Client identifier
   -p, --pdp-id   PDP ID for multi-tenant routing
+```
+
+### attributes
+
+Read, write, delete, list and count the attribute values of a running node through its Attribute API. Every option that takes JSON must be exactly one JSON value, so a text is written in quotes.
+
+```
+sapl attributes read   --name <name> [--entity <json>] [--arguments <json array>]
+sapl attributes write  --name <name> [--entity <json>] [--arguments <json array>] --value <json> [--ttl <seconds>]
+sapl attributes write  -f <file>
+sapl attributes delete --name <name> [--entity <json>] [--arguments <json array>]
+sapl attributes list   [--filter <json object>] [--limit <n>] [--offset <n>]
+sapl attributes count  [--filter <json object>]
+
+Options of every command:
+  --url          URL of the node (defaults to SAPL_URL, else http://localhost:8080)
+  --token        Bearer token for an API key or a JWT (env: SAPL_BEARER_TOKEN)
+  --basic-auth   HTTP Basic credentials as user:password (env: SAPL_BASIC_AUTH)
+  --output       File for the answer of read, list and count
+```
+
+`write -f` takes a body of `/api/attributes/write` and applies all its operations in one transaction. `-f -` reads it from stdin. A command exits with `0` on success, with `1` if the API rejects the request, finds no value, or cannot be reached, and with `2` if the command line is invalid. The README of `sapl-attribute-api` describes the filter and every answer.
+
+```shell
+sapl attributes write --entity '"alice"' --name user.role --value '"admin"' --ttl 60
+sapl attributes list --filter '{"library":"user"}'
 ```
 
 ## Server Configuration

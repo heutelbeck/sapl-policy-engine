@@ -28,10 +28,11 @@ import picocli.CommandLine.Option;
 /**
  * Counts the values a filter selects.
  */
-@Command(name = "count", mixinStandardHelpOptions = true, description = "Counts the values a filter selects in the Attribute API of a running SAPL node.")
+@Command(name = "count", mixinStandardHelpOptions = true, description = "Counts the values a filter selects in the Attribute API of a running SAPL node.", footerHeading = "%nExamples:%n", footer = {
+        "  sapl attributes count", "  sapl attributes count --filter '{\"library\":\"user\"}'" })
 public class CountAttributeCommand extends BaseAttributeCommand {
 
-    @Option(names = "--filter", converter = JsonOptions.JsonObject.class, description = "The filter as a JSON object, e.g. '{\"name\":\"user.role\"}'. Omit it for all values.")
+    @Option(names = "--filter", converter = JsonOptions.JsonObject.class, description = "The filter as a JSON object. Its members are name, library, entity, environment, arguments and argumentCount, see the examples. Omit it for all values.")
     Value filter;
 
     @Mixin

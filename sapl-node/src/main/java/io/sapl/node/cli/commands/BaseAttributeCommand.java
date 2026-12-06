@@ -36,6 +36,7 @@ import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PdpSetup;
 import lombok.val;
 import picocli.CommandLine.ArgGroup;
+import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
@@ -46,6 +47,9 @@ import reactor.netty.http.client.HttpClient;
  * Sends one request to the Attribute API of a running SAPL node. Every request
  * is a POST with a JSON body to {@code /api/attributes/<operation>}.
  */
+@Command(exitCodeListHeading = "%nExit codes:%n", exitCodeList = { "0:The request succeeded.",
+        "1:The Attribute API rejected the request, found no value, or could not be reached.",
+        "2:The command line is invalid." })
 public abstract class BaseAttributeCommand implements Callable<Integer> {
 
     static final String ERROR_NO_VALUE = "The address has no value.";
@@ -58,7 +62,7 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
     @Spec
     CommandSpec spec;
 
-    @Option(names = "--url", description = "API endpoint of a running SAPL attribute API (e.g. http://localhost:8080)")
+    @Option(names = "--url", description = "The URL of the node. Defaults to SAPL_URL, else to http://localhost:8080.")
     String url;
 
     @ArgGroup(exclusive = true)
