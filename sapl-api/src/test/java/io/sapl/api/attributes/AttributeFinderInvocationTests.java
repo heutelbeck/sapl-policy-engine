@@ -57,8 +57,9 @@ class AttributeFinderInvocationTests {
     @Test
     @DisplayName("the arguments of an invocation cannot be changed through the invocation")
     void whenTheArgumentsAreChangedThroughTheInvocationThenThatIsRefused() {
-        val arguments = invocationWith(new ArrayList<>(List.of(Value.of(1)))).arguments();
-        assertThatThrownBy(() -> arguments.add(Value.of(2))).isInstanceOf(UnsupportedOperationException.class);
+        val arguments  = invocationWith(new ArrayList<>(List.of(Value.of(1)))).arguments();
+        val additional = Value.of(2);
+        assertThatThrownBy(() -> arguments.add(additional)).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test

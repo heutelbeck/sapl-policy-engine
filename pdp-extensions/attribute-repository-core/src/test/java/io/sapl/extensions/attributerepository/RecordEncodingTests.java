@@ -44,17 +44,17 @@ class RecordEncodingTests {
     @Test
     @DisplayName("Written changes are read back, and a later change of an address decides")
     void whenChangesWrittenThenReadBack() {
-        val record = RecordEncoding.jsonArray(List.of(RecordEncoding.change(TEXT, Value.of(1), 2_000_000L),
+        val encoded = RecordEncoding.jsonArray(List.of(RecordEncoding.change(TEXT, Value.of(1), 2_000_000L),
                 RecordEncoding.change(TEXT, null, null), RecordEncoding.change(TEXT, Value.of(2), 3_000_000L)));
-        assertThat(RecordEncoding.decodeChanges(record, PDP_ID, 1_000_000L))
+        assertThat(RecordEncoding.decodeChanges(encoded, PDP_ID, 1_000_000L))
                 .isEqualTo(Map.of(ADDRESS, new StoredValue(new Present(Value.of(2)), Duration.ofSeconds(2))));
     }
 
     @Test
     @DisplayName("A removal is read as absent")
     void whenRemovalWrittenThenAbsent() {
-        val record = RecordEncoding.jsonArray(List.of(RecordEncoding.change(TEXT, null, null)));
-        assertThat(RecordEncoding.decodeChanges(record, PDP_ID, 0)).isEqualTo(Map.of(ADDRESS, StoredValue.ABSENT));
+        val encoded = RecordEncoding.jsonArray(List.of(RecordEncoding.change(TEXT, null, null)));
+        assertThat(RecordEncoding.decodeChanges(encoded, PDP_ID, 0)).isEqualTo(Map.of(ADDRESS, StoredValue.ABSENT));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -69,7 +69,7 @@ class RecordEncodingTests {
             "[{\"address\":\"%s\",\"value\":\"v1\",\"value\":\"v2\",\"expiresAt\":null}]" })
     @DisplayName("A record with a change that cannot be read cannot be read as a whole")
     void whenChangeMalformedThenRecordUnreadable(String template) {
-        val record = template.formatted(TEXT.replace("\"", "\\\""));
-        assertThat(RecordEncoding.decodeChanges(record, PDP_ID, 0)).isNull();
+        val encoded = template.formatted(TEXT.replace("\"", "\\\""));
+        assertThat(RecordEncoding.decodeChanges(encoded, PDP_ID, 0)).isNull();
     }
 }

@@ -20,7 +20,6 @@ package io.sapl.functions.geo.traccar;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
 import io.sapl.api.model.ArrayValue;
-import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
@@ -197,7 +196,7 @@ public class TraccarFunctionLibrary {
             return area;
         }
         val geometry = text.value().startsWith(CIRCLE) ? circle(text.value())
-                : GeographicFunctionLibrary.wktToGeoJSON(closed(text), (BooleanValue) Value.TRUE);
+                : GeographicFunctionLibrary.wktToGeoJSON(closed(text), Value.TRUE);
         if (geometry instanceof ErrorValue error) {
             return Value.error(ERROR_GEOMETRY_PROCESSING.formatted(error.message()));
         }

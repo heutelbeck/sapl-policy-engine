@@ -302,11 +302,10 @@ class ReportBuilderUtilTests {
     }
 
     private static AttributeFinderInvocation environmentKey(String attributeName) {
-        val invocation = new AttributeFinderInvocation("test-pdp", attributeName, List.of(),
+        return new AttributeFinderInvocation("test-pdp", attributeName, List.of(),
                 new AttributeOptions(Duration.ofSeconds(10), Duration.ofSeconds(30), Duration.ofSeconds(1),
                         Duration.ZERO, 3, false),
                 EMPTY_CTX);
-        return invocation;
     }
 
     private static Occurrence occurrence(String documentName) {

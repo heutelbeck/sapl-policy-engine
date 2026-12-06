@@ -238,7 +238,8 @@ class PendingAttributeReevaluationTests {
                         .as("A must make pending B unnecessary. Decisions before B: %s. After releasing B: %s.",
                                 decisionsBeforeB, finalEvaluation.result().vote().authorizationDecision().decision())
                         .isNotNull().satisfies(evaluation -> {
-                            assertThat(evaluation.inputs().get(a).value()).isEqualTo(changedA);
+                            assertThat(evaluation.inputs()).hasEntrySatisfying(a,
+                                    input -> assertThat(input.value()).isEqualTo(changedA));
                             assertThat(evaluation.inputs().keySet())
                                     .extracting(invocation -> invocation.attributeName().full())
                                     .doesNotContain("access.b");

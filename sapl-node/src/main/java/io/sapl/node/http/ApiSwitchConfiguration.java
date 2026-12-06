@@ -22,6 +22,7 @@ import java.io.Serial;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.beans.factory.annotation.Value;
@@ -116,7 +117,7 @@ class ApiSwitchConfiguration {
         }
         val usedTags = new HashSet<String>();
         openApi.getPaths().values().forEach(item -> item.readOperations().stream().map(Operation::getTags)
-                .filter(tags -> tags != null).forEach(usedTags::addAll));
+                .filter(Objects::nonNull).forEach(usedTags::addAll));
         openApi.getTags().removeIf(tag -> !usedTags.contains(tag.getName()));
     }
 

@@ -56,9 +56,9 @@ import lombok.ToString;
 @EqualsAndHashCode
 public final class AttributeDependencies {
 
-    private final Map<AttributeFinderInvocation, List<Occurrence>> attributeDependencies = new HashMap<>();
-    private Map<HeadKey, AttributeFinderInvocation>                headDependencies      = Map.of();
-    private Map<AttributeFinderInvocation, List<Occurrence>>       capturedReads         = Map.of();
+    private final Map<AttributeFinderInvocation, List<Occurrence>> occurrences      = new HashMap<>();
+    private Map<HeadKey, AttributeFinderInvocation>                headDependencies = Map.of();
+    private Map<AttributeFinderInvocation, List<Occurrence>>       capturedReads    = Map.of();
 
     /**
      * Adds an attribute dependency.
@@ -67,7 +67,7 @@ public final class AttributeDependencies {
      * @param occurrence the place in the document that reads it
      */
     public void add(@NonNull AttributeFinderInvocation invocation, @NonNull Occurrence occurrence) {
-        attributeDependencies.computeIfAbsent(invocation, k -> new ArrayList<>()).add(occurrence);
+        occurrences.computeIfAbsent(invocation, k -> new ArrayList<>()).add(occurrence);
     }
 
     /**
@@ -103,8 +103,8 @@ public final class AttributeDependencies {
      * @param other the dependencies to merge in
      */
     public void merge(@NonNull AttributeDependencies other) {
-        for (var entry : other.attributeDependencies.entrySet()) {
-            attributeDependencies.computeIfAbsent(entry.getKey(), k -> new ArrayList<>()).addAll(entry.getValue());
+        for (var entry : other.occurrences.entrySet()) {
+            occurrences.computeIfAbsent(entry.getKey(), k -> new ArrayList<>()).addAll(entry.getValue());
         }
         for (var entry : other.headDependencies.entrySet()) {
             addHeadDependency(entry.getKey(), entry.getValue());
@@ -121,21 +121,21 @@ public final class AttributeDependencies {
      * there is nothing to subscribe to
      */
     public boolean isEmpty() {
-        return attributeDependencies.isEmpty();
+        return occurrences.isEmpty();
     }
 
     /**
      * @return the number of attribute dependencies
      */
     public int size() {
-        return attributeDependencies.size();
+        return occurrences.size();
     }
 
     /**
      * @return the attribute dependencies, without the places that read them
      */
     public Set<AttributeFinderInvocation> invocations() {
-        return Collections.unmodifiableSet(attributeDependencies.keySet());
+        return Collections.unmodifiableSet(occurrences.keySet());
     }
 
     /**
@@ -143,7 +143,7 @@ public final class AttributeDependencies {
      * @return true if it is an attribute dependency
      */
     public boolean contains(AttributeFinderInvocation invocation) {
-        return attributeDependencies.containsKey(invocation);
+        return occurrences.containsKey(invocation);
     }
 
     /**
@@ -168,9 +168,9 @@ public final class AttributeDependencies {
      */
     public Map<AttributeFinderInvocation, List<Occurrence>> reads() {
         if (capturedReads.isEmpty()) {
-            return Collections.unmodifiableMap(attributeDependencies);
+            return Collections.unmodifiableMap(occurrences);
         }
-        var all = new HashMap<AttributeFinderInvocation, List<Occurrence>>(attributeDependencies);
+        var all = new HashMap<AttributeFinderInvocation, List<Occurrence>>(occurrences);
         for (var entry : capturedReads.entrySet()) {
             all.merge(entry.getKey(), entry.getValue(), (known, more) -> {
                 var joined = new ArrayList<>(known);

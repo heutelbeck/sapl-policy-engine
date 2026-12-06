@@ -124,7 +124,7 @@ final class FakeDatabase {
             }
             }
         }
-        record(pdpId, sequenceNumber, changed.keySet());
+        recordTransaction(pdpId, sequenceNumber, changed.keySet());
         committed.put(id, sequenceNumber);
         commits.incrementAndGet();
         if (hint) {
@@ -133,7 +133,7 @@ final class FakeDatabase {
         return sequenceNumber;
     }
 
-    private void record(String pdpId, long sequenceNumber, Set<AttributeAddress> addresses) {
+    private void recordTransaction(String pdpId, long sequenceNumber, Set<AttributeAddress> addresses) {
         val values = new HashMap<AttributeAddress, @Nullable Row>();
         addresses.forEach(address -> values.put(address, rows.get(address)));
         records.computeIfAbsent(pdpId, ignored -> new TreeMap<>()).put(sequenceNumber,
@@ -143,14 +143,13 @@ final class FakeDatabase {
     private synchronized void endDue(String pdpId) {
         val now = System.nanoTime();
         val due = rows.entrySet().stream().filter(entry -> entry.getKey().pdpId().equals(pdpId))
-                .filter(entry -> entry.getValue().expiresAt() != null && entry.getValue().expiresAt() - now <= 0)
-                .map(Map.Entry::getKey).toList();
+                .filter(entry -> entry.getValue().isDue(now)).map(Map.Entry::getKey).toList();
         if (due.isEmpty()) {
             return;
         }
         val sequenceNumber = sequenceNumbers.merge(pdpId, 1L, Long::sum);
         due.forEach(rows::remove);
-        record(pdpId, sequenceNumber, Set.copyOf(due));
+        recordTransaction(pdpId, sequenceNumber, Set.copyOf(due));
         watchers.forEach(watcher -> watcher.recorded(pdpId));
     }
 
@@ -198,6 +197,10 @@ final class FakeDatabase {
             }
             val expiresAt = row.expiresAt();
             return new StoredValue(row.value(), expiresAt == null ? null : Duration.ofNanos(expiresAt - now));
+        }
+
+        boolean isDue(long now) {
+            return expiresAt != null && expiresAt - now <= 0;
         }
     }
 

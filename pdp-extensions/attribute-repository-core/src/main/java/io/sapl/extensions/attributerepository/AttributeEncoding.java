@@ -336,30 +336,8 @@ public class AttributeEncoding {
      */
     private static void append(Value value, StringBuilder text, boolean tagged, boolean canonical) {
         switch (value) {
-        case ObjectValue object      -> {
-            text.append('{');
-            var first = true;
-            for (val name : canonical ? new TreeSet<>(object.keySet()) : object.keySet()) {
-                if (!first) {
-                    text.append(',');
-                }
-                first = false;
-                appendString(escapeName(name), text);
-                text.append(':');
-                append(object.get(name), text, tagged, canonical);
-            }
-            text.append('}');
-        }
-        case ArrayValue array        -> {
-            text.append('[');
-            for (var index = 0; index < array.size(); index++) {
-                if (index > 0) {
-                    text.append(',');
-                }
-                append(array.get(index), text, tagged, canonical);
-            }
-            text.append(']');
-        }
+        case ObjectValue object      -> appendObject(object, text, tagged, canonical);
+        case ArrayValue array        -> appendArray(array, text, tagged, canonical);
         case NumberValue(var number) -> text.append(canonical ? shortest(number) : number.toString());
         case TextValue(var string)   -> appendString(tagged ? TEXT + string : string, text);
         case UndefinedValue ignored  -> appendString(String.valueOf(UNDEFINED), text);
@@ -369,6 +347,32 @@ public class AttributeEncoding {
         case NullValue ignored       -> text.append("null");
         default                      -> throw new IllegalArgumentException(value.getClass().getName());
         }
+    }
+
+    private static void appendObject(ObjectValue object, StringBuilder text, boolean tagged, boolean canonical) {
+        text.append('{');
+        var first = true;
+        for (val name : canonical ? new TreeSet<>(object.keySet()) : object.keySet()) {
+            if (!first) {
+                text.append(',');
+            }
+            first = false;
+            appendString(escapeName(name), text);
+            text.append(':');
+            append(object.get(name), text, tagged, canonical);
+        }
+        text.append('}');
+    }
+
+    private static void appendArray(ArrayValue array, StringBuilder text, boolean tagged, boolean canonical) {
+        text.append('[');
+        for (var index = 0; index < array.size(); index++) {
+            if (index > 0) {
+                text.append(',');
+            }
+            append(array.get(index), text, tagged, canonical);
+        }
+        text.append(']');
     }
 
     /**

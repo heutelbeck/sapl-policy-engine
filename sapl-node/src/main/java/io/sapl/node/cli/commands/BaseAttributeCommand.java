@@ -85,13 +85,13 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      * @return the answer of the Attribute API
      */
     ResponseEntity<String> send(String operation, String body) {
-        val url = resolvedURL();
+        val nodeUrl = resolvedURL();
         try {
-            return Objects.requireNonNull(webClient.post().uri(url + "/api/attributes/" + operation)
+            return Objects.requireNonNull(webClient.post().uri(nodeUrl + "/api/attributes/" + operation)
                     .headers(authHeaders()).contentType(MediaType.APPLICATION_JSON).bodyValue(body)
                     .exchangeToMono(response -> response.toEntity(String.class)).block());
         } catch (WebClientRequestException e) {
-            throw new NodeUnreachableException(ERROR_UNREACHABLE.formatted(url), e);
+            throw new NodeUnreachableException(ERROR_UNREACHABLE.formatted(nodeUrl), e);
         }
     }
 

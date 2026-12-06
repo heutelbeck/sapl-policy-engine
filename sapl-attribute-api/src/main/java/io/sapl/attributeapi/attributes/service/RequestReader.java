@@ -67,11 +67,11 @@ final class RequestReader {
     static final String ERROR_UNKNOWN_MEMBER         = "The member '%s' is unknown here.";
     static final String ERROR_UNKNOWN_OPERATION      = "The operation '%s' is unknown. It is 'write' or 'delete'.";
 
-    static final String ADDRESS   = "address";
-    static final String ARGUMENTS = "arguments of the filter";
-    static final String BODY      = "body of the request";
-    static final String FILTER    = "filter";
-    static final String OPERATION = "operation";
+    static final String ADDRESS_OBJECT = "address";
+    static final String ARGUMENTS      = "arguments of the filter";
+    static final String BODY           = "body of the request";
+    static final String FILTER_OBJECT  = "filter";
+    static final String OPERATION      = "operation";
 
     private static final String ADDRESSES_MEMBER      = "addresses";
     private static final String ARGUMENTS_MEMBER      = "arguments";
@@ -143,7 +143,7 @@ final class RequestReader {
         allowOnly(request, DELETE_MEMBERS);
         val removes = new ArrayList<AttributeOperation>();
         for (val address : array(request, ADDRESSES_MEMBER)) {
-            val object = object(address, ADDRESS);
+            val object = object(address, ADDRESS_OBJECT);
             allowOnly(object, ADDRESS_MEMBERS);
             removes.add(new Remove(addressOf(object)));
         }
@@ -208,7 +208,7 @@ final class RequestReader {
         if (!request.containsKey(FILTER_MEMBER)) {
             return AttributeFilter.ALL;
         }
-        val object = object(required(request, FILTER_MEMBER), FILTER);
+        val object = object(required(request, FILTER_MEMBER), FILTER_OBJECT);
         allowOnly(object, FILTER_MEMBERS);
         val arguments     = new TreeMap<Integer, Value>();
         val argumentCount = object.containsKey(ARGUMENT_COUNT_MEMBER)

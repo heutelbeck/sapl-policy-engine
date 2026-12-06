@@ -343,11 +343,11 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
     }
 
     private void refuse(Job job) {
-        if (job instanceof Apply apply) {
+        if (job instanceof Apply(var ignored, var callback)) {
             jobs.transactionDone();
-            callbacks.tell(apply.callback(), REJECTED_CLOSED);
-        } else if (job instanceof Subscribe subscription) {
-            callbacks.tell(subscription.answer(), unavailable(subscription.addresses()));
+            callbacks.tell(callback, REJECTED_CLOSED);
+        } else if (job instanceof Subscribe(var addresses, var answer)) {
+            callbacks.tell(answer, unavailable(addresses));
         } else if (job instanceof Read<?> read) {
             read.refuse();
         }
@@ -450,7 +450,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
         public int compareTo(Delayed other) {
             if (other instanceof Expiry(var otherDeadline, var otherSequenceNumber, var ignored)) {
                 val byDeadline = Long.signum(deadline - otherDeadline);
-                return byDeadline != 0 ? byDeadline : Long.compare(sequenceNumber, otherSequenceNumber);
+                return byDeadline == 0 ? Long.compare(sequenceNumber, otherSequenceNumber) : byDeadline;
             }
             return Long.compare(getDelay(NANOSECONDS), other.getDelay(NANOSECONDS));
         }

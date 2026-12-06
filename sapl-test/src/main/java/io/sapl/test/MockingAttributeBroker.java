@@ -349,21 +349,6 @@ public final class MockingAttributeBroker implements AttributeBroker {
         return true;
     }
 
-    private void releaseKeys(Set<AttributeFinderInvocation> keys) {
-        for (val key : keys) {
-            val fwd = forwards.get(key);
-            if (fwd == null) {
-                continue;
-            }
-            fwd.refcount--;
-            if (fwd.refcount == 0) {
-                fwd.delegateSub.close();
-                forwards.remove(key);
-                mailbox.remove(key);
-            }
-        }
-    }
-
     private void openDelegateForward(AttributeFinderInvocation key) {
         val singleKeyAttributeDependencies = Set.of(key);
         val forwardId                      = "mock-broker-forward-" + UUID.randomUUID();
@@ -598,6 +583,21 @@ public final class MockingAttributeBroker implements AttributeBroker {
             }
             if (refire) {
                 requestNotification();
+            }
+        }
+
+        private void releaseKeys(Set<AttributeFinderInvocation> keys) {
+            for (val key : keys) {
+                val fwd = forwards.get(key);
+                if (fwd == null) {
+                    continue;
+                }
+                fwd.refcount--;
+                if (fwd.refcount == 0) {
+                    fwd.delegateSub.close();
+                    forwards.remove(key);
+                    mailbox.remove(key);
+                }
             }
         }
     }

@@ -345,7 +345,6 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
         assertThat(application(Recorder.recording()).subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, present(1)));
     }
 
-    /** Creates the clients of one store and can cut them off the database. */
     /** A store whose hints are dropped once the test turns them off. */
     private record HintsOffStore(RepositoryStore store, AtomicBoolean hintsOff) implements RepositoryStore {
 
@@ -410,6 +409,7 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
         }
     }
 
+    /** Creates the clients of one store and can cut them off the database. */
     private static final class SwitchableClients {
 
         private final AtomicBoolean     reachable = new AtomicBoolean(true);

@@ -142,8 +142,7 @@ class EvaluationLoopTests {
     @Test
     @DisplayName("when the attribute dependencies change then the attribute broker is told the new ones")
     void whenTheAttributeDependenciesChangeThenTheBrokerIsToldTheNewOnes() {
-        try (val loop = start(
-                attributeBindings -> attributeBindings.isEmpty() ? dependenciesOn(A) : dependenciesOn(B))) {
+        try (val loop = start(attributeBindings -> dependenciesOn(attributeBindings.isEmpty() ? A : B))) {
             val initial = broker.attributeDependencies();
             broker.deliver(A, Value.TRUE);
 

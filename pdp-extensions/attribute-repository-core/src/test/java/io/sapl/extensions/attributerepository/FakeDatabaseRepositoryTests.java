@@ -94,8 +94,9 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("Closing the repository closes its database connection")
     void whenClosedThenStoreClosed() {
         val application = application(Recorder.recording());
+        val closed      = ((FakeDatabase.Store) application.store()).closed;
         application.repository().close();
-        await().atMost(WAIT).until(() -> ((FakeDatabase.Store) application.store()).closed.get());
+        await().atMost(WAIT).until(closed::get);
     }
 
     @Test
@@ -239,8 +240,9 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
                     });
         try {
             await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).size() > 100);
+            val closed = ((FakeDatabase.Store) reader.store()).closed;
             reader.repository().close();
-            await().atMost(WAIT).until(() -> ((FakeDatabase.Store) reader.store()).closed.get());
+            await().atMost(WAIT).until(closed::get);
         } finally {
             writing.set(false);
             writer.interrupt();

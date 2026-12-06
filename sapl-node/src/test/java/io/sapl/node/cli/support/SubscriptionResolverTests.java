@@ -100,28 +100,29 @@ class SubscriptionResolverTests {
             for (val element : List.of("-s", "-a", "-r", "-e", "--secrets")) {
                 arguments.addAll(List.of(element, element.equals(option) ? "not-valid-json" : "{}"));
             }
-            val holder = new SubscriptionHolder();
+            val commandLine          = new CommandLine(new SubscriptionHolder());
+            val commandLineArguments = arguments.toArray(String[]::new);
 
-            assertThatThrownBy(() -> new CommandLine(holder).parseArgs(arguments.toArray(String[]::new)))
+            assertThatThrownBy(() -> commandLine.parseArgs(commandLineArguments))
                     .isInstanceOf(ParameterException.class);
         }
 
         @Test
         @DisplayName("a number the value model cannot hold is a usage error")
         void whenJsonValueHoldsNumberOutsideValueModelThenUsageError() {
-            val holder = new SubscriptionHolder();
+            val commandLine = new CommandLine(new SubscriptionHolder());
 
-            assertThatThrownBy(() -> new CommandLine(holder).parseArgs("-s", "{\"clearance\":1E-1000000000}", "-a",
-                    "\"read\"", "-r", "\"doc\"")).isInstanceOf(ParameterException.class);
+            assertThatThrownBy(() -> commandLine.parseArgs("-s", "{\"clearance\":1E-1000000000}", "-a", "\"read\"",
+                    "-r", "\"doc\"")).isInstanceOf(ParameterException.class);
         }
 
         @Test
         @DisplayName("secrets that are not a JSON object are a usage error")
         void whenSecretsNotObjectThenUsageError() {
-            val holder = new SubscriptionHolder();
+            val commandLine = new CommandLine(new SubscriptionHolder());
 
-            assertThatThrownBy(() -> new CommandLine(holder).parseArgs("-s", "\"alice\"", "-a", "\"read\"", "-r",
-                    "\"doc\"", "--secrets", "\"not-an-object\"")).isInstanceOf(ParameterException.class);
+            assertThatThrownBy(() -> commandLine.parseArgs("-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"",
+                    "--secrets", "\"not-an-object\"")).isInstanceOf(ParameterException.class);
         }
 
         @Test

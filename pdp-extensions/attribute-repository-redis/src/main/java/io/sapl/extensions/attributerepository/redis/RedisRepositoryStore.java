@@ -171,8 +171,8 @@ public final class RedisRepositoryStore implements RepositoryStore {
         return new Connections() {
             @Override
             public CommandConnection connect() {
-                val connection = client.connect();
-                return new CommandConnection(connection, connection.sync());
+                val opened = client.connect();
+                return new CommandConnection(opened, opened.sync());
             }
 
             @Override
@@ -201,8 +201,8 @@ public final class RedisRepositoryStore implements RepositoryStore {
         return new Connections() {
             @Override
             public CommandConnection connect() {
-                val connection = client.connect();
-                return new CommandConnection(connection, connection.sync());
+                val opened = client.connect();
+                return new CommandConnection(opened, opened.sync());
             }
 
             @Override
@@ -399,10 +399,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
         for (var index = 0; index < addresses.size(); index++) {
             val text      = values.get(2 * index);
             val expiresAt = values.get(2 * index + 1);
-            stored.put(addresses.get(index),
-                    text == null ? StoredValue.ABSENT
-                            : RecordEncoding.stored(AttributeEncoding.valueFromText(text.toString()),
-                                    expiresAt == null ? null : parseLong(expiresAt), nowMicros));
+            stored.put(addresses.get(index), storedValue(text, expiresAt, nowMicros));
         }
         return new ScriptRead(point, transactions, stored);
     }
@@ -534,6 +531,18 @@ public final class RedisRepositoryStore implements RepositoryStore {
                 lastCheck = System.nanoTime();
             }
         }
+    }
+
+    /** Reads the value of an address and its expiry as the script told them. */
+    private static StoredValue storedValue(@Nullable Object text, @Nullable Object expiresAt, long nowMicros) {
+        if (text == null) {
+            return StoredValue.ABSENT;
+        }
+        val value = AttributeEncoding.valueFromText(text.toString());
+        if (expiresAt == null) {
+            return RecordEncoding.stored(value, null, nowMicros);
+        }
+        return RecordEncoding.stored(value, parseLong(expiresAt), nowMicros);
     }
 
     private static long parseLong(@Nullable Object text) {

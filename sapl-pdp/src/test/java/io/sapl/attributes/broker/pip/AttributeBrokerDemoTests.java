@@ -142,9 +142,8 @@ class AttributeBrokerDemoTests {
     }
 
     private static AttributeFinderInvocation invocation(String fqn) {
-        val invocation = new AttributeFinderInvocation("test-pdp", fqn, List.of(), OPTIONS,
+        return new AttributeFinderInvocation("test-pdp", fqn, List.of(), OPTIONS,
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
-        return invocation;
     }
 
     @Test

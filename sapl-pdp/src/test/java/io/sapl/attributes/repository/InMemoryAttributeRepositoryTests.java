@@ -556,8 +556,9 @@ class InMemoryAttributeRepositoryTests {
             val last     = present(500);
             val timeline = new ConcurrentLinkedQueue<Told>();
             val watched  = open(InMemoryAttributeRepository.DEFAULT_CAPACITY, changes -> {
-                             if (changes.containsKey(A)) {
-                                 timeline.add(new Told(false, changes.get(A)));
+                             val change = changes.get(A);
+                             if (change != null) {
+                                 timeline.add(new Told(false, change));
                              }
                          });
             try (val publisher = Executors.newSingleThreadExecutor()) {
@@ -1010,9 +1011,10 @@ class InMemoryAttributeRepositoryTests {
         @MethodSource("invalidPages")
         @DisplayName("a page with a negative offset or a limit below one is a programming error")
         void whenPageInvalidThenThrows(int offset, int limit) {
-            val pdpId = A.pdpId();
+            val pdpId  = A.pdpId();
+            val reader = reader();
 
-            assertThatThrownBy(() -> reader().list(pdpId, ALL, offset, limit))
+            assertThatThrownBy(() -> reader.list(pdpId, ALL, offset, limit))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(InMemoryAttributeRepository.ERROR_INVALID_PAGE.formatted(offset, limit));
         }
@@ -1027,13 +1029,14 @@ class InMemoryAttributeRepositoryTests {
             putAndWait(repository, A, 1);
             repository.close();
             awaitStopped(repository);
-            val pdpId = A.pdpId();
+            val pdpId  = A.pdpId();
+            val reader = reader();
 
-            assertThat(reader().get(A)).isInstanceOf(Unavailable.class);
-            assertThatThrownBy(() -> reader().list(pdpId, ALL, 0, 1))
+            assertThat(reader.get(A)).isInstanceOf(Unavailable.class);
+            assertThatThrownBy(() -> reader.list(pdpId, ALL, 0, 1))
                     .isInstanceOf(AttributeRepositoryUnavailableException.class)
                     .hasMessage(InMemoryAttributeRepository.ERROR_CLOSED);
-            assertThatThrownBy(() -> reader().count(pdpId, ALL))
+            assertThatThrownBy(() -> reader.count(pdpId, ALL))
                     .isInstanceOf(AttributeRepositoryUnavailableException.class);
         }
 

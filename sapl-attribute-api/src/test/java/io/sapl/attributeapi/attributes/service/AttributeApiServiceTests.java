@@ -253,7 +253,7 @@ class AttributeApiServiceTests {
                     arguments("delete without addresses", (Request) AttributeApiService::delete, "{}",
                             ERROR_MISSING_MEMBER.formatted("addresses")),
                     arguments("delete with an address that is no object", (Request) AttributeApiService::delete,
-                            "{\"addresses\": [42]}", ERROR_NOT_AN_OBJECT.formatted(RequestReader.ADDRESS)));
+                            "{\"addresses\": [42]}", ERROR_NOT_AN_OBJECT.formatted(RequestReader.ADDRESS_OBJECT)));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -287,7 +287,7 @@ class AttributeApiServiceTests {
         }
 
         static Stream<Arguments> invalidFilters() {
-            return Stream.of(arguments("42", ERROR_NOT_AN_OBJECT.formatted(RequestReader.FILTER)),
+            return Stream.of(arguments("42", ERROR_NOT_AN_OBJECT.formatted(RequestReader.FILTER_OBJECT)),
                     arguments("{\"nam\": \"sapl.attribute\"}", ERROR_UNKNOWN_MEMBER.formatted("nam")),
                     arguments("{\"name\": 42}", ERROR_NOT_A_TEXT.formatted("name")),
                     arguments("{\"library\": 42}", ERROR_NOT_A_TEXT.formatted("library")),

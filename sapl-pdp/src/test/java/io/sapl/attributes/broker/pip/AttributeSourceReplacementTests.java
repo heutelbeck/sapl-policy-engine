@@ -173,63 +173,62 @@ class AttributeSourceReplacementTests {
         val first         = Value.of(1);
         val second        = Value.of(2);
         val notifications = new CopyOnWriteArrayList<List<Optional<Value>>>();
-        val repository    = new InMemoryAttributeRepository();
-        repository.put(AttributeAddress.fromInvocation(color), BLUE);
-        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            broker.load(new Ticker(() -> ticks));
-            ticks.put(first);
-            try (val subscriber = broker.open("subscriber", both, inputs -> {
-                notifications.add(List.of(Optional.ofNullable(inputs.get(color)).map(AttributeBinding::value),
-                        Optional.ofNullable(inputs.get(tick)).map(AttributeBinding::value)));
-                return both;
-            })) {
-                val fromRepository  = notification(BLUE, first);
-                val whileTakingOver = notification(BLUE, second);
-                val fromPip         = notification(RED, second);
-                await().atMost(LIMIT).untilAsserted(() -> assertThat(notifications).containsExactly(fromRepository));
-                val palette = broker.load(new Palette(() -> colors));
-                // The takeover itself is no notification: the subscriber goes on with the repository value.
-                await().during(Duration.ofMillis(250)).atMost(LIMIT)
-                        .untilAsserted(() -> assertThat(notifications).containsExactly(fromRepository));
-                ticks.put(second);
-                await().atMost(LIMIT).untilAsserted(
-                        () -> assertThat(notifications).containsExactly(fromRepository, whileTakingOver));
-                colors.put(RED);
-                await().atMost(LIMIT).untilAsserted(
-                        () -> assertThat(notifications).containsExactly(fromRepository, whileTakingOver, fromPip));
-                palette.unload();
-                await().atMost(LIMIT).untilAsserted(() -> assertThat(notifications).containsExactly(fromRepository,
-                        whileTakingOver, fromPip, whileTakingOver));
+        try (val repository = new InMemoryAttributeRepository()) {
+            repository.put(AttributeAddress.fromInvocation(color), BLUE);
+            try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                broker.load(new Ticker(() -> ticks));
+                ticks.put(first);
+                try (val subscriber = broker.open("subscriber", both, inputs -> {
+                    notifications.add(List.of(Optional.ofNullable(inputs.get(color)).map(AttributeBinding::value),
+                            Optional.ofNullable(inputs.get(tick)).map(AttributeBinding::value)));
+                    return both;
+                })) {
+                    val fromRepository  = notification(BLUE, first);
+                    val whileTakingOver = notification(BLUE, second);
+                    val fromPip         = notification(RED, second);
+                    await().atMost(LIMIT)
+                            .untilAsserted(() -> assertThat(notifications).containsExactly(fromRepository));
+                    val palette = broker.load(new Palette(() -> colors));
+                    // The takeover itself is no notification: the subscriber goes on with the repository value.
+                    await().during(Duration.ofMillis(250)).atMost(LIMIT)
+                            .untilAsserted(() -> assertThat(notifications).containsExactly(fromRepository));
+                    ticks.put(second);
+                    await().atMost(LIMIT).untilAsserted(
+                            () -> assertThat(notifications).containsExactly(fromRepository, whileTakingOver));
+                    colors.put(RED);
+                    await().atMost(LIMIT).untilAsserted(
+                            () -> assertThat(notifications).containsExactly(fromRepository, whileTakingOver, fromPip));
+                    palette.unload();
+                    await().atMost(LIMIT).untilAsserted(() -> assertThat(notifications).containsExactly(fromRepository,
+                            whileTakingOver, fromPip, whileTakingOver));
+                }
             }
-        } finally {
-            repository.close();
         }
     }
 
     @Test
     @DisplayName("a PIP that is unloaded hands the attributes of several PDP ids back to the repository at once, each with its own value")
     void whenAPipServingSeveralPdpIdsIsUnloadedThenEachGetsItsRepositoryValue() {
-        val ofTenant   = invocationOf("tenant");
-        val ofOther    = invocationOf("other");
-        val repository = new InMemoryAttributeRepository();
-        repository.put(AttributeAddress.fromInvocation(ofTenant), BLUE);
-        repository.put(AttributeAddress.fromInvocation(ofOther), RED);
-        try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
-            val palette      = broker.load(publishing(Value.of("from the PIP")));
-            val tenantValues = new CopyOnWriteArrayList<Value>();
-            val otherValues  = new CopyOnWriteArrayList<Value>();
-            try (val tenant = broker.open("tenant", Set.of(ofTenant), recording(ofTenant, tenantValues));
-                    val other = broker.open("other", Set.of(ofOther), recording(ofOther, otherValues))) {
-                await().atMost(LIMIT).untilAsserted(() -> assertThat(List.of(tenantValues, otherValues))
-                        .allSatisfy(values -> assertThat(values).contains(Value.of("from the PIP"))));
-                palette.unload();
-                await().atMost(LIMIT).untilAsserted(() -> {
-                    assertThat(tenantValues).last().isEqualTo(BLUE);
-                    assertThat(otherValues).last().isEqualTo(RED);
-                });
+        val ofTenant = invocationOf("tenant");
+        val ofOther  = invocationOf("other");
+        try (val repository = new InMemoryAttributeRepository()) {
+            repository.put(AttributeAddress.fromInvocation(ofTenant), BLUE);
+            repository.put(AttributeAddress.fromInvocation(ofOther), RED);
+            try (val broker = new PolicyInformationPointAttributeBroker(repository)) {
+                val palette      = broker.load(publishing(Value.of("from the PIP")));
+                val tenantValues = new CopyOnWriteArrayList<Value>();
+                val otherValues  = new CopyOnWriteArrayList<Value>();
+                try (val tenant = broker.open("tenant", Set.of(ofTenant), recording(ofTenant, tenantValues));
+                        val other = broker.open("other", Set.of(ofOther), recording(ofOther, otherValues))) {
+                    await().atMost(LIMIT).untilAsserted(() -> assertThat(List.of(tenantValues, otherValues))
+                            .allSatisfy(values -> assertThat(values).contains(Value.of("from the PIP"))));
+                    palette.unload();
+                    await().atMost(LIMIT).untilAsserted(() -> {
+                        assertThat(tenantValues).last().isEqualTo(BLUE);
+                        assertThat(otherValues).last().isEqualTo(RED);
+                    });
+                }
             }
-        } finally {
-            repository.close();
         }
     }
 

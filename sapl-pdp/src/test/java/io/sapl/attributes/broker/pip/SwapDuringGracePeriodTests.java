@@ -64,11 +64,10 @@ class SwapDuringGracePeriodTests {
     }
 
     private static AttributeFinderInvocation envInvocation(String fqn) {
-        val invocation = new AttributeFinderInvocation("test-pdp", fqn, List.of(),
+        return new AttributeFinderInvocation("test-pdp", fqn, List.of(),
                 new AttributeOptions(Duration.ofSeconds(1), Duration.ofMillis(100), Duration.ofMillis(100),
                         GRACE_PERIOD, 0L, false),
                 new AttributeAccessContext(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
-        return invocation;
     }
 
     @Test

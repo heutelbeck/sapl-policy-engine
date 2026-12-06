@@ -258,20 +258,26 @@ public class NaryOperatorCompiler {
             boolean seenUnbound = false;
             Value   firstError  = null;
             for (val s : streams) {
+                val folding = firstError == null && !seenUnbound;
                 switch (evalChild(s, ctx, attributeDependencies)) {
-                case Unbound ignored  -> seenUnbound = true;
-                case ErrorValue error -> firstError = firstError == null ? error : firstError;
-                case Value value      -> {
-                    if (firstError == null && !seenUnbound) {
-                        result = result == null ? value : op.apply(result, value, location);
-                        if (result instanceof ErrorValue) {
-                            firstError = result;
-                        }
+                case Unbound ignored          -> seenUnbound = true;
+                case ErrorValue error         -> firstError = firstError == null ? error : firstError;
+                case Value value when folding -> {
+                    result = combined(result, value);
+                    if (result instanceof ErrorValue) {
+                        firstError = result;
                     }
+                }
+                case Value ignored            -> {
+                    // After an error or an unbound value the remaining values are not combined.
                 }
                 }
             }
             return new FoldState(result, firstError, seenUnbound);
+        }
+
+        private Value combined(Value result, Value value) {
+            return result == null ? value : op.apply(result, value, location);
         }
 
         private record FoldState(Value result, Value firstError, boolean seenUnbound) {}

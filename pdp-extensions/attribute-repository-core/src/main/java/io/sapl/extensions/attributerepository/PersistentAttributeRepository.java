@@ -626,21 +626,23 @@ public final class PersistentAttributeRepository implements AttributeRepository,
      */
     private void catchUp(String pdpId) {
         try {
-            var more  = true;
-            var pages = 0;
-            while (more && reachable && sequenceNumbers.containsKey(pdpId)) {
+            var more           = true;
+            var pages          = 0;
+            var sequenceNumber = sequenceNumbers.get(pdpId);
+            while (more && reachable && sequenceNumber != null) {
                 if (pages++ == PAGES_PER_JOB) {
                     hints.recorded(pdpId);
                     return;
                 }
                 readStartedAt = System.nanoTime();
-                val recorded = store.transactionsAfter(pdpId, sequenceNumbers.get(pdpId), Long.MAX_VALUE);
+                val recorded = store.transactionsAfter(pdpId, sequenceNumber, Long.MAX_VALUE);
                 if (!recorded.complete()) {
                     readAgainAfterMissingRecords(pdpId);
                     return;
                 }
                 recorded.transactions().forEach(transaction -> report(pdpId, transaction));
-                more = recorded.more();
+                more           = recorded.more();
+                sequenceNumber = sequenceNumbers.get(pdpId);
             }
         } catch (Throwable e) { // every failure of the store is an outage, an Error included
             becomeUnreachable(e);
@@ -655,9 +657,10 @@ public final class PersistentAttributeRepository implements AttributeRepository,
      * at a later point instead
      */
     private boolean catchUpThrough(String pdpId, long target) {
-        while (reachable && sequenceNumbers.containsKey(pdpId) && sequenceNumbers.get(pdpId) < target) {
+        var sequenceNumber = sequenceNumbers.get(pdpId);
+        while (reachable && sequenceNumber != null && sequenceNumber < target) {
             readStartedAt = System.nanoTime();
-            val recorded = store.transactionsAfter(pdpId, sequenceNumbers.get(pdpId), target);
+            val recorded = store.transactionsAfter(pdpId, sequenceNumber, target);
             if (!recorded.complete() || recorded.transactions().isEmpty()) {
                 return false;
             }
@@ -667,6 +670,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
                 }
                 report(pdpId, transaction);
             }
+            sequenceNumber = sequenceNumbers.get(pdpId);
         }
         return true;
     }
@@ -906,8 +910,8 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private void refuse(Job job) {
         if (job instanceof Apply apply) {
             answer(apply, REJECTED_CLOSED);
-        } else if (job instanceof Subscribe subscription) {
-            callbacks.tell(subscription.answer(), allOf(subscription.addresses(), CLOSED_VALUE));
+        } else if (job instanceof Subscribe(var addresses, var answer)) {
+            callbacks.tell(answer, allOf(addresses, CLOSED_VALUE));
         } else if (job instanceof Read<?> read) {
             read.fail(ERROR_CLOSED);
         }
@@ -946,7 +950,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
 
         static final Comparator<Deadline> ORDER = (first, second) -> {
             val byTime = Long.signum(first.at - second.at);
-            return byTime != 0 ? byTime : Long.compare(first.created, second.created);
+            return byTime == 0 ? Long.compare(first.created, second.created) : byTime;
         };
     }
 

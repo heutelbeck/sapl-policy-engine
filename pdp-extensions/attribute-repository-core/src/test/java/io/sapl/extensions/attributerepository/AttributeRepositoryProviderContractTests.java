@@ -99,7 +99,8 @@ public abstract class AttributeRepositoryProviderContractTests {
         val settings = new HashMap<>(requiredSettings());
         settings.remove(missing);
         val incomplete = Value.ofObject(settings);
-        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider().createStore(incomplete))
+        val provider   = provider();
+        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider.createStore(incomplete))
                 .withMessage(ProviderFields.ERROR_MISSING_SETTING.formatted(missing));
     }
 
@@ -108,7 +109,8 @@ public abstract class AttributeRepositoryProviderContractTests {
     @DisplayName("An invalid setting is refused instead of replaced by a default")
     void whenSettingInvalidThenRefused(String description, Map<String, Value> invalid) {
         val settings = withRequired(invalid);
-        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider().createStore(settings));
+        val provider = provider();
+        assertThatExceptionOfType(InvalidSettingsException.class).isThrownBy(() -> provider.createStore(settings));
     }
 
     @ParameterizedTest(name = "{0}")

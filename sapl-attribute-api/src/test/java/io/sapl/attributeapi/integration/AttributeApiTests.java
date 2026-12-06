@@ -17,6 +17,7 @@
  */
 package io.sapl.attributeapi.integration;
 
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -190,6 +191,7 @@ class AttributeApiTests {
 
     private static List<String> namesOf(ResultActions result) throws Exception {
         val listed = (ArrayValue) ValueJsonMarshaller.json(result.andReturn().getResponse().getContentAsString());
-        return listed.stream().map(entry -> ((TextValue) ((ObjectValue) entry).get("name")).value()).toList();
+        return listed.stream().map(entry -> ((TextValue) requireNonNull(((ObjectValue) entry).get("name"))).value())
+                .toList();
     }
 }

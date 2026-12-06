@@ -416,7 +416,8 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
         val store = newStore();
         try {
             val operations = List.<AttributeOperation>of(new Put(A, Value.of(1)));
-            assertThatThrownBy(() -> store.commit(UUID.randomUUID(), PDP_ID, operations))
+            val commitId   = UUID.randomUUID();
+            assertThatThrownBy(() -> store.commit(commitId, PDP_ID, operations))
                     .isInstanceOf(IllegalStateException.class).hasMessage(PostgresRepositoryStore.ERROR_DATABASE_FAILED
                             .formatted(PostgresSchema.NEWER_VERSION_STATE));
         } finally {
