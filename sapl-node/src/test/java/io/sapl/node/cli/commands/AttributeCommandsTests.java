@@ -1,0 +1,338 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.node.cli.commands;
+
+import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_VALUE;
+import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_REJECTED;
+import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_UNREACHABLE;
+import static io.sapl.node.cli.commands.BaseAttributeCommand.WARN_PENDING;
+import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_AND_VALUE;
+import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_NOT_JSON;
+import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_UNREADABLE;
+import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_NOTHING_TO_WRITE;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.node.cli.SaplNodeCli;
+import lombok.val;
+import picocli.CommandLine;
+
+@DisplayName("attribute commands")
+class AttributeCommandsTests {
+
+    private static final int ERROR       = 1;
+    private static final int USAGE_ERROR = 2;
+
+    private final StringWriter out = new StringWriter();
+    private final StringWriter err = new StringWriter();
+    private AttributeApiStub   api;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        api = new AttributeApiStub();
+    }
+
+    @AfterEach
+    void tearDown() {
+        api.close();
+    }
+
+    @Nested
+    @DisplayName("read")
+    class Read {
+
+        @Test
+        @DisplayName("sends the address as JSON, numbers with every digit, and prints the bare value")
+        void whenReadThenAddressSentAndValuePrinted() {
+            api.respondWith(200, "{\"level\":3}");
+
+            assertThat(run(new ReadAttributeCommand(), "--entity", "{\"id\":0.10000000000000000000001}", "--name",
+                    "user.role", "--arguments", "[42, \"eu\"]")).isZero();
+            assertThat(api.lastRequest().method()).isEqualTo("POST");
+            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/read");
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(json("""
+                    {"entity":{"id":0.10000000000000000000001},"name":"user.role","arguments":[42,"eu"]}"""));
+            assertThat(out.toString().strip()).isEqualTo("{\"level\":3}");
+        }
+
+        @Test
+        @DisplayName("an address without entity is an environment attribute, the entity null is sent as null")
+        void whenEntityMissingThenNoEntitySentAndNullIsSent() {
+            api.respondWith(200, "1");
+
+            run(new ReadAttributeCommand(), "--name", "time.zone");
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(json("{\"name\":\"time.zone\"}"));
+            run(new ReadAttributeCommand(), "--entity", "null", "--name", "time.zone");
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(json("{\"entity\":null,\"name\":\"time.zone\"}"));
+        }
+
+        @Test
+        @DisplayName("an address without a value exits with 1 and says so")
+        void whenNoValueThenExitOne() {
+            api.respondWith(404, "");
+
+            assertThat(run(new ReadAttributeCommand(), "--name", "time.zone")).isOne();
+            assertThat(err.toString()).contains(ERROR_NO_VALUE);
+        }
+    }
+
+    @Nested
+    @DisplayName("write")
+    class Write {
+
+        @Test
+        @DisplayName("sends one write operation built from the options")
+        void whenOptionsThenOneWriteOperationSent() {
+            api.respondWith(204, "");
+
+            assertThat(run(new WriteAttributeCommand(), "--entity", "\"alice\"", "--name", "user.role", "--arguments",
+                    "[1]", "--value", "{\"level\":1.50}", "--ttl", "60")).isZero();
+            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/write");
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(
+                    json("""
+                            {"operations":[{"entity":"alice","name":"user.role","arguments":[1],"value":{"level":1.50},"ttl":60}]}"""));
+        }
+
+        @Test
+        @DisplayName("without a time to live the value stays")
+        void whenNoTtlThenNoTtlSent() {
+            api.respondWith(204, "");
+
+            run(new WriteAttributeCommand(), "--name", "user.role", "--value", "true");
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(json("""
+                    {"operations":[{"name":"user.role","value":true}]}"""));
+        }
+
+        @Test
+        @DisplayName("sends the operations of a file as they are written")
+        void whenFileThenItsOperationsSent(@TempDir Path dir) throws IOException {
+            api.respondWith(204, "");
+            val file = dir.resolve("operations.json");
+            Files.writeString(file, """
+                    {"operations": [{"name": "user.role", "value": 1.000}, {"op": "delete", "name": "time.zone"}]}""");
+
+            assertThat(run(new WriteAttributeCommand(), "-f", file.toString())).isZero();
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(json(Files.readString(file)));
+        }
+
+        @Test
+        @DisplayName("a file that is no JSON is an error and nothing is sent")
+        void whenFileNoJsonThenError(@TempDir Path dir) throws IOException {
+            val file = dir.resolve("operations.json");
+            Files.writeString(file, "{\"operations\": [");
+
+            assertThat(run(new WriteAttributeCommand(), "-f", file.toString())).isEqualTo(ERROR);
+            assertThat(err.toString()).contains(ERROR_FILE_NOT_JSON.formatted(file, ""));
+            assertThat(api.requests()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a file that cannot be read is an error and nothing is sent")
+        void whenFileMissingThenError(@TempDir Path dir) {
+            val file = dir.resolve("missing.json");
+
+            assertThat(run(new WriteAttributeCommand(), "-f", file.toString())).isEqualTo(ERROR);
+            assertThat(err.toString()).contains(ERROR_FILE_UNREADABLE.formatted(file));
+            assertThat(api.requests()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a file and a single value together are a usage error that says so")
+        void whenFileAndOptionsThenUsageError(@TempDir Path dir) {
+            assertThat(run(new WriteAttributeCommand(), "-f", dir.resolve("x.json").toString(), "--name", "user.role",
+                    "--value", "1")).isEqualTo(USAGE_ERROR);
+            assertThat(err.toString()).contains(ERROR_FILE_AND_VALUE);
+            assertThat(api.requests()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("neither a file nor a value is a usage error that says what is missing")
+        void whenNothingToWriteThenUsageError() {
+            assertThat(run(new WriteAttributeCommand())).isEqualTo(USAGE_ERROR);
+            assertThat(err.toString()).contains(ERROR_NOTHING_TO_WRITE);
+            assertThat(api.requests()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("delete")
+    class Delete {
+
+        @Test
+        @DisplayName("sends the address to delete")
+        void whenDeleteThenAddressSent() {
+            api.respondWith(204, "");
+
+            assertThat(run(new DeleteAttributeCommand(), "--entity", "\"alice\"", "--name", "user.role")).isZero();
+            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/delete");
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(json("""
+                    {"addresses":[{"entity":"alice","name":"user.role"}]}"""));
+        }
+    }
+
+    @Nested
+    @DisplayName("list and count")
+    class ListAndCount {
+
+        @Test
+        @DisplayName("a list sends the filter and the page and prints the answer")
+        void whenListThenFilterAndPageSentAndAnswerPrinted() {
+            api.respondWith(200, "[]");
+
+            assertThat(run(new ListAttributeCommand(), "--filter", "{\"library\":\"user\",\"environment\":true}",
+                    "--limit", "10", "--offset", "20")).isZero();
+            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/list");
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(json("""
+                    {"filter":{"library":"user","environment":true},"limit":10,"offset":20}"""));
+            assertThat(out.toString().strip()).isEqualTo("[]");
+        }
+
+        @Test
+        @DisplayName("a list and a count without options take all values")
+        void whenNoOptionsThenEmptyRequest() {
+            api.respondWith(200, "7");
+
+            run(new ListAttributeCommand());
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(json("{}"));
+            assertThat(run(new CountAttributeCommand())).isZero();
+            assertThat(api.lastRequest().uri()).hasToString("/api/attributes/count");
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(json("{}"));
+            assertThat(out.toString().strip()).endsWith("7");
+        }
+
+        @Test
+        @DisplayName("a count sends the filter")
+        void whenCountThenFilterSent() {
+            api.respondWith(200, "2");
+
+            run(new CountAttributeCommand(), "--filter", "{\"name\":\"user.role\"}");
+            assertThat(bodyOf(api.lastRequest())).isEqualTo(json("{\"filter\":{\"name\":\"user.role\"}}"));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidOptions")
+    @DisplayName("an option that takes JSON and gets something else is a usage error and nothing is sent")
+    void whenJsonOptionInvalidThenUsageErrorAndNothingSent(String description, Supplier<Callable<Integer>> command,
+            List<String> arguments) {
+        assertThat(run(command.get(), arguments.toArray(String[]::new))).isEqualTo(USAGE_ERROR);
+        assertThat(api.requests()).isEmpty();
+    }
+
+    static Stream<Arguments> invalidOptions() {
+        return Stream.of(
+                arguments("an entity that is text without quotes",
+                        (Supplier<Callable<Integer>>) ReadAttributeCommand::new,
+                        List.of("--entity", "alice", "--name", "user.role")),
+                arguments("arguments that are no array", (Supplier<Callable<Integer>>) ReadAttributeCommand::new,
+                        List.of("--name", "user.role", "--arguments", "42")),
+                arguments("a value that is text without quotes",
+                        (Supplier<Callable<Integer>>) WriteAttributeCommand::new,
+                        List.of("--name", "user.role", "--value", "admin")),
+                arguments("a write without value", (Supplier<Callable<Integer>>) WriteAttributeCommand::new,
+                        List.of("--name", "user.role")),
+                arguments("an entity of a delete that is no JSON",
+                        (Supplier<Callable<Integer>>) DeleteAttributeCommand::new,
+                        List.of("--entity", "{", "--name", "user.role")),
+                arguments("a filter that is no object", (Supplier<Callable<Integer>>) ListAttributeCommand::new,
+                        List.of("--filter", "[]")),
+                arguments("a filter of a count that is no JSON",
+                        (Supplier<Callable<Integer>>) CountAttributeCommand::new, List.of("--filter", "name")));
+    }
+
+    @Test
+    @DisplayName("a change that waits for the database succeeds and says that it waits")
+    void whenChangePendingThenSuccessWithWarning() {
+        api.respondWith(202, "");
+
+        assertThat(run(new WriteAttributeCommand(), "--name", "user.role", "--value", "1")).isZero();
+        assertThat(err.toString()).contains(WARN_PENDING);
+    }
+
+    @Test
+    @DisplayName("with -q a change that waits for the database succeeds without the warning")
+    void whenChangePendingAndQuietThenNoWarning() {
+        api.respondWith(202, "");
+        val cli = new CommandLine(new SaplNodeCli());
+        cli.setOut(new PrintWriter(out, true));
+        cli.setErr(new PrintWriter(err, true));
+
+        assertThat(cli.execute("-q", "attributes", "delete", "--url", api.url(), "--name", "user.role")).isZero();
+        assertThat(api.requests()).hasSize(1);
+        assertThat(err.toString()).doesNotContain(WARN_PENDING);
+    }
+
+    @Test
+    @DisplayName("a node that cannot be reached is an error that names the node")
+    void whenNodeUnreachableThenErrorNamesNode() {
+        val url = api.url();
+        api.close();
+
+        assertThat(run(new CountAttributeCommand())).isEqualTo(ERROR);
+        assertThat(err.toString()).contains(ERROR_UNREACHABLE.formatted(url));
+    }
+
+    @Test
+    @DisplayName("a request the API rejects exits with 1 and prints the reason the API gives")
+    void whenApiRejectsThenExitOneWithReason() {
+        api.respondWith(400, "The member 'surplus' is unknown here.");
+
+        assertThat(run(new WriteAttributeCommand(), "--name", "user.role", "--value", "1")).isOne();
+        assertThat(err.toString()).contains(ERROR_REJECTED.formatted(400, "The member 'surplus' is unknown here."));
+    }
+
+    private int run(Callable<Integer> command, String... arguments) {
+        val cli  = new CommandLine(command);
+        val args = new ArrayList<>(List.of("--url", api.url()));
+        args.addAll(List.of(arguments));
+        cli.setOut(new PrintWriter(out, true));
+        cli.setErr(new PrintWriter(err, true));
+        return cli.execute(args.toArray(String[]::new));
+    }
+
+    private static Value bodyOf(AttributeApiStub.ApiRequest request) {
+        return json(request.body());
+    }
+
+    private static Value json(String text) {
+        return ValueJsonMarshaller.json(text);
+    }
+}

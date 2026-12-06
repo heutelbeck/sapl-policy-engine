@@ -57,20 +57,20 @@ class CheckCommandTests {
 
         static Stream<Arguments> whenDecisionThenExpectedExitCode() {
             return Stream.of(arguments("simple PERMIT", AuthorizationDecision.PERMIT, 0),
-                    arguments("DENY", AuthorizationDecision.DENY, 2),
-                    arguments("NOT_APPLICABLE", AuthorizationDecision.NOT_APPLICABLE, 3),
-                    arguments("INDETERMINATE", AuthorizationDecision.INDETERMINATE, 4),
-                    arguments("SUSPEND", AuthorizationDecision.SUSPEND, 5));
+                    arguments("DENY", AuthorizationDecision.DENY, 3),
+                    arguments("NOT_APPLICABLE", AuthorizationDecision.NOT_APPLICABLE, 4),
+                    arguments("INDETERMINATE", AuthorizationDecision.INDETERMINATE, 5),
+                    arguments("SUSPEND", AuthorizationDecision.SUSPEND, 6));
         }
 
-        @ParameterizedTest(name = "PERMIT with {0} -> exit 4")
-        @DisplayName("PERMIT with constraints returns exit code 4")
+        @ParameterizedTest(name = "PERMIT with {0} -> exit 5")
+        @DisplayName("PERMIT with constraints returns exit code 5")
         @MethodSource
-        void whenPermitWithConstraintsThenExitCode4(String description, AuthorizationDecision decision) {
-            assertThat(toExitCode(decision)).isEqualTo(4);
+        void whenPermitWithConstraintsThenExitCode5(String description, AuthorizationDecision decision) {
+            assertThat(toExitCode(decision)).isEqualTo(5);
         }
 
-        static Stream<Arguments> whenPermitWithConstraintsThenExitCode4() {
+        static Stream<Arguments> whenPermitWithConstraintsThenExitCode5() {
             val obligation = new ArrayValue(List.of(new TextValue("log-access")));
             return Stream.of(
                     arguments("obligations",

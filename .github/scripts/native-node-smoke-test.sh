@@ -140,8 +140,8 @@ expect_exit   "--help"                   0 "${SAPL[@]}" --help
 # One-shot evaluation against a directory
 expect_output "decide-once permit"       "$PERMIT_DECISION" "${SAPL[@]}" decide-once --dir "$POLICIES" -s "$S" -a "$USE" -r "$MRT"
 expect_exit   "check permit"             0 "${SAPL[@]}" check --dir "$POLICIES" -s "$S" -a "$USE" -r "$MRT"
-expect_exit   "check deny"               2 "${SAPL[@]}" check --dir "$POLICIES" -s "$S" -a "$DELETE" -r "$MRT"
-expect_exit   "check not-applicable"     3 "${SAPL[@]}" check --dir "$POLICIES" -s '"nobody"' -a "$USE" -r "$MRT"
+expect_exit   "check deny"               3 "${SAPL[@]}" check --dir "$POLICIES" -s "$S" -a "$DELETE" -r "$MRT"
+expect_exit   "check not-applicable"     4 "${SAPL[@]}" check --dir "$POLICIES" -s '"nobody"' -a "$USE" -r "$MRT"
 
 # Streaming evaluation, bounded so it cannot hang the run
 streamLine="$(timeout 15 "${SAPL[@]}" decide --dir "$POLICIES" -s "$S" -a "$USE" -r "$MRT" 2>/dev/null | head -1)"

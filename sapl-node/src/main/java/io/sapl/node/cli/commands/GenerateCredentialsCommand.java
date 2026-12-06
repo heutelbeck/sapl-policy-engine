@@ -72,7 +72,8 @@ public class GenerateCredentialsCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Credentials generated successfully",
-            " 1:Error during generation"
+            " 1:Error during generation",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -172,7 +173,8 @@ public class GenerateCredentialsCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:API key generated successfully",
-            " 1:Error during generation"
+            " 1:Error during generation",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """

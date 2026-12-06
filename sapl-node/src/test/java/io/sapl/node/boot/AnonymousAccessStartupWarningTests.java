@@ -17,15 +17,22 @@
  */
 package io.sapl.node.boot;
 
+import static io.sapl.node.boot.AnonymousAccessStartupWarning.ATTRIBUTE_ACCESS;
+import static io.sapl.node.boot.AnonymousAccessStartupWarning.DECISIONS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.lang.reflect.Field;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 
 import ch.qos.logback.classic.Level;
@@ -77,6 +84,8 @@ class AnonymousAccessStartupWarningTests {
         val sut = new AnonymousAccessStartupWarning(properties);
         set(sut, "httpAddress", httpAddress);
         set(sut, "rsocketEnabled", rsocketEnabled);
+        set(sut, "pdpApiEnabled", true);
+        set(sut, "attributeApiEnabled", true);
         set(sut, "rsocketAddress", rsocketAddress);
         set(sut, "rsocketSocketPath", rsocketSocketPath);
         return sut;
@@ -160,6 +169,51 @@ class AnonymousAccessStartupWarningTests {
 
             assertThat(appender.list).isEmpty();
         }
+
+        @MethodSource("io.sapl.node.boot.AnonymousAccessStartupWarningTests#apisOverHttp")
+        @ParameterizedTest(name = "PDP API {0}, Attribute API {1}")
+        @DisplayName("a non-loopback HTTP bind names what anonymous clients may do over the APIs that are on")
+        void whenHttpExposedThenWarnNamesTheAccessOfEnabledApis(boolean pdpApi, boolean attributeApi, boolean decisions,
+                boolean attributes) throws Exception {
+            val sut = warning(true, "0.0.0.0", false, "127.0.0.1", null);
+            set(sut, "pdpApiEnabled", pdpApi);
+            set(sut, "attributeApiEnabled", attributeApi);
+
+            sut.warnIfAnonymousAndNetworkExposed();
+
+            assertThat(appender.list).singleElement().satisfies(event -> {
+                assertThat(event.getFormattedMessage().contains(DECISIONS)).isEqualTo(decisions);
+                assertThat(event.getFormattedMessage().contains(ATTRIBUTE_ACCESS)).isEqualTo(attributes);
+            });
+        }
+
+        @Test
+        @DisplayName("a non-loopback HTTP bind stays silent when neither the PDP API nor the Attribute API is on")
+        void whenNoApiIsOnThenHttpSilent() throws Exception {
+            val sut = warning(true, "0.0.0.0", false, "127.0.0.1", null);
+            set(sut, "pdpApiEnabled", false);
+            set(sut, "attributeApiEnabled", false);
+
+            sut.warnIfAnonymousAndNetworkExposed();
+
+            assertThat(appender.list).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a disabled PDP API stays silent for RSocket, since RSocket does not start without it")
+        void whenPdpApiDisabledThenRsocketSilent() throws Exception {
+            val sut = warning(true, "127.0.0.1", true, "0.0.0.0", null);
+            set(sut, "pdpApiEnabled", false);
+
+            sut.warnIfAnonymousAndNetworkExposed();
+
+            assertThat(appender.list).isEmpty();
+        }
+    }
+
+    static Stream<Arguments> apisOverHttp() {
+        return Stream.of(arguments(true, true, true, true), arguments(true, false, true, false),
+                arguments(false, true, false, true));
     }
 
     @Nested

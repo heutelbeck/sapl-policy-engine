@@ -35,6 +35,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.sapl.api.model.Value;
 import lombok.val;
 import picocli.CommandLine;
 
@@ -85,9 +86,9 @@ class DecideOnceCommandTests {
             val cmd = new DecideOnceCommand();
             new CommandLine(cmd).parseArgs("-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"");
             assertThat(cmd.pdpOptions.subscriptionInput.named).satisfies(named -> {
-                assertThat(named.subject).isEqualTo("\"alice\"");
-                assertThat(named.action).isEqualTo("\"read\"");
-                assertThat(named.resource).isEqualTo("\"doc\"");
+                assertThat(named.subject).isEqualTo(Value.of("alice"));
+                assertThat(named.action).isEqualTo(Value.of("read"));
+                assertThat(named.resource).isEqualTo(Value.of("doc"));
             });
         }
 

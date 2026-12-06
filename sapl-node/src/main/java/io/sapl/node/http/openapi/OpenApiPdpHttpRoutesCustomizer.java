@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
@@ -55,8 +56,15 @@ class OpenApiPdpHttpRoutesCustomizer {
     static final String         ERROR_SPEC_MISSING = "Required classpath resource %s is missing from the deployment artifact. If this is a native image, verify that SaplNodeApplication.NativeResourceHints registers the resource pattern.";
     private static final String PDP_HTTP_SPEC      = "static/openapi/pdp-http.yaml";
 
+    /**
+     * @param pdpApiEnabled whether the node answers authorization subscriptions.
+     * Without the PDP API, the routes are not documented.
+     */
     @Bean
-    OpenApiCustomizer pdpHttpRoutesCustomizer() {
+    OpenApiCustomizer pdpHttpRoutesCustomizer(@Value("${io.sapl.node.pdp-api.enabled:true}") boolean pdpApiEnabled) {
+        if (!pdpApiEnabled) {
+            return openApi -> {};
+        }
         val pdpHttpApi = loadPdpHttpSpec();
         return openApi -> {
             mergePaths(openApi, pdpHttpApi);

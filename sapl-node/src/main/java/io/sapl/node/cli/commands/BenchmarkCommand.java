@@ -68,7 +68,8 @@ import java.util.concurrent.Callable;
     exitCodeListHeading = "%nExit Codes:%n",
     exitCodeList = {
         " 0:Benchmark completed successfully",
-        " 1:Error during benchmark"
+        " 1:Error during benchmark",
+        " 2:Invalid command line"
     },
     footerHeading = "%nExamples:%n",
     footer = { """

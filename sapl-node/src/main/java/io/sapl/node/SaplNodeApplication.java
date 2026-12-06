@@ -19,7 +19,7 @@ package io.sapl.node;
 
 import static org.slf4j.Logger.ROOT_LOGGER_NAME;
 
-import java.util.ArrayList;
+import java.util.Map;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.List;
@@ -60,15 +60,18 @@ import tools.jackson.databind.json.JsonMapper;
 // Transaction + persistence autoconfigure classes live in transitive Spring Boot
 // jars not on this module's compile classpath. excludeName by string is the
 // only way to reference them without forcing a transitive-to-compile bump.
-@SpringBootApplication(excludeName = {
+@SpringBootApplication(excludeName = { "io.sapl.spring.config.AuthorizationManagerConfiguration",
         "org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration",
         "org.springframework.boot.transaction.autoconfigure.TransactionManagerCustomizationAutoConfiguration",
         "org.springframework.boot.persistence.autoconfigure.PersistenceExceptionTranslationAutoConfiguration" })
 public class SaplNodeApplication {
 
-    private static final String SERVER_COMMAND   = "server";
-    private static final String NO_AUTH_FLAG     = "--no-auth";
-    private static final String NO_AUTH_PROPERTY = "--io.sapl.node.allow-no-auth=true";
+    private static final String SERVER_COMMAND = "server";
+
+    /** Flags of the server command and the properties they stand for. */
+    static final Map<String, String> SHORTCUTS = Map.of("--no-auth", "--io.sapl.node.allow-no-auth=true",
+            "--no-pdp-api", "--io.sapl.node.pdp-api.enabled=false", "--no-attribute-api",
+            "--io.sapl.attribute-api.enabled=false");
 
     private static final Set<String> HELP_FLAGS = Set.of("--help", "-h", "--version", "-V");
 
@@ -89,7 +92,7 @@ public class SaplNodeApplication {
             val stripped   = args.length > 0 && SERVER_COMMAND.equals(args[0])
                     ? Arrays.copyOfRange(args, 1, args.length)
                     : args;
-            val springArgs = expandNoAuthShortcut(stripped);
+            val springArgs = expandShortcuts(stripped);
             val app        = new SpringApplication(SaplNodeApplication.class);
             app.setBanner(new SaplBanner());
             app.run(springArgs);
@@ -159,18 +162,8 @@ public class SaplNodeApplication {
         root.addAppender(appender);
     }
 
-    private static String[] expandNoAuthShortcut(String[] args) {
-        val     out      = new ArrayList<String>(args.length + 1);
-        boolean expanded = false;
-        for (val arg : args) {
-            if (!expanded && NO_AUTH_FLAG.equals(arg)) {
-                out.add(NO_AUTH_PROPERTY);
-                expanded = true;
-            } else {
-                out.add(arg);
-            }
-        }
-        return out.toArray(new String[0]);
+    static String[] expandShortcuts(String[] args) {
+        return Arrays.stream(args).map(arg -> SHORTCUTS.getOrDefault(arg, arg)).toArray(String[]::new);
     }
 
     static boolean isServerMode(String[] args) {

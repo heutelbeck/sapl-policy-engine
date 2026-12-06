@@ -192,7 +192,8 @@ public class BundleCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Bundle created successfully",
-            " 1:Error (invalid input, no policies found, mixed or unsealed secrets, or I/O error)"
+            " 1:Error (invalid input, no policies found, mixed or unsealed secrets, or I/O error)",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -377,7 +378,8 @@ public class BundleCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Bundle unpacked successfully",
-            " 1:Error (bundle or key not found, verification failed, or I/O error)"
+            " 1:Error (bundle or key not found, verification failed, or I/O error)",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -543,7 +545,8 @@ public class BundleCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Secrets sealed (or none found)",
-            " 1:Error (directory or key not found, sealed target exists, or I/O error)"
+            " 1:Error (directory or key not found, sealed target exists, or I/O error)",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -621,7 +624,8 @@ public class BundleCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Secrets unsealed (or none found)",
-            " 1:Error (directory or key not found, plaintext target exists, or I/O error)"
+            " 1:Error (directory or key not found, plaintext target exists, or I/O error)",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -712,7 +716,8 @@ public class BundleCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Secrets resealed (or none found)",
-            " 1:Error (directory or key not found, sealed files present without --force, plaintext or mixed secrets, wrong source key, or I/O error)"
+            " 1:Error (directory or key not found, sealed files present without --force, plaintext or mixed secrets, wrong source key, or I/O error)",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -834,7 +839,8 @@ public class BundleCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Bundle signed successfully",
-            " 1:Error (bundle or key not found, plaintext secrets, or signing failed)"
+            " 1:Error (bundle or key not found, plaintext secrets, or signing failed)",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -957,7 +963,8 @@ public class BundleCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Verification successful",
-            " 1:Verification failed, bundle not signed, or error"
+            " 1:Verification failed, bundle not signed, or error",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -1043,7 +1050,8 @@ public class BundleCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Inspection completed (and integrity verified, when -k was given)",
-            " 1:Error reading bundle, or integrity check failed"
+            " 1:Error reading bundle, or integrity check failed",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -1293,7 +1301,8 @@ public class BundleCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Keypair generated",
-            " 1:Error (file exists without --force, or generation failed)"
+            " 1:Error (file exists without --force, or generation failed)",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -1367,7 +1376,8 @@ public class BundleCommand {
         exitCodeListHeading = "%nExit Codes:%n",
         exitCodeList = {
             " 0:Keypair generated",
-            " 1:Error (file exists without --force, or generation failed)"
+            " 1:Error (file exists without --force, or generation failed)",
+            " 2:Invalid command line"
         },
         footerHeading = "%nExamples:%n",
         footer = { """
@@ -1477,7 +1487,7 @@ public class BundleCommand {
                 && manifest.get("configurationId") instanceof TextValue(var configurationId)) {
             return configurationId;
         }
-        return "(none recorded; manifest predates SAPL 5.0.0)";
+        return "(none recorded, the manifest predates SAPL 5.0.0)";
     }
 
     private static String sealDocument(String jsonContent, OctetKeyPair recipientPublicKey) {

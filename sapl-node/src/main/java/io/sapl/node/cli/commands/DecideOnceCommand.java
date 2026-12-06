@@ -56,7 +56,8 @@ import static io.sapl.node.cli.support.PdpSetup.ERROR_REMOTE_CONNECTION;
     exitCodeListHeading = "%nExit Codes:%n",
     exitCodeList = {
         " 0:Decision printed successfully",
-        " 1:Error during evaluation"
+        " 1:Error during evaluation",
+        " 2:Invalid command line"
     },
     footerHeading = "%nExamples:%n",
     footer = { """

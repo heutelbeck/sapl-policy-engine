@@ -1,0 +1,249 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.extensions.attributerepository;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeOperation;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.PublishResult.Rejected;
+import io.sapl.attributes.repository.TimeToLive;
+import io.sapl.attributes.repository.Transaction;
+import lombok.val;
+
+import static io.sapl.attributes.repository.AttributeValue.ABSENT;
+import static io.sapl.attributes.repository.PublishResult.APPLIED;
+import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.awaitility.Awaitility.await;
+
+@DisplayName("Persistent attribute repository on a database in memory")
+class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
+
+    private final FakeDatabase database = new FakeDatabase();
+
+    @Override
+    protected RepositoryStore newStore() {
+        return database.store();
+    }
+
+    @Override
+    protected void commitWithoutHint(String pdpId, AttributeOperation... operations) {
+        database.commitQuietly(pdpId, operations);
+    }
+
+    @Override
+    protected void loseRecords(String pdpId) {
+        database.loseRecords(pdpId);
+    }
+
+    @Override
+    protected void setReachable(RepositoryStore store, boolean reachable) {
+        ((FakeDatabase.Store) store).unreachable.set(!reachable);
+    }
+
+    @Test
+    @DisplayName("A transaction whose commit answer was lost takes effect once")
+    void whenCommitAnswerLostThenTransactionTakesEffectOnce() throws InterruptedException {
+        val application = application(Recorder.recording());
+        val store       = (FakeDatabase.Store) application.store();
+        store.loseNextAnswer.set(true);
+        val reachableAgain = Thread.ofVirtual().start(() -> {
+            await().atMost(WAIT).until(() -> store.unreachable.get());
+            store.unreachable.set(false);
+        });
+        assertThat(application.publish(new Put(A, Value.of(1)))).isEqualTo(APPLIED);
+        assertThat(reachableAgain.join(WAIT)).isTrue();
+        assertThat(database.commits.get()).isEqualTo(1);
+        assertThat(application.subscribe(A)).isEqualTo(Map.of(A, present(1)));
+    }
+
+    @Test
+    @DisplayName("Closing the repository closes its database connection")
+    void whenClosedThenStoreClosed() {
+        val application = application(Recorder.recording());
+        application.repository().close();
+        await().atMost(WAIT).until(() -> ((FakeDatabase.Store) application.store()).closed.get());
+    }
+
+    @Test
+    @DisplayName("After one lost record in the middle a subscriber gets the current values")
+    void whenRecordInTheMiddleLostThenCurrentValuesReported() {
+        val writer = application(Recorder.recording());
+        val reader = application(Recorder.holdingOn(HELD));
+        reader.subscribe(A, HELD);
+        writer.publish(new Put(HELD, Value.of(1)));
+        reader.recorder().awaitHeld();
+        val lost = database.commitOutside(PDP_ID, new Put(A, Value.of(1)));
+        writer.publish(new Put(A, Value.of(2)));
+        writer.publish(new Put(A, Value.of(3)));
+        database.loseRecord(PDP_ID, lost);
+        reader.recorder().release();
+        await().atMost(WAIT).until(() -> !reader.recorder().changesOf(A).isEmpty());
+        assertThat(reader.recorder().changesOf(A)).containsExactly(present(3));
+    }
+
+    @Test
+    @DisplayName("Records lost after every read do not make a subscription unavailable, and subscribers before see the current values")
+    void whenRecordsLostAfterEveryReadThenSubscriptionStillAnswered() {
+        val reader = application(Recorder.recording());
+        reader.subscribe(A);
+        database.commitQuietly(PDP_ID, new Put(A, Value.of(1)));
+        val written = new AtomicInteger();
+        ((FakeDatabase.Store) reader.store()).afterRead.set(() -> {
+            database.commitQuietly(PDP_ID, new Put(HELD, Value.of(written.incrementAndGet())));
+            database.loseRecords(PDP_ID);
+        });
+        assertThat(reader.subscribe(B)).isEqualTo(Map.of(B, ABSENT));
+        assertThat(reader.recorder().changesOf(A)).containsExactly(present(1));
+    }
+
+    @Test
+    @DisplayName("A callback that clears the interrupt flag of the caller does not change it for the caller")
+    void whenRejectedOnCallerThenInterruptFlagOfCallerKept() {
+        val application = application(Recorder.recording());
+        application.repository().close();
+        Thread.currentThread().interrupt();
+        try {
+            application.repository().publish(Transaction.of(new Put(A, Value.of(1))), result -> Thread.interrupted());
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidTimings")
+    @DisplayName("A repository refuses timings that would make it spin")
+    void whenTimingInvalidThenRefused(String description, Duration poll, Duration firstRetry, Duration maxRetry) {
+        val store = database.store();
+        assertThatThrownBy(() -> new PersistentAttributeRepository(store, 1, poll, firstRetry, maxRetry))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    static Stream<Arguments> invalidTimings() {
+        val second = Duration.ofSeconds(1);
+        return Stream.of(arguments("zero poll interval", Duration.ZERO, second, second),
+                arguments("negative first retry delay", second, Duration.ofMillis(-1), second),
+                arguments("zero longest retry delay", second, Duration.ZERO, Duration.ZERO),
+                arguments("first retry delay longer than the longest", second, second.multipliedBy(2), second));
+    }
+
+    @Test
+    @DisplayName("A transaction takes its place until it is answered, also while it is committed again")
+    void whenHeldTransactionRetriedThenItKeepsItsPlaceUntilAnswered() throws InterruptedException {
+        val application = application(Recorder.recording(), 1);
+        val store       = (FakeDatabase.Store) application.store();
+        val gate        = new CountDownLatch(1);
+        application.subscribe(B);
+        store.unreachable.set(true);
+        val first = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), first::complete);
+        await().atMost(WAIT).until(() -> !application.recorder().changesOf(B).isEmpty());
+        store.commitGate.set(gate);
+        store.unreachable.set(false);
+        assertThat(store.commitEntered.await(WAIT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+        val second = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(B, Value.of(2))), second::complete);
+        assertThat(second).isCompletedWithValue(new Rejected(QUEUE_FULL));
+        gate.countDown();
+        assertThat(first).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        val third = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(B, Value.of(3))), third::complete);
+        assertThat(third).succeedsWithin(WAIT).isEqualTo(APPLIED);
+    }
+
+    @Test
+    @DisplayName("A held transaction whose retry fails with an error is answered once a later retry succeeds")
+    void whenRetryFailsWithErrorThenTransactionStillAnswered() {
+        val application = application(Recorder.recording());
+        val store       = (FakeDatabase.Store) application.store();
+        application.subscribe(B);
+        store.unreachable.set(true);
+        val result = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), result::complete);
+        await().atMost(WAIT).until(() -> !application.recorder().changesOf(B).isEmpty());
+        store.commitError.set(new AssertionError("The test failed the commit with an error."));
+        store.unreachable.set(false);
+        assertThat(result).succeedsWithin(WAIT).isEqualTo(APPLIED);
+    }
+
+    @Test
+    @DisplayName("A transaction whose first commit fails with an error is held, and a later one is not mistaken for it")
+    void whenFirstCommitFailsWithErrorThenEachTransactionAnsweredForItself() {
+        val application = application(Recorder.recording());
+        val store       = (FakeDatabase.Store) application.store();
+        store.commitError.set(new AssertionError("The test failed the commit with an error."));
+        val first  = new CompletableFuture<PublishResult>();
+        val second = new CompletableFuture<PublishResult>();
+        application.repository().publish(Transaction.of(new Put(A, Value.of(1))), first::complete);
+        application.repository().publish(Transaction.of(new Put(B, Value.of(2))), second::complete);
+        assertThat(first).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
+        assertThat(application(Recorder.recording()).subscribe(A, B)).isEqualTo(Map.of(A, present(1), B, present(2)));
+    }
+
+    @Test
+    @DisplayName("A value whose time to live has passed is answered absent although the database has not ended it yet")
+    void whenValueDueButNotEndedThenAnsweredAbsent() {
+        val writer = application(Recorder.recording());
+        writer.publish(new Put(A, Value.of(1), new TimeToLive.Limited(Duration.ofMillis(1))));
+        val reader = application(Recorder.recording());
+        ((FakeDatabase.Store) reader.store()).endingDelayed.set(true);
+        await().pollDelay(Duration.ofMillis(20)).atMost(WAIT).until(() -> true);
+        assertThat(reader.subscribe(A)).isEqualTo(Map.of(A, ABSENT));
+    }
+
+    @Test
+    @DisplayName("A PDP id whose transactions never stop coming does not keep close waiting")
+    void whenWritesNeverStopThenCloseStillHappens() {
+        val reader = application(Recorder.recording());
+        reader.subscribe(A);
+        val writing = new AtomicBoolean(true);
+        val writer  = Thread.ofVirtual().start(() -> {
+                        for (var i = 0; writing.get(); i++) {
+                            database.commitOutside(PDP_ID, new Put(A, Value.of(i)));
+                        }
+                    });
+        try {
+            await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).size() > 100);
+            reader.repository().close();
+            await().atMost(WAIT).until(() -> ((FakeDatabase.Store) reader.store()).closed.get());
+        } finally {
+            writing.set(false);
+            writer.interrupt();
+        }
+    }
+}

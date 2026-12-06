@@ -20,6 +20,7 @@ package io.sapl.node.boot;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Component;
 
 import io.sapl.node.SaplNodeProperties;
 import lombok.RequiredArgsConstructor;
+import lombok.val;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -35,8 +37,11 @@ import lombok.extern.slf4j.Slf4j;
  * authentication is a legitimate choice when an outer layer owns the trust
  * boundary (a service mesh, a private network segment, or an authenticating
  * reverse proxy), so this is a visible reminder rather than a refusal to
- * start. On loopback, or when an authentication mode gates access, the warning
- * stays silent.
+ * start. The warning names what unauthenticated clients may do there:
+ * request authorization decisions over the PDP API, and change and read
+ * attribute values over the Attribute API. On loopback, when an
+ * authentication mode gates access, or when no API is on, the warning stays
+ * silent.
  */
 @Slf4j
 @Component
@@ -46,10 +51,13 @@ class AnonymousAccessStartupWarning {
     private static final String TRANSPORT_HTTP    = "HTTP server";
     private static final String TRANSPORT_RSOCKET = "RSocket server";
 
+    static final String ATTRIBUTE_ACCESS = "change and read attribute values";
+    static final String DECISIONS        = "request authorization decisions";
+
     static final String WARN_ANONYMOUS_NETWORK_EXPOSURE = "{} is bound to a non-loopback address ({}) while "
             + "anonymous access is enabled (allow-no-auth). Unauthenticated clients that can reach this address may "
-            + "request authorization decisions. Enable an authentication mode, or restrict the bind address to "
-            + "loopback if this exposure is unintended.";
+            + "{}. Enable an authentication mode, or restrict the bind address to loopback if this exposure is "
+            + "unintended.";
 
     private final SaplNodeProperties properties;
 
@@ -58,6 +66,12 @@ class AnonymousAccessStartupWarning {
 
     @Value("${sapl.pdp.rsocket.enabled:true}")
     private boolean rsocketEnabled;
+
+    @Value("${io.sapl.node.pdp-api.enabled:true}")
+    private boolean pdpApiEnabled;
+
+    @Value("${io.sapl.attribute-api.enabled:true}")
+    private boolean attributeApiEnabled;
 
     @Value("${sapl.pdp.rsocket.address:127.0.0.1}")
     private String rsocketAddress;
@@ -74,12 +88,27 @@ class AnonymousAccessStartupWarning {
         if (!properties.isAllowNoAuth()) {
             return;
         }
-        if (isNetworkExposed(httpAddress)) {
-            log.warn(WARN_ANONYMOUS_NETWORK_EXPOSURE, TRANSPORT_HTTP, httpAddress);
+        val httpAccess = httpAccess();
+        if (httpAccess != null && isNetworkExposed(httpAddress)) {
+            log.warn(WARN_ANONYMOUS_NETWORK_EXPOSURE, TRANSPORT_HTTP, httpAddress, httpAccess);
         }
-        if (rsocketEnabled && !isUnixSocket() && isNetworkExposed(rsocketAddress)) {
-            log.warn(WARN_ANONYMOUS_NETWORK_EXPOSURE, TRANSPORT_RSOCKET, rsocketAddress);
+        if (rsocketEnabled && pdpApiEnabled && !isUnixSocket() && isNetworkExposed(rsocketAddress)) {
+            log.warn(WARN_ANONYMOUS_NETWORK_EXPOSURE, TRANSPORT_RSOCKET, rsocketAddress, DECISIONS);
         }
+    }
+
+    /** What clients may do over HTTP, or {@code null} if no API is on. */
+    private @Nullable String httpAccess() {
+        if (pdpApiEnabled && attributeApiEnabled) {
+            return DECISIONS + " and " + ATTRIBUTE_ACCESS;
+        }
+        if (pdpApiEnabled) {
+            return DECISIONS;
+        }
+        if (attributeApiEnabled) {
+            return ATTRIBUTE_ACCESS;
+        }
+        return null;
     }
 
     private boolean isUnixSocket() {

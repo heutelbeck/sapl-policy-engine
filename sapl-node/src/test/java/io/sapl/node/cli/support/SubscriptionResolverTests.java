@@ -26,6 +26,8 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -37,10 +39,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
 import io.sapl.api.model.jackson.SaplJacksonModule;
-import io.sapl.node.cli.options.NamedSubscriptionOptions;
 import io.sapl.node.cli.options.SubscriptionInputOptions;
 import lombok.val;
+import picocli.CommandLine;
+import picocli.CommandLine.ArgGroup;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.ParameterException;
 import tools.jackson.databind.json.JsonMapper;
 
 @DisplayName("subscription resolver")
@@ -55,7 +61,7 @@ class SubscriptionResolverTests {
         @Test
         @DisplayName("JSON string values create valid subscription")
         void whenJsonStringValuesThenSubscriptionCreated() {
-            val input        = inputWithNamed("\"alice\"", "\"read\"", "\"document\"");
+            val input        = inputWithNamed("-s", "\"alice\"", "-a", "\"read\"", "-r", "\"document\"");
             val subscription = SubscriptionResolver.resolve(input, MAPPER);
             val json         = MAPPER.writeValueAsString(subscription);
             assertThat(json).contains("\"subject\":\"alice\"", "\"action\":\"read\"", "\"resource\":\"document\"");
@@ -64,19 +70,11 @@ class SubscriptionResolverTests {
         @Test
         @DisplayName("JSON object values create valid subscription")
         void whenJsonObjectValuesThenSubscriptionCreated() {
-            val input        = inputWithNamed("{\"name\":\"alice\"}", "\"read\"", "{\"type\":\"doc\",\"id\":42}");
+            val input        = inputWithNamed("-s", "{\"name\":\"alice\"}", "-a", "\"read\"", "-r",
+                    "{\"type\":\"doc\",\"id\":42}");
             val subscription = SubscriptionResolver.resolve(input, MAPPER);
             val json         = MAPPER.writeValueAsString(subscription);
             assertThat(json).contains("\"name\":\"alice\"", "\"type\":\"doc\"");
-        }
-
-        @Test
-        @DisplayName("JSON number value is parsed as number")
-        void whenJsonNumberValueThenParsedAsNumber() {
-            val input        = inputWithNamed("42", "\"read\"", "\"doc\"");
-            val subscription = SubscriptionResolver.resolve(input, MAPPER);
-            val json         = MAPPER.writeValueAsString(subscription);
-            assertThat(json).contains("\"subject\":42");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -84,8 +82,8 @@ class SubscriptionResolverTests {
                 "123456789012345678901234567890", "1E+30" })
         @DisplayName("a number in a JSON value is kept exactly as written")
         void whenJsonValueHoldsNumberThenValueIsExact(String literal) {
-            val input = inputWithNamed("{\"clearance\":%s}".formatted(literal), "\"read\"", "\"doc\"");
-            input.named.secrets = "{\"pin\":%s}".formatted(literal);
+            val input        = inputWithNamed("-s", "{\"clearance\":%s}".formatted(literal), "-a", "\"read\"", "-r",
+                    "\"doc\"", "--secrets", "{\"pin\":%s}".formatted(literal));
             val subscription = SubscriptionResolver.resolve(input, MAPPER);
             assertThat(Stream.of(subscription.subject(), subscription.secrets().expose()))
                     .allSatisfy(part -> assertThat(part).isInstanceOfSatisfying(ObjectValue.class,
@@ -94,46 +92,52 @@ class SubscriptionResolverTests {
                                     number -> assertThat(number.value()).isEqualTo(new BigDecimal(literal)))));
         }
 
-        @Test
-        @DisplayName("a number the value model cannot hold throws IllegalArgumentException")
-        void whenJsonValueHoldsNumberOutsideValueModelThenThrowsIllegalArgument() {
-            val input = inputWithNamed("{\"clearance\":1E-1000000000}", "\"read\"", "\"doc\"");
-            assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class);
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "-s", "-a", "-r", "-e", "--secrets" })
+        @DisplayName("an element that is no JSON is a usage error, never taken as text")
+        void whenElementNoJsonThenUsageError(String option) {
+            val arguments = new ArrayList<String>();
+            for (val element : List.of("-s", "-a", "-r", "-e", "--secrets")) {
+                arguments.addAll(List.of(element, element.equals(option) ? "not-valid-json" : "{}"));
+            }
+            val holder = new SubscriptionHolder();
+
+            assertThatThrownBy(() -> new CommandLine(holder).parseArgs(arguments.toArray(String[]::new)))
+                    .isInstanceOf(ParameterException.class);
         }
 
         @Test
-        @DisplayName("invalid JSON value throws IllegalArgumentException")
-        void whenInvalidJsonValueThenThrowsIllegalArgument() {
-            val input = inputWithNamed("not-valid-json", "\"read\"", "\"doc\"");
-            assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class);
+        @DisplayName("a number the value model cannot hold is a usage error")
+        void whenJsonValueHoldsNumberOutsideValueModelThenUsageError() {
+            val holder = new SubscriptionHolder();
+
+            assertThatThrownBy(() -> new CommandLine(holder).parseArgs("-s", "{\"clearance\":1E-1000000000}", "-a",
+                    "\"read\"", "-r", "\"doc\"")).isInstanceOf(ParameterException.class);
         }
 
         @Test
-        @DisplayName("secrets that are not a JSON object throw IllegalArgumentException")
-        void whenSecretsNotObjectThenThrowsIllegalArgument() {
-            val input = inputWithNamed("\"alice\"", "\"read\"", "\"doc\"");
-            input.named.secrets = "\"not-an-object\"";
-            assertThatThrownBy(() -> SubscriptionResolver.resolve(input, MAPPER))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage(SubscriptionResolver.ERROR_SECRETS_NOT_OBJECT);
+        @DisplayName("secrets that are not a JSON object are a usage error")
+        void whenSecretsNotObjectThenUsageError() {
+            val holder = new SubscriptionHolder();
+
+            assertThatThrownBy(() -> new CommandLine(holder).parseArgs("-s", "\"alice\"", "-a", "\"read\"", "-r",
+                    "\"doc\"", "--secrets", "\"not-an-object\"")).isInstanceOf(ParameterException.class);
         }
 
         @Test
         @DisplayName("valid secrets JSON object is accepted")
         void whenSecretsObjectThenSubscriptionCreated() {
-            val input = inputWithNamed("\"alice\"", "\"read\"", "\"doc\"");
-            input.named.secrets = "{\"key\":\"value\"}";
-            val subscription = SubscriptionResolver.resolve(input, MAPPER);
-            assertThat(subscription).isNotNull();
+            val input = inputWithNamed("-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"", "--secrets",
+                    "{\"key\":\"value\"}");
+            assertThat(SubscriptionResolver.resolve(input, MAPPER).secrets().expose())
+                    .isEqualTo(ObjectValue.builder().put("key", Value.of("value")).build());
         }
 
         @Test
         @DisplayName("environment is included when provided")
         void whenEnvironmentProvidedThenIncludedInSubscription() {
-            val input = inputWithNamed("\"alice\"", "\"read\"", "\"doc\"");
-            input.named.environment = "{\"time\":\"morning\"}";
+            val input        = inputWithNamed("-s", "\"alice\"", "-a", "\"read\"", "-r", "\"doc\"", "-e",
+                    "{\"time\":\"morning\"}");
             val subscription = SubscriptionResolver.resolve(input, MAPPER);
             val json         = MAPPER.writeValueAsString(subscription);
             assertThat(json).contains("\"time\":\"morning\"");
@@ -235,14 +239,17 @@ class SubscriptionResolverTests {
 
     }
 
-    private static SubscriptionInputOptions inputWithNamed(String subject, String action, String resource) {
-        val input = new SubscriptionInputOptions();
-        val named = new NamedSubscriptionOptions();
-        named.subject  = subject;
-        named.action   = action;
-        named.resource = resource;
-        input.named    = named;
-        return input;
+    private static SubscriptionInputOptions inputWithNamed(String... arguments) {
+        val holder = new SubscriptionHolder();
+        new CommandLine(holder).parseArgs(arguments);
+        return holder.input;
+    }
+
+    /** Holds the subscription options as a command does. */
+    @Command
+    static class SubscriptionHolder {
+        @ArgGroup(exclusive = true, multiplicity = "1")
+        SubscriptionInputOptions input;
     }
 
     private static SubscriptionInputOptions inputWithFile(Path file) {
