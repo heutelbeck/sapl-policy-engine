@@ -67,8 +67,7 @@ class TraccarFunctionLibraryConformanceTests {
 
     static Stream<TraccarCase> cases() throws IOException {
         try (val stream = TraccarFunctionLibraryConformanceTests.class.getResourceAsStream(CASE_FILE)) {
-            // A checkout on Windows may end the lines with CR LF.
-            val text = new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+            val text = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             return Arrays.stream(text.split("(?:^|\n)=== ")).skip(1).map(TraccarCase::of);
         }
     }

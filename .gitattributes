@@ -12,3 +12,6 @@
 *.css           text
 *.js            text
 *.sql           text
+
+# Test cases are data in a fixed format and keep LF on every checkout.
+*.cases         text eol=lf
