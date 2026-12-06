@@ -46,7 +46,7 @@ class SecretsTests {
     @DisplayName("redacted form for logs")
     class RedactedForm {
 
-        private static final Value REDACTED = Value.of(Secrets.REDACTED);
+        private static final Value REDACTED = Value.of(Secrets.REDACTED_TEXT);
 
         static Stream<Arguments> redactedForms() {
             val nested   = ObjectValue.builder()
@@ -85,7 +85,7 @@ class SecretsTests {
             val sealed = new Secrets(
                     ObjectValue.builder().put(SECRET_NAME, Value.of("ENC[eyJhbGciOiJFQ0RILUVTIn0]")).build());
 
-            assertThat(sealed.toString()).doesNotContain("ENC[").contains(SECRET_NAME).contains(Secrets.REDACTED);
+            assertThat(sealed.toString()).doesNotContain("ENC[").contains(SECRET_NAME).contains(Secrets.REDACTED_TEXT);
         }
     }
 

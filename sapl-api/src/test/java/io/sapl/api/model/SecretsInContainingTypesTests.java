@@ -121,7 +121,7 @@ class SecretsInContainingTypesTests {
         @MethodSource("carriersWithSecrets")
         @DisplayName("never shows the value of a secret")
         void whenCarrierWithSecretsIsPrintedThenNoSecretValueAppears(String description, Object carrier) {
-            assertThat(carrier.toString()).contains(Secrets.REDACTED).contains(SECRET_NAME)
+            assertThat(carrier.toString()).contains(Secrets.REDACTED_TEXT).contains(SECRET_NAME)
                     .doesNotContain(SECRET_VALUE);
         }
     }

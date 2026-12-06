@@ -27,7 +27,7 @@ import lombok.val;
  * never see them.
  * <p>
  * The printed form shows the names and the nesting of the secrets and never a
- * value: every value, also a sealed one, is {@value #REDACTED}. The secrets
+ * value: every value, also a sealed one, is {@value #REDACTED_TEXT}. The secrets
  * are read with {@link #expose()}.
  */
 @EqualsAndHashCode
@@ -37,14 +37,14 @@ public final class Secrets {
     /**
      * What stands for every value in the redacted form.
      */
-    public static final String REDACTED = "REDACTED";
+    public static final String REDACTED_TEXT = "REDACTED";
 
     /**
      * No secrets.
      */
     public static final Secrets NONE = new Secrets(Value.EMPTY_OBJECT);
 
-    private static final Value REDACTED_VALUE = Value.of(REDACTED);
+    private static final Value REDACTED_VALUE = Value.of(REDACTED_TEXT);
 
     private final @NonNull ObjectValue secretsByName;
 
@@ -68,7 +68,7 @@ public final class Secrets {
 
     /**
      * The secrets for logs and audits: their names and nesting with every value
-     * replaced by {@value #REDACTED}.
+     * replaced by {@value #REDACTED_TEXT}.
      *
      * @return the redacted secrets
      */

@@ -20,6 +20,7 @@ package io.sapl.node;
 import static io.sapl.node.SubscriptionSecretsUnsealing.ERROR_SECRETS_NOT_SEALED;
 import static io.sapl.node.SubscriptionSecretsUnsealing.ERROR_SECRETS_NOT_UNSEALABLE;
 import static io.sapl.node.SubscriptionSecretsUnsealing.ERROR_SECRETS_PARTLY_SEALED;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -37,6 +38,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import com.nimbusds.jose.jwk.OctetKeyPair;
 
+import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
@@ -55,17 +57,11 @@ class SubscriptionSecretsUnsealingTests {
     private static final OctetKeyPair NODE_KEY  = SecretSealing.generateRecipientKey();
     private static final OctetKeyPair OTHER_KEY = SecretSealing.generateRecipientKey();
 
-    private static final ObjectValue SECRETS = (ObjectValue) Value.ofJson("""
-            {
-              "http": {
-                "weather": {
-                  "headers": { "Authorization": "%s" },
-                  "allowedBaseUrls": [ "https://api.weather.example" ]
-                }
-              },
-              "retries": 3
-            }
-            """.formatted(TOKEN));
+    private static final ObjectValue SECRETS = ObjectValue.builder().put("http", ObjectValue.builder().put("weather",
+            ObjectValue.builder().put("headers", ObjectValue.builder().put("Authorization", Value.of(TOKEN)).build())
+                    .put("allowedBaseUrls", ArrayValue.builder().add(Value.of("https://api.weather.example")).build())
+                    .build())
+            .build()).put("retries", Value.of(3)).build();
 
     private static SubscriptionSecretsUnsealing node(boolean allowUnsealed) {
         return new SubscriptionSecretsUnsealing(Keyring.of(NODE_KEY), allowUnsealed);
@@ -126,7 +122,7 @@ class SubscriptionSecretsUnsealingTests {
 
         /** Changes the first character of the ciphertext, the fourth part of the compact JWE. */
         private static String tamperedToken(ObjectValue sealed) {
-            val token      = ((TextValue) sealed.get("retries")).value();
+            val token      = ((TextValue) requireNonNull(sealed.get("retries"))).value();
             val ciphertext = token.indexOf('.', token.indexOf('.', token.indexOf('.') + 1) + 1) + 1;
             val flip       = token.charAt(ciphertext) == 'A' ? 'B' : 'A';
             return token.substring(0, ciphertext) + flip + token.substring(ciphertext + 1);

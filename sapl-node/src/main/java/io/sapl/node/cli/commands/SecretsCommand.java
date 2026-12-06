@@ -68,6 +68,10 @@ public class SecretsCommand {
     static final String ERROR_SECRETS_NOT_OBJECT = "The secrets on standard input must be a JSON object.";
     static final String ERROR_SECRETS_UNREADABLE = "Cannot read the secrets from standard input: %s";
 
+    // picocli creates the command by reflection.
+    private SecretsCommand() {
+    }
+
     // @formatter:off
     @Command(
         name = "seal",

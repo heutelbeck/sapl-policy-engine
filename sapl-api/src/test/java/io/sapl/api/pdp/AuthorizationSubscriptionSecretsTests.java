@@ -58,7 +58,8 @@ class AuthorizationSubscriptionSecretsTests {
 
             val result = subscription.toString();
 
-            assertThat(result).contains(Secrets.REDACTED).contains("apiKey").doesNotContain("super-secret-key-12345");
+            assertThat(result).contains(Secrets.REDACTED_TEXT).contains("apiKey")
+                    .doesNotContain("super-secret-key-12345");
         }
 
         @Test
@@ -87,7 +88,7 @@ class AuthorizationSubscriptionSecretsTests {
 
             val result = multi.toString();
 
-            assertThat(result).contains(Secrets.REDACTED).contains("read-data").contains("jwt")
+            assertThat(result).contains(Secrets.REDACTED_TEXT).contains("read-data").contains("jwt")
                     .doesNotContain("eyJhbGciOi");
         }
 
@@ -104,7 +105,7 @@ class AuthorizationSubscriptionSecretsTests {
 
             val result = multi.toString();
 
-            assertThat(result).contains(Secrets.REDACTED).contains("with-secrets").contains("without-secrets")
+            assertThat(result).contains(Secrets.REDACTED_TEXT).contains("with-secrets").contains("without-secrets")
                     .doesNotContain("secret-token-value");
         }
     }

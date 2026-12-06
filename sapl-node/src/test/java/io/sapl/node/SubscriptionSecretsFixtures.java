@@ -43,9 +43,11 @@ public class SubscriptionSecretsFixtures {
     public static final OctetKeyPair NODE_KEY = SecretSealing.generateRecipientKey();
 
     /** Secrets of a client in clear text. */
-    public static final ObjectValue SECRETS = (ObjectValue) Value.ofJson("""
-            { "http": { "weather": { "headers": { "Authorization": "%s" } } } }
-            """.formatted(TOKEN));
+    public static final ObjectValue SECRETS = ObjectValue.builder().put("http",
+            ObjectValue.builder().put("weather", ObjectValue.builder()
+                    .put("headers", ObjectValue.builder().put("Authorization", Value.of(TOKEN)).build()).build())
+                    .build())
+            .build();
 
     /** The node as configured by default: it has no keys and refuses secrets in clear text. */
     public static final SubscriptionSecretsUnsealing NODE_WITHOUT_KEYS = new SubscriptionSecretsUnsealing(
