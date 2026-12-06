@@ -18,11 +18,10 @@
 package io.sapl.node.cli.commands;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-
-import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
@@ -79,8 +78,7 @@ public class WriteAttributeCommand extends BaseAttributeCommand {
             throw new ParameterException(spec.commandLine(), ERROR_FILE_AND_VALUE);
         }
         if (file != null) {
-            val operations = operationsOf(file);
-            return operations == null ? 1 : outcome(send("write", operations), answer -> {});
+            return outcome(send("write", operationsOf(file)), answer -> {});
         }
         if (single == null) {
             throw new ParameterException(spec.commandLine(), ERROR_NOTHING_TO_WRITE);
@@ -94,23 +92,19 @@ public class WriteAttributeCommand extends BaseAttributeCommand {
     }
 
     /**
-     * Reads the operations of a file as they are written.
-     *
-     * @return the text of the file, or null after telling why a file that
-     * cannot be read or is no JSON cannot be sent
+     * Reads the operations of a file as they are written. A file that cannot
+     * be read or is no JSON ends the command with an error.
      */
-    private @Nullable String operationsOf(Path file) {
+    private static String operationsOf(Path file) {
         final String text;
         try {
             text = STDIN.equals(file) ? new String(System.in.readAllBytes(), StandardCharsets.UTF_8)
                     : Files.readString(file);
         } catch (IOException e) {
-            spec.commandLine().getErr().println("Error: " + ERROR_FILE_UNREADABLE.formatted(file));
-            return null;
+            throw new UncheckedIOException(ERROR_FILE_UNREADABLE.formatted(file), e);
         }
         if (ValueJsonMarshaller.json(text) instanceof ErrorValue error) {
-            spec.commandLine().getErr().println("Error: " + ERROR_FILE_NOT_JSON.formatted(file, error.message()));
-            return null;
+            throw new IllegalArgumentException(ERROR_FILE_NOT_JSON.formatted(file, error.message()));
         }
         return text;
     }
