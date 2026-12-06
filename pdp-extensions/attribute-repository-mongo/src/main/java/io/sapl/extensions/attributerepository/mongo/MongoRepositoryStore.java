@@ -30,7 +30,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 
 import org.bson.BSONException;
 import org.bson.Document;
@@ -107,7 +106,6 @@ import lombok.val;
 public final class MongoRepositoryStore implements RepositoryStore {
 
     static final String ERROR_DATABASE_FAILED = "The MongoDB database of the attribute repository failed with error code %d.";
-    static final String ERROR_INVALID_PREFIX  = "The collection prefix '%s' is not a valid name. It must match %s.";
     static final String ERROR_TRIM_FAILED     = "The attribute repository failed to delete old records in MongoDB with error code {} and tries again later.";
     static final String ERROR_WATCHING_FAILED = "The attribute repository lost the change stream of MongoDB with error code {} and watches again in {} ms.";
 
@@ -120,7 +118,6 @@ public final class MongoRepositoryStore implements RepositoryStore {
      */
     public static final Duration DEFAULT_RECEIPT_RETENTION = Duration.ofDays(7);
 
-    private static final Pattern  PREFIX_PATTERN         = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
     private static final Duration TRIM_INTERVAL          = Duration.ofMinutes(1);
     private static final Duration FIRST_RETRY            = Duration.ofMillis(200);
     private static final Duration MAX_RETRY              = Duration.ofSeconds(10);
@@ -158,7 +155,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
 
     private final Supplier<MongoClient> clients;
     private final String                databaseName;
-    private final String                prefix;
+    private final MongoCollectionNames  collectionNames;
     private final long                  retentionMillis;
     private final long                  receiptRetentionMillis;
     private final RateLimitedLogger     watchingFailureLog = new RateLimitedLogger(log, LOG_INTERVAL);
@@ -210,12 +207,9 @@ public final class MongoRepositoryStore implements RepositoryStore {
             @NonNull String prefix,
             @NonNull Duration retention,
             @NonNull Duration receiptRetention) {
-        if (!PREFIX_PATTERN.matcher(prefix).matches()) {
-            throw new InvalidSettingsException(ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern()));
-        }
+        this.collectionNames        = MongoCollectionNames.forPrefix(prefix);
         this.clients                = clients;
         this.databaseName           = databaseName;
-        this.prefix                 = prefix;
         this.retentionMillis        = Retention.millis(retention);
         this.receiptRetentionMillis = Retention.millis(receiptRetention);
     }
@@ -717,19 +711,19 @@ public final class MongoRepositoryStore implements RepositoryStore {
     }
 
     private MongoCollection<Document> values(MongoDatabase database) {
-        return database.getCollection(prefix + "_values");
+        return database.getCollection(collectionNames.values());
     }
 
     private MongoCollection<Document> receipts(MongoDatabase database) {
-        return database.getCollection(prefix + "_receipts");
+        return database.getCollection(collectionNames.receipts());
     }
 
     private MongoCollection<Document> records(MongoDatabase database) {
-        return database.getCollection(prefix + "_transactions");
+        return database.getCollection(collectionNames.transactions());
     }
 
     private MongoCollection<Document> counters(MongoDatabase database) {
-        return database.getCollection(prefix + "_sequence_numbers");
+        return database.getCollection(collectionNames.sequenceNumbers());
     }
 
     private static boolean sleep(Duration delay) {
