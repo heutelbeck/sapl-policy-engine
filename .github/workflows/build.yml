@@ -17,11 +17,13 @@ name: Testing and Deployment
 
 on:
   workflow_dispatch:
-  # Branch pushes other than master are covered by their pull_request run;
-  # running both would build the same code twice.
+  # Branch pushes other than master and 5.0.0 are covered by their pull_request run;
+  # running both would build the same code twice. 5.0.0 has no pull request, so its
+  # pushes are built here. Publishing stays limited to master and tags.
   push:
     branches:
       - master
+      - '5.0.0'
     tags:
       - 'v*'
     paths-ignore:
