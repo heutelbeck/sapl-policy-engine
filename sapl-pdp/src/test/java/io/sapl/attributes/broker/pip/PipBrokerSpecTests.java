@@ -71,7 +71,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("PolicyInformationPointAttributeBroker spec coverage")
 class PipBrokerSpecTests {
 
-    private static final Duration AWAIT = Duration.ofSeconds(2);
+    private static final Duration AWAIT      = Duration.ofSeconds(2);
+    private static final Duration HOLD_LIMIT = Duration.ofSeconds(30);
 
     private static final AttributeAccessContext EMPTY_CONTEXT = new AttributeAccessContext(Value.EMPTY_OBJECT,
             Value.EMPTY_OBJECT, Value.EMPTY_OBJECT);
@@ -155,7 +156,9 @@ class PipBrokerSpecTests {
                     calls.add(bindings);
                     if (calls.size() == 2) {
                         holding.complete(null);
-                        goOn.orTimeout(5, TimeUnit.SECONDS).join();
+                        // The hold must outlast every value of the other source, or later values
+                        // reach an unheld listener one by one.
+                        goOn.orTimeout(HOLD_LIMIT.toMillis(), TimeUnit.MILLISECONDS).join();
                     }
                     return both;
                 })) {
@@ -169,7 +172,8 @@ class PipBrokerSpecTests {
                     for (int i = 0; i < emissions; i++) {
                         val deliveredBefore = clock.delivered();
                         InstrumentedPip.innerStreams.get(1).put(Value.of(i));
-                        Awaitility.await().atMost(AWAIT).until(() -> clock.delivered() > deliveredBefore);
+                        Awaitility.await().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(1)).atMost(AWAIT)
+                                .until(() -> clock.delivered() > deliveredBefore);
                     }
                     goOn.complete(null);
                     Awaitility.await().atMost(AWAIT).until(() -> calls.getLast().values().stream()
