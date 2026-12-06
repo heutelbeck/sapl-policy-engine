@@ -23,8 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.SaplVersion;
 import lombok.NonNull;
@@ -202,7 +201,7 @@ public final class ObjectValue implements Value, Map<String, Value> {
     }
 
     @Override
-    public @NotNull String toString() {
+    public String toString() {
         if (value.isEmpty()) {
             return "{}";
         }
@@ -271,7 +270,7 @@ public final class ObjectValue implements Value, Map<String, Value> {
      * null or not a String
      */
     @Override
-    public @NotNull Value getOrDefault(Object key, Value defaultValue) {
+    public Value getOrDefault(Object key, Value defaultValue) {
         if (key == null) {
             return new ErrorValue(ERROR_OBJECT_KEY_CANNOT_BE_NULL);
         }
@@ -280,7 +279,7 @@ public final class ObjectValue implements Value, Map<String, Value> {
         }
         val valueForKey = value.get(key);
         if (valueForKey == null) {
-            // Coalesce a null default so that the @NotNull return contract holds.
+            // Coalesce a null default so that the non-null return contract holds.
             return defaultValue == null ? Value.UNDEFINED : defaultValue;
         }
         return valueForKey;

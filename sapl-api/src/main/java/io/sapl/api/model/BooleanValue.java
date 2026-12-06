@@ -18,7 +18,7 @@
 package io.sapl.api.model;
 
 import io.sapl.api.SaplVersion;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 import java.io.Serial;
 
@@ -31,7 +31,7 @@ public record BooleanValue(boolean value) implements Value {
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
     @Override
-    public @NotNull String toString() {
+    public @NonNull String toString() {
         return String.valueOf(value);
     }
 

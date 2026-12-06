@@ -19,7 +19,6 @@ package io.sapl.api.model;
 
 import io.sapl.api.SaplVersion;
 import lombok.NonNull;
-import org.jetbrains.annotations.NotNull;
 
 import java.io.Serial;
 import java.util.Objects;
@@ -33,7 +32,7 @@ public record TextValue(@NonNull String value) implements Value {
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
     @Override
-    public @NotNull String toString() {
+    public String toString() {
         return "\"" + value + "\"";
     }
 

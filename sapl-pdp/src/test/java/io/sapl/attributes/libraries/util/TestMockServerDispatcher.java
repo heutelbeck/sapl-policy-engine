@@ -22,7 +22,7 @@ import lombok.val;
 import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.RecordedRequest;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -41,7 +41,7 @@ public class TestMockServerDispatcher extends Dispatcher {
         this.kidToPubKeyMap = new HashMap<>(kidToPubKeyMap);
     }
 
-    @NotNull
+    @NonNull
     @Override
     public MockResponse dispatch(RecordedRequest request) {
         val path = request.getPath();

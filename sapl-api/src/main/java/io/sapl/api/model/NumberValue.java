@@ -20,8 +20,6 @@ package io.sapl.api.model;
 import java.io.Serial;
 import java.math.BigDecimal;
 
-import org.jetbrains.annotations.NotNull;
-
 import io.sapl.api.SaplVersion;
 import lombok.NonNull;
 import lombok.val;
@@ -76,7 +74,7 @@ public record NumberValue(@NonNull BigDecimal value) implements Value {
      * @return the text of this number
      */
     @Override
-    public @NotNull String toString() {
+    public String toString() {
         if (value.signum() == 0) {
             return "0";
         }

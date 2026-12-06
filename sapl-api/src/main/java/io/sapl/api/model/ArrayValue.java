@@ -23,8 +23,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.jetbrains.annotations.NotNull;
-
 import io.sapl.api.SaplVersion;
 import lombok.NonNull;
 import lombok.experimental.Delegate;
@@ -196,7 +194,7 @@ public final class ArrayValue implements Value, List<Value> {
     }
 
     @Override
-    public @NotNull String toString() {
+    public String toString() {
         return '[' + value.stream().map(Value::toString).collect(Collectors.joining(", ")) + ']';
     }
 
@@ -234,7 +232,7 @@ public final class ArrayValue implements Value, List<Value> {
      * @return the element, or ErrorValue if index is out of bounds
      */
     @Override
-    public @NotNull Value get(int index) {
+    public Value get(int index) {
         if (index < 0 || index >= value.size()) {
             return new ErrorValue(ERROR_ARRAY_INDEX_OUT_OF_BOUNDS.formatted(index, value.size()));
         }
@@ -251,7 +249,7 @@ public final class ArrayValue implements Value, List<Value> {
      * @return the first element, or ErrorValue if array is empty
      */
     @Override
-    public @NotNull Value getFirst() {
+    public Value getFirst() {
         if (value.isEmpty()) {
             return new ErrorValue(ERROR_CANNOT_GET_FIRST_OF_EMPTY_ARRAY);
         }
@@ -268,7 +266,7 @@ public final class ArrayValue implements Value, List<Value> {
      * @return the last element, or ErrorValue if array is empty
      */
     @Override
-    public @NotNull Value getLast() {
+    public Value getLast() {
         if (value.isEmpty()) {
             return new ErrorValue(ERROR_CANNOT_GET_LAST_OF_EMPTY_ARRAY);
         }
@@ -286,7 +284,7 @@ public final class ArrayValue implements Value, List<Value> {
      * @return a sublist as ArrayValue
      */
     @Override
-    public @NotNull List<Value> subList(int fromIndex, int toIndex) {
+    public List<Value> subList(int fromIndex, int toIndex) {
         return new ArrayValue(value.subList(fromIndex, toIndex));
     }
 

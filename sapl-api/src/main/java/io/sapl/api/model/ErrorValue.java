@@ -20,7 +20,6 @@ package io.sapl.api.model;
 import io.sapl.api.SaplVersion;
 import lombok.NonNull;
 import lombok.val;
-import org.jetbrains.annotations.NotNull;
 
 import java.io.Serial;
 import java.util.Objects;
@@ -79,7 +78,7 @@ public record ErrorValue(String message, Throwable cause, SourceLocation locatio
     }
 
     @Override
-    public @NotNull String toString() {
+    public String toString() {
         val printMessage = message == null ? "unknown error" : message;
         val result       = new StringBuilder("ERROR[message=\"").append(printMessage).append('"');
         if (cause != null) {
