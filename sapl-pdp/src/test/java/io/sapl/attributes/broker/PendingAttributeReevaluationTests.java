@@ -57,6 +57,7 @@ import lombok.val;
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static io.sapl.util.SaplTesting.followVotes;
+import static java.util.Objects.requireNonNull;
 import static io.sapl.compiler.policy.PolicyCompiler.compilePolicy;
 import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.evaluationContext;
@@ -229,14 +230,14 @@ class PendingAttributeReevaluationTests {
                     // Deliver B only after observing the gap, to prove the same policy still progresses.
                     pip.emit(releasedB);
                 }
-                val finalEvaluation = completed.get(5, TimeUnit.SECONDS);
-                assertThat(finalEvaluation.result().attributeDependencies().invocations()).containsOnly(a);
-                assertThat(finalEvaluation.result().vote().authorizationDecision().decision()).isEqualTo(expected);
+                val finalResult = requireNonNull(completed.get(5, TimeUnit.SECONDS).result());
+                assertThat(finalResult.attributeDependencies().invocations()).containsOnly(a);
+                assertThat(finalResult.vote().authorizationDecision().decision()).isEqualTo(expected);
                 assertThat(terminations).isEmpty();
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.closed).hasValue(1));
                 assertThat(withoutB)
                         .as("A must make pending B unnecessary. Decisions before B: %s. After releasing B: %s.",
-                                decisionsBeforeB, finalEvaluation.result().vote().authorizationDecision().decision())
+                                decisionsBeforeB, finalResult.vote().authorizationDecision().decision())
                         .isNotNull().satisfies(evaluation -> {
                             assertThat(evaluation.inputs()).hasEntrySatisfying(a,
                                     input -> assertThat(input.value()).isEqualTo(changedA));

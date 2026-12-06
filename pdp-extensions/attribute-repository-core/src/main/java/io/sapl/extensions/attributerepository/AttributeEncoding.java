@@ -21,7 +21,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.TreeSet;
+import java.util.Map;
+import java.util.TreeMap;
 
 import org.jspecify.annotations.Nullable;
 
@@ -351,15 +352,16 @@ public class AttributeEncoding {
 
     private static void appendObject(ObjectValue object, StringBuilder text, boolean tagged, boolean canonical) {
         text.append('{');
-        var first = true;
-        for (val name : canonical ? new TreeSet<>(object.keySet()) : object.keySet()) {
+        var                      first   = true;
+        final Map<String, Value> members = canonical ? new TreeMap<>(object) : object;
+        for (val member : members.entrySet()) {
             if (!first) {
                 text.append(',');
             }
             first = false;
-            appendString(escapeName(name), text);
+            appendString(escapeName(member.getKey()), text);
             text.append(':');
-            append(object.get(name), text, tagged, canonical);
+            append(member.getValue(), text, tagged, canonical);
         }
         text.append('}');
     }

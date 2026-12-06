@@ -106,9 +106,10 @@ import lombok.val;
 @Slf4j
 public final class MongoRepositoryStore implements RepositoryStore {
 
-    static final String ERROR_DATABASE_FAILED = "The MongoDB database of the attribute repository failed with error code %d.";
-    static final String ERROR_TRIM_FAILED     = "The attribute repository failed to delete old records in MongoDB with error code {} and tries again later.";
-    static final String ERROR_WATCHING_FAILED = "The attribute repository lost the change stream of MongoDB with error code {} and watches again in {} ms.";
+    static final String ERROR_COUNTER_UNREADABLE = "The counter of the sequence numbers in MongoDB cannot be read.";
+    static final String ERROR_DATABASE_FAILED    = "The MongoDB database of the attribute repository failed with error code %d.";
+    static final String ERROR_TRIM_FAILED        = "The attribute repository failed to delete old records in MongoDB with error code {} and tries again later.";
+    static final String ERROR_WATCHING_FAILED    = "The attribute repository lost the change stream of MongoDB with error code {} and watches again in {} ms.";
 
     /** How long the database keeps the record of a transaction by default. */
     public static final Duration DEFAULT_RETENTION = Duration.ofHours(1);
@@ -620,7 +621,10 @@ public final class MongoRepositoryStore implements RepositoryStore {
                         .append(NOW, DATABASE_NOW)));
         val counter = counters(database).findOneAndUpdate(session, Filters.eq(ID, pdpId), update,
                 new FindOneAndUpdateOptions().upsert(true).returnDocument(ReturnDocument.AFTER));
-        return new Next(counter.getLong(SEQUENCE_NUMBER), counter.getDate(NOW).getTime());
+        if (counter == null || !(counter.get(NOW) instanceof Date now)) {
+            throw new IllegalStateException(ERROR_COUNTER_UNREADABLE);
+        }
+        return new Next(counter.getLong(SEQUENCE_NUMBER), now.getTime());
     }
 
     private void writeRecord(ClientSession session, MongoDatabase database, String pdpId, Next next,
