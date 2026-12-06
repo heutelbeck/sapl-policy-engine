@@ -73,8 +73,8 @@ class HeadAttributeFinderTests {
                         arguments("two head attribute finders", HEAD_A + " && " + HEAD_B));
     }
 
-    @MethodSource("policiesThatEndUpReadingCapturedHeadValuesOnly")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("policiesThatEndUpReadingCapturedHeadValuesOnly")
     @DisplayName("when only captured head values are read then the attribute subscriptions end, nothing is evaluated again and the decision follows a new PDP configuration")
     void whenOnlyCapturedHeadValuesAreReadThenAttributeSubscriptionsEndAndTheStreamStaysOpen(String description,
             String condition) throws Exception {

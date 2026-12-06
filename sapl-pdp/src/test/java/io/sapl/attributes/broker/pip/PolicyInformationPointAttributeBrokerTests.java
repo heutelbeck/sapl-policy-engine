@@ -1074,8 +1074,8 @@ class PolicyInformationPointAttributeBrokerTests {
             });
         }
 
-        @ParameterizedTest(name = "the listener {0}")
         @MethodSource
+        @ParameterizedTest(name = "the listener {0}")
         @DisplayName("a listener that breaks its contract on a notification is ignored, and the source goes on notifying every subscriber")
         void whenListenerBreaksItsContractOnNotificationThenOtherSubscribersAreNotifiedOfEveryValue(String violation,
                 AttributeBindingsListener listener) {
@@ -1359,7 +1359,7 @@ class PolicyInformationPointAttributeBrokerTests {
     class StreamCompletion {
 
         @Test
-        @DisplayName("PIP stream completes after first emission; the attribute binding stays")
+        @DisplayName("PIP stream completes after first emission and the attribute binding stays")
         void whenStreamCompletesThenLastValueRetained() {
             broker.load(new ConstantPip());
             val invocation = envInvocation("constant.value");

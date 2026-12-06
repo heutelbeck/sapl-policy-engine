@@ -68,8 +68,8 @@ class AttributeAddressTests {
     }
 
     @ParameterizedTest(name = "\"{0}\" is rejected")
-    @ValueSource(strings = { "", "a", "a.", ".a", "a b.c" })
     @DisplayName("an invalid attribute name is rejected")
+    @ValueSource(strings = { "", "a", "a.", ".a", "a b.c" })
     void whenNameInvalidThenRejected(String name) {
         val noArguments = List.<Value>of();
 
@@ -97,8 +97,8 @@ class AttributeAddressTests {
                 arguments("an error in an array as an argument", null, List.of(Value.ofArray(error))));
     }
 
-    @ParameterizedTest(name = "{0} is rejected")
     @MethodSource("errorsInAddresses")
+    @ParameterizedTest(name = "{0} is rejected")
     @DisplayName("an address holding an error is rejected, since an error never reaches a repository")
     void whenAddressHoldsErrorThenRejected(String description, Value entity, List<Value> arguments) {
         assertThatThrownBy(() -> new AttributeAddress(entity, "test.a", arguments))

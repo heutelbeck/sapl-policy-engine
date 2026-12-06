@@ -44,8 +44,8 @@ class TimeToLiveTests {
                 arguments(MAX.plusNanos(1), ERROR_LONGER_THAN_MAX.formatted(MAX_YEARS)));
     }
 
-    @ParameterizedTest(name = "{0} is rejected")
     @MethodSource("invalidDurations")
+    @ParameterizedTest(name = "{0} is rejected")
     @DisplayName("a limited time to live outside of its bounds is rejected")
     void whenDurationOutOfBoundsThenRejected(Duration duration, String expectedMessage) {
         assertThatThrownBy(() -> new Limited(duration)).isInstanceOf(IllegalArgumentException.class)
@@ -56,8 +56,8 @@ class TimeToLiveTests {
         return Stream.of(Duration.ofNanos(1), MAX);
     }
 
-    @ParameterizedTest(name = "{0} is accepted")
     @MethodSource("boundaryDurations")
+    @ParameterizedTest(name = "{0} is accepted")
     @DisplayName("a limited time to live at its bounds is accepted")
     void whenDurationAtBoundThenAccepted(Duration duration) {
         assertThat(new Limited(duration).duration()).isEqualTo(duration);

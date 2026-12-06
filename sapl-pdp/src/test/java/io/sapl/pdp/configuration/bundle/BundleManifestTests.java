@@ -117,8 +117,9 @@ class BundleManifestTests {
             assertThatThrownBy(() -> BundleManifest.fromJson(json)).isInstanceOf(BundleSignatureException.class);
         }
 
-        @ParameterizedTest(name = "missing {0} is rejected with the migration message")
         @ValueSource(strings = { "created", "configurationId", "attribution" })
+        @ParameterizedTest(name = "missing {0} is rejected with the migration message")
+        @DisplayName("when parsing manifest missing required field then rejected with migration message")
         void whenParsingManifestMissingRequiredFieldThenRejectedWithMigrationMessage(String field) {
             val json = validManifestJson().replaceFirst("\"" + field + "\"", "\"" + field + "Removed\"")
                     .replaceFirst("\"" + field + "Removed\"[^,}]*(,)?", "");
@@ -127,8 +128,8 @@ class BundleManifestTests {
                     .hasMessageContaining(BundleManifest.MIGRATION_GUIDANCE);
         }
 
-        @ParameterizedTest(name = "rejects the configurationId {0}")
         @ValueSource(strings = { "42", "1.5", "true", "{}", "[]" })
+        @ParameterizedTest(name = "rejects the configurationId {0}")
         @DisplayName("a configuration id that is no JSON string is refused")
         void whenConfigurationIdIsNoJsonStringThenRejected(String configurationId) {
             val json = validManifestJson().replace("\"test-config\"", configurationId);
@@ -145,8 +146,9 @@ class BundleManifestTests {
             assertThat(BundleManifest.fromJson(json).configurationId()).isEqualTo("0042");
         }
 
-        @ParameterizedTest(name = "invalid configurationId \"{0}\" is rejected at build")
         @ValueSource(strings = { " ", "has space", "has/slash" })
+        @DisplayName("when building with invalid configuration id then rejected")
+        @ParameterizedTest(name = "invalid configurationId \"{0}\" is rejected at build")
         void whenBuildingWithInvalidConfigurationIdThenRejected(String configurationId) {
             val builder = validBuilder().configurationId(configurationId);
 
@@ -165,8 +167,9 @@ class BundleManifestTests {
             assertThat(withObject.attribution().isObject()).isTrue();
         }
 
-        @ParameterizedTest(name = "attribution {0} is rejected")
         @ValueSource(strings = { "[1,2]", "42", "true" })
+        @ParameterizedTest(name = "attribution {0} is rejected")
+        @DisplayName("when attribution is not string or object then rejected")
         void whenAttributionIsNotStringOrObjectThenRejected(String attributionJson) {
             val builder = validBuilder().attribution(BundleManifest.parseAttributionJson(attributionJson));
 
@@ -198,8 +201,9 @@ class BundleManifestTests {
                     .hasMessage(BundleManifest.ERROR_AUDIENCE_SEALING_RECIPIENT_BLANK);
         }
 
-        @ParameterizedTest(name = "version \"{0}\" parses when required fields are present")
         @ValueSource(strings = { "1.0", "utterly-garbage-version" })
+        @ParameterizedTest(name = "version \"{0}\" parses when required fields are present")
+        @DisplayName("when parsing manifest with foreign version then accepted because version is provenance only")
         void whenParsingManifestWithForeignVersionThenAcceptedBecauseVersionIsProvenanceOnly(String version) {
             val json = validManifestJson().replace("\"" + version() + "\"", "\"" + version + "\"");
 
@@ -222,6 +226,7 @@ class BundleManifestTests {
     class HashingAndCanonicalForm {
 
         @Test
+        @DisplayName("when computing hash then deterministic result is produced")
         void whenComputingHashThenDeterministicResultIsProduced() {
             val content = "policy \"deterministic\" permit true";
 
@@ -233,6 +238,7 @@ class BundleManifestTests {
         }
 
         @Test
+        @DisplayName("when setting files map then all files are stored")
         void whenSettingFilesMapThenAllFilesAreStored() {
             val files    = Map.of("policy1.sapl", "sha256:hash1", "policy2.sapl", "sha256:hash2", "pdp.json",
                     "sha256:hash3");
@@ -254,6 +260,7 @@ class BundleManifestTests {
         }
 
         @Test
+        @DisplayName("when converting to canonical bytes then files are sorted")
         void whenConvertingToCanonicalBytesThenFilesAreSorted() {
             val manifest = validBuilder().addFile("zeta.sapl", "z").addFile("alpha.sapl", "a").addFile("beta.sapl", "b")
                     .buildUnsigned();

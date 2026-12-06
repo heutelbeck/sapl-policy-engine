@@ -419,8 +419,8 @@ class BrokerStateTests {
             assertThat(driven.next(subscriber)).isEqualTo(Map.of(A, value("a2"), B, value("b2")));
         }
 
-        @ParameterizedTest(name = "the listener returns {0}")
         @MethodSource
+        @ParameterizedTest(name = "the listener returns {0}")
         @DisplayName("a listener that breaks its contract and returns no attribute dependencies changes none")
         void whenAListenerReturnsNoAttributeDependenciesThenTheyStayAsTheyAre(String returned,
                 @Nullable Set<AttributeFinderInvocation> wanted) {
@@ -905,8 +905,8 @@ class BrokerStateTests {
 
         private static final ErrorValue DEPENDENCY_CYCLE = Value.error(BrokerState.ERROR_DEPENDENCY_CYCLE);
 
-        @ParameterizedTest(name = "it asks for {0}")
         @MethodSource
+        @ParameterizedTest(name = "it asks for {0}")
         @DisplayName("a subscriber that depends on the attribute of the source that opened it is in a dependency cycle: an error at once and no further source")
         void whenASourceDependsOnItsOwnAttributeThenThatDependencyIsAnError(String asked,
                 AttributeFinderInvocation dependency) {
@@ -933,8 +933,8 @@ class BrokerStateTests {
             assertThat(driven.notifications(nested)).containsExactly(Map.of(B, value("b1")));
         }
 
-        @ParameterizedTest(name = "the second source asks for a fresh attribute subscription: {0}")
         @ValueSource(booleans = { false, true })
+        @ParameterizedTest(name = "the second source asks for a fresh attribute subscription: {0}")
         @DisplayName("two sources that depend on each other are in a dependency cycle: the one that closes it has the error")
         void whenTwoSourcesDependOnEachOtherThenTheOneThatClosesTheDependencyCycleHasTheError(boolean isFresh) {
             val driven = Driven.serving(A, B);

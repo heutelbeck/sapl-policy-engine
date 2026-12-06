@@ -104,6 +104,7 @@ class BundleBuilderTests {
     class PdpJsonValidation {
 
         @Test
+        @DisplayName("when building without pdp json then throws exception")
         void whenBuildingWithoutPdpJsonThenThrowsException() {
             val builder = BundleBuilder.create();
 
@@ -112,6 +113,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when adding pdp json then bundle contains pdp json")
         void whenAddingPdpJsonThenBundleContainsPdpJson() throws IOException {
             val pdpJsonContent = """
                     { "algorithm": { "votingMode": "PRIORITY_DENY", "defaultDecision": "DENY", "errorHandling": "ABSTAIN" } }
@@ -123,8 +125,8 @@ class BundleBuilderTests {
                     .contains("PRIORITY_DENY");
         }
 
-        @ParameterizedTest(name = "configurationId {0}")
         @MethodSource("legacyConfigurationIdCases")
+        @ParameterizedTest(name = "configurationId {0}")
         @DisplayName("a legacy pdp.json still carrying configurationId is rejected")
         void whenAddingPdpJsonWithLegacyConfigurationIdThenBuildRejects(String description, String pdpJson) {
             val builder = BundleBuilder.create().withPdpJson(pdpJson);
@@ -145,6 +147,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when adding pdp json with invalid algorithm then throws exception")
         void whenAddingPdpJsonWithInvalidAlgorithmThenThrowsException() {
             val pdpJsonContent = """
                     { "configurationId": "test", "algorithm": { "votingMode": "NONSENSE", "defaultDecision": "DENY", "errorHandling": "PROPAGATE" } }
@@ -159,8 +162,9 @@ class BundleBuilderTests {
     @DisplayName("Combining algorithm")
     class CombiningAlgorithmTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("algorithmCases")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("when setting combining algorithm then pdp json contains algorithm")
         void whenSettingCombiningAlgorithmThenPdpJsonContainsAlgorithm(CombiningAlgorithm algorithm,
                 String expectedContent) throws IOException {
             val bundle = BundleBuilder.create().withCombiningAlgorithm(algorithm).build();
@@ -185,6 +189,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when building with first algorithm then throws exception")
         void whenBuildingWithFirstAlgorithmThenThrowsException() {
             val algorithm = new CombiningAlgorithm(VotingMode.FIRST, DefaultDecision.PERMIT, ErrorHandling.PROPAGATE);
             val builder   = BundleBuilder.create().withCombiningAlgorithm(algorithm);
@@ -198,6 +203,7 @@ class BundleBuilderTests {
     class PolicyAddition {
 
         @Test
+        @DisplayName("when adding policy then bundle contains policy")
         void whenAddingPolicyThenBundleContainsPolicy() throws IOException {
             val policyContent = """
                     policy "elder-access"
@@ -213,6 +219,7 @@ class BundleBuilderTests {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = { "ritual", "ritual.sapl" })
+        @DisplayName("when adding policy with or without extension then extension is normalized")
         void whenAddingPolicyWithOrWithoutExtensionThenExtensionIsNormalized(String filename) throws IOException {
             val bundle = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withPolicy(filename, """
                     policy "ritual" permit true;
@@ -223,6 +230,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when adding multiple policies then bundle contains all")
         void whenAddingMultiplePoliciesThenBundleContainsAll() throws IOException {
             val bundle = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withPolicy("forbidden-tome.sapl", """
                     policy "tome" deny true;
@@ -238,6 +246,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when adding policies as map then bundle contains all")
         void whenAddingPoliciesAsMapThenBundleContainsAll() throws IOException {
             val policies = new LinkedHashMap<String, String>();
             policies.put("shoggoth-containment.sapl", """
@@ -254,9 +263,10 @@ class BundleBuilderTests {
                     "shoggoth-containment.sapl", "mi-go-trade.sapl");
         }
 
-        @ParameterizedTest(name = "[{index}] {0}")
         @NullAndEmptySource
+        @ParameterizedTest(name = "[{index}] {0}")
         @ValueSource(strings = { "   ", "\t", "\n" })
+        @DisplayName("when adding policy with invalid filename then throws exception")
         void whenAddingPolicyWithInvalidFilenameThenThrowsException(String filename) {
             val builder = BundleBuilder.create();
 
@@ -267,6 +277,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when adding same policy twice then last content wins")
         void whenAddingSamePolicyTwiceThenLastContentWins() throws IOException {
             val bundle = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withPolicy("duplicate.sapl", """
                     policy "first" permit true;
@@ -285,6 +296,7 @@ class BundleBuilderTests {
     class BuildAndWrite {
 
         @Test
+        @DisplayName("when building complete bundle then contains pdp json and policies")
         void whenBuildingCompleteBundleThenContainsPdpJsonAndPolicies() throws IOException {
             val algorithm = new CombiningAlgorithm(VotingMode.PRIORITY_PERMIT, DefaultDecision.DENY,
                     ErrorHandling.ABSTAIN);
@@ -306,6 +318,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when writing to path then file is created")
         void whenWritingToPathThenFileIsCreated() throws IOException {
             val bundlePath = tempDir.resolve("cthulhu-cult.saplbundle");
             val algorithm  = new CombiningAlgorithm(VotingMode.PRIORITY_PERMIT, DefaultDecision.PERMIT,
@@ -323,6 +336,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when writing to output stream then stream contains bundle")
         void whenWritingToOutputStreamThenStreamContainsBundle() throws IOException {
             val outputStream = new ByteArrayOutputStream();
             val algorithm    = new CombiningAlgorithm(VotingMode.UNIQUE, DefaultDecision.DENY, ErrorHandling.PROPAGATE);
@@ -337,6 +351,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when writing to path with missing parent then creates parent directory")
         void whenWritingToPathWithMissingParentThenCreatesParentDirectory() throws IOException {
             val bundlePath = tempDir.resolve("new-dir/nested/bundle.saplbundle");
 
@@ -349,6 +364,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when writing to path whose parent is a file then throws exception")
         void whenWritingToPathWhoseParentIsAFileThenThrowsException() throws IOException {
             val blockingFile = Files.createFile(tempDir.resolve("blocker"));
             val invalidPath  = blockingFile.resolve("bundle.saplbundle");
@@ -362,6 +378,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when building and parsing then roundtrip preserves content")
         void whenBuildingAndParsingThenRoundtripPreservesContent() {
             val originalPolicy = """
                     policy "arkham-asylum"
@@ -385,6 +402,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when parsing signed bundle with verification disabled then succeeds")
         void whenParsingSignedBundleWithVerificationDisabledThenSucceeds() {
             val bundle = BundleBuilder.create().withPdpJson(VALID_PDP_JSON)
                     .signWith(cultKeyPair.getPrivate(), "necronomicon-key").build();
@@ -401,6 +419,7 @@ class BundleBuilderTests {
     class ConfigurationTests {
 
         @Test
+        @DisplayName("when building with configuration then pdp json contains variables")
         void whenBuildingWithConfigurationThenPdpJsonContainsVariables() throws IOException {
             val variables = new LinkedHashMap<String, String>();
             variables.put("maxSanity", "100");
@@ -414,6 +433,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when building with empty variables map then pdp json contains empty object")
         void whenBuildingWithEmptyVariablesMapThenPdpJsonContainsEmptyObject() throws IOException {
             val algorithm = new CombiningAlgorithm(VotingMode.PRIORITY_PERMIT, DefaultDecision.PERMIT,
                     ErrorHandling.ABSTAIN);
@@ -424,6 +444,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when overwriting pdp json then last value wins")
         void whenOverwritingPdpJsonThenLastValueWins() throws IOException {
             val bundle = BundleBuilder.create().withCombiningAlgorithm(CombiningAlgorithm.DEFAULT)
                     .withPdpJson(
@@ -442,6 +463,7 @@ class BundleBuilderTests {
     class SigningTests {
 
         @Test
+        @DisplayName("when signing bundle then manifest is included")
         void whenSigningBundleThenManifestIsIncluded() throws IOException {
             val bundle = BundleBuilder.create().withCombiningAlgorithm(CombiningAlgorithm.DEFAULT)
                     .withPolicy("elder-ritual.sapl", """
@@ -454,6 +476,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when signing bundle then manifest contains valid signature")
         void whenSigningBundleThenManifestContainsValidSignature() throws IOException {
             val algorithm = new CombiningAlgorithm(VotingMode.PRIORITY_PERMIT, DefaultDecision.PERMIT,
                     ErrorHandling.ABSTAIN);
@@ -475,6 +498,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when signing with null key then throws exception")
         void whenSigningWithNullKeyThenThrowsException() {
             val builder = BundleBuilder.create().withPolicy("forbidden.sapl", """
                     policy "forbidden" deny true;
@@ -485,6 +509,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when signing with non ed25519 key then throws exception")
         void whenSigningWithNonEd25519KeyThenThrowsException() {
             val builder = BundleBuilder.create().withPolicy("wrong-key.sapl", """
                     policy "wrong" deny true;
@@ -496,6 +521,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when signing with null key id then default key id is used")
         void whenSigningWithNullKeyIdThenDefaultKeyIdIsUsed() throws IOException {
             val bundle = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withPolicy("default-key.sapl", """
                     policy "default" permit true;
@@ -509,6 +535,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when checking if builder is signed then returns correctly")
         void whenCheckingIfBuilderIsSignedThenReturnsCorrectly() {
             val unsignedBuilder = BundleBuilder.create().withPolicy("unsigned.sapl", """
                     policy "unsigned" permit true;
@@ -523,6 +550,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when signing and parsing then verification succeeds")
         void whenSigningAndParsingThenVerificationSucceeds() {
             val algorithm = new CombiningAlgorithm(VotingMode.UNIQUE, DefaultDecision.DENY, ErrorHandling.PROPAGATE);
             val bundle    = BundleBuilder.create().withCombiningAlgorithm(algorithm).withPolicy("mi-go.sapl", """
@@ -538,6 +566,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when signing and parsing with wrong key then verification fails")
         void whenSigningAndParsingWithWrongKeyThenVerificationFails() {
             val bundle = BundleBuilder.create().withCombiningAlgorithm(CombiningAlgorithm.DEFAULT)
                     .withPolicy("cthulhu.sapl", """
@@ -557,6 +586,7 @@ class BundleBuilderTests {
     class PolicySyntaxValidation {
 
         @Test
+        @DisplayName("when building with invalid sapl syntax then throws exception")
         void whenBuildingWithInvalidSaplSyntaxThenThrowsException() {
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withPolicy("invalid.sapl",
                     "this is not valid SAPL at all");
@@ -566,6 +596,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when building with multiple invalid policies then error contains all")
         void whenBuildingWithMultipleInvalidPoliciesThenErrorContainsAll() {
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON)
                     .withPolicy("bad-one.sapl", "not valid sapl").withPolicy("bad-two.sapl", "also not valid");
@@ -575,6 +606,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when building with mix of valid and invalid policies then error reports only invalid")
         void whenBuildingWithMixOfValidAndInvalidPoliciesThenErrorReportsOnlyInvalid() {
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withPolicy("good.sapl", """
                     policy "good" permit true;
@@ -585,6 +617,7 @@ class BundleBuilderTests {
         }
 
         @Test
+        @DisplayName("when adding policy with null content then build rejects empty policy")
         void whenAddingPolicyWithNullContentThenBuildRejectsEmptyPolicy() {
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withPolicy("empty.sapl", null);
 
@@ -650,9 +683,9 @@ class BundleBuilderTests {
                     .hasMessage(BundleBuilder.ERROR_SECRETS_NOT_SEALED);
         }
 
-        @DisplayName("secrets without a JSON value of the value model refuse the build")
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = { "{\"apiKey\":", "{\"limit\":1E-1001}" })
+        @DisplayName("secrets without a JSON value of the value model refuse the build")
         void whenSecretsHoldNoValueThenBuildIsRefused(String content) {
             val recipient = SecretSealing.generateRecipientKey();
             val builder   = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).sealSecretsWith(recipient.toPublicJWK())
@@ -737,9 +770,9 @@ class BundleBuilderTests {
         }
 
         @NullAndEmptySource
-        @ValueSource(strings = { "Paratron", "para_tron", "para tron", "-para", "para-", "para--tron" })
         @ParameterizedTest(name = "\"{0}\"")
         @DisplayName("a non-slug extension name is rejected")
+        @ValueSource(strings = { "Paratron", "para_tron", "para tron", "-para", "para-", "para--tron" })
         void whenExtensionNameNotSlugThenThrows(String name) {
             val builder = BundleBuilder.create();
             assertThatThrownBy(() -> builder.withExtension(name, "{}")).isInstanceOf(IllegalArgumentException.class)
@@ -768,9 +801,9 @@ class BundleBuilderTests {
             assertThat(config.extensionSecrets()).containsKey("paratron-gateway");
         }
 
-        @DisplayName("an extension without a JSON value of the value model refuses the build without disclosing the content")
         @ParameterizedTest(name = "{0}")
         @MethodSource("inadmissibleExtensionContents")
+        @DisplayName("an extension without a JSON value of the value model refuses the build without disclosing the content")
         void whenExtensionHoldsNoValueThenBuildIsRefused(String description, String content) {
             val builder = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).withExtension("upstreams", content);
 
@@ -778,9 +811,9 @@ class BundleBuilderTests {
                     .hasMessageNotContaining(CONTENT_MARKER).hasNoCause();
         }
 
-        @DisplayName("extension secrets without a JSON value of the value model refuse the build without disclosing the content")
         @ParameterizedTest(name = "{0}")
         @MethodSource("inadmissibleExtensionContents")
+        @DisplayName("extension secrets without a JSON value of the value model refuse the build without disclosing the content")
         void whenExtensionSecretsHoldNoValueThenBuildIsRefused(String description, String content) {
             val recipient = SecretSealing.generateRecipientKey();
             val builder   = BundleBuilder.create().withPdpJson(VALID_PDP_JSON).sealSecretsWith(recipient.toPublicJWK())
@@ -790,9 +823,9 @@ class BundleBuilderTests {
                     .hasMessageNotContaining(CONTENT_MARKER).hasNoCause();
         }
 
-        @DisplayName("sealed extension secrets without a JSON value of the value model are refused")
         @ParameterizedTest(name = "{0}")
         @MethodSource("inadmissibleExtensionContents")
+        @DisplayName("sealed extension secrets without a JSON value of the value model are refused")
         void whenSealedExtensionSecretsHoldNoValueThenRefused(String description, String content) {
             val builder = BundleBuilder.create();
 

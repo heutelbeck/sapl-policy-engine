@@ -51,6 +51,7 @@ class ResourcesPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading single pdp from root level files then voter source receives one config")
     void whenLoadingSinglePdpFromRootLevelFilesThenVoterSourceReceivesOneConfig() {
         val source  = new ResourcesPDPConfigurationSource("/single-pdp-policies");
         val configs = captureConfigurations(source);
@@ -65,6 +66,7 @@ class ResourcesPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading multi pdp from subdirectories then voter source receives config per subdirectory")
     void whenLoadingMultiPdpFromSubdirectoriesThenVoterSourceReceivesConfigPerSubdirectory() {
         val source = new ResourcesPDPConfigurationSource("/multi-pdp-policies");
 
@@ -86,6 +88,7 @@ class ResourcesPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading mixed setup then voter source receives config for both default and subdirectories")
     void whenLoadingMixedSetupThenVoterSourceReceivesConfigForBothDefaultAndSubdirectories() {
         val source = new ResourcesPDPConfigurationSource("/mixed-pdp-policies");
 
@@ -104,8 +107,9 @@ class ResourcesPDPConfigurationSourceTests {
         source.close();
     }
 
-    @ParameterizedTest(name = "path \"{0}\" with no configurations fails fast")
     @ValueSource(strings = { "/empty-policies", "/non-existent-path" })
+    @ParameterizedTest(name = "path \"{0}\" with no configurations fails fast")
+    @DisplayName("when loading from empty or non existent path then fails fast")
     void whenLoadingFromEmptyOrNonExistentPathThenFailsFast(String path) {
         val source  = new ResourcesPDPConfigurationSource(path);
         val capture = new CapturingSubscriber();
@@ -115,6 +119,7 @@ class ResourcesPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading resources then content derived resource id is assigned")
     void whenLoadingResourcesThenContentDerivedResourceIdIsAssigned() {
         val source = new ResourcesPDPConfigurationSource("/single-pdp-policies");
 
@@ -128,6 +133,7 @@ class ResourcesPDPConfigurationSourceTests {
     @ParameterizedTest(name = "path \"{0}\" should load single-pdp-policies")
     @ValueSource(strings = { "/single-pdp-policies", "single-pdp-policies", "/single-pdp-policies/",
             "single-pdp-policies/" })
+    @DisplayName("when resource path has various slash formats then normalization handles it")
     void whenResourcePathHasVariousSlashFormatsThenNormalizationHandlesIt(String resourcePath) {
         val source = new ResourcesPDPConfigurationSource(resourcePath);
 
@@ -138,6 +144,7 @@ class ResourcesPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when dispose is called then is disposed returns true")
     void whenDisposeIsCalledThenIsDisposedReturnsTrue() {
         val source = new ResourcesPDPConfigurationSource("/single-pdp-policies");
 
@@ -150,6 +157,7 @@ class ResourcesPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when dispose is called twice then is idempotent")
     void whenDisposeIsCalledTwiceThenIsIdempotent() {
         val source = new ResourcesPDPConfigurationSource("/single-pdp-policies");
 

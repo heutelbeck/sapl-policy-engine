@@ -63,6 +63,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when signing with valid key then manifest contains signature")
     void whenSigningWithValidKeyThenManifestContainsSignature() {
         val unsigned = unsignedManifest(createTestFiles());
 
@@ -76,6 +77,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when signing with null private key then throws exception")
     void whenSigningWithNullPrivateKeyThenThrowsException() {
         val unsigned = unsignedManifest(createTestFiles());
 
@@ -84,6 +86,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when signing with non ed25519 key then throws exception")
     void whenSigningWithNonEd25519KeyThenThrowsException() {
         val unsigned = unsignedManifest(createTestFiles());
 
@@ -93,6 +96,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying valid signature then no exception thrown")
     void whenVerifyingValidSignatureThenNoExceptionThrown() {
         val files    = createTestFiles();
         val manifest = BundleSigner.sign(unsignedManifest(files), cultPrivate, "miskatonic-key");
@@ -125,6 +129,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying with wrong public key then throws exception")
     void whenVerifyingWithWrongPublicKeyThenThrowsException() {
         val files          = createTestFiles();
         val manifest       = BundleSigner.sign(unsignedManifest(files), cultPrivate, "arkham-key");
@@ -135,6 +140,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying with null public key then throws exception")
     void whenVerifyingWithNullPublicKeyThenThrowsException() {
         val files    = createTestFiles();
         val manifest = BundleSigner.sign(unsignedManifest(files), cultPrivate, "innsmouth-key");
@@ -144,6 +150,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying with rsa public key then throws exception")
     void whenVerifyingWithRsaPublicKeyThenThrowsException() {
         val files    = createTestFiles();
         val manifest = BundleSigner.sign(unsignedManifest(files), cultPrivate, "dagon-key");
@@ -154,6 +161,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying with tampered file then throws exception")
     void whenVerifyingWithTamperedFileThenThrowsException() {
         val originalFiles = createTestFiles();
         val manifest      = BundleSigner.sign(unsignedManifest(originalFiles), cultPrivate, "cthulhu-key");
@@ -166,6 +174,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying with missing file then throws exception")
     void whenVerifyingWithMissingFileThenThrowsException() {
         val originalFiles = createTestFiles();
         val manifest      = BundleSigner.sign(unsignedManifest(originalFiles), cultPrivate, "yog-sothoth-key");
@@ -179,6 +188,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying with extra file then throws exception")
     void whenVerifyingWithExtraFileThenThrowsException() {
         val originalFiles = createTestFiles();
         val manifest      = BundleSigner.sign(unsignedManifest(originalFiles), cultPrivate, "shub-niggurath-key");
@@ -192,6 +202,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying signature only then does not check file integrity")
     void whenVerifyingSignatureOnlyThenDoesNotCheckFileIntegrity() {
         val manifest = BundleSigner.sign(unsignedManifest(createTestFiles()), cultPrivate, "quick-check-key");
 
@@ -199,6 +210,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when checking if manifest is signed then returns correctly")
     void whenCheckingIfManifestIsSignedThenReturnsCorrectly() {
         val signedManifest = BundleSigner.sign(unsignedManifest(createTestFiles()), cultPrivate, "signed-key");
 
@@ -208,6 +220,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying null manifest then throws exception")
     void whenVerifyingNullManifestThenThrowsException() {
         val variables = Map.<String, String>of();
         assertThatThrownBy(() -> BundleSigner.verify(null, variables, cultPublic))
@@ -215,6 +228,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying unsigned manifest then throws exception")
     void whenVerifyingUnsignedManifestThenThrowsException() {
         val files            = createTestFiles();
         val signedManifest   = BundleSigner.sign(unsignedManifest(files), cultPrivate, "test-key");
@@ -224,6 +238,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying with empty file list then throws exception")
     void whenVerifyingWithEmptyFileListThenThrowsException() {
         val signedManifest = BundleSigner.sign(unsignedManifest(createTestFiles()), cultPrivate, "test-key");
         val emptyManifest  = manifestOf(Map.of(), signedManifest.signature());
@@ -233,6 +248,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying with invalid base64 signature then throws exception")
     void whenVerifyingWithInvalidBase64SignatureThenThrowsException() {
         val invalidSig  = new BundleManifest.Signature("Ed25519", "bad-key", "not-valid-base64!!!");
         val badManifest = manifestOf(Map.of("test.sapl", BundleManifest.computeHash("test")), invalidSig);
@@ -242,6 +258,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying with wrong algorithm then throws exception")
     void whenVerifyingWithWrongAlgorithmThenThrowsException() {
         val wrongAlgSig = new BundleManifest.Signature("RSA", "wrong-alg-key", "abc123");
         val badManifest = manifestOf(Map.of("test.sapl", BundleManifest.computeHash("test")), wrongAlgSig);
@@ -252,6 +269,7 @@ class BundleSignerTests {
     }
 
     @Test
+    @DisplayName("when verifying with unsupported hash algorithm then throws exception")
     void whenVerifyingWithUnsupportedHashAlgorithmThenThrowsException() {
         val sig         = new BundleManifest.Signature("Ed25519", "hash-alg-key", "abc123");
         val badManifest = new BundleManifest(version(), "SHA-1", REFERENCE, "test-config",
@@ -263,8 +281,9 @@ class BundleSignerTests {
                 .hasMessage(BundleSigner.ERROR_UNSUPPORTED_HASH_ALGORITHM.formatted("SHA-1"));
     }
 
-    @ParameterizedTest(name = "[{index}] {0}")
     @MethodSource("emptySignatureValueCases")
+    @ParameterizedTest(name = "[{index}] {0}")
+    @DisplayName("when verifying with empty signature value then throws exception")
     void whenVerifyingWithEmptySignatureValueThenThrowsException(String signatureValue) {
         val emptySig    = new BundleManifest.Signature("Ed25519", "empty-sig-key", signatureValue);
         val badManifest = manifestOf(Map.of("test.sapl", BundleManifest.computeHash("test")), emptySig);

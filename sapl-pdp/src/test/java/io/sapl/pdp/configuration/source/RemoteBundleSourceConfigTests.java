@@ -81,8 +81,8 @@ class RemoteBundleSourceConfigTests {
                 .withMessage(RemoteBundleSourceConfig.ERROR_BASE_URL_USERINFO);
     }
 
-    @ParameterizedTest(name = "longPollTimeout={0}s")
     @ValueSource(longs = { 0L, -10L })
+    @ParameterizedTest(name = "longPollTimeout={0}s")
     @DisplayName("a non-positive longPollTimeout is rejected at construction, like every other duration field")
     void whenLongPollTimeoutNonPositiveThenConstructionFails(long seconds) {
         val pdpIds          = List.of("default");
@@ -115,8 +115,8 @@ class RemoteBundleSourceConfigTests {
                 .withMessage(PdpIdValidator.ERROR_PDP_ID_INVALID_CHARACTERS);
     }
 
-    @ParameterizedTest(name = "override={0}ms")
     @ValueSource(longs = { 0L, -100L })
+    @ParameterizedTest(name = "override={0}ms")
     @DisplayName("a non-positive per-pdpId poll interval override is rejected at construction")
     void whenPdpIdPollIntervalOverrideNonPositiveThenConstructionFails(long millis) {
         val pollIntervals  = Map.of("default", Duration.ofMillis(millis));

@@ -334,7 +334,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
      * vote carries the verb, emit
      * timestamp, attribute dependency map, and the attribute bindings read. Re-evaluates on every
      * PDP configuration change with the
-     * same semantics as {@link #decide}; the stream stays alive until the consumer
+     * same semantics as {@link #decide}. The stream stays alive until the consumer
      * closes it.
      * <p>
      * Engine-internal: consumed by tooling (playground, tests) that needs the full
@@ -360,7 +360,7 @@ public final class MultiplexingBlockingPolicyDecisionPoint implements StreamingP
     /**
      * Engine-internal one-shot evaluation that records branch coverage alongside
      * the vote. Not part of the public
-     * {@link StreamingPolicyDecisionPoint} contract; consumed by sapl-test and
+     * {@link StreamingPolicyDecisionPoint} contract. Consumed by sapl-test and
      * tooling.
      */
     public VoteWithCoverage decideOnceWithCoverage(AuthorizationSubscription sub, String pdpId) {

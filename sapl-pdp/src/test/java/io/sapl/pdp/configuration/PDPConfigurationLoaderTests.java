@@ -62,6 +62,7 @@ class PDPConfigurationLoaderTests {
     Path tempDir;
 
     @Test
+    @DisplayName("when loading from directory without pdp json then uses defaults")
     void whenLoadingFromDirectoryWithoutPdpJsonThenUsesDefaults() {
         val config = PDPConfigurationLoader.loadFromDirectory(tempDir, "arkham-pdp");
 
@@ -89,8 +90,8 @@ class PDPConfigurationLoaderTests {
         assertThat(config.requiredExtensions()).containsExactly("upstreams");
     }
 
-    @ParameterizedTest(name = "{0}: {1}")
     @MethodSource
+    @ParameterizedTest(name = "{0}: {1}")
     @DisplayName("an extension file or extension secrets file without a JSON value rejects the configuration")
     void whenExtensionFileHoldsNoValueThenThrows(String fileName, String content) throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"), "{}");
@@ -194,6 +195,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading with pdp json then parses algorithm and variables")
     void whenLoadingWithPdpJsonThenParsesAlgorithmAndVariables() throws IOException {
         val pdpJson = """
                 {
@@ -216,8 +218,9 @@ class PDPConfigurationLoaderTests {
                 .containsEntry("memberCount", Value.of(42)).containsEntry("isActive", Value.TRUE);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("algorithmCases")
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("when loading with different algorithms then parses correctly")
     void whenLoadingWithDifferentAlgorithmsThenParsesCorrectly(String algorithmJson, CombiningAlgorithm expected)
             throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"), """
@@ -248,6 +251,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading with sapl files then loads all documents")
     void whenLoadingWithSaplFilesThenLoadsAllDocuments() throws IOException {
         writePdpJson(tempDir);
         Files.writeString(tempDir.resolve("access.sapl"), """
@@ -266,6 +270,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading with mixed files then only loads sapl files")
     void whenLoadingWithMixedFilesThenOnlyLoadsSaplFiles() throws IOException {
         Files.writeString(tempDir.resolve("valid.sapl"), "policy \"valid\" permit");
         Files.writeString(tempDir.resolve("readme.md"), "# Documentation");
@@ -278,6 +283,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading with nested variables then parses correctly")
     void whenLoadingWithNestedVariablesThenParsesCorrectly() throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"),
                 """
@@ -300,6 +306,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading with invalid json then throws exception")
     void whenLoadingWithInvalidJsonThenThrowsException() throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"), "{ invalid json }");
 
@@ -324,6 +331,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading with first algorithm then throws exception")
     void whenLoadingWithFirstAlgorithmThenThrowsException() throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"), """
                 {"algorithm": { "votingMode": "FIRST", "defaultDecision": "PERMIT", "errorHandling": "PROPAGATE" }}
@@ -335,6 +343,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading with invalid algorithm then throws exception")
     void whenLoadingWithInvalidAlgorithmThenThrowsException() throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"), """
                 {"algorithm": { "votingMode": "INVALID", "defaultDecision": "DENY", "errorHandling": "ABSTAIN" }}
@@ -345,6 +354,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading from content then creates configuration")
     void whenLoadingFromContentThenCreatesConfiguration() {
         val pdpJsonContent = """
                 {
@@ -365,9 +375,10 @@ class PDPConfigurationLoaderTests {
         assertThat(config.saplDocuments()).hasSize(2);
     }
 
-    @ParameterizedTest(name = "pdpJson = \"{0}\" should throw for empty content")
     @NullAndEmptySource
     @ValueSource(strings = "   \n\t  ")
+    @ParameterizedTest(name = "pdpJson = \"{0}\" should throw for empty content")
+    @DisplayName("when loading from content with null or blank pdp json then throws exception")
     void whenLoadingFromContentWithNullOrBlankPdpJsonThenThrowsException(String pdpJson) {
         val saplDocuments = Map.of("test.sapl", "policy \"test\" permit");
 
@@ -378,6 +389,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading from content with missing algorithm then uses default")
     void whenLoadingFromContentWithMissingAlgorithmThenUsesDefault() {
         val saplDocuments = Map.of("test.sapl", "policy \"test\" permit");
 
@@ -387,6 +399,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading from content with only algorithm then variables are empty")
     void whenLoadingFromContentWithOnlyAlgorithmThenVariablesAreEmpty() {
         val config = PDPConfigurationLoader.loadFromContent(
                 """
@@ -401,6 +414,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when bundle contains more policies than configured maximum then throws exception")
     void whenBundleContainsMorePoliciesThanConfiguredMaximumThenThrowsException() {
         val pdpJson       = """
                 {
@@ -435,8 +449,8 @@ class PDPConfigurationLoaderTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("a bundle whose pdp.json holds compilerOptions that are not an object is not loaded")
     @ValueSource(strings = { "5", "null", "true", "\"AUTO\"", "[]" })
+    @DisplayName("a bundle whose pdp.json holds compilerOptions that are not an object is not loaded")
     void whenCompilerOptionsAreNotAnObjectThenBundleIsRejected(String compilerOptions) {
         val pdpJson       = """
                 { "compilerOptions": %s }""".formatted(compilerOptions);
@@ -479,6 +493,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading from content with only variables then uses default algorithm")
     void whenLoadingFromContentWithOnlyVariablesThenUsesDefaultAlgorithm() {
         val config = PDPConfigurationLoader.loadFromContent("""
                 { "variables": { "realm": "arkham" } }
@@ -489,6 +504,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading from content with invalid json then throws exception")
     void whenLoadingFromContentWithInvalidJsonThenThrowsException() {
         val emptyMap = Map.<String, String>of();
         assertThatThrownBy(
@@ -498,6 +514,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading with subdirectory then subdirectory is ignored")
     void whenLoadingWithSubdirectoryThenSubdirectoryIsIgnored() throws IOException {
         writePdpJson(tempDir);
         Files.writeString(tempDir.resolve("root.sapl"), "policy \"root\" permit true;");
@@ -511,6 +528,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading from directory with valid pdp json but no sapl files then succeeds")
     void whenLoadingFromDirectoryWithValidPdpJsonButNoSaplFilesThenSucceeds() throws IOException {
         writePdpJson(tempDir);
 
@@ -521,6 +539,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading from content with first algorithm then throws exception")
     void whenLoadingFromContentWithFirstAlgorithmThenThrowsException() {
         val emptyMap = Map.<String, String>of();
         assertThatThrownBy(() -> PDPConfigurationLoader.loadFromContent("""
@@ -530,6 +549,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when pdp json contains null and array values then they are handled")
     void whenPdpJsonContainsNullAndArrayValuesThenTheyAreHandled() throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"), """
                 {
@@ -566,6 +586,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading pdp json with java comments then parses successfully")
     void whenLoadingPdpJsonWithJavaCommentsThenParsesSuccessfully() throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"), """
                 {
@@ -584,6 +605,7 @@ class PDPConfigurationLoaderTests {
     }
 
     @Test
+    @DisplayName("when loading pdp json with yaml comments then parses successfully")
     void whenLoadingPdpJsonWithYamlCommentsThenParsesSuccessfully() throws IOException {
         Files.writeString(tempDir.resolve("pdp.json"), """
                 {
@@ -715,9 +737,9 @@ class PDPConfigurationLoaderTests {
         }
     }
 
-    @ParameterizedTest(name = "configurationId = \"{0}\" is rejected")
     @NullAndEmptySource
     @ValueSource(strings = "   ")
+    @ParameterizedTest(name = "configurationId = \"{0}\" is rejected")
     @DisplayName("loadFromBundle requires a non-blank configurationId")
     void whenLoadingFromBundleWithBlankConfigurationIdThenThrows(String configurationId) {
         val emptyMap = Map.<String, String>of();

@@ -57,7 +57,7 @@ import java.util.function.Consumer;
  *
  * <pre>
  * /policies/
- *   pdp.json        (optional - combining algorithm, defaults apply when absent)
+ *   pdp.json        (optional: combining algorithm, defaults apply when absent)
  *   access.sapl
  *   audit.sapl
  * </pre>
@@ -91,10 +91,14 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
     private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
 
     static final String ERROR_DIRECTORY_MISSING                    = "Policy directory for PDP '{}' is missing: '{}'. Every decision is INDETERMINATE until the directory exists with a valid configuration. Decisions resume automatically once it is created.";
+    static final String ERROR_FAILED_TO_FORCE_STOP_FILE_MONITOR    = "Failed to force stop file monitor.";
     static final String ERROR_FAILED_TO_LOAD_INITIAL_CONFIGURATION = "The configuration for PDP '{}' could not be loaded: {}. Every decision is INDETERMINATE until a valid configuration is in place. Decisions resume automatically once it is corrected.";
+    static final String ERROR_FAILED_TO_RELOAD_CONFIGURATION       = "Failed to reload configuration for PDP '{}': {}.";
     static final String ERROR_FAILED_TO_START_FILE_MONITOR         = "Failed to start file monitor for configuration directory: '%s'.";
     static final String ERROR_PATH_IS_NOT_DIRECTORY                = "Configuration path is not a directory: '%s'.";
-    static final String WARN_SUBSCRIBER_THREW                      = "Configuration subscriber for PDP '{}' threw and was isolated. Other subscribers and hot-reload are unaffected: {}";
+
+    static final String WARN_FILE_MONITOR_STOP_FAILED = "Error stopping file monitor, attempting interrupt.";
+    static final String WARN_SUBSCRIBER_THREW         = "Configuration subscriber for PDP '{}' threw and was isolated. Other subscribers and hot-reload are unaffected: {}";
 
     private final Path                              directoryPath;
     private final String                            pdpId;
@@ -272,12 +276,12 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
         try {
             monitor.stop(MONITOR_STOP_TIMEOUT_MS);
         } catch (Exception e) {
-            log.warn("Error stopping file monitor, attempting interrupt.", e);
+            log.warn(WARN_FILE_MONITOR_STOP_FAILED, e);
             try {
                 Thread.currentThread().interrupt();
                 monitor.stop(0);
             } catch (Exception e2) {
-                log.error("Failed to force stop file monitor.", e2);
+                log.error(ERROR_FAILED_TO_FORCE_STOP_FILE_MONITOR, e2);
             }
         }
     }
@@ -342,7 +346,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
                 loadAndEmit();
                 log.info("Reloaded PDP configuration '{}'.", pdpId);
             } catch (Exception | Error e) {
-                log.error("Failed to reload configuration for PDP '{}': {}.", pdpId, e.getMessage(), e);
+                log.error(ERROR_FAILED_TO_RELOAD_CONFIGURATION, pdpId, e.getMessage(), e);
                 emit(new ConfigurationEvent.ConfigurationError(pdpId, reasonOf(e)));
             }
         }

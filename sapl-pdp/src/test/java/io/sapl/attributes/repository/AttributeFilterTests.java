@@ -54,8 +54,8 @@ class AttributeFilterTests {
     private static final List<AttributeAddress> ADDRESSES      = List.of(ROLE_OF_ALICE, CLEARANCE_EU, CLEARANCE_US,
             SITE_MODE, SITE_MODE_ZONE);
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("selections")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("selects exactly the addresses that meet all of its conditions")
     void whenFilteredThenOnlyAddressesMeetingAllConditions(String description, AttributeFilter filter,
             List<AttributeAddress> expected) {
@@ -97,8 +97,8 @@ class AttributeFilterTests {
         assertThatThrownBy(() -> ALL.withName(name)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("invalidFilters")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a filter that cannot select consistently is rejected")
     void whenFilterInvalidThenRejected(String description, Supplier<AttributeFilter> filter, String message) {
         assertThatThrownBy(filter::get).isInstanceOf(IllegalArgumentException.class).hasMessage(message);

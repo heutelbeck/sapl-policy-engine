@@ -29,11 +29,14 @@ import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -45,10 +48,10 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+@ExtendWith(MockitoExtension.class)
 @DisplayName("TimePolicyInformationPoint")
 class TimePolicyInformationPointTests {
 
@@ -305,8 +308,8 @@ class TimePolicyInformationPointTests {
         }
 
         @ParameterizedTest(name = "start={0} end={1}")
-        @CsvSource({ "2021-11-08T13:00:10Z, 2021-11-08T13:00:05Z", "2021-11-08T13:00:05Z, 2021-11-08T13:00:05Z" })
         @DisplayName("an empty interval (start not before end) stays false and never latches true")
+        @CsvSource({ "2021-11-08T13:00:10Z, 2021-11-08T13:00:05Z", "2021-11-08T13:00:05Z, 2021-11-08T13:00:05Z" })
         void whenStartNotBeforeEndThenEmitsFalse(String start, String end) {
             val f = fixtureAt("2021-11-08T13:00:00Z");
             try (val stream = f.sut.nowIsBetween(Value.of(start), Value.of(end))) {
@@ -373,7 +376,7 @@ class TimePolicyInformationPointTests {
             }
         }
 
-        @ParameterizedTest
+        @ParameterizedTest(name = "{0}")
         @DisplayName("returns error for invalid timezone")
         @ValueSource(strings = { "Invalid/Zone", "Not_A_Zone" })
         void whenInvalidTimezoneThenReturnsError(String invalidZone) {
@@ -385,12 +388,11 @@ class TimePolicyInformationPointTests {
 
         @Test
         @DisplayName("a midnight crossing between the two clock reads still schedules FALSE for the end of the starting day, not a day later")
-        void whenClockCrossesMidnightBetweenReadsThenFalseFiresAtEndOfStartingDay() {
+        void whenClockCrossesMidnightBetweenReadsThenFalseFiresAtEndOfStartingDay(@Mock Clock clock) {
             // Time-of-day and the midnight-boundary date must come from one clock read,
             // else a tick past midnight pushes FALSE a day late.
             val startOfReadWindow = Instant.parse("2021-11-08T23:59:59.999Z");
             val afterMidnight     = Instant.parse("2021-11-09T00:00:00Z");
-            val clock             = mock(Clock.class);
             when(clock.getZone()).thenReturn(ZoneOffset.UTC);
             // First read decides time of day, second read supplies the boundary date, which
             // must not be a later day.
@@ -436,7 +438,7 @@ class TimePolicyInformationPointTests {
             }
         }
 
-        @ParameterizedTest
+        @ParameterizedTest(name = "{0}")
         @DisplayName("returns error for invalid timezone")
         @ValueSource(strings = { "Invalid/Zone", "Not_A_Zone" })
         void whenInvalidTimezoneThenReturnsError(String invalidZone) {
@@ -557,7 +559,7 @@ class TimePolicyInformationPointTests {
             }
         }
 
-        @ParameterizedTest
+        @ParameterizedTest(name = "{0}")
         @DisplayName("returns error for invalid timezone")
         @ValueSource(strings = { "Invalid/Zone", "Not_A_Zone" })
         void whenInvalidTimezoneThenReturnsError(String invalidZone) {
@@ -796,6 +798,7 @@ class TimePolicyInformationPointTests {
     class MonthBetween {
 
         @ParameterizedTest(name = "{4}")
+        @DisplayName("when month between range then expected")
         @MethodSource("io.sapl.attributes.libraries.TimePolicyInformationPointTests#monthBetweenRangeArgs")
         void whenMonthBetweenRangeThenExpected(String clockTime, long start, long end, Value expected,
                 String description) {
@@ -805,7 +808,7 @@ class TimePolicyInformationPointTests {
             }
         }
 
-        @ParameterizedTest
+        @ParameterizedTest(name = "{0}")
         @ValueSource(longs = { 0L, 13L, -1L })
         @DisplayName("returns error for invalid start month")
         void whenInvalidStartMonthThenError(long invalidMonth) {
@@ -815,7 +818,7 @@ class TimePolicyInformationPointTests {
             }
         }
 
-        @ParameterizedTest
+        @ParameterizedTest(name = "{0}")
         @ValueSource(longs = { 0L, 13L, -1L })
         @DisplayName("returns error for invalid end month")
         void whenInvalidEndMonthThenError(long invalidMonth) {

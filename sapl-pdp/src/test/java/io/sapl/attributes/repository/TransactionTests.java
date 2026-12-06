@@ -81,8 +81,8 @@ class TransactionTests {
         assertThatThrownBy(() -> new Transaction(operations)).isInstanceOf(NullPointerException.class);
     }
 
-    @ParameterizedTest(name = "an error as {0}")
     @MethodSource("putsWithError")
+    @ParameterizedTest(name = "an error as {0}")
     @DisplayName("an error is no attribute value, so a put with an error as or in its value is rejected")
     void whenPutHoldsErrorThenRejected(String where, AttributeAddress address, Value value) {
         assertThatThrownBy(() -> new Put(address, value)).isInstanceOf(IllegalArgumentException.class)

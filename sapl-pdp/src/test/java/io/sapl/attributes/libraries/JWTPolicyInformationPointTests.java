@@ -669,8 +669,8 @@ class JWTPolicyInformationPointTests {
             }
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a payload that is no JSON object is not exposed")
         void whenPayloadIsNoJsonObjectThenPayloadIsNull(String description, String payload) throws JOSEException {
             val header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(kid).build();
@@ -697,8 +697,8 @@ class JWTPolicyInformationPointTests {
                             {"sub":"user123","n":[1E-1001]}"""));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a header the value model does not admit is not exposed")
         void whenHeaderIsNotAdmittedThenHeaderIsNull(String description, String parameter)
                 throws JOSEException, ParseException {
@@ -783,8 +783,8 @@ class JWTPolicyInformationPointTests {
     @DisplayName("with HMAC keys")
     class HmacKeyTests {
 
-        @ParameterizedTest(name = "{0} token whose secret is a whitelist entry is not VALID")
         @MethodSource("hmacAlgorithms")
+        @ParameterizedTest(name = "{0} token whose secret is a whitelist entry is not VALID")
         @DisplayName("a whitelisted secret never validates an HS-family token (no HS256 confusion forgery)")
         void whenHmacTokenSecretIsWhitelistedThenNotValid(JWSAlgorithm algorithm, int keyLengthBytes)
                 throws JOSEException {

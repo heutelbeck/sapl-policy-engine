@@ -85,6 +85,8 @@ public final class ResourcesPDPConfigurationSource implements PDPConfigurationSo
     static final String ERROR_FAILED_TO_READ_RESOURCE = "Failed to read resource: %s.";
     static final String ERROR_NO_CONFIGURATIONS_FOUND = "No PDP configurations found at resource path '%s'. Ensure SAPL documents exist at this classpath location.";
 
+    static final String WARN_SUBDIRECTORY_INVALID_NAME = "Skipping subdirectory with invalid name: {}.";
+
     private final String                            resourcePath;
     private final Set<Consumer<ConfigurationEvent>> subscribers = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean                     activated   = new AtomicBoolean(false);
@@ -216,7 +218,7 @@ public final class ResourcesPDPConfigurationSource implements PDPConfigurationSo
             val subdirName = entry.getKey();
 
             if (!PdpIdValidator.isValidPdpId(subdirName)) {
-                log.warn("Skipping subdirectory with invalid name: {}.", subdirName);
+                log.warn(WARN_SUBDIRECTORY_INVALID_NAME, subdirName);
                 continue;
             }
 

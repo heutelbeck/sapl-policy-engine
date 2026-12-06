@@ -99,6 +99,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when parsing valid bundle then manifest id lands in configuration")
     void whenParsingValidBundleThenManifestIdLandsInConfiguration() throws IOException {
         val bundleBytes = manifestedBundle(Map.of("pdp.json",
                 """
@@ -115,6 +116,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when parsing bundle without pdp json then throws exception")
     void whenParsingBundleWithoutPdpJsonThenThrowsException() throws IOException {
         val bundleBytes = manifestedBundle(Map.of("cultist.sapl", "policy \"cultist\" deny true;"));
 
@@ -143,6 +145,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when parsing bundle with multiple policies then all policies extracted")
     void whenParsingBundleWithMultiplePoliciesThenAllPoliciesExtracted() throws IOException {
         val files = new LinkedHashMap<String, String>();
         files.put("pdp.json", DEFAULT_PDP_JSON);
@@ -157,6 +160,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when parsing from path then configuration is extracted")
     void whenParsingFromPathThenConfigurationIsExtracted() throws IOException {
         val bundlePath = tempDir.resolve("test.saplbundle");
         Files.write(bundlePath,
@@ -172,8 +176,9 @@ class BundleParserTests {
         assertThat(config.saplDocuments()).hasSize(1);
     }
 
-    @ParameterizedTest(name = "parse from InputStream with size known = {0}")
     @ValueSource(booleans = { true, false })
+    @ParameterizedTest(name = "parse from InputStream with size known = {0}")
+    @DisplayName("when parsing from input stream then configuration is extracted")
     void whenParsingFromInputStreamThenConfigurationIsExtracted(boolean sizeKnown) throws IOException {
         val bundleBytes = manifestedBundle(
                 Map.of("pdp.json", DEFAULT_PDP_JSON, "dagon.sapl", "policy \"dagon\" permit true;"));
@@ -286,6 +291,7 @@ class BundleParserTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("pathTraversalAttempts")
+    @DisplayName("when bundle contains path traversal then throws exception")
     void whenBundleContainsPathTraversalThenThrowsException(String maliciousPath) throws IOException {
         val bundleBytes = createBundleWithEntryAndConfig(maliciousPath, "malicious content");
 
@@ -300,6 +306,7 @@ class BundleParserTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("nestedArchiveExtensions")
+    @DisplayName("when bundle contains nested archive then throws exception")
     void whenBundleContainsNestedArchiveThenThrowsException(String archiveName) throws IOException {
         val bundleBytes = createBundleWithEntryAndConfig(archiveName, "PK\003\004");
 
@@ -313,6 +320,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when bundle has too many entries then throws exception")
     void whenBundleHasTooManyEntriesThenThrowsException() throws IOException {
         val bundleBytes = createBundleWithManyEntries(1001);
 
@@ -321,6 +329,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when bundle exceeds compression ratio then throws exception")
     void whenBundleExceedsCompressionRatioThenThrowsException() throws IOException {
         val largeRepetitiveContent = "A".repeat(50_000);
         val bundleBytes            = createBundleWithEntryAndConfig("eldritch-tome.sapl",
@@ -351,6 +360,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when uncompressed size exceeds configured limit then throws exception")
     void whenUncompressedSizeExceedsConfiguredLimitThenThrowsException() throws IOException {
         val largeContent = "X".repeat(2 * 1024 * 1024);
         val bundleBytes  = createBundleWithEntryAndConfig("necronomicon.sapl", largeContent);
@@ -400,6 +410,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when bundle has entry with long name then throws exception")
     void whenBundleHasEntryWithLongNameThenThrowsException() throws IOException {
         val longName    = "a".repeat(256) + ".sapl";
         val bundleBytes = createBundleWithEntryAndConfig(longName, "policy \"test\" permit true;");
@@ -409,6 +420,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when bundle contains only pdp json then returns empty documents")
     void whenBundleContainsOnlyPdpJsonThenReturnsEmptyDocuments() throws IOException {
         val pdpJsonBundle = manifestedBundle(Map.of("pdp.json", """
                 {"algorithm":{"votingMode":"PRIORITY_DENY","defaultDecision":"DENY","errorHandling":"ABSTAIN"}}
@@ -438,6 +450,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when parsing non existent file then throws exception")
     void whenParsingNonExistentFileThenThrowsException() {
         val nonExistentPath = tempDir.resolve("non-existent.saplbundle");
 
@@ -446,6 +459,7 @@ class BundleParserTests {
     }
 
     @Test
+    @DisplayName("when parsing invalid zip data then throws exception for missing manifest")
     void whenParsingInvalidZipDataThenThrowsExceptionForMissingManifest() {
         val invalidData = "This is not a ZIP file".getBytes(StandardCharsets.UTF_8);
 
@@ -546,9 +560,9 @@ class BundleParserTests {
         assertThat(config.data().secrets().expose()).containsKey("apiKey");
     }
 
-    @DisplayName("a bundle with an extension file without a JSON value is rejected")
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "{\"route\":", "{\"limit\":1E-1001}" })
+    @DisplayName("a bundle with an extension file without a JSON value is rejected")
     void whenExtensionHoldsNoValueThenBundleIsRejected(String content) throws IOException {
         val bundleBytes = manifestedBundle(Map.of("pdp.json", DEFAULT_PDP_JSON, "ext-upstreams.json", content));
 

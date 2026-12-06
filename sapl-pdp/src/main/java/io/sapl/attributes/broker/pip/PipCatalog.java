@@ -46,8 +46,8 @@ import lombok.val;
 @Slf4j
 final class PipCatalog {
 
-    static final String ERROR_ATTRIBUTE_METHOD_NOT_PUBLIC = "Cannot register PIP '%s': the attribute method '%s' is not public.";
     static final String ERROR_ANNOTATION_MISSING          = "PIP class %s is not annotated with @PolicyInformationPoint.";
+    static final String ERROR_ATTRIBUTE_METHOD_NOT_PUBLIC = "Cannot register PIP '%s': the attribute method '%s' is not public.";
     static final String ERROR_CATALOG_INVARIANT           = "Catalog invariant violated. Multiple exact matches for '{}'. Falling back to UNDEFINED or repository. The collision rule should have prevented this.";
     static final String ERROR_LOAD_PROCESSOR_FAILED       = "Failed to register PIP '%s': %s";
     static final String ERROR_SPEC_COLLISION              = "Cannot register PIP '%s': attribute '%s' (parameter shape %s) collides with already-registered PIP '%s'.";
@@ -95,7 +95,7 @@ final class PipCatalog {
                 val spec = AttributeMethodSignatureProcessor.processAttributeMethod(instance, namespace, method);
                 if (spec != null) {
                     specs.add(spec);
-                    log.trace("Processed attribute '{}' ({} fixed parameter(s){})", spec.fullyQualifiedName(),
+                    log.trace("Processed attribute '{}' ({} fixed parameter(s){}).", spec.fullyQualifiedName(),
                             spec.parameterTypes().size(), spec.hasVariableNumberOfArguments() ? " plus varargs" : "");
                 }
             } catch (RuntimeException e) {

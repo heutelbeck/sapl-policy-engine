@@ -127,6 +127,7 @@ public class PDPConfigurationLoader {
     static final String ERROR_SECRETS_FILE_NOT_OBJECT           = "Secrets file '%s' must contain a JSON object.";
     static final String ERROR_TOTAL_SIZE_EXCEEDS_MAXIMUM        = "Total size of SAPL documents exceeds maximum of %d MB.";
 
+    static final String WARN_DOCUMENT_WITHOUT_FILENAME  = "Skipping SAPL document with no filename: {}.";
     static final String WARN_PDP_JSON_MISSING_ALGORITHM = "The pdp.json does not contain an 'algorithm' field. Using default: {}.";
     static final String WARN_PDP_JSON_NOT_FOUND         = "The pdp.json was not found at '{}'. Using default algorithm: {}.";
 
@@ -522,7 +523,7 @@ public class PDPConfigurationLoader {
             }
             val fileNamePath = path.getFileName();
             if (fileNamePath == null) {
-                log.warn("Skipping SAPL document with no filename: {}.", path);
+                log.warn(WARN_DOCUMENT_WITHOUT_FILENAME, path);
                 continue;
             }
             documents.put(fileNamePath.toString(), content);

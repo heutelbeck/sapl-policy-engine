@@ -87,6 +87,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading from subdirectories then voter source receives config for each")
     void whenLoadingFromSubdirectoriesThenVoterSourceReceivesConfigForEach() throws IOException {
         createSubdirectoryWithPolicy("arkham", DENY_OVERRIDES, "forbidden.sapl",
                 "policy \"forbidden\" deny subject.sanity < 50;");
@@ -110,6 +111,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when include root files is true then root files are loaded as default pdp")
     void whenIncludeRootFilesIsTrueThenRootFilesAreLoadedAsDefaultPdp() throws IOException {
         createFile(tempDir.resolve("pdp.json"),
                 """
@@ -131,6 +133,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when include root files is false then root files are ignored")
     void whenIncludeRootFilesIsFalseThenRootFilesAreIgnored() throws IOException {
         createFile(tempDir.resolve("pdp.json"),
                 """
@@ -147,6 +150,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when subdirectory named default exists then root files not loaded as default")
     void whenSubdirectoryNamedDefaultExistsThenRootFilesNotLoadedAsDefault() throws IOException {
         createSubdirectoryWithPolicy("default", PERMIT_OVERRIDES, "default.sapl", "policy \"default-dir\" deny true;");
         createFile(tempDir.resolve("root-policy.sapl"), "policy \"root\" permit true;");
@@ -160,6 +164,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when directory does not exist then subscribe throws exception")
     void whenDirectoryDoesNotExistThenSubscribeThrowsException() {
         val nonExistentPath = tempDir.resolve("non-existent");
         source = new MultiDirectoryPDPConfigurationSource(nonExistentPath);
@@ -171,6 +176,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when path is not a directory then subscribe throws exception")
     void whenPathIsNotADirectoryThenSubscribeThrowsException() throws IOException {
         val file = tempDir.resolve("not-a-directory.txt");
         createFile(file, "content");
@@ -183,6 +189,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when empty directory then voter source not invoked")
     void whenEmptyDirectoryThenVoterSourceNotInvoked() {
         source = new MultiDirectoryPDPConfigurationSource(tempDir);
 
@@ -190,6 +197,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when subdirectory has invalid name then it is skipped")
     void whenSubdirectoryHasInvalidNameThenItIsSkipped() throws IOException {
         createSubdirectoryWithPolicy("valid-name", DENY_OVERRIDES, "policy.sapl", "policy \"test\" permit true;");
         val invalidDir = tempDir.resolve("invalid name with spaces");
@@ -204,6 +212,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when subdirectory is added then new source is created")
     void whenSubdirectoryIsAddedThenNewSourceIsCreated() throws IOException {
         createSubdirectoryWithPolicy("initial", DENY_OVERRIDES, "policy.sapl", "policy \"initial\" permit true;");
         source = new MultiDirectoryPDPConfigurationSource(tempDir);
@@ -222,6 +231,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when subdirectory is removed then source is disposed")
     void whenSubdirectoryIsRemovedThenSourceIsDisposed() throws IOException {
         val keepDir = tempDir.resolve("keep");
         Files.createDirectory(keepDir);
@@ -270,8 +280,8 @@ class MultiDirectoryPDPConfigurationSourceTests {
                 () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("added"));
     }
 
-    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
     @DisplayName("a subscriber that throws does not stop reloads for the others")
     void whenOneSubscriberThrowsThenOthersStillReceiveReloads(ThrowingSubscriber hostile) throws IOException {
         createSubdirectoryWithPolicy("initial", DENY_OVERRIDES, "policy.sapl", "policy \"initial\" permit true;");
@@ -293,6 +303,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when child is added then removed then removal event is propagated")
     void whenChildIsAddedThenRemovedThenRemovalEventIsPropagated() throws IOException {
         source = new MultiDirectoryPDPConfigurationSource(tempDir);
 
@@ -316,6 +327,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when file in subdirectory changes then voter source receives updated config")
     void whenFileInSubdirectoryChangesThenVoterSourceReceivesUpdatedConfig() throws IOException {
         val subdirPath = createSubdirectoryWithPolicy("mutable", DENY_OVERRIDES, "policy.sapl",
                 "policy \"original\" permit true;");
@@ -347,6 +359,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading child directory then content derived id is assigned")
     void whenLoadingChildDirectoryThenContentDerivedIdIsAssigned() throws IOException {
         createSubdirectoryWithPolicy("cultist", DENY_OVERRIDES, "ritual.sapl", "policy \"ritual\" permit true;");
         source = new MultiDirectoryPDPConfigurationSource(tempDir, false);
@@ -358,6 +371,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when dispose is called then is disposed returns true")
     void whenDisposeIsCalledThenIsDisposedReturnsTrue() throws IOException {
         createSubdirectoryWithPolicy("disposable", DENY_OVERRIDES, "policy.sapl", "policy \"test\" permit true;");
 
@@ -372,6 +386,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when dispose is called twice then is idempotent")
     void whenDisposeIsCalledTwiceThenIsIdempotent() throws IOException {
         createSubdirectoryWithPolicy("disposable", DENY_OVERRIDES, "policy.sapl", "policy \"test\" permit true;");
 
@@ -385,6 +400,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when symlink subdirectory present then it is loaded")
     void whenSymlinkSubdirectoryPresentThenItIsLoaded(@TempDir Path externalDir) throws IOException {
         createSubdirectoryWithPolicy("real", DENY_OVERRIDES, "policy.sapl", "policy \"real\" permit true;");
 
@@ -411,6 +427,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when symlink directory provided then it is accepted")
     void whenSymlinkDirectoryProvidedThenItIsAccepted() throws IOException {
         val realDir = tempDir.resolve("real");
         Files.createDirectory(realDir);
@@ -437,6 +454,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when symlink subdirectory added after start then it is loaded")
     void whenSymlinkSubdirectoryAddedAfterStartThenItIsLoaded(@TempDir Path externalDir) throws IOException {
         createSubdirectoryWithPolicy("initial", DENY_OVERRIDES, "policy.sapl", "policy \"initial\" permit true;");
 
@@ -468,6 +486,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when many subdirectories then all are loaded")
     void whenManySubdirectoriesThenAllAreLoaded() throws IOException {
         for (int i = 0; i < 10; i++) {
             createSubdirectoryWithPolicy("tenant-" + i, DENY_OVERRIDES, "policy.sapl",
@@ -481,6 +500,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when subdirectory has no sapl files then empty config is loaded")
     void whenSubdirectoryHasNoSaplFilesThenEmptyConfigIsLoaded() throws IOException {
         val emptyDir = tempDir.resolve("empty-tenant");
         Files.createDirectory(emptyDir);
@@ -499,6 +519,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when nested subdirectories then only first level is processed")
     void whenNestedSubdirectoriesThenOnlyFirstLevelIsProcessed() throws IOException {
         val parentDir = tempDir.resolve("parent");
         Files.createDirectories(parentDir);
@@ -520,6 +541,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when file deleted in subdirectory then config is reloaded")
     void whenFileDeletedInSubdirectoryThenConfigIsReloaded() throws IOException {
         val subdirPath = tempDir.resolve("modifiable");
         Files.createDirectory(subdirPath);
@@ -567,6 +589,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when directory added after dispose then it is ignored")
     void whenDirectoryAddedAfterDisposeThenItIsIgnored() throws IOException {
         createSubdirectoryWithPolicy("initial", DENY_OVERRIDES, "policy.sapl", "policy \"initial\" permit true;");
         source = new MultiDirectoryPDPConfigurationSource(tempDir);
@@ -590,6 +613,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when directory deleted after dispose then it is ignored")
     void whenDirectoryDeletedAfterDisposeThenItIsIgnored() throws IOException {
         val removable = tempDir.resolve("removable");
         Files.createDirectory(removable);
@@ -611,6 +635,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when include root files and root fails to load then subdirectories still work")
     void whenIncludeRootFilesAndRootFailsToLoadThenSubdirectoriesStillWork() throws IOException {
         createSubdirectoryWithPolicy("tenant", DENY_OVERRIDES, "policy.sapl", "policy \"tenant\" permit true;");
         // Create an invalid pdp.json at root level that won't parse.
@@ -626,6 +651,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when subdirectory fails to load then other subdirectories still work")
     void whenSubdirectoryFailsToLoadThenOtherSubdirectoriesStillWork() throws IOException {
         createSubdirectoryWithPolicy("working", DENY_OVERRIDES, "policy.sapl", "policy \"working\" permit true;");
 
@@ -644,6 +670,7 @@ class MultiDirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when include root files and default subdirectory exists then root is not loaded as default")
     void whenIncludeRootFilesAndDefaultSubdirectoryExistsThenRootIsNotLoadedAsDefault() throws IOException {
         // Create a subdirectory named "default" to test the collision scenario
         val defaultDir = tempDir.resolve("default");

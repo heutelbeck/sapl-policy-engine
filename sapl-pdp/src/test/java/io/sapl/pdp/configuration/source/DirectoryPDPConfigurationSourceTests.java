@@ -77,6 +77,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading from directory then voter source receives configuration")
     void whenLoadingFromDirectoryThenVoterSourceReceivesConfiguration() throws IOException {
         createFile(tempDir.resolve("pdp.json"),
                 """
@@ -102,6 +103,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading with custom pdp id then configuration has correct pdp id")
     void whenLoadingWithCustomPdpIdThenConfigurationHasCorrectPdpId() throws IOException {
         writePdpJson(tempDir);
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
@@ -126,6 +128,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading directory then content derived id is assigned")
     void whenLoadingDirectoryThenContentDerivedIdIsAssigned() throws IOException {
         writePdpJson(tempDir);
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
@@ -140,6 +143,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when directory absent at startup then tolerated and recovers on creation")
     void whenDirectoryAbsentAtStartupThenToleratedAndRecoversOnCreation() throws IOException {
         val path = tempDir.resolve("appears-later");
         source = new DirectoryPDPConfigurationSource(path);
@@ -157,6 +161,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when directory deleted at runtime then emits remove and recovers on recreation")
     void whenDirectoryDeletedAtRuntimeThenEmitsRemoveAndRecoversOnRecreation() throws IOException {
         writePdpJson(tempDir);
         createFile(tempDir.resolve("policy.sapl"), "policy \"p\" permit true;");
@@ -178,6 +183,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when path is not a directory then subscribe throws exception")
     void whenPathIsNotADirectoryThenSubscribeThrowsException() throws IOException {
         val file = tempDir.resolve("not-a-directory.txt");
         createFile(file, "content");
@@ -190,6 +196,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when no pdp json present then initial load fails but monitor continues")
     void whenNoPdpJsonPresentThenInitialLoadFailsButMonitorContinues() throws IOException {
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
 
@@ -228,6 +235,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when file is modified then voter source receives updated configuration")
     void whenFileIsModifiedThenVoterSourceReceivesUpdatedConfiguration() throws IOException {
         createFile(tempDir.resolve("pdp.json"),
                 """
@@ -272,8 +280,8 @@ class DirectoryPDPConfigurationSourceTests {
                         .containsExactly("policy \"test\" deny true;"));
     }
 
-    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
     @DisplayName("a subscriber that throws does not stop hot-reload for other subscribers")
     void whenSubscriberThrowsThenOtherSubscribersKeepReceivingUpdates(ThrowingSubscriber hostile) throws IOException {
         createFile(tempDir.resolve("pdp.json"),
@@ -301,6 +309,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when file is added then voter source receives updated configuration")
     void whenFileIsAddedThenVoterSourceReceivesUpdatedConfiguration() throws IOException {
         writePdpJson(tempDir);
         createFile(tempDir.resolve("first.sapl"), "policy \"first\" permit true;");
@@ -335,6 +344,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when file is deleted then voter source receives updated configuration")
     void whenFileIsDeletedThenVoterSourceReceivesUpdatedConfiguration() throws IOException {
         writePdpJson(tempDir);
         val firstPolicy  = tempDir.resolve("first.sapl");
@@ -354,6 +364,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when dispose is called then is disposed returns true")
     void whenDisposeIsCalledThenIsDisposedReturnsTrue() throws IOException {
         writePdpJson(tempDir);
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
@@ -369,6 +380,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when dispose is called twice then is idempotent")
     void whenDisposeIsCalledTwiceThenIsIdempotent() throws IOException {
         writePdpJson(tempDir);
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
@@ -393,6 +405,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when empty directory then initial load fails but monitor continues")
     void whenEmptyDirectoryThenInitialLoadFailsButMonitorContinues() {
         source = new DirectoryPDPConfigurationSource(tempDir);
 
@@ -400,6 +413,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when symlink file present then it is loaded")
     void whenSymlinkFilePresentThenItIsLoaded() throws IOException {
         writePdpJson(tempDir);
         createFile(tempDir.resolve("real.sapl"), "policy \"real\" permit true;");
@@ -422,6 +436,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when symlink directory provided then it is accepted")
     void whenSymlinkDirectoryProvidedThenItIsAccepted() throws IOException {
         val realDir = tempDir.resolve("real");
         Files.createDirectory(realDir);
@@ -444,6 +459,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when total size exceeds limit then source creates without configuration")
     void whenTotalSizeExceedsLimitThenSourceCreatesWithoutConfiguration() throws IOException {
         createFile(tempDir.resolve("pdp.json"),
                 """
@@ -465,6 +481,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when file count exceeds limit then source creates without configuration")
     void whenFileCountExceedsLimitThenSourceCreatesWithoutConfiguration() throws IOException {
         createFile(tempDir.resolve("pdp.json"),
                 """
@@ -484,6 +501,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when subdirectory or non sapl files exist then they are ignored")
     void whenSubdirectoryOrNonSaplFilesExistThenTheyAreIgnored() throws IOException {
         writePdpJson(tempDir);
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
@@ -501,6 +519,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when invalid pdp id then throws exception")
     void whenInvalidPdpIdThenThrowsException() throws IOException {
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
 
@@ -510,6 +529,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when multiple sapl files then all are loaded")
     void whenMultipleSaplFilesThenAllAreLoaded() throws IOException {
         writePdpJson(tempDir);
         createFile(tempDir.resolve("access.sapl"), "policy \"access\" permit true;");
@@ -523,6 +543,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when pdp json has variables then variables are loaded")
     void whenPdpJsonHasVariablesThenVariablesAreLoaded() throws IOException {
         createFile(tempDir.resolve("pdp.json"),
                 """
@@ -545,6 +566,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when file changes after dispose then they are ignored")
     void whenFileChangesAfterDisposeThenTheyAreIgnored() throws IOException {
         writePdpJson(tempDir);
         val policyFile = tempDir.resolve("policy.sapl");
@@ -567,8 +589,9 @@ class DirectoryPDPConfigurationSourceTests {
         });
     }
 
-    @ParameterizedTest(name = "invalid pdp.json: {0}")
     @MethodSource
+    @ParameterizedTest(name = "invalid pdp.json: {0}")
+    @DisplayName("when pdp json is invalid then source creates without configuration")
     void whenPdpJsonIsInvalidThenSourceCreatesWithoutConfiguration(String description, String pdpJsonContent)
             throws IOException {
         createFile(tempDir.resolve("pdp.json"), pdpJsonContent);
@@ -587,6 +610,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when pdp json is invalid then recovery on valid file change")
     void whenPdpJsonIsInvalidThenRecoveryOnValidFileChange() throws IOException {
         createFile(tempDir.resolve("pdp.json"), "not valid json {{{");
         createFile(tempDir.resolve("policy.sapl"), "policy \"test\" permit true;");
@@ -609,6 +633,7 @@ class DirectoryPDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when pdp json only no sapl files then config has empty documents")
     void whenPdpJsonOnlyNoSaplFilesThenConfigHasEmptyDocuments() throws IOException {
         createFile(tempDir.resolve("pdp.json"),
                 """

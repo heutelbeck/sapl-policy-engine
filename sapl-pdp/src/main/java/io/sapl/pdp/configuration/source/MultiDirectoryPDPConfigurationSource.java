@@ -47,8 +47,8 @@ import java.util.function.Consumer;
  *
  * <pre>
  * /policies/
- *   pdp.json              (optional - default PDP, if includeRootFiles=true)
- *   main-policy.sapl      (optional - default PDP, if includeRootFiles=true)
+ *   pdp.json              (optional: default PDP, if includeRootFiles=true)
+ *   main-policy.sapl      (optional: default PDP, if includeRootFiles=true)
  *   production/
  *     pdp.json
  *     strict-access.sapl
@@ -78,11 +78,20 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     private static final long POLL_INTERVAL_MS        = 500;
     private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
 
-    static final String ERROR_FAILED_TO_LOAD_CONFIGURATIONS = "Failed to load configurations from directory.";
-    static final String ERROR_FAILED_TO_START_MONITOR       = "Failed to start directory monitor.";
-    static final String ERROR_PATH_IS_NOT_DIRECTORY         = "Configuration path is not a directory.";
+    static final String ERROR_FAILED_TO_CREATE_CHILD_SOURCE          = "Failed to create child source for PDP '{}': {}.";
+    static final String ERROR_FAILED_TO_CREATE_ROOT_SOURCE           = "Failed to create root source for default PDP: {}.";
+    static final String ERROR_FAILED_TO_FORCE_STOP_DIRECTORY_MONITOR = "Failed to force stop directory monitor.";
+    static final String ERROR_FAILED_TO_LOAD_CONFIGURATIONS          = "Failed to load configurations from directory.";
+    static final String ERROR_FAILED_TO_START_MONITOR                = "Failed to start directory monitor.";
+    static final String ERROR_PATH_IS_NOT_DIRECTORY                  = "Configuration path is not a directory.";
 
-    static final String WARN_SUBSCRIBER_THREW = "Configuration subscriber threw on event {}: {}";
+    static final String WARN_CHILD_SOURCE_CLOSE_FAILED               = "Error closing child source for PDP '{}': {}.";
+    static final String WARN_DEFAULT_SUBDIRECTORY_SHADOWS_ROOT_FILES = "Subdirectory named 'default' exists, root files will not be loaded as default PDP.";
+    static final String WARN_DIRECTORY_MONITOR_STOP_FAILED           = "Error stopping directory monitor.";
+    static final String WARN_DUPLICATE_PDP_ID                        = "Duplicate PDP ID '{}', skipping.";
+    static final String WARN_SUBDIRECTORY_INVALID_NAME               = "Skipping subdirectory with invalid name: {}.";
+    static final String WARN_SUBDIRECTORY_WITHOUT_NAME               = "Skipping subdirectory with no name: {}.";
+    static final String WARN_SUBSCRIBER_THREW                        = "Configuration subscriber threw on event {}: {}";
 
     private final Path                                         directoryPath;
     private final boolean                                      includeRootFiles;
@@ -198,18 +207,18 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     private void createChildSource(Path subdirectory) {
         val fileNamePath = subdirectory.getFileName();
         if (fileNamePath == null) {
-            log.warn("Skipping subdirectory with no name: {}.", subdirectory);
+            log.warn(WARN_SUBDIRECTORY_WITHOUT_NAME, subdirectory);
             return;
         }
         val pdpId = fileNamePath.toString();
 
         if (!PdpIdValidator.isValidPdpId(pdpId)) {
-            log.warn("Skipping subdirectory with invalid name: {}.", pdpId);
+            log.warn(WARN_SUBDIRECTORY_INVALID_NAME, pdpId);
             return;
         }
 
         if (childSources.containsKey(pdpId)) {
-            log.warn("Duplicate PDP ID '{}', skipping.", pdpId);
+            log.warn(WARN_DUPLICATE_PDP_ID, pdpId);
             return;
         }
 
@@ -229,13 +238,13 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             }
             log.debug("Created child source for PDP '{}'.", pdpId);
         } catch (Exception | Error e) {
-            log.error("Failed to create child source for PDP '{}': {}.", pdpId, e.getMessage(), e);
+            log.error(ERROR_FAILED_TO_CREATE_CHILD_SOURCE, pdpId, e.getMessage(), e);
         }
     }
 
     private void createRootSource() {
         if (childSources.containsKey(StreamingPolicyDecisionPoint.DEFAULT_PDP_ID)) {
-            log.warn("Subdirectory named 'default' exists, root files will not be loaded as default PDP.");
+            log.warn(WARN_DEFAULT_SUBDIRECTORY_SHADOWS_ROOT_FILES);
             return;
         }
 
@@ -246,7 +255,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             childSources.put(StreamingPolicyDecisionPoint.DEFAULT_PDP_ID, source);
             log.debug("Created root source for default PDP.");
         } catch (Exception | Error e) {
-            log.error("Failed to create root source for default PDP: {}.", e.getMessage(), e);
+            log.error(ERROR_FAILED_TO_CREATE_ROOT_SOURCE, e.getMessage(), e);
         }
     }
 
@@ -271,11 +280,11 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
         try {
             monitor.stop(MONITOR_STOP_TIMEOUT_MS);
         } catch (Exception e) {
-            log.warn("Error stopping directory monitor.", e);
+            log.warn(WARN_DIRECTORY_MONITOR_STOP_FAILED, e);
             try {
                 monitor.stop(0);
             } catch (Exception e2) {
-                log.error("Failed to force stop directory monitor.", e2);
+                log.error(ERROR_FAILED_TO_FORCE_STOP_DIRECTORY_MONITOR, e2);
             }
         }
     }
@@ -309,7 +318,7 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
             try {
                 entry.getValue().close();
             } catch (Exception e) {
-                log.warn("Error closing child source for PDP '{}': {}.", entry.getKey(), e.getMessage());
+                log.warn(WARN_CHILD_SOURCE_CLOSE_FAILED, entry.getKey(), e.getMessage());
             }
         }
         childSources.clear();

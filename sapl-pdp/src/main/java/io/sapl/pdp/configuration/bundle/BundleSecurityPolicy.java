@@ -110,6 +110,16 @@ public final class BundleSecurityPolicy {
     static final String              ERROR_NO_PUBLIC_KEY_FOR_VERIFICATION = "Bundle signature verification is required but no public key was provided.";
     static final String              ERROR_SIGNATURE_REQUIRES_PUBLIC_KEY  = "Signature verification requires a public key or a key catalogue. Use builder(publicKey), withKeyCatalogue(), or disable signature verification.";
 
+    static final String WARN_SIGNATURE_VERIFICATION_DISABLED     = """
+            SECURITY WARNING: Bundle signature verification is DISABLED. \
+            Bundles may be loaded from untrusted sources. \
+            Bundles may have been tampered with in transit or at rest. \
+            Malicious policies could bypass access control, cause denial of service, \
+            or lead to data exfiltration. \
+            This configuration should ONLY be used in isolated development environments.""";
+    static final String WARN_UNSIGNED_BUNDLE                     = "SECURITY: Loading unsigned bundle '{}'. Policy integrity and authenticity are NOT verified.";
+    static final String WARN_UNSIGNED_BUNDLE_FOR_UNSIGNED_TENANT = "SECURITY: Loading unsigned bundle '{}'. Tenant is in unsigned-tenants list. Policy integrity and authenticity are NOT verified.";
+
     private final PublicKey                publicKey;
     private final boolean                  signatureRequired;
     private final Set<String>              unsignedTenants;
@@ -245,13 +255,7 @@ public final class BundleSecurityPolicy {
             return;
         }
 
-        log.warn("""
-                SECURITY WARNING: Bundle signature verification is DISABLED. \
-                Bundles may be loaded from untrusted sources. \
-                Bundles may have been tampered with in transit or at rest. \
-                Malicious policies could bypass access control, cause denial of service, \
-                or lead to data exfiltration. \
-                This configuration should ONLY be used in isolated development environments.""");
+        log.warn(WARN_SIGNATURE_VERIFICATION_DISABLED);
     }
 
     /**
@@ -269,8 +273,7 @@ public final class BundleSecurityPolicy {
      */
     public void checkUnsignedBundleAllowed(String bundleIdentifier) {
         if (unsignedTenants.contains(bundleIdentifier)) {
-            log.warn("SECURITY: Loading unsigned bundle '{}'. Tenant is in unsigned-tenants list. "
-                    + "Policy integrity and authenticity are NOT verified.", bundleIdentifier);
+            log.warn(WARN_UNSIGNED_BUNDLE_FOR_UNSIGNED_TENANT, bundleIdentifier);
             return;
         }
 
@@ -278,8 +281,7 @@ public final class BundleSecurityPolicy {
             throw new BundleSignatureException(ERROR_BUNDLE_NOT_SIGNED_REQUIRED.formatted(bundleIdentifier));
         }
 
-        log.warn("SECURITY: Loading unsigned bundle '{}'. Policy integrity and authenticity are NOT verified.",
-                bundleIdentifier);
+        log.warn(WARN_UNSIGNED_BUNDLE, bundleIdentifier);
     }
 
     private PublicKey resolveFromTenantTrust(String pdpId, String keyId) {

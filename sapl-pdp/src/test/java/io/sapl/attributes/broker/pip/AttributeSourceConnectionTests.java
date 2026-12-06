@@ -129,6 +129,7 @@ class AttributeSourceConnectionTests {
     }
 
     @CsvSource({ "2000, 1", "0, 2" })
+    @DisplayName("when the pdp configuration changes then an attribute subscription outlives it within its grace period")
     @ParameterizedTest(name = "with a grace period of {0} ms the attribute finder is connected {1} time(s) across a change of the PDP configuration")
     void whenThePdpConfigurationChangesThenAnAttributeSubscriptionOutlivesItWithinItsGracePeriod(long gracePeriodMs,
             int expectedConnections) throws Exception {

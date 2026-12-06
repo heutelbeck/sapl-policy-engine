@@ -571,8 +571,8 @@ class HttpPolicyInformationPointTests {
     @DisplayName("Credential guards")
     class CredentialGuards {
 
-        @MethodSource("rejectedRequests")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("rejectedRequests")
         @DisplayName("a credential-unsafe request errors and never reaches the client")
         void whenCredentialUnsafeRequestThenErrorAndNoCall(String name, AttributeAccessContext ctx,
                 ObjectValue request) {

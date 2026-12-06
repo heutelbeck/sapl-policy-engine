@@ -57,8 +57,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * behavioural
  * parity between the two PDPs is observable from the test inputs.
  */
-@DisplayName("MultiplexingBlockingPolicyDecisionPoint")
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
+@DisplayName("MultiplexingBlockingPolicyDecisionPoint")
 class BlockingReactivePolicyDecisionPointTests {
 
     private static final CombiningAlgorithm DENY_UNLESS_PERMIT  = new CombiningAlgorithm(VotingMode.PRIORITY_PERMIT,
@@ -95,8 +95,9 @@ class BlockingReactivePolicyDecisionPointTests {
         assertThat(decision.decision()).isEqualTo(Decision.INDETERMINATE);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("when combining algorithm then returns expected decision")
     void whenCombiningAlgorithmThenReturnsExpectedDecision(String description, CombiningAlgorithm algorithm,
             List<String> policies, AuthorizationSubscription subscription, Decision expectedDecision) {
         loadConfiguration(algorithm, policies.toArray(new String[0]));

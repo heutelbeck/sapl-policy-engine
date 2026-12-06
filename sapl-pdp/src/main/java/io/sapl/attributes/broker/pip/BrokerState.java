@@ -64,8 +64,8 @@ import lombok.val;
  */
 final class BrokerState {
 
-    static final String ERROR_DEPENDENCY_CYCLE = "Cyclic attribute dependency detected: the attribute depends on its own value.";
     static final String ERROR_BROKER_CLOSED    = "Cannot open a subscription: the attribute broker is closed.";
+    static final String ERROR_DEPENDENCY_CYCLE = "Cyclic attribute dependency detected: the attribute depends on its own value.";
 
     private final boolean                                                                     hasRepository;
     private final Function<AttributeFinderInvocation, @Nullable AttributeFinderSpecification> resolve;
@@ -228,12 +228,12 @@ final class BrokerState {
      * attribute subscription the repository serves through it.
      */
     private static final class SubscribedAddress {
-        final Set<Long> attributeSubscriptions = new HashSet<>();
+        private final Set<Long> attributeSubscriptions = new HashSet<>();
         // The number of the subscription at the repository whose answer counts.
-        final long subscription;
+        private final long subscription;
         // The value a policy sees, once the repository answered. Null until then.
         @Nullable
-        Value value;
+        private Value value;
 
         SubscribedAddress(long subscription) {
             this.subscription = subscription;
@@ -244,26 +244,26 @@ final class BrokerState {
     private static final Source FAILED  = new Source.Failed();
 
     private static final class AttributeSubscriptionState {
-        final AttributeFinderInvocation invocation;
-        Source                          source = NOTHING;
+        private final AttributeFinderInvocation invocation;
+        private Source                          source = NOTHING;
         // Counts the sources that have fed this attribute subscription.
-        long             generation;
+        private long             generation;
         @Nullable
-        SequencedBinding binding;
-        long             bindingSequences;
+        private SequencedBinding binding;
+        private long             bindingSequences;
         // The binding stems from the source before this one and is kept until this one delivers.
-        boolean retained;
+        private boolean retained;
         // How many attribute dependencies of each subscriber this serves.
-        final Map<Long, Integer> subscribers = new LinkedHashMap<>();
+        private final Map<Long, Integer> subscribers = new LinkedHashMap<>();
         // Holds the error of a dependency cycle and never gets a source.
-        boolean holdsDependencyCycleError;
+        private boolean holdsDependencyCycleError;
         // What follows the PIP source.
         @Nullable
-        Running running;
+        private Running running;
         // The grace period that runs since the last subscriber left, by its number.
-        long    graceTimer;
+        private long    graceTimer;
         @Nullable
-        Running grace;
+        private Running grace;
 
         AttributeSubscriptionState(AttributeFinderInvocation invocation) {
             this.invocation = invocation;
@@ -277,18 +277,18 @@ final class BrokerState {
     }
 
     private static final class SubscriberState {
-        final String                    name;
-        final AttributeBindingsListener listener;
+        private final String                    name;
+        private final AttributeBindingsListener listener;
         // The attribute subscription whose source opened this subscriber, or null.
-        final @Nullable Long origin;
+        private final @Nullable Long origin;
         // The generation of the source that opened this subscriber. A later source of the origin did not.
-        final long                                 originGeneration;
-        Set<AttributeFinderInvocation>             attributeDependencies  = Set.of();
-        final Map<AttributeFinderInvocation, Long> attributeSubscriptions = new HashMap<>();
+        private final long                                 originGeneration;
+        private Set<AttributeFinderInvocation>             attributeDependencies  = Set.of();
+        private final Map<AttributeFinderInvocation, Long> attributeSubscriptions = new HashMap<>();
         // The binding of each invocation a notification of this subscriber has captured.
-        final Map<AttributeFinderInvocation, Long> deliveredBindings = new HashMap<>();
+        private final Map<AttributeFinderInvocation, Long> deliveredBindings = new HashMap<>();
         // The notifications of this subscriber are claimed: someone runs them until none is needed.
-        boolean notifying;
+        private boolean notifying;
 
         SubscriberState(String name, AttributeBindingsListener listener, @Nullable Long origin, long originGeneration) {
             this.name             = name;

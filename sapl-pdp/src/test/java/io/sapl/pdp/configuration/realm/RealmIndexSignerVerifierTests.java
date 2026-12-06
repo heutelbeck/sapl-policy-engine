@@ -118,8 +118,8 @@ class RealmIndexSignerVerifierTests {
                 .hasMessage(RealmIndexVerifier.ERROR_WRONG_REALM.formatted("acme", "other-realm"));
     }
 
-    @ParameterizedTest(name = "lastAccepted={0}")
     @ValueSource(longs = { 10, 11 })
+    @ParameterizedTest(name = "lastAccepted={0}")
     @DisplayName("an index whose sequence is not strictly newer is rejected")
     void whenStaleSequenceThenRejected(long lastAccepted) {
         val jws = RealmIndexSigner.sign(sampleIndex(10), trustedKeys.getPrivate(), "k1");

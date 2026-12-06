@@ -95,6 +95,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading single bundle then voter source receives config with derived pdp id")
     void whenLoadingSingleBundleThenVoterSourceReceivesConfigWithDerivedPdpId() throws IOException {
         createBundle(tempDir.resolve("necronomicon.saplbundle"),
                 """
@@ -112,6 +113,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading multiple bundles then voter source receives config for each")
     void whenLoadingMultipleBundlesThenVoterSourceReceivesConfigForEach() throws IOException {
         createBundle(tempDir.resolve("rlyeh.saplbundle"),
                 """
@@ -141,6 +143,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when directory does not exist then subscribe throws exception")
     void whenDirectoryDoesNotExistThenSubscribeThrowsException() {
         val nonExistentPath = tempDir.resolve("non-existent");
         source = new BundlePDPConfigurationSource(nonExistentPath, developmentPolicy);
@@ -152,6 +155,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when path is not a directory then subscribe throws exception")
     void whenPathIsNotADirectoryThenSubscribeThrowsException() throws IOException {
         val file = tempDir.resolve("not-a-directory.txt");
         Files.writeString(file, "content");
@@ -164,6 +168,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when empty directory then voter source not invoked")
     void whenEmptyDirectoryThenVoterSourceNotInvoked() {
         source = new BundlePDPConfigurationSource(tempDir, developmentPolicy);
 
@@ -171,6 +176,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when bundle has explicit configuration id then configuration id is used")
     void whenBundleHasExplicitConfigurationIdThenConfigurationIdIsUsed() {
         BundleBuilder.create()
                 .withPdpJson(
@@ -203,6 +209,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when bundle is modified then voter source receives updated config")
     void whenBundleIsModifiedThenVoterSourceReceivesUpdatedConfig() throws IOException {
         createBundle(tempDir.resolve("innsmouth.saplbundle"),
                 """
@@ -252,8 +259,8 @@ class BundlePDPConfigurationSourceTests {
                         .containsExactly("policy \"test\" deny subject == 1;"));
     }
 
-    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
     @DisplayName("a subscriber that throws does not stop reloads for the others")
     void whenOneSubscriberThrowsThenOthersStillReceiveReloads(ThrowingSubscriber hostile) {
         createBundle(tempDir.resolve("dunwich.saplbundle"),
@@ -289,6 +296,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when bundle contains nested archive then bundle is skipped and voter source not invoked")
     void whenBundleContainsNestedArchiveThenBundleIsSkippedAndVoterSourceNotInvoked() throws IOException {
         val bundlePath = tempDir.resolve("malicious.saplbundle");
         createBundleWithNestedArchive(bundlePath);
@@ -302,6 +310,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when bundle contains path traversal then bundle is skipped and voter source not invoked")
     void whenBundleContainsPathTraversalThenBundleIsSkippedAndVoterSourceNotInvoked() throws IOException {
         val bundlePath = tempDir.resolve("malicious.saplbundle");
         createBundleWithPathTraversal(bundlePath);
@@ -315,6 +324,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when bundle contains nested directories then bundle is rejected")
     void whenBundleContainsNestedDirectoriesThenBundleIsRejected() throws IOException {
         val bundlePath = tempDir.resolve("nested.saplbundle");
         createBundleWithNestedDirectory(bundlePath);
@@ -326,6 +336,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when dispose is called then is disposed returns true")
     void whenDisposeIsCalledThenIsDisposedReturnsTrue() {
         createBundle(tempDir.resolve("disposable.saplbundle"),
                 """
@@ -344,6 +355,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when dispose is called twice then is idempotent")
     void whenDisposeIsCalledTwiceThenIsIdempotent() {
         createBundle(tempDir.resolve("disposable.saplbundle"),
                 """
@@ -361,6 +373,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when symlink directory provided then it is accepted")
     void whenSymlinkDirectoryProvidedThenItIsAccepted() throws IOException {
         val realDir = tempDir.resolve("real");
         Files.createDirectory(realDir);
@@ -386,6 +399,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when symlink bundle file present then it is loaded")
     void whenSymlinkBundleFilePresentThenItIsLoaded() throws IOException {
         createBundle(tempDir.resolve("real.saplbundle"),
                 """
@@ -412,6 +426,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when new bundle is added then voter source receives config")
     void whenNewBundleIsAddedThenVoterSourceReceivesConfig() throws IOException {
         createBundle(tempDir.resolve("initial.saplbundle"),
                 """
@@ -438,6 +453,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when bundle is deleted then configuration is removed")
     void whenBundleIsDeletedThenConfigurationIsRemoved() throws IOException {
         val bundlePath = tempDir.resolve("deletable.saplbundle");
         createBundle(bundlePath,
@@ -461,6 +477,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when stemless bundle is deleted then no empty removal is emitted")
     void whenStemlessBundleIsDeletedThenNoEmptyRemovalIsEmitted() throws IOException {
         val bundlePath = tempDir.resolve(".saplbundle");
         createBundle(bundlePath,
@@ -487,6 +504,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when non bundle files present then they are ignored")
     void whenNonBundleFilesPresentThenTheyAreIgnored() throws IOException {
         createBundle(tempDir.resolve("valid.saplbundle"),
                 """
@@ -506,6 +524,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when bundle with variables then variables are loaded")
     void whenBundleWithVariablesThenVariablesAreLoaded() throws IOException {
         createBundleWithVariables(tempDir.resolve("cultist.saplbundle"));
         source = new BundlePDPConfigurationSource(tempDir, developmentPolicy);
@@ -518,6 +537,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when many bundles then all are loaded")
     void whenManyBundlesThenAllAreLoaded() throws IOException {
         for (int i = 0; i < 10; i++) {
             createBundle(tempDir.resolve("tenant" + i + ".saplbundle"),
@@ -593,6 +613,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when bundle changes after dispose then they are ignored")
     void whenBundleChangesAfterDisposeThenTheyAreIgnored() throws IOException {
         val bundlePath = tempDir.resolve("disposable.saplbundle");
         createBundle(bundlePath,
@@ -627,6 +648,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when bundle has invalid name then it is skipped")
     void whenBundleHasInvalidNameThenItIsSkipped() throws IOException {
         // Create bundle with valid name
         createBundle(tempDir.resolve("valid.saplbundle"),
@@ -651,6 +673,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when bundle is corrupt then it is skipped")
     void whenBundleIsCorruptThenItIsSkipped() throws IOException {
         createBundle(tempDir.resolve("valid.saplbundle"),
                 """
@@ -672,6 +695,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when symlink bundle added after start then it is loaded")
     void whenSymlinkBundleAddedAfterStartThenItIsLoaded(@TempDir Path externalDir) throws IOException {
         createBundle(tempDir.resolve("initial.saplbundle"),
                 """
@@ -710,6 +734,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when security policy is null then throws exception")
     void whenSecurityPolicyIsNullThenThrowsException() {
         assertThatThrownBy(() -> new BundlePDPConfigurationSource(tempDir, null))
                 .isInstanceOf(NullPointerException.class)
@@ -717,6 +742,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when security policy disabled then validate succeeds")
     void whenSecurityPolicyDisabledThenValidateSucceeds() throws IOException {
         val unsignedBundle = BundleBuilder.create().withCombiningAlgorithm(DENY_OVERRIDES)
                 .withPolicy("test.sapl", "policy \"test\" permit true;").build();
@@ -731,6 +757,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading signed bundle with correct key then succeeds")
     void whenLoadingSignedBundleWithCorrectKeyThenSucceeds() throws IOException {
         val signedBundle = BundleBuilder.create().withCombiningAlgorithm(DENY_OVERRIDES)
                 .withPolicy("signed.sapl", "policy \"signed\" permit true;")
@@ -746,6 +773,7 @@ class BundlePDPConfigurationSourceTests {
     }
 
     @Test
+    @DisplayName("when loading unsigned bundle with required signature then bundle is skipped")
     void whenLoadingUnsignedBundleWithRequiredSignatureThenBundleIsSkipped() {
         createBundle(tempDir.resolve("unsigned.saplbundle"),
                 """

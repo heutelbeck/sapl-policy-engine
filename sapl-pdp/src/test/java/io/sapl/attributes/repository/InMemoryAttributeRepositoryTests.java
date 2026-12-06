@@ -267,8 +267,8 @@ class InMemoryAttributeRepositoryTests {
                             (Consumer<AttributeRepository>) r -> r.registerListener(null)));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("callsWithNull")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a null argument is a programming error")
         void whenArgumentNullThenThrows(String call, Consumer<AttributeRepository> invocation) {
             val fresh = new InMemoryAttributeRepository();
@@ -295,8 +295,8 @@ class InMemoryAttributeRepositoryTests {
                     arguments("leaves the interrupt flag set", (Runnable) () -> Thread.currentThread().interrupt()));
         }
 
-        @ParameterizedTest(name = "a publish callback that {0}")
         @MethodSource("misbehaviours")
+        @ParameterizedTest(name = "a publish callback that {0}")
         @DisplayName("a misbehaving publish callback does not stop the repository")
         void whenPublishCallbackMisbehavesThenRepositoryGoesOn(String misbehaviour, Runnable failure) {
             val runs = new AtomicInteger();
@@ -309,8 +309,8 @@ class InMemoryAttributeRepositoryTests {
             assertThat(listener.valuesOf(A)).containsExactly(present(1));
         }
 
-        @ParameterizedTest(name = "an answer callback that {0}")
         @MethodSource("misbehaviours")
+        @ParameterizedTest(name = "an answer callback that {0}")
         @DisplayName("a misbehaving answer callback does not stop the repository")
         void whenAnswerCallbackMisbehavesThenRepositoryGoesOn(String misbehaviour, Runnable failure) {
             val runs = new AtomicInteger();
@@ -322,8 +322,8 @@ class InMemoryAttributeRepositoryTests {
             assertThat(listener.valuesOf(A)).containsExactly(present(1));
         }
 
-        @ParameterizedTest(name = "a listener that {0}")
         @MethodSource("misbehaviours")
+        @ParameterizedTest(name = "a listener that {0}")
         @DisplayName("a misbehaving listener does not stop the repository and the publisher still gets its result")
         void whenListenerMisbehavesThenRepositoryGoesOn(String misbehaviour, Runnable failure) {
             val runs       = new AtomicInteger();
@@ -339,8 +339,8 @@ class InMemoryAttributeRepositoryTests {
             assertThat(failing.valuesOf(B)).containsExactly(present(2));
         }
 
-        @ParameterizedTest(name = "a rejection callback that {0}")
         @MethodSource("misbehaviours")
+        @ParameterizedTest(name = "a rejection callback that {0}")
         @DisplayName("a misbehaving callback told on the caller does not escape publish and leaves no interrupt behind")
         void whenCallbackOnCallerMisbehavesThenPublishDoesNotThrow(String misbehaviour, Runnable failure) {
             val runs = new AtomicInteger();
@@ -354,8 +354,8 @@ class InMemoryAttributeRepositoryTests {
             assertThat(callerLeftInterrupted).isFalse();
         }
 
-        @ParameterizedTest(name = "a callback that {0}")
         @MethodSource("callbacksOnInterruptedCaller")
+        @ParameterizedTest(name = "a callback that {0}")
         @DisplayName("an interrupt the caller had set before is kept when a result is told on the caller")
         void whenCallerInterruptedBeforeThenFlagKept(String behaviour, Consumer<PublishResult> callback) {
             repository.close();
@@ -595,8 +595,8 @@ class InMemoryAttributeRepositoryTests {
             assertThat(listener.received()).hasSize(1);
         }
 
-        @ParameterizedTest(name = "unsubscribed {0} of 2 times")
         @ValueSource(ints = { 1, 2 })
+        @ParameterizedTest(name = "unsubscribed {0} of 2 times")
         @DisplayName("an address stays subscribed until unsubscribed as often as subscribed")
         void whenUnsubscribedThenReportedOnlyWhileSubscriptionsRemain(int unsubscriptions) {
             subscribeAndWait(repository, A);
@@ -1007,8 +1007,8 @@ class InMemoryAttributeRepositoryTests {
                     .containsExactly(1L, 0L);
         }
 
-        @ParameterizedTest(name = "offset {0} and limit {1}")
         @MethodSource("invalidPages")
+        @ParameterizedTest(name = "offset {0} and limit {1}")
         @DisplayName("a page with a negative offset or a limit below one is a programming error")
         void whenPageInvalidThenThrows(int offset, int limit) {
             val pdpId  = A.pdpId();

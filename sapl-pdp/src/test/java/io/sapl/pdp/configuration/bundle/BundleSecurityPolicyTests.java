@@ -65,6 +65,7 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("when building with public key then signature is required")
     void whenBuildingWithPublicKeyThenSignatureIsRequired() {
         val policy = BundleSecurityPolicy.builder(elderKeyPair.getPublic()).build();
 
@@ -73,12 +74,14 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("when builder with null key then throws exception")
     void whenBuilderWithNullKeyThenThrowsException() {
         assertThatThrownBy(() -> BundleSecurityPolicy.builder(null)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(BundleSigner.ERROR_PUBLIC_KEY_NULL);
     }
 
     @Test
+    @DisplayName("when disabling signature verification then validate succeeds")
     void whenDisablingSignatureVerificationThenValidateSucceeds() {
         val policy = BundleSecurityPolicy.builder().disableSignatureVerification().build();
 
@@ -88,6 +91,7 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("when signature required but no key then build fails")
     void whenSignatureRequiredButNoKeyThenBuildFails() {
         val builder = BundleSecurityPolicy.builder();
         assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
@@ -95,6 +99,7 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("when parsing unsigned bundle with required signature then throws exception")
     void whenParsingUnsignedBundleWithRequiredSignatureThenThrowsException() {
         val bundle = BundleBuilder.create().withCombiningAlgorithm(DENY_OVERRIDES)
                 .withPolicy("cultist-access.sapl", "policy \"cultist\" permit subject.initiated == true;").build();
@@ -107,6 +112,7 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("when parsing unsigned bundle with disabled verification then succeeds")
     void whenParsingUnsignedBundleWithDisabledVerificationThenSucceeds() {
         val bundle = BundleBuilder.create().withCombiningAlgorithm(PERMIT_OVERRIDES)
                 .withPolicy("public-access.sapl", "policy \"public\" permit true;").build();
@@ -119,6 +125,7 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("when parsing signed bundle with valid key then succeeds")
     void whenParsingSignedBundleWithValidKeyThenSucceeds() {
         val bundle = BundleBuilder.create().withCombiningAlgorithm(DENY_UNLESS_PERMIT)
                 .withPolicy("necronomicon.sapl", "policy \"tome\" deny subject.sanity < 50;")
@@ -132,6 +139,7 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("when parsing signed bundle with wrong key then throws exception")
     void whenParsingSignedBundleWithWrongKeyThenThrowsException() {
         val bundle = BundleBuilder.create().withCombiningAlgorithm(ONLY_ONE_APPLICABLE)
                 .withPolicy("ritual.sapl", "policy \"ritual\" permit action.type == \"summon\";")
@@ -145,6 +153,7 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("when check unsigned bundle allowed with signature required then throws")
     void whenCheckUnsignedBundleAllowedWithSignatureRequiredThenThrows() {
         val policy = BundleSecurityPolicy.builder(elderKeyPair.getPublic()).build();
 
@@ -154,6 +163,7 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("when check unsigned bundle allowed with disabled verification then succeeds")
     void whenCheckUnsignedBundleAllowedWithDisabledVerificationThenSucceeds() {
         val policy = BundleSecurityPolicy.builder().disableSignatureVerification().build();
 
@@ -161,6 +171,7 @@ class BundleSecurityPolicyTests {
     }
 
     @Test
+    @DisplayName("when validate with required signature and key then succeeds")
     void whenValidateWithRequiredSignatureAndKeyThenSucceeds() {
         val policy = BundleSecurityPolicy.builder(elderKeyPair.getPublic()).build();
 
@@ -169,6 +180,7 @@ class BundleSecurityPolicyTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("nonEd25519KeyAlgorithms")
+    @DisplayName("when builder with non ed25519 key then throws exception")
     void whenBuilderWithNonEd25519KeyThenThrowsException(String algorithm) throws Exception {
         val keyPairGenerator = KeyPairGenerator.getInstance(algorithm);
         val keyPair          = keyPairGenerator.generateKeyPair();

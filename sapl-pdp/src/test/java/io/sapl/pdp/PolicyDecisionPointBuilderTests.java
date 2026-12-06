@@ -207,8 +207,8 @@ class PolicyDecisionPointBuilderTests {
         assertThat(builder).isNotNull();
     }
 
-    @MethodSource("invalidDecryptionKeys")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidDecryptionKeys")
     @DisplayName("an invalid secrets decryption key is rejected")
     void whenInvalidSecretsDecryptionKeyThenThrows(String description, OctetKeyPair key, String expectedMessage) {
         val builder = PolicyDecisionPointBuilder.withDefaults();

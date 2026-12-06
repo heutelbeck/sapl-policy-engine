@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * // Create with default 10ms update interval
  * var clock = new CoarseClock();
  *
- * // Use in hot path - very cheap operation
+ * // Use in hot path, a very cheap operation
  * String timestamp = clock.now();
  *
  * // Clean up when done

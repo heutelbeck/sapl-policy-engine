@@ -31,6 +31,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -99,8 +100,8 @@ class ResilientWrappedAttributeFinderTests {
         }
     }
 
-    @ParameterizedTest(name = "a base of {0}")
     @MethodSource
+    @ParameterizedTest(name = "a base of {0}")
     @DisplayName("a positive base too short or too long to count in milliseconds gives a delay that is positive and within one hour")
     void whenTheBaseIsNotCountableInMillisecondsThenTheDelayIsPositiveAndWithinOneHour(Duration base) {
         assertThat(ResilientWrappedAttributeFinder.jitteredBackoff(base, 10)).isPositive()
@@ -116,7 +117,7 @@ class ResilientWrappedAttributeFinderTests {
     class HappyPath {
 
         @Test
-        @DisplayName("source emits one value then completes; reader thread waits pollInterval and re-invokes the supplier")
+        @DisplayName("source emits one value then completes, and the reader thread waits pollInterval and re-invokes the supplier")
         void whenAPollEndsCleanlyThenPollIntervalThenNextPoll() throws Exception {
             val v1Seen = new CountDownLatch(1);
             val v2Seen = new CountDownLatch(1);
@@ -150,7 +151,7 @@ class ResilientWrappedAttributeFinderTests {
 
     @Nested
     @DisplayName("timeout")
-    class Timeout {
+    class TimeOuts {
 
         @Test
         @DisplayName("a first value slower than initialTimeOut publishes an error value and is retried")
@@ -192,7 +193,7 @@ class ResilientWrappedAttributeFinderTests {
         }
 
         @Test
-        @org.junit.jupiter.api.Timeout(10)
+        @Timeout(10)
         @DisplayName("an attribute finder that is still running when initialTimeOut has passed is a time out that does not wait for it, and the stream it returns later is closed")
         void whenTheAttributeFinderIsStillRunningAtTheTimeOutThenTheTimeOutDoesNotWaitForIt() throws Exception {
             val release    = new CountDownLatch(1);
@@ -221,8 +222,8 @@ class ResilientWrappedAttributeFinderTests {
             }
         }
 
-        @ParameterizedTest(name = "its stream has {0} ready")
         @MethodSource
+        @ParameterizedTest(name = "its stream has {0} ready")
         @DisplayName("an attribute finder that returns after initialTimeOut has passed is a time out, also when its stream has a value or its end ready")
         void whenTheAttributeFinderReturnsAfterTheTimeOutThenTheAttemptIsATimeOut(String ready,
                 Supplier<Stream<Value>> stream) throws Exception {
@@ -273,7 +274,7 @@ class ResilientWrappedAttributeFinderTests {
     class RetryBurst {
 
         @Test
-        @org.junit.jupiter.api.Timeout(10)
+        @Timeout(10)
         @DisplayName("a failed attempt publishes its error at once, before the retries are used up")
         void whenAnAttemptFailsThenItsErrorIsPublishedAtOnce() throws Exception {
             val                     attempts   = new AtomicInteger();
@@ -307,7 +308,7 @@ class ResilientWrappedAttributeFinderTests {
         }
 
         @Test
-        @DisplayName("retries exhausted publishes transient ErrorValue; outer poll loop continues")
+        @DisplayName("retries exhausted publishes transient ErrorValue and the outer poll loop continues")
         void whenRetriesExhaustedThenErrorValueThenNextPollRecovers() throws Exception {
             val first = new ScriptedStream();
             first.error(new RuntimeException("first-fail"));
@@ -356,7 +357,7 @@ class ResilientWrappedAttributeFinderTests {
         }
 
         @Test
-        @org.junit.jupiter.api.Timeout(10)
+        @Timeout(10)
         @DisplayName("an Error that escapes the retry guard does not kill the reader thread: error value published, then recovery")
         void whenSupplierThrowsErrorThenReaderThreadSurvivesAndRecovers() throws Exception {
             val                     attempts = new AtomicInteger();
@@ -387,7 +388,7 @@ class ResilientWrappedAttributeFinderTests {
     class InnerStreamInterrupt {
 
         @Test
-        @org.junit.jupiter.api.Timeout(10)
+        @Timeout(10)
         @DisplayName("an untrusted raw stream that throws InterruptedException while the resilient wrapped attribute finder is open is "
                 + "treated as a transient failure: the reader thread recovers and delivers the value of the next poll")
         void whenInnerThrowsInterruptedWhileOpenThenReaderThreadRecoversAndDeliversNextValue() throws Exception {

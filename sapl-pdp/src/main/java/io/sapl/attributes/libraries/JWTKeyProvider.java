@@ -57,12 +57,14 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 @Slf4j
 public class JWTKeyProvider {
 
-    static final String ERROR_JWT_KEY_CACHING_CONFIGURATION  = "The provided caching configuration was not understood: %s.";
+    static final String ERROR_JWT_KEY_CACHING_CONFIGURATION = "The provided caching configuration was not understood: %s.";
+
     static final String WARN_JWT_KEY_SERVER_HTTP             = "JWT public-key server returned HTTP {} for kid '{}' at '{}'. Token signatures cannot be verified.";
     static final String WARN_JWT_KEY_SERVER_INSECURE_ALLOWED = "Fetching JWT trust anchor for kid '{}' from '{}' over an insecure scheme because 'allowInsecureHttp' is enabled in the key-server configuration. A network attacker on this hop can forge tokens this PIP will trust. Do not use in production.";
     static final String WARN_JWT_KEY_SERVER_INSECURE_SCHEME  = "JWT public-key server URI '{}' for kid '{}' does not use https. The trust anchor is not fetched over an unauthenticated channel. Token signatures cannot be verified. Enable 'allowInsecureHttp' in the key-server configuration only for local development.";
     static final String WARN_JWT_KEY_SERVER_IO               = "JWT public-key fetch failed for kid '{}' at '{}': {}. Token signatures cannot be verified.";
     static final String WARN_JWT_KEY_SERVER_OVERSIZE         = "JWT public-key response for kid '{}' from '{}' exceeded the {}-byte limit and was rejected. Token signatures cannot be verified.";
+    static final String WARN_JWT_KEY_SERVER_UNDECODABLE      = "JWT public-key response for kid '{}' from '{}' could not be decoded as an X509 public key.";
     static final String WARN_JWT_KID_REJECTED                = "JWT public-key fetch rejected: the key id contains characters outside the permitted set [A-Za-z0-9._-]. Token signatures cannot be verified.";
 
     // The kid comes from an unverified JWT header and is interpolated into the
@@ -271,8 +273,7 @@ public class JWTKeyProvider {
             }
             val key = JWTEncodingDecodingUtils.encodedX509ToPublicKey(new String(body, StandardCharsets.UTF_8));
             if (key.isEmpty()) {
-                log.warn("JWT public-key response for kid '{}' from '{}' could not be decoded as an X509 public key.",
-                        kid, resolvedUri);
+                log.warn(WARN_JWT_KEY_SERVER_UNDECODABLE, kid, resolvedUri);
             }
             return key;
         } catch (IOException e) {

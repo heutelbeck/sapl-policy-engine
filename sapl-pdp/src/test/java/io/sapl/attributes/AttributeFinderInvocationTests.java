@@ -46,6 +46,7 @@ class AttributeFinderInvocationTests {
             FIFTY_MILLISECONDS, Duration.ZERO, 20L, false);
 
     @Test
+    @DisplayName("when constructing with bad parameters then throws")
     void whenConstructingWithBadParametersThenThrows() {
         // Null pdpId
         assertThatThrownBy(
@@ -96,12 +97,14 @@ class AttributeFinderInvocationTests {
 
     @NullSource
     @ParameterizedTest(name = "an absent attribute name is refused")
+    @DisplayName("when constructing without attribute name then throws")
     void whenConstructingWithoutAttributeNameThenThrows(FullyQualifiedName attributeName) {
         assertThatThrownBy(() -> new AttributeFinderInvocation("test-pdp", attributeName, Value.TRUE, EMPTY_ARGS,
                 OPTIONS, EMPTY_CTX)).isInstanceOf(NullPointerException.class);
     }
 
     @Test
+    @DisplayName("when constructing with environment attribute constructor then entity is null")
     void whenConstructingWithEnvironmentAttributeConstructorThenEntityIsNull() {
         val invocation = new AttributeFinderInvocation("test-pdp", "abc.def", EMPTY_ARGS, OPTIONS, EMPTY_CTX);
 
@@ -110,6 +113,7 @@ class AttributeFinderInvocationTests {
     }
 
     @Test
+    @DisplayName("when constructing with entity then is not environment attribute")
     void whenConstructingWithEntityThenIsNotEnvironmentAttribute() {
         val invocation = new AttributeFinderInvocation("test-pdp", "abc.def", Value.TRUE, EMPTY_ARGS, OPTIONS,
                 EMPTY_CTX);
@@ -119,6 +123,7 @@ class AttributeFinderInvocationTests {
     }
 
     @Test
+    @DisplayName("when constructing invocation then all fields correctly set")
     void whenConstructingInvocationThenAllFieldsCorrectlySet() {
         val         entity    = Value.of("test-entity");
         List<Value> arguments = List.of(Value.of(1), Value.of("arg2"));
@@ -138,6 +143,7 @@ class AttributeFinderInvocationTests {
     }
 
     @Test
+    @DisplayName("when constructing two equal invocations then equals and hash code match")
     void whenConstructingTwoEqualInvocationsThenEqualsAndHashCodeMatch() {
         val invocation1 = new AttributeFinderInvocation("test-pdp", "test.attr", Value.TRUE, EMPTY_ARGS,
                 new AttributeOptions(ONE_SECOND, FIFTY_MILLISECONDS, Duration.ofMillis(100L), Duration.ZERO, 3L, false),

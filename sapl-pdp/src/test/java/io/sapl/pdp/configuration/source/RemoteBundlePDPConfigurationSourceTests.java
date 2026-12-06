@@ -249,8 +249,8 @@ class RemoteBundlePDPConfigurationSourceTests {
                     () -> assertThat(capture.configs()).extracting(PDPConfiguration::pdpId).contains("orders"));
         }
 
-        @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.pdp.configuration.source.ThrowingSubscriber#all")
         @DisplayName("a subscriber that throws does not prevent other subscribers from receiving events")
         void whenSubscriberThrowsThenOtherSubscribersStillReceiveEvents(ThrowingSubscriber hostile) {
             putEntry("orders", "orders@1");
@@ -558,8 +558,9 @@ class RemoteBundlePDPConfigurationSourceTests {
             await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(configs).hasSize(1));
         }
 
-        @ParameterizedTest(name = "server returns {0} at startup triggers retry")
         @ValueSource(ints = { 401, 403, 404, 500, 502, 503 })
+        @DisplayName("when server returns error at startup then retries")
+        @ParameterizedTest(name = "server returns {0} at startup triggers retry")
         void whenServerReturnsErrorAtStartupThenRetries(int statusCode) {
             enqueueError(statusCode);
             enqueueError(statusCode);
@@ -1082,8 +1083,9 @@ class RemoteBundlePDPConfigurationSourceTests {
     @DisplayName("HTTP Edge Cases")
     class HttpEdgeCases {
 
-        @ParameterizedTest(name = "{0} redirect followed to serve bundle")
         @ValueSource(ints = { 301, 302, 307, 308 })
+        @DisplayName("when redirect then followed and bundle loaded")
+        @ParameterizedTest(name = "{0} redirect followed to serve bundle")
         void whenRedirectThenFollowedAndBundleLoaded(int statusCode) {
             server.enqueue(new MockResponse().setResponseCode(statusCode).setHeader("Location",
                     server.url("/redirected/production").toString()));

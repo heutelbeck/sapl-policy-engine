@@ -250,7 +250,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
      */
     public PipHandle load(@NonNull Object pipInstance) {
         val namespace = PipCatalog.readNamespace(pipInstance);
-        log.debug("Loading PIP '{}' from class {}", namespace, pipInstance.getClass().getName());
+        log.debug("Loading PIP '{}' from class {}.", namespace, pipInstance.getClass().getName());
         val specs  = PipCatalog.extractSpecs(pipInstance, namespace);
         val handle = new PipHandleImpl(namespace,
                 LibraryDocumentationExtractor.extractPolicyInformationPoint(pipInstance.getClass()));
@@ -260,7 +260,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             catalog.add(handle, specs);
             return state.catalogChanged(now);
         });
-        log.debug("Loaded PIP '{}' with {} attribute(s)", namespace, specs.size());
+        log.debug("Loaded PIP '{}' with {} attribute(s).", namespace, specs.size());
         return handle;
     }
 
@@ -280,7 +280,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             throw new PipLoadException(ERROR_HANDLE_NOT_LOADED.formatted(oldHandle.pipName()));
         }
         val namespace = PipCatalog.readNamespace(newInstance);
-        log.debug("Swapping PIP '{}' -> '{}' (new class {})", existingHandle.pipName(), namespace,
+        log.debug("Swapping PIP '{}' -> '{}' (new class {}).", existingHandle.pipName(), namespace,
                 newInstance.getClass().getName());
         val specs     = PipCatalog.extractSpecs(newInstance, namespace);
         val newHandle = new PipHandleImpl(namespace,
@@ -296,7 +296,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
             catalog.add(newHandle, specs);
             return state.catalogChanged(now);
         });
-        log.debug("Swapped PIP '{}' for '{}'", existingHandle.pipName(), namespace);
+        log.debug("Swapped PIP '{}' for '{}'.", existingHandle.pipName(), namespace);
         return newHandle;
     }
 
@@ -682,7 +682,7 @@ public final class PolicyInformationPointAttributeBroker implements AttributeBro
         @Override
         public void close() {
             transition(() -> state.closeSubscriber(id));
-            log.trace("Closed subscription '{}'", name);
+            log.trace("Closed subscription '{}'.", name);
         }
     }
 

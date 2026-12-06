@@ -111,6 +111,7 @@ class ConfigurationIdsTests {
 
         @ParameterizedTest(name = "accepts \"{0}\"")
         @ValueSource(strings = { "bundle@abc", "dir:x@1", "release-77", "a" })
+        @DisplayName("when id is valid then accepted by is valid and require valid")
         void whenIdIsValidThenAcceptedByIsValidAndRequireValid(String configurationId) {
             assertThat(ConfigurationIds.isValid(configurationId)).isTrue();
             assertThatCode(() -> ConfigurationIds.requireValid(configurationId)).doesNotThrowAnyException();
@@ -132,8 +133,9 @@ class ConfigurationIdsTests {
                     arguments("control character", "has\u0007bell"));
         }
 
-        @ParameterizedTest(name = "rejects {0}")
         @MethodSource("invalidIds")
+        @ParameterizedTest(name = "rejects {0}")
+        @DisplayName("when id is invalid then rejected by is valid and require valid")
         void whenIdIsInvalidThenRejectedByIsValidAndRequireValid(String description, String configurationId) {
             assertThat(ConfigurationIds.isValid(configurationId)).isFalse();
             assertThatThrownBy(() -> ConfigurationIds.requireValid(configurationId))
@@ -190,8 +192,9 @@ class ConfigurationIdsTests {
                     .isEqualTo(ConfigurationIds.contentHash16(ConfigurationIds.entriesOf(other)));
         }
 
-        @ParameterizedTest(name = "changing {0} changes the derived id")
         @MethodSource("contentMutations")
+        @ParameterizedTest(name = "changing {0} changes the derived id")
+        @DisplayName("when content component changes then derived id changes")
         void whenContentComponentChangesThenDerivedIdChanges(String description, PDPConfiguration mutated) {
             val baseId    = ConfigurationIds.contentHash16(ConfigurationIds.entriesOf(base()));
             val mutatedId = ConfigurationIds.contentHash16(ConfigurationIds.entriesOf(mutated));

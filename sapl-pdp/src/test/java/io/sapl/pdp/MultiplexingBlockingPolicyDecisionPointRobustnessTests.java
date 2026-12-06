@@ -26,7 +26,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Method;
@@ -219,11 +218,11 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
 
         @Test
         @DisplayName("decideOnce degrades to INDETERMINATE when configuration lookup throws")
-        void whenConfigurationLookupThrowsThenDecideOnceReturnsIndeterminate() {
-            val source = mock(PdpVoterSource.class);
+        void whenConfigurationLookupThrowsThenDecideOnceReturnsIndeterminate(@Mock PdpVoterSource source,
+                @Mock AttributeBroker attributeBroker) {
             when(source.getPlugins()).thenReturn(new PluginsBundle(functionBroker));
             when(source.getCurrentConfiguration(anyString())).thenThrow(new RuntimeException("boom"));
-            val pdp = new MultiplexingBlockingPolicyDecisionPoint(source, mock(AttributeBroker.class),
+            val pdp = new MultiplexingBlockingPolicyDecisionPoint(source, attributeBroker,
                     new ThreadLocalRandomIdFactory());
 
             val decision = pdp.decideOnce(subscription("subject", "action", "resource"));
@@ -246,12 +245,11 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
         @MethodSource("failingVoters")
         @ParameterizedTest(name = "{0}")
         @DisplayName("decisions degrade to INDETERMINATE and do not hang when a voter throws")
-        void whenVoterThrowsThenDecisionsAreIndeterminateWithoutHanging(Throwable failure, Voter voter)
-                throws Exception {
+        void whenVoterThrowsThenDecisionsAreIndeterminateWithoutHanging(Throwable failure, Voter voter,
+                @Mock PdpVoterSource source, @Mock AttributeBroker attributeBroker) throws Exception {
             val pdpId    = "test-pdp";
             val metadata = new PdpVoterMetadata("t", pdpId, "cfg", null, Outcome.PERMIT_OR_DENY, false);
-            val compiled = new CompiledPdp(metadata, voter, null, new PluginsBundle(mock(FunctionBroker.class)));
-            val source   = mock(PdpVoterSource.class);
+            val compiled = new CompiledPdp(metadata, voter, null, new PluginsBundle(functionBroker));
             when(source.getPlugins()).thenReturn(new PluginsBundle(functionBroker));
             when(source.getCurrentConfiguration(pdpId)).thenReturn(Optional.of(compiled));
             doAnswer(invocation -> {
@@ -259,7 +257,7 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
                 listener.accept(new PdpUpdateEvent.Voter(pdpId, compiled));
                 return null;
             }).when(source).subscribeToUpdates(eq(pdpId), any());
-            val pdp   = new MultiplexingBlockingPolicyDecisionPoint(source, mock(AttributeBroker.class),
+            val pdp   = new MultiplexingBlockingPolicyDecisionPoint(source, attributeBroker,
                     new ThreadLocalRandomIdFactory());
             val multi = new MultiAuthorizationSubscription();
             multi.addSubscription("id", SUB);
@@ -288,6 +286,9 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
 
         private final ManualAttributeBroker broker = new ManualAttributeBroker();
 
+        @Mock
+        private PdpVoterSource source;
+
         /** Permits for every value of its attribute but one, for which it throws. */
         private MultiplexingBlockingPolicyDecisionPoint pdpThatThrowsOnPoison() {
             val         metadata = new PdpVoterMetadata("t", PDP_ID, "cfg", null, Outcome.PERMIT_OR_DENY, false);
@@ -305,9 +306,7 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
                                      return new VoteResult(Vote.combinedVote(AuthorizationDecision.PERMIT, metadata,
                                              List.of(), Outcome.PERMIT), attributeDependencies);
                                  };
-            val         compiled = new CompiledPdp(metadata, voter, null,
-                    new PluginsBundle(mock(FunctionBroker.class)));
-            val         source   = mock(PdpVoterSource.class);
+            val         compiled = new CompiledPdp(metadata, voter, null, new PluginsBundle(functionBroker));
             when(source.getPlugins()).thenReturn(new PluginsBundle(functionBroker));
             doAnswer(invocation -> {
                 Consumer<PdpUpdateEvent> listener = invocation.getArgument(1);
@@ -390,7 +389,7 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
         @Test
         @DisplayName("a value from the current configuration generation is latched")
         void whenGenerationIsCurrentThenValueLatched() throws Exception {
-            var received = new ArrayList<>();
+            val received = new ArrayList<>();
 
             latchIfCurrent(new ReentrantLock(), new AtomicLong(3), 3L, received::add, "decision");
 
@@ -400,7 +399,7 @@ class MultiplexingBlockingPolicyDecisionPointRobustnessTests {
         @Test
         @DisplayName("a value from a superseded generation is dropped, so a stale decision never latches")
         void whenGenerationSupersededThenValueDropped() throws Exception {
-            var received = new ArrayList<>();
+            val received = new ArrayList<>();
 
             latchIfCurrent(new ReentrantLock(), new AtomicLong(5), 4L, received::add, "stale-decision");
 

@@ -28,6 +28,7 @@ import io.sapl.api.model.Poll;
 import io.sapl.api.model.Value;
 import io.sapl.api.stream.LatestSlotStream;
 import io.sapl.api.stream.Stream;
+import io.sapl.api.stream.Streams;
 import io.sapl.attributes.broker.AttributeBindingsListener;
 import lombok.val;
 import org.awaitility.Awaitility;
@@ -309,7 +310,7 @@ class PipBrokerSpecTests {
 
         @Test
         @DisplayName("a fresh=true subscriber followed by a fresh=false subscriber for the same "
-                + "invocation: the fresh=true stream is the head, the fresh=false attaches to it; "
+                + "invocation: the fresh=true stream is the head, the fresh=false attaches to it, and "
                 + "only one attribute subscription exists")
         void whenFreshTrueThenFreshFalseShareTheFreshTrueAttributeSubscription() {
             val broker = new PolicyInformationPointAttributeBroker();
@@ -698,7 +699,7 @@ class PipBrokerSpecTests {
 
         @EnvironmentAttribute(name = "never")
         public Stream<Value> never() {
-            return io.sapl.api.stream.Streams.empty();
+            return Streams.empty();
         }
     }
 

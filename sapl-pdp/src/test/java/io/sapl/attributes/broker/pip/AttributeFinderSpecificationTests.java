@@ -38,8 +38,8 @@ class AttributeFinderSpecificationTests {
     }
 
     @ParameterizedTest(name = "namespace ''{0}'', attribute ''{1}''")
-    @CsvSource({ "'has space', color", "palette, 'has space'", "'', color", "palette, ''" })
     @DisplayName("a specification whose name is no valid qualified name is refused")
+    @CsvSource({ "'has space', color", "palette, 'has space'", "'', color", "palette, ''" })
     void whenTheNameIsNoValidQualifiedNameThenTheSpecificationIsRefused(String namespace, String attributeName) {
         assertThatThrownBy(() -> specification(namespace, attributeName)).isInstanceOf(IllegalArgumentException.class);
     }
