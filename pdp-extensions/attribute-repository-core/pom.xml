@@ -104,6 +104,11 @@
 						<goals>
 							<goal>test-jar</goal>
 						</goals>
+						<configuration>
+							<!-- The repository modules depend on this jar in test scope. Maven resolves it
+							     also when the tests are skipped, so it is built then as well. -->
+							<skip>false</skip>
+						</configuration>
 					</execution>
 				</executions>
 			</plugin>
