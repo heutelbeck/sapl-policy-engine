@@ -41,7 +41,9 @@ import lombok.experimental.UtilityClass;
  * The text of addresses and values is as {@code AttributeEncoding} writes it,
  * the record lists its changes as {@code RecordEncoding} does. A script writes
  * every number of a record with {@code %d}, so that it is an exact integer
- * whatever precision the JSON library of Redis uses for Lua numbers.
+ * whatever precision the JSON library of Redis uses for Lua numbers. A Lua
+ * number holds the sequence number exactly up to 2^53, which a PDP id reaches
+ * after about 285 years at a million transactions per second.
  *
  * @since 5.0.0
  */

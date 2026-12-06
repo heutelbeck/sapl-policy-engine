@@ -6,13 +6,14 @@ The Redis attribute repository extension stores the attributes of a PDP in a Red
 
 ## Setup
 
-Redis 7 or later is needed. No setup of Redis is required. A user restricted by ACL needs the commands `GET`, `SET`, `INCR`, `HSET`, `HDEL`, `HGET`, `ZADD`, `ZREM`, `ZSCORE`, `ZRANGEBYSCORE`, `XADD`, `XRANGE`, `TIME`, `EVALSHA`, `EVAL`, `SCRIPT` and `SUBSCRIBE` on these keys and channels. Without one of the writing commands a commit fails before it changes anything. `PUBLISH` and `XTRIM` are optional: without them other nodes notice changes only by polling, and old records stay. Every key of a PDP id starts with the hash tag `{<prefix>:<pdpId>}`, so that all of them lie in one slot of a cluster. The prefix is `sapl_attributes` by default:
+Redis 7 or later is needed. No setup of Redis is required. A user restricted by ACL needs the commands `GET`, `SET`, `INCR`, `HSET`, `HDEL`, `HGET`, `ZADD`, `ZREM`, `ZSCORE`, `ZRANGEBYSCORE`, `ZRANGEBYLEX`, `ZLEXCOUNT`, `XADD`, `XRANGE`, `TIME`, `EVALSHA`, `EVAL`, `SCRIPT` and `SUBSCRIBE` on these keys and channels. Without one of the writing commands a commit fails before it changes anything. `PUBLISH` and `XTRIM` are optional: without them other nodes notice changes only by polling, and old records stay. Every key of a PDP id starts with the hash tag `{<prefix>:<pdpId>}`, so that all of them lie in one slot of a cluster. The prefix is `sapl_attributes` by default:
 
 | Key | Holds |
 |-----|-------|
 | `{<prefix>:<pdpId>}:values` | A hash of the attribute values by address |
+| `{<prefix>:<pdpId>}:addresses` | A sorted set of the addresses that hold a value, each as its attribute name, a zero byte and the address, so that the values of a name or a library are listed without reading the others |
 | `{<prefix>:<pdpId>}:expires` | A sorted set of the addresses whose time to live is limited, by its end |
-| `{<prefix>:<pdpId>}:sequence` | The last sequence number |
+| `{<prefix>:<pdpId>}:sequence` | The last sequence number. The scripts handle it as a Lua number, which is exact up to 2^53. At a million transactions per second a PDP id reaches it after about 285 years |
 | `{<prefix>:<pdpId>}:transactions` | A stream with the record of every transaction, kept for at least one hour |
 | `{<prefix>:<pdpId>}:receipt:<transactionId>` | The sequence number of a committed transaction id, kept for seven days or the configured `receiptRetention` |
 
