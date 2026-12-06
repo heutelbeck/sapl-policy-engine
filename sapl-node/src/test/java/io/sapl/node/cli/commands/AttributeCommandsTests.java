@@ -19,8 +19,10 @@ package io.sapl.node.cli.commands;
 
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_VALUE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_REJECTED;
+import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_AND_VALUE;
 import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_NOT_JSON;
 import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_UNREADABLE;
+import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_NOTHING_TO_WRITE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -53,6 +55,7 @@ import picocli.CommandLine;
 @DisplayName("attribute commands")
 class AttributeCommandsTests {
 
+    private static final int ERROR       = 1;
     private static final int USAGE_ERROR = 2;
 
     private final StringWriter out = new StringWriter();
@@ -148,31 +151,40 @@ class AttributeCommandsTests {
         }
 
         @Test
-        @DisplayName("a file that is no JSON is a usage error and nothing is sent")
-        void whenFileNoJsonThenUsageError(@TempDir Path dir) throws IOException {
+        @DisplayName("a file that is no JSON is an error and nothing is sent")
+        void whenFileNoJsonThenError(@TempDir Path dir) throws IOException {
             val file = dir.resolve("operations.json");
             Files.writeString(file, "{\"operations\": [");
 
-            assertThat(run(new WriteAttributeCommand(), "-f", file.toString())).isEqualTo(USAGE_ERROR);
+            assertThat(run(new WriteAttributeCommand(), "-f", file.toString())).isEqualTo(ERROR);
             assertThat(err.toString()).contains(ERROR_FILE_NOT_JSON.formatted(file, ""));
             assertThat(api.requests()).isEmpty();
         }
 
         @Test
-        @DisplayName("a file that cannot be read is a usage error and nothing is sent")
-        void whenFileMissingThenUsageError(@TempDir Path dir) {
+        @DisplayName("a file that cannot be read is an error and nothing is sent")
+        void whenFileMissingThenError(@TempDir Path dir) {
             val file = dir.resolve("missing.json");
 
-            assertThat(run(new WriteAttributeCommand(), "-f", file.toString())).isEqualTo(USAGE_ERROR);
+            assertThat(run(new WriteAttributeCommand(), "-f", file.toString())).isEqualTo(ERROR);
             assertThat(err.toString()).contains(ERROR_FILE_UNREADABLE.formatted(file));
             assertThat(api.requests()).isEmpty();
         }
 
         @Test
-        @DisplayName("a file and single options together are a usage error")
+        @DisplayName("a file and a single value together are a usage error that says so")
         void whenFileAndOptionsThenUsageError(@TempDir Path dir) {
             assertThat(run(new WriteAttributeCommand(), "-f", dir.resolve("x.json").toString(), "--name", "user.role",
                     "--value", "1")).isEqualTo(USAGE_ERROR);
+            assertThat(err.toString()).contains(ERROR_FILE_AND_VALUE);
+            assertThat(api.requests()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("neither a file nor a value is a usage error that says what is missing")
+        void whenNothingToWriteThenUsageError() {
+            assertThat(run(new WriteAttributeCommand())).isEqualTo(USAGE_ERROR);
+            assertThat(err.toString()).contains(ERROR_NOTHING_TO_WRITE);
             assertThat(api.requests()).isEmpty();
         }
     }

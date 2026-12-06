@@ -201,13 +201,6 @@
     "allDeclaredFields": true
   },
   {
-    "name": "io.sapl.node.cli.commands.WriteAttributeCommand$Input",
-    "allDeclaredConstructors": true,
-    "allPublicConstructors": true,
-    "allDeclaredMethods": true,
-    "allDeclaredFields": true
-  },
-  {
     "name": "io.sapl.node.cli.commands.WriteAttributeCommand$Single",
     "allDeclaredConstructors": true,
     "allPublicConstructors": true,

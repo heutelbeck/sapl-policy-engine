@@ -17,21 +17,23 @@
  */
 package io.sapl.node.cli.commands;
 
-import java.nio.file.Path;
-
-import io.sapl.api.model.Value;
-import io.sapl.node.cli.options.JsonOptions;
-import picocli.CommandLine.ArgGroup;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.jspecify.annotations.Nullable;
+
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
-import picocli.CommandLine.ParameterException;
+import io.sapl.node.cli.options.JsonOptions;
 import lombok.val;
+import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.ParameterException;
 
 /**
  * Writes and deletes values in one transaction.
@@ -44,24 +46,19 @@ import picocli.CommandLine.Option;
         "                  {\"op\": \"delete\", \"name\": \"site.mode\"}]}" })
 public class WriteAttributeCommand extends BaseAttributeCommand {
 
-    static final String ERROR_FILE_NOT_JSON   = "The file %s is no JSON: %s";
-    static final String ERROR_FILE_UNREADABLE = "The file %s cannot be read.";
+    static final String ERROR_FILE_AND_VALUE   = "Give either a file with -f or one value with --name and --value, not both.";
+    static final String ERROR_FILE_NOT_JSON    = "The file %s is no JSON: %s";
+    static final String ERROR_FILE_UNREADABLE  = "The file %s cannot be read.";
+    static final String ERROR_NOTHING_TO_WRITE = "Give a file with -f or one value with --name and --value.";
 
     private static final Path STDIN = Path.of("-");
 
-    @ArgGroup(exclusive = true, multiplicity = "1")
-    Input input;
+    @Option(names = { "-f",
+            "--file" }, description = "A JSON file with the operations, as the Attribute API takes them in /api/attributes/write. Use - for stdin.")
+    Path file;
 
-    /** Either one write given by options, or a file of operations. */
-    static class Input {
-
-        @ArgGroup(exclusive = false)
-        Single single;
-
-        @Option(names = { "-f",
-                "--file" }, description = "A JSON file with the operations, as the Attribute API takes them in /api/attributes/write. Use - for stdin.")
-        Path file;
-    }
+    @ArgGroup(exclusive = false)
+    Single single;
 
     /** One write given by options. */
     static class Single {
@@ -78,31 +75,42 @@ public class WriteAttributeCommand extends BaseAttributeCommand {
 
     @Override
     public Integer call() {
-        if (input.file != null) {
-            return outcome(send("write", operationsOf(input.file)), answer -> {});
+        if (file != null && single != null) {
+            throw new ParameterException(spec.commandLine(), ERROR_FILE_AND_VALUE);
         }
-        val operation = input.single.address.toObject().put("value", input.single.value);
-        if (input.single.ttl != null) {
-            operation.put("ttl", Value.of(input.single.ttl));
+        if (file != null) {
+            val operations = operationsOf(file);
+            return operations == null ? 1 : outcome(send("write", operations), answer -> {});
+        }
+        if (single == null) {
+            throw new ParameterException(spec.commandLine(), ERROR_NOTHING_TO_WRITE);
+        }
+        val operation = single.address.toObject().put("value", single.value);
+        if (single.ttl != null) {
+            operation.put("ttl", Value.of(single.ttl));
         }
         val body = ObjectValue.builder().put("operations", Value.ofArray(operation.build())).build();
         return outcome(send("write", body), answer -> {});
     }
 
     /**
-     * Reads the operations of a file as they are written. A file that cannot
-     * be read or is no JSON is a usage error.
+     * Reads the operations of a file as they are written.
+     *
+     * @return the text of the file, or null after telling why a file that
+     * cannot be read or is no JSON cannot be sent
      */
-    private String operationsOf(Path file) {
+    private @Nullable String operationsOf(Path file) {
         final String text;
         try {
             text = STDIN.equals(file) ? new String(System.in.readAllBytes(), StandardCharsets.UTF_8)
                     : Files.readString(file);
         } catch (IOException e) {
-            throw new ParameterException(spec.commandLine(), ERROR_FILE_UNREADABLE.formatted(file), e);
+            spec.commandLine().getErr().println("Error: " + ERROR_FILE_UNREADABLE.formatted(file));
+            return null;
         }
         if (ValueJsonMarshaller.json(text) instanceof ErrorValue error) {
-            throw new ParameterException(spec.commandLine(), ERROR_FILE_NOT_JSON.formatted(file, error.message()));
+            spec.commandLine().getErr().println("Error: " + ERROR_FILE_NOT_JSON.formatted(file, error.message()));
+            return null;
         }
         return text;
     }
