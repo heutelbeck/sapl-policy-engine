@@ -20,8 +20,6 @@ package io.sapl.compiler.document;
 import io.sapl.api.model.AttributeDependencies;
 import io.sapl.api.model.EvaluationContext;
 
-import java.util.Map;
-
 /**
  * The sealed root of voter shapes. A {@link Vote} is itself a terminal
  * voter (its evaluation is itself). {@link PureVoter} evaluates

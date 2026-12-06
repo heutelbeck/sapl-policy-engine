@@ -17,9 +17,6 @@
  */
 package io.sapl.api.model;
 
-import java.util.List;
-import java.util.Map;
-
 import lombok.NonNull;
 
 /**

@@ -18,11 +18,7 @@
 package io.sapl.compiler.document;
 
 import io.sapl.api.model.AttributeDependencies;
-import io.sapl.api.model.Occurrence;
 import org.jspecify.annotations.Nullable;
-
-import java.util.List;
-import java.util.Map;
 
 /**
  * Outcome of one snapshot-driven voter evaluation pass.
