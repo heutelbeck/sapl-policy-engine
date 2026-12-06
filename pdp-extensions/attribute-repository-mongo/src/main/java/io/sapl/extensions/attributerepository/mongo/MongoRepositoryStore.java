@@ -141,6 +141,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
     private static final String   NOW                    = "now";
     private static final String   CLOCK                  = "clock";
     private static final String   COMMITTED_AT           = "committedAt";
+    private static final String   DATABASE_NOW           = "$$NOW";
     private static final int      PAGE_SIZE              = 256;
     private static final int      MOST_ENDED             = 1000;
     private static final int      MOST_ENDED_BATCHES     = 10;
@@ -237,35 +238,40 @@ public final class MongoRepositoryStore implements RepositoryStore {
             val values  = values(database);
             val changes = new ArrayList<ObjectValue>();
             for (val operation : operations) {
-                val address = operation.address();
-                val id      = valueId(address);
-                val key     = id.getString(KEY);
-                switch (operation) {
-                case Put(var ignored, var value, var timeToLive) -> {
-                    val expiresAt = timeToLive instanceof Limited(var duration)
-                            ? next.nowMillis() + millisRoundedUp(duration)
-                            : null;
-                    values.replaceOne(session, Filters.eq(ID, id),
-                            withParts(new Document(ID, id), address).append(VALUE, AttributeEncoding.valueText(value))
-                                    .append(EXPIRES_AT, expiresAt == null ? null : new Date(expiresAt))
-                                    .append(SEQUENCE_NUMBER, next.sequenceNumber()),
-                            new ReplaceOptions().upsert(true));
-                    changes.add(RecordEncoding.change(key, value,
-                            expiresAt == null ? null : TimeUnit.MILLISECONDS.toMicros(expiresAt)));
-                }
-                case Remove ignored                              -> {
-                    values.deleteOne(session, Filters.eq(ID, id));
-                    changes.add(RecordEncoding.change(key, null, null));
-                }
-                }
+                changes.add(apply(session, values, operation, next));
             }
-            record(session, database, pdpId, next, changes);
+            writeRecord(session, database, pdpId, next, changes);
             receipts(database).insertOne(session, new Document(ID, transactionId.toString())
                     .append(SEQUENCE_NUMBER, next.sequenceNumber()).append(COMMITTED_AT, new Date(next.nowMillis())));
             return next.sequenceNumber();
         });
         trimIfDue();
         return sequenceNumber;
+    }
+
+    /** Writes one operation of a transaction and returns its change for the record. */
+    private static ObjectValue apply(ClientSession session, MongoCollection<Document> values,
+            AttributeOperation operation, Next next) {
+        val address = operation.address();
+        val id      = valueId(address);
+        val key     = id.getString(KEY);
+        return switch (operation) {
+        case Put(var ignored, var value, var timeToLive) -> {
+            val expiresAt = timeToLive instanceof Limited(var duration) ? next.nowMillis() + millisRoundedUp(duration)
+                    : null;
+            values.replaceOne(session, Filters.eq(ID, id),
+                    withParts(new Document(ID, id), address).append(VALUE, AttributeEncoding.valueText(value))
+                            .append(EXPIRES_AT, expiresAt == null ? null : new Date(expiresAt))
+                            .append(SEQUENCE_NUMBER, next.sequenceNumber()),
+                    new ReplaceOptions().upsert(true));
+            yield RecordEncoding.change(key, value,
+                    expiresAt == null ? null : TimeUnit.MILLISECONDS.toMicros(expiresAt));
+        }
+        case Remove ignored                              -> {
+            values.deleteOne(session, Filters.eq(ID, id));
+            yield RecordEncoding.change(key, null, null);
+        }
+        };
     }
 
     /**
@@ -324,7 +330,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
         try (val due = values
                 .find(session,
                         Filters.and(Filters.eq(ID_PDP_ID, pdpId), Filters.type(EXPIRES_AT, "date"),
-                                Filters.expr(new Document("$lte", List.of("$" + EXPIRES_AT, "$$NOW")))))
+                                Filters.expr(new Document("$lte", List.of("$" + EXPIRES_AT, DATABASE_NOW)))))
                 .projection(new Document(ID, 1)).limit(MOST_ENDED).iterator()) {
             while (due.hasNext()) {
                 val id     = due.next().get(ID, Document.class);
@@ -343,7 +349,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
         }
         val next = nextSequenceNumber(session, database, pdpId);
         values.deleteMany(session, Filters.in(ID, ids));
-        record(session, database, pdpId, next, changes);
+        writeRecord(session, database, pdpId, next, changes);
         return full || ids.size() == MOST_ENDED;
     }
 
@@ -370,7 +376,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
     public StoreRead read(String pdpId, Set<AttributeAddress> addresses) {
         return inTransaction(WRITING, (session, database) -> {
             val point = point(session, database, pdpId);
-            return new StoreRead(point.sequenceNumber(), valuesAt(session, database, pdpId, addresses, point));
+            return new StoreRead(point.sequenceNumber(), valuesAt(session, database, addresses, point));
         });
     }
 
@@ -424,8 +430,9 @@ public final class MongoRepositoryStore implements RepositoryStore {
         }
         filter.arguments().forEach((position, argument) -> conditions
                 .add(Filters.eq(ARGUMENTS + "." + position, AttributeEncoding.partText(argument))));
-        if (filter.argumentCount() != null) {
-            conditions.add(Filters.size(ARGUMENTS, filter.argumentCount()));
+        val argumentCount = filter.argumentCount();
+        if (argumentCount != null) {
+            conditions.add(Filters.size(ARGUMENTS, argumentCount));
         }
         return Filters.and(conditions);
     }
@@ -490,9 +497,10 @@ public final class MongoRepositoryStore implements RepositoryStore {
                     sleep(FIRST_RETRY);
                     return;
                 }
-                val change = cursor.tryNext();
-                if (change != null && change.getDocumentKey() != null) {
-                    val id = change.getDocumentKey().get(ID);
+                val change      = cursor.tryNext();
+                val documentKey = change == null ? null : change.getDocumentKey();
+                if (documentKey != null) {
+                    val id = documentKey.get(ID);
                     if (id != null && id.isDocument() && id.asDocument().isString(PDP_ID)) {
                         events.recorded(id.asDocument().getString(PDP_ID).getValue());
                     } else {
@@ -600,8 +608,8 @@ public final class MongoRepositoryStore implements RepositoryStore {
     }
 
     private static Bson olderThan(String field, long millis) {
-        return Filters
-                .expr(new Document("$lt", List.of("$" + field, new Document("$subtract", List.of("$$NOW", millis)))));
+        return Filters.expr(
+                new Document("$lt", List.of("$" + field, new Document("$subtract", List.of(DATABASE_NOW, millis)))));
     }
 
     /** Raises the sequence number of the PDP id and takes the time of the database. */
@@ -609,13 +617,13 @@ public final class MongoRepositoryStore implements RepositoryStore {
         val update  = List.<Bson>of(new Document("$set",
                 new Document(SEQUENCE_NUMBER,
                         new Document("$add", List.of(new Document("$ifNull", List.of("$" + SEQUENCE_NUMBER, 0L)), 1L)))
-                        .append(NOW, "$$NOW")));
+                        .append(NOW, DATABASE_NOW)));
         val counter = counters(database).findOneAndUpdate(session, Filters.eq(ID, pdpId), update,
                 new FindOneAndUpdateOptions().upsert(true).returnDocument(ReturnDocument.AFTER));
         return new Next(counter.getLong(SEQUENCE_NUMBER), counter.getDate(NOW).getTime());
     }
 
-    private void record(ClientSession session, MongoDatabase database, String pdpId, Next next,
+    private void writeRecord(ClientSession session, MongoDatabase database, String pdpId, Next next,
             List<ObjectValue> changes) {
         records(database).insertOne(session,
                 new Document(ID, new Document(PDP_ID, pdpId).append(SEQUENCE_NUMBER, next.sequenceNumber()))
@@ -625,7 +633,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
 
     private Point point(ClientSession session, MongoDatabase database, String pdpId) {
         val counter = counters(database).find(session, Filters.eq(ID, pdpId))
-                .projection(new Document(SEQUENCE_NUMBER, 1).append(CLOCK, "$$NOW")).first();
+                .projection(new Document(SEQUENCE_NUMBER, 1).append(CLOCK, DATABASE_NOW)).first();
         if (counter == null) {
             return new Point(NO_TRANSACTION, 0);
         }
@@ -673,7 +681,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
      * into a document of {@value #MOST_DOCUMENT_BYTES} bytes can never have
      * been stored, so it is absent without asking the database.
      */
-    private Map<AttributeAddress, StoredValue> valuesAt(ClientSession session, MongoDatabase database, String pdpId,
+    private Map<AttributeAddress, StoredValue> valuesAt(ClientSession session, MongoDatabase database,
             Set<AttributeAddress> addresses, Point point) {
         val byKey  = new HashMap<String, AttributeAddress>();
         val ids    = new ArrayList<Document>();
