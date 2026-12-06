@@ -19,6 +19,7 @@ package io.sapl.node.cli.commands;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.HttpURLConnection;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
@@ -32,6 +33,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.node.cli.SaplNodeCli;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PdpSetup;
 import lombok.val;
@@ -54,6 +56,7 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
 
     static final String ERROR_NO_VALUE = "The address has no value.";
     static final String ERROR_REJECTED = "The Attribute API answered %d: %s";
+    static final String WARN_PENDING   = "Warning: The database of the attribute repository cannot be reached. The change takes effect once it is back.";
 
     private static final String DEFAULT_URL = "http://localhost:8080";
 
@@ -97,7 +100,8 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
 
     /**
      * Tells the outcome of an answer: its body on success, the reason the API
-     * gives otherwise.
+     * gives otherwise. A change the repository accepted but still holds for its
+     * database is a success with a warning, which {@code -q} leaves out.
      *
      * @param response the answer of the Attribute API
      * @param success what to do with the body of a successful answer
@@ -106,12 +110,19 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
     int outcome(ResponseEntity<String> response, Consumer<String> success) {
         val body = Objects.requireNonNullElse(response.getBody(), "");
         if (response.getStatusCode().is2xxSuccessful()) {
+            if (response.getStatusCode().value() == HttpURLConnection.HTTP_ACCEPTED && !quiet()) {
+                spec.commandLine().getErr().println(WARN_PENDING);
+            }
             success.accept(body);
             return 0;
         }
         spec.commandLine().getErr()
                 .println("Error: " + ERROR_REJECTED.formatted(response.getStatusCode().value(), body));
         return 1;
+    }
+
+    private boolean quiet() {
+        return spec.root().userObject() instanceof SaplNodeCli cli && cli.isQuiet();
     }
 
     /**

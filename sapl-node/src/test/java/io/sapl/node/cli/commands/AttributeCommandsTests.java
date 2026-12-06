@@ -19,6 +19,7 @@ package io.sapl.node.cli.commands;
 
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_VALUE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_REJECTED;
+import static io.sapl.node.cli.commands.BaseAttributeCommand.WARN_PENDING;
 import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_AND_VALUE;
 import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_NOT_JSON;
 import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_UNREADABLE;
@@ -49,6 +50,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.node.cli.SaplNodeCli;
 import lombok.val;
 import picocli.CommandLine;
 
@@ -273,6 +275,28 @@ class AttributeCommandsTests {
                         List.of("--filter", "[]")),
                 arguments("a filter of a count that is no JSON",
                         (Supplier<Callable<Integer>>) CountAttributeCommand::new, List.of("--filter", "name")));
+    }
+
+    @Test
+    @DisplayName("a change that waits for the database succeeds and says that it waits")
+    void whenChangePendingThenSuccessWithWarning() {
+        api.respondWith(202, "");
+
+        assertThat(run(new WriteAttributeCommand(), "--name", "user.role", "--value", "1")).isZero();
+        assertThat(err.toString()).contains(WARN_PENDING);
+    }
+
+    @Test
+    @DisplayName("with -q a change that waits for the database succeeds without the warning")
+    void whenChangePendingAndQuietThenNoWarning() {
+        api.respondWith(202, "");
+        val cli = new CommandLine(new SaplNodeCli());
+        cli.setOut(new PrintWriter(out, true));
+        cli.setErr(new PrintWriter(err, true));
+
+        assertThat(cli.execute("-q", "attributes", "delete", "--url", api.url(), "--name", "user.role")).isZero();
+        assertThat(api.requests()).hasSize(1);
+        assertThat(err.toString()).doesNotContain(WARN_PENDING);
     }
 
     @Test
