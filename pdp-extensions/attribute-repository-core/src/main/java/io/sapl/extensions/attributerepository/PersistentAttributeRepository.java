@@ -356,7 +356,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         try {
             return read.result().join();
         } catch (CompletionException e) {
-            throw new AttributeRepositoryUnavailableException(e.getCause().getMessage());
+            throw new AttributeRepositoryUnavailableException(e.getCause().getMessage(), e.getCause());
         }
     }
 

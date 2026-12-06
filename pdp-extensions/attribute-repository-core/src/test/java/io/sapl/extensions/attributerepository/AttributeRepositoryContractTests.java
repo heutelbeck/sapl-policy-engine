@@ -49,7 +49,6 @@ import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
-import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
@@ -738,6 +737,18 @@ public abstract class AttributeRepositoryContractTests {
         setReachable(application.store(), true);
         await().atMost(WAIT).until(() -> ONE.equals(reader.get(A)));
         assertThat(reader.count(PDP_ID, ALL)).isOne();
+    }
+
+    @Test
+    @DisplayName("A list that cannot reach the database keeps the failure of the worker as its cause, so its stack shows where the read failed")
+    void whenDatabaseUnreachableThenListingFailureKeepsTheFailureOfTheWorker() {
+        val application = application(Recorder.recording());
+        val reader      = application.repository();
+        setReachable(application.store(), false);
+        assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
+                .isThrownBy(() -> reader.list(PDP_ID, ALL, 0, 1))
+                .withMessage(PersistentAttributeRepository.ERROR_DATABASE_UNREACHABLE)
+                .withCauseInstanceOf(AttributeRepositoryUnavailableException.class);
     }
 
     @Test

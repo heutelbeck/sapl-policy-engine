@@ -36,4 +36,12 @@ public class AttributeRepositoryUnavailableException extends RuntimeException {
     public AttributeRepositoryUnavailableException(String message) {
         super(message);
     }
+
+    /**
+     * @param message why the repository cannot read
+     * @param cause the failure that kept the repository from reading
+     */
+    public AttributeRepositoryUnavailableException(String message, Throwable cause) {
+        super(message, cause);
+    }
 }
