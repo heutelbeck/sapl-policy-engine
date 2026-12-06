@@ -53,7 +53,7 @@ import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
-import io.sapl.extensions.attributerepository.Recorder;
+import io.sapl.extensions.attributerepository.ContractRecorder;
 import lombok.val;
 
 /**
@@ -137,14 +137,14 @@ class RedisClusterRepositoryTests {
     void whenChangedThenAnotherApplicationNotices() {
         val writer   = repository();
         val reader   = repository();
-        val recorder = Recorder.recording();
+        val recorder = ContractRecorder.recording();
         reader.registerListener(recorder);
         val pdpIds = pdpIdsOnEveryMaster();
         for (val pdpId : pdpIds) {
             reader.subscribe(Set.of(address(pdpId)), recorder.answer());
         }
-        await().atMost(WAIT).until(
-                () -> recorder.told().stream().filter(Recorder.Answer.class::isInstance).count() == pdpIds.size());
+        await().atMost(WAIT).until(() -> recorder.told().stream().filter(ContractRecorder.Answer.class::isInstance)
+                .count() == pdpIds.size());
 
         for (val pdpId : pdpIds) {
             assertThat(publish(writer, new Put(address(pdpId), Value.of(1)))).isEqualTo(APPLIED);

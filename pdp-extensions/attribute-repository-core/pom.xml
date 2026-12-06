@@ -94,19 +94,39 @@
 		</dependency>
 	</dependencies>
 
-	<build>
-		<plugins>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-jar-plugin</artifactId>
-				<executions>
-					<execution>
-						<goals>
-							<goal>test-jar</goal>
-						</goals>
-					</execution>
-				</executions>
-			</plugin>
-		</plugins>
-	</build>
+	<profiles>
+		<!-- Packs the contract suite, which the repository modules run against their stores,
+		     into a test jar. Only the contract classes go in. The jar exists only in builds that
+		     compile tests and is never published: the deploy profile sets contract-suite.skip. -->
+		<profile>
+			<id>contract-suite</id>
+			<activation>
+				<property>
+					<name>!maven.test.skip</name>
+				</property>
+			</activation>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-jar-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>contract-suite</id>
+								<goals>
+									<goal>test-jar</goal>
+								</goals>
+								<configuration>
+									<skip>${contract-suite.skip}</skip>
+									<includes>
+										<include>io/sapl/extensions/attributerepository/*Contract*.class</include>
+									</includes>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 </project>

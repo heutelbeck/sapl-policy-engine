@@ -59,13 +59,6 @@
 		</dependency>
 
 		<dependency>
-			<groupId>io.sapl</groupId>
-			<artifactId>attribute-repository-core</artifactId>
-			<version>${project.version}</version>
-			<type>test-jar</type>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
 			<groupId>org.junit.jupiter</groupId>
 			<artifactId>junit-jupiter</artifactId>
 			<scope>test</scope>
@@ -101,4 +94,26 @@
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
+
+	<profiles>
+		<!-- The contract suite of the attribute repository core. It exists only in builds that
+		     compile tests. -->
+		<profile>
+			<id>contract-suite</id>
+			<activation>
+				<property>
+					<name>!maven.test.skip</name>
+				</property>
+			</activation>
+			<dependencies>
+				<dependency>
+					<groupId>io.sapl</groupId>
+					<artifactId>attribute-repository-core</artifactId>
+					<version>${project.version}</version>
+					<type>test-jar</type>
+					<scope>test</scope>
+				</dependency>
+			</dependencies>
+		</profile>
+	</profiles>
 </project>

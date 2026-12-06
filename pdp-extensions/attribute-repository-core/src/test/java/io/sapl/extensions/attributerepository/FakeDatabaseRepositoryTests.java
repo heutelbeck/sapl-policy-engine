@@ -77,7 +77,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A transaction whose commit answer was lost takes effect once")
     void whenCommitAnswerLostThenTransactionTakesEffectOnce() throws InterruptedException {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         val store       = (FakeDatabase.Store) application.store();
         store.loseNextAnswer.set(true);
         val reachableAgain = Thread.ofVirtual().start(() -> {
@@ -93,7 +93,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("Closing the repository closes its database connection")
     void whenClosedThenStoreClosed() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         val closed      = ((FakeDatabase.Store) application.store()).closed;
         application.repository().close();
         await().atMost(WAIT).until(closed::get);
@@ -102,8 +102,8 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("After one lost record in the middle a subscriber gets the current values")
     void whenRecordInTheMiddleLostThenCurrentValuesReported() {
-        val writer = application(Recorder.recording());
-        val reader = application(Recorder.holdingOn(HELD));
+        val writer = application(ContractRecorder.recording());
+        val reader = application(ContractRecorder.holdingOn(HELD));
         reader.subscribe(A, HELD);
         writer.publish(new Put(HELD, Value.of(1)));
         reader.recorder().awaitHeld();
@@ -119,7 +119,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("Records lost after every read do not make a subscription unavailable, and subscribers before see the current values")
     void whenRecordsLostAfterEveryReadThenSubscriptionStillAnswered() {
-        val reader = application(Recorder.recording());
+        val reader = application(ContractRecorder.recording());
         reader.subscribe(A);
         database.commitQuietly(PDP_ID, new Put(A, Value.of(1)));
         val written = new AtomicInteger();
@@ -134,7 +134,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A callback that clears the interrupt flag of the caller does not change it for the caller")
     void whenRejectedOnCallerThenInterruptFlagOfCallerKept() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         application.repository().close();
         Thread.currentThread().interrupt();
         try {
@@ -165,7 +165,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A transaction takes its place until it is answered, also while it is committed again")
     void whenHeldTransactionRetriedThenItKeepsItsPlaceUntilAnswered() throws InterruptedException {
-        val application = application(Recorder.recording(), 1);
+        val application = application(ContractRecorder.recording(), 1);
         val store       = (FakeDatabase.Store) application.store();
         val gate        = new CountDownLatch(1);
         application.subscribe(B);
@@ -189,7 +189,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A held transaction whose retry fails with an error is answered once a later retry succeeds")
     void whenRetryFailsWithErrorThenTransactionStillAnswered() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         val store       = (FakeDatabase.Store) application.store();
         application.subscribe(B);
         store.unreachable.set(true);
@@ -204,7 +204,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A transaction whose first commit fails with an error is held, and a later one is not mistaken for it")
     void whenFirstCommitFailsWithErrorThenEachTransactionAnsweredForItself() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         val store       = (FakeDatabase.Store) application.store();
         store.commitError.set(new AssertionError("The test failed the commit with an error."));
         val first  = new CompletableFuture<PublishResult>();
@@ -213,15 +213,16 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         application.repository().publish(Transaction.of(new Put(B, Value.of(2))), second::complete);
         assertThat(first).succeedsWithin(WAIT).isEqualTo(APPLIED);
         assertThat(second).succeedsWithin(WAIT).isEqualTo(APPLIED);
-        assertThat(application(Recorder.recording()).subscribe(A, B)).isEqualTo(Map.of(A, present(1), B, present(2)));
+        assertThat(application(ContractRecorder.recording()).subscribe(A, B))
+                .isEqualTo(Map.of(A, present(1), B, present(2)));
     }
 
     @Test
     @DisplayName("A value whose time to live has passed is answered absent although the database has not ended it yet")
     void whenValueDueButNotEndedThenAnsweredAbsent() {
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.publish(new Put(A, Value.of(1), new TimeToLive.Limited(Duration.ofMillis(1))));
-        val reader = application(Recorder.recording());
+        val reader = application(ContractRecorder.recording());
         ((FakeDatabase.Store) reader.store()).endingDelayed.set(true);
         await().pollDelay(Duration.ofMillis(20)).atMost(WAIT).until(() -> true);
         assertThat(reader.subscribe(A)).isEqualTo(Map.of(A, ABSENT));
@@ -230,7 +231,7 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A PDP id whose transactions never stop coming does not keep close waiting")
     void whenWritesNeverStopThenCloseStillHappens() {
-        val reader = application(Recorder.recording());
+        val reader = application(ContractRecorder.recording());
         reader.subscribe(A);
         val writing = new AtomicBoolean(true);
         val writer  = Thread.ofVirtual().start(() -> {

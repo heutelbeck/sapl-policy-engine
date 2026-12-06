@@ -63,7 +63,7 @@ import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
 import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
 import io.sapl.extensions.attributerepository.RecordEncoding;
-import io.sapl.extensions.attributerepository.Recorder;
+import io.sapl.extensions.attributerepository.ContractRecorder;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import io.sapl.extensions.attributerepository.RepositoryStore.RecordedTransaction;
 import lombok.val;
@@ -151,7 +151,7 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(2))));
             loseRecords(PDP_ID);
             assertThat(store.commit(id, PDP_ID, List.of(new Remove(A)))).isEqualTo(first);
-            assertThat(application(Recorder.recording()).subscribe(A)).isEqualTo(Map.of(A, present(2)));
+            assertThat(application(ContractRecorder.recording()).subscribe(A)).isEqualTo(Map.of(A, present(2)));
         } finally {
             store.close();
         }
@@ -180,7 +180,7 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
             assertThat(connection.sync().hlen(tag + "values")).isZero();
             assertThat(connection.sync().xlen(tag + "transactions")).isEqualTo(4);
         }
-        assertThat(application(Recorder.recording()).subscribe(addresses.getFirst(), addresses.getLast()))
+        assertThat(application(ContractRecorder.recording()).subscribe(addresses.getFirst(), addresses.getLast()))
                 .isEqualTo(Map.of(addresses.getFirst(), ABSENT, addresses.getLast(), ABSENT));
     }
 
@@ -227,9 +227,9 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
     @DisplayName("A subscription that fails once with an unexpected failure is tried again, so hints keep coming")
     void whenSubscriptionFailsOnceThenHintsStillArrive(String ignored, Throwable failure) {
         pubSubFailure.set(failure);
-        val reader = application(Recorder.recording(), USUAL_CAPACITY, Duration.ofHours(1));
+        val reader = application(ContractRecorder.recording(), USUAL_CAPACITY, Duration.ofHours(1));
         reader.subscribe(A);
-        application(Recorder.recording()).publish(new Put(A, Value.of(1)));
+        application(ContractRecorder.recording()).publish(new Put(A, Value.of(1)));
         await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).contains(present(1)));
     }
 

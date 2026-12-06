@@ -38,7 +38,7 @@ import lombok.SneakyThrows;
  * in one list in the order they arrived. It notes overlapping calls and can
  * hold the worker on a change of one address.
  */
-public final class Recorder implements RepositoryListener {
+public final class ContractRecorder implements RepositoryListener {
 
     private static final Duration WAIT = Duration.ofSeconds(20);
 
@@ -61,18 +61,18 @@ public final class Recorder implements RepositoryListener {
     private final CountDownLatch             released = new CountDownLatch(1);
     private final @Nullable AttributeAddress holdOn;
 
-    private Recorder(@Nullable AttributeAddress holdOn) {
+    private ContractRecorder(@Nullable AttributeAddress holdOn) {
         this.holdOn = holdOn;
     }
 
     /** A recorder that never holds. */
-    public static Recorder recording() {
-        return new Recorder(null);
+    public static ContractRecorder recording() {
+        return new ContractRecorder(null);
     }
 
     /** A recorder that holds the worker on the first change of the address until released. */
-    public static Recorder holdingOn(AttributeAddress address) {
-        return new Recorder(address);
+    public static ContractRecorder holdingOn(AttributeAddress address) {
+        return new ContractRecorder(address);
     }
 
     @Override

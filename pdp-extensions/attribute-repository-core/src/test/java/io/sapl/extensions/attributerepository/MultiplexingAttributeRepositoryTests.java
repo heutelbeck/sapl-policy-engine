@@ -49,8 +49,8 @@ import io.sapl.attributes.repository.AttributeValue.Unavailable;
 import io.sapl.attributes.repository.InMemoryAttributeRepository;
 import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
-import io.sapl.extensions.attributerepository.Recorder.Answer;
-import io.sapl.extensions.attributerepository.Recorder.Change;
+import io.sapl.extensions.attributerepository.ContractRecorder.Answer;
+import io.sapl.extensions.attributerepository.ContractRecorder.Change;
 import lombok.SneakyThrows;
 import lombok.val;
 
@@ -67,13 +67,13 @@ class MultiplexingAttributeRepositoryTests {
 
     private InMemoryAttributeRepository     shared;
     private MultiplexingAttributeRepository multiplexer;
-    private Recorder                        recorder;
+    private ContractRecorder                recorder;
 
     @BeforeEach
     void setUp() {
         shared      = new InMemoryAttributeRepository();
         multiplexer = new MultiplexingAttributeRepository(shared);
-        recorder    = Recorder.recording();
+        recorder    = ContractRecorder.recording();
         multiplexer.registerListener(recorder);
     }
 

@@ -58,7 +58,7 @@ import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
 import io.sapl.extensions.attributerepository.RecordEncoding;
-import io.sapl.extensions.attributerepository.Recorder;
+import io.sapl.extensions.attributerepository.ContractRecorder;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.SneakyThrows;
 import lombok.val;
@@ -159,7 +159,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A writer outside SAPL that commits through the function of the schema reaches subscribers")
     void whenOutsideWriterCommitsThroughFunctionThenSubscriberSeesIt() {
-        val reader = application(Recorder.recording());
+        val reader = application(ContractRecorder.recording());
         reader.subscribe(A);
         val operations = RecordEncoding.jsonArray(
                 List.of(ObjectValue.builder().put(RecordEncoding.ADDRESS, Value.of(AttributeEncoding.addressText(A)))
@@ -174,14 +174,15 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A job without any application ends due values with a record, as pg_cron would")
     void whenDueValuesEndedWithoutApplicationThenRowsGoneAndRecorded() {
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.publish(new Put(A, Value.of(1), new Limited(Duration.ofMillis(200))), new Put(B, Value.of(2)));
         writer.repository().close();
         await().pollDelay(Duration.ofMillis(400)).atMost(WAIT).until(() -> true);
         execute("SELECT {p}_end_due_everywhere()");
         assertThat(count("SELECT count(*) FROM {p}_values")).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM {p}_transactions")).isEqualTo(2);
-        assertThat(application(Recorder.recording()).subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, present(2)));
+        assertThat(application(ContractRecorder.recording()).subscribe(A, B))
+                .isEqualTo(Map.of(A, ABSENT, B, present(2)));
     }
 
     @Test
@@ -204,13 +205,13 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     void whenSeveralApplicationsStartAtOnceThenSchemaCreated() {
         val applications = new ArrayList<Application>();
         for (var i = 0; i < 4; i++) {
-            applications.add(application(Recorder.recording()));
+            applications.add(application(ContractRecorder.recording()));
         }
         val threads = applications.stream().map(application -> Thread.ofVirtual().start(() -> application.subscribe(A)))
                 .toList();
         threads.forEach(PostgresRepositoryTests::join);
         assertThat(applications).allSatisfy(application -> assertThat(application.recorder().told()).hasSize(1).first()
-                .isEqualTo(new Recorder.Answer(Map.of(A, ABSENT))));
+                .isEqualTo(new ContractRecorder.Answer(Map.of(A, ABSENT))));
     }
 
     @Test
@@ -223,7 +224,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(2))));
             execute("DELETE FROM {p}_transactions");
             assertThat(store.commit(id, PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(first);
-            assertThat(application(Recorder.recording()).subscribe(A)).isEqualTo(Map.of(A, present(2)));
+            assertThat(application(ContractRecorder.recording()).subscribe(A)).isEqualTo(Map.of(A, present(2)));
         } finally {
             store.close();
         }
@@ -234,7 +235,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     void whenSameTransactionIdCommittedConcurrentlyThenBothGetOneSequenceNumber() throws SQLException {
         val id         = UUID.randomUUID();
         val operations = operationsText(A, Value.of(1));
-        application(Recorder.recording()).subscribe(B);
+        application(ContractRecorder.recording()).subscribe(B);
         try (val first = adminConnection(); val second = adminConnection()) {
             first.setAutoCommit(false);
             val firstNumber = commitThrough(first, id, operations);
@@ -276,7 +277,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("After the database lost its schema an application connects again and creates it")
     void whenSchemaDroppedThenCreatedAgainOnReconnect() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         application.publish(new Put(A, Value.of(1)));
         setReachable(application.store(), false);
         execute("""
@@ -291,7 +292,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     @ValueSource(longs = { 0, -1, 12_623_040_000_000_001L })
     @DisplayName("The commit function refuses a time to live of zero, below zero or over 100 years")
     void whenTimeToLiveOutOfRangeThenCommitRefused(long micros) {
-        application(Recorder.recording()).subscribe(B);
+        application(ContractRecorder.recording()).subscribe(B);
         val operations = RecordEncoding.jsonArray(
                 List.of(ObjectValue.builder().put(RecordEncoding.ADDRESS, Value.of(AttributeEncoding.addressText(A)))
                         .put(RecordEncoding.VALUE, Value.of(AttributeEncoding.valueText(Value.of(1))))
@@ -303,7 +304,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A new application does not wait for a writer that holds a lock, since the schema exists")
     void whenWriterHoldsLockThenNewApplicationStillAnswers() throws SQLException {
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.publish(new Put(A, Value.of(1)));
         try (val holding = adminConnection()) {
             holding.setAutoCommit(false);
@@ -312,7 +313,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
             }
             val started = System.nanoTime();
             val other   = new AttributeAddress(null, "test.other", List.of(), OTHER_PDP_ID);
-            assertThat(application(Recorder.recording()).subscribe(other)).isEqualTo(Map.of(other, ABSENT));
+            assertThat(application(ContractRecorder.recording()).subscribe(other)).isEqualTo(Map.of(other, ABSENT));
             assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
             holding.rollback();
         }
@@ -350,7 +351,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A missing function is created again although the version of the tables is current")
     void whenFunctionMissingThenCreatedAgain() {
-        application(Recorder.recording()).subscribe(B);
+        application(ContractRecorder.recording()).subscribe(B);
         execute("DROP FUNCTION {p}_commit(text, uuid, jsonb)");
         val store = newStore();
         try {
@@ -363,7 +364,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A schema another application completes while this one waits to create it is not changed again")
     void whenSchemaCompletedWhileWaitingThenNotChangedAgain() throws Exception {
-        application(Recorder.recording()).publish(new Put(A, Value.of(1)));
+        application(ContractRecorder.recording()).publish(new Put(A, Value.of(1)));
         final String definition;
         try (val reading = adminConnection();
                 val statement = reading.createStatement();
@@ -409,7 +410,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("Tables of a newer version are refused and left as they are")
     void whenSchemaNewerThenRefusedAndKept() {
-        application(Recorder.recording()).subscribe(B);
+        application(ContractRecorder.recording()).subscribe(B);
         execute("CREATE OR REPLACE FUNCTION {p}_schema_version() RETURNS integer LANGUAGE sql IMMUTABLE AS $f$ SELECT "
                 + (PostgresSchema.VERSION + 1) + " $f$");
         val store = newStore();

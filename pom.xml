@@ -88,6 +88,9 @@
 		<license.skip>false</license.skip>
 		<formatter.skip>false</formatter.skip>
 		<maven.deploy.skip>true</maven.deploy.skip>
+		<!-- The contract suite test jar of the attribute repository core is built for tests only.
+		     The deploy profile skips it so that it is never published. -->
+		<contract-suite.skip>false</contract-suite.skip>
 		<docker-registry-url>ghcr.io/heutelbeck</docker-registry-url>
 
 		<!-- Heavy differential/scenario tests run a quick smoke size by default and
@@ -905,6 +908,9 @@
 		</profile>		
 	    <profile>
 	      <id>sonatypeDeploy</id>
+	      <properties>
+	        <contract-suite.skip>true</contract-suite.skip>
+	      </properties>
 	      <build>
 	        <plugins>
 	          <plugin>

@@ -60,8 +60,8 @@ import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
-import io.sapl.extensions.attributerepository.Recorder.Answer;
-import io.sapl.extensions.attributerepository.Recorder.Change;
+import io.sapl.extensions.attributerepository.ContractRecorder.Answer;
+import io.sapl.extensions.attributerepository.ContractRecorder.Change;
 import lombok.SneakyThrows;
 import lombok.val;
 
@@ -179,7 +179,7 @@ public abstract class AttributeRepositoryContractTests {
     protected record Application(
             PersistentAttributeRepository repository,
             RepositoryStore store,
-            Recorder recorder,
+            ContractRecorder recorder,
             List<AtomicInteger> callbacks) {
 
         public PublishResult publish(AttributeOperation... operations) {
@@ -195,15 +195,15 @@ public abstract class AttributeRepositoryContractTests {
         }
     }
 
-    protected Application application(Recorder recorder) {
+    protected Application application(ContractRecorder recorder) {
         return application(recorder, USUAL_CAPACITY);
     }
 
-    protected Application application(Recorder recorder, int capacity) {
+    protected Application application(ContractRecorder recorder, int capacity) {
         return application(recorder, capacity, NEVER);
     }
 
-    protected Application application(Recorder recorder, int capacity, Duration pollInterval) {
+    protected Application application(ContractRecorder recorder, int capacity, Duration pollInterval) {
         val store      = newStore();
         val repository = new PersistentAttributeRepository(store, capacity, pollInterval, FIRST_RETRY, MAX_RETRY);
         repository.registerListener(recorder);
@@ -225,7 +225,7 @@ public abstract class AttributeRepositoryContractTests {
     /** Subscribes and waits for the answer, which the recorder also records. */
     @SneakyThrows
     private static Map<AttributeAddress, AttributeValue> subscribeAndWait(PersistentAttributeRepository repository,
-            Recorder recorder, AtomicInteger calls, AttributeAddress... addresses) {
+            ContractRecorder recorder, AtomicInteger calls, AttributeAddress... addresses) {
         val answer = new CompletableFuture<Map<AttributeAddress, AttributeValue>>();
         repository.subscribe(Set.of(addresses), values -> {
             calls.incrementAndGet();
@@ -246,8 +246,8 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A value one application publishes is in the answer to a subscription at another")
     void whenPublishedAtOneApplicationThenAnotherAnswersIt() {
-        val writer = application(Recorder.recording());
-        val reader = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
+        val reader = application(ContractRecorder.recording());
         assertThat(writer.publish(put(A, ONE))).isEqualTo(APPLIED);
         assertThat(reader.subscribe(A, B)).isEqualTo(Map.of(A, ONE, B, ABSENT));
     }
@@ -255,8 +255,8 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A subscriber sees every transaction of another application, in order, also when it was busy")
     void whenSubscriberWasBusyThenItStillSeesEveryTransactionInOrder() {
-        val writer = application(Recorder.recording());
-        val reader = application(Recorder.holdingOn(HELD));
+        val writer = application(ContractRecorder.recording());
+        val reader = application(ContractRecorder.holdingOn(HELD));
         reader.subscribe(A, HELD);
         writer.publish(put(HELD, ONE));
         reader.recorder().awaitHeld();
@@ -273,7 +273,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A transaction over a subscribed and a newly subscribed address is reported before the answer")
     void whenSubscriptionMeetsTransactionOverOldAndNewAddressThenChangeComesBeforeAnswer() {
-        val reader = application(Recorder.recording());
+        val reader = application(ContractRecorder.recording());
         reader.subscribe(A);
         commitWithoutHint(PDP_ID, put(A, ONE), put(B, ONE));
         reader.subscribe(B);
@@ -284,8 +284,8 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A transaction over several subscribed addresses is one change")
     void whenTransactionChangesSeveralSubscribedAddressesThenOneChange() {
-        val writer = application(Recorder.recording());
-        val reader = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
+        val reader = application(ContractRecorder.recording());
         reader.subscribe(A, B);
         writer.publish(put(A, ONE), put(B, TWO));
         await().atMost(WAIT).until(() -> !reader.recorder().changesOf(A).isEmpty());
@@ -296,15 +296,15 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A later operation on an address in one transaction decides its value")
     void whenAddressChangedTwiceInOneTransactionThenLastOperationDecides() {
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.publish(put(A, ONE), new Remove(A), put(B, ONE), put(B, TWO));
-        assertThat(application(Recorder.recording()).subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, TWO));
+        assertThat(application(ContractRecorder.recording()).subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, TWO));
     }
 
     @Test
     @DisplayName("Putting an equal value again is not reported")
     void whenEqualValuePutAgainThenNotReported() {
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.subscribe(A);
         writer.publish(put(A, ONE));
         writer.publish(put(A, ONE));
@@ -315,7 +315,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A value under one PDP id is absent under another")
     void whenValueUnderOnePdpIdThenAbsentUnderAnother() {
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.publish(put(A, ONE));
         val other = new AttributeAddress(null, A.name(), List.of(), OTHER_PDP_ID);
         assertThat(writer.subscribe(other)).isEqualTo(Map.of(other, ABSENT));
@@ -324,7 +324,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A subscription or unsubscription over addresses of several PDP ids is refused")
     void whenAddressesOfSeveralPdpIdsThenRefused() {
-        val repository    = application(Recorder.recording()).repository();
+        val repository    = application(ContractRecorder.recording()).repository();
         val severalPdpIds = Set.of(A, new AttributeAddress(null, A.name(), List.of(), OTHER_PDP_ID));
         assertThatIllegalArgumentException().isThrownBy(() -> repository.subscribe(severalPdpIds, answer -> {}));
         assertThatIllegalArgumentException().isThrownBy(() -> repository.unsubscribe(severalPdpIds));
@@ -337,9 +337,9 @@ public abstract class AttributeRepositoryContractTests {
                 {"a": 1, "b": [1.0, "x"]}"""), "test.structured", List.of(Value.ofJson("1.50")), PDP_ID);
         val read    = new AttributeAddress(Value.ofJson("""
                 {"b": [1, "x"], "a": 1.00}"""), "test.structured", List.of(Value.ofJson("1.5")), PDP_ID);
-        val writer  = application(Recorder.recording());
+        val writer  = application(ContractRecorder.recording());
         writer.publish(put(written, ONE));
-        assertThat(application(Recorder.recording()).subscribe(read)).isEqualTo(Map.of(read, ONE));
+        assertThat(application(ContractRecorder.recording()).subscribe(read)).isEqualTo(Map.of(read, ONE));
     }
 
     @Test
@@ -347,17 +347,17 @@ public abstract class AttributeRepositoryContractTests {
     void whenEnvironmentAttributeAndNullEntityThenDistinctAndValuesKept() {
         val environment = new AttributeAddress(null, "test.distinct", List.of(), PDP_ID);
         val nullEntity  = new AttributeAddress(Value.NULL, "test.distinct", List.of(), PDP_ID);
-        val writer      = application(Recorder.recording());
+        val writer      = application(ContractRecorder.recording());
         writer.publish(new Put(environment, Value.NULL), new Put(nullEntity, Value.UNDEFINED));
-        assertThat(application(Recorder.recording()).subscribe(environment, nullEntity))
+        assertThat(application(ContractRecorder.recording()).subscribe(environment, nullEntity))
                 .isEqualTo(Map.of(environment, new Present(Value.NULL), nullEntity, new Present(Value.UNDEFINED)));
     }
 
     @Test
     @DisplayName("The end of a time to live reaches a subscriber at another application")
     void whenTimeToLivePassedThenSubscriberAtAnotherApplicationSeesTheEnd() {
-        val writer = application(Recorder.recording());
-        val reader = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
+        val reader = application(ContractRecorder.recording());
         reader.subscribe(A);
         writer.publish(putLimited(A, ONE, TIME_TO_LIVE));
         await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).size() == 2);
@@ -367,17 +367,17 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A value whose time to live passed while no application ran is absent for a new application")
     void whenTimeToLivePassedWhileNoApplicationRanThenNewApplicationReadsAbsent() {
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.publish(putLimited(A, ONE, Duration.ofMillis(300)));
         writer.repository().close();
         await().pollDelay(Duration.ofMillis(600)).atMost(WAIT).until(() -> true);
-        assertThat(application(Recorder.recording()).subscribe(A)).isEqualTo(Map.of(A, ABSENT));
+        assertThat(application(ContractRecorder.recording()).subscribe(A)).isEqualTo(Map.of(A, ABSENT));
     }
 
     @Test
     @DisplayName("Putting an equal value again starts its time to live anew")
     void whenEqualValuePutAgainThenTimeToLiveRestarts() {
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.subscribe(A);
         writer.publish(putLimited(A, ONE, TIME_TO_LIVE));
         await().pollDelay(Duration.ofMillis(600)).atMost(WAIT).until(() -> true);
@@ -391,20 +391,20 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A value put without limit over a limited one stays")
     void whenUnlimitedValuePutOverLimitedThenItStays() {
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.subscribe(A);
         writer.publish(putLimited(A, ONE, Duration.ofMillis(300)));
         writer.publish(put(A, TWO));
         await().pollDelay(Duration.ofMillis(900)).atMost(WAIT).until(() -> true);
         assertThat(writer.recorder().changesOf(A)).containsExactly(ONE, TWO);
-        assertThat(application(Recorder.recording()).subscribe(A)).isEqualTo(Map.of(A, TWO));
+        assertThat(application(ContractRecorder.recording()).subscribe(A)).isEqualTo(Map.of(A, TWO));
     }
 
     @Test
     @DisplayName("After lost records a subscriber gets the current values and no state in between")
     void whenRecordsLostThenCurrentValuesReported() {
-        val writer = application(Recorder.recording());
-        val reader = application(Recorder.holdingOn(HELD));
+        val writer = application(ContractRecorder.recording());
+        val reader = application(ContractRecorder.holdingOn(HELD));
         reader.subscribe(A, HELD);
         writer.publish(put(HELD, ONE));
         reader.recorder().awaitHeld();
@@ -419,7 +419,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("While the database cannot be reached, subscribed addresses and answers are unavailable, and it recovers")
     void whenDatabaseUnreachableThenUnavailableAndAfterwardsRecovered() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         application.subscribe(A);
         setReachable(application.store(), false);
         val result = new CompletableFuture<PublishResult>();
@@ -440,7 +440,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A transaction held while the database cannot be reached is rejected as closed on close")
     void whenClosedWhileUnreachableThenHeldTransactionRejectedAsClosed() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         setReachable(application.store(), false);
         val result = new CompletableFuture<PublishResult>();
         application.repository().publish(Transaction.of(put(A, ONE)), result::complete);
@@ -451,7 +451,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("Closing makes every subscribed address unavailable and rejects later transactions")
     void whenClosedThenLastChangeUnavailableAndPublishRejected() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         application.subscribe(A);
         application.repository().close();
         await().atMost(WAIT).until(() -> !application.recorder().changesOf(A).isEmpty());
@@ -462,8 +462,8 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("When as many transactions wait as the repository accepts, the next is rejected and never applied")
     void whenQueueFullThenRejectedAndNeverApplied() {
-        val writer = application(Recorder.recording());
-        val held   = application(Recorder.holdingOn(HELD), SMALL_CAPACITY);
+        val writer = application(ContractRecorder.recording());
+        val held   = application(ContractRecorder.holdingOn(HELD), SMALL_CAPACITY);
         held.subscribe(HELD);
         writer.publish(put(HELD, ONE));
         held.recorder().awaitHeld();
@@ -477,7 +477,8 @@ public abstract class AttributeRepositoryContractTests {
         held.recorder().release();
         assertThat(results.subList(0, SMALL_CAPACITY))
                 .allSatisfy(result -> assertThat(result).succeedsWithin(WAIT).isEqualTo(APPLIED));
-        assertThat(application(Recorder.recording()).subscribe(B)).isEqualTo(Map.of(B, present(SMALL_CAPACITY - 1)));
+        assertThat(application(ContractRecorder.recording()).subscribe(B))
+                .isEqualTo(Map.of(B, present(SMALL_CAPACITY - 1)));
     }
 
     @Test
@@ -486,8 +487,8 @@ public abstract class AttributeRepositoryContractTests {
         val values    = List.of(Value.of(new BigDecimal("1E+1000")), Value.ofArray(Value.of(1), Value.UNDEFINED),
                 ObjectValue.builder().put("unknown", Value.UNDEFINED).build(), Value.of("a\u0000b"),
                 Value.of("a\uD800b"));
-        val writer    = application(Recorder.recording());
-        val reader    = application(Recorder.recording());
+        val writer    = application(ContractRecorder.recording());
+        val reader    = application(ContractRecorder.recording());
         val addresses = new ArrayList<AttributeAddress>();
         val puts      = new ArrayList<AttributeOperation>();
         for (var index = 0; index < values.size(); index++) {
@@ -502,7 +503,7 @@ public abstract class AttributeRepositoryContractTests {
         }
         await().atMost(WAIT).until(() -> reader.recorder().told().size() == 2);
         assertThat(reader.recorder().told()).last().isEqualTo(new Change(expected));
-        assertThat(application(Recorder.recording()).subscribe(addresses.toArray(AttributeAddress[]::new)))
+        assertThat(application(ContractRecorder.recording()).subscribe(addresses.toArray(AttributeAddress[]::new)))
                 .isEqualTo(expected);
     }
 
@@ -511,15 +512,15 @@ public abstract class AttributeRepositoryContractTests {
     void whenAddressLargeAndBeyondJsonThenKeptAndFound() {
         val large  = new AttributeAddress(Value.of("x".repeat(20_000) + "\uD800"), "test.large",
                 List.of(Value.ofArray(Value.UNDEFINED), Value.of(new BigDecimal("1E+1000"))), PDP_ID);
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.publish(put(large, ONE));
-        assertThat(application(Recorder.recording()).subscribe(large)).isEqualTo(Map.of(large, ONE));
+        assertThat(application(ContractRecorder.recording()).subscribe(large)).isEqualTo(Map.of(large, ONE));
     }
 
     @Test
     @DisplayName("A transaction published by the callback of another finds room, since only waiting ones count")
     void whenCallbackPublishesAtCapacityOneThenAccepted() {
-        val application = application(Recorder.recording(), 1);
+        val application = application(ContractRecorder.recording(), 1);
         val second      = new CompletableFuture<PublishResult>();
         val first       = new CompletableFuture<PublishResult>();
         application.repository().publish(Transaction.of(put(A, ONE)), result -> {
@@ -533,7 +534,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("Every transaction before a new subscription reaches the addresses subscribed before, in order")
     void whenManyQuietTransactionsBeforeSubscriptionThenEarlierSubscriberSeesEach() {
-        val reader = application(Recorder.recording(), USUAL_CAPACITY, Duration.ofHours(1));
+        val reader = application(ContractRecorder.recording(), USUAL_CAPACITY, Duration.ofHours(1));
         reader.subscribe(A);
         val expected = new ArrayList<AttributeValue>();
         for (var i = 1; i <= QUIET_TRANSACTIONS; i++) {
@@ -547,7 +548,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A published transaction is reported to its subscribed address before it is answered")
     void whenPublishedAfterQuietTransactionsThenReportedBeforeAnswer() {
-        val application = application(Recorder.recording(), USUAL_CAPACITY, Duration.ofHours(1));
+        val application = application(ContractRecorder.recording(), USUAL_CAPACITY, Duration.ofHours(1));
         application.subscribe(A);
         for (var i = 1; i <= QUIET_TRANSACTIONS; i++) {
             commitWithoutHint(PDP_ID, put(A, present(i)));
@@ -562,7 +563,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A transaction committed without a hint reaches a subscriber by looking at the interval")
     void whenCommittedWithoutHintThenPollingFindsIt() {
-        val reader = application(Recorder.recording(), USUAL_CAPACITY, Duration.ofMillis(100));
+        val reader = application(ContractRecorder.recording(), USUAL_CAPACITY, Duration.ofMillis(100));
         reader.subscribe(A);
         commitWithoutHint(PDP_ID, put(A, ONE));
         await().atMost(WAIT).until(() -> !reader.recorder().changesOf(A).isEmpty());
@@ -572,8 +573,8 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A subscriber that was busy for longer than one answer of the database holds still sees every transaction")
     void whenManyTransactionsWhileBusyThenAllSeenInOrder() {
-        val writer = application(Recorder.recording());
-        val reader = application(Recorder.holdingOn(HELD));
+        val writer = application(ContractRecorder.recording());
+        val reader = application(ContractRecorder.holdingOn(HELD));
         reader.subscribe(A, HELD);
         writer.publish(put(HELD, ONE));
         reader.recorder().awaitHeld();
@@ -596,31 +597,31 @@ public abstract class AttributeRepositoryContractTests {
             plain     = Value.ofArray(plain);
             undefined = Value.ofArray(undefined);
         }
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         writer.publish(new Put(A, plain), new Put(B, undefined));
-        assertThat(application(Recorder.recording()).subscribe(A, B))
+        assertThat(application(ContractRecorder.recording()).subscribe(A, B))
                 .isEqualTo(Map.of(A, new Present(plain), B, new Present(undefined)));
     }
 
     @Test
     @DisplayName("A read finds the value another application published, and absent where there is none")
     void whenReadThenValueOfAnotherApplicationOrAbsent() {
-        application(Recorder.recording()).publish(put(A, ONE));
-        val reader = application(Recorder.recording()).repository();
+        application(ContractRecorder.recording()).publish(put(A, ONE));
+        val reader = application(ContractRecorder.recording()).repository();
         assertThat(List.of(reader.get(A), reader.get(B))).containsExactly(ONE, ABSENT);
     }
 
     @Test
     @DisplayName("The values of a PDP id are listed page by page in one order, each once, counted, and without those of another PDP id")
     void whenListedThenEveryValueOncePageByPageInOneOrder() {
-        val writer    = application(Recorder.recording());
+        val writer    = application(ContractRecorder.recording());
         val addresses = new ArrayList<AttributeAddress>();
         for (var index = 0; index < 5; index++) {
             addresses.add(address("test.listed" + index));
             writer.publish(put(addresses.getLast(), present(index)));
         }
         writer.publish(put(new AttributeAddress(null, A.name(), List.of(), OTHER_PDP_ID), ONE));
-        val reader = application(Recorder.recording()).repository();
+        val reader = application(ContractRecorder.recording()).repository();
         val pages  = List.of(reader.list(PDP_ID, ALL, 0, 2), reader.list(PDP_ID, ALL, 2, 2),
                 reader.list(PDP_ID, ALL, 4, 2));
         val listed = new ArrayList<AttributeAddress>();
@@ -641,12 +642,12 @@ public abstract class AttributeRepositoryContractTests {
     @MethodSource("filters")
     @DisplayName("A filter lists page by page and counts exactly the values whose addresses meet all of its conditions, comparing values as SAPL does")
     void whenFilteredThenExactlyTheSelectedValues(String description, AttributeFilter filter, int selected) {
-        val writer = application(Recorder.recording());
+        val writer = application(ContractRecorder.recording());
         for (val address : FILTERED) {
             writer.publish(put(address, ONE));
         }
         writer.publish(put(new AttributeAddress(Value.of("alice"), "user.role", List.of(), OTHER_PDP_ID), ONE));
-        val reader   = application(Recorder.recording()).repository();
+        val reader   = application(ContractRecorder.recording()).repository();
         val expected = FILTERED.stream().filter(filter::matches).toList();
         val paged    = new ArrayList<AttributeAddress>();
         for (var offset = 0; offset <= FILTERED.size(); offset += 2) {
@@ -693,7 +694,7 @@ public abstract class AttributeRepositoryContractTests {
     @DisplayName("A value whose time to live passed is neither read, listed nor counted, also when nobody subscribed it")
     void whenTimeToLivePassedThenNeitherReadListedNorCounted(String reading,
             Consumer<PersistentAttributeRepository> seesOnlyB) {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         application.publish(putLimited(A, ONE, Duration.ofMillis(300)), put(B, TWO));
         await().pollDelay(Duration.ofMillis(600)).atMost(WAIT).until(() -> true);
         seesOnlyB.accept(application.repository());
@@ -715,7 +716,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A page with a negative offset or a limit below one is a programming error")
     void whenPageInvalidThenThrows() {
-        val reader = application(Recorder.recording()).repository();
+        val reader = application(ContractRecorder.recording()).repository();
         assertThatIllegalArgumentException().isThrownBy(() -> reader.list(PDP_ID, ALL, -1, 1))
                 .withMessage(PersistentAttributeRepository.ERROR_INVALID_PAGE.formatted(-1, 1));
         assertThatIllegalArgumentException().isThrownBy(() -> reader.list(PDP_ID, ALL, 0, 0))
@@ -725,7 +726,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A read that cannot reach the database is unavailable and makes subscribed addresses unavailable, and afterwards reads work again")
     void whenDatabaseUnreachableThenReadsUnavailableAndAfterwardsRecovered() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         application.publish(put(A, ONE));
         application.subscribe(B);
         val reader = application.repository();
@@ -744,7 +745,7 @@ public abstract class AttributeRepositoryContractTests {
     @Test
     @DisplayName("A list that cannot reach the database keeps the failure of the worker as its cause, so its stack shows where the read failed")
     void whenDatabaseUnreachableThenListingFailureKeepsTheFailureOfTheWorker() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         val reader      = application.repository();
         setReachable(application.store(), false);
         assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
@@ -757,7 +758,7 @@ public abstract class AttributeRepositoryContractTests {
     @Timeout(value = 10, threadMode = SEPARATE_THREAD)
     @DisplayName("After close a read is unavailable and listing and counting fail as unavailable")
     void whenClosedThenReadsUnavailable() {
-        val application = application(Recorder.recording());
+        val application = application(ContractRecorder.recording());
         application.publish(put(A, ONE));
         val reader = application.repository();
         reader.close();

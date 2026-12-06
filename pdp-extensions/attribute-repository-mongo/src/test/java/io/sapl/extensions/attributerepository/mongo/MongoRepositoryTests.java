@@ -58,7 +58,7 @@ import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.TimeToLive;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
-import io.sapl.extensions.attributerepository.Recorder;
+import io.sapl.extensions.attributerepository.ContractRecorder;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.val;
@@ -155,7 +155,7 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(2))));
             loseRecords(PDP_ID);
             assertThat(store.commit(id, PDP_ID, List.of(new Put(A, Value.of(1))))).isEqualTo(first);
-            assertThat(application(Recorder.recording()).subscribe(A)).isEqualTo(Map.of(A, present(2)));
+            assertThat(application(ContractRecorder.recording()).subscribe(A)).isEqualTo(Map.of(A, present(2)));
         } finally {
             store.close();
         }
@@ -195,7 +195,7 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("Records written after the collection of records was dropped are still noticed without polling")
     void whenRecordCollectionDroppedThenChangesStillNoticed() {
-        val reader = application(Recorder.recording(), 16, Duration.ofHours(1));
+        val reader = application(ContractRecorder.recording(), 16, Duration.ofHours(1));
         reader.subscribe(A);
         try (val client = MongoClients.create(MONGO.getConnectionString())) {
             client.getDatabase(DATABASE).getCollection(prefix + "_transactions").drop();
@@ -230,7 +230,7 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
             assertThat(database.getCollection(prefix + "_transactions").countDocuments(Filters.eq("_id.pdpId", PDP_ID)))
                     .isEqualTo(4);
         }
-        assertThat(application(Recorder.recording()).subscribe(addresses.getFirst(), addresses.getLast()))
+        assertThat(application(ContractRecorder.recording()).subscribe(addresses.getFirst(), addresses.getLast()))
                 .isEqualTo(Map.of(addresses.getFirst(), ABSENT, addresses.getLast(), ABSENT));
     }
 
@@ -332,7 +332,7 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
     @Test
     @DisplayName("A transaction too large for a document of MongoDB is rejected at once, changes nothing, and the next transaction takes effect")
     void whenTransactionTooLargeForDocumentThenRejectedAndNextApplied() {
-        val writer   = application(Recorder.recording()).repository();
+        val writer   = application(ContractRecorder.recording()).repository();
         val tooLarge = new CompletableFuture<PublishResult>();
         val next     = new CompletableFuture<PublishResult>();
 
@@ -341,7 +341,8 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
 
         assertThat(tooLarge).isCompletedWithValue(new Rejected(TOO_LARGE));
         assertThat(next).succeedsWithin(WAIT).isEqualTo(APPLIED);
-        assertThat(application(Recorder.recording()).subscribe(A, B)).isEqualTo(Map.of(A, ABSENT, B, present(1)));
+        assertThat(application(ContractRecorder.recording()).subscribe(A, B))
+                .isEqualTo(Map.of(A, ABSENT, B, present(1)));
     }
 
     /** A store whose hints are dropped once the test turns them off. */
