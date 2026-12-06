@@ -26,7 +26,13 @@ import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
 import io.sapl.pdp.interceptors.ReportingDecisionInterceptor;
 import io.sapl.pdp.remote.DelegatingBlockingPolicyDecisionPoint;
 import io.sapl.pdp.remote.RSocketRemotePolicyDecisionPoint;
+import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.node.SaplExtensions;
+import io.sapl.node.SubscriptionSecretsException;
+import io.sapl.node.SubscriptionSecretsUnsealing;
+import io.sapl.node.cli.options.SubscriptionInputOptions;
+import io.sapl.secrets.Keyring;
+import com.nimbusds.jose.jwk.OctetKeyPair;
 import io.sapl.node.cli.options.PdpOptions;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PolicySourceResolver.ResolvedPolicy;
@@ -37,7 +43,11 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.net.ssl.SSLException;
+import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.ParseException;
 
 /**
  * Sets up the PDP and a {@link JsonMapper} for CLI commands. Carries
@@ -53,12 +63,15 @@ import java.io.PrintWriter;
  * @param reactive the reactive-shaped PDP
  * @param mapper a Jackson mapper configured for SAPL types
  * @param closeable the resources to release on shutdown (null for remote mode)
+ * @param secretsUnsealing unseals the secrets of subscriptions (null for remote
+ * mode, where the remote PDP unseals them)
  */
 public record PdpSetup(
         StreamingPolicyDecisionPoint blocking,
         ReactivePolicyDecisionPoint reactive,
         JsonMapper mapper,
-        @Nullable AutoCloseable closeable) {
+        @Nullable AutoCloseable closeable,
+        @Nullable SubscriptionSecretsUnsealing secretsUnsealing) {
 
     static final String DEFAULT_HTTP_URL = "http://localhost:8080";
 
@@ -67,7 +80,9 @@ public record PdpSetup(
     public static final String ERROR_EVALUATION_FAILED = "Error: Evaluation failed: %s.";
     public static final String ERROR_REMOTE_CONNECTION = "Error: Failed to connect to remote PDP: %s.";
     public static final String ERROR_REMOTE_WITH_LOCAL = "Error: --remote cannot be used with --dir or --bundle.";
+    static final String ERROR_REMOTE_WITH_SECRETS_KEY = "Error: --remote cannot be used with --secrets-key.";
     public static final String ERROR_REMOTE_WITH_VERIFICATION = "Error: --remote cannot be used with --public-key or --no-verify.";
+    static final String ERROR_SECRETS_KEY_UNREADABLE = "Error: Cannot read the secrets key %s: %s";
 
     /**
      * Opens a PDP session based on the CLI options. Returns {@code null} if
@@ -88,11 +103,37 @@ public record PdpSetup(
             err.println(ERROR_REMOTE_WITH_VERIFICATION);
             return null;
         }
+        if (remote && options.secretsKey != null) {
+            err.println(ERROR_REMOTE_WITH_SECRETS_KEY);
+            return null;
+        }
         if (remote && options.remoteConnection.transportConflict() != null) {
             err.println(options.remoteConnection.transportConflict());
             return null;
         }
         return remote ? openRemote(options.remoteConnection) : openLocal(options, err);
+    }
+
+    /**
+     * Reads the subscription from the CLI options. A local PDP unseals its
+     * secrets with the key given by {@code --secrets-key} and refuses sealed
+     * secrets without that key. A remote PDP receives them as given.
+     *
+     * @param subscriptionInput the subscription options
+     * @return the subscription
+     * @throws IllegalArgumentException if the subscription cannot be read or its
+     * secrets cannot be unsealed
+     */
+    public AuthorizationSubscription subscription(SubscriptionInputOptions subscriptionInput) {
+        val subscription = SubscriptionResolver.resolve(subscriptionInput, mapper);
+        if (secretsUnsealing == null) {
+            return subscription;
+        }
+        try {
+            return secretsUnsealing.unseal(subscription);
+        } catch (SubscriptionSecretsException e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
     }
 
     public void shutdown() {
@@ -124,7 +165,7 @@ public record PdpSetup(
         val reactive = builder.build();
         val blocking = new DelegatingBlockingPolicyDecisionPoint(reactive);
         val mapper   = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
-        return new PdpSetup(blocking, reactive, mapper, null);
+        return new PdpSetup(blocking, reactive, mapper, null, null);
     }
 
     private static PdpSetup openRsocket(RemoteConnectionOptions remote) throws SSLException {
@@ -148,7 +189,7 @@ public record PdpSetup(
         val reactive = builder.build();
         val blocking = new DelegatingBlockingPolicyDecisionPoint(reactive);
         val mapper   = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
-        return new PdpSetup(blocking, reactive, mapper, null);
+        return new PdpSetup(blocking, reactive, mapper, null, null);
     }
 
     private static PdpSetup openLocal(PdpOptions options, PrintWriter err) {
@@ -157,8 +198,9 @@ public record PdpSetup(
         if (resolved == null) {
             return null;
         }
-        val mapper  = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
-        val builder = PolicyDecisionPointBuilder.withDefaults(mapper)
+        val secretsKey = readSecretsKey(options.secretsKey);
+        val mapper     = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
+        val builder    = PolicyDecisionPointBuilder.withDefaults(mapper)
                 .withFunctionLibraries(SaplExtensions.functionLibraries())
                 .withPolicyInformationPoints(SaplExtensions.policyInformationPoints(mapper));
         switch (resolved.kind()) {
@@ -171,9 +213,25 @@ public record PdpSetup(
             builder.withDecisionInterceptor(new ReportingDecisionInterceptor(true, options.trace, options.jsonReport,
                     options.textReport, false, false));
         }
+        if (secretsKey != null) {
+            builder.withSecretsDecryptionKey(secretsKey);
+        }
         val components = builder.build();
         val reactive   = new DelegatingReactivePolicyDecisionPoint(components.pdp());
-        return new PdpSetup(components.pdp(), reactive, mapper, components);
+        val keyring    = secretsKey != null ? Keyring.of(secretsKey) : Keyring.of();
+        return new PdpSetup(components.pdp(), reactive, mapper, components,
+                new SubscriptionSecretsUnsealing(keyring, true));
+    }
+
+    private static @Nullable OctetKeyPair readSecretsKey(@Nullable Path keyFile) {
+        if (keyFile == null) {
+            return null;
+        }
+        try {
+            return OctetKeyPair.parse(Files.readString(keyFile));
+        } catch (IOException | ParseException e) {
+            throw new IllegalArgumentException(ERROR_SECRETS_KEY_UNREADABLE.formatted(keyFile, e.getMessage()), e);
+        }
     }
 
     private static BundleSecurityPolicy bundleSecurityPolicy(ResolvedPolicy resolved) {

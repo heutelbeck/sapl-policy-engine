@@ -38,7 +38,7 @@ public class NamedSubscriptionOptions {
             "--environment" }, converter = JsonOptions.JsonValue.class, description = "Environment as a JSON value (optional context for policy evaluation)")
     public Value environment;
 
-    @Option(names = "--secrets", converter = JsonOptions.JsonObject.class, description = "Secrets as a JSON object (available to policies via the secrets() function)")
+    @Option(names = "--secrets", converter = JsonOptions.JsonObject.class, description = "Secrets as a JSON object, in clear text or sealed with sapl secrets seal. Only PIPs receive them, policies cannot read them.")
     public Value secrets;
 
 }

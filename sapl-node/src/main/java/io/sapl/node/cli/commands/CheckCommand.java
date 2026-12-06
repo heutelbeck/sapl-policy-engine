@@ -21,7 +21,6 @@ import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.node.cli.options.PdpOptions;
 import io.sapl.node.cli.support.PdpSetup;
-import io.sapl.node.cli.support.SubscriptionResolver;
 import lombok.val;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -109,7 +108,7 @@ public class CheckCommand implements Callable<Integer> {
             setup = PdpSetup.open(pdpOptions, err);
             if (setup == null)
                 return 1;
-            val sub      = SubscriptionResolver.resolve(pdpOptions.subscriptionInput, setup.mapper());
+            val sub      = setup.subscription(pdpOptions.subscriptionInput);
             val decision = setup.blocking().decideOnce(sub);
             return toExitCode(decision);
         } catch (IllegalArgumentException e) {

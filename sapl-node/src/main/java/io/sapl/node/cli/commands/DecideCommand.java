@@ -19,7 +19,6 @@ package io.sapl.node.cli.commands;
 
 import io.sapl.node.cli.options.PdpOptions;
 import io.sapl.node.cli.support.PdpSetup;
-import io.sapl.node.cli.support.SubscriptionResolver;
 import lombok.val;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -99,7 +98,7 @@ public class DecideCommand implements Callable<Integer> {
                 return 1;
             val pdp    = setup.blocking();
             val mapper = setup.mapper();
-            val sub    = SubscriptionResolver.resolve(pdpOptions.subscriptionInput, mapper);
+            val sub    = setup.subscription(pdpOptions.subscriptionInput);
 
             try (val stream = pdp.decide(sub)) {
                 while (true) {

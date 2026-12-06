@@ -25,6 +25,8 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -35,7 +37,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.nimbusds.jose.jwk.OctetKeyPair;
+
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
+import io.sapl.secrets.SecretSealing;
+import io.sapl.secrets.ValueSealer;
 import lombok.val;
 import picocli.CommandLine;
 
@@ -76,6 +84,7 @@ class DecideOnceCommandTests {
         static Stream<Arguments> whenMutuallyExclusiveOptionsThenNonZeroExitCode() {
             return Stream.of(arguments("--dir and --bundle", new String[] { "--dir", "/a", "--bundle", "/b" }),
                     arguments("--public-key and --no-verify", new String[] { "--public-key", "/k", "--no-verify" }),
+                    arguments("--remote and --secrets-key", new String[] { "--remote", "--secrets-key", "/k" }),
                     arguments("named flags and --file",
                             new String[] { "-s", "\"x\"", "-a", "\"y\"", "-r", "\"z\"", "-f", "input.json" }));
         }
@@ -170,6 +179,59 @@ class DecideOnceCommandTests {
 
         assertThat(exitCode).isZero();
         assertThat(out.toString()).contains("PERMIT");
+    }
+
+    @Nested
+    @DisplayName("sealed secrets with local policies")
+    class SealedSecretsTests {
+
+        private static final OctetKeyPair KEY = SecretSealing.generateRecipientKey();
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("secretsCases")
+        @DisplayName("sealed secrets are unsealed with --secrets-key and refused without it")
+        void whenSecretsGivenThenUnsealedWithKeyOrRefused(String name, boolean sealedPolicySecrets,
+                String subscriptionSecrets, boolean withKey, int expectedExitCode, @TempDir Path dir)
+                throws IOException {
+            if (sealedPolicySecrets) {
+                Files.writeString(dir.resolve("secrets.sealed.json"), ValueJsonMarshaller.toJsonString(sealed()));
+            }
+            Files.writeString(dir.resolve("permit.sapl"), "policy \"permit\" permit");
+            val keyFile = dir.resolve("pdp.jwk");
+            Files.writeString(keyFile, KEY.toJSONString());
+            val arguments = new ArrayList<>(
+                    List.of("--dir", dir.toString(), "-s", "\"a\"", "-a", "\"b\"", "-r", "\"c\""));
+            if (subscriptionSecrets != null) {
+                arguments.addAll(List.of("--secrets", subscriptionSecrets));
+            }
+            if (withKey) {
+                arguments.addAll(List.of("--secrets-key", keyFile.toString()));
+            }
+            val out = new StringWriter();
+            val cmd = new CommandLine(new DecideOnceCommand());
+            cmd.setOut(new PrintWriter(out));
+
+            val exitCode = cmd.execute(arguments.toArray(String[]::new));
+
+            assertThat(exitCode).isEqualTo(expectedExitCode);
+            if (expectedExitCode == 0) {
+                assertThat(out.toString()).contains("PERMIT");
+            }
+        }
+
+        static Stream<Arguments> secretsCases() {
+            val sealedSubscriptionSecrets = ValueJsonMarshaller.toJsonString(sealed());
+            return Stream.of(arguments("sealed policy secrets with the key", true, null, true, 0),
+                    arguments("sealed subscription secrets with the key", false, sealedSubscriptionSecrets, true, 0),
+                    arguments("sealed subscription secrets without the key", false, sealedSubscriptionSecrets, false,
+                            1),
+                    arguments("subscription secrets in clear text without a key", false, "{\"apiKey\":\"x\"}", false,
+                            0));
+        }
+
+        private static ObjectValue sealed() {
+            return ValueSealer.seal(KEY.toPublicJWK(), ObjectValue.builder().put("apiKey", Value.of("x")).build());
+        }
     }
 
 }

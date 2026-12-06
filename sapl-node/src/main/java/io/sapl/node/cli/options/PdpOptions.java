@@ -40,6 +40,9 @@ public class PdpOptions {
     @ArgGroup(exclusive = true, multiplicity = "0..1", heading = "%nSubscription Input:%n")
     public SubscriptionInputOptions subscriptionInput;
 
+    @Option(names = "--secrets-key", description = "X25519 private key of the PDP (JWK file) that unseals the sealed secrets of the policies and of the subscription")
+    public Path secretsKey;
+
     @Option(names = "--trace", description = "Print the full policy evaluation trace to stderr")
     public boolean trace;
 

@@ -8,6 +8,7 @@
 - `sapl server --no-pdp-api` turns off the PDP APIs, so a node only administers attribute values.
 - Secrets in PDP configurations can be sealed as JWE tokens and are unsealed when the configuration loads.
 - The secrets of an authorization subscription can be sealed for SAPL Node with `sapl secrets seal`. The node unseals them before the PDP decides.
+- `sapl decide`, `decide-once` and `check` unseal the sealed secrets of local policies and of the subscription with `--secrets-key`. Without the key they refuse sealed secrets, as does every PDP without a decryption key.
 - Signed realm indexes protect the bundles a consumer tracks against rollback and replay.
 - Bundles can carry extension data that is deployed with each configuration.
 - The SAPL binary format (`application/vnd.sapl.binary`) for RSocket and in `SaplBinaryCodec`, specified in the documentation.

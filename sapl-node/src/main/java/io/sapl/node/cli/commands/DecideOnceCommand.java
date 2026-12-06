@@ -19,7 +19,6 @@ package io.sapl.node.cli.commands;
 
 import io.sapl.node.cli.options.PdpOptions;
 import io.sapl.node.cli.support.PdpSetup;
-import io.sapl.node.cli.support.SubscriptionResolver;
 import lombok.val;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -97,7 +96,7 @@ public class DecideOnceCommand implements Callable<Integer> {
             setup = PdpSetup.open(pdpOptions, err);
             if (setup == null)
                 return 1;
-            val subscription = SubscriptionResolver.resolve(pdpOptions.subscriptionInput, setup.mapper());
+            val subscription = setup.subscription(pdpOptions.subscriptionInput);
             val decision     = setup.blocking().decideOnce(subscription);
             val json         = pretty ? setup.mapper().writerWithDefaultPrettyPrinter().writeValueAsString(decision)
                     : setup.mapper().writeValueAsString(decision);
