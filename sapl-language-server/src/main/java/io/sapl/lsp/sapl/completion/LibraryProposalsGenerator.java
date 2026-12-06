@@ -33,6 +33,7 @@ import io.sapl.grammar.antlr.SAPLParser.SaplContext;
 import io.sapl.lsp.configuration.LSPConfiguration;
 import io.sapl.lsp.sapl.completion.ContextAnalyzer.ContextAnalysisResult;
 import lombok.experimental.UtilityClass;
+import lombok.val;
 import org.antlr.v4.runtime.RuleContext;
 
 /**
@@ -57,12 +58,12 @@ public class LibraryProposalsGenerator {
      */
     public static Set<String> allFunctionSchemaExtensions(ContextAnalysisResult analysis, SaplContext sapl,
             LSPConfiguration config) {
-        var proposals = new HashSet<String>();
+        val proposals = new HashSet<String>();
 
-        for (var library : config.documentationBundle().functionLibraries()) {
-            for (var entry : library.entries()) {
-                var fullyQualifiedName = library.name() + '.' + entry.name();
-                var aliases            = aliasNamesForFunction(fullyQualifiedName, sapl);
+        for (val library : config.documentationBundle().functionLibraries()) {
+            for (val entry : library.entries()) {
+                val fullyQualifiedName = library.name() + '.' + entry.name();
+                val aliases            = aliasNamesForFunction(fullyQualifiedName, sapl);
                 if (aliases.contains(analysis.functionName())) {
                     proposals.addAll(schemaProposalsForEntry(entry, config));
                 }
@@ -82,13 +83,13 @@ public class LibraryProposalsGenerator {
      */
     public static Set<String> allAttributeSchemaExtensions(ContextAnalysisResult analysis, SaplContext sapl,
             LSPConfiguration config) {
-        var proposals = new HashSet<String>();
+        val proposals = new HashSet<String>();
 
-        for (var pip : config.documentationBundle().policyInformationPoints()) {
-            for (var entry : pip.entries()) {
+        for (val pip : config.documentationBundle().policyInformationPoints()) {
+            for (val entry : pip.entries()) {
                 if (entry.type() == EntryType.ATTRIBUTE) {
-                    var fullyQualifiedName = pip.name() + '.' + entry.name();
-                    var aliases            = aliasNamesForFunction(fullyQualifiedName, sapl);
+                    val fullyQualifiedName = pip.name() + '.' + entry.name();
+                    val aliases            = aliasNamesForFunction(fullyQualifiedName, sapl);
                     if (aliases.contains(analysis.functionName())) {
                         proposals.addAll(schemaProposalsForEntry(entry, config));
                     }
@@ -109,13 +110,13 @@ public class LibraryProposalsGenerator {
      */
     public static Set<String> allEnvironmentAttributeSchemaExtensions(ContextAnalysisResult analysis, SaplContext sapl,
             LSPConfiguration config) {
-        var proposals = new HashSet<String>();
+        val proposals = new HashSet<String>();
 
-        for (var pip : config.documentationBundle().policyInformationPoints()) {
-            for (var entry : pip.entries()) {
+        for (val pip : config.documentationBundle().policyInformationPoints()) {
+            for (val entry : pip.entries()) {
                 if (entry.type() == EntryType.ENVIRONMENT_ATTRIBUTE) {
-                    var fullyQualifiedName = pip.name() + '.' + entry.name();
-                    var aliases            = aliasNamesForFunction(fullyQualifiedName, sapl);
+                    val fullyQualifiedName = pip.name() + '.' + entry.name();
+                    val aliases            = aliasNamesForFunction(fullyQualifiedName, sapl);
                     if (aliases.contains(analysis.functionName())) {
                         proposals.addAll(schemaProposalsForEntry(entry, config));
                     }
@@ -131,12 +132,12 @@ public class LibraryProposalsGenerator {
      * present (e.g., `time.now().` -> offer `year`, not `.year`).
      */
     private static Set<String> schemaProposalsForEntry(EntryDocumentation entry, LSPConfiguration config) {
-        var proposals    = new HashSet<String>();
-        var schemaString = entry.schema();
+        val proposals    = new HashSet<String>();
+        val schemaString = entry.schema();
         if (schemaString != null && !schemaString.isBlank()) {
-            var schema = ValueJsonMarshaller.json(schemaString);
+            val schema = ValueJsonMarshaller.json(schemaString);
             if (!(schema instanceof ErrorValue)) {
-                for (var template : SchemaProposalsGenerator.getCodeTemplates("", schema, config.variables())) {
+                for (val template : SchemaProposalsGenerator.getCodeTemplates("", schema, config.variables())) {
                     // Strip leading dot since cursor is already after a dot
                     if (template.startsWith(".")) {
                         proposals.add(template.substring(1));
@@ -158,11 +159,11 @@ public class LibraryProposalsGenerator {
      * @return list containing FQN and any aliases from imports
      */
     public static List<String> aliasNamesForFunction(String fullyQualifiedName, SaplContext sapl) {
-        var aliases = new ArrayList<String>();
+        val aliases = new ArrayList<String>();
         aliases.add(fullyQualifiedName);
 
         if (sapl != null && sapl.importStatement() != null) {
-            for (var importStmt : sapl.importStatement()) {
+            for (val importStmt : sapl.importStatement()) {
                 resolveImport(importStmt, fullyQualifiedName).ifPresent(aliases::add);
             }
         }
@@ -179,11 +180,11 @@ public class LibraryProposalsGenerator {
      * - `import time.now as currentTime` makes time.now available as currentTime
      */
     private static Optional<String> resolveImport(ImportStatementContext importStmt, String fullyQualifiedName) {
-        var libSteps  = importStmt.libSteps.stream().map(RuleContext::getText).collect(Collectors.joining("."));
-        var libPrefix = libSteps + ".";
+        val libSteps  = importStmt.libSteps.stream().map(RuleContext::getText).collect(Collectors.joining("."));
+        val libPrefix = libSteps + ".";
 
-        var functionName = importStmt.functionName != null ? importStmt.functionName.getText() : null;
-        var alias        = importStmt.functionAlias != null ? importStmt.functionAlias.getText() : null;
+        val functionName = importStmt.functionName != null ? importStmt.functionName.getText() : null;
+        val alias        = importStmt.functionAlias != null ? importStmt.functionAlias.getText() : null;
 
         if (alias == null && functionName != null && fullyQualifiedName.equals(libSteps + "." + functionName)) {
             // With `import lib.func` without alias, func becomes available without prefix.
@@ -191,7 +192,7 @@ public class LibraryProposalsGenerator {
         }
 
         if (functionName != null) {
-            var fullyQualifiedNameInImport = libSteps + "." + functionName;
+            val fullyQualifiedNameInImport = libSteps + "." + functionName;
             if (fullyQualifiedName.equals(fullyQualifiedNameInImport)) {
                 if (alias != null) {
                     // With `import lib.func as alias`, alias replaces FQN.
@@ -203,7 +204,7 @@ public class LibraryProposalsGenerator {
             }
         } else if (fullyQualifiedName.startsWith(libPrefix)) {
             // With `import lib`, everything in lib is available with short name.
-            var shortName = fullyQualifiedName.substring(libPrefix.length());
+            val shortName = fullyQualifiedName.substring(libPrefix.length());
             return Optional.of(shortName);
         }
 

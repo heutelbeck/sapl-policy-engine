@@ -28,10 +28,10 @@ import io.sapl.functions.libraries.GraphFunctionLibrary;
 import io.sapl.functions.libraries.StandardFunctionLibrary;
 import io.sapl.functions.libraries.TemporalFunctionLibrary;
 import io.sapl.api.model.Value;
+import io.sapl.test.DecisionMatcher;
 import io.sapl.test.SaplTestFixture;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -45,9 +45,10 @@ import static io.sapl.test.Matchers.isPermit;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * Tests for the playground examples to verify they produce expected results
- * with the new compiler implementation.
+ * Tests for the playground examples to verify they produce the expected
+ * decisions.
  */
+@DisplayName("Playground examples")
 class ExamplesCollectionTests {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -63,7 +64,7 @@ class ExamplesCollectionTests {
                 .withFunctionLibrary(new ArrayFunctionLibrary()).withFunctionLibrary(new FilterFunctionLibrary())
                 .withFunctionLibrary(new GraphFunctionLibrary()).withFunctionLibrary(new GeographicFunctionLibrary());
 
-        for (var policy : example.policies()) {
+        for (val policy : example.policies()) {
             fixture.withPolicy(policy);
         }
 
@@ -116,34 +117,26 @@ class ExamplesCollectionTests {
                         ExamplesCollection.ACCESS_CONTROL_BREWER_NASH_CONSULTING, Decision.DENY));
     }
 
-    @Test
-    @DisplayName("Default example: PERMIT during business hours (mocked time)")
-    void defaultExamplePermitsDuringBusinessHours() throws Exception {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource
+    @DisplayName("Default example decides by business hours (mocked time)")
+    void whenDefaultExampleAtMockedTimeThenDecisionByBusinessHours(String description, String now,
+            DecisionMatcher expectedDecision) throws Exception {
         val example      = ExamplesCollection.DEFAULT_SETTINGS;
         val subscription = parseSubscription(example.subscription());
         val fixture      = SaplTestFixture.createSingleTest().withCoverageFileWriteDisabled()
                 .withFunctionLibrary(new TemporalFunctionLibrary())
-                .givenEnvironmentAttribute("timeMock", "time.now", args(), Value.of("2025-01-06T10:00:00Z"))
+                .givenEnvironmentAttribute("timeMock", "time.now", args(), Value.of(now))
                 .withPolicy(example.policies().getFirst());
 
         registerVariables(fixture, example.variables());
 
-        fixture.whenDecide(subscription).expectDecisionMatches(isPermit()).verify();
+        fixture.whenDecide(subscription).expectDecisionMatches(expectedDecision).verify();
     }
 
-    @Test
-    @DisplayName("Default example: NOT_APPLICABLE outside business hours (mocked time)")
-    void defaultExampleNotApplicableOutsideBusinessHours() throws Exception {
-        val example      = ExamplesCollection.DEFAULT_SETTINGS;
-        val subscription = parseSubscription(example.subscription());
-        val fixture      = SaplTestFixture.createSingleTest().withCoverageFileWriteDisabled()
-                .withFunctionLibrary(new TemporalFunctionLibrary())
-                .givenEnvironmentAttribute("timeMock", "time.now", args(), Value.of("2025-01-06T20:00:00Z"))
-                .withPolicy(example.policies().getFirst());
-
-        registerVariables(fixture, example.variables());
-
-        fixture.whenDecide(subscription).expectDecisionMatches(isNotApplicable()).verify();
+    private static Stream<Arguments> whenDefaultExampleAtMockedTimeThenDecisionByBusinessHours() {
+        return Stream.of(arguments("PERMIT during business hours", "2025-01-06T10:00:00Z", isPermit()),
+                arguments("NOT_APPLICABLE outside business hours", "2025-01-06T20:00:00Z", isNotApplicable()));
     }
 
     private AuthorizationSubscription parseSubscription(String subscriptionJson) throws Exception {
@@ -155,7 +148,7 @@ class ExamplesCollectionTests {
     private void registerVariables(SaplTestFixture fixture, String variablesJson) throws Exception {
         val variablesNode = MAPPER.readTree(variablesJson);
         if (variablesNode.isObject()) {
-            for (var entry : variablesNode.properties()) {
+            for (val entry : variablesNode.properties()) {
                 fixture.givenVariable(entry.getKey(), ValueJsonMarshaller.fromJsonNode(entry.getValue()));
             }
         }

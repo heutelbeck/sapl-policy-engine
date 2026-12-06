@@ -64,6 +64,7 @@ import static io.sapl.compiler.util.StringsUtil.unquoteString;
 public class JUnitTestAdapter {
 
     static final String ERROR_FAILED_TO_READ_TEST_FILE = "Failed to read test file: %s";
+    static final String ERROR_TEST_EXECUTION           = "Test execution error: %s";
 
     private List<SaplDocument> policies;
     private TestConfiguration  config;
@@ -130,10 +131,10 @@ public class JUnitTestAdapter {
      * Discovers all SAPL policies from configured directories.
      */
     private List<SaplDocument> discoverPolicies() {
-        var allPolicies = new ArrayList<SaplDocument>();
+        val allPolicies = new ArrayList<SaplDocument>();
 
-        for (var directory : getPolicyDirectories()) {
-            var found = PolicyDiscoveryHelper.discoverPolicies(directory);
+        for (val directory : getPolicyDirectories()) {
+            val found = PolicyDiscoveryHelper.discoverPolicies(directory);
             allPolicies.addAll(found);
         }
 
@@ -149,12 +150,12 @@ public class JUnitTestAdapter {
      * Creates the test configuration with discovered policies.
      */
     TestConfiguration createConfiguration() {
-        var documents = policies == null ? List.<SaplDocument>of() : policies;
-        var builder   = TestConfiguration.builder().withSaplDocuments(documents)
+        val documents = policies == null ? List.<SaplDocument>of() : policies;
+        val builder   = TestConfiguration.builder().withSaplDocuments(documents)
                 .withDefaultAlgorithm(getDefaultCombiningAlgorithm());
 
         // Register function libraries.
-        var registrations = getFixtureRegistrations();
+        val registrations = getFixtureRegistrations();
         registerAll(registrations.get(ImportType.FUNCTION_LIBRARY), builder::withFunctionLibrary);
         registerAll(registrations.get(ImportType.STATIC_FUNCTION_LIBRARY), builder::withFunctionLibrary);
 
@@ -167,21 +168,21 @@ public class JUnitTestAdapter {
 
     private static void registerAll(Map<String, Object> imports, Consumer<Object> register) {
         if (imports != null) {
-            for (var entry : imports.entrySet()) {
+            for (val entry : imports.entrySet()) {
                 register.accept(entry.getValue());
             }
         }
     }
 
     private DynamicContainer createTestContainer(String relativePath) {
-        var filePath = Path.of(TestDiscoveryHelper.RESOURCES_ROOT, relativePath);
-        var uri      = filePath.toUri();
+        val filePath = Path.of(TestDiscoveryHelper.RESOURCES_ROOT, relativePath);
+        val uri      = filePath.toUri();
 
         try {
-            var content      = Files.readString(filePath);
-            var saplTest     = SaplTestParser.parse(content);
-            var testDocument = new SaplTestDocument(relativePath, relativePath, content);
-            var tests        = buildDynamicTests(saplTest, testDocument);
+            val content      = Files.readString(filePath);
+            val saplTest     = SaplTestParser.parse(content);
+            val testDocument = new SaplTestDocument(relativePath, relativePath, content);
+            val tests        = buildDynamicTests(saplTest, testDocument);
             return DynamicContainer.dynamicContainer(relativePath, uri, tests);
         } catch (IOException exception) {
             return DynamicContainer.dynamicContainer(relativePath, uri,
@@ -202,14 +203,14 @@ public class JUnitTestAdapter {
     }
 
     private DynamicContainer buildRequirementContainer(RequirementContext requirement, SaplTestDocument testDocument) {
-        var name      = unquoteString(requirement.name.getText());
-        var scenarios = requirement.scenario().stream().map(s -> buildScenarioTest(requirement, s, testDocument));
+        val name      = unquoteString(requirement.name.getText());
+        val scenarios = requirement.scenario().stream().map(s -> buildScenarioTest(requirement, s, testDocument));
         return DynamicContainer.dynamicContainer(name, scenarios);
     }
 
     private DynamicTest buildScenarioTest(RequirementContext requirement, ScenarioContext scenario,
             SaplTestDocument testDocument) {
-        var name = unquoteString(scenario.name.getText());
+        val name = unquoteString(scenario.name.getText());
         return DynamicTest.dynamicTest(name, () -> executeScenario(requirement, scenario, testDocument));
     }
 
@@ -218,17 +219,17 @@ public class JUnitTestAdapter {
      */
     private void executeScenario(RequirementContext requirement, ScenarioContext scenario,
             SaplTestDocument testDocument) {
-        var interpreter = new ScenarioInterpreter(config);
-        var result      = interpreter.execute(testDocument, requirement, scenario);
+        val interpreter = new ScenarioInterpreter(config);
+        val result      = interpreter.execute(testDocument, requirement, scenario);
 
         if (result.status() == TestStatus.FAILED) {
             throw new AssertionFailedError(result.failureMessage());
         } else if (result.status() == TestStatus.ERROR) {
             val cause = result.failureCause();
             if (cause != null) {
-                throw new AssertionFailedError("Test execution error: " + cause.getMessage(), cause);
+                throw new AssertionFailedError(ERROR_TEST_EXECUTION.formatted(cause.getMessage()), cause);
             } else {
-                throw new AssertionFailedError("Test execution error: " + result.failureMessage());
+                throw new AssertionFailedError(ERROR_TEST_EXECUTION.formatted(result.failureMessage()));
             }
         }
         // PASSED means the test succeeds.

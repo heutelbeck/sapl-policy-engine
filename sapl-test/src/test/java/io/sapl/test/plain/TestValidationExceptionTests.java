@@ -17,6 +17,7 @@
  */
 package io.sapl.test.plain;
 
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -29,25 +30,25 @@ class TestValidationExceptionTests {
 
     @Test
     @DisplayName("creates exception with message")
-    void whenCreatingWithMessage_thenMessageIsSet() {
-        var exception = new TestValidationException(MESSAGE);
+    void whenCreatingWithMessageThenMessageIsSet() {
+        val exception = new TestValidationException(MESSAGE);
 
         assertThat(exception).hasMessage(MESSAGE);
     }
 
     @Test
     @DisplayName("creates exception with message and cause")
-    void whenCreatingWithMessageAndCause_thenBothAreSet() {
-        var cause     = new IllegalArgumentException("root cause");
-        var exception = new TestValidationException(MESSAGE, cause);
+    void whenCreatingWithMessageAndCauseThenBothAreSet() {
+        val cause     = new IllegalArgumentException("root cause");
+        val exception = new TestValidationException(MESSAGE, cause);
 
         assertThat(exception).hasMessage(MESSAGE).hasCause(cause);
     }
 
     @Test
     @DisplayName("exception is a RuntimeException")
-    void whenCreatingException_thenIsRuntimeException() {
-        var exception = new TestValidationException("test");
+    void whenCreatingExceptionThenIsRuntimeException() {
+        val exception = new TestValidationException("test");
 
         assertThat(exception).isInstanceOf(RuntimeException.class);
     }

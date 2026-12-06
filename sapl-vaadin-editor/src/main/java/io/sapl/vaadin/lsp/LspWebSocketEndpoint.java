@@ -62,12 +62,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Slf4j
 public class LspWebSocketEndpoint extends TextWebSocketHandler implements DisposableBean {
 
-    static final String ERROR_LSP_SERVER_FAILED = "LSP server failed for session {}, closing connection";
+    static final String ERROR_INTERRUPTED_READING_INPUT = "Interrupted while reading LSP input.";
+    static final String ERROR_LSP_SERVER_FAILED         = "LSP server failed for session {}, closing connection.";
+    static final String ERROR_RESPONSE_SENDING_FAILED   = "Failed to send LSP response to WebSocket.";
+    static final String ERROR_TRANSPORT_FAILED          = "LSP WebSocket transport error for session {}.";
 
-    static final String WARN_LSP_CONNECTION_MISSING   = "No LSP connection for session {}";
-    static final String WARN_LSP_QUEUE_SATURATED      = "LSP server input queue saturated for session {}, closing";
-    static final String WARN_LSP_SESSION_CAP_REACHED  = "Rejecting LSP WebSocket connection {}: concurrent session cap of {} reached";
-    static final String WARN_LSP_SESSION_CLOSE_FAILED = "Could not close failed LSP WebSocket session {}";
+    static final String WARN_LSP_CONNECTION_MISSING   = "No LSP connection for session {}.";
+    static final String WARN_LSP_QUEUE_SATURATED      = "LSP server input queue saturated for session {}, closing.";
+    static final String WARN_LSP_SESSION_CAP_REACHED  = "Rejecting LSP WebSocket connection {}: concurrent session cap of {} reached.";
+    static final String WARN_LSP_SESSION_CLOSE_FAILED = "Could not close failed LSP WebSocket session {}.";
 
     private static final String LSP_CONTENT_LENGTH_HEADER = "content-length:";
     private static final String LSP_HEADER_SEPARATOR      = "\r\n\r\n";
@@ -79,6 +82,11 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
     private final ExecutorService        executor;
     private final AtomicInteger          activeSessions = new AtomicInteger();
 
+    /**
+     * Creates the endpoint.
+     *
+     * @param properties the limits of the LSP web socket connections
+     */
     public LspWebSocketEndpoint(LspWebSocketProperties properties) {
         this.properties = properties;
         this.executor   = Executors.newFixedThreadPool(Math.max(1, properties.getMaxConcurrentSessions()));
@@ -94,7 +102,8 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
             try {
                 closeable.close();
             } catch (IOException e) {
-                // Ignore
+                // Closing is best effort. A stream that fails to close holds
+                // nothing that needs to be released.
             }
         }
     }
@@ -114,11 +123,11 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
         try {
             serverInput = new QueueBackedInputStream(properties.getMessageQueueCapacity(),
                     properties.getOfferTimeoutMillis());
-            var serverToClient = new WebSocketOutputStream(session);
+            val serverToClient = new WebSocketOutputStream(session);
 
             session.getAttributes().put(SESSION_KEY_SERVER_INPUT, serverInput);
 
-            var finalServerInput = serverInput;
+            val finalServerInput = serverInput;
             executor.execute(() -> runLanguageServer(session, finalServerInput, serverToClient));
         } catch (Exception e) {
             // Remove the stored input so afterConnectionClosed (which Spring still
@@ -139,8 +148,8 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
         }
 
         // Convert JSON-RPC message to LSP wire format (Content-Length header + body)
-        var payload    = message.getPayload();
-        var lspMessage = formatLspMessage(payload);
+        val payload    = message.getPayload();
+        val lspMessage = formatLspMessage(payload);
 
         try {
             if (!serverInput.offer(lspMessage)) {
@@ -171,7 +180,7 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
         if (exception instanceof IOException && exception.getCause() instanceof ClosedChannelException) {
             log.debug("LSP WebSocket closed for session {} (channel closed)", session.getId());
         } else {
-            log.error("LSP WebSocket transport error for session {}", session.getId(), exception);
+            log.error(ERROR_TRANSPORT_FAILED, session.getId(), exception);
         }
     }
 
@@ -210,11 +219,11 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
     }
 
     private byte[] formatLspMessage(String jsonContent) {
-        var contentBytes = jsonContent.getBytes(StandardCharsets.UTF_8);
-        var header       = "Content-Length: " + contentBytes.length + LSP_HEADER_SEPARATOR;
-        var headerBytes  = header.getBytes(StandardCharsets.UTF_8);
+        val contentBytes = jsonContent.getBytes(StandardCharsets.UTF_8);
+        val header       = "Content-Length: " + contentBytes.length + LSP_HEADER_SEPARATOR;
+        val headerBytes  = header.getBytes(StandardCharsets.UTF_8);
 
-        var result = new byte[headerBytes.length + contentBytes.length];
+        val result = new byte[headerBytes.length + contentBytes.length];
         System.arraycopy(headerBytes, 0, result, 0, headerBytes.length);
         System.arraycopy(contentBytes, 0, result, headerBytes.length, contentBytes.length);
         return result;
@@ -262,7 +271,7 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
             if (!ensureCurrent()) {
                 return -1;
             }
-            var available = Math.min(length, current.length - currentIndex);
+            val available = Math.min(length, current.length - currentIndex);
             System.arraycopy(current, currentIndex, destination, offset, available);
             currentIndex += available;
             return available;
@@ -274,7 +283,7 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
                     return false;
                 }
                 try {
-                    var next = queue.take();
+                    val next = queue.take();
                     if (next == END_OF_STREAM) {
                         closed = true;
                         return false;
@@ -283,7 +292,7 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
                     currentIndex = 0;
                 } catch (InterruptedException e) {
                     currentThread().interrupt();
-                    throw new IOException("Interrupted while reading LSP input", e);
+                    throw new IOException(ERROR_INTERRUPTED_READING_INPUT, e);
                 }
             }
             return true;
@@ -340,13 +349,13 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
 
         private void processBuffer() {
             while (buffer.size() > 0) {
-                var data = buffer.toByteArray();
+                val data = buffer.toByteArray();
 
                 if (!parseHeaderIfNeeded(data)) {
                     return;
                 }
 
-                var bodyStart = headerEndIndex + SEPARATOR_LENGTH;
+                val bodyStart = headerEndIndex + SEPARATOR_LENGTH;
                 if (data.length < bodyStart + expectedLength) {
                     return; // Need more data
                 }
@@ -366,7 +375,7 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
                 return false;
             }
 
-            var header = new String(data, 0, headerEndIndex, StandardCharsets.UTF_8);
+            val header = new String(data, 0, headerEndIndex, StandardCharsets.UTF_8);
             expectedLength = parseContentLength(header);
 
             if (expectedLength < 0) {
@@ -384,12 +393,12 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
         }
 
         private void sendMessage(byte[] data, int bodyStart) {
-            var jsonContent = new String(data, bodyStart, expectedLength, StandardCharsets.UTF_8);
+            val jsonContent = new String(data, bodyStart, expectedLength, StandardCharsets.UTF_8);
             if (session.isOpen()) {
                 try {
                     session.sendMessage(new TextMessage(jsonContent));
                 } catch (IOException e) {
-                    log.error("Failed to send LSP response to WebSocket", e);
+                    log.error(ERROR_RESPONSE_SENDING_FAILED, e);
                 }
             } else {
                 log.debug("Session closed, dropping LSP response");
@@ -397,7 +406,7 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
         }
 
         private void removeProcessedMessage(byte[] data, int bodyStart) {
-            var remaining = data.length - bodyStart - expectedLength;
+            val remaining = data.length - bodyStart - expectedLength;
             buffer.reset();
             if (remaining > 0) {
                 buffer.write(data, bodyStart + expectedLength, remaining);
@@ -425,8 +434,8 @@ public class LspWebSocketEndpoint extends TextWebSocketHandler implements Dispos
         }
 
         private static int parseContentLength(String header) {
-            for (var line : header.split(LSP_LINE_SEPARATOR)) {
-                var trimmed = line.trim();
+            for (val line : header.split(LSP_LINE_SEPARATOR)) {
+                val trimmed = line.trim();
                 if (trimmed.toLowerCase().startsWith(LSP_CONTENT_LENGTH_HEADER)) {
                     try {
                         return Integer.parseInt(trimmed.substring(LSP_CONTENT_LENGTH_HEADER.length()).trim());

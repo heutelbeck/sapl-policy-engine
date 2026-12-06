@@ -73,6 +73,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Test fixture for SAPL policy unit and integration tests.
@@ -248,7 +250,7 @@ public class SaplTestFixture {
     public SaplTestFixture withPolicy(@NonNull String policyDocument, @NonNull String filePath) {
         validatePolicyAddition();
         policyDocuments.add(policyDocument);
-        var policyName = extractPolicyName(policyDocument);
+        val policyName = extractPolicyName(policyDocument);
         if (policyName != null) {
             policyFilePaths.put(policyName, filePath);
         }
@@ -282,8 +284,8 @@ public class SaplTestFixture {
      */
     public SaplTestFixture withPolicyFromFile(@NonNull String filePath) {
         try {
-            var content    = Files.readString(Path.of(filePath));
-            var policyName = extractPolicyName(content);
+            val content    = Files.readString(Path.of(filePath));
+            val policyName = extractPolicyName(content);
             if (policyName != null) {
                 policyFilePaths.put(policyName, filePath);
             }
@@ -308,11 +310,11 @@ public class SaplTestFixture {
             if (is == null) {
                 throw new IllegalStateException(ERROR_RESOURCE_NOT_FOUND.formatted(resourcePath));
             }
-            var content    = new String(is.readAllBytes(), StandardCharsets.UTF_8);
-            var policyName = extractPolicyName(content);
+            val content    = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            val policyName = extractPolicyName(content);
             if (policyName != null) {
                 // Convert resource path to a reasonable file path for SonarQube
-                var filePath = resourcePath.startsWith("/") ? resourcePath.substring(1) : resourcePath;
+                val filePath = resourcePath.startsWith("/") ? resourcePath.substring(1) : resourcePath;
                 policyFilePaths.put(policyName, filePath);
             }
             return withPolicy(content);
@@ -804,17 +806,17 @@ public class SaplTestFixture {
     public DecisionResult whenDecide(@NonNull AuthorizationSubscription subscription) {
         validateBeforeDecide();
 
-        var effectiveMapper = jsonMapper != null ? jsonMapper : JsonMapper.builder().build();
-        var effectiveClock  = clock != null ? clock : Clock.systemUTC();
-        var pdpBuilder      = PolicyDecisionPointBuilder.withoutDefaults(effectiveMapper).withClock(effectiveClock);
+        val effectiveMapper = jsonMapper != null ? jsonMapper : JsonMapper.builder().build();
+        val effectiveClock  = clock != null ? clock : Clock.systemUTC();
+        val pdpBuilder      = PolicyDecisionPointBuilder.withoutDefaults(effectiveMapper).withClock(effectiveClock);
 
         configureFunctionBroker();
         configureAttributeStore();
         pdpBuilder.withPolicyInformationPoints(policyInformationPoints);
 
-        var effectivePolicies = resolvePolicies();
-        var components        = buildPdpComponents(pdpBuilder, effectivePolicies);
-        var coverageContext   = createCoverageContext(effectivePolicies);
+        val effectivePolicies = resolvePolicies();
+        val components        = buildPdpComponents(pdpBuilder, effectivePolicies);
+        val coverageContext   = createCoverageContext(effectivePolicies);
 
         return createDecisionResult(subscription, components, coverageContext);
     }
@@ -828,8 +830,8 @@ public class SaplTestFixture {
     }
 
     private DefaultFunctionBroker buildDefaultFunctionBroker() {
-        var defaultBroker = new DefaultFunctionBroker();
-        for (var library : functionLibraries) {
+        val defaultBroker = new DefaultFunctionBroker();
+        for (val library : functionLibraries) {
             defaultBroker.load(library);
         }
         return defaultBroker;
@@ -844,21 +846,21 @@ public class SaplTestFixture {
     }
 
     private PolicyInformationPointAttributeBroker buildAttributeStoreFromPips() {
-        var attributeBroker = new PolicyInformationPointAttributeBroker();
-        for (var pip : policyInformationPoints) {
+        val attributeBroker = new PolicyInformationPointAttributeBroker();
+        for (val pip : policyInformationPoints) {
             attributeBroker.load(pip);
         }
         return attributeBroker;
     }
 
     private PDPComponents buildPdpComponents(PolicyDecisionPointBuilder pdpBuilder, List<String> effectivePolicies) {
-        var effectiveAlgorithm = resolveAlgorithm();
-        var effectiveVariables = resolveVariables();
-        var effectiveSecrets   = resolveSecrets();
-        var pdpData            = new PdpData(toObjectValue(effectiveVariables), toObjectValue(effectiveSecrets));
-        var compilerOptions    = ObjectValue.builder().put(COMPILER_OPTION_LOW_LATENCY_MODE, Value.of(lowLatencyMode))
+        val effectiveAlgorithm = resolveAlgorithm();
+        val effectiveVariables = resolveVariables();
+        val effectiveSecrets   = resolveSecrets();
+        val pdpData            = new PdpData(toObjectValue(effectiveVariables), toObjectValue(effectiveSecrets));
+        val compilerOptions    = ObjectValue.builder().put(COMPILER_OPTION_LOW_LATENCY_MODE, Value.of(lowLatencyMode))
                 .build();
-        var configuration      = new PDPConfiguration("default", "test-security-" + System.currentTimeMillis(),
+        val configuration      = new PDPConfiguration("default", "test-security-" + System.currentTimeMillis(),
                 effectiveAlgorithm, compilerOptions, effectivePolicies, pdpData);
 
         return pdpBuilder.withFunctionBroker(mockingFunctionBroker).withAttributeBroker(mockingAttributeBroker)
@@ -869,19 +871,19 @@ public class SaplTestFixture {
         if (map.isEmpty()) {
             return Value.EMPTY_OBJECT;
         }
-        var builder = ObjectValue.builder();
+        val builder = ObjectValue.builder();
         map.forEach(builder::put);
         return builder.build();
     }
 
     private CoverageContext createCoverageContext(List<String> effectivePolicies) {
         val effectiveTestId     = testIdentifier != null ? testIdentifier : generateTestIdentifier();
-        var coverageAccumulator = new CoverageAccumulator(effectiveTestId);
+        val coverageAccumulator = new CoverageAccumulator(effectiveTestId);
         coverageAccumulator.registerPolicySources(buildPolicySourceMap(effectivePolicies));
         coverageAccumulator.registerPolicyFilePaths(policyFilePaths);
 
         val outputPath     = coverageOutputPath != null ? coverageOutputPath : Path.of("target", "sapl-coverage");
-        var coverageWriter = new CoverageWriter(outputPath);
+        val coverageWriter = new CoverageWriter(outputPath);
 
         return new CoverageContext(coverageAccumulator, coverageWriter);
     }
@@ -1023,7 +1025,7 @@ public class SaplTestFixture {
     }
 
     private Map<String, Value> resolveVariables() {
-        var result = new HashMap<String, Value>();
+        val result = new HashMap<String, Value>();
         if (loadedConfiguration != null && loadedConfiguration.data() != null
                 && loadedConfiguration.data().variables() != null) {
             result.putAll(loadedConfiguration.data().variables());
@@ -1033,7 +1035,7 @@ public class SaplTestFixture {
     }
 
     private Map<String, Value> resolveSecrets() {
-        var result = new HashMap<String, Value>();
+        val result = new HashMap<String, Value>();
         if (loadedConfiguration != null && loadedConfiguration.data() != null
                 && loadedConfiguration.data().secrets() != null) {
             result.putAll(loadedConfiguration.data().secrets().expose());
@@ -1044,7 +1046,7 @@ public class SaplTestFixture {
 
     private List<String> resolvePolicies() {
         if (loadedConfiguration != null && loadedConfiguration.saplDocuments() != null) {
-            var result = new ArrayList<>(loadedConfiguration.saplDocuments());
+            val result = new ArrayList<>(loadedConfiguration.saplDocuments());
             result.addAll(policyDocuments);
             return result;
         }
@@ -1057,7 +1059,7 @@ public class SaplTestFixture {
 
     private PDPConfiguration loadPdpJsonFromFile(Path filePath) {
         try {
-            var content = Files.readString(filePath);
+            val content = Files.readString(filePath);
             return PDPConfigurationLoader.loadFromContent(content, Map.of(), "test", filePath.toString());
         } catch (IOException e) {
             throw new IllegalStateException(ERROR_FAILED_READ_PDP_JSON_FROM.formatted(filePath), e);
@@ -1070,7 +1072,7 @@ public class SaplTestFixture {
             if (is == null) {
                 throw new IllegalStateException(ERROR_RESOURCE_NOT_FOUND.formatted(resourcePath));
             }
-            var content = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            val content = new String(is.readAllBytes(), StandardCharsets.UTF_8);
             return PDPConfigurationLoader.loadFromContent(content, Map.of(), "test", resourcePath);
         } catch (IOException e) {
             throw new IllegalStateException(ERROR_FAILED_READ_PDP_JSON_RESOURCE.formatted(resourcePath), e);
@@ -1078,14 +1080,14 @@ public class SaplTestFixture {
     }
 
     private PDPConfiguration loadConfigurationFromResources(String resourcePath) {
-        var    normalizedPath = normalizeResourcePath(resourcePath);
-        var    saplFiles      = new HashMap<String, String>();
+        val    normalizedPath = normalizeResourcePath(resourcePath);
+        val    saplFiles      = new HashMap<String, String>();
         String pdpJson        = null;
 
         try (var scanResult = new ClassGraph().enableNonSystemModules().enableClasspath().acceptPaths(normalizedPath)
                 .scan()) {
-            for (var resource : scanResult.getAllResources()) {
-                var relativePath = getRelativePath(resource.getPath(), normalizedPath);
+            for (val resource : scanResult.getAllResources()) {
+                val relativePath = getRelativePath(resource.getPath(), normalizedPath);
                 // Only process root-level files, skip subdirectories
                 if (!relativePath.contains("/")) {
                     if ("pdp.json".equals(relativePath)) {
@@ -1164,7 +1166,12 @@ public class SaplTestFixture {
      */
     public static class DecisionResult {
 
-        static final String ERROR_TIMEOUT_AWAITING_DECISION = "Timed out awaiting the expected decision. The decision stream stayed open but never emitted within the timeout.";
+        static final String ERROR_DECISION_NOT_EQUAL               = "Expected: %s%nActual:   %s";
+        static final String ERROR_DECISION_NOT_MATCHING            = "Expected: %s%nActual:   %s%nReason:   %s";
+        static final String ERROR_DECISION_NOT_MATCHING_PREDICATE  = "Decision did not match predicate.%nActual: %s";
+        static final String ERROR_STREAM_COMPLETED_BEFORE_DECISION = "Stream completed before expected decision arrived.";
+        static final String ERROR_TIMEOUT_AWAITING_DECISION        = "Timed out awaiting the expected decision. The decision stream stayed open but never emitted within the timeout.";
+        static final String ERROR_TIMEOUT_BEFORE_DECISION          = "Timeout reached before expected decision arrived.";
 
         private static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(10);
 
@@ -1193,19 +1200,25 @@ public class SaplTestFixture {
 
         /**
          * Expects the next decision to match the given decision exactly.
+         *
+         * @param expected the expected decision
+         * @return this decision result for chaining
          */
         public DecisionResult expectDecision(@NonNull AuthorizationDecision expected) {
-            actions.add(
-                    new ExpectDecision(expected::equals, actual -> "Expected: " + expected + "\nActual:   " + actual));
+            actions.add(new ExpectDecision(expected::equals,
+                    actual -> ERROR_DECISION_NOT_EQUAL.formatted(expected, actual)));
             return this;
         }
 
         /**
          * Expects the next decision to match the given matcher.
+         *
+         * @param matcher the matcher for the next decision
+         * @return this decision result for chaining
          */
         public DecisionResult expectDecisionMatches(@NonNull DecisionMatcher matcher) {
-            actions.add(new ExpectDecision(matcher::test, actual -> "Expected: " + matcher.describe() + "\nActual:   "
-                    + actual + "\nReason:   " + matcher.describeMismatch(actual)));
+            actions.add(new ExpectDecision(matcher::test, actual -> ERROR_DECISION_NOT_MATCHING
+                    .formatted(matcher.describe(), actual, matcher.describeMismatch(actual))));
             return this;
         }
 
@@ -1214,30 +1227,56 @@ public class SaplTestFixture {
          * <p>
          * Flexible variant for custom matching logic that doesn't fit the
          * DecisionMatcher fluent API.
+         *
+         * @param predicate the predicate the next decision must satisfy
+         * @return this decision result for chaining
          */
-        public DecisionResult expectDecisionMatches(
-                @NonNull java.util.function.Predicate<AuthorizationDecision> predicate) {
-            actions.add(
-                    new ExpectDecision(predicate, actual -> "Decision did not match predicate.\nActual: " + actual));
+        public DecisionResult expectDecisionMatches(@NonNull Predicate<AuthorizationDecision> predicate) {
+            actions.add(new ExpectDecision(predicate, ERROR_DECISION_NOT_MATCHING_PREDICATE::formatted));
             return this;
         }
 
+        /**
+         * Expects the next decision to be PERMIT.
+         *
+         * @return this decision result for chaining
+         */
         public DecisionResult expectPermit() {
             return expectDecisionMatches(Matchers.isPermit());
         }
 
+        /**
+         * Expects the next decision to be DENY.
+         *
+         * @return this decision result for chaining
+         */
         public DecisionResult expectDeny() {
             return expectDecisionMatches(Matchers.isDeny());
         }
 
+        /**
+         * Expects the next decision to be INDETERMINATE.
+         *
+         * @return this decision result for chaining
+         */
         public DecisionResult expectIndeterminate() {
             return expectDecisionMatches(Matchers.isIndeterminate());
         }
 
+        /**
+         * Expects the next decision to be NOT_APPLICABLE.
+         *
+         * @return this decision result for chaining
+         */
         public DecisionResult expectNotApplicable() {
             return expectDecisionMatches(Matchers.isNotApplicable());
         }
 
+        /**
+         * Expects the next decision to be SUSPEND.
+         *
+         * @return this decision result for chaining
+         */
         public DecisionResult expectSuspend() {
             return expectDecisionMatches(Matchers.isSuspend());
         }
@@ -1248,6 +1287,7 @@ public class SaplTestFixture {
          * @param mockId the mock identifier from
          * givenAttribute/givenEnvironmentAttribute
          * @param value the value to emit
+         * @return this decision result for chaining
          */
         public DecisionResult thenEmit(@NonNull String mockId, @NonNull Value value) {
             actions.add(new Emit(mockId, value));
@@ -1256,6 +1296,9 @@ public class SaplTestFixture {
 
         /**
          * Waits for the specified duration before continuing.
+         *
+         * @param duration the time to wait
+         * @return this decision result for chaining
          */
         public DecisionResult thenAwait(@NonNull Duration duration) {
             actions.add(new Await(duration));
@@ -1280,6 +1323,8 @@ public class SaplTestFixture {
          * <p>
          * Coverage data is written to disk after verification completes (unless
          * file writing is disabled via {@code withCoverageFileWriteDisabled()}).
+         *
+         * @return the result of the test
          */
         public TestResult verify() {
             return verify(DEFAULT_TIMEOUT);
@@ -1370,15 +1415,15 @@ public class SaplTestFixture {
         }
 
         private record ExpectDecision(
-                java.util.function.Predicate<AuthorizationDecision> matcher,
-                java.util.function.Function<AuthorizationDecision, String> describeMismatch) implements Action {
+                Predicate<AuthorizationDecision> matcher,
+                Function<AuthorizationDecision, String> describeMismatch) implements Action {
             @Override
             public void execute(DecisionResult ctx, Stream<VoteWithCoverage> stream, long deadlineNanos)
                     throws InterruptedException, TimeoutException {
                 val remaining = remainingTimeout(deadlineNanos);
                 val emission  = stream.awaitNext(remaining);
                 if (emission == null) {
-                    throw new AssertionError("Stream completed before expected decision arrived.");
+                    throw new AssertionError(ERROR_STREAM_COMPLETED_BEFORE_DECISION);
                 }
                 ctx.recordCoverage(emission);
                 val decision = emission.vote().authorizationDecision();
@@ -1390,7 +1435,7 @@ public class SaplTestFixture {
             private static Duration remainingTimeout(long deadlineNanos) {
                 val remaining = deadlineNanos - System.nanoTime();
                 if (remaining <= 0L) {
-                    throw new AssertionError("Timeout reached before expected decision arrived.");
+                    throw new AssertionError(ERROR_TIMEOUT_BEFORE_DECISION);
                 }
                 return Duration.ofNanos(remaining);
             }

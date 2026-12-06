@@ -95,7 +95,7 @@ class LifecycleBeforeLeavePepBuilderTests {
 
     @BeforeAll
     static void beforeAll() {
-        var subject = JsonNodeFactory.instance.objectNode();
+        val subject = JsonNodeFactory.instance.objectNode();
         subject.put("username", "dummy");
         securityHelperMock = mockStatic(SecurityHelper.class);
         securityHelperMock.when(SecurityHelper::getSubject).thenReturn(subject);
@@ -115,7 +115,8 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_newInstance_then_isBuiltIsFalse() {
+    @DisplayName("when new instance then is built is false")
+    void whenNewInstanceThenIsBuiltIsFalse() {
         // GIVEN
         // WHEN
         // THEN
@@ -123,7 +124,8 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_build_then_isBuiltIsTrue() {
+    @DisplayName("when build then is built is true")
+    void whenBuildThenIsBuiltIsTrue() {
         // GIVEN
         // WHEN
         sut.build();
@@ -133,7 +135,8 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_buildTwice_then_exceptionIsThrown() {
+    @DisplayName("when build twice then exception is thrown")
+    void whenBuildTwiceThenExceptionIsThrown() {
         // GIVEN
         // WHEN
         sut.build();
@@ -143,7 +146,8 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_newInstanceWithoutAuthentication_then_NoUsernameIsAdded() {
+    @DisplayName("when new instance without authentication then no username is added")
+    void whenNewInstanceWithoutAuthenticationThenNoUsernameIsAdded() {
         // GIVEN
         SecurityContext securityContext = mock(SecurityContext.class);
         when(securityContext.getAuthentication()).thenReturn(null);
@@ -156,11 +160,12 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_beforeLeaveWithEmptyDecisionEventListenerList_thenEventGetUIIsNotCalled() {
+    @DisplayName("when before leave with empty decision event listener list then event get UI is not called")
+    void whenBeforeLeaveWithEmptyDecisionEventListenerListThenEventGetUIIsNotCalled() {
         // GIVEN
         mockSpringContextHolderAuthentication();
         BeforeLeaveListener listener             = sut.build();
-        var                 beforeLeaveEventMock = mock(BeforeLeaveEvent.class);
+        val                 beforeLeaveEventMock = mock(BeforeLeaveEvent.class);
 
         // WHEN
         listener.beforeLeave(beforeLeaveEventMock);
@@ -170,14 +175,15 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_onDenyDoWithDeny_thenBiConsumerIsAccepted() {
+    @DisplayName("when on deny do with deny then bi consumer is accepted")
+    void whenOnDenyDoWithDenyThenBiConsumerIsAccepted() {
         // GIVEN
         mockSpringContextHolderAuthentication();
         var permittingPdp             = mockPdp();
-        var denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
+        val denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, denyingEnforcementService);
 
-        var beforeLeaveEventMock = mockBeforeLeaveEvent();
+        val beforeLeaveEventMock = mockBeforeLeaveEvent();
 
         // Methods on SUT
         @SuppressWarnings("unchecked") // suppress mock
@@ -195,14 +201,15 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_onDenyDoWithPermit_thenBiConsumerIsNotAccepted() {
+    @DisplayName("when on deny do with permit then bi consumer is not accepted")
+    void whenOnDenyDoWithPermitThenBiConsumerIsNotAccepted() {
         // GIVEN
         mockSpringContextHolderAuthentication();
         var permittingPdp                = mockPdp();
-        var permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
+        val permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, permittingEnforcementService);
 
-        var beforeLeaveEventMock = mockBeforeLeaveEvent();
+        val beforeLeaveEventMock = mockBeforeLeaveEvent();
 
         // Methods on SUT
         @SuppressWarnings("unchecked") // suppress mock
@@ -220,14 +227,15 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_onPermitDoWithDeny_thenBiConsumerIsAccepted() {
+    @DisplayName("when on permit do with deny then bi consumer is accepted")
+    void whenOnPermitDoWithDenyThenBiConsumerIsAccepted() {
         // GIVEN
         mockSpringContextHolderAuthentication();
         var permittingPdp             = mockPdp();
-        var denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
+        val denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, denyingEnforcementService);
 
-        var beforeLeaveEventMock = mockBeforeLeaveEvent();
+        val beforeLeaveEventMock = mockBeforeLeaveEvent();
 
         // Methods on SUT
         @SuppressWarnings("unchecked") // suppress mock
@@ -245,14 +253,15 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_onPermitDoWithPermit_thenBiConsumerIsNotAccepted() {
+    @DisplayName("when on permit do with permit then bi consumer is not accepted")
+    void whenOnPermitDoWithPermitThenBiConsumerIsNotAccepted() {
         // GIVEN
         mockSpringContextHolderAuthentication();
         var permittingPdp                = mockPdp();
-        var permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
+        val permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, permittingEnforcementService);
 
-        var beforeLeaveEventMock = mockBeforeLeaveEvent();
+        val beforeLeaveEventMock = mockBeforeLeaveEvent();
 
         // Methods on SUT
         @SuppressWarnings("unchecked") // suppress mock
@@ -270,10 +279,11 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_subject_thenAuthorizationDecisionWithSubject() {
+    @DisplayName("when subject then authorization decision with subject")
+    void whenSubjectThenAuthorizationDecisionWithSubject() {
         // GIVEN
         var permittingPdp                = mockPdp();
-        var permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
+        val permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, permittingEnforcementService);
 
         // WHEN
@@ -284,10 +294,11 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_environment_thenAuthorizationDecisionWithEnvironment() {
+    @DisplayName("when environment then authorization decision with environment")
+    void whenEnvironmentThenAuthorizationDecisionWithEnvironment() {
         // GIVEN
         var permittingPdp                = mockPdp();
-        var permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
+        val permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, permittingEnforcementService);
 
         // WHEN
@@ -298,14 +309,15 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_beforeLeaveOnDenyRedirectWithDeny_then_ForwardToOnEventIsUsed() {
+    @DisplayName("when before leave on deny redirect with deny then forward to on event is used")
+    void whenBeforeLeaveOnDenyRedirectWithDenyThenForwardToOnEventIsUsed() {
         // GIVEN
         var permittingPdp             = mockPdp();
-        var denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
+        val denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, denyingEnforcementService);
 
         mockSpringContextHolderAuthentication();
-        var beforeLeaveEventMock = mockBeforeLeaveEvent();
+        val beforeLeaveEventMock = mockBeforeLeaveEvent();
 
         ObjectNode node = JsonNodeFactory.instance.objectNode();
         node.put("type", "saplVaadin");
@@ -326,15 +338,16 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_beforeLeaveOnDenyRedirectWithPermit_then_ForwardToOnEventIsNotUsed() {
+    @DisplayName("when before leave on deny redirect with permit then forward to on event is not used")
+    void whenBeforeLeaveOnDenyRedirectWithPermitThenForwardToOnEventIsNotUsed() {
         // GIVEN
         var permittingPdp                = mockPdp();
-        var permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
+        val permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, permittingEnforcementService);
 
         mockSpringContextHolderAuthentication();
 
-        var beforeLeaveEventMock = mockBeforeLeaveEvent();
+        val beforeLeaveEventMock = mockBeforeLeaveEvent();
 
         // Methods on SUT
         sut.onDenyRedirectTo("/");
@@ -350,13 +363,14 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_beforeLeaveOnDenyRerouteWithPermit_then_rerouteToOnEventIsNotUsed() {
+    @DisplayName("when before leave on deny reroute with permit then reroute to on event is not used")
+    void whenBeforeLeaveOnDenyRerouteWithPermitThenRerouteToOnEventIsNotUsed() {
         // GIVEN
         var permittingPdp                = mockPdp();
-        var permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
+        val permittingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.PERMIT);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, permittingEnforcementService);
 
-        var beforeLeaveEventMock = mockBeforeLeaveEvent();
+        val beforeLeaveEventMock = mockBeforeLeaveEvent();
 
         // Methods on SUT
         sut.onDenyRerouteTo("/");
@@ -372,13 +386,14 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_beforeLeaveOnDenyRerouteWithDeny_then_rerouteToOnEventIsNotUsed() {
+    @DisplayName("when before leave on deny reroute with deny then reroute to on event is not used")
+    void whenBeforeLeaveOnDenyRerouteWithDenyThenRerouteToOnEventIsNotUsed() {
         // GIVEN
         var permittingPdp             = mockPdp();
-        var denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
+        val denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, denyingEnforcementService);
 
-        var beforeLeaveEventMock = mockBeforeLeaveEvent();
+        val beforeLeaveEventMock = mockBeforeLeaveEvent();
 
         // Methods on SUT
         sut.onDenyRerouteTo("/");
@@ -394,13 +409,14 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_beforeLeaveOnDenyLogoutWithDeny_then_logoutOnLogoutMockIsUsed() {
+    @DisplayName("when before leave on deny logout with deny then logout on logout mock is used")
+    void whenBeforeLeaveOnDenyLogoutWithDenyThenLogoutOnLogoutMockIsUsed() {
         // GIVEN
         var permittingPdp             = mockPdp();
-        var denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
+        val denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, denyingEnforcementService);
 
-        var beforeLeaveEventMock = mockBeforeLeaveEvent();
+        val beforeLeaveEventMock = mockBeforeLeaveEvent();
 
         // Methods on SUT
         sut.onDenyLogout();
@@ -425,14 +441,15 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     @Test
-    void when_beforeLeaveOnDenyNotify_then_notificationIsShown() {
+    @DisplayName("when before leave on deny notify then notification is shown")
+    void whenBeforeLeaveOnDenyNotifyThenNotificationIsShown() {
         // GIVEN
         mockSpringContextHolderAuthentication();
         var permittingPdp             = mockPdp();
-        var denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
+        val denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
         sut = new LifecycleBeforeLeavePepBuilder(permittingPdp, denyingEnforcementService);
-        var beforeLeaveEventMock = mockBeforeLeaveEvent();
-        var notificationMock     = mockNotification();
+        val beforeLeaveEventMock = mockBeforeLeaveEvent();
+        val notificationMock     = mockNotification();
 
         // Methods on SUT
         sut.onDenyNotify();
@@ -448,33 +465,33 @@ class LifecycleBeforeLeavePepBuilderTests {
     }
 
     private Notification mockNotification() {
-        var notificationMock = mock(Notification.class);
+        val notificationMock = mock(Notification.class);
         notificationMockedStatic.when(() -> Notification.show(anyString())).thenReturn(notificationMock);
         doNothing().when(notificationMock).addThemeVariants(any());
         return notificationMock;
     }
 
     private static void mockSpringContextHolderAuthentication() {
-        var authentication  = mock(Authentication.class);
+        val authentication  = mock(Authentication.class);
         var securityContext = mock(SecurityContext.class);
         when(securityContext.getAuthentication()).thenReturn(authentication);
         SecurityContextHolder.setContext(securityContext);
     }
 
     private VaadinConstraintEnforcementService mockNextVaadinConstraintEnforcementService(Decision decision) {
-        var decisionEnforcementService = mock(VaadinConstraintEnforcementService.class);
-        var monoMock                   = Mono
+        val decisionEnforcementService = mock(VaadinConstraintEnforcementService.class);
+        val monoMock                   = Mono
                 .just(new AuthorizationDecision(decision, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, Value.UNDEFINED));
         when(decisionEnforcementService.enforceConstraintsOfDecision(any(), any(), any())).thenReturn(monoMock);
         return decisionEnforcementService;
     }
 
     private BeforeLeaveEvent mockBeforeLeaveEvent() {
-        var beforeLeaveEventMock = mock(BeforeLeaveEvent.class);
-        var locationMock         = mock(Location.class);
+        val beforeLeaveEventMock = mock(BeforeLeaveEvent.class);
+        val locationMock         = mock(Location.class);
         when(locationMock.getFirstSegment()).thenReturn("admin-page");
         doReturn(locationMock).when(beforeLeaveEventMock).getLocation();
-        var mockedUI = UIMock.getMockedUI();
+        val mockedUI = UIMock.getMockedUI();
         when(beforeLeaveEventMock.getUI()).thenReturn(mockedUI);
         doReturn(String.class).when(beforeLeaveEventMock).getNavigationTarget();
         return beforeLeaveEventMock;

@@ -47,12 +47,18 @@ import lombok.val;
 @Mojo(name = "report-coverage-information", defaultPhase = LifecyclePhase.VERIFY)
 public class ReportCoverageInformationMojo extends AbstractMojo {
 
+    static final String ERROR_BRANCH_COVERAGE_NOT_FULFILLED     = "Branch Coverage not fulfilled. Required: %.2f%%, Actual: %.2f%%.";
     static final String ERROR_CANNOT_REPORT_COVERAGE_DISABLED   = "Cannot report and validate SAPL code coverage requirements if coverage collection is disabled.";
+    static final String ERROR_CONDITION_RATIO_NOT_FULFILLED     = "Condition Hit Ratio not fulfilled. Required: %.2f%%, Actual: %.2f%%.";
+    static final String ERROR_COVERAGE_COLLECTION_DISABLED      = "Policy coverage collection is disabled.";
     static final String ERROR_COVERAGE_FILE_NOT_FOUND           = "Coverage file not found: %s";
     static final String ERROR_COVERAGE_THRESHOLDS_NOT_MET       = "One or more SAPL coverage thresholds not met. See build log for details.";
     static final String ERROR_FAILED_READING_COVERAGE_DATA      = "Failed reading coverage data from SAPL tests.";
     static final String ERROR_GENERATING_HTML_REPORT            = "Error generating HTML coverage report.";
     static final String ERROR_GENERATING_SONARQUBE_REPORT       = "Error generating SonarQube coverage report.";
+    static final String ERROR_POLICY_RATIO_NOT_FULFILLED        = "Policy Hit Ratio not fulfilled. Required: %.2f%%, Actual: %.2f%%.";
+    static final String ERROR_POLICY_SET_RATIO_NOT_FULFILLED    = "Policy Set Hit Ratio not fulfilled. Required: %.2f%%, Actual: %.2f%%.";
+    static final String ERROR_READING_COVERAGE_DATA             = "Error reading coverage data: %s";
     static final String ERROR_SAPL_TEST_REQUIREMENTS_NOT_PASSED = "SAPL test requirements not passed. Tests must be enabled.";
     static final String ERROR_TESTS_SKIPPED_BUT_ENFORCED        = "Tests were skipped, but the sapl-maven-plugin is configured to enforce tests to be run.";
     static final String ERROR_TESTS_SKIPPED_CAUSE               = "Build used '-Dmaven.test.skip=true' or '-DskipTests'. Set 'failOnDisabledTests' to false to allow this.";
@@ -107,7 +113,7 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
             return;
         }
 
-        var projectBuildDir = project != null ? project.getBuild().getDirectory() : null;
+        val projectBuildDir = project != null ? project.getBuild().getDirectory() : null;
         val baseDir         = PathHelper.resolveBaseDir(outputDir, projectBuildDir, getLog());
 
         AggregatedCoverageData coverage;
@@ -137,7 +143,7 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
     }
 
     private void logCoverageDisabledError() {
-        getLog().error("Policy coverage collection is disabled");
+        getLog().error(ERROR_COVERAGE_COLLECTION_DISABLED);
         getLog().error("Probable cause: sapl-maven-plugin executions block is misconfigured.");
         getLog().error("Please add the following to your plug-in configuration:");
         getLog().error("<executions>");
@@ -177,7 +183,7 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
     }
 
     private void logCoverageReadError(IOException e) {
-        getLog().error("Error reading coverage data: " + e.getMessage());
+        getLog().error(ERROR_READING_COVERAGE_DATA.formatted(e.getMessage()));
         getLog().error("Probable causes:");
         getLog().error(" - No tests of SAPL policies in this module.");
         getLog().error(" - Build skipped tests but sapl-maven-plugin is still executed.");
@@ -206,8 +212,7 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
                 coverage.getMatchedPolicySetCount(), setCount));
 
         if (ratio < policySetHitRatio) {
-            getLog().error("Policy Set Hit Ratio not fulfilled. Required: %.2f%%, Actual: %.2f%%"
-                    .formatted(policySetHitRatio, ratio));
+            getLog().error(ERROR_POLICY_SET_RATIO_NOT_FULFILLED.formatted(policySetHitRatio, ratio));
             return false;
         }
         return true;
@@ -225,8 +230,7 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
                 coverage.getMatchedStandalonePolicyCount(), policyCount));
 
         if (ratio < policyHitRatio) {
-            getLog().error("Policy Hit Ratio not fulfilled. Required: %.2f%%, Actual: %.2f%%".formatted(policyHitRatio,
-                    ratio));
+            getLog().error(ERROR_POLICY_RATIO_NOT_FULFILLED.formatted(policyHitRatio, ratio));
             return false;
         }
         return true;
@@ -237,8 +241,7 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
         getLog().info("Condition Hit Ratio: %.2f%%".formatted(ratio));
 
         if (ratio < policyConditionHitRatio) {
-            getLog().error("Condition Hit Ratio not fulfilled. Required: %.2f%%, Actual: %.2f%%"
-                    .formatted(policyConditionHitRatio, ratio));
+            getLog().error(ERROR_CONDITION_RATIO_NOT_FULFILLED.formatted(policyConditionHitRatio, ratio));
             return false;
         }
         return true;
@@ -253,8 +256,7 @@ public class ReportCoverageInformationMojo extends AbstractMojo {
         getLog().info("Branch Coverage: %.2f%%".formatted(ratio));
 
         if (ratio < branchCoverageRatio) {
-            getLog().error("Branch Coverage not fulfilled. Required: %.2f%%, Actual: %.2f%%"
-                    .formatted(branchCoverageRatio, ratio));
+            getLog().error(ERROR_BRANCH_COVERAGE_NOT_FULFILLED.formatted(branchCoverageRatio, ratio));
             return false;
         }
         return true;

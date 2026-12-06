@@ -37,6 +37,7 @@ import io.sapl.grammar.antlr.validation.SAPLValidator;
 import io.sapl.grammar.antlr.validation.ValidationError;
 import lombok.val;
 
+@DisplayName("SAPLValidator")
 class SAPLValidatorTests {
 
     static Stream<Arguments> attributesInSchema() {
@@ -57,7 +58,8 @@ class SAPLValidatorTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("attributesInSchema")
-    void whenAttributeInSchema_thenValidationError(String description, String policy) {
+    @DisplayName("when attribute in schema then validation error")
+    void whenAttributeInSchemaThenValidationError(String description, String policy) {
         val errors = validatePolicy(policy);
 
         assertThat(errors).as("Should detect attribute in schema: %s", description).extracting(ValidationError::message)
@@ -171,7 +173,8 @@ class SAPLValidatorTests {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("validPolicies")
-    void whenValidPolicy_thenNoValidationErrors(String description, String policy) {
+    @DisplayName("when valid policy then no validation errors")
+    void whenValidPolicyThenNoValidationErrors(String description, String policy) {
         val errors = validatePolicy(policy);
 
         assertThat(errors).as("Valid policy '%s' should have no validation errors", description).isEmpty();
@@ -180,7 +183,8 @@ class SAPLValidatorTests {
     // Validation Error Details Tests
 
     @Test
-    void whenValidationError_thenErrorContainsLineAndColumn() {
+    @DisplayName("when validation error then error contains line and column")
+    void whenValidationErrorThenErrorContainsLineAndColumn() {
         val policy = """
                 subject schema <time.now>
                 policy "test" permit
@@ -196,7 +200,8 @@ class SAPLValidatorTests {
     }
 
     @Test
-    void whenValidationError_thenToStringFormatsCorrectly() {
+    @DisplayName("when validation error then to string formats correctly")
+    void whenValidationErrorThenToStringFormatsCorrectly() {
         val policy = """
                 subject schema <time.now>
                 policy "test" permit

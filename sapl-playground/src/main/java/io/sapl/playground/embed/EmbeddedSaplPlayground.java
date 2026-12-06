@@ -52,7 +52,6 @@ import io.sapl.vaadin.lsp.JsonEditor;
 import io.sapl.vaadin.lsp.JsonEditorConfiguration;
 import io.sapl.vaadin.lsp.SaplEditorLsp;
 import io.sapl.vaadin.lsp.SaplEditorLspConfiguration;
-import java.util.concurrent.atomic.AtomicLong;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.springframework.context.ApplicationContext;
@@ -61,10 +60,12 @@ import reactor.core.Disposable;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.Serial;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Stripped-down embeddable SAPL playground for use as a web component on
@@ -102,9 +103,13 @@ public final class EmbeddedSaplPlayground extends Composite<VerticalLayout> {
     private static final String LABEL_OPEN_PLAYGROUND            = "Open in Playground";
     private static final String LABEL_STOP                       = "Stop";
 
-    private static final String MESSAGE_CANNOT_FORMAT_JSON   = "Cannot format invalid JSON.";
-    private static final String MESSAGE_FAILED_SUBSCRIBE     = "Failed to subscribe: ";
-    private static final String MESSAGE_INVALID_SUBSCRIPTION = "Invalid authorization subscription";
+    private static final String MESSAGE_CANNOT_FORMAT_JSON = "Cannot format invalid JSON.";
+
+    static final String ERROR_FAILED_SUBSCRIBE     = "Failed to subscribe: %s";
+    static final String ERROR_INVALID_SUBSCRIPTION = "Invalid authorization subscription.";
+    static final String ERROR_PDP_SUBSCRIPTION     = "Error in PDP subscription.";
+    static final String ERROR_READING_DECISION     = "Error reading decision.";
+    static final String ERROR_SUBSCRIPTION_FAILED  = "Failed to create subscription.";
 
     private static final String URL_HASH_PREFIX = "#permalink/";
 
@@ -146,7 +151,7 @@ public final class EmbeddedSaplPlayground extends Composite<VerticalLayout> {
     }
 
     @Serial
-    private void readObject(ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
         in.defaultReadObject();
         initializeTransientFields();
     }
@@ -473,7 +478,7 @@ public final class EmbeddedSaplPlayground extends Composite<VerticalLayout> {
 
         val subscription = parseSubscription();
         if (subscription == null) {
-            decisionEditor.setDocument("\"" + MESSAGE_INVALID_SUBSCRIPTION + "\"");
+            decisionEditor.setDocument(asJsonString(ERROR_INVALID_SUBSCRIPTION));
             stopSubscription();
             return;
         }
@@ -482,9 +487,9 @@ public final class EmbeddedSaplPlayground extends Composite<VerticalLayout> {
             activeSubscription = policyDecisionPoint.decide(subscription)
                     .subscribe(vote -> handleDecisionOnUiThread(vote, generation), this::handleSubscriptionError);
         } catch (IllegalStateException | IllegalArgumentException exception) {
-            log.error("Failed to create subscription", exception);
+            log.error(ERROR_SUBSCRIPTION_FAILED, exception);
             stopSubscription();
-            decisionEditor.setDocument("\"" + MESSAGE_FAILED_SUBSCRIBE + exception.getMessage() + "\"");
+            decisionEditor.setDocument(asJsonString(ERROR_FAILED_SUBSCRIBE.formatted(exception.getMessage())));
         }
     }
 
@@ -529,16 +534,20 @@ public final class EmbeddedSaplPlayground extends Composite<VerticalLayout> {
             val prettyJson = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(json);
             decisionEditor.setDocument(prettyJson);
         } catch (JacksonException exception) {
-            decisionEditor.setDocument("\"Error reading decision\"");
+            decisionEditor.setDocument(asJsonString(ERROR_READING_DECISION));
         }
     }
 
     private void handleSubscriptionError(Throwable error) {
-        log.error("Error in PDP subscription", error);
+        log.error(ERROR_PDP_SUBSCRIPTION, error);
         getUI().ifPresent(ui -> ui.access(() -> {
             stopSubscription();
-            decisionEditor.setDocument("\"" + MESSAGE_FAILED_SUBSCRIBE + error.getMessage() + "\"");
+            decisionEditor.setDocument(asJsonString(ERROR_FAILED_SUBSCRIBE.formatted(error.getMessage())));
         }));
+    }
+
+    private static String asJsonString(String text) {
+        return '"' + text + '"';
     }
 
     private AuthorizationSubscription parseSubscription() {

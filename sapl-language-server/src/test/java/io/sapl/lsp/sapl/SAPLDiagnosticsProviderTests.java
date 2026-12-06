@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 
+import lombok.val;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.Test;
 
 import io.sapl.lsp.core.ParsedDocument;
 
+@DisplayName("SAPLDiagnosticsProvider")
 class SAPLDiagnosticsProviderTests {
 
     private final SAPLDiagnosticsProvider provider = new SAPLDiagnosticsProvider();
@@ -36,14 +38,14 @@ class SAPLDiagnosticsProviderTests {
     @Test
     @DisplayName("when a parse error reports empty offending text then the diagnostic spans at least one character so the editor highlights it")
     void whenParseErrorHasEmptyOffendingTextThenDiagnosticIsVisible() {
-        var document = new StubParsedDocument(List.of(new ParsedDocument.ParseError(2, 4, "unexpected token", "")),
+        val document = new StubParsedDocument(List.of(new ParsedDocument.ParseError(2, 4, "unexpected token", "")),
                 List.of());
 
-        var diagnostics = provider.provideDiagnostics(document);
+        val diagnostics = provider.provideDiagnostics(document);
 
         assertThat(diagnostics).singleElement().satisfies(diagnostic -> {
-            var start = diagnostic.getRange().getStart();
-            var end   = diagnostic.getRange().getEnd();
+            val start = diagnostic.getRange().getStart();
+            val end   = diagnostic.getRange().getEnd();
             assertThat(start.getLine()).isEqualTo(1);
             assertThat(start.getCharacter()).isEqualTo(4);
             assertThat(end.getCharacter()).isGreaterThan(start.getCharacter());
@@ -53,14 +55,14 @@ class SAPLDiagnosticsProviderTests {
     @Test
     @DisplayName("when a validation error reports empty offending text then the diagnostic spans at least one character so the editor highlights it")
     void whenValidationErrorHasEmptyOffendingTextThenDiagnosticIsVisible() {
-        var document = new StubParsedDocument(List.of(),
+        val document = new StubParsedDocument(List.of(),
                 List.of(new ParsedDocument.ValidationError(3, 0, "invalid reference", "")));
 
-        var diagnostics = provider.provideDiagnostics(document);
+        val diagnostics = provider.provideDiagnostics(document);
 
         assertThat(diagnostics).singleElement().satisfies(diagnostic -> {
-            var start = diagnostic.getRange().getStart();
-            var end   = diagnostic.getRange().getEnd();
+            val start = diagnostic.getRange().getStart();
+            val end   = diagnostic.getRange().getEnd();
             assertThat(start.getLine()).isEqualTo(2);
             assertThat(end.getCharacter()).isGreaterThan(start.getCharacter());
         });
@@ -69,13 +71,13 @@ class SAPLDiagnosticsProviderTests {
     @Test
     @DisplayName("when an error reports a multi-character offending symbol then the diagnostic spans exactly that symbol's width")
     void whenOffendingSymbolHasWidthThenDiagnosticSpansThatWidth() {
-        var document = new StubParsedDocument(
+        val document = new StubParsedDocument(
                 List.of(new ParsedDocument.ParseError(1, 7, "unexpected token", "permitt")), List.of());
 
-        var diagnostics = provider.provideDiagnostics(document);
+        val diagnostics = provider.provideDiagnostics(document);
 
         assertThat(diagnostics).singleElement().satisfies(diagnostic -> {
-            var range = diagnostic.getRange();
+            val range = diagnostic.getRange();
             assertThat(range.getStart().getCharacter()).isEqualTo(7);
             assertThat(range.getEnd().getCharacter()).isEqualTo(14);
         });
@@ -84,13 +86,13 @@ class SAPLDiagnosticsProviderTests {
     @Test
     @DisplayName("when an import names more than library and name then the editor marks the imported name")
     void whenImportHasThreeSegmentsThenDiagnosticMarksImportedName() {
-        var document = new SAPLParsedDocument("test.sapl", """
+        val document = new SAPLParsedDocument("test.sapl", """
                 import filter.blacken
                 import a.b.c
                 policy "p" permit c(1);
                 """);
 
-        var diagnostics = provider.provideDiagnostics(document);
+        val diagnostics = provider.provideDiagnostics(document);
 
         assertThat(diagnostics).singleElement().satisfies(diagnostic -> {
             assertThat(diagnostic.getMessage().getLeft()).isEqualTo(ERROR_INVALID_IMPORT.formatted("a.b.c"));

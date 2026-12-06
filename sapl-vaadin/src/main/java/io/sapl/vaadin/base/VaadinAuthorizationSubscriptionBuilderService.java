@@ -17,6 +17,7 @@
  */
 package io.sapl.vaadin.base;
 
+import lombok.val;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.EvaluationException;
 import org.springframework.expression.Expression;
@@ -75,7 +76,7 @@ public class VaadinAuthorizationSubscriptionBuilderService {
         // sent over the wire to the PDP
         ObjectNode subject = mapper.valueToTree(authentication);
         subject.remove("credentials");
-        var principal = subject.get("principal");
+        val principal = subject.get("principal");
         if (principal instanceof ObjectNode objectNode)
             objectNode.remove("password");
 
@@ -111,7 +112,7 @@ public class VaadinAuthorizationSubscriptionBuilderService {
      * @return JSON representation of class metadata
      */
     public static JsonNode serializeTargetClassDescription(Class<?> clazz) {
-        var result = JSON.objectNode();
+        val result = JSON.objectNode();
         result.set("name", JSON.stringNode(clazz.getName()));
         result.set("canonicalName", JSON.stringNode(clazz.getCanonicalName()));
         result.set("typeName", JSON.stringNode(clazz.getTypeName()));

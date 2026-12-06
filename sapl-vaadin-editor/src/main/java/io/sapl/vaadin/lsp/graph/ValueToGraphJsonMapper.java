@@ -64,6 +64,27 @@ public class ValueToGraphJsonMapper {
         return toGraphJsonNode(value).toString();
     }
 
+    /**
+     * Converts a Value to a pretty-printed JSON string suitable for graph
+     * visualization. All Value types are supported,
+     * including UndefinedValue and ErrorValue.
+     *
+     * @param value
+     * the value to convert
+     *
+     * @return pretty-printed JSON string representation
+     */
+    public static String toPrettyJsonString(Value value) {
+        try {
+            val json = toGraphJsonNode(value);
+            return OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(json);
+        } catch (Exception exception) {
+            // toGraphJsonNode can reject a null or over-deep Value. Never let that
+            // escape the editor's pretty-printer.
+            return String.valueOf(value);
+        }
+    }
+
     private static JsonNode toGraphJsonNode(Value value) {
         return switch (value) {
         case UndefinedValue ignored -> undefinedMarker();
@@ -86,27 +107,6 @@ public class ValueToGraphJsonMapper {
             node.put("location", error.location().toString());
         }
         return node;
-    }
-
-    /**
-     * Converts a Value to a pretty-printed JSON string suitable for graph
-     * visualization. All Value types are supported,
-     * including UndefinedValue and ErrorValue.
-     *
-     * @param value
-     * the value to convert
-     *
-     * @return pretty-printed JSON string representation
-     */
-    public static String toPrettyJsonString(Value value) {
-        try {
-            val json = toGraphJsonNode(value);
-            return OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(json);
-        } catch (Exception exception) {
-            // toGraphJsonNode can reject a null or over-deep Value. Never let that
-            // escape the editor's pretty-printer.
-            return String.valueOf(value);
-        }
     }
 
 }

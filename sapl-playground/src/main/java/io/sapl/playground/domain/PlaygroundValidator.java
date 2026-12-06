@@ -48,6 +48,12 @@ public class PlaygroundValidator implements Serializable {
     @Serial
     private static final long serialVersionUID = SaplVersion.VERSION_UID;
 
+    static final String ERROR_INVALID_AUTHORIZATION_SUBSCRIPTION = "Invalid Authorization Subscription.";
+    static final String ERROR_INVALID_VARIABLES_JSON             = "Invalid JSON. Last valid will be used.";
+    static final String ERROR_INVALID_VARIABLE_NAMES             = "Invalid variable names found: %d error(s).";
+    static final String ERROR_MISSING_MANDATORY_FIELDS           = "Missing mandatory fields: %s.";
+    static final String ERROR_NOT_A_JSON_OBJECT                  = "Must be a JSON Object.";
+
     /*
      * Maximum length for variable names. Prevents excessively long identifiers.
      */
@@ -79,15 +85,14 @@ public class PlaygroundValidator implements Serializable {
      * @return validation result with status and descriptive message
      */
     public ValidationResult validateVariablesJson(String jsonContent) {
-        val objectOrError = parseAndValidateJsonObject(jsonContent, "Invalid JSON. Last valid will be used.");
+        val objectOrError = parseAndValidateJsonObject(jsonContent, ERROR_INVALID_VARIABLES_JSON);
         if (objectOrError.isInvalid()) {
             return objectOrError.error();
         }
 
         val invalidNames = countInvalidVariableNames(objectOrError.object());
         if (invalidNames > 0) {
-            val message = "Invalid variable names found: " + invalidNames + " error(s)";
-            return ValidationResult.error(message);
+            return ValidationResult.error(ERROR_INVALID_VARIABLE_NAMES.formatted(invalidNames));
         }
 
         return ValidationResult.success();
@@ -105,15 +110,14 @@ public class PlaygroundValidator implements Serializable {
      * @return validation result with status and descriptive message
      */
     public ValidationResult validateAuthorizationSubscription(String jsonContent) {
-        val objectOrError = parseAndValidateJsonObject(jsonContent, "Invalid Authorization Subscription.");
+        val objectOrError = parseAndValidateJsonObject(jsonContent, ERROR_INVALID_AUTHORIZATION_SUBSCRIPTION);
         if (objectOrError.isInvalid()) {
             return objectOrError.error();
         }
 
         val missingFields = findMissingMandatoryFields(objectOrError.object());
         if (!missingFields.isEmpty()) {
-            val message = "Missing mandatory fields: " + String.join(", ", missingFields);
-            return ValidationResult.error(message);
+            return ValidationResult.error(ERROR_MISSING_MANDATORY_FIELDS.formatted(String.join(", ", missingFields)));
         }
 
         return ValidationResult.success();
@@ -179,7 +183,7 @@ public class PlaygroundValidator implements Serializable {
         return switch (Value.ofJson(jsonContent)) {
         case ObjectValue object -> new ObjectOrError(object);
         case ErrorValue ignored -> new ObjectOrError(ValidationResult.error(errorMessage));
-        default                 -> new ObjectOrError(ValidationResult.error("Must be a JSON Object"));
+        default                 -> new ObjectOrError(ValidationResult.error(ERROR_NOT_A_JSON_OBJECT));
         };
     }
 

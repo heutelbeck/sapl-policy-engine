@@ -17,6 +17,7 @@
  */
 package io.sapl.playground.config;
 
+import lombok.val;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import io.sapl.api.attributes.AttributeAccessContext;
@@ -59,6 +60,12 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Optional;
 
+/**
+ * Spring configuration of the playground. Provides the function libraries and
+ * policy information points of the playground. Every policy information point
+ * that would reach an external data source is replaced by one that returns an
+ * error.
+ */
 @Configuration
 public class PlaygroundConfiguration {
 
@@ -73,8 +80,8 @@ public class PlaygroundConfiguration {
 
     @Bean
     FunctionBroker functionBroker() {
-        var broker = new DefaultFunctionBroker();
-        for (var library : DefaultLibraries.defaults()) {
+        val broker = new DefaultFunctionBroker();
+        for (val library : DefaultLibraries.defaults()) {
             broker.load(library);
         }
         broker.load(new GeographicFunctionLibrary());
@@ -86,13 +93,13 @@ public class PlaygroundConfiguration {
     @Bean
     PolicyInformationPointAttributeBroker policyInformationPointAttributeBroker(JsonMapper mapper,
             InMemoryAttributeRepository inMemoryAttributeRepository) {
-        var clock     = Clock.systemUTC();
-        var scheduler = new RealTimeScheduler(clock);
-        var webClient = new DummyBlockingWebClient(mapper, HttpClient.newHttpClient());
-        var mqtt      = new DummySaplMqttClient(clock, scheduler);
-        var keys      = new DummyJWTKeyProvider(clock);
+        val clock     = Clock.systemUTC();
+        val scheduler = new RealTimeScheduler(clock);
+        val webClient = new DummyBlockingWebClient(mapper, HttpClient.newHttpClient());
+        val mqtt      = new DummySaplMqttClient(clock, scheduler);
+        val keys      = new DummyJWTKeyProvider(clock);
 
-        var broker = new PolicyInformationPointAttributeBroker(inMemoryAttributeRepository);
+        val broker = new PolicyInformationPointAttributeBroker(inMemoryAttributeRepository);
         broker.load(new TimePolicyInformationPoint(clock, scheduler));
         broker.load(new HttpPolicyInformationPoint(webClient));
         broker.load(new TraccarPolicyInformationPoint(webClient));
@@ -120,7 +127,7 @@ public class PlaygroundConfiguration {
 
     @Bean
     DocumentationBundle documentationBundle() {
-        var libraries = new ArrayList<LibraryDocumentation>();
+        val libraries = new ArrayList<LibraryDocumentation>();
         DefaultLibraries.defaults().stream()
                 .map(library -> LibraryDocumentationExtractor.extractFunctionLibrary(library.getClass()))
                 .forEach(libraries::add);
@@ -136,7 +143,15 @@ public class PlaygroundConfiguration {
         return new DocumentationBundle(libraries);
     }
 
+    /**
+     * Key provider that never fetches a public key from a key server.
+     */
     public static class DummyJWTKeyProvider extends JWTKeyProvider {
+        /**
+         * Creates the key provider.
+         *
+         * @param clock the clock for key expiry
+         */
         public DummyJWTKeyProvider(Clock clock) {
             super(clock);
         }
@@ -147,7 +162,16 @@ public class PlaygroundConfiguration {
         }
     }
 
+    /**
+     * MQTT client that blocks every broker connection.
+     */
     public static class DummySaplMqttClient extends SaplMqttClient {
+        /**
+         * Creates the MQTT client.
+         *
+         * @param clock the clock of the client
+         * @param scheduler the scheduler of the client
+         */
         public DummySaplMqttClient(Clock clock, TimeScheduler scheduler) {
             super(clock, scheduler);
         }
@@ -159,8 +183,17 @@ public class PlaygroundConfiguration {
         }
     }
 
+    /**
+     * Web client that blocks every HTTP request and web socket connection.
+     */
     public static class DummyBlockingWebClient extends BlockingWebClient {
 
+        /**
+         * Creates the web client.
+         *
+         * @param mapper the JSON mapper of the client
+         * @param httpClient the HTTP client, which is never used for a request
+         */
         public DummyBlockingWebClient(JsonMapper mapper, HttpClient httpClient) {
             super(mapper, httpClient);
         }

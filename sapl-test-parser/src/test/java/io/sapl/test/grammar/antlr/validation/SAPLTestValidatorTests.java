@@ -47,7 +47,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("valid document produces no errors")
-    void whenValidDocument_thenNoErrors() {
+    void whenValidDocumentThenNoErrors() {
         val document = """
                 requirement "Cthulhu Access Control" {
                     scenario "tentacle access granted"
@@ -63,7 +63,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("duplicate requirement names produce error")
-    void whenDuplicateRequirementNames_thenError() {
+    void whenDuplicateRequirementNamesThenError() {
         val document = """
                 requirement "Arkham Horror" {
                     scenario "first scenario"
@@ -85,7 +85,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("duplicate scenario names produce error")
-    void whenDuplicateScenarioNames_thenError() {
+    void whenDuplicateScenarioNamesThenError() {
         val document = """
                 requirement "Miskatonic University" {
                     scenario "library access"
@@ -105,7 +105,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("verification count of one produces no error")
-    void whenVerificationCountIsOne_thenNoError() {
+    void whenVerificationCountIsOneThenNoError() {
         val document = """
                 requirement "Function Call Count" {
                     given
@@ -125,7 +125,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("multiple amount of two produces no error")
-    void whenMultipleAmountIsTwo_thenNoError() {
+    void whenMultipleAmountIsTwoThenNoError() {
         val document = """
                 requirement "Function Call Count" {
                     given
@@ -145,7 +145,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("invalid regex produces error")
-    void whenInvalidRegex_thenError() {
+    void whenInvalidRegexThenError() {
         val document = """
                 requirement "Pattern Matching" {
                     scenario "bad regex"
@@ -162,7 +162,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("valid regex produces no error")
-    void whenValidRegex_thenNoError() {
+    void whenValidRegexThenNoError() {
         val document = """
                 requirement "Pattern Matching" {
                     scenario "good regex"
@@ -229,7 +229,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("string length of zero produces error")
-    void whenStringLengthZero_thenError() {
+    void whenStringLengthZeroThenError() {
         val document = """
                 requirement "String Length" {
                     scenario "zero length"
@@ -246,7 +246,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("positive string length produces no error")
-    void whenStringLengthPositive_thenNoError() {
+    void whenStringLengthPositiveThenNoError() {
         val document = """
                 requirement "String Length" {
                     scenario "positive length"
@@ -262,7 +262,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("null context produces empty errors")
-    void whenNullContext_thenEmptyErrors() {
+    void whenNullContextThenEmptyErrors() {
         val errors = validator.validate(null);
 
         assertThat(errors).isEmpty();
@@ -270,7 +270,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("multiple errors in document are all reported")
-    void whenMultipleErrorsInDocument_thenAllErrorsReported() {
+    void whenMultipleErrorsInDocumentThenAllErrorsReported() {
         val document = """
                 requirement "Eldritch Chaos" {
                     scenario "chaos scenario"
@@ -288,7 +288,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("duplicate scenario names across different requirements produce no error")
-    void whenDuplicateScenarioNamesAcrossDifferentRequirements_thenNoError() {
+    void whenDuplicateScenarioNamesAcrossDifferentRequirementsThenNoError() {
         val document = """
                 requirement "First Requirement" {
                     scenario "common name"
@@ -309,7 +309,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("verification count of zero produces no error")
-    void whenVerificationCountIsZero_thenNoError() {
+    void whenVerificationCountIsZeroThenNoError() {
         val document = """
                 requirement "Zero Amount" {
                     given
@@ -329,7 +329,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("large valid amount produces no error")
-    void whenLargeValidAmount_thenNoError() {
+    void whenLargeValidAmountThenNoError() {
         val document = """
                 requirement "Large Amount" {
                     given
@@ -349,7 +349,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("zero repetition count in expect block produces error")
-    void whenZeroRepetitionInExpectBlock_thenError() {
+    void whenZeroRepetitionInExpectBlockThenError() {
         val document = """
                 requirement "Expect Amount" {
                     scenario "invalid expect count"
@@ -367,7 +367,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("regex whose unescaped form is an invalid pattern produces error")
-    void whenRegexUnescapesToInvalidPattern_thenError() {
+    void whenRegexUnescapesToInvalidPatternThenError() {
         val document = """
                 requirement "Pattern Matching" {
                     scenario "unicode escape to bracket"
@@ -384,7 +384,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("regex with backslash escape that unescapes to a valid pattern produces no error")
-    void whenRegexUnescapesToValidPattern_thenNoError() {
+    void whenRegexUnescapesToValidPatternThenNoError() {
         val document = """
                 requirement "Pattern Matching" {
                     scenario "escaped digit class"
@@ -400,7 +400,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("empty regex produces no error")
-    void whenEmptyRegex_thenNoError() {
+    void whenEmptyRegexThenNoError() {
         val document = """
                 requirement "Empty Regex" {
                     scenario "empty pattern"
@@ -416,7 +416,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("complex document with multiple requirements and scenarios runs all validations")
-    void whenComplexDocumentWithMultipleRequirementsAndScenarios_thenAllValidationsRun() {
+    void whenComplexDocumentWithMultipleRequirementsAndScenariosThenAllValidationsRun() {
         val document = """
                 requirement "Arkham Access" {
                     given
@@ -454,7 +454,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("triple duplicate requirement names produce two errors")
-    void whenTripleDuplicateRequirementNames_thenTwoErrors() {
+    void whenTripleDuplicateRequirementNamesThenTwoErrors() {
         val document = """
                 requirement "Duplicate" {
                     scenario "first"
@@ -481,7 +481,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("triple duplicate scenario names produce two errors")
-    void whenTripleDuplicateScenarioNames_thenTwoErrors() {
+    void whenTripleDuplicateScenarioNamesThenTwoErrors() {
         val document = """
                 requirement "Triple Duplicate Scenarios" {
                     scenario "same name"
@@ -504,7 +504,7 @@ class SAPLTestValidatorTests {
 
     @Test
     @DisplayName("document with all new syntax produces no errors")
-    void whenDocumentWithAllNewSyntax_thenNoErrors() {
+    void whenDocumentWithAllNewSyntaxThenNoErrors() {
         val document = """
                 requirement "New Syntax Test" {
                     given

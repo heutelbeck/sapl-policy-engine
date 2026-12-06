@@ -92,6 +92,11 @@ public final class MockingAttributeBroker implements AttributeBroker {
     private final AtomicLong                                       sequenceCounter      = new AtomicLong(0);
     private AttributeBroker                                        delegate;
 
+    /**
+     * Sets the broker that serves attributes for which no mock is registered.
+     *
+     * @param delegate the broker for attributes without a mock
+     */
     public void setDelegate(AttributeBroker delegate) {
         this.delegate = delegate;
     }
@@ -101,6 +106,8 @@ public final class MockingAttributeBroker implements AttributeBroker {
      * subscriptions whose dep set contains keys with this name leave
      * those keys unbound (gate stays closed for that key) until a
      * publish-equivalent value arrives.
+     *
+     * @param attributeName the fully qualified attribute name
      */
     public synchronized void register(String attributeName) {
         registeredPips.put(attributeName, null);
@@ -110,16 +117,39 @@ public final class MockingAttributeBroker implements AttributeBroker {
      * Register a non-mock PIP for {@code attributeName} with an
      * initial value. Subscriptions whose dep set contains keys with
      * this name see the initial value in the mailbox at bind time.
+     *
+     * @param attributeName the fully qualified attribute name
+     * @param initialValue the value bound before the first publication
      */
     public synchronized void register(String attributeName, Value initialValue) {
         registeredPips.put(attributeName, initialValue);
     }
 
+    /**
+     * Registers a mock for an environment attribute without an initial value.
+     *
+     * @param mockId the unique ID used to emit values to the mock
+     * @param attributeName the fully qualified attribute name
+     * @param arguments the argument matchers created via args()
+     * @throws IllegalArgumentException if the mock ID is blank or already
+     * registered, or the arguments were not created via args()
+     */
     public synchronized void mockEnvironmentAttribute(@NonNull String mockId, @NonNull String attributeName,
             @NonNull SaplTestFixture.Parameters arguments) {
         mockEnvironmentAttribute(mockId, attributeName, arguments, null);
     }
 
+    /**
+     * Registers a mock for an environment attribute.
+     *
+     * @param mockId the unique ID used to emit values to the mock
+     * @param attributeName the fully qualified attribute name
+     * @param arguments the argument matchers created via args()
+     * @param initialValue the value of the mock before the first emission, or
+     * null for none
+     * @throws IllegalArgumentException if the mock ID is blank or already
+     * registered, or the arguments were not created via args()
+     */
     public synchronized void mockEnvironmentAttribute(@NonNull String mockId, @NonNull String attributeName,
             @NonNull SaplTestFixture.Parameters arguments, Value initialValue) {
         validateMockId(mockId);
@@ -129,11 +159,35 @@ public final class MockingAttributeBroker implements AttributeBroker {
         registerMock(attributeName, new AttributeMock(mockId, null, matchers, true), initialValue);
     }
 
+    /**
+     * Registers a mock for an entity attribute without an initial value.
+     *
+     * @param mockId the unique ID used to emit values to the mock
+     * @param attributeName the fully qualified attribute name
+     * @param entityMatcher the matcher for the entity the attribute is accessed
+     * on
+     * @param arguments the argument matchers created via args()
+     * @throws IllegalArgumentException if the mock ID is blank or already
+     * registered, or the arguments were not created via args()
+     */
     public synchronized void mockAttribute(@NonNull String mockId, @NonNull String attributeName,
             @NonNull ArgumentMatcher entityMatcher, @NonNull SaplTestFixture.Parameters arguments) {
         mockAttribute(mockId, attributeName, entityMatcher, arguments, null);
     }
 
+    /**
+     * Registers a mock for an entity attribute.
+     *
+     * @param mockId the unique ID used to emit values to the mock
+     * @param attributeName the fully qualified attribute name
+     * @param entityMatcher the matcher for the entity the attribute is accessed
+     * on
+     * @param arguments the argument matchers created via args()
+     * @param initialValue the value of the mock before the first emission, or
+     * null for none
+     * @throws IllegalArgumentException if the mock ID is blank or already
+     * registered, or the arguments were not created via args()
+     */
     public synchronized void mockAttribute(@NonNull String mockId, @NonNull String attributeName,
             @NonNull ArgumentMatcher entityMatcher, @NonNull SaplTestFixture.Parameters arguments, Value initialValue) {
         validateMockId(mockId);
@@ -143,6 +197,13 @@ public final class MockingAttributeBroker implements AttributeBroker {
         registerMock(attributeName, new AttributeMock(mockId, entityMatcher, matchers, false), initialValue);
     }
 
+    /**
+     * Emits a new value for a mock to every subscription bound to it.
+     *
+     * @param mockId the ID of the mock
+     * @param value the value to emit
+     * @throws IllegalStateException if no mock is registered with the ID
+     */
     public void emit(@NonNull String mockId, @NonNull Value value) {
         List<SubscriptionImpl> toFire;
         synchronized (this) {
@@ -209,15 +270,30 @@ public final class MockingAttributeBroker implements AttributeBroker {
         registeredPips.clear();
     }
 
+    /**
+     * Checks whether a mock is registered with an ID.
+     *
+     * @param mockId the ID of the mock
+     * @return true if a mock is registered with the ID
+     */
     public synchronized boolean hasMock(String mockId) {
         return mocksById.containsKey(mockId);
     }
 
+    /**
+     * Checks whether at least one mock is registered for an attribute.
+     *
+     * @param attributeName the fully qualified attribute name
+     * @return true if a mock is registered for the attribute
+     */
     public synchronized boolean hasMockForAttribute(String attributeName) {
         val list = mocksByName.get(attributeName);
         return list != null && !list.isEmpty();
     }
 
+    /**
+     * Removes all mocks and all recorded invocations.
+     */
     public synchronized void clearAllMocks() {
         mocksById.clear();
         mocksByName.clear();
@@ -225,19 +301,45 @@ public final class MockingAttributeBroker implements AttributeBroker {
         clearInvocations();
     }
 
+    /**
+     * Removes all recorded invocations.
+     */
     public void clearInvocations() {
         invocations.clear();
         sequenceCounter.set(0);
     }
 
+    /**
+     * Returns all recorded invocations.
+     *
+     * @return the recorded invocations in the order they occurred
+     */
     public List<AttributeInvocationRecord> getInvocations() {
         return List.copyOf(invocations);
     }
 
+    /**
+     * Returns the recorded invocations of an attribute.
+     *
+     * @param attributeName the fully qualified attribute name
+     * @return the recorded invocations of the attribute in the order they
+     * occurred
+     */
     public List<AttributeInvocationRecord> getInvocations(String attributeName) {
         return invocations.stream().filter(r -> r.attributeName().equals(attributeName)).toList();
     }
 
+    /**
+     * Verifies how often an environment attribute was invoked with matching
+     * arguments.
+     *
+     * @param attributeName the fully qualified attribute name
+     * @param arguments the argument matchers created via args()
+     * @param times the expected number of invocations
+     * @throws IllegalArgumentException if the arguments were not created via
+     * args()
+     * @throws MockVerificationError if the number of invocations does not match
+     */
     public void verifyEnvironmentAttribute(@NonNull String attributeName, @NonNull SaplTestFixture.Parameters arguments,
             @NonNull Times times) {
         if (!(arguments instanceof ArgumentMatchers(List<ArgumentMatcher> matchers))) {
@@ -249,6 +351,18 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
     }
 
+    /**
+     * Verifies how often an entity attribute was invoked with a matching entity
+     * and matching arguments.
+     *
+     * @param attributeName the fully qualified attribute name
+     * @param entityMatcher the matcher for the entity
+     * @param arguments the argument matchers created via args()
+     * @param times the expected number of invocations
+     * @throws IllegalArgumentException if the arguments were not created via
+     * args()
+     * @throws MockVerificationError if the number of invocations does not match
+     */
     public void verifyAttribute(@NonNull String attributeName, @NonNull ArgumentMatcher entityMatcher,
             @NonNull SaplTestFixture.Parameters arguments, @NonNull Times times) {
         if (!(arguments instanceof ArgumentMatchers(List<ArgumentMatcher> matchers))) {
@@ -260,11 +374,28 @@ public final class MockingAttributeBroker implements AttributeBroker {
         }
     }
 
+    /**
+     * Verifies that an environment attribute was invoked at least once with
+     * matching arguments.
+     *
+     * @param attributeName the fully qualified attribute name
+     * @param arguments the argument matchers created via args()
+     * @throws MockVerificationError if the attribute was never invoked
+     */
     public void verifyEnvironmentAttributeCalled(@NonNull String attributeName,
             @NonNull SaplTestFixture.Parameters arguments) {
         verifyEnvironmentAttribute(attributeName, arguments, Times.atLeast(1));
     }
 
+    /**
+     * Verifies that an entity attribute was invoked at least once with a
+     * matching entity and matching arguments.
+     *
+     * @param attributeName the fully qualified attribute name
+     * @param entityMatcher the matcher for the entity
+     * @param arguments the argument matchers created via args()
+     * @throws MockVerificationError if the attribute was never invoked
+     */
     public void verifyAttributeCalled(@NonNull String attributeName, @NonNull ArgumentMatcher entityMatcher,
             @NonNull SaplTestFixture.Parameters arguments) {
         verifyAttribute(attributeName, entityMatcher, arguments, Times.atLeast(1));

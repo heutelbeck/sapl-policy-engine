@@ -65,6 +65,8 @@ public class Matchers {
 
     /**
      * Matches any value.
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher any() {
         return new ArgumentMatcher.Any();
@@ -74,6 +76,7 @@ public class Matchers {
      * Matches a specific exact value.
      *
      * @param expected the expected value
+     * @return the argument matcher
      */
     public static ArgumentMatcher eq(Value expected) {
         return new ArgumentMatcher.Exact(expected);
@@ -83,6 +86,7 @@ public class Matchers {
      * Matches values satisfying a predicate.
      *
      * @param predicate the predicate to test
+     * @return the argument matcher
      */
     public static ArgumentMatcher matching(Predicate<Value> predicate) {
         return new ArgumentMatcher.Predicated(predicate);
@@ -90,6 +94,8 @@ public class Matchers {
 
     /**
      * Matches null values (NullValue).
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher isNull() {
         return matching(NullValue.class::isInstance);
@@ -99,6 +105,7 @@ public class Matchers {
      * Negates a matcher. Matches when the wrapped matcher does not match.
      *
      * @param matcher the matcher to negate
+     * @return the argument matcher
      */
     public static ArgumentMatcher not(@NonNull ArgumentMatcher matcher) {
         return matching(v -> !matcher.matches(v));
@@ -108,10 +115,11 @@ public class Matchers {
      * Matches when all provided matchers match.
      *
      * @param matchers the matchers that must all match
+     * @return the argument matcher
      */
     public static ArgumentMatcher allOf(@NonNull ArgumentMatcher... matchers) {
         return matching(v -> {
-            for (var matcher : matchers) {
+            for (val matcher : matchers) {
                 if (!matcher.matches(v)) {
                     return false;
                 }
@@ -124,10 +132,11 @@ public class Matchers {
      * Matches when at least one of the provided matchers matches.
      *
      * @param matchers the matchers where at least one must match
+     * @return the argument matcher
      */
     public static ArgumentMatcher anyOf(@NonNull ArgumentMatcher... matchers) {
         return matching(v -> {
-            for (var matcher : matchers) {
+            for (val matcher : matchers) {
                 if (matcher.matches(v)) {
                     return true;
                 }
@@ -138,6 +147,8 @@ public class Matchers {
 
     /**
      * Matches any text value.
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher anyText() {
         return matching(TextValue.class::isInstance);
@@ -145,6 +156,8 @@ public class Matchers {
 
     /**
      * Matches any number value.
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher anyNumber() {
         return matching(NumberValue.class::isInstance);
@@ -152,6 +165,8 @@ public class Matchers {
 
     /**
      * Matches any boolean value.
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher anyBoolean() {
         return matching(BooleanValue.class::isInstance);
@@ -159,6 +174,8 @@ public class Matchers {
 
     /**
      * Matches any object value.
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher anyObject() {
         return matching(ObjectValue.class::isInstance);
@@ -166,6 +183,8 @@ public class Matchers {
 
     /**
      * Matches any array value.
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher anyArray() {
         return matching(ArrayValue.class::isInstance);
@@ -175,6 +194,7 @@ public class Matchers {
      * Matches text values containing the specified substring (case-sensitive).
      *
      * @param substring the substring to search for
+     * @return the argument matcher
      */
     public static ArgumentMatcher textContaining(@NonNull String substring) {
         return matching(v -> v instanceof TextValue(String value) && value.contains(substring));
@@ -184,9 +204,10 @@ public class Matchers {
      * Matches text values containing the specified substring (case-insensitive).
      *
      * @param substring the substring to search for
+     * @return the argument matcher
      */
     public static ArgumentMatcher textContainingIgnoreCase(@NonNull String substring) {
-        var lowerSubstring = substring.toLowerCase();
+        val lowerSubstring = substring.toLowerCase();
         return matching(v -> v instanceof TextValue(String value) && value.toLowerCase().contains(lowerSubstring));
     }
 
@@ -194,6 +215,7 @@ public class Matchers {
      * Matches text values starting with the specified prefix (case-sensitive).
      *
      * @param prefix the prefix
+     * @return the argument matcher
      */
     public static ArgumentMatcher textStartingWith(@NonNull String prefix) {
         return matching(v -> v instanceof TextValue(String value) && value.startsWith(prefix));
@@ -203,9 +225,10 @@ public class Matchers {
      * Matches text values starting with the specified prefix (case-insensitive).
      *
      * @param prefix the prefix
+     * @return the argument matcher
      */
     public static ArgumentMatcher textStartingWithIgnoreCase(@NonNull String prefix) {
-        var lowerPrefix = prefix.toLowerCase();
+        val lowerPrefix = prefix.toLowerCase();
         return matching(v -> v instanceof TextValue(String value) && value.toLowerCase().startsWith(lowerPrefix));
     }
 
@@ -213,6 +236,7 @@ public class Matchers {
      * Matches text values ending with the specified suffix (case-sensitive).
      *
      * @param suffix the suffix
+     * @return the argument matcher
      */
     public static ArgumentMatcher textEndingWith(@NonNull String suffix) {
         return matching(v -> v instanceof TextValue(String value) && value.endsWith(suffix));
@@ -222,9 +246,10 @@ public class Matchers {
      * Matches text values ending with the specified suffix (case-insensitive).
      *
      * @param suffix the suffix
+     * @return the argument matcher
      */
     public static ArgumentMatcher textEndingWithIgnoreCase(@NonNull String suffix) {
-        var lowerSuffix = suffix.toLowerCase();
+        val lowerSuffix = suffix.toLowerCase();
         return matching(v -> v instanceof TextValue(String value) && value.toLowerCase().endsWith(lowerSuffix));
     }
 
@@ -232,6 +257,7 @@ public class Matchers {
      * Matches text values equal to the expected text (case-insensitive).
      *
      * @param expected the expected text
+     * @return the argument matcher
      */
     public static ArgumentMatcher textEqualsIgnoreCase(@NonNull String expected) {
         return matching(v -> v instanceof TextValue(String value) && value.equalsIgnoreCase(expected));
@@ -256,6 +282,8 @@ public class Matchers {
 
     /**
      * Matches empty text values (length 0).
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher textIsEmpty() {
         return matching(v -> v instanceof TextValue(String value) && value.isEmpty());
@@ -263,6 +291,8 @@ public class Matchers {
 
     /**
      * Matches blank text values (empty or only whitespace).
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher textIsBlank() {
         return matching(v -> v instanceof TextValue(String value) && value.isBlank());
@@ -272,6 +302,7 @@ public class Matchers {
      * Matches text values with the specified length.
      *
      * @param length the expected length
+     * @return the argument matcher
      */
     public static ArgumentMatcher textHasLength(int length) {
         return matching(v -> v instanceof TextValue(String value) && value.length() == length);
@@ -285,6 +316,7 @@ public class Matchers {
      * but not "World says Hello".
      *
      * @param substrings the substrings that must appear in order
+     * @return the argument matcher
      */
     public static ArgumentMatcher textContainsInOrder(@NonNull String... substrings) {
         return matching(v -> {
@@ -292,7 +324,7 @@ public class Matchers {
                 return false;
             }
             int lastIndex = 0;
-            for (var substring : substrings) {
+            for (val substring : substrings) {
                 int index = s.indexOf(substring, lastIndex);
                 if (index < 0) {
                     return false;
@@ -310,9 +342,10 @@ public class Matchers {
      * and leading/trailing whitespace is ignored.
      *
      * @param expected the expected text (whitespace will also be compressed)
+     * @return the argument matcher
      */
     public static ArgumentMatcher textEqualsCompressingWhitespace(@NonNull String expected) {
-        var normalizedExpected = compressWhitespace(expected);
+        val normalizedExpected = compressWhitespace(expected);
         return matching(
                 v -> v instanceof TextValue(String value) && compressWhitespace(value).equals(normalizedExpected));
     }
@@ -325,6 +358,7 @@ public class Matchers {
      * Matches number values equal to the specified value.
      *
      * @param expected the expected number
+     * @return the argument matcher
      */
     public static ArgumentMatcher numberEqualTo(long expected) {
         return matching(
@@ -335,6 +369,7 @@ public class Matchers {
      * Matches number values equal to the specified value.
      *
      * @param expected the expected number
+     * @return the argument matcher
      */
     public static ArgumentMatcher numberEqualTo(double expected) {
         return matching(v -> v instanceof NumberValue(BigDecimal value) && value.doubleValue() == expected);
@@ -344,6 +379,7 @@ public class Matchers {
      * Matches number values equal to the specified BigDecimal value.
      *
      * @param expected the expected number
+     * @return the argument matcher
      */
     public static ArgumentMatcher numberEqualTo(@NonNull BigDecimal expected) {
         return matching(v -> v instanceof NumberValue(BigDecimal value)
@@ -354,6 +390,7 @@ public class Matchers {
      * Matches number values greater than the specified value.
      *
      * @param threshold the threshold value
+     * @return the argument matcher
      */
     public static ArgumentMatcher greaterThan(long threshold) {
         return matching(
@@ -364,6 +401,7 @@ public class Matchers {
      * Matches number values greater than the specified value.
      *
      * @param threshold the threshold value
+     * @return the argument matcher
      */
     public static ArgumentMatcher greaterThan(double threshold) {
         return matching(v -> v instanceof NumberValue(BigDecimal value) && value.doubleValue() > threshold);
@@ -373,6 +411,7 @@ public class Matchers {
      * Matches number values greater than or equal to the specified value.
      *
      * @param threshold the threshold value
+     * @return the argument matcher
      */
     public static ArgumentMatcher greaterThanOrEqualTo(long threshold) {
         return matching(v -> v instanceof NumberValue n && n.value().compareTo(BigDecimal.valueOf(threshold)) >= 0);
@@ -382,6 +421,7 @@ public class Matchers {
      * Matches number values greater than or equal to the specified value.
      *
      * @param threshold the threshold value
+     * @return the argument matcher
      */
     public static ArgumentMatcher greaterThanOrEqualTo(double threshold) {
         return matching(v -> v instanceof NumberValue n && n.value().doubleValue() >= threshold);
@@ -391,6 +431,7 @@ public class Matchers {
      * Matches number values less than the specified value.
      *
      * @param threshold the threshold value
+     * @return the argument matcher
      */
     public static ArgumentMatcher lessThan(long threshold) {
         return matching(v -> v instanceof NumberValue n && n.value().compareTo(BigDecimal.valueOf(threshold)) < 0);
@@ -400,6 +441,7 @@ public class Matchers {
      * Matches number values less than the specified value.
      *
      * @param threshold the threshold value
+     * @return the argument matcher
      */
     public static ArgumentMatcher lessThan(double threshold) {
         return matching(v -> v instanceof NumberValue n && n.value().doubleValue() < threshold);
@@ -409,6 +451,7 @@ public class Matchers {
      * Matches number values less than or equal to the specified value.
      *
      * @param threshold the threshold value
+     * @return the argument matcher
      */
     public static ArgumentMatcher lessThanOrEqualTo(long threshold) {
         return matching(v -> v instanceof NumberValue n && n.value().compareTo(BigDecimal.valueOf(threshold)) <= 0);
@@ -418,6 +461,7 @@ public class Matchers {
      * Matches number values less than or equal to the specified value.
      *
      * @param threshold the threshold value
+     * @return the argument matcher
      */
     public static ArgumentMatcher lessThanOrEqualTo(double threshold) {
         return matching(v -> v instanceof NumberValue n && n.value().doubleValue() <= threshold);
@@ -428,6 +472,7 @@ public class Matchers {
      *
      * @param min the minimum value (inclusive)
      * @param max the maximum value (inclusive)
+     * @return the argument matcher
      */
     public static ArgumentMatcher between(long min, long max) {
         return matching(v -> {
@@ -444,6 +489,7 @@ public class Matchers {
      *
      * @param min the minimum value (inclusive)
      * @param max the maximum value (inclusive)
+     * @return the argument matcher
      */
     public static ArgumentMatcher between(double min, double max) {
         return matching(v -> {
@@ -460,6 +506,7 @@ public class Matchers {
      *
      * @param expected the expected value
      * @param delta the maximum allowed difference
+     * @return the argument matcher
      */
     public static ArgumentMatcher closeTo(double expected, double delta) {
         return matching(v -> v instanceof NumberValue n && Math.abs(n.value().doubleValue() - expected) <= delta);
@@ -469,6 +516,7 @@ public class Matchers {
      * Matches boolean values equal to the specified value.
      *
      * @param expected the expected boolean
+     * @return the argument matcher
      */
     public static ArgumentMatcher booleanEqualTo(boolean expected) {
         return matching(v -> v instanceof BooleanValue(boolean value) && value == expected);
@@ -478,6 +526,7 @@ public class Matchers {
      * Matches object values containing the specified key.
      *
      * @param key the key that must be present
+     * @return the argument matcher
      */
     public static ArgumentMatcher objectContainingKey(@NonNull String key) {
         return matching(v -> v instanceof ObjectValue obj && obj.containsKey(key));
@@ -489,6 +538,7 @@ public class Matchers {
      *
      * @param key the key that must be present
      * @param valueMatcher the matcher for the value at that key
+     * @return the argument matcher
      */
     public static ArgumentMatcher objectContainingKey(@NonNull String key, @NonNull ArgumentMatcher valueMatcher) {
         return matching(v -> {
@@ -498,7 +548,7 @@ public class Matchers {
             if (!obj.containsKey(key)) {
                 return false;
             }
-            var value = obj.get(key);
+            val value = obj.get(key);
             return value != null && valueMatcher.matches(value);
         });
     }
@@ -507,13 +557,14 @@ public class Matchers {
      * Matches object values containing all specified keys.
      *
      * @param keys the keys that must all be present
+     * @return the argument matcher
      */
     public static ArgumentMatcher objectContainingKeys(@NonNull String... keys) {
         return matching(v -> {
             if (!(v instanceof ObjectValue obj)) {
                 return false;
             }
-            for (var key : keys) {
+            for (val key : keys) {
                 if (!obj.containsKey(key)) {
                     return false;
                 }
@@ -524,6 +575,8 @@ public class Matchers {
 
     /**
      * Matches empty object values.
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher objectIsEmpty() {
         return matching(v -> v instanceof ObjectValue obj && obj.isEmpty());
@@ -533,13 +586,14 @@ public class Matchers {
      * Matches array values containing an element that matches the given matcher.
      *
      * @param elementMatcher the matcher for the element
+     * @return the argument matcher
      */
     public static ArgumentMatcher arrayContaining(@NonNull ArgumentMatcher elementMatcher) {
         return matching(v -> {
             if (!(v instanceof ArrayValue arr)) {
                 return false;
             }
-            for (var element : arr) {
+            for (val element : arr) {
                 if (elementMatcher.matches(element)) {
                     return true;
                 }
@@ -555,14 +609,15 @@ public class Matchers {
      * Each matcher must match at least one distinct element.
      *
      * @param elementMatchers the matchers for elements
+     * @return the argument matcher
      */
     public static ArgumentMatcher arrayContainingAll(@NonNull ArgumentMatcher... elementMatchers) {
         return matching(v -> {
             if (!(v instanceof ArrayValue arr)) {
                 return false;
             }
-            var remaining = new ArrayList<>(arr);
-            for (var matcher : elementMatchers) {
+            val remaining = new ArrayList<>(arr);
+            for (val matcher : elementMatchers) {
                 boolean found = false;
                 for (int i = 0; i < remaining.size(); i++) {
                     if (matcher.matches(remaining.get(i))) {
@@ -583,13 +638,14 @@ public class Matchers {
      * Matches array values where every element matches the given matcher.
      *
      * @param elementMatcher the matcher that all elements must satisfy
+     * @return the argument matcher
      */
     public static ArgumentMatcher arrayEveryItem(@NonNull ArgumentMatcher elementMatcher) {
         return matching(v -> {
             if (!(v instanceof ArrayValue arr)) {
                 return false;
             }
-            for (var element : arr) {
+            for (val element : arr) {
                 if (!elementMatcher.matches(element)) {
                     return false;
                 }
@@ -602,6 +658,7 @@ public class Matchers {
      * Matches array values containing exactly the specified elements in order.
      *
      * @param expected the expected values in order
+     * @return the argument matcher
      */
     public static ArgumentMatcher arrayContainsExactly(@NonNull Value... expected) {
         return matching(v -> {
@@ -624,6 +681,7 @@ public class Matchers {
      * Matches array values containing exactly the specified elements in any order.
      *
      * @param expected the expected values (order doesn't matter)
+     * @return the argument matcher
      */
     public static ArgumentMatcher arrayContainsExactlyInAnyOrder(@NonNull Value... expected) {
         return matching(v -> {
@@ -633,8 +691,8 @@ public class Matchers {
             if (arr.size() != expected.length) {
                 return false;
             }
-            var remaining = new ArrayList<>(Arrays.asList(expected));
-            for (var element : arr) {
+            val remaining = new ArrayList<>(Arrays.asList(expected));
+            for (val element : arr) {
                 if (!remaining.remove(element)) {
                     return false;
                 }
@@ -645,6 +703,8 @@ public class Matchers {
 
     /**
      * Matches empty array values.
+     *
+     * @return the argument matcher
      */
     public static ArgumentMatcher arrayIsEmpty() {
         return matching(v -> v instanceof ArrayValue arr && arr.isEmpty());
@@ -654,6 +714,7 @@ public class Matchers {
      * Matches array values with the specified size.
      *
      * @param size the expected size
+     * @return the argument matcher
      */
     public static ArgumentMatcher arrayHasSize(int size) {
         return matching(v -> v instanceof ArrayValue arr && arr.size() == size);

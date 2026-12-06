@@ -17,6 +17,7 @@
  */
 package io.sapl.test.plain;
 
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -34,8 +35,8 @@ class ScenarioResultTests {
 
     @Test
     @DisplayName("passed factory creates passed result")
-    void whenCreatingPassed_thenStatusIsPassed() {
-        var result = ScenarioResult.passed(DOC_ID, REQUIREMENT, SCENARIO, DURATION, null);
+    void whenCreatingPassedThenStatusIsPassed() {
+        val result = ScenarioResult.passed(DOC_ID, REQUIREMENT, SCENARIO, DURATION, null);
 
         assertThat(result).satisfies(r -> {
             assertThat(r.status()).isEqualTo(TestStatus.PASSED);
@@ -49,9 +50,9 @@ class ScenarioResultTests {
 
     @Test
     @DisplayName("failed factory creates failed result with message")
-    void whenCreatingFailed_thenStatusIsFailed() {
-        var message = "assertion failed";
-        var result  = ScenarioResult.failed(DOC_ID, REQUIREMENT, SCENARIO, DURATION, message, null);
+    void whenCreatingFailedThenStatusIsFailed() {
+        val message = "assertion failed";
+        val result  = ScenarioResult.failed(DOC_ID, REQUIREMENT, SCENARIO, DURATION, message, null);
 
         assertThat(result).satisfies(r -> {
             assertThat(r.status()).isEqualTo(TestStatus.FAILED);
@@ -65,9 +66,9 @@ class ScenarioResultTests {
 
     @Test
     @DisplayName("error factory creates error result with cause")
-    void whenCreatingError_thenStatusIsError() {
-        var cause  = new RuntimeException("execution error");
-        var result = ScenarioResult.error(DOC_ID, REQUIREMENT, SCENARIO, DURATION, cause, null);
+    void whenCreatingErrorThenStatusIsError() {
+        val cause  = new RuntimeException("execution error");
+        val result = ScenarioResult.error(DOC_ID, REQUIREMENT, SCENARIO, DURATION, cause, null);
 
         assertThat(result).satisfies(r -> {
             assertThat(r.status()).isEqualTo(TestStatus.ERROR);
@@ -81,16 +82,16 @@ class ScenarioResultTests {
 
     @Test
     @DisplayName("fullName returns combined requirement and scenario name")
-    void whenGettingFullName_thenReturnsFormattedName() {
-        var result = ScenarioResult.passed(DOC_ID, REQUIREMENT, SCENARIO, DURATION, null);
+    void whenGettingFullNameThenReturnsFormattedName() {
+        val result = ScenarioResult.passed(DOC_ID, REQUIREMENT, SCENARIO, DURATION, null);
 
         assertThat(result.fullName()).isEqualTo("test requirement > test scenario");
     }
 
     @Test
     @DisplayName("record accessors return correct values")
-    void whenAccessingRecordComponents_thenValuesAreCorrect() {
-        var result = ScenarioResult.passed(DOC_ID, REQUIREMENT, SCENARIO, DURATION, null);
+    void whenAccessingRecordComponentsThenValuesAreCorrect() {
+        val result = ScenarioResult.passed(DOC_ID, REQUIREMENT, SCENARIO, DURATION, null);
 
         assertThat(result).satisfies(r -> {
             assertThat(r.saplTestDocumentId()).isEqualTo(DOC_ID);

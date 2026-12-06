@@ -19,6 +19,7 @@ package io.sapl.lsp.sapl.completion;
 
 import java.util.List;
 
+import lombok.val;
 import org.antlr.v4.runtime.Token;
 import org.eclipse.lsp4j.Position;
 
@@ -69,12 +70,24 @@ public class ContextAnalyzer {
      */
     public record ContextAnalysisResult(String prefix, String ctxPrefix, String functionName, ProposalType type) {
 
-        /** Creates an indeterminate result for when analysis fails. */
+        /**
+         * Creates an indeterminate result for when analysis fails.
+         *
+         * @param prefix the expression prefix collected from the cursor position
+         * @return the indeterminate result
+         */
         public static ContextAnalysisResult indeterminate(String prefix) {
             return new ContextAnalysisResult(prefix, prefix, "", ProposalType.INDETERMINATE);
         }
 
-        /** Creates a result for general variable/function name context. */
+        /**
+         * Creates a result for general variable/function name context.
+         *
+         * @param prefix the full expression prefix collected from the cursor
+         * position
+         * @param ctxPrefix the immediate prefix typed after the last separator
+         * @return the result for a variable or function name
+         */
         public static ContextAnalysisResult variableOrFunction(String prefix, String ctxPrefix) {
             return new ContextAnalysisResult(prefix, ctxPrefix, "", ProposalType.VARIABLE_OR_FUNCTION_NAME);
         }
@@ -90,10 +103,10 @@ public class ContextAnalyzer {
      * @return analysis result containing proposal type and function/attribute name
      */
     public static ContextAnalysisResult analyze(List<Token> tokens, Position position) {
-        var line   = position.getLine() + 1; // Tokens use 1-based lines
-        var column = position.getCharacter();
+        val line   = position.getLine() + 1; // Tokens use 1-based lines
+        val column = position.getCharacter();
 
-        var tokenContext = findTokensAtCursor(tokens, line, column);
+        val tokenContext = findTokensAtCursor(tokens, line, column);
         if (tokenContext.current == null) {
             return ContextAnalysisResult.indeterminate("");
         }
@@ -101,7 +114,7 @@ public class ContextAnalyzer {
         var tokenAtCursor = tokenContext.current;
         var previousToken = tokenContext.previous;
         var twoTokensBack = tokenContext.twoBack;
-        var ctxPrefix     = buildCtxPrefix(tokenAtCursor, line, column);
+        val ctxPrefix     = buildCtxPrefix(tokenAtCursor, line, column);
 
         var result = tryMatchDotAfterCallOrAttribute(tokens, tokenAtCursor, previousToken, ctxPrefix);
         if (result != null) {
@@ -117,7 +130,7 @@ public class ContextAnalyzer {
             return result;
         }
 
-        var prefix = buildFullPrefix(tokenAtCursor, previousToken, twoTokensBack);
+        val prefix = buildFullPrefix(tokenAtCursor, previousToken, twoTokensBack);
         return ContextAnalysisResult.variableOrFunction(prefix, ctxPrefix);
     }
 
@@ -133,7 +146,7 @@ public class ContextAnalyzer {
             }
         }
         if (previous.getType() == SAPLLexer.GT) {
-            var attrResult = extractAttributeNameBeforeGT(tokens, previous);
+            val attrResult = extractAttributeNameBeforeGT(tokens, previous);
             if (!attrResult.name().isEmpty()) {
                 return new ContextAnalysisResult("", ctxPrefix, attrResult.name(), attrResult.type());
             }
@@ -153,7 +166,7 @@ public class ContextAnalyzer {
             }
         }
         if (twoBack.getType() == SAPLLexer.GT) {
-            var attrResult = extractAttributeNameBeforeGT(tokens, twoBack);
+            val attrResult = extractAttributeNameBeforeGT(tokens, twoBack);
             if (!attrResult.name().isEmpty()) {
                 return new ContextAnalysisResult("", ctxPrefix, attrResult.name(), attrResult.type());
             }
@@ -166,10 +179,10 @@ public class ContextAnalyzer {
      */
     private static String buildCtxPrefix(Token token, int line, int column) {
         if (token.getType() == SAPLLexer.ID) {
-            var tokenStart = token.getCharPositionInLine();
+            val tokenStart = token.getCharPositionInLine();
             if (token.getLine() == line && column > tokenStart) {
-                var endIdx = column - tokenStart;
-                var text   = token.getText();
+                val endIdx = column - tokenStart;
+                val text   = token.getText();
                 return text.substring(0, Math.min(endIdx, text.length()));
             }
         }
@@ -181,13 +194,13 @@ public class ContextAnalyzer {
      * Walks backward through tokens to find: ID ( DOT ID )* LPAREN
      */
     private static String extractFunctionNameBeforeParen(List<Token> tokens, Token rparenToken) {
-        var rparenIndex = rparenToken.getTokenIndex();
+        val rparenIndex = rparenToken.getTokenIndex();
         if (rparenIndex < 0) {
             return "";
         }
 
         // Find matching LPAREN
-        var lparenIndex = findMatchingLparen(tokens, rparenIndex);
+        val lparenIndex = findMatchingLparen(tokens, rparenIndex);
 
         if (lparenIndex < 0) {
             return "";
@@ -205,17 +218,17 @@ public class ContextAnalyzer {
      * `|<attr>`.
      */
     private static AttributeResult extractAttributeNameBeforeGT(List<Token> tokens, Token gtToken) {
-        var gtIndex = gtToken.getTokenIndex();
+        val gtIndex = gtToken.getTokenIndex();
         if (gtIndex < 0) {
             return new AttributeResult("", ProposalType.INDETERMINATE);
         }
 
-        var bracketInfo = findOpeningBracket(tokens, gtIndex);
+        val bracketInfo = findOpeningBracket(tokens, gtIndex);
         if (bracketInfo.index < 0) {
             return new AttributeResult("", ProposalType.INDETERMINATE);
         }
 
-        var attributeName = collectAttributeName(tokens, bracketInfo.index, gtIndex);
+        val attributeName = collectAttributeName(tokens, bracketInfo.index, gtIndex);
         return new AttributeResult(attributeName, bracketInfo.type);
     }
 
@@ -223,14 +236,14 @@ public class ContextAnalyzer {
 
     private static BracketInfo findOpeningBracket(List<Token> tokens, int gtIndex) {
         for (var i = gtIndex - 1; i >= 0; i--) {
-            var token = tokens.get(i);
+            val token = tokens.get(i);
             if (token.getChannel() == Token.HIDDEN_CHANNEL) {
                 continue;
             }
-            var isLt     = token.getType() == SAPLLexer.LT;
-            var isPipeLt = token.getType() == SAPLLexer.PIPE_LT;
+            val isLt     = token.getType() == SAPLLexer.LT;
+            val isPipeLt = token.getType() == SAPLLexer.PIPE_LT;
             if (isLt || isPipeLt) {
-                var type = isPipeLt ? ProposalType.ENVIRONMENT_ATTRIBUTE : ProposalType.ATTRIBUTE;
+                val type = isPipeLt ? ProposalType.ENVIRONMENT_ATTRIBUTE : ProposalType.ATTRIBUTE;
                 return new BracketInfo(i, type);
             }
         }
@@ -238,13 +251,13 @@ public class ContextAnalyzer {
     }
 
     private static String collectAttributeName(List<Token> tokens, int ltIndex, int gtIndex) {
-        var nameBuilder = new StringBuilder();
+        val nameBuilder = new StringBuilder();
         for (var i = ltIndex + 1; i < gtIndex; i++) {
-            var token      = tokens.get(i);
-            var isHidden   = token.getChannel() == Token.HIDDEN_CHANNEL;
-            var tokenType  = token.getType();
-            var isNamePart = tokenType == SAPLLexer.ID || tokenType == SAPLLexer.DOT;
-            var isArgStart = tokenType == SAPLLexer.LPAREN;
+            val token      = tokens.get(i);
+            val isHidden   = token.getChannel() == Token.HIDDEN_CHANNEL;
+            val tokenType  = token.getType();
+            val isNamePart = tokenType == SAPLLexer.ID || tokenType == SAPLLexer.DOT;
+            val isArgStart = tokenType == SAPLLexer.LPAREN;
 
             if (isHidden) {
                 continue;
@@ -264,21 +277,21 @@ public class ContextAnalyzer {
      * Stops at any non-identifier/dot token (e.g., RPAREN from previous call).
      */
     private static String collectIdentifierChain(List<Token> tokens, int startIndex) {
-        var chain    = new StringBuilder();
+        val chain    = new StringBuilder();
         var expectId = true;
 
         for (var i = startIndex; i >= 0; i--) {
-            var token = tokens.get(i);
+            val token = tokens.get(i);
             if (token.getChannel() == Token.HIDDEN_CHANNEL) {
                 continue;
             }
-            var tokenType = token.getType();
+            val tokenType = token.getType();
             if (expectId && tokenType == SAPLLexer.ID) {
                 chain.insert(0, token.getText());
                 expectId = false;
             } else if (!expectId && tokenType == SAPLLexer.DOT) {
                 // Only add the dot if there's more identifier chain before it
-                var nextNonHidden = findNextNonHiddenToken(tokens, i - 1);
+                val nextNonHidden = findNextNonHiddenToken(tokens, i - 1);
                 if (nextNonHidden != null && nextNonHidden.getType() == SAPLLexer.ID) {
                     chain.insert(0, ".");
                     expectId = true;
@@ -299,7 +312,7 @@ public class ContextAnalyzer {
      */
     private static Token findNextNonHiddenToken(List<Token> tokens, int startIndex) {
         for (var i = startIndex; i >= 0; i--) {
-            var token = tokens.get(i);
+            val token = tokens.get(i);
             if (token.getChannel() != Token.HIDDEN_CHANNEL) {
                 return token;
             }
@@ -313,7 +326,7 @@ public class ContextAnalyzer {
     private static int findMatchingLparen(List<Token> tokens, int rparenIndex) {
         var parenDepth = 1;
         for (var i = rparenIndex - 1; i >= 0; i--) {
-            var token = tokens.get(i);
+            val token = tokens.get(i);
             if (token.getChannel() == Token.HIDDEN_CHANNEL) {
                 continue;
             }
@@ -337,7 +350,7 @@ public class ContextAnalyzer {
         Token previousToken = null;
         Token twoTokensBack = null;
 
-        for (var token : tokens) {
+        for (val token : tokens) {
             if (token.getType() == Token.EOF || !isTokenBeforeOrAtCursor(token, line, column)) {
                 break;
             }
@@ -351,8 +364,8 @@ public class ContextAnalyzer {
     }
 
     private static boolean isTokenBeforeOrAtCursor(Token token, int line, int column) {
-        var tokenEndLine   = token.getLine();
-        var tokenEndColumn = token.getCharPositionInLine() + token.getText().length();
+        val tokenEndLine   = token.getLine();
+        val tokenEndColumn = token.getCharPositionInLine() + token.getText().length();
         return tokenEndLine < line || (tokenEndLine == line && tokenEndColumn <= column);
     }
 
@@ -360,7 +373,7 @@ public class ContextAnalyzer {
      * Builds a full prefix from recent tokens for general completion filtering.
      */
     private static String buildFullPrefix(Token current, Token prev, Token twoPrev) {
-        var prefix = new StringBuilder();
+        val prefix = new StringBuilder();
 
         if (current != null && current.getType() == SAPLLexer.ID) {
             if (prev != null && prev.getType() == SAPLLexer.DOT) {

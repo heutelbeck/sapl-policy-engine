@@ -65,6 +65,9 @@ public class EmbeddedPdpBenchmark {
     private PDPComponents                           components;
     private final AtomicInteger                     subscriptionIndex = new AtomicInteger(0);
 
+    /**
+     * Builds the PDP of the selected scenario for the trial.
+     */
     @Setup(Level.Trial)
     public void setup() {
         val scenario = ScenarioFactory.create(scenarioName, Long.parseLong(seed));
@@ -76,6 +79,9 @@ public class EmbeddedPdpBenchmark {
         subscriptions = scenario.subscriptions().toArray(AuthorizationSubscription[]::new);
     }
 
+    /**
+     * Releases the PDP of the trial.
+     */
     @TearDown(Level.Trial)
     public void tearDown() {
         if (components != null) {

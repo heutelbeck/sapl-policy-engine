@@ -22,6 +22,7 @@ import static org.eclipse.lsp4j.CompletionItemKind.Variable;
 
 import java.util.List;
 
+import lombok.val;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.Position;
 import org.junit.jupiter.api.DisplayName;
@@ -34,26 +35,28 @@ import lombok.extern.slf4j.Slf4j;
  * Tests for schema flow through value definitions.
  */
 @Slf4j
+@DisplayName("Schema flow through value definitions")
 class SchemaFlowDemoTests {
 
     private final SAPLCompletionProvider provider = new SAPLCompletionProvider();
 
     @Test
-    void demo1_schemaFlowsThroughVarAssignment() {
-        var document = """
+    @DisplayName("demo1 schema flows through var assignment")
+    void demo1SchemaFlowsThroughVarAssignment() {
+        val document = """
                 subject schema { "type": "object", "properties": { "name": {}, "role": {}, "clearance": {} } }
                 policy "test"
                 permit
                 where
                   var user = subject;
                   """;
-        var position = new Position(5, 2);
+        val position = new Position(5, 2);
 
         log.debug("=== Schema Flow Through var Assignment ===");
         log.debug("Document:\n{}", document);
 
-        var completions     = getCompletions(document, position);
-        var userCompletions = completions.stream().filter(c -> c.getLabel().startsWith("user")).toList();
+        val completions     = getCompletions(document, position);
+        val userCompletions = completions.stream().filter(c -> c.getLabel().startsWith("user")).toList();
 
         log.debug("Completions containing 'user': {}",
                 userCompletions.stream().map(c -> c.getLabel() + " [" + c.getDetail() + "]").toList());
@@ -63,22 +66,23 @@ class SchemaFlowDemoTests {
     }
 
     @Test
-    void demo2_explicitSchemaOnVar() {
+    @DisplayName("demo2 explicit schema on var")
+    void demo2ExplicitSchemaOnVar() {
         // Note: Grammar requires schema AFTER assignment: var x = expr schema {...}
-        var document = """
+        val document = """
                 policy "test"
                 permit
                 where
                   var security = {} schema { "type": "object", "properties": { "timeout": {}, "retries": {} } };
                   """;
-        var position = new Position(4, 2);
+        val position = new Position(4, 2);
 
         log.debug("=== Explicit Schema on var Definition ===");
         log.debug("Document:\n{}", document);
         log.debug("Note: Grammar syntax is 'var x = expr schema {{...}}' (schema AFTER assignment)");
 
-        var completions       = getCompletions(document, position);
-        var configCompletions = completions.stream().filter(c -> c.getLabel().startsWith("security")).toList();
+        val completions       = getCompletions(document, position);
+        val configCompletions = completions.stream().filter(c -> c.getLabel().startsWith("security")).toList();
 
         log.debug("Completions containing 'security': {}",
                 configCompletions.stream().map(c -> c.getLabel() + " [" + c.getDetail() + "]").toList());
@@ -88,8 +92,9 @@ class SchemaFlowDemoTests {
     }
 
     @Test
-    void demo3_nestedSchemaFlow() {
-        var document = """
+    @DisplayName("demo3 nested schema flow")
+    void demo3NestedSchemaFlow() {
+        val document = """
                 subject schema {
                   "type": "object",
                   "properties": {
@@ -109,13 +114,13 @@ class SchemaFlowDemoTests {
                   var user = subject;
                   var profile = user.profile;
                   """;
-        var position = new Position(18, 2);
+        val position = new Position(18, 2);
 
         log.debug("=== Nested Schema Flow ===");
         log.debug("Document:\n{}", document);
 
-        var completions        = getCompletions(document, position);
-        var profileCompletions = completions.stream().filter(c -> c.getLabel().startsWith("profile")).toList();
+        val completions        = getCompletions(document, position);
+        val profileCompletions = completions.stream().filter(c -> c.getLabel().startsWith("profile")).toList();
 
         log.debug("Completions containing 'profile': {}",
                 profileCompletions.stream().map(c -> c.getLabel() + " [" + c.getDetail() + "]").toList());
@@ -126,8 +131,9 @@ class SchemaFlowDemoTests {
     }
 
     @Test
-    void demo4_multipleVarChain() {
-        var document = """
+    @DisplayName("demo4 multiple var chain")
+    void demo4MultipleVarChain() {
+        val document = """
                 subject schema { "type": "object", "properties": { "id": {}, "name": {}, "dept": {} } }
                 policy "test"
                 permit
@@ -136,15 +142,15 @@ class SchemaFlowDemoTests {
                   var b = a;
                   var c = b;
                   """;
-        var position = new Position(7, 2);
+        val position = new Position(7, 2);
 
         log.debug("=== Multiple var Chain ===");
         log.debug("Document:\n{}", document);
 
-        var completions = getCompletions(document, position);
+        val completions = getCompletions(document, position);
 
-        for (var varName : new String[] { "a", "b", "c" }) {
-            var expansions = completions.stream().filter(c -> c.getLabel().startsWith(varName + "."))
+        for (val varName : new String[] { "a", "b", "c" }) {
+            val expansions = completions.stream().filter(c -> c.getLabel().startsWith(varName + "."))
                     .map(c -> c.getLabel()).toList();
             log.debug("Variable '{}' expansions: {}", varName, expansions.isEmpty() ? "(none)" : expansions);
         }
@@ -155,8 +161,9 @@ class SchemaFlowDemoTests {
     }
 
     @Test
-    void demo5_subscriptionElementsAllHaveSchemas() {
-        var document = """
+    @DisplayName("demo5 subscription elements all have schemas")
+    void demo5SubscriptionElementsAllHaveSchemas() {
+        val document = """
                 subject schema { "type": "object", "properties": { "userId": {} } }
                 action schema { "type": "object", "properties": { "verb": {} } }
                 resource schema { "type": "object", "properties": { "path": {} } }
@@ -164,15 +171,15 @@ class SchemaFlowDemoTests {
                 policy "test"
                 permit
                 """;
-        var position = new Position(6, 2);
+        val position = new Position(6, 2);
 
         log.debug("=== All Subscription Elements with Schemas ===");
         log.debug("Document:\n{}", document);
 
-        var completions = getCompletions(document, position);
+        val completions = getCompletions(document, position);
 
-        for (var element : new String[] { "subject", "action", "resource", "environment" }) {
-            var expansions = completions.stream().filter(c -> c.getLabel().startsWith(element + "."))
+        for (val element : new String[] { "subject", "action", "resource", "environment" }) {
+            val expansions = completions.stream().filter(c -> c.getLabel().startsWith(element + "."))
                     .map(c -> c.getLabel()).toList();
             log.debug("Element '{}' expansions: {}", element, expansions);
         }
@@ -186,23 +193,23 @@ class SchemaFlowDemoTests {
     @Test
     @DisplayName("Completion after dot should not duplicate prefix")
     void completionAfterDotShouldNotDuplicatePrefix() {
-        var document = """
+        val document = """
                 subject schema { "type": "object", "properties": { "userId": {} } }
                 policy "test"
                 permit
                 where
                   subject.""";
         // Position at end of "subject." (line 4, after the dot)
-        var position = new Position(4, 10);
+        val position = new Position(4, 10);
 
-        var completions = getCompletions(document, position);
+        val completions = getCompletions(document, position);
 
         // Log all completions for debugging
         log.debug("=== All completions at 'subject.' ===");
         completions.forEach(c -> {
-            var te = c.getTextEdit();
+            val te = c.getTextEdit();
             if (te != null && te.isLeft()) {
-                var edit = te.getLeft();
+                val edit = te.getLeft();
                 log.debug("  [TextEdit] label='{}', range=({},{})-({},{}), newText='{}'", c.getLabel(),
                         edit.getRange().getStart().getLine(), edit.getRange().getStart().getCharacter(),
                         edit.getRange().getEnd().getLine(), edit.getRange().getEnd().getCharacter(), edit.getNewText());
@@ -212,21 +219,21 @@ class SchemaFlowDemoTests {
         });
 
         // Check for duplicates. The same label should not appear multiple times.
-        var subjectUserIdCompletions = completions.stream().filter(c -> "subject.userId".equals(c.getLabel())).toList();
+        val subjectUserIdCompletions = completions.stream().filter(c -> "subject.userId".equals(c.getLabel())).toList();
         log.debug("Found {} completions with label 'subject.userId'", subjectUserIdCompletions.size());
 
         assertThat(subjectUserIdCompletions).as("Should have exactly one subject.userId completion (no duplicates)")
                 .hasSize(1);
 
-        var subjectUserIdCompletion = subjectUserIdCompletions.getFirst();
+        val subjectUserIdCompletion = subjectUserIdCompletions.getFirst();
 
         assertThat(subjectUserIdCompletion).as("Should offer subject.userId completion").isNotNull();
 
-        var textEdit = subjectUserIdCompletion.getTextEdit();
+        val textEdit = subjectUserIdCompletion.getTextEdit();
         assertThat(textEdit).as("Completion should use TextEdit").isNotNull();
         assertThat(textEdit.isLeft()).as("TextEdit should be standard TextEdit").isTrue();
 
-        var edit = textEdit.getLeft();
+        val edit = textEdit.getLeft();
 
         // Verify TextEdit range
         assertThat(edit.getRange().getStart().getCharacter()).as("Start at beginning of 'subject'").isEqualTo(2);
@@ -234,9 +241,9 @@ class SchemaFlowDemoTests {
         assertThat(edit.getNewText()).as("NewText is full completion").isEqualTo("subject.userId");
 
         // Verify applying TextEdit produces correct result
-        var lines     = document.split("\n", -1);
-        var line      = lines[4];
-        var afterEdit = line.substring(0, edit.getRange().getStart().getCharacter()) + edit.getNewText()
+        val lines     = document.split("\n", -1);
+        val line      = lines[4];
+        val afterEdit = line.substring(0, edit.getRange().getStart().getCharacter()) + edit.getNewText()
                 + line.substring(edit.getRange().getEnd().getCharacter());
 
         log.debug("Before: '{}', After: '{}'", line, afterEdit);
@@ -244,20 +251,20 @@ class SchemaFlowDemoTests {
                 .isEqualTo("  subject.userId");
 
         // Verify ALL variable completions with dots use TextEdit (not just insertText)
-        var schemaPathCompletions = completions.stream()
+        val schemaPathCompletions = completions.stream()
                 .filter(c -> c.getLabel().contains(".") && c.getKind() == Variable).toList();
         log.debug("Schema path variable completions: {}", schemaPathCompletions.size());
-        for (var completion : schemaPathCompletions) {
+        for (val completion : schemaPathCompletions) {
             assertThat(completion.getTextEdit())
                     .as("Schema path completion '%s' should use TextEdit", completion.getLabel()).isNotNull();
         }
     }
 
     private List<CompletionItem> getCompletions(String content, Position position) {
-        var document = new SAPLParsedDocument("file:///test.sapl", content);
+        val document = new SAPLParsedDocument("file:///test.sapl", content);
         // Default ConfigurationManager uses DefaultConfigurationProvider which returns
         // LSPConfiguration.minimal()
-        var configManager = new ConfigurationManager();
+        val configManager = new ConfigurationManager();
         return provider.provideCompletions(document, position, configManager);
     }
 

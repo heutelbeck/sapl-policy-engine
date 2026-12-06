@@ -17,6 +17,7 @@
  */
 package io.sapl.test;
 
+import lombok.val;
 import tools.jackson.databind.json.JsonMapper;
 import io.sapl.api.model.Value;
 import static io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision.ABSTAIN;
@@ -70,19 +71,22 @@ class SaplTestFixtureTests {
             """;
 
     @Test
-    void whenCreateSingleTest_thenFixtureIsNotNull() {
+    @DisplayName("when create single test then fixture is not null")
+    void whenCreateSingleTestThenFixtureIsNotNull() {
         var fixture = SaplTestFixture.createSingleTest();
         assertThat(fixture).isNotNull();
     }
 
     @Test
-    void whenCreateIntegrationTest_thenFixtureIsNotNull() {
+    @DisplayName("when create integration test then fixture is not null")
+    void whenCreateIntegrationTestThenFixtureIsNotNull() {
         var fixture = SaplTestFixture.createIntegrationTest();
         assertThat(fixture).isNotNull();
     }
 
     @Test
-    void whenCreateSingleTest_thenBrokersAreInitialized() {
+    @DisplayName("when create single test then brokers are initialized")
+    void whenCreateSingleTestThenBrokersAreInitialized() {
         var fixture = SaplTestFixture.createSingleTest();
 
         assertThat(fixture.getMockingFunctionBroker()).isNotNull();
@@ -90,7 +94,8 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenAddingSecondPolicyInSingleMode_thenThrowsException() {
+    @DisplayName("when adding second policy in single mode then throws exception")
+    void whenAddingSecondPolicyInSingleModeThenThrowsException() {
         var fixture = SaplTestFixture.createSingleTest().withPolicy(PERMIT_ALL_POLICY);
 
         assertThatThrownBy(() -> fixture.withPolicy(DENY_ALL_POLICY)).isInstanceOf(IllegalStateException.class)
@@ -99,7 +104,8 @@ class SaplTestFixtureTests {
 
     @ParameterizedTest(name = "{0} not allowed in single test mode")
     @MethodSource("singleModeDisallowedOperations")
-    void whenUsingIntegrationOnlyMethodInSingleMode_thenThrowsException(String methodName,
+    @DisplayName("when using integration only method in single mode then throws exception")
+    void whenUsingIntegrationOnlyMethodInSingleModeThenThrowsException(String methodName,
             Consumer<SaplTestFixture> operation) {
         var fixture = SaplTestFixture.createSingleTest();
 
@@ -107,7 +113,7 @@ class SaplTestFixtureTests {
     }
 
     static Stream<Arguments> singleModeDisallowedOperations() {
-        var securityPolicy = BundleSecurityPolicy.builder().disableSignatureVerification().build();
+        val securityPolicy = BundleSecurityPolicy.builder().disableSignatureVerification().build();
         return Stream.of(
                 arguments("withCombiningAlgorithm",
                         (Consumer<SaplTestFixture>) f -> f
@@ -128,7 +134,8 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenAddingMultiplePoliciesInIntegrationMode_thenSucceeds() {
+    @DisplayName("when adding multiple policies in integration mode then succeeds")
+    void whenAddingMultiplePoliciesInIntegrationModeThenSucceeds() {
         var fixture = SaplTestFixture.createIntegrationTest().withPolicy(PERMIT_ALL_POLICY).withPolicy(DENY_ALL_POLICY)
                 .withCombiningAlgorithm(new CombiningAlgorithm(PRIORITY_DENY, ABSTAIN, PROPAGATE));
 
@@ -136,7 +143,8 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenAddingDuplicateVariable_thenOverrideSucceeds() {
+    @DisplayName("when adding duplicate variable then override succeeds")
+    void whenAddingDuplicateVariableThenOverrideSucceeds() {
         var fixture = SaplTestFixture.createSingleTest().givenVariable("testVar", Value.of("value1"))
                 .givenVariable("testVar", Value.of("value2")).withPolicy(PERMIT_ALL_POLICY);
 
@@ -144,7 +152,8 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenAddingMultipleVariables_thenSucceeds() {
+    @DisplayName("when adding multiple variables then succeeds")
+    void whenAddingMultipleVariablesThenSucceeds() {
         var fixture = SaplTestFixture.createSingleTest().givenVariable("var1", Value.of("value1"))
                 .givenVariable("var2", Value.of("value2")).withPolicy(PERMIT_ALL_POLICY);
 
@@ -153,23 +162,26 @@ class SaplTestFixtureTests {
 
     @ParameterizedTest(name = "reserved variable name ''{0}'' throws exception")
     @ValueSource(strings = { "subject", "action", "resource", "environment" })
-    void whenAddingReservedVariableName_thenThrowsException(String reservedName) {
+    @DisplayName("when adding reserved variable name then throws exception")
+    void whenAddingReservedVariableNameThenThrowsException(String reservedName) {
         var fixture = SaplTestFixture.createSingleTest();
-        var value   = Value.of("test");
+        val value   = Value.of("test");
 
         assertThatThrownBy(() -> fixture.givenVariable(reservedName, value))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void whenMockingFunction_thenMockIsRegistered() {
+    @DisplayName("when mocking function then mock is registered")
+    void whenMockingFunctionThenMockIsRegistered() {
         var fixture = SaplTestFixture.createSingleTest().givenFunction("time.dayOfWeek", args(), Value.of("MONDAY"));
 
         assertThat(fixture.getMockingFunctionBroker().hasMock("time.dayOfWeek")).isTrue();
     }
 
     @Test
-    void whenMockingFunctionWithSequence_thenMockIsRegistered() {
+    @DisplayName("when mocking function with sequence then mock is registered")
+    void whenMockingFunctionWithSequenceThenMockIsRegistered() {
         var fixture = SaplTestFixture.createSingleTest().givenFunction("counter.next", args(), Value.of(1), Value.of(2),
                 Value.of(3));
 
@@ -177,7 +189,8 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenMockingEnvironmentAttributeWithInitialValue_thenMockIsRegistered() {
+    @DisplayName("when mocking environment attribute with initial value then mock is registered")
+    void whenMockingEnvironmentAttributeWithInitialValueThenMockIsRegistered() {
         var fixture = SaplTestFixture.createSingleTest().givenEnvironmentAttribute("timeMock", "time.now", args(),
                 Value.of("2025-01-06T10:00:00Z"));
 
@@ -185,14 +198,16 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenMockingEnvironmentAttributeWithoutInitialValue_thenMockIsRegistered() {
+    @DisplayName("when mocking environment attribute without initial value then mock is registered")
+    void whenMockingEnvironmentAttributeWithoutInitialValueThenMockIsRegistered() {
         var fixture = SaplTestFixture.createSingleTest().givenEnvironmentAttribute("timeMock", "time.now", args());
 
         assertThat(fixture.getMockingAttributeBroker().hasMock("timeMock")).isTrue();
     }
 
     @Test
-    void whenMockingAttributeWithInitialValue_thenMockIsRegistered() {
+    @DisplayName("when mocking attribute with initial value then mock is registered")
+    void whenMockingAttributeWithInitialValueThenMockIsRegistered() {
         var fixture = SaplTestFixture.createSingleTest().givenAttribute("userRoleMock", "user.role", any(), args(),
                 Value.of("admin"));
 
@@ -200,14 +215,16 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenMockingAttributeWithoutInitialValue_thenMockIsRegistered() {
+    @DisplayName("when mocking attribute without initial value then mock is registered")
+    void whenMockingAttributeWithoutInitialValueThenMockIsRegistered() {
         var fixture = SaplTestFixture.createSingleTest().givenAttribute("userRoleMock", "user.role", any(), args());
 
         assertThat(fixture.getMockingAttributeBroker().hasMock("userRoleMock")).isTrue();
     }
 
     @Test
-    void whenChainingConfigurationMethods_thenAllAreApplied() {
+    @DisplayName("when chaining configuration methods then all are applied")
+    void whenChainingConfigurationMethodsThenAllAreApplied() {
         var fixture = SaplTestFixture.createIntegrationTest().withPolicy(PERMIT_ALL_POLICY).withPolicy(DENY_ALL_POLICY)
                 .withCombiningAlgorithm(new CombiningAlgorithm(PRIORITY_PERMIT, ABSTAIN, PROPAGATE))
                 .givenVariable("maxRetries", Value.of(5)).givenFunction("time.dayOfWeek", args(), Value.of("MONDAY"))
@@ -218,38 +235,42 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenReadingPolicyFromNonExistentFile_thenThrowsException() {
+    @DisplayName("when reading policy from non existent file then throws exception")
+    void whenReadingPolicyFromNonExistentFileThenThrowsException() {
         var fixture = SaplTestFixture.createSingleTest();
 
-        var path = "/non/existent/path.sapl";
+        val path = "/non/existent/path.sapl";
 
         assertThatThrownBy(() -> fixture.withPolicyFromFile(path)).isInstanceOf(RuntimeException.class)
                 .hasMessage(SaplTestFixture.ERROR_FAILED_READ_POLICY_FILE.formatted(path));
     }
 
     @Test
-    void whenReadingPolicyFromNonExistentResource_thenThrowsException() {
+    @DisplayName("when reading policy from non existent resource then throws exception")
+    void whenReadingPolicyFromNonExistentResourceThenThrowsException() {
         var fixture = SaplTestFixture.createSingleTest();
 
-        var path = "/non/existent/resource.sapl";
+        val path = "/non/existent/resource.sapl";
 
         assertThatThrownBy(() -> fixture.withPolicyFromResource(path)).isInstanceOf(RuntimeException.class)
                 .hasMessage(SaplTestFixture.ERROR_RESOURCE_NOT_FOUND.formatted(path));
     }
 
     @Test
-    void whenReadingBundleFromNonExistentResource_thenThrowsException() {
+    @DisplayName("when reading bundle from non existent resource then throws exception")
+    void whenReadingBundleFromNonExistentResourceThenThrowsException() {
         var fixture = SaplTestFixture.createIntegrationTest();
 
-        var path = "/non/existent/bundle.saplbundle";
+        val path = "/non/existent/bundle.saplbundle";
 
         assertThatThrownBy(() -> fixture.withBundleFromResource(path)).isInstanceOf(RuntimeException.class)
                 .hasMessage(SaplTestFixture.ERROR_BUNDLE_RESOURCE_NOT_FOUND.formatted(path));
     }
 
     @Test
-    void whenSettingJsonMapper_thenReturnsFixtureForChaining() {
-        var jsonMapper = JsonMapper.builder().build();
+    @DisplayName("when setting json mapper then returns fixture for chaining")
+    void whenSettingJsonMapperThenReturnsFixtureForChaining() {
+        val jsonMapper = JsonMapper.builder().build();
 
         var fixture = SaplTestFixture.createSingleTest().withJsonMapper(jsonMapper).withPolicy(PERMIT_ALL_POLICY);
 
@@ -257,8 +278,9 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenSettingClock_thenReturnsFixtureForChaining() {
-        var fixedClock = Clock.fixed(Instant.parse("2025-01-06T10:00:00Z"), ZoneOffset.UTC);
+    @DisplayName("when setting clock then returns fixture for chaining")
+    void whenSettingClockThenReturnsFixtureForChaining() {
+        val fixedClock = Clock.fixed(Instant.parse("2025-01-06T10:00:00Z"), ZoneOffset.UTC);
 
         var fixture = SaplTestFixture.createSingleTest().withClock(fixedClock).withPolicy(PERMIT_ALL_POLICY);
 
@@ -266,9 +288,10 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenSettingJsonMapperAndClock_thenBothCanBeChained() {
-        var jsonMapper = JsonMapper.builder().build();
-        var fixedClock = Clock.fixed(Instant.parse("2025-01-06T10:00:00Z"), ZoneOffset.UTC);
+    @DisplayName("when setting json mapper and clock then both can be chained")
+    void whenSettingJsonMapperAndClockThenBothCanBeChained() {
+        val jsonMapper = JsonMapper.builder().build();
+        val fixedClock = Clock.fixed(Instant.parse("2025-01-06T10:00:00Z"), ZoneOffset.UTC);
 
         var fixture = SaplTestFixture.createSingleTest().withJsonMapper(jsonMapper).withClock(fixedClock)
                 .withPolicy(PERMIT_ALL_POLICY);
@@ -277,7 +300,8 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenAddingFunctionLibrary_thenReturnsFixtureForChaining() {
+    @DisplayName("when adding function library then returns fixture for chaining")
+    void whenAddingFunctionLibraryThenReturnsFixtureForChaining() {
         var fixture = SaplTestFixture.createSingleTest().withFunctionLibrary(new Object())
                 .withPolicy(PERMIT_ALL_POLICY);
 
@@ -285,7 +309,8 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenAddingPolicyInformationPoint_thenReturnsFixtureForChaining() {
+    @DisplayName("when adding policy information point then returns fixture for chaining")
+    void whenAddingPolicyInformationPointThenReturnsFixtureForChaining() {
         var fixture = SaplTestFixture.createSingleTest().withPolicyInformationPoint(new Object())
                 .withPolicy(PERMIT_ALL_POLICY);
 
@@ -293,9 +318,10 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenChainingAllConfigurationOptions_thenSucceeds() {
-        var jsonMapper = JsonMapper.builder().build();
-        var fixedClock = Clock.fixed(Instant.parse("2025-01-06T10:00:00Z"), ZoneOffset.UTC);
+    @DisplayName("when chaining all configuration options then succeeds")
+    void whenChainingAllConfigurationOptionsThenSucceeds() {
+        val jsonMapper = JsonMapper.builder().build();
+        val fixedClock = Clock.fixed(Instant.parse("2025-01-06T10:00:00Z"), ZoneOffset.UTC);
 
         var fixture = SaplTestFixture.createSingleTest().withJsonMapper(jsonMapper).withClock(fixedClock)
                 .withFunctionLibrary(new Object()).withPolicyInformationPoint(new Object())
@@ -305,14 +331,16 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenSettingTestIdentifier_thenReturnsFixtureForChaining() {
+    @DisplayName("when setting test identifier then returns fixture for chaining")
+    void whenSettingTestIdentifierThenReturnsFixtureForChaining() {
         var fixture = SaplTestFixture.createSingleTest().withTestIdentifier("my-test-id").withPolicy(PERMIT_ALL_POLICY);
 
         assertThat(fixture).isNotNull();
     }
 
     @Test
-    void whenSettingCoverageOutput_thenReturnsFixtureForChaining() {
+    @DisplayName("when setting coverage output then returns fixture for chaining")
+    void whenSettingCoverageOutputThenReturnsFixtureForChaining() {
         var fixture = SaplTestFixture.createSingleTest().withCoverageOutput(Path.of("target/coverage"))
                 .withPolicy(PERMIT_ALL_POLICY);
 
@@ -320,20 +348,23 @@ class SaplTestFixtureTests {
     }
 
     @Test
-    void whenDisablingCoverageFileWrite_thenReturnsFixtureForChaining() {
+    @DisplayName("when disabling coverage file write then returns fixture for chaining")
+    void whenDisablingCoverageFileWriteThenReturnsFixtureForChaining() {
         var fixture = SaplTestFixture.createSingleTest().withCoverageFileWriteDisabled().withPolicy(PERMIT_ALL_POLICY);
         assertThat(fixture).isNotNull();
     }
 
     @Test
-    void whenAddingDefaultFunctionLibraries_thenReturnsFixtureForChaining() {
+    @DisplayName("when adding default function libraries then returns fixture for chaining")
+    void whenAddingDefaultFunctionLibrariesThenReturnsFixtureForChaining() {
         var fixture = SaplTestFixture.createSingleTest().withDefaultFunctionLibraries().withPolicy(PERMIT_ALL_POLICY);
 
         assertThat(fixture).isNotNull();
     }
 
     @Test
-    void whenSettingCustomBrokers_thenReturnsFixtureForChaining() {
+    @DisplayName("when setting custom brokers then returns fixture for chaining")
+    void whenSettingCustomBrokersThenReturnsFixtureForChaining() {
         var fixture = SaplTestFixture.createSingleTest().withFunctionBroker(new MockingFunctionBroker())
                 .withAttributeBroker(new MockingAttributeBroker()).withPolicy(PERMIT_ALL_POLICY);
 
@@ -342,24 +373,24 @@ class SaplTestFixtureTests {
 
     @Test
     @DisplayName("verify() throws when the expected decision never arrives within the timeout")
-    void whenExpectedDecisionNeverArrivesWithinTimeout_thenVerifyThrows() {
-        var decisionResult = SaplTestFixture.createSingleTest().withPolicy(POLICY_REQUIRING_PENDING_ATTRIBUTE)
+    void whenExpectedDecisionNeverArrivesWithinTimeoutThenVerifyThrows() {
+        val decisionResult = SaplTestFixture.createSingleTest().withPolicy(POLICY_REQUIRING_PENDING_ATTRIBUTE)
                 .givenEnvironmentAttribute("pending", "test.pending", args())
                 .whenDecide(AuthorizationSubscription.of("willi", "read", "something")).expectPermit();
 
-        var timeout = Duration.ofMillis(200);
+        val timeout = Duration.ofMillis(200);
         assertThatThrownBy(() -> decisionResult.verify(timeout)).isInstanceOf(AssertionError.class);
     }
 
     @Test
     @DisplayName("emit on an unknown mockId fails the test loudly so discarded-result callers do not stay green")
-    void whenEmittingToUnknownMockId_thenVerifyThrowsAssertionError() {
-        var decisionResult = SaplTestFixture.createSingleTest().withPolicy(PERMIT_ALL_POLICY)
+    void whenEmittingToUnknownMockIdThenVerifyThrowsAssertionError() {
+        val decisionResult = SaplTestFixture.createSingleTest().withPolicy(PERMIT_ALL_POLICY)
                 .givenEnvironmentAttribute("known", "test.pending", args())
                 .whenDecide(AuthorizationSubscription.of("willi", "read", "something"))
                 .thenEmit("typo-not-a-real-mock", Value.of("ready"));
 
-        var timeout = Duration.ofMillis(200);
+        val timeout = Duration.ofMillis(200);
         assertThatThrownBy(() -> decisionResult.verify(timeout)).isInstanceOf(AssertionError.class);
     }
 
@@ -368,7 +399,7 @@ class SaplTestFixtureTests {
     class PolicyNameRecovery {
 
         private String extractPolicyName(String policySource) throws Exception {
-            var    fixture = SaplTestFixture.createSingleTest();
+            val    fixture = SaplTestFixture.createSingleTest();
             Method method  = SaplTestFixture.class.getDeclaredMethod("extractPolicyName", String.class);
             method.setAccessible(true);
             return (String) method.invoke(fixture, policySource);
@@ -377,37 +408,37 @@ class SaplTestFixtureTests {
         @ParameterizedTest(name = "{0}")
         @MethodSource("documentShapes")
         @DisplayName("documents that begin with imports or schemas still expose their name")
-        void whenDocumentBeginsWithLeadingStatements_thenPolicyNameIsRecovered(String shape, String document,
+        void whenDocumentBeginsWithLeadingStatementsThenPolicyNameIsRecovered(String shape, String document,
                 String expectedName) throws Exception {
             assertThat(extractPolicyName(document)).isEqualTo(expectedName);
         }
 
         static Stream<Arguments> documentShapes() {
-            var policyAfterImport          = """
+            val policyAfterImport          = """
                     import filter.blacken
                     policy "show account"
                     permit
                     transform resource |- { @.cardNumber : blacken(4) }
                     """;
-            var policyAfterSchema          = """
+            val policyAfterSchema          = """
                     subject enforced schema { "type": "object" }
                     policy "schema-guarded"
                     permit
                     """;
-            var policyAfterImportAndSchema = """
+            val policyAfterImportAndSchema = """
                     import time.now as currentTime
                     subject enforced schema { "type": "object" }
                     policy "imports-and-schemas"
                     permit
                     """;
-            var setAfterImport             = """
+            val setAfterImport             = """
                     import filter.blacken
                     set "account policies"
                     deny-overrides
                     policy "first"
                     permit
                     """;
-            var plainPolicy                = """
+            val plainPolicy                = """
                     policy "plain"
                     permit
                     """;

@@ -19,6 +19,7 @@ package io.sapl.lsp.server;
 
 import java.util.concurrent.CompletableFuture;
 
+import lombok.val;
 import org.eclipse.lsp4j.CompletionOptions;
 import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
@@ -69,12 +70,12 @@ public class SAPLLanguageServer implements LanguageServer, LanguageClientAware {
         this.grammarRegistry = new GrammarRegistry();
 
         // Register SAPL grammar support
-        var saplGrammar = new SAPLGrammarSupport();
+        val saplGrammar = new SAPLGrammarSupport();
         grammarRegistry.register(saplGrammar);
         grammarRegistry.setDefaultGrammar(saplGrammar.getGrammarId());
 
         // Register SAPLTest grammar support
-        var saplTestGrammar = new SAPLTestGrammarSupport();
+        val saplTestGrammar = new SAPLTestGrammarSupport();
         grammarRegistry.register(saplTestGrammar);
 
         log.info("Registered grammars: {} (SAPL: {}, SAPLTest: {})", grammarRegistry.getAllFileExtensions(),
@@ -99,9 +100,9 @@ public class SAPLLanguageServer implements LanguageServer, LanguageClientAware {
     public CompletableFuture<InitializeResult> initialize(InitializeParams params) {
         log.info("Initializing {} v{}", SERVER_NAME, SERVER_VERSION);
 
-        var capabilities = createServerCapabilities();
-        var serverInfo   = new ServerInfo(SERVER_NAME, SERVER_VERSION);
-        var result       = new InitializeResult(capabilities, serverInfo);
+        val capabilities = createServerCapabilities();
+        val serverInfo   = new ServerInfo(SERVER_NAME, SERVER_VERSION);
+        val result       = new InitializeResult(capabilities, serverInfo);
 
         return CompletableFuture.completedFuture(result);
     }
@@ -134,7 +135,7 @@ public class SAPLLanguageServer implements LanguageServer, LanguageClientAware {
      * @return configured server capabilities
      */
     private ServerCapabilities createServerCapabilities() {
-        var capabilities = new ServerCapabilities();
+        val capabilities = new ServerCapabilities();
 
         // Document synchronization uses full sync for simplicity.
         capabilities.setTextDocumentSync(TextDocumentSyncKind.Full);
@@ -143,7 +144,7 @@ public class SAPLLanguageServer implements LanguageServer, LanguageClientAware {
         capabilities.setSemanticTokensProvider(createSemanticTokensOptions());
 
         // Completion support
-        var completionOptions = new CompletionOptions();
+        val completionOptions = new CompletionOptions();
         completionOptions.setTriggerCharacters(grammarRegistry.getAllCompletionTriggerCharacters());
         completionOptions.setResolveProvider(false);
         capabilities.setCompletionProvider(completionOptions);
@@ -164,7 +165,7 @@ public class SAPLLanguageServer implements LanguageServer, LanguageClientAware {
         capabilities.setHoverProvider(true);
 
         // Rename support for variable definitions
-        var renameOptions = new RenameOptions();
+        val renameOptions = new RenameOptions();
         renameOptions.setPrepareProvider(true);
         capabilities.setRenameProvider(renameOptions);
 
@@ -177,7 +178,7 @@ public class SAPLLanguageServer implements LanguageServer, LanguageClientAware {
      * @return configured semantic tokens options
      */
     private SemanticTokensWithRegistrationOptions createSemanticTokensOptions() {
-        var options = new SemanticTokensWithRegistrationOptions();
+        val options = new SemanticTokensWithRegistrationOptions();
         options.setFull(true);
         options.setRange(false);
         options.setLegend(grammarRegistry.getCombinedSemanticTokensLegend());

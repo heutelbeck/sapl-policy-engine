@@ -17,8 +17,12 @@
  */
 package io.sapl.mavenplugin.test.coverage;
 
+import static io.sapl.mavenplugin.test.coverage.ReportCoverageInformationMojo.ERROR_CANNOT_REPORT_COVERAGE_DISABLED;
+import static io.sapl.mavenplugin.test.coverage.ReportCoverageInformationMojo.ERROR_FAILED_READING_COVERAGE_DATA;
+import static io.sapl.mavenplugin.test.coverage.ReportCoverageInformationMojo.ERROR_SAPL_TEST_REQUIREMENTS_NOT_PASSED;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.atLeastOnce;
@@ -28,18 +32,26 @@ import static org.mockito.Mockito.verify;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugin.logging.Log;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import io.sapl.api.coverage.PolicyCoverageData;
 import io.sapl.api.pdp.Decision;
 import io.sapl.test.coverage.CoverageWriter;
 import io.sapl.test.coverage.TestCoverageRecord;
+import lombok.val;
 
+@DisplayName("ReportCoverageInformationMojo")
 class ReportCoverageInformationMojoTests {
 
     private Log                           log;
@@ -62,74 +74,72 @@ class ReportCoverageInformationMojoTests {
     }
 
     @Test
-    void whenCoverageDisabled_thenFails() throws Exception {
+    @DisplayName("fails when coverage collection is disabled")
+    void whenCoverageDisabledThenFails() throws Exception {
         setField(mojo, "coverageEnabled", false);
 
-        assertThatThrownBy(mojo::execute).isInstanceOf(MojoFailureException.class);
+        assertThatThrownBy(mojo::execute).isInstanceOf(MojoFailureException.class)
+                .hasMessage(ERROR_CANNOT_REPORT_COVERAGE_DISABLED);
     }
 
-    @Test
-    void whenSkipTestsWithFailOnDisabled_thenFails() throws Exception {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("testSkipFlags")
+    @DisplayName("fails when tests are skipped and disabled tests are enforced")
+    void whenTestsSkippedWithFailOnDisabledThenFails(String flag, Consumer<ReportCoverageInformationMojo> skipTests)
+            throws Exception {
         writeCoverageData(tempDir.resolve("sapl-coverage"));
 
-        mojo.setSkipTests(true);
+        skipTests.accept(mojo);
         mojo.setFailOnDisabledTests(true);
 
-        assertThatThrownBy(mojo::execute).isInstanceOf(MojoFailureException.class);
+        assertThatThrownBy(mojo::execute).isInstanceOf(MojoFailureException.class)
+                .hasMessage(ERROR_SAPL_TEST_REQUIREMENTS_NOT_PASSED);
         verify(log, atLeastOnce()).error(any(CharSequence.class));
     }
 
-    @Test
-    void whenSkipTestsWithoutFailOnDisabled_thenSkips() throws Exception {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("testSkipFlags")
+    @DisplayName("skips the coverage validation when tests are skipped and disabled tests are allowed")
+    void whenTestsSkippedWithoutFailOnDisabledThenSkips(String flag, Consumer<ReportCoverageInformationMojo> skipTests)
+            throws Exception {
         writeCoverageData(tempDir.resolve("sapl-coverage"));
 
-        mojo.setSkipTests(true);
+        skipTests.accept(mojo);
         mojo.setFailOnDisabledTests(false);
 
         assertThatCode(mojo::execute).doesNotThrowAnyException();
         verify(log, atLeastOnce()).info(contains("Tests disabled"));
     }
 
+    static Stream<Arguments> testSkipFlags() {
+        return Stream.of(
+                arguments("skipTests",
+                        (Consumer<ReportCoverageInformationMojo>) reportMojo -> reportMojo.setSkipTests(true)),
+                arguments("maven.test.skip",
+                        (Consumer<ReportCoverageInformationMojo>) reportMojo -> reportMojo.setMavenTestSkip(true)));
+    }
+
     @Test
-    void whenMavenTestSkipWithFailOnDisabled_thenFails() throws Exception {
-        writeCoverageData(tempDir.resolve("sapl-coverage"));
-
-        mojo.setMavenTestSkip(true);
-        mojo.setFailOnDisabledTests(true);
-
-        assertThatThrownBy(mojo::execute).isInstanceOf(MojoFailureException.class);
+    @DisplayName("fails when the coverage file is missing")
+    void whenCoverageFileMissingThenFails() {
+        assertThatThrownBy(mojo::execute).isInstanceOf(MojoFailureException.class)
+                .hasMessage(ERROR_FAILED_READING_COVERAGE_DATA);
         verify(log, atLeastOnce()).error(any(CharSequence.class));
     }
 
     @Test
-    void whenMavenTestSkipWithoutFailOnDisabled_thenSkips() throws Exception {
-        writeCoverageData(tempDir.resolve("sapl-coverage"));
-
-        mojo.setMavenTestSkip(true);
-        mojo.setFailOnDisabledTests(false);
-
-        assertThatCode(mojo::execute).doesNotThrowAnyException();
-        verify(log, atLeastOnce()).info(contains("Tests disabled"));
-    }
-
-    @Test
-    void whenCoverageFileMissing_thenFails() {
-        assertThatThrownBy(mojo::execute).isInstanceOf(MojoFailureException.class);
-        verify(log, atLeastOnce()).error(any(CharSequence.class));
-    }
-
-    @Test
-    void whenCoverageDataValid_thenSucceeds() throws Exception {
+    @DisplayName("succeeds with valid coverage data")
+    void whenCoverageDataValidThenSucceeds() throws Exception {
         writeCoverageData(tempDir.resolve("sapl-coverage"));
 
         assertThatCode(mojo::execute).doesNotThrowAnyException();
     }
 
     private void writeCoverageData(Path baseDir) throws IOException {
-        var writer         = new CoverageWriter(baseDir);
-        var coverageRecord = new TestCoverageRecord("elder-access-test");
+        val writer         = new CoverageWriter(baseDir);
+        val coverageRecord = new TestCoverageRecord("elder-access-test");
 
-        var policy = new PolicyCoverageData("elder-access-policy", "policy \"test\"\npermit", "policy");
+        val policy = new PolicyCoverageData("elder-access-policy", "policy \"test\"\npermit", "policy");
         policy.recordTargetHit(true);
         policy.recordConditionHit(0, 2, true);
         policy.recordConditionHit(0, 2, false);
@@ -140,7 +150,7 @@ class ReportCoverageInformationMojoTests {
     }
 
     private static void setField(Object target, String fieldName, Object value) throws Exception {
-        Field field = findField(target.getClass(), fieldName);
+        val field = findField(target.getClass(), fieldName);
         field.setAccessible(true);
         field.set(target, value);
     }

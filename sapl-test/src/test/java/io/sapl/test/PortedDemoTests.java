@@ -24,6 +24,7 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.functions.libraries.TemporalFunctionLibrary;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -74,7 +75,8 @@ class PortedDemoTests {
      * Tests a simple policy with subject/action matching.
      */
     @Test
-    void whenSubjectIsWilliAndActionIsRead_thenPermit() {
+    @DisplayName("when subject is willi and action is read then permit")
+    void whenSubjectIsWilliAndActionIsReadThenPermit() {
         SaplTestFixture.createSingleTest().withPolicy(POLICY_SIMPLE)
                 .whenDecide(AuthorizationSubscription.of("willi", "read", "something")).expectPermit().verify();
     }
@@ -84,7 +86,8 @@ class PortedDemoTests {
      * Tests policy with real function library registered.
      */
     @Test
-    void whenUsingRealTemporalFunctionLibrary_thenPermit() {
+    @DisplayName("when using real temporal function library then permit")
+    void whenUsingRealTemporalFunctionLibraryThenPermit() {
         SaplTestFixture.createSingleTest().withFunctionLibrary(new TemporalFunctionLibrary())
                 .withPolicy(POLICY_WITH_FUNCTION).whenDecide(AuthorizationSubscription.of("willi", "read", "something"))
                 .expectPermit().verify();
@@ -96,7 +99,8 @@ class PortedDemoTests {
      * Tests policy with mocked function.
      */
     @Test
-    void whenMockingDayOfWeekFunction_thenPermit() {
+    @DisplayName("when mocking day of week function then permit")
+    void whenMockingDayOfWeekFunctionThenPermit() {
         SaplTestFixture.createSingleTest().withPolicy(POLICY_WITH_FUNCTION)
                 .givenFunction("time.dayOfWeek", args(any()), Value.of("SATURDAY"))
                 .whenDecide(AuthorizationSubscription.of("willi", "read", "something")).expectPermit().verify();
@@ -106,7 +110,8 @@ class PortedDemoTests {
      * Additional test: verify deny when subject doesn't match.
      */
     @Test
-    void whenSubjectIsNotWilli_thenNotApplicable() {
+    @DisplayName("when subject is not willi then not applicable")
+    void whenSubjectIsNotWilliThenNotApplicable() {
         SaplTestFixture.createSingleTest().withPolicy(POLICY_SIMPLE)
                 .whenDecide(AuthorizationSubscription.of("notWilli", "read", "something")).expectNotApplicable()
                 .verify();
@@ -116,7 +121,8 @@ class PortedDemoTests {
      * Additional test: verify deny when action doesn't match.
      */
     @Test
-    void whenActionIsNotRead_thenNotApplicable() {
+    @DisplayName("when action is not read then not applicable")
+    void whenActionIsNotReadThenNotApplicable() {
         SaplTestFixture.createSingleTest().withPolicy(POLICY_SIMPLE)
                 .whenDecide(AuthorizationSubscription.of("willi", "write", "something")).expectNotApplicable().verify();
     }
@@ -128,8 +134,9 @@ class PortedDemoTests {
      * A cultist reading the necronomicon should be permitted.
      */
     @Test
-    void whenForClauseMatchesAndCultistReadsNecronomicon_thenPermit() {
-        var subject = ObjectValue.builder().put("role", Value.of("cultist")).build();
+    @DisplayName("when for clause matches and cultist reads necronomicon then permit")
+    void whenForClauseMatchesAndCultistReadsNecronomiconThenPermit() {
+        val subject = ObjectValue.builder().put("role", Value.of("cultist")).build();
         SaplTestFixture.createSingleTest().withPolicy(POLICY_SET_WITH_FOR)
                 .whenDecide(AuthorizationSubscription.of(subject, "read", "necronomicon")).expectPermit().verify();
     }
@@ -139,8 +146,9 @@ class PortedDemoTests {
      * Any request for a different resource should be not applicable.
      */
     @Test
-    void whenForClauseDoesNotMatch_thenNotApplicable() {
-        var subject = ObjectValue.builder().put("role", Value.of("cultist")).build();
+    @DisplayName("when for clause does not match then not applicable")
+    void whenForClauseDoesNotMatchThenNotApplicable() {
+        val subject = ObjectValue.builder().put("role", Value.of("cultist")).build();
         SaplTestFixture.createSingleTest().withPolicy(POLICY_SET_WITH_FOR)
                 .whenDecide(AuthorizationSubscription.of(subject, "read", "other-artifact")).expectNotApplicable()
                 .verify();
@@ -155,8 +163,9 @@ class PortedDemoTests {
      * set decides DENY.
      */
     @Test
-    void whenForClauseMatchesButNoInnerPolicyPermits_thenDeny() {
-        var subject = ObjectValue.builder().put("role", Value.of("visitor")).build();
+    @DisplayName("when for clause matches but no inner policy permits then deny")
+    void whenForClauseMatchesButNoInnerPolicyPermitsThenDeny() {
+        val subject = ObjectValue.builder().put("role", Value.of("visitor")).build();
         SaplTestFixture.createSingleTest().withPolicy(POLICY_SET_WITH_FOR)
                 .whenDecide(AuthorizationSubscription.of(subject, "read", "necronomicon")).expectDeny().verify();
     }
@@ -165,8 +174,9 @@ class PortedDemoTests {
      * Tests second inner policy path, a researcher with sufficient clearance.
      */
     @Test
-    void whenResearcherWithHighClearanceReadsNecronomicon_thenPermit() {
-        var subject = ObjectValue.builder().put("role", Value.of("researcher")).put("clearanceLevel", Value.of(5))
+    @DisplayName("when researcher with high clearance reads necronomicon then permit")
+    void whenResearcherWithHighClearanceReadsNecronomiconThenPermit() {
+        val subject = ObjectValue.builder().put("role", Value.of("researcher")).put("clearanceLevel", Value.of(5))
                 .build();
         SaplTestFixture.createSingleTest().withPolicy(POLICY_SET_WITH_FOR)
                 .whenDecide(AuthorizationSubscription.of(subject, "read", "necronomicon")).expectPermit().verify();
@@ -176,8 +186,9 @@ class PortedDemoTests {
      * Tests researcher with insufficient clearance.
      */
     @Test
-    void whenResearcherWithLowClearanceReadsNecronomicon_thenDeny() {
-        var subject = ObjectValue.builder().put("role", Value.of("researcher")).put("clearanceLevel", Value.of(2))
+    @DisplayName("when researcher with low clearance reads necronomicon then deny")
+    void whenResearcherWithLowClearanceReadsNecronomiconThenDeny() {
+        val subject = ObjectValue.builder().put("role", Value.of("researcher")).put("clearanceLevel", Value.of(2))
                 .build();
         SaplTestFixture.createSingleTest().withPolicy(POLICY_SET_WITH_FOR)
                 .whenDecide(AuthorizationSubscription.of(subject, "read", "necronomicon")).expectDeny().verify();

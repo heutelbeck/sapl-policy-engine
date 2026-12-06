@@ -27,6 +27,7 @@ import io.sapl.test.grammar.antlr.SAPLTestParser.ExtendedObjectMatcherContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.KeyValueObjectMatcherContext;
 import io.sapl.test.grammar.antlr.SAPLTestParser.MatchingObjectMatcherContext;
 import lombok.experimental.UtilityClass;
+import lombok.val;
 import org.jspecify.annotations.Nullable;
 
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
@@ -39,14 +40,14 @@ class DecisionMatcherHelper {
 
     static boolean matchesObligationConstraint(AuthorizationDecision decision,
             @Nullable ExtendedObjectMatcherContext matcher) {
-        var obligations = decision.obligations();
+        val obligations = decision.obligations();
         if (obligations.isEmpty()) {
             return false;
         }
         if (matcher == null) {
             return true;
         }
-        for (var value : obligations) {
+        for (val value : obligations) {
             if (matchesExtendedMatcher(value, matcher)) {
                 return true;
             }
@@ -56,14 +57,14 @@ class DecisionMatcherHelper {
 
     static boolean matchesAdviceConstraint(AuthorizationDecision decision,
             @Nullable ExtendedObjectMatcherContext matcher) {
-        var advice = decision.advice();
+        val advice = decision.advice();
         if (advice.isEmpty()) {
             return false;
         }
         if (matcher == null) {
             return true;
         }
-        for (var value : advice) {
+        for (val value : advice) {
             if (matchesExtendedMatcher(value, matcher)) {
                 return true;
             }
@@ -87,11 +88,11 @@ class DecisionMatcherHelper {
 
     private static boolean matchesDefaultMatcher(Value value, DefaultObjectMatcherContext ctx) {
         if (ctx instanceof ExactMatchObjectMatcherContext exactCtx) {
-            var expected = ValueConverter.convert(exactCtx.equalTo);
+            val expected = ValueConverter.convert(exactCtx.equalTo);
             return expected.equals(value);
         }
         if (ctx instanceof MatchingObjectMatcherContext matchCtx) {
-            var nodeMatcher = MatcherConverter.convertNodeMatcher(matchCtx.nodeMatcher());
+            val nodeMatcher = MatcherConverter.convertNodeMatcher(matchCtx.nodeMatcher());
             return nodeMatcher.matches(value);
         }
         throw new IllegalArgumentException(ERROR_UNKNOWN_DEFAULT_MATCHER.formatted(ctx.getClass().getSimpleName()));
@@ -101,15 +102,15 @@ class DecisionMatcherHelper {
         if (!(value instanceof ObjectValue objValue)) {
             return false;
         }
-        var key = unquoteString(ctx.key.getText());
+        val key = unquoteString(ctx.key.getText());
         if (!objValue.containsKey(key)) {
             return false;
         }
         if (ctx.matcher == null) {
             return true;
         }
-        var keyValue    = objValue.get(key);
-        var nodeMatcher = MatcherConverter.convertNodeMatcher(ctx.matcher);
+        val keyValue    = objValue.get(key);
+        val nodeMatcher = MatcherConverter.convertNodeMatcher(ctx.matcher);
         return nodeMatcher.matches(keyValue);
     }
 

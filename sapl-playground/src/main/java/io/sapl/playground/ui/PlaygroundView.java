@@ -82,6 +82,7 @@ import io.sapl.playground.domain.PermalinkService;
 import io.sapl.playground.domain.PlaygroundJson;
 import io.sapl.playground.domain.PlaygroundPolicyDecisionPoint;
 import io.sapl.playground.domain.PlaygroundValidator;
+import io.sapl.playground.domain.ValidationResult;
 import io.sapl.playground.examples.Example;
 import io.sapl.playground.examples.ExamplesCollection;
 import io.sapl.playground.ui.components.DecisionsGrid;
@@ -207,7 +208,30 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     private static final String FRAGMENT_PREFIX_EXAMPLE   = "example/";
     private static final String FRAGMENT_PREFIX_PERMALINK = "permalink/";
 
-    static final String ERROR_SUBSCRIPTION = "Subscription error: ";
+    static final String ERROR_CANNOT_FORMAT_JSON         = "Cannot format invalid JSON.";
+    static final String ERROR_CONTENT_TOO_LARGE          = "Content too large to copy to clipboard.";
+    static final String ERROR_DOCUMENT_EMPTY             = "%s cannot be empty.";
+    static final String ERROR_DOCUMENT_EXCEEDS_MAX_SIZE  = "%s exceeds maximum size of %dKB.";
+    static final String ERROR_DOCUMENT_TOO_LARGE         = "Document too large.";
+    static final String ERROR_EXAMPLE_TOO_MANY_POLICIES  = "Example has too many policies. Maximum: %d.";
+    static final String ERROR_FAILED_CREATE_PERMALINK    = "Failed to create shareable link: %s";
+    static final String ERROR_FAILED_LOAD_PERMALINK      = "Failed to load permalink. Loading default state instead.";
+    static final String ERROR_FAILED_SUBSCRIBE           = "Failed to subscribe: %s";
+    static final String ERROR_INVALID_SUBSCRIPTION       = "Invalid authorization subscription.";
+    static final String ERROR_MAX_TABS_REACHED           = "Maximum number of policy tabs (%d) reached.";
+    static final String ERROR_PDP_ERROR                  = "PDP ERROR - %s";
+    static final String ERROR_PDP_SUBSCRIPTION           = "Error in PDP subscription.";
+    static final String ERROR_PERMALINK_CREATION_FAILED  = "Failed to create permalink.";
+    static final String ERROR_PERMALINK_LOADING_FAILED   = "Failed to load permalink.";
+    static final String ERROR_READING_DECISION           = "Error reading decision:\n%s";
+    static final String ERROR_STATE_TOO_MANY_POLICIES    = "State has too many policies. Maximum: %d.";
+    static final String ERROR_SUBSCRIPTION               = "Subscription error: %s";
+    static final String ERROR_SUBSCRIPTION_FAILED        = "Failed to create subscription.";
+    static final String WARN_FRAGMENT_INVALID_CHARACTERS = "Fragment contains invalid characters.";
+    static final String WARN_FRAGMENT_TOO_LONG           = "Fragment exceeds maximum length: {}.";
+    static final String WARN_NAME_COLLISION              = "Name collision: '%s'.";
+    static final String WARN_PDP_AWAITING_PLUGINS        = "PDP AWAITING_PLUGINS - Configuration retained until plugins arrive.";
+    static final String WARN_PDP_STALE                   = "PDP STALE - Using last valid configuration. %s";
 
     private static final String JS_COPY_TO_CLIPBOARD     = "window.copyToClipboard($0)";
     private static final String JS_GET_URL_FRAGMENT      = "return window.getUrlFragment()";
@@ -271,27 +295,10 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     private static final String LABEL_UNSUBSCRIBE                = "Unsubscribe";
     private static final String LABEL_VARIABLES                  = "Variables";
 
-    private static final String MESSAGE_CANNOT_BE_EMPTY           = " cannot be empty";
-    private static final String MESSAGE_CANNOT_FORMAT_JSON        = "Cannot format invalid JSON.";
     private static final String MESSAGE_CONTENT_COPIED            = "Content copied to clipboard.";
-    private static final String MESSAGE_CONTENT_TOO_LARGE         = "Content too large to copy to clipboard";
-    private static final String MESSAGE_DOCUMENT_TOO_LARGE        = "Document too large";
-    private static final String MESSAGE_ERROR_READING_DECISION    = "Error reading decision:\n";
     private static final String MESSAGE_EXAMPLE_LOAD_CONFIRMATION = "This will replace current policies, subscription, and variables.";
-    private static final String MESSAGE_EXAMPLE_TOO_MANY_POLICIES = "Example has too many policies. Maximum: ";
-    private static final String MESSAGE_EXCEEDS_MAX_SIZE          = " exceeds maximum size of ";
-    private static final String MESSAGE_FAILED_CREATE_PERMALINK   = "Failed to create shareable link: ";
-    private static final String MESSAGE_FAILED_LOAD_PERMALINK     = "Failed to load permalink. Loading default state instead.";
-    private static final String MESSAGE_FAILED_SUBSCRIBE          = "Failed to subscribe: ";
-    private static final String MESSAGE_INVALID_SUBSCRIPTION      = "Invalid authorization subscription";
-    private static final String MESSAGE_MAX_TABS_REACHED          = "Maximum number of policy tabs (";
-    private static final String MESSAGE_NAME_COLLISION_PREFIX     = "Name collision: '";
-    private static final String MESSAGE_NAME_COLLISION_SUFFIX     = "'";
     private static final String MESSAGE_NO_ERRORS                 = "No Errors";
-    private static final String MESSAGE_REACHED_SUFFIX            = ") reached";
     private static final String MESSAGE_SHARE_EXPLANATION         = "Share this link to preserve and share the current playground state including all policies, subscription, variables, and combining algorithm.";
-    private static final String MESSAGE_STATE_TOO_MANY_POLICIES   = "State has too many policies. Maximum: ";
-    private static final String MESSAGE_SUFFIX_KB                 = "KB";
 
     private static final String POLICY_NAME_PREFIX  = "Policy ";
     private static final String POLICY_NAME_UNKNOWN = "unknown";
@@ -383,7 +390,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         Icon                    statusIcon;
         Span                    titleLabel;
         String                  documentName;
-        io.sapl.vaadin.Issue[]  lastValidationIssues;
+        Issue[]                 lastValidationIssues;
         boolean                 lastHasErrors;
 
         PolicyTabContext(SaplEditorLsp editor,
@@ -395,11 +402,21 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
             this.statusIcon           = statusIcon;
             this.titleLabel           = titleLabel;
             this.documentName         = POLICY_NAME_UNKNOWN;
-            this.lastValidationIssues = new io.sapl.vaadin.Issue[0];
+            this.lastValidationIssues = new Issue[0];
             this.lastHasErrors        = false;
         }
     }
 
+    /**
+     * Creates the playground view.
+     *
+     * @param mapper the JSON mapper for decisions and subscriptions
+     * @param policyDecisionPoint the PDP of the view
+     * @param validator the validator for JSON documents
+     * @param documentationDrawer the drawer with the library documentation
+     * @param permalinkService the service for encoding and decoding permalinks
+     * @param permalinkConfiguration the configuration of the permalink base URL
+     */
     public PlaygroundView(JsonMapper mapper,
             PlaygroundPolicyDecisionPoint policyDecisionPoint,
             PlaygroundValidator validator,
@@ -706,7 +723,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     /*
      * Updates subscription validation display based on validation result.
      */
-    private void updateSubscriptionValidation(io.sapl.playground.domain.ValidationResult result) {
+    private void updateSubscriptionValidation(ValidationResult result) {
         if (result.isValid()) {
             subscriptionValidationDisplay.setIssues(List.of());
         } else {
@@ -720,13 +737,13 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      */
     private boolean hasInvalidDocumentSize(String document, String documentType) {
         if (document == null || document.isEmpty()) {
-            showNotification(documentType + MESSAGE_CANNOT_BE_EMPTY);
+            showNotification(ERROR_DOCUMENT_EMPTY.formatted(documentType));
             return true;
         }
 
         if (document.length() > MAX_DOCUMENT_SIZE_BYTES) {
             val sizeInKb = MAX_DOCUMENT_SIZE_BYTES / 1024;
-            showNotification(documentType + MESSAGE_EXCEEDS_MAX_SIZE + sizeInKb + MESSAGE_SUFFIX_KB);
+            showNotification(ERROR_DOCUMENT_EXCEEDS_MAX_SIZE.formatted(documentType, sizeInKb));
             return true;
         }
 
@@ -755,7 +772,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      */
     private void formatJsonEditorLsp(JsonEditor editor) {
         PlaygroundJson.formatted(editor.getDocument()).ifPresentOrElse(editor::setDocument,
-                () -> showNotification(MESSAGE_CANNOT_FORMAT_JSON));
+                () -> showNotification(ERROR_CANNOT_FORMAT_JSON));
     }
 
     /*
@@ -927,7 +944,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
 
         val authorizationSubscription = parseAuthorizationSubscriptionFromEditor();
         if (authorizationSubscription == null) {
-            showNotification(MESSAGE_INVALID_SUBSCRIPTION);
+            showNotification(ERROR_INVALID_SUBSCRIPTION);
             stopSubscription();
             return;
         }
@@ -936,9 +953,9 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
             activeSubscription = policyDecisionPoint.decide(authorizationSubscription).subscribe(
                     this::handleNewDecisionOnUiThread, this::handleSubscriptionError, this::handleSubscriptionComplete);
         } catch (IllegalStateException | IllegalArgumentException exception) {
-            log.error("Failed to create subscription", exception);
+            log.error(ERROR_SUBSCRIPTION_FAILED, exception);
             stopSubscription();
-            showNotification(MESSAGE_FAILED_SUBSCRIBE + exception.getMessage());
+            showNotification(ERROR_FAILED_SUBSCRIBE.formatted(exception.getMessage()));
         }
     }
 
@@ -956,10 +973,10 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      * user.
      */
     private void handleSubscriptionError(Throwable error) {
-        log.error("Error in PDP subscription", error);
+        log.error(ERROR_PDP_SUBSCRIPTION, error);
         getUI().ifPresent(userInterface -> userInterface.access(() -> {
             stopSubscription();
-            showNotification(ERROR_SUBSCRIPTION + error.getMessage());
+            showNotification(ERROR_SUBSCRIPTION.formatted(error.getMessage()));
         }));
     }
 
@@ -1074,7 +1091,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
             val prettyJson = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(json);
             decisionJsonEditor.setDocument(prettyJson);
         } catch (JacksonException exception) {
-            decisionJsonEditor.setDocument(MESSAGE_ERROR_READING_DECISION + timestampedVote);
+            decisionJsonEditor.setDocument(ERROR_READING_DECISION.formatted(timestampedVote));
         }
     }
 
@@ -1161,7 +1178,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         }
 
         val reportBuilder = new StringBuilder();
-        for (var error : errors) {
+        for (val error : errors) {
             reportBuilder.append("- ").append(error).append('\n');
         }
         return reportBuilder.toString();
@@ -1291,7 +1308,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      */
     private void copyToClipboard(String content) {
         if (content == null || content.length() > MAX_CLIPBOARD_SIZE) {
-            showNotification(MESSAGE_CONTENT_TOO_LARGE);
+            showNotification(ERROR_CONTENT_TOO_LARGE);
             return;
         }
 
@@ -1410,7 +1427,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     /*
      * Updates the variables validation display.
      */
-    private void updateVariablesValidation(io.sapl.playground.domain.ValidationResult result) {
+    private void updateVariablesValidation(ValidationResult result) {
         if (result.isValid()) {
             variablesValidationDisplay.setIssues(List.of());
         } else {
@@ -1456,7 +1473,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         val policyContent = String.format(DEFAULT_POLICY, newPolicyCounter.getAndIncrement());
         val tab           = createAndAddPolicyTab(policyContent);
         if (tab == null) {
-            showNotification(MESSAGE_MAX_TABS_REACHED + MAX_POLICY_TABS + MESSAGE_REACHED_SUFFIX);
+            showNotification(ERROR_MAX_TABS_REACHED.formatted(MAX_POLICY_TABS));
             return;
         }
         leftTabSheet.setSelectedTab(tab);
@@ -1564,7 +1581,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         val document = context.editor.getDocument();
 
         if (hasInvalidDocumentSize(document, "Policy")) {
-            val issue = new Issue(MESSAGE_DOCUMENT_TOO_LARGE, IssueSeverity.ERROR, null, null, null, null);
+            val issue = new Issue(ERROR_DOCUMENT_TOO_LARGE, IssueSeverity.ERROR, null, null, null, null);
             context.validationDisplay.setIssues(List.of(issue));
             context.statusIcon.setIcon(VaadinIcon.CLOSE_CIRCLE);
             context.statusIcon.setColor(COLOR_RED);
@@ -1573,7 +1590,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
 
         val issues = event.getIssues();
         log.debug("handlePolicyValidation received {} issues", issues.length);
-        for (var issue : issues) {
+        for (val issue : issues) {
             log.debug("  Issue: {} (severity: {})", issue.getDescription(), issue.getSeverity());
         }
         val hasErrors      = PlaygroundValidator.hasErrorSeverityIssues(issues);
@@ -1592,7 +1609,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     private List<String> collectAllPolicyDocuments() {
         val documents = new ArrayList<String>();
 
-        for (var context : policyTabContexts.values()) {
+        for (val context : policyTabContexts.values()) {
             documents.add(context.editor.getDocument());
         }
 
@@ -1619,14 +1636,13 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         val status = policyDecisionPoint.getPdpStatus();
         switch (status.state()) {
         case LOADED           -> pdpStatusDisplay.setIssues(List.of());
-        case STALE            -> pdpStatusDisplay
-                .setIssues(List.of(new Issue("PDP STALE - Using last valid configuration. " + status.lastError(),
-                        IssueSeverity.WARNING, null, null, null, null)));
-        case ERROR            -> pdpStatusDisplay.setIssues(
-                List.of(new Issue("PDP ERROR - " + status.lastError(), IssueSeverity.ERROR, null, null, null, null)));
-        case AWAITING_PLUGINS -> pdpStatusDisplay
-                .setIssues(List.of(new Issue("PDP AWAITING_PLUGINS - Configuration retained until plugins arrive.",
-                        IssueSeverity.WARNING, null, null, null, null)));
+        case STALE            ->
+            pdpStatusDisplay.setIssues(List.of(new Issue(WARN_PDP_STALE.formatted(status.lastError()),
+                    IssueSeverity.WARNING, null, null, null, null)));
+        case ERROR            -> pdpStatusDisplay.setIssues(List.of(
+                new Issue(ERROR_PDP_ERROR.formatted(status.lastError()), IssueSeverity.ERROR, null, null, null, null)));
+        case AWAITING_PLUGINS -> pdpStatusDisplay.setIssues(
+                List.of(new Issue(WARN_PDP_AWAITING_PLUGINS, IssueSeverity.WARNING, null, null, null, null)));
         }
     }
 
@@ -1642,11 +1658,9 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
 
     /*
      * Updates validation state display for policy and stores the validation state
-     * in context for later restoration
-     * after collision warnings.
+     * in context so that it can be restored after collision warnings.
      */
-    private void updatePolicyValidationState(PolicyTabContext context, boolean hasErrors,
-            io.sapl.vaadin.Issue[] issues) {
+    private void updatePolicyValidationState(PolicyTabContext context, boolean hasErrors, Issue[] issues) {
         log.debug("updatePolicyValidationState: hasErrors={}, issues={}", hasErrors, issues.length);
         context.lastValidationIssues = issues;
         context.lastHasErrors        = hasErrors;
@@ -1667,13 +1681,13 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      * name and identifies duplicates. For
      * tabs with collisions, shows a warning. For tabs without collisions, restores
      * their stored validation state from
-     * the last Xtext/compile validation.
+     * the last compile validation.
      */
     private void checkForPolicyNameCollisions() {
         val documentNamesToTabs = groupTabsByDocumentName();
         val duplicateNames      = findDuplicateDocumentNames(documentNamesToTabs);
 
-        for (var entry : policyTabContexts.entrySet()) {
+        for (val entry : policyTabContexts.entrySet()) {
             val context = entry.getValue();
             if (duplicateNames.contains(context.documentName)) {
                 setCollisionWarningState(context);
@@ -1689,7 +1703,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     private Map<String, List<Tab>> groupTabsByDocumentName() {
         val nameToTabs = new HashMap<String, List<Tab>>();
 
-        for (var entry : policyTabContexts.entrySet()) {
+        for (val entry : policyTabContexts.entrySet()) {
             val tab     = entry.getKey();
             val context = entry.getValue();
             if (!POLICY_NAME_UNKNOWN.equals(context.documentName)) {
@@ -1714,7 +1728,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     private void setCollisionWarningState(PolicyTabContext context) {
         context.statusIcon.setIcon(VaadinIcon.WARNING);
         context.statusIcon.setColor(COLOR_ORANGE);
-        val warningMessage = MESSAGE_NAME_COLLISION_PREFIX + context.documentName + MESSAGE_NAME_COLLISION_SUFFIX;
+        val warningMessage = WARN_NAME_COLLISION.formatted(context.documentName);
         val issue          = new Issue(warningMessage, IssueSeverity.WARNING, null, null, null, null);
         context.validationDisplay.setIssues(List.of(issue));
     }
@@ -1722,7 +1736,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     /*
      * Restores the stored validation state after collision cleared. Uses the
      * validation issues saved from the last
-     * Xtext/compile validation.
+     * compile validation.
      */
     private void restoreStoredValidationState(PolicyTabContext context) {
         context.validationDisplay.setIssues(context.lastValidationIssues);
@@ -1877,8 +1891,8 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
             val permalinkUrl = buildPermalinkUrl(encoded);
             showShareDialog(permalinkUrl);
         } catch (PermalinkService.PermalinkException exception) {
-            log.error("Failed to create permalink", exception);
-            showNotification(MESSAGE_FAILED_CREATE_PERMALINK + exception.getMessage());
+            log.error(ERROR_PERMALINK_CREATION_FAILED, exception);
+            showNotification(ERROR_FAILED_CREATE_PERMALINK.formatted(exception.getMessage()));
         }
     }
 
@@ -1908,7 +1922,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         }
 
         var index = 0;
-        for (var tab : policyTabContexts.keySet()) {
+        for (val tab : policyTabContexts.keySet()) {
             if (tab.equals(selectedTab)) {
                 return index;
             }
@@ -2065,6 +2079,8 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
      * URL fragment changes. Validates input
      * to prevent XSS injection attacks. Modern browsers support hash fragments up
      * to 64KB safely.
+     *
+     * @param fragment the new URL fragment
      */
     @ClientCallable
     public void handleHashChange(String fragment) {
@@ -2086,12 +2102,12 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         }
 
         if (fragment.length() > MAX_FRAGMENT_LENGTH) {
-            log.warn("Fragment exceeds maximum length: {}", fragment.length());
+            log.warn(WARN_FRAGMENT_TOO_LONG, fragment.length());
             return false;
         }
 
         if (!fragment.matches("^[a-zA-Z0-9/_-]*$")) {
-            log.warn("Fragment contains invalid characters");
+            log.warn(WARN_FRAGMENT_INVALID_CHARACTERS);
             return false;
         }
 
@@ -2121,8 +2137,8 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
             val state = permalinkService.decode(encoded);
             loadPlaygroundState(state);
         } catch (PermalinkService.PermalinkException exception) {
-            log.error("Failed to load permalink", exception);
-            showNotification(MESSAGE_FAILED_LOAD_PERMALINK);
+            log.error(ERROR_PERMALINK_LOADING_FAILED, exception);
+            showNotification(ERROR_FAILED_LOAD_PERMALINK);
             initializeDefaultValues();
         }
     }
@@ -2139,7 +2155,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         for (val policy : state.policies()) {
             val tab = createAndAddPolicyTab(policy);
             if (tab == null) {
-                showNotification(MESSAGE_STATE_TOO_MANY_POLICIES + MAX_POLICY_TABS);
+                showNotification(ERROR_STATE_TOO_MANY_POLICIES.formatted(MAX_POLICY_TABS));
                 break;
             }
             createdTabs.add(tab);
@@ -2212,7 +2228,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
         for (val policy : example.policies()) {
             val tab = createAndAddPolicyTab(policy);
             if (tab == null) {
-                showNotification(MESSAGE_EXAMPLE_TOO_MANY_POLICIES + MAX_POLICY_TABS);
+                showNotification(ERROR_EXAMPLE_TOO_MANY_POLICIES.formatted(MAX_POLICY_TABS));
                 break;
             }
             createdTabs.add(tab);

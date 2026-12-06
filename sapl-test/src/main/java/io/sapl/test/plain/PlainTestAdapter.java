@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import lombok.val;
 
 /**
  * Test adapter for programmatic execution of SAPL tests.
@@ -92,8 +93,8 @@ public class PlainTestAdapter {
      * @return a closeable stream of test events
      */
     public Stream<TestEvent> executeStreaming(@NonNull TestConfiguration config) {
-        var stream   = new QueueStream<TestEvent>();
-        var producer = Thread.ofVirtual().name("sapl-test-run").start(() -> {
+        val stream   = new QueueStream<TestEvent>();
+        val producer = Thread.ofVirtual().name("sapl-test-run").start(() -> {
                          try {
                              runScenarios(config, stream::put);
                          } finally {
@@ -105,16 +106,16 @@ public class PlainTestAdapter {
     }
 
     private PlainTestResults runScenarios(@NonNull TestConfiguration config, Consumer<TestEvent> onEvent) {
-        var results  = new ArrayList<ScenarioResult>();
-        var coverage = new HashMap<String, TestCoverageRecord>();
+        val results  = new ArrayList<ScenarioResult>();
+        val coverage = new HashMap<String, TestCoverageRecord>();
 
-        for (var testDoc : config.saplTestDocuments()) {
+        for (val testDoc : config.saplTestDocuments()) {
             if (Thread.currentThread().isInterrupted()) {
                 break;
             }
-            var docResults = executeTestDocument(testDoc, config);
+            val docResults = executeTestDocument(testDoc, config);
             results.addAll(docResults);
-            for (var result : docResults) {
+            for (val result : docResults) {
                 onEvent.accept(new ScenarioCompleted(result));
             }
             if (shouldStopOnFailure(config, docResults)) {
@@ -122,13 +123,13 @@ public class PlainTestAdapter {
             }
         }
 
-        for (var result : results) {
+        for (val result : results) {
             if (result.coverage() != null) {
                 coverage.put(result.fullName(), result.coverage());
             }
         }
 
-        var finalResults = PlainTestResults.from(results, coverage);
+        val finalResults = PlainTestResults.from(results, coverage);
         onEvent.accept(new ExecutionCompleted(finalResults));
         return finalResults;
     }
@@ -138,10 +139,10 @@ public class PlainTestAdapter {
     }
 
     private List<ScenarioResult> executeTestDocument(SaplTestDocument testDoc, TestConfiguration config) {
-        var results = new ArrayList<ScenarioResult>();
+        val results = new ArrayList<ScenarioResult>();
 
         try {
-            var parseTree = SaplTestParser.parse(testDoc.sourceCode());
+            val parseTree = SaplTestParser.parse(testDoc.sourceCode());
             results.addAll(executeParseTree(testDoc, parseTree, config));
         } catch (RuntimeException e) {
             // Parse error. Create an error result for the whole document so that a
@@ -154,15 +155,15 @@ public class PlainTestAdapter {
 
     private List<ScenarioResult> executeParseTree(SaplTestDocument testDoc, SaplTestContext parseTree,
             TestConfiguration config) {
-        var results = new ArrayList<ScenarioResult>();
+        val results = new ArrayList<ScenarioResult>();
 
-        for (var requirement : parseTree.requirement()) {
-            var reqResults = executeRequirement(testDoc, requirement, config);
+        for (val requirement : parseTree.requirement()) {
+            val reqResults = executeRequirement(testDoc, requirement, config);
             results.addAll(reqResults);
 
             // Check fail-fast within document
             if (config.failFast()) {
-                var hasFailure = reqResults.stream().anyMatch(r -> r.status() != TestStatus.PASSED);
+                val hasFailure = reqResults.stream().anyMatch(r -> r.status() != TestStatus.PASSED);
                 if (hasFailure) {
                     break;
                 }
@@ -174,11 +175,11 @@ public class PlainTestAdapter {
 
     private List<ScenarioResult> executeRequirement(SaplTestDocument testDoc, RequirementContext requirement,
             TestConfiguration config) {
-        var results     = new ArrayList<ScenarioResult>();
-        var interpreter = new ScenarioInterpreter(config);
+        val results     = new ArrayList<ScenarioResult>();
+        val interpreter = new ScenarioInterpreter(config);
 
-        for (var scenario : requirement.scenario()) {
-            var result = interpreter.execute(testDoc, requirement, scenario);
+        for (val scenario : requirement.scenario()) {
+            val result = interpreter.execute(testDoc, requirement, scenario);
             results.add(result);
 
             // Check fail-fast within requirement

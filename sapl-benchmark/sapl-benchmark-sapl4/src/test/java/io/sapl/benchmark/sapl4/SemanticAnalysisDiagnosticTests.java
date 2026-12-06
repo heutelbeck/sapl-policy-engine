@@ -62,8 +62,8 @@ class SemanticAnalysisDiagnosticTests {
         val scenario = ScenarioFactory.create("hospital-" + departments, 42L);
         val flags    = ObjectValue.builder().put("indexing", Value.of("NAIVE")).build();
 
-        // Build PDP to get the function/attribute brokers, then compile documents
-        // ourselves
+        // Build the PDP to get the function and attribute brokers, then compile the
+        // documents directly.
         val components = scenario.buildPdp(flags);
         val pdpData    = new PdpData(scenario.variables(), Value.EMPTY_OBJECT);
         val ctx        = new CompilationContext(pdpData, components.functionBroker());
@@ -91,7 +91,7 @@ class SemanticAnalysisDiagnosticTests {
 
         val result = SemanticVariableOrder.analyze(allPredicatesPerFormula);
 
-        // Extract boolean expressions for BDD construction
+        // Extract the boolean expressions for the BDD construction.
         val booleanExpressions = new ArrayList<BooleanExpression>();
         for (val document : documents) {
             if (document.isApplicable() instanceof PureOperator pureOp) {
@@ -99,12 +99,12 @@ class SemanticAnalysisDiagnosticTests {
             }
         }
 
-        // The scenario must yield indexable formulas, otherwise the build below is
+        // The scenario must yield indexable formulas. Otherwise the build below is
         // vacuous.
         assertThat(formulaCount).isPositive();
 
-        // The SMTDD must build for the hospital scenario without exceeding the node
-        // limit.
+        // The SMTDD must build for the hospital scenario without exceeding the
+        // node limit.
         assertThatCode(() -> SmtddBuilder.build(result, booleanExpressions, 0)).doesNotThrowAnyException();
     }
 

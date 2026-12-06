@@ -67,9 +67,9 @@ public class ScenarioInterpreter {
             + "The 'configuration' directive loads all documents from the specified folder.";
     static final String ERROR_CONFIGURATION_WITH_PDP_CONFIGURATION = "Cannot use 'configuration' together with 'pdp-configuration'. "
             + "The 'configuration' directive already loads the pdp.json from the specified folder.";
-    static final String ERROR_DEFAULT_MOCK_ATTRIBUTE               = "Mock attribute error";
-    static final String ERROR_DEFAULT_MOCK_EMIT                    = "Mock emit error";
-    static final String ERROR_DEFAULT_MOCK_FUNCTION                = "Mock function error";
+    static final String ERROR_DEFAULT_MOCK_ATTRIBUTE               = "Mock attribute error.";
+    static final String ERROR_DEFAULT_MOCK_EMIT                    = "Mock emit error.";
+    static final String ERROR_DEFAULT_MOCK_FUNCTION                = "Mock function error.";
     static final String ERROR_DOCUMENT_NOT_FOUND                   = "Document not found: '%s'. Available documents: %s.";
     static final String ERROR_UNIT_TEST_COMBINING_ALG              = "Unit tests (using 'document' singular) cannot specify a combining algorithm. "
             + "Unit tests automatically use ONLY_ONE_APPLICABLE. "

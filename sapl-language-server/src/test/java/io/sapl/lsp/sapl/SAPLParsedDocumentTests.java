@@ -20,20 +20,24 @@ package io.sapl.lsp.sapl;
 import static io.sapl.grammar.antlr.validation.SAPLValidator.ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import lombok.val;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.sapl.compiler.document.DocumentCompiler;
 
+@DisplayName("SAPLParsedDocument")
 class SAPLParsedDocumentTests {
 
     @Test
-    void whenValidPolicy_thenParsesWithoutErrors() {
-        var content = """
+    @DisplayName("when valid policy then parses without errors")
+    void whenValidPolicyThenParsesWithoutErrors() {
+        val content = """
                 policy "test"
                 permit
                 """;
 
-        var document = new SAPLParsedDocument("test.sapl", content);
+        val document = new SAPLParsedDocument("test.sapl", content);
 
         assertThat(document.hasErrors()).isFalse();
         assertThat(document.getParseTree()).isNotNull();
@@ -41,37 +45,40 @@ class SAPLParsedDocumentTests {
     }
 
     @Test
-    void whenSyntaxError_thenCapturesParseError() {
-        var content = """
+    @DisplayName("when syntax error then captures parse error")
+    void whenSyntaxErrorThenCapturesParseError() {
+        val content = """
                 policy
                 permit
                 """;
 
-        var document = new SAPLParsedDocument("test.sapl", content);
+        val document = new SAPLParsedDocument("test.sapl", content);
 
         assertThat(document.hasErrors()).isTrue();
         assertThat(document.getParseErrors()).isNotEmpty();
     }
 
     @Test
-    void whenLazyOperatorInCondition_thenParsesSuccessfully() {
+    @DisplayName("when lazy operator in condition then parses successfully")
+    void whenLazyOperatorInConditionThenParsesSuccessfully() {
         // The eager and the lazy forms of AND and OR are treated identically. There is no validation error.
         // Note: Standalone policies don't have target expressions in the new grammar
-        var content = """
+        val content = """
                 policy "test"
                 permit
                   subject == "admin" || action == "read";
                 """;
 
-        var document = new SAPLParsedDocument("test.sapl", content);
+        val document = new SAPLParsedDocument("test.sapl", content);
 
         assertThat(document.hasErrors()).isFalse();
     }
 
     @Test
-    void whenPolicySet_thenParsesSuccessfully() {
+    @DisplayName("when policy set then parses successfully")
+    void whenPolicySetThenParsesSuccessfully() {
         // Note: Policy body statements require trailing semicolons
-        var content = """
+        val content = """
                 set "test policies"
                 first or abstain
 
@@ -83,17 +90,18 @@ class SAPLParsedDocumentTests {
                 deny
                 """;
 
-        var document = new SAPLParsedDocument("test.sapl", content);
+        val document = new SAPLParsedDocument("test.sapl", content);
 
         assertThat(document.hasErrors()).isFalse();
         assertThat(document.getParseTree()).isNotNull();
     }
 
     @Test
-    void whenPolicyWithBody_thenParsesSuccessfully() {
+    @DisplayName("when policy with body then parses successfully")
+    void whenPolicyWithBodyThenParsesSuccessfully() {
         // Note: Standalone policies don't have target expressions in the new grammar
         // Policy body statements require trailing semicolons
-        var content = """
+        val content = """
                 policy "complex policy"
                 permit
                   action == "read";
@@ -104,52 +112,56 @@ class SAPLParsedDocumentTests {
                 transform { "allowed": true }
                 """;
 
-        var document = new SAPLParsedDocument("test.sapl", content);
+        val document = new SAPLParsedDocument("test.sapl", content);
 
         assertThat(document.hasErrors()).isFalse();
     }
 
     @Test
-    void whenAttributeInSchemaExpression_thenCapturesValidationError() {
+    @DisplayName("when attribute in schema expression then captures validation error")
+    void whenAttributeInSchemaExpressionThenCapturesValidationError() {
         // Attributes are not allowed in schema expressions
-        var content = """
+        val content = """
                 subject schema <time.now>
                 policy "test"
                 permit
                 """;
 
-        var document = new SAPLParsedDocument("test.sapl", content);
+        val document = new SAPLParsedDocument("test.sapl", content);
 
         assertThat(document.getValidationErrors()).first()
                 .satisfies(error -> assertThat(error.message()).isEqualTo(ERROR_ATTRIBUTE_NOT_ALLOWED_IN_SCHEMA));
     }
 
     @Test
-    void whenDocumentExceedsMaxSize_thenReportsErrorAndDoesNotCrash() {
-        var content = "a".repeat(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES + 1);
+    @DisplayName("when document exceeds max size then reports error and does not crash")
+    void whenDocumentExceedsMaxSizeThenReportsErrorAndDoesNotCrash() {
+        val content = "a".repeat(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES + 1);
 
-        var document = new SAPLParsedDocument("test.sapl", content);
-
-        assertThat(document.hasErrors()).isTrue();
-        assertThat(document.getParseErrors()).isNotEmpty();
-    }
-
-    @Test
-    void whenTrojanSourceCharacter_thenReportsErrorDiagnostic() {
-        var content = "policy \u202E\"test\" permit";
-
-        var document = new SAPLParsedDocument("test.sapl", content);
+        val document = new SAPLParsedDocument("test.sapl", content);
 
         assertThat(document.hasErrors()).isTrue();
         assertThat(document.getParseErrors()).isNotEmpty();
     }
 
     @Test
-    void whenDeeplyNestedExpression_thenDoesNotCrash() {
-        var depth   = 100_000;
-        var content = "policy \"test\" permit " + "(".repeat(depth) + "true" + ")".repeat(depth);
+    @DisplayName("when trojan source character then reports error diagnostic")
+    void whenTrojanSourceCharacterThenReportsErrorDiagnostic() {
+        val content = "policy \u202E\"test\" permit";
 
-        var document = new SAPLParsedDocument("test.sapl", content);
+        val document = new SAPLParsedDocument("test.sapl", content);
+
+        assertThat(document.hasErrors()).isTrue();
+        assertThat(document.getParseErrors()).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("when deeply nested expression then does not crash")
+    void whenDeeplyNestedExpressionThenDoesNotCrash() {
+        val depth   = 100_000;
+        val content = "policy \"test\" permit " + "(".repeat(depth) + "true" + ")".repeat(depth);
+
+        val document = new SAPLParsedDocument("test.sapl", content);
 
         assertThat(document).isNotNull();
         assertThat(document.hasErrors()).isTrue();

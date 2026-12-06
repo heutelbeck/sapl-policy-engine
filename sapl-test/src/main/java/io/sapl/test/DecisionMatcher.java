@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.StringJoiner;
 import java.util.function.Predicate;
+import lombok.val;
 
 /**
  * Matcher for AuthorizationDecision with fluent chainable API.
@@ -158,13 +159,13 @@ public final class DecisionMatcher implements Predicate<AuthorizationDecision> {
     }
 
     private boolean matchesObligations(AuthorizationDecision decision) {
-        var actualObligations = decision.obligations();
-        for (var expected : expectedObligations) {
+        val actualObligations = decision.obligations();
+        for (val expected : expectedObligations) {
             if (doesNotContainValue(actualObligations, expected)) {
                 return false;
             }
         }
-        for (var predicate : obligationPredicates) {
+        for (val predicate : obligationPredicates) {
             if (!anyValueMatchesPredicate(actualObligations, predicate)) {
                 return false;
             }
@@ -173,13 +174,13 @@ public final class DecisionMatcher implements Predicate<AuthorizationDecision> {
     }
 
     private boolean matchesAdvice(AuthorizationDecision decision) {
-        var actualAdvice = decision.advice();
-        for (var expected : expectedAdvice) {
+        val actualAdvice = decision.advice();
+        for (val expected : expectedAdvice) {
             if (doesNotContainValue(actualAdvice, expected)) {
                 return false;
             }
         }
-        for (var predicate : advicePredicates) {
+        for (val predicate : advicePredicates) {
             if (!anyValueMatchesPredicate(actualAdvice, predicate)) {
                 return false;
             }
@@ -188,7 +189,7 @@ public final class DecisionMatcher implements Predicate<AuthorizationDecision> {
     }
 
     private boolean anyValueMatchesPredicate(List<Value> values, Predicate<Value> predicate) {
-        for (var value : values) {
+        for (val value : values) {
             if (predicate.test(value)) {
                 return true;
             }
@@ -197,7 +198,7 @@ public final class DecisionMatcher implements Predicate<AuthorizationDecision> {
     }
 
     private boolean doesNotContainValue(List<Value> list, Value expected) {
-        for (var value : list) {
+        for (val value : list) {
             if (expected.equals(value)) {
                 return false;
             }
@@ -211,7 +212,7 @@ public final class DecisionMatcher implements Predicate<AuthorizationDecision> {
      * @return description of expected decision
      */
     public String describe() {
-        var joiner = new StringJoiner(", ", expectedDecision.name() + " decision", "");
+        val joiner = new StringJoiner(", ", expectedDecision.name() + " decision", "");
         if (expectedResource != null) {
             joiner.add(" with resource " + expectedResource);
         }
@@ -241,7 +242,7 @@ public final class DecisionMatcher implements Predicate<AuthorizationDecision> {
             return "decision was null";
         }
 
-        var reasons = new ArrayList<String>();
+        val reasons = new ArrayList<String>();
 
         if (decision.decision() != expectedDecision) {
             reasons.add("expected %s but was %s".formatted(expectedDecision, decision.decision()));

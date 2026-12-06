@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import lombok.val;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
@@ -33,6 +34,7 @@ import org.eclipse.lsp4j.MarkupKind;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.TextEdit;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 
 import io.sapl.api.documentation.EntryDocumentation;
 import io.sapl.api.documentation.EntryType;
@@ -97,12 +99,17 @@ public class SAPLCompletionProvider {
 
     /**
      * Provides completion items for a position in a document.
+     *
+     * @param document the parsed document
+     * @param position the cursor position
+     * @param configurationManager the manager of the PDP configurations
+     * @return the completion items for the position
      */
     public List<CompletionItem> provideCompletions(ParsedDocument document, Position position,
             ConfigurationManager configurationManager) {
-        var items   = new ArrayList<CompletionItem>();
-        var context = analyzeContext(document, position);
-        var config  = configurationManager.getConfigurationForUri(document.getUri());
+        val items   = new ArrayList<CompletionItem>();
+        val context = analyzeContext(document, position);
+        val config  = configurationManager.getConfigurationForUri(document.getUri());
         var prefix  = extractPrefix(document.getContent(), position);
 
         log.debug("Completion context: {}, prefix: '{}'", context, prefix);
@@ -203,18 +210,18 @@ public class SAPLCompletionProvider {
      * since the dot is a trigger character, not part of an identifier.
      */
     private String extractPrefix(String content, Position position) {
-        var lines = content.split("\n", -1);
+        val lines = content.split("\n", -1);
         if (position.getLine() >= lines.length) {
             return "";
         }
 
-        var line   = lines[position.getLine()];
-        var column = Math.min(position.getCharacter(), line.length());
+        val line   = lines[position.getLine()];
+        val column = Math.min(position.getCharacter(), line.length());
 
         // Scan backwards to find the start of the identifier
         var start = column;
         while (start > 0) {
-            var ch = line.charAt(start - 1);
+            val ch = line.charAt(start - 1);
             if (Character.isLetterOrDigit(ch) || ch == '_' || ch == '.') {
                 start--;
             } else {
@@ -244,10 +251,10 @@ public class SAPLCompletionProvider {
             return items;
         }
 
-        var lowerPrefix = prefix.toLowerCase();
+        val lowerPrefix = prefix.toLowerCase();
         return items.stream().filter(item -> {
-            var label = item.getLabel();
-            var text  = item.getInsertText();
+            val label = item.getLabel();
+            val text  = item.getInsertText();
 
             // Match against label (primary) or insertText
             if (label != null && label.toLowerCase().startsWith(lowerPrefix)) {
@@ -279,9 +286,9 @@ public class SAPLCompletionProvider {
      */
     private void addSchemaExtensionCompletions(List<CompletionItem> items, ParsedDocument document, Position position,
             LSPConfiguration config) {
-        var tokens   = document.getTokens();
-        var sapl     = getSaplContext(document);
-        var analysis = ContextAnalyzer.analyze(tokens, position);
+        val tokens   = document.getTokens();
+        val sapl     = getSaplContext(document);
+        val analysis = ContextAnalyzer.analyze(tokens, position);
 
         Set<String> schemaProposals = Set.of();
 
@@ -295,8 +302,8 @@ public class SAPLCompletionProvider {
         default                    -> { /* No schema extensions */ }
         }
 
-        for (var proposal : schemaProposals) {
-            var item = new CompletionItem(proposal);
+        for (val proposal : schemaProposals) {
+            val item = new CompletionItem(proposal);
             item.setKind(CompletionItemKind.Property);
             item.setDetail("Schema property (from " + analysis.functionName() + ")");
             item.setInsertText(proposal);
@@ -308,23 +315,23 @@ public class SAPLCompletionProvider {
      * Analyzes the context at the given position.
      */
     private CompletionContext analyzeContext(ParsedDocument document, Position position) {
-        var tokens       = document.getTokens();
-        var line         = position.getLine() + 1;
-        var column       = position.getCharacter();
-        var tokenContext = findTokensAroundCursor(tokens, line, column);
+        val tokens       = document.getTokens();
+        val line         = position.getLine() + 1;
+        val column       = position.getCharacter();
+        val tokenContext = findTokensAroundCursor(tokens, line, column);
 
         // Token-based context detection (highest priority for specific triggers)
         if (tokenContext.tokenAtCursor() != null) {
-            var context = analyzeTokenBasedContext(tokenContext, tokens, position);
+            val context = analyzeTokenBasedContext(tokenContext, tokens, position);
             if (context != CompletionContext.UNKNOWN) {
                 return context;
             }
         }
 
         // Parse tree based context detection
-        var parseTree = document.getParseTree();
+        val parseTree = document.getParseTree();
         if (parseTree != null) {
-            var contextNode = findDeepestContextAtPosition(parseTree, line, column);
+            val contextNode = findDeepestContextAtPosition(parseTree, line, column);
             if (contextNode != null) {
                 return analyzeParseTreeContext(contextNode, line, column);
             }
@@ -352,10 +359,10 @@ public class SAPLCompletionProvider {
         Token previousToken = null;
         Token twoTokensBack = null;
 
-        for (var token : tokens) {
-            var isEndOfFile   = token.getType() == Token.EOF;
-            var isHiddenToken = token.getChannel() == Token.HIDDEN_CHANNEL;
-            var isPastCursor  = token.getLine() > line
+        for (val token : tokens) {
+            val isEndOfFile   = token.getType() == Token.EOF;
+            val isHiddenToken = token.getChannel() == Token.HIDDEN_CHANNEL;
+            val isPastCursor  = token.getLine() > line
                     || (token.getLine() == line && token.getCharPositionInLine() > column);
 
             if (isEndOfFile || isPastCursor) {
@@ -376,7 +383,7 @@ public class SAPLCompletionProvider {
      */
     private CompletionContext analyzeTokenBasedContext(TokenContext ctx, List<Token> tokens, Position position) {
         var tokenAtCursor = ctx.tokenAtCursor();
-        var tokenType     = tokenAtCursor.getType();
+        val tokenType     = tokenAtCursor.getType();
 
         // Check for schema extension context (after function/attribute call)
         if (isSchemaExtensionContext(ctx)) {
@@ -414,7 +421,7 @@ public class SAPLCompletionProvider {
 
         // After a dot following ) or > (e.g., `time.now().` or `<auth.user>.`)
         if (tokenAtCursor.getType() == SAPLLexer.DOT && previousToken != null) {
-            var prevType = previousToken.getType();
+            val prevType = previousToken.getType();
             if (prevType == SAPLLexer.RPAREN || prevType == SAPLLexer.GT) {
                 return true;
             }
@@ -422,7 +429,7 @@ public class SAPLCompletionProvider {
 
         // Typing after a dot following ) or > (e.g., `time.now().ye`)
         if (previousToken != null && previousToken.getType() == SAPLLexer.DOT && twoTokensBack != null) {
-            var twoBackType = twoTokensBack.getType();
+            val twoBackType = twoTokensBack.getType();
             return twoBackType == SAPLLexer.RPAREN || twoBackType == SAPLLexer.GT;
         }
 
@@ -442,7 +449,7 @@ public class SAPLCompletionProvider {
     private boolean isImportContext(TokenContext ctx, List<Token> tokens, Position position) {
         var tokenAtCursor = ctx.tokenAtCursor();
         var previousToken = ctx.previousToken();
-        var tokenType     = tokenAtCursor.getType();
+        val tokenType     = tokenAtCursor.getType();
 
         // After import keyword
         if (tokenType == SAPLLexer.IMPORT) {
@@ -470,7 +477,7 @@ public class SAPLCompletionProvider {
     private CompletionContext analyzeStructuralKeywordContext(TokenContext ctx) {
         var tokenAtCursor = ctx.tokenAtCursor();
         var previousToken = ctx.previousToken();
-        var tokenType     = tokenAtCursor.getType();
+        val tokenType     = tokenAtCursor.getType();
 
         // After set keyword, a combining algorithm is needed.
         if (tokenType == SAPLLexer.SET) {
@@ -510,7 +517,7 @@ public class SAPLCompletionProvider {
      */
     private ParseTree findDeepestContextAtPosition(ParseTree tree, int line, int column) {
         if (tree instanceof TerminalNode terminal) {
-            var token = terminal.getSymbol();
+            val token = terminal.getSymbol();
             // Skip EOF token. We want the actual content token before EOF.
             if (token.getType() == Token.EOF) {
                 return null;
@@ -525,8 +532,8 @@ public class SAPLCompletionProvider {
         // Find deepest matching child
         ParseTree deepestMatch = null;
         for (var i = 0; i < tree.getChildCount(); i++) {
-            var child = tree.getChild(i);
-            var match = findDeepestContextAtPosition(child, line, column);
+            val child = tree.getChild(i);
+            val match = findDeepestContextAtPosition(child, line, column);
             if (match != null) {
                 deepestMatch = match;
             }
@@ -537,7 +544,7 @@ public class SAPLCompletionProvider {
         // bounds
         if (deepestMatch == null && tree instanceof ParserRuleContext ruleContext) {
             var start = ruleContext.getStart();
-            var stop  = ruleContext.getStop();
+            val stop  = ruleContext.getStop();
             if (start != null && stop != null && isPositionWithinTokenRange(line, column, start, stop)) {
                 return tree;
             }
@@ -548,9 +555,9 @@ public class SAPLCompletionProvider {
     }
 
     private boolean isPositionWithinTokenRange(int line, int column, Token start, Token stop) {
-        var isAfterStart = line > start.getLine()
+        val isAfterStart = line > start.getLine()
                 || (line == start.getLine() && column >= start.getCharPositionInLine());
-        var isBeforeEnd  = line < stop.getLine()
+        val isBeforeEnd  = line < stop.getLine()
                 || (line == stop.getLine() && column <= stop.getCharPositionInLine() + stop.getText().length());
         return isAfterStart && isBeforeEnd;
     }
@@ -561,14 +568,14 @@ public class SAPLCompletionProvider {
      * This helps detect when we're inside an import statement path.
      */
     private boolean hasImportTokenInHistory(List<Token> tokens, Position position) {
-        var line        = position.getLine() + 1;
-        var column      = position.getCharacter();
+        val line        = position.getLine() + 1;
+        val column      = position.getCharacter();
         var foundImport = false;
 
-        for (var token : tokens) {
-            var isPastCursor        = token.getLine() > line
+        for (val token : tokens) {
+            val isPastCursor        = token.getLine() > line
                     || (token.getLine() == line && token.getCharPositionInLine() >= column);
-            var isStructuralKeyword = isStructuralKeyword(token.getType());
+            val isStructuralKeyword = isStructuralKeyword(token.getType());
 
             if (token.getType() == Token.EOF || isPastCursor || isStructuralKeyword) {
                 break;
@@ -662,7 +669,7 @@ public class SAPLCompletionProvider {
     private CompletionContext analyzePolicyContext(PolicyContext policy, int line, int column) {
         // Check if we're in the body
         if (policy.policyBody() != null) {
-            var body = policy.policyBody();
+            val body = policy.policyBody();
             if (body.getStart() != null && body.getStop() != null
                     && isPositionWithinTokenRange(line, column, body.getStart(), body.getStop())) {
                 return CompletionContext.POLICY_BODY_AFTER_STATEMENT;
@@ -671,9 +678,9 @@ public class SAPLCompletionProvider {
         }
 
         // Check if after effect
-        var effect = policy.effect();
+        val effect = policy.effect();
         if (effect != null && effect.getStop() != null) {
-            var effectEnd = effect.getStop();
+            val effectEnd = effect.getStop();
             if (line > effectEnd.getLine() || (line == effectEnd.getLine()
                     && column > effectEnd.getCharPositionInLine() + effectEnd.getText().length())) {
                 return CompletionContext.POLICY_AFTER_EFFECT;
@@ -699,8 +706,8 @@ public class SAPLCompletionProvider {
      * Adds keyword completions.
      */
     private void addKeywordCompletions(List<CompletionItem> items, Set<String> keywords) {
-        for (var keyword : keywords) {
-            var item = new CompletionItem(keyword);
+        for (val keyword : keywords) {
+            val item = new CompletionItem(keyword);
             item.setKind(CompletionItemKind.Keyword);
             item.setInsertText(keyword);
             items.add(item);
@@ -718,29 +725,29 @@ public class SAPLCompletionProvider {
      */
     private void addVariableCompletions(List<CompletionItem> items, ParsedDocument document, Position position,
             LSPConfiguration config) {
-        var saplParseTree = getSaplContext(document);
+        val saplParseTree = getSaplContext(document);
         if (saplParseTree == null) {
             // Fallback to simple variable completions without schema support
             addSimpleVariableCompletions(items, config);
             return;
         }
 
-        var cursorOffset    = calculateCursorOffset(document.getContent(), position);
-        var inSchemaContext = isInSchemaContext(document, position);
-        var proposals       = VariablesProposalsGenerator.variableProposalsForContext(saplParseTree, cursorOffset,
+        val cursorOffset    = calculateCursorOffset(document.getContent(), position);
+        val inSchemaContext = isInSchemaContext(document, position);
+        val proposals       = VariablesProposalsGenerator.variableProposalsForContext(saplParseTree, cursorOffset,
                 config, inSchemaContext);
 
         // Calculate the range for text edits (from start of identifier to cursor)
-        var editRange = calculateCompletionRange(document.getContent(), position);
+        val editRange = calculateCompletionRange(document.getContent(), position);
 
-        for (var proposal : proposals) {
-            var item = new CompletionItem(proposal);
+        for (val proposal : proposals) {
+            val item = new CompletionItem(proposal);
             item.setKind(CompletionItemKind.Variable);
 
             // Use TextEdit with proper range to avoid duplication when prefix is already
             // typed
-            var textEdit = new TextEdit(editRange, proposal);
-            item.setTextEdit(org.eclipse.lsp4j.jsonrpc.messages.Either.forLeft(textEdit));
+            val textEdit = new TextEdit(editRange, proposal);
+            item.setTextEdit(Either.forLeft(textEdit));
 
             // Distinguish between base variables and schema expansions
             if (proposal.contains(".") || proposal.contains("[")) {
@@ -764,17 +771,17 @@ public class SAPLCompletionProvider {
      * qualified names) and ends at the cursor position.
      */
     private Range calculateCompletionRange(String content, Position position) {
-        var lines = content.split("\n", -1);
+        val lines = content.split("\n", -1);
         if (position.getLine() >= lines.length) {
             return new Range(position, position);
         }
 
-        var line = lines[position.getLine()];
+        val line = lines[position.getLine()];
 
         // Scan backwards to find the start of the identifier (including dots)
         var start = Math.min(position.getCharacter(), line.length());
         while (start > 0) {
-            var ch = line.charAt(start - 1);
+            val ch = line.charAt(start - 1);
             if (Character.isLetterOrDigit(ch) || ch == '_' || ch == '.') {
                 start--;
             } else {
@@ -782,7 +789,7 @@ public class SAPLCompletionProvider {
             }
         }
 
-        var startPosition = new Position(position.getLine(), start);
+        val startPosition = new Position(position.getLine(), start);
         return new Range(startPosition, position);
     }
 
@@ -790,16 +797,16 @@ public class SAPLCompletionProvider {
      * Simple variable completions fallback when parse tree is unavailable.
      */
     private void addSimpleVariableCompletions(List<CompletionItem> items, LSPConfiguration config) {
-        for (var variable : SUBSCRIPTION_VARIABLES) {
-            var item = new CompletionItem(variable);
+        for (val variable : SUBSCRIPTION_VARIABLES) {
+            val item = new CompletionItem(variable);
             item.setKind(CompletionItemKind.Variable);
             item.setDetail("Authorization subscription element");
             item.setInsertText(variable);
             items.add(item);
         }
 
-        for (var entry : config.variables().entrySet()) {
-            var item = new CompletionItem(entry.getKey());
+        for (val entry : config.variables().entrySet()) {
+            val item = new CompletionItem(entry.getKey());
             item.setKind(CompletionItemKind.Variable);
             item.setDetail("Environment variable");
             item.setInsertText(entry.getKey());
@@ -814,7 +821,7 @@ public class SAPLCompletionProvider {
         if (document instanceof SAPLParsedDocument saplDocument) {
             return saplDocument.getSaplParseTree();
         }
-        var parseTree = document.getParseTree();
+        val parseTree = document.getParseTree();
         if (parseTree instanceof SaplContext sapl) {
             return sapl;
         }
@@ -825,7 +832,7 @@ public class SAPLCompletionProvider {
      * Calculates the character offset for a position in the document content.
      */
     private int calculateCursorOffset(String content, Position position) {
-        var lines  = content.split("\n", -1);
+        val lines  = content.split("\n", -1);
         var offset = 0;
         for (var lineNumber = 0; lineNumber < position.getLine() && lineNumber < lines.length; lineNumber++) {
             offset += lines[lineNumber].length() + 1; // +1 for newline
@@ -840,19 +847,19 @@ public class SAPLCompletionProvider {
      * (not subscription elements or other value definitions).
      */
     private boolean isInSchemaContext(ParsedDocument document, Position position) {
-        var sapl = getSaplContext(document);
+        val sapl = getSaplContext(document);
         if (sapl == null || sapl.schemaStatement().isEmpty()) {
             return false;
         }
 
-        var line   = position.getLine() + 1;
-        var column = position.getCharacter();
+        val line   = position.getLine() + 1;
+        val column = position.getCharacter();
 
-        for (var schemaStatement : sapl.schemaStatement()) {
-            var schemaExpression = schemaStatement.schemaExpression;
+        for (val schemaStatement : sapl.schemaStatement()) {
+            val schemaExpression = schemaStatement.schemaExpression;
             if (schemaExpression != null) {
                 var start = schemaExpression.getStart();
-                var stop  = schemaExpression.getStop();
+                val stop  = schemaExpression.getStop();
                 if (start != null && stop != null && isPositionWithinTokenRange(line, column, start, stop)) {
                     return true;
                 }
@@ -865,21 +872,21 @@ public class SAPLCompletionProvider {
      * Adds function completions with LSP snippet syntax for tab-stop navigation.
      */
     private void addFunctionCompletions(List<CompletionItem> items, LSPConfiguration config) {
-        var bundle = config.documentationBundle();
+        val bundle = config.documentationBundle();
 
-        for (var library : bundle.functionLibraries()) {
-            for (var entry : library.entries()) {
+        for (val library : bundle.functionLibraries()) {
+            for (val entry : library.entries()) {
                 if (entry.type() == EntryType.FUNCTION) {
-                    var plainTemplate = entry.codeTemplate(library.name());
-                    var snippet       = SnippetConverter.toSnippet(entry, library.name());
-                    var item          = new CompletionItem(library.name() + "." + entry.name());
+                    val plainTemplate = entry.codeTemplate(library.name());
+                    val snippet       = SnippetConverter.toSnippet(entry, library.name());
+                    val item          = new CompletionItem(library.name() + "." + entry.name());
                     item.setKind(CompletionItemKind.Function);
                     item.setDetail(plainTemplate);
                     item.setInsertText(snippet);
                     item.setInsertTextFormat(InsertTextFormat.Snippet);
 
                     if (entry.documentation() != null) {
-                        var doc = new MarkupContent();
+                        val doc = new MarkupContent();
                         doc.setKind(MarkupKind.MARKDOWN);
                         doc.setValue(entry.documentation());
                         item.setDocumentation(doc);
@@ -895,10 +902,10 @@ public class SAPLCompletionProvider {
      * Adds attribute completions with LSP snippet syntax for tab-stop navigation.
      */
     private void addAttributeCompletions(List<CompletionItem> items, LSPConfiguration config, boolean environmentOnly) {
-        var bundle = config.documentationBundle();
+        val bundle = config.documentationBundle();
 
-        for (var pip : bundle.policyInformationPoints()) {
-            for (var entry : pip.entries()) {
+        for (val pip : bundle.policyInformationPoints()) {
+            for (val entry : pip.entries()) {
                 if (!isMatchingAttributeType(entry.type(), environmentOnly)) {
                     continue;
                 }
@@ -915,18 +922,18 @@ public class SAPLCompletionProvider {
     }
 
     private CompletionItem createAttributeCompletionItem(LibraryDocumentation pip, EntryDocumentation entry) {
-        var plainTemplate = entry.codeTemplate(pip.name());
-        var snippet       = SnippetConverter.toSnippet(entry, pip.name());
-        var label         = "<" + pip.name() + "." + entry.name() + ">";
+        val plainTemplate = entry.codeTemplate(pip.name());
+        val snippet       = SnippetConverter.toSnippet(entry, pip.name());
+        val label         = "<" + pip.name() + "." + entry.name() + ">";
 
-        var item = new CompletionItem(label);
+        val item = new CompletionItem(label);
         item.setKind(CompletionItemKind.Property);
         item.setDetail(plainTemplate);
         item.setInsertText(snippet);
         item.setInsertTextFormat(InsertTextFormat.Snippet);
 
         if (entry.documentation() != null) {
-            var doc = new MarkupContent();
+            val doc = new MarkupContent();
             doc.setKind(MarkupKind.MARKDOWN);
             doc.setValue(entry.documentation());
             item.setDocumentation(doc);
@@ -939,18 +946,18 @@ public class SAPLCompletionProvider {
      * Adds import completions.
      */
     private void addImportCompletions(List<CompletionItem> items, LSPConfiguration config) {
-        var bundle = config.documentationBundle();
+        val bundle = config.documentationBundle();
 
-        for (var library : bundle.functionLibraries()) {
-            var item = new CompletionItem(library.name());
+        for (val library : bundle.functionLibraries()) {
+            val item = new CompletionItem(library.name());
             item.setKind(CompletionItemKind.Module);
             item.setDetail("Function library");
             item.setInsertText(library.name());
             items.add(item);
 
-            for (var entry : library.entries()) {
-                var fqn     = library.name() + "." + entry.name();
-                var fqnItem = new CompletionItem(fqn);
+            for (val entry : library.entries()) {
+                val fqn     = library.name() + "." + entry.name();
+                val fqnItem = new CompletionItem(fqn);
                 fqnItem.setKind(CompletionItemKind.Function);
                 fqnItem.setDetail(entry.codeTemplate(library.name()));
                 fqnItem.setInsertText(fqn);
@@ -958,8 +965,8 @@ public class SAPLCompletionProvider {
             }
         }
 
-        for (var pip : bundle.policyInformationPoints()) {
-            var item = new CompletionItem(pip.name());
+        for (val pip : bundle.policyInformationPoints()) {
+            val item = new CompletionItem(pip.name());
             item.setKind(CompletionItemKind.Module);
             item.setDetail("Policy Information Point");
             item.setInsertText(pip.name());

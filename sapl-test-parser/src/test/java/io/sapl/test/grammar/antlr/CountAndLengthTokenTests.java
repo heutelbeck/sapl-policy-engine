@@ -78,7 +78,7 @@ class CountAndLengthTokenTests {
     @ParameterizedTest(name = "reject: {0}")
     @MethodSource("malformedCountsAndLengths")
     @DisplayName("signed, decimal, and exponential counts and lengths are rejected at parse time")
-    void whenParsingMalformedCountOrLength_thenSyntaxErrorsAreReported(String description, String document) {
+    void whenParsingMalformedCountOrLengthThenSyntaxErrorsAreReported(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Malformed count/length (%s) must be rejected by the grammar", description).isNotEmpty();
     }
@@ -130,7 +130,7 @@ class CountAndLengthTokenTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("validVerificationCounts")
     @DisplayName("verification counts express never, once, and zero or more times")
-    void whenParsingVerificationCount_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingVerificationCountThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Verification count '%s' should parse without errors", description).isEmpty();
     }

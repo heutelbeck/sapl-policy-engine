@@ -19,6 +19,7 @@ package io.sapl.test.junit;
 
 import io.sapl.test.plain.SaplDocument;
 import lombok.extern.slf4j.Slf4j;
+import lombok.val;
 import org.apache.commons.io.FileUtils;
 
 import java.io.File;
@@ -49,11 +50,11 @@ class PolicyDiscoveryHelper {
      * @return list of SaplDocument instances
      */
     public static List<SaplDocument> discoverPolicies() {
-        var directory = FileUtils.getFile(RESOURCES_ROOT);
+        val directory = FileUtils.getFile(RESOURCES_ROOT);
         if (!directory.exists() || !directory.isDirectory()) {
             return new ArrayList<>();
         }
-        var files = FileUtils.listFiles(directory, SAPL_FILE_EXTENSIONS, true);
+        val files = FileUtils.listFiles(directory, SAPL_FILE_EXTENSIONS, true);
         return processFiles(files, directory, PolicyDiscoveryHelper::extractPolicyName);
     }
 
@@ -72,26 +73,26 @@ class PolicyDiscoveryHelper {
      * @return list of SaplDocument instances
      */
     public static List<SaplDocument> discoverPolicies(String subdirectory) {
-        var directory   = FileUtils.getFile(RESOURCES_ROOT, subdirectory);
-        var useFilename = "policies".equals(subdirectory);
+        val directory   = FileUtils.getFile(RESOURCES_ROOT, subdirectory);
+        val useFilename = "policies".equals(subdirectory);
         if (!directory.exists() || !directory.isDirectory()) {
             return new ArrayList<>();
         }
-        var files = FileUtils.listFiles(directory, SAPL_FILE_EXTENSIONS, true);
+        val files = FileUtils.listFiles(directory, SAPL_FILE_EXTENSIONS, true);
         return processFiles(files, directory,
                 relativePath -> extractPolicyName(subdirectory, relativePath, useFilename));
     }
 
     private static List<SaplDocument> processFiles(Collection<File> files, File directory,
             UnaryOperator<String> nameExtractor) {
-        var documents   = new ArrayList<SaplDocument>();
-        var resourceDir = FileUtils.getFile(RESOURCES_ROOT);
-        for (var file : files) {
+        val documents   = new ArrayList<SaplDocument>();
+        val resourceDir = FileUtils.getFile(RESOURCES_ROOT);
+        for (val file : files) {
             try {
-                var relativePath = directory.toPath().relativize(file.toPath()).toString();
+                val relativePath = directory.toPath().relativize(file.toPath()).toString();
                 var name         = nameExtractor.apply(relativePath);
-                var sourceCode   = Files.readString(file.toPath(), StandardCharsets.UTF_8);
-                var filePath     = resourceDir.toPath().relativize(file.toPath()).toString().replace(File.separatorChar,
+                val sourceCode   = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+                val filePath     = resourceDir.toPath().relativize(file.toPath()).toString().replace(File.separatorChar,
                         '/');
                 documents.add(SaplDocument.of(name, sourceCode, filePath));
             } catch (IOException e) {
@@ -142,7 +143,7 @@ class PolicyDiscoveryHelper {
 
         if (useFilenameOnly) {
             // For "policies" directory, use just filename for unit tests
-            var lastSlash = name.lastIndexOf('/');
+            val lastSlash = name.lastIndexOf('/');
             if (lastSlash >= 0) {
                 name = name.substring(lastSlash + 1);
             }

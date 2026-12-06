@@ -26,9 +26,6 @@ import java.util.Set;
  */
 final class SAPLSemanticTokenTypes {
 
-    private SAPLSemanticTokenTypes() {
-    }
-
     // Token type indices (must match TOKEN_TYPES order)
     public static final int KEYWORD   = 0;
     public static final int OPERATOR  = 1;
@@ -51,8 +48,7 @@ final class SAPLSemanticTokenTypes {
             "namespace", "class", "variable", "function", "property", "parameter", "macro");
 
     /**
-     * List of token modifiers (empty for now, can add declaration, definition,
-     * etc.).
+     * List of token modifiers. SAPL highlighting uses no token modifiers.
      */
     public static final List<String> TOKEN_MODIFIERS = List.of();
 
@@ -60,5 +56,8 @@ final class SAPLSemanticTokenTypes {
      * Effects and combining algorithms, which get special macro styling.
      */
     public static final Set<String> EFFECTS_AND_ALGORITHMS = Set.of("permit", "deny", "suspend");
+
+    private SAPLSemanticTokenTypes() {
+    }
 
 }

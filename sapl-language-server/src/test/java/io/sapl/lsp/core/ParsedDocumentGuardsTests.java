@@ -31,6 +31,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import lombok.val;
 
+@DisplayName("ParsedDocumentGuards")
 class ParsedDocumentGuardsTests {
 
     @Nested

@@ -45,19 +45,21 @@ import org.junit.jupiter.api.DisplayName;
 class MatchersTests {
 
     @Test
-    void whenArgsWithNoMatchers_thenCreatesEmptyParameters() {
-        var parameters = args();
+    @DisplayName("when args with no matchers then creates empty parameters")
+    void whenArgsWithNoMatchersThenCreatesEmptyParameters() {
+        val parameters = args();
 
         assertThat(parameters).isInstanceOf(MockingFunctionBroker.ArgumentMatchers.class);
         assertThat(((MockingFunctionBroker.ArgumentMatchers) parameters).matchers()).isEmpty();
     }
 
     @Test
-    void whenArgsWithMultipleMatchers_thenCreatesParametersWithAllMatchers() {
-        var parameters = args(any(), eq(Value.of("x")), anyText());
+    @DisplayName("when args with multiple matchers then creates parameters with all matchers")
+    void whenArgsWithMultipleMatchersThenCreatesParametersWithAllMatchers() {
+        val parameters = args(any(), eq(Value.of("x")), anyText());
 
         assertThat(parameters).isInstanceOf(MockingFunctionBroker.ArgumentMatchers.class);
-        var matchers = ((MockingFunctionBroker.ArgumentMatchers) parameters).matchers();
+        val matchers = ((MockingFunctionBroker.ArgumentMatchers) parameters).matchers();
         assertThat(matchers).hasSize(3);
         assertThat(matchers.get(0)).isInstanceOf(MockingFunctionBroker.ArgumentMatcher.Any.class);
         assertThat(matchers.get(1)).isInstanceOf(MockingFunctionBroker.ArgumentMatcher.Exact.class);
@@ -66,64 +68,75 @@ class MatchersTests {
 
     @ParameterizedTest(name = "any() matches {0}")
     @MethodSource("allValueTypes")
-    void whenAny_thenMatchesAllValueTypes(Value value) {
+    @DisplayName("when any then matches all value types")
+    void whenAnyThenMatchesAllValueTypes(Value value) {
         assertThat(any().matches(value)).isTrue();
     }
 
     @Test
-    void whenAny_thenHasSpecificityZero() {
+    @DisplayName("when any then has specificity zero")
+    void whenAnyThenHasSpecificityZero() {
         assertThat(any().specificity()).isZero();
     }
 
     @Test
-    void whenEqWithMatchingValue_thenReturnsTrue() {
-        var value = Value.of("test");
+    @DisplayName("when eq with matching value then returns true")
+    void whenEqWithMatchingValueThenReturnsTrue() {
+        val value = Value.of("test");
         assertThat(eq(value).matches(Value.of("test"))).isTrue();
     }
 
     @Test
-    void whenEqWithDifferentValue_thenReturnsFalse() {
-        var value = Value.of("test");
+    @DisplayName("when eq with different value then returns false")
+    void whenEqWithDifferentValueThenReturnsFalse() {
+        val value = Value.of("test");
         assertThat(eq(value).matches(Value.of("different"))).isFalse();
     }
 
     @Test
-    void whenEqWithDifferentType_thenReturnsFalse() {
-        var textValue   = Value.of("42");
-        var numberValue = Value.of(42);
+    @DisplayName("when eq with different type then returns false")
+    void whenEqWithDifferentTypeThenReturnsFalse() {
+        val textValue   = Value.of("42");
+        val numberValue = Value.of(42);
         assertThat(eq(textValue).matches(numberValue)).isFalse();
     }
 
     @Test
-    void whenEq_thenHasSpecificityTwo() {
+    @DisplayName("when eq then has specificity two")
+    void whenEqThenHasSpecificityTwo() {
         assertThat(eq(Value.of("x")).specificity()).isEqualTo(2);
     }
 
     @ParameterizedTest(name = "eq({0}) matches {1}")
     @MethodSource("equalValuePairs")
-    void whenEqWithEqualValues_thenMatches(Value expected, Value actual) {
+    @DisplayName("when eq with equal values then matches")
+    void whenEqWithEqualValuesThenMatches(Value expected, Value actual) {
         assertThat(eq(expected).matches(actual)).isTrue();
     }
 
     @Test
-    void whenMatchingWithSatisfiedPredicate_thenReturnsTrue() {
-        var matcher = matching(v -> v.equals(Value.of("target")));
+    @DisplayName("when matching with satisfied predicate then returns true")
+    void whenMatchingWithSatisfiedPredicateThenReturnsTrue() {
+        val matcher = matching(v -> v.equals(Value.of("target")));
         assertThat(matcher.matches(Value.of("target"))).isTrue();
     }
 
     @Test
-    void whenMatchingWithUnsatisfiedPredicate_thenReturnsFalse() {
-        var matcher = matching(v -> v.equals(Value.of("target")));
+    @DisplayName("when matching with unsatisfied predicate then returns false")
+    void whenMatchingWithUnsatisfiedPredicateThenReturnsFalse() {
+        val matcher = matching(v -> v.equals(Value.of("target")));
         assertThat(matcher.matches(Value.of("other"))).isFalse();
     }
 
     @Test
-    void whenMatching_thenHasSpecificityOne() {
+    @DisplayName("when matching then has specificity one")
+    void whenMatchingThenHasSpecificityOne() {
         assertThat(matching(v -> true).specificity()).isEqualTo(1);
     }
 
     @Test
-    void whenAnyText_thenMatchesOnlyTextValues() {
+    @DisplayName("when any text then matches only text values")
+    void whenAnyTextThenMatchesOnlyTextValues() {
         assertThat(anyText().matches(Value.of("hello"))).isTrue();
         assertThat(anyText().matches(Value.of(""))).isTrue();
         assertThat(anyText().matches(Value.of(42))).isFalse();
@@ -131,7 +144,8 @@ class MatchersTests {
     }
 
     @Test
-    void whenAnyNumber_thenMatchesOnlyNumberValues() {
+    @DisplayName("when any number then matches only number values")
+    void whenAnyNumberThenMatchesOnlyNumberValues() {
         assertThat(anyNumber().matches(Value.of(42))).isTrue();
         assertThat(anyNumber().matches(Value.of(0))).isTrue();
         assertThat(anyNumber().matches(Value.of(-100))).isTrue();
@@ -140,7 +154,8 @@ class MatchersTests {
     }
 
     @Test
-    void whenAnyBoolean_thenMatchesOnlyBooleanValues() {
+    @DisplayName("when any boolean then matches only boolean values")
+    void whenAnyBooleanThenMatchesOnlyBooleanValues() {
         assertThat(anyBoolean().matches(Value.TRUE)).isTrue();
         assertThat(anyBoolean().matches(Value.FALSE)).isTrue();
         assertThat(anyBoolean().matches(Value.of("true"))).isFalse();
@@ -148,14 +163,16 @@ class MatchersTests {
     }
 
     @Test
-    void whenAnyObject_thenMatchesOnlyObjectValues() {
+    @DisplayName("when any object then matches only object values")
+    void whenAnyObjectThenMatchesOnlyObjectValues() {
         assertThat(anyObject().matches(Value.of("{\"key\":\"value\"}"))).isFalse(); // This is text
         assertThat(anyObject().matches(Value.of("text"))).isFalse();
         assertThat(anyObject().matches(Value.of(42))).isFalse();
     }
 
     @Test
-    void whenAnyArray_thenMatchesOnlyArrayValues() {
+    @DisplayName("when any array then matches only array values")
+    void whenAnyArrayThenMatchesOnlyArrayValues() {
         assertThat(anyArray().matches(Value.of("[1,2,3]"))).isFalse(); // This is text
         assertThat(anyArray().matches(Value.of("text"))).isFalse();
         assertThat(anyArray().matches(Value.of(42))).isFalse();
@@ -163,13 +180,15 @@ class MatchersTests {
 
     @ParameterizedTest(name = "{0} has specificity 1")
     @MethodSource("typeMatcherSpecificities")
-    void whenTypeMatcher_thenHasSpecificityOne(MockingFunctionBroker.ArgumentMatcher matcher) {
+    @DisplayName("when type matcher then has specificity one")
+    void whenTypeMatcherThenHasSpecificityOne(MockingFunctionBroker.ArgumentMatcher matcher) {
         assertThat(matcher.specificity()).isEqualTo(1);
     }
 
     @Test
-    void whenTextContaining_thenMatchesTextWithSubstring() {
-        var matcher = textContaining("admin");
+    @DisplayName("when text containing then matches text with substring")
+    void whenTextContainingThenMatchesTextWithSubstring() {
+        val matcher = textContaining("admin");
 
         assertThat(matcher.matches(Value.of("admin"))).isTrue();
         assertThat(matcher.matches(Value.of("super-admin-user"))).isTrue();
@@ -179,8 +198,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenTextContainingEmptyString_thenMatchesAllText() {
-        var matcher = textContaining("");
+    @DisplayName("when text containing empty string then matches all text")
+    void whenTextContainingEmptyStringThenMatchesAllText() {
+        val matcher = textContaining("");
 
         assertThat(matcher.matches(Value.of("anything"))).isTrue();
         assertThat(matcher.matches(Value.of(""))).isTrue();
@@ -188,21 +208,24 @@ class MatchersTests {
 
     @ParameterizedTest
     @ValueSource(strings = { "user@example.com", "admin@test.org", "x@y.z" })
-    void whenTextMatchingEmailPattern_thenMatchesEmails(String email) {
-        var emailPattern = ".*@.*\\..*";
+    @DisplayName("when text matching email pattern then matches emails")
+    void whenTextMatchingEmailPatternThenMatchesEmails(String email) {
+        val emailPattern = ".*@.*\\..*";
         assertThat(textMatching(emailPattern).matches(Value.of(email))).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "not-an-email", "missing@domain", "@invalid.com" })
-    void whenTextMatchingEmailPattern_thenRejectsNonEmails(String notEmail) {
-        var emailPattern = ".+@.+\\..+";
+    @DisplayName("when text matching email pattern then rejects non emails")
+    void whenTextMatchingEmailPatternThenRejectsNonEmails(String notEmail) {
+        val emailPattern = ".+@.+\\..+";
         assertThat(textMatching(emailPattern).matches(Value.of(notEmail))).isFalse();
     }
 
     @Test
-    void whenTextMatching_thenDoesNotMatchNonTextValues() {
-        var matcher = textMatching(".*");
+    @DisplayName("when text matching then does not match non text values")
+    void whenTextMatchingThenDoesNotMatchNonTextValues() {
+        val matcher = textMatching(".*");
         assertThat(matcher.matches(Value.of(42))).isFalse();
         assertThat(matcher.matches(Value.TRUE)).isFalse();
     }
@@ -252,8 +275,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenGreaterThan_thenMatchesLargerNumbers() {
-        var matcher = greaterThan(10);
+    @DisplayName("when greater than then matches larger numbers")
+    void whenGreaterThanThenMatchesLargerNumbers() {
+        val matcher = greaterThan(10);
 
         assertThat(matcher.matches(Value.of(11))).isTrue();
         assertThat(matcher.matches(Value.of(100))).isTrue();
@@ -263,8 +287,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenGreaterThanWithNegativeThreshold_thenWorksCorrectly() {
-        var matcher = greaterThan(-5);
+    @DisplayName("when greater than with negative threshold then works correctly")
+    void whenGreaterThanWithNegativeThresholdThenWorksCorrectly() {
+        val matcher = greaterThan(-5);
 
         assertThat(matcher.matches(Value.of(-4))).isTrue();
         assertThat(matcher.matches(Value.of(0))).isTrue();
@@ -273,15 +298,17 @@ class MatchersTests {
     }
 
     @Test
-    void whenGreaterThan_thenDoesNotMatchNonNumbers() {
-        var matcher = greaterThan(0);
+    @DisplayName("when greater than then does not match non numbers")
+    void whenGreaterThanThenDoesNotMatchNonNumbers() {
+        val matcher = greaterThan(0);
         assertThat(matcher.matches(Value.of("100"))).isFalse();
         assertThat(matcher.matches(Value.TRUE)).isFalse();
     }
 
     @Test
-    void whenLessThan_thenMatchesSmallerNumbers() {
-        var matcher = lessThan(10);
+    @DisplayName("when less than then matches smaller numbers")
+    void whenLessThanThenMatchesSmallerNumbers() {
+        val matcher = lessThan(10);
 
         assertThat(matcher.matches(Value.of(9))).isTrue();
         assertThat(matcher.matches(Value.of(0))).isTrue();
@@ -291,70 +318,80 @@ class MatchersTests {
     }
 
     @Test
-    void whenLessThan_thenDoesNotMatchNonNumbers() {
-        var matcher = lessThan(100);
+    @DisplayName("when less than then does not match non numbers")
+    void whenLessThanThenDoesNotMatchNonNumbers() {
+        val matcher = lessThan(100);
         assertThat(matcher.matches(Value.of("5"))).isFalse();
         assertThat(matcher.matches(Value.FALSE)).isFalse();
     }
 
     @Test
-    void whenComparingSpecificities_thenExactIsHigherThanPredicate() {
+    @DisplayName("when comparing specificities then exact is higher than predicate")
+    void whenComparingSpecificitiesThenExactIsHigherThanPredicate() {
         assertThat(eq(Value.of("x")).specificity()).isGreaterThan(anyText().specificity());
     }
 
     @Test
-    void whenComparingSpecificities_thenPredicateIsHigherThanAny() {
+    @DisplayName("when comparing specificities then predicate is higher than any")
+    void whenComparingSpecificitiesThenPredicateIsHigherThanAny() {
         assertThat(anyText().specificity()).isGreaterThan(any().specificity());
     }
 
     @Test
-    void whenComparingSpecificities_thenOrderIsExactPredicateAny() {
-        var exactSpecificity     = eq(Value.of("x")).specificity();
-        var predicateSpecificity = matching(v -> true).specificity();
-        var anySpecificity       = any().specificity();
+    @DisplayName("when comparing specificities then order is exact predicate any")
+    void whenComparingSpecificitiesThenOrderIsExactPredicateAny() {
+        val exactSpecificity     = eq(Value.of("x")).specificity();
+        val predicateSpecificity = matching(v -> true).specificity();
+        val anySpecificity       = any().specificity();
 
         assertThat(exactSpecificity).isGreaterThan(predicateSpecificity);
         assertThat(predicateSpecificity).isGreaterThan(anySpecificity);
     }
 
     @Test
-    void whenArgumentMatchersCreatedWithOf_thenContainsMatchers() {
-        var matchers = MockingFunctionBroker.ArgumentMatchers.of(any(), eq(Value.of("x")));
+    @DisplayName("when argument matchers created with of then contains matchers")
+    void whenArgumentMatchersCreatedWithOfThenContainsMatchers() {
+        val matchers = MockingFunctionBroker.ArgumentMatchers.of(any(), eq(Value.of("x")));
 
         assertThat(matchers.matchers()).hasSize(2);
     }
 
     @Test
-    void whenArgumentMatchersCreatedWithList_thenContainsMatchers() {
-        var matcherList = List.of(any(), eq(Value.of("x")));
-        var matchers    = MockingFunctionBroker.ArgumentMatchers.of(matcherList);
+    @DisplayName("when argument matchers created with list then contains matchers")
+    void whenArgumentMatchersCreatedWithListThenContainsMatchers() {
+        val matcherList = List.of(any(), eq(Value.of("x")));
+        val matchers    = MockingFunctionBroker.ArgumentMatchers.of(matcherList);
 
         assertThat(matchers.matchers()).hasSize(2);
     }
 
     @Test
-    void whenArgumentMatchersMatchersList_thenIsImmutable() {
-        var matchers = MockingFunctionBroker.ArgumentMatchers.of(any());
-        var list     = matchers.matchers();
+    @DisplayName("when argument matchers matchers list then is immutable")
+    void whenArgumentMatchersMatchersListThenIsImmutable() {
+        val matchers = MockingFunctionBroker.ArgumentMatchers.of(any());
+        val list     = matchers.matchers();
 
         assertThat(list).isUnmodifiable();
     }
 
     @Test
-    void whenIsNull_thenMatchesNullValue() {
+    @DisplayName("when is null then matches null value")
+    void whenIsNullThenMatchesNullValue() {
         assertThat(isNull().matches(Value.NULL)).isTrue();
     }
 
     @Test
-    void whenIsNull_thenDoesNotMatchNonNullValues() {
+    @DisplayName("when is null then does not match non null values")
+    void whenIsNullThenDoesNotMatchNonNullValues() {
         assertThat(isNull().matches(Value.of("text"))).isFalse();
         assertThat(isNull().matches(Value.of(0))).isFalse();
         assertThat(isNull().matches(Value.TRUE)).isFalse();
     }
 
     @Test
-    void whenNot_thenNegatesMatcher() {
-        var notText = not(anyText());
+    @DisplayName("when not then negates matcher")
+    void whenNotThenNegatesMatcher() {
+        val notText = not(anyText());
 
         assertThat(notText.matches(Value.of("text"))).isFalse();
         assertThat(notText.matches(Value.of(42))).isTrue();
@@ -362,8 +399,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenAllOf_thenRequiresAllMatchersToMatch() {
-        var matcher = allOf(anyNumber(), greaterThan(5), lessThan(10));
+    @DisplayName("when all of then requires all matchers to match")
+    void whenAllOfThenRequiresAllMatchersToMatch() {
+        val matcher = allOf(anyNumber(), greaterThan(5), lessThan(10));
 
         assertThat(matcher.matches(Value.of(7))).isTrue();
         assertThat(matcher.matches(Value.of(5))).isFalse();
@@ -372,8 +410,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenAnyOf_thenRequiresAtLeastOneMatcherToMatch() {
-        var matcher = anyOf(eq(Value.of("a")), eq(Value.of("b")), eq(Value.of("c")));
+    @DisplayName("when any of then requires at least one matcher to match")
+    void whenAnyOfThenRequiresAtLeastOneMatcherToMatch() {
+        val matcher = anyOf(eq(Value.of("a")), eq(Value.of("b")), eq(Value.of("c")));
 
         assertThat(matcher.matches(Value.of("a"))).isTrue();
         assertThat(matcher.matches(Value.of("b"))).isTrue();
@@ -382,20 +421,23 @@ class MatchersTests {
     }
 
     @Test
-    void whenAllOfWithEmptyMatchers_thenMatchesEverything() {
-        var matcher = allOf();
+    @DisplayName("when all of with empty matchers then matches everything")
+    void whenAllOfWithEmptyMatchersThenMatchesEverything() {
+        val matcher = allOf();
         assertThat(matcher.matches(Value.of("anything"))).isTrue();
     }
 
     @Test
-    void whenAnyOfWithEmptyMatchers_thenMatchesNothing() {
-        var matcher = anyOf();
+    @DisplayName("when any of with empty matchers then matches nothing")
+    void whenAnyOfWithEmptyMatchersThenMatchesNothing() {
+        val matcher = anyOf();
         assertThat(matcher.matches(Value.of("anything"))).isFalse();
     }
 
     @Test
-    void whenTextContainingIgnoreCase_thenMatchesCaseInsensitive() {
-        var matcher = textContainingIgnoreCase("admin");
+    @DisplayName("when text containing ignore case then matches case insensitive")
+    void whenTextContainingIgnoreCaseThenMatchesCaseInsensitive() {
+        val matcher = textContainingIgnoreCase("admin");
 
         assertThat(matcher.matches(Value.of("admin"))).isTrue();
         assertThat(matcher.matches(Value.of("ADMIN"))).isTrue();
@@ -404,8 +446,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenTextStartingWith_thenMatchesPrefix() {
-        var matcher = textStartingWith("Hello");
+    @DisplayName("when text starting with then matches prefix")
+    void whenTextStartingWithThenMatchesPrefix() {
+        val matcher = textStartingWith("Hello");
 
         assertThat(matcher.matches(Value.of("Hello World"))).isTrue();
         assertThat(matcher.matches(Value.of("Hello"))).isTrue();
@@ -414,8 +457,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenTextStartingWithIgnoreCase_thenMatchesCaseInsensitive() {
-        var matcher = textStartingWithIgnoreCase("hello");
+    @DisplayName("when text starting with ignore case then matches case insensitive")
+    void whenTextStartingWithIgnoreCaseThenMatchesCaseInsensitive() {
+        val matcher = textStartingWithIgnoreCase("hello");
 
         assertThat(matcher.matches(Value.of("Hello World"))).isTrue();
         assertThat(matcher.matches(Value.of("HELLO"))).isTrue();
@@ -424,8 +468,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenTextEndingWith_thenMatchesSuffix() {
-        var matcher = textEndingWith(".txt");
+    @DisplayName("when text ending with then matches suffix")
+    void whenTextEndingWithThenMatchesSuffix() {
+        val matcher = textEndingWith(".txt");
 
         assertThat(matcher.matches(Value.of("file.txt"))).isTrue();
         assertThat(matcher.matches(Value.of(".txt"))).isTrue();
@@ -434,8 +479,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenTextEndingWithIgnoreCase_thenMatchesCaseInsensitive() {
-        var matcher = textEndingWithIgnoreCase(".txt");
+    @DisplayName("when text ending with ignore case then matches case insensitive")
+    void whenTextEndingWithIgnoreCaseThenMatchesCaseInsensitive() {
+        val matcher = textEndingWithIgnoreCase(".txt");
 
         assertThat(matcher.matches(Value.of("file.txt"))).isTrue();
         assertThat(matcher.matches(Value.of("file.TXT"))).isTrue();
@@ -443,8 +489,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenTextEqualsIgnoreCase_thenMatchesCaseInsensitive() {
-        var matcher = textEqualsIgnoreCase("Hello");
+    @DisplayName("when text equals ignore case then matches case insensitive")
+    void whenTextEqualsIgnoreCaseThenMatchesCaseInsensitive() {
+        val matcher = textEqualsIgnoreCase("Hello");
 
         assertThat(matcher.matches(Value.of("Hello"))).isTrue();
         assertThat(matcher.matches(Value.of("hello"))).isTrue();
@@ -453,14 +500,16 @@ class MatchersTests {
     }
 
     @Test
-    void whenTextIsEmpty_thenMatchesEmptyString() {
+    @DisplayName("when text is empty then matches empty string")
+    void whenTextIsEmptyThenMatchesEmptyString() {
         assertThat(textIsEmpty().matches(Value.of(""))).isTrue();
         assertThat(textIsEmpty().matches(Value.of(" "))).isFalse();
         assertThat(textIsEmpty().matches(Value.of("text"))).isFalse();
     }
 
     @Test
-    void whenTextIsBlank_thenMatchesBlankStrings() {
+    @DisplayName("when text is blank then matches blank strings")
+    void whenTextIsBlankThenMatchesBlankStrings() {
         assertThat(textIsBlank().matches(Value.of(""))).isTrue();
         assertThat(textIsBlank().matches(Value.of(" "))).isTrue();
         assertThat(textIsBlank().matches(Value.of("  \t\n  "))).isTrue();
@@ -468,8 +517,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenTextHasLength_thenMatchesExactLength() {
-        var matcher = textHasLength(5);
+    @DisplayName("when text has length then matches exact length")
+    void whenTextHasLengthThenMatchesExactLength() {
+        val matcher = textHasLength(5);
 
         assertThat(matcher.matches(Value.of("hello"))).isTrue();
         assertThat(matcher.matches(Value.of("12345"))).isTrue();
@@ -478,8 +528,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenTextContainsInOrder_thenMatchesSubstringsInOrder() {
-        var matcher = textContainsInOrder("Hello", "World", "!");
+    @DisplayName("when text contains in order then matches substrings in order")
+    void whenTextContainsInOrderThenMatchesSubstringsInOrder() {
+        val matcher = textContainsInOrder("Hello", "World", "!");
 
         assertThat(matcher.matches(Value.of("Hello World!"))).isTrue();
         assertThat(matcher.matches(Value.of("Hello beautiful World!"))).isTrue();
@@ -488,8 +539,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenTextEqualsCompressingWhitespace_thenNormalizesWhitespace() {
-        var matcher = textEqualsCompressingWhitespace("Hello World");
+    @DisplayName("when text equals compressing whitespace then normalizes whitespace")
+    void whenTextEqualsCompressingWhitespaceThenNormalizesWhitespace() {
+        val matcher = textEqualsCompressingWhitespace("Hello World");
 
         assertThat(matcher.matches(Value.of("Hello World"))).isTrue();
         assertThat(matcher.matches(Value.of("  Hello   World  "))).isTrue();
@@ -498,53 +550,61 @@ class MatchersTests {
     }
 
     @Test
-    void whenNumberEqualToLong_thenMatchesExactValue() {
+    @DisplayName("when number equal to long then matches exact value")
+    void whenNumberEqualToLongThenMatchesExactValue() {
         assertThat(numberEqualTo(42L).matches(Value.of(42))).isTrue();
         assertThat(numberEqualTo(42L).matches(Value.of(43))).isFalse();
     }
 
     @Test
-    void whenNumberEqualToDouble_thenMatchesExactValue() {
+    @DisplayName("when number equal to double then matches exact value")
+    void whenNumberEqualToDoubleThenMatchesExactValue() {
         assertThat(numberEqualTo(3.41).matches(Value.of(3.41))).isTrue();
         assertThat(numberEqualTo(3.41).matches(Value.of(3.15))).isFalse();
     }
 
     @Test
-    void whenNumberEqualToBigDecimal_thenMatchesExactValue() {
+    @DisplayName("when number equal to big decimal then matches exact value")
+    void whenNumberEqualToBigDecimalThenMatchesExactValue() {
         assertThat(numberEqualTo(new BigDecimal("123.456")).matches(Value.of(123.456))).isTrue();
     }
 
     @Test
-    void whenGreaterThanDouble_thenMatchesLargerNumbers() {
+    @DisplayName("when greater than double then matches larger numbers")
+    void whenGreaterThanDoubleThenMatchesLargerNumbers() {
         assertThat(greaterThan(3.1).matches(Value.of(3.15))).isTrue();
         assertThat(greaterThan(3.41).matches(Value.of(3.41))).isFalse();
         assertThat(greaterThan(3.41).matches(Value.of(3.13))).isFalse();
     }
 
     @Test
-    void whenGreaterThanOrEqualTo_thenMatchesEqualOrLarger() {
+    @DisplayName("when greater than or equal to then matches equal or larger")
+    void whenGreaterThanOrEqualToThenMatchesEqualOrLarger() {
         assertThat(greaterThanOrEqualTo(10L).matches(Value.of(10))).isTrue();
         assertThat(greaterThanOrEqualTo(10L).matches(Value.of(11))).isTrue();
         assertThat(greaterThanOrEqualTo(10L).matches(Value.of(9))).isFalse();
     }
 
     @Test
-    void whenLessThanDouble_thenMatchesSmallerNumbers() {
+    @DisplayName("when less than double then matches smaller numbers")
+    void whenLessThanDoubleThenMatchesSmallerNumbers() {
         assertThat(lessThan(3.41).matches(Value.of(3.13))).isTrue();
         assertThat(lessThan(3.41).matches(Value.of(3.41))).isFalse();
         assertThat(lessThan(3.41).matches(Value.of(3.42))).isFalse();
     }
 
     @Test
-    void whenLessThanOrEqualTo_thenMatchesEqualOrSmaller() {
+    @DisplayName("when less than or equal to then matches equal or smaller")
+    void whenLessThanOrEqualToThenMatchesEqualOrSmaller() {
         assertThat(lessThanOrEqualTo(10L).matches(Value.of(10))).isTrue();
         assertThat(lessThanOrEqualTo(10L).matches(Value.of(9))).isTrue();
         assertThat(lessThanOrEqualTo(10L).matches(Value.of(11))).isFalse();
     }
 
     @Test
-    void whenBetweenLong_thenMatchesValuesInRange() {
-        var matcher = between(5L, 10L);
+    @DisplayName("when between long then matches values in range")
+    void whenBetweenLongThenMatchesValuesInRange() {
+        val matcher = between(5L, 10L);
 
         assertThat(matcher.matches(Value.of(5))).isTrue();
         assertThat(matcher.matches(Value.of(7))).isTrue();
@@ -554,8 +614,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenBetweenDouble_thenMatchesValuesInRange() {
-        var matcher = between(0.0, 1.0);
+    @DisplayName("when between double then matches values in range")
+    void whenBetweenDoubleThenMatchesValuesInRange() {
+        val matcher = between(0.0, 1.0);
 
         assertThat(matcher.matches(Value.of(0.0))).isTrue();
         assertThat(matcher.matches(Value.of(0.5))).isTrue();
@@ -566,7 +627,7 @@ class MatchersTests {
 
     @Test
     @DisplayName("long number matchers compare exactly and do not truncate fractional arguments")
-    void whenLongNumberMatchersGivenFractionalArgument_thenComparesExactlyWithoutTruncation() {
+    void whenLongNumberMatchersGivenFractionalArgumentThenComparesExactlyWithoutTruncation() {
         assertThat(numberEqualTo(2L).matches(Value.of(2.9))).isFalse();
         assertThat(numberEqualTo(2L).matches(Value.of(2.0))).isTrue();
         assertThat(greaterThan(2L).matches(Value.of(2.9))).isTrue();
@@ -580,8 +641,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenCloseTo_thenMatchesWithinDelta() {
-        var matcher = closeTo(10.0, 0.1);
+    @DisplayName("when close to then matches within delta")
+    void whenCloseToThenMatchesWithinDelta() {
+        val matcher = closeTo(10.0, 0.1);
 
         assertThat(matcher.matches(Value.of(10.0))).isTrue();
         assertThat(matcher.matches(Value.of(10.05))).isTrue();
@@ -591,7 +653,8 @@ class MatchersTests {
     }
 
     @Test
-    void whenBooleanEqualTo_thenMatchesExactValue() {
+    @DisplayName("when boolean equal to then matches exact value")
+    void whenBooleanEqualToThenMatchesExactValue() {
         assertThat(booleanEqualTo(true).matches(Value.TRUE)).isTrue();
         assertThat(booleanEqualTo(true).matches(Value.FALSE)).isFalse();
         assertThat(booleanEqualTo(false).matches(Value.FALSE)).isTrue();
@@ -599,14 +662,16 @@ class MatchersTests {
     }
 
     @Test
-    void whenBooleanEqualTo_thenDoesNotMatchNonBooleans() {
+    @DisplayName("when boolean equal to then does not match non booleans")
+    void whenBooleanEqualToThenDoesNotMatchNonBooleans() {
         assertThat(booleanEqualTo(true).matches(Value.of("true"))).isFalse();
         assertThat(booleanEqualTo(true).matches(Value.of(1))).isFalse();
     }
 
     @Test
-    void whenObjectContainingKey_thenMatchesObjectsWithKey() {
-        var obj = Value.ofObject(Map.of("name", Value.of("Alice"), "age", Value.of(30)));
+    @DisplayName("when object containing key then matches objects with key")
+    void whenObjectContainingKeyThenMatchesObjectsWithKey() {
+        val obj = Value.ofObject(Map.of("name", Value.of("Alice"), "age", Value.of(30)));
 
         assertThat(objectContainingKey("name").matches(obj)).isTrue();
         assertThat(objectContainingKey("age").matches(obj)).isTrue();
@@ -614,14 +679,16 @@ class MatchersTests {
     }
 
     @Test
-    void whenObjectContainingKey_thenDoesNotMatchNonObjects() {
+    @DisplayName("when object containing key then does not match non objects")
+    void whenObjectContainingKeyThenDoesNotMatchNonObjects() {
         assertThat(objectContainingKey("key").matches(Value.of("text"))).isFalse();
         assertThat(objectContainingKey("key").matches(Value.of(42))).isFalse();
     }
 
     @Test
-    void whenObjectContainingKeyWithMatcher_thenMatchesKeyAndValue() {
-        var obj = Value.ofObject(Map.of("name", Value.of("Alice"), "age", Value.of(30)));
+    @DisplayName("when object containing key with matcher then matches key and value")
+    void whenObjectContainingKeyWithMatcherThenMatchesKeyAndValue() {
+        val obj = Value.ofObject(Map.of("name", Value.of("Alice"), "age", Value.of(30)));
 
         assertThat(objectContainingKey("name", eq(Value.of("Alice"))).matches(obj)).isTrue();
         assertThat(objectContainingKey("name", eq(Value.of("Bob"))).matches(obj)).isFalse();
@@ -630,8 +697,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenObjectContainingKeys_thenMatchesObjectsWithAllKeys() {
-        var obj = Value.ofObject(Map.of("a", Value.of(1), "b", Value.of(2), "c", Value.of(3)));
+    @DisplayName("when object containing keys then matches objects with all keys")
+    void whenObjectContainingKeysThenMatchesObjectsWithAllKeys() {
+        val obj = Value.ofObject(Map.of("a", Value.of(1), "b", Value.of(2), "c", Value.of(3)));
 
         assertThat(objectContainingKeys("a", "b").matches(obj)).isTrue();
         assertThat(objectContainingKeys("a", "b", "c").matches(obj)).isTrue();
@@ -639,17 +707,19 @@ class MatchersTests {
     }
 
     @Test
-    void whenObjectIsEmpty_thenMatchesEmptyObjects() {
-        var emptyObj = Value.ofObject(Map.of());
-        var nonEmpty = Value.ofObject(Map.of("key", Value.of("value")));
+    @DisplayName("when object is empty then matches empty objects")
+    void whenObjectIsEmptyThenMatchesEmptyObjects() {
+        val emptyObj = Value.ofObject(Map.of());
+        val nonEmpty = Value.ofObject(Map.of("key", Value.of("value")));
 
         assertThat(objectIsEmpty().matches(emptyObj)).isTrue();
         assertThat(objectIsEmpty().matches(nonEmpty)).isFalse();
     }
 
     @Test
-    void whenArrayContaining_thenMatchesArraysWithMatchingElement() {
-        var arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
+    @DisplayName("when array containing then matches arrays with matching element")
+    void whenArrayContainingThenMatchesArraysWithMatchingElement() {
+        val arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
 
         assertThat(arrayContaining(eq(Value.of(2))).matches(arr)).isTrue();
         assertThat(arrayContaining(greaterThan(2L)).matches(arr)).isTrue();
@@ -657,14 +727,16 @@ class MatchersTests {
     }
 
     @Test
-    void whenArrayContaining_thenDoesNotMatchNonArrays() {
+    @DisplayName("when array containing then does not match non arrays")
+    void whenArrayContainingThenDoesNotMatchNonArrays() {
         assertThat(arrayContaining(any()).matches(Value.of("text"))).isFalse();
         assertThat(arrayContaining(any()).matches(Value.of(42))).isFalse();
     }
 
     @Test
-    void whenArrayContainingAll_thenRequiresAllMatchersToFindDistinctElements() {
-        var arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
+    @DisplayName("when array containing all then requires all matchers to find distinct elements")
+    void whenArrayContainingAllThenRequiresAllMatchersToFindDistinctElements() {
+        val arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
 
         assertThat(arrayContainingAll(eq(Value.of(1)), eq(Value.of(3))).matches(arr)).isTrue();
         assertThat(arrayContainingAll(eq(Value.of(1)), eq(Value.of(1))).matches(arr)).isFalse(); // Only one "1"
@@ -672,9 +744,10 @@ class MatchersTests {
     }
 
     @Test
-    void whenArrayEveryItem_thenRequiresAllElementsToMatch() {
-        var numbers = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
-        var mixed   = ArrayValue.builder().add(Value.of(1)).add(Value.of("two")).build();
+    @DisplayName("when array every item then requires all elements to match")
+    void whenArrayEveryItemThenRequiresAllElementsToMatch() {
+        val numbers = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
+        val mixed   = ArrayValue.builder().add(Value.of(1)).add(Value.of("two")).build();
 
         assertThat(arrayEveryItem(anyNumber()).matches(numbers)).isTrue();
         assertThat(arrayEveryItem(anyNumber()).matches(mixed)).isFalse();
@@ -682,8 +755,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenArrayContainsExactly_thenMatchesExactOrderAndContent() {
-        var arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
+    @DisplayName("when array contains exactly then matches exact order and content")
+    void whenArrayContainsExactlyThenMatchesExactOrderAndContent() {
+        val arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
 
         assertThat(arrayContainsExactly(Value.of(1), Value.of(2), Value.of(3)).matches(arr)).isTrue();
         assertThat(arrayContainsExactly(Value.of(3), Value.of(2), Value.of(1)).matches(arr)).isFalse();
@@ -691,8 +765,9 @@ class MatchersTests {
     }
 
     @Test
-    void whenArrayContainsExactlyInAnyOrder_thenMatchesContentRegardlessOfOrder() {
-        var arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
+    @DisplayName("when array contains exactly in any order then matches content regardless of order")
+    void whenArrayContainsExactlyInAnyOrderThenMatchesContentRegardlessOfOrder() {
+        val arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
 
         assertThat(arrayContainsExactlyInAnyOrder(Value.of(1), Value.of(2), Value.of(3)).matches(arr)).isTrue();
         assertThat(arrayContainsExactlyInAnyOrder(Value.of(3), Value.of(1), Value.of(2)).matches(arr)).isTrue();
@@ -701,17 +776,19 @@ class MatchersTests {
     }
 
     @Test
-    void whenArrayIsEmpty_thenMatchesEmptyArrays() {
-        var emptyArr = ArrayValue.builder().build();
-        var nonEmpty = ArrayValue.builder().add(Value.of(1)).build();
+    @DisplayName("when array is empty then matches empty arrays")
+    void whenArrayIsEmptyThenMatchesEmptyArrays() {
+        val emptyArr = ArrayValue.builder().build();
+        val nonEmpty = ArrayValue.builder().add(Value.of(1)).build();
 
         assertThat(arrayIsEmpty().matches(emptyArr)).isTrue();
         assertThat(arrayIsEmpty().matches(nonEmpty)).isFalse();
     }
 
     @Test
-    void whenArrayHasSize_thenMatchesExactSize() {
-        var arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
+    @DisplayName("when array has size then matches exact size")
+    void whenArrayHasSizeThenMatchesExactSize() {
+        val arr = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
 
         assertThat(arrayHasSize(3).matches(arr)).isTrue();
         assertThat(arrayHasSize(2).matches(arr)).isFalse();

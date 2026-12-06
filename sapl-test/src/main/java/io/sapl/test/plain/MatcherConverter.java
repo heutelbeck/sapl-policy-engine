@@ -27,6 +27,7 @@ import lombok.experimental.UtilityClass;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.val;
 
 import static io.sapl.compiler.util.StringsUtil.unquoteString;
 import static io.sapl.test.Matchers.*;
@@ -90,7 +91,7 @@ class MatcherConverter {
         return switch (ctx.stringOrStringMatcher()) {
         case null                                -> anyText();
         case PlainStringMatcherContext plain     -> {
-            var expected = unquoteString(plain.text.getText());
+            val expected = unquoteString(plain.text.getText());
             yield matching(v -> v instanceof TextValue t && t.value().equals(expected));
         }
         case ComplexStringMatcherContext complex -> convertStringMatcher(complex.stringMatcher());
@@ -109,38 +110,38 @@ class MatcherConverter {
         case StringIsNullOrBlankContext ignored             ->
             matching(v -> v instanceof NullValue || (v instanceof TextValue t && t.value().isBlank()));
         case StringEqualCompressedWhitespaceContext compCtx -> {
-            var expected = unquoteString(compCtx.matchValue.getText());
+            val expected = unquoteString(compCtx.matchValue.getText());
             yield textEqualsCompressingWhitespace(expected);
         }
         case StringEqualIgnoringCaseContext caseCtx         -> {
-            var expected = unquoteString(caseCtx.matchValue.getText());
+            val expected = unquoteString(caseCtx.matchValue.getText());
             yield textEqualsIgnoreCase(expected);
         }
         case StringMatchesRegexContext regexCtx             -> {
-            var regex = unquoteString(regexCtx.regex.getText());
+            val regex = unquoteString(regexCtx.regex.getText());
             yield textMatching(regex);
         }
         case StringStartsWithContext startsCtx              -> {
-            var prefix          = unquoteString(startsCtx.prefix.getText());
-            var caseInsensitive = startsCtx.caseInsensitive != null;
+            val prefix          = unquoteString(startsCtx.prefix.getText());
+            val caseInsensitive = startsCtx.caseInsensitive != null;
             yield caseInsensitive ? textStartingWithIgnoreCase(prefix) : textStartingWith(prefix);
         }
         case StringEndsWithContext endsCtx                  -> {
-            var suffix          = unquoteString(endsCtx.postfix.getText());
-            var caseInsensitive = endsCtx.caseInsensitive != null;
+            val suffix          = unquoteString(endsCtx.postfix.getText());
+            val caseInsensitive = endsCtx.caseInsensitive != null;
             yield caseInsensitive ? textEndingWithIgnoreCase(suffix) : textEndingWith(suffix);
         }
         case StringContainsContext containsCtx              -> {
-            var substring       = unquoteString(containsCtx.text.getText());
-            var caseInsensitive = containsCtx.caseInsensitive != null;
+            val substring       = unquoteString(containsCtx.text.getText());
+            val caseInsensitive = containsCtx.caseInsensitive != null;
             yield caseInsensitive ? textContainingIgnoreCase(substring) : textContaining(substring);
         }
         case StringContainsInOrderContext orderCtx          -> {
-            var substrings = orderCtx.substrings.stream().map(t -> unquoteString(t.getText())).toArray(String[]::new);
+            val substrings = orderCtx.substrings.stream().map(t -> unquoteString(t.getText())).toArray(String[]::new);
             yield textContainsInOrder(substrings);
         }
         case StringWithLengthContext lenCtx                 -> {
-            var length = Integer.parseInt(lenCtx.length.getText());
+            val length = Integer.parseInt(lenCtx.length.getText());
             yield textHasLength(length);
         }
         default                                             ->
@@ -153,34 +154,34 @@ class MatcherConverter {
             // Just "number" matches any number.
             return anyNumber();
         }
-        var expected = new BigDecimal(ctx.number.getText());
+        val expected = new BigDecimal(ctx.number.getText());
         return numberEqualTo(expected);
     }
 
     private static ArgumentMatcher convertBooleanMatcher(BooleanMatcherContext ctx) {
-        var boolLit = ctx.booleanLiteral();
+        val boolLit = ctx.booleanLiteral();
         if (boolLit == null) {
             // Just "boolean" matches any boolean.
             return anyBoolean();
         }
-        var expected = boolLit instanceof TrueLiteralContext;
+        val expected = boolLit instanceof TrueLiteralContext;
         return booleanEqualTo(expected);
     }
 
     private static ArgumentMatcher convertArrayMatcher(ArrayMatcherContext ctx) {
-        var body = ctx.arrayMatcherBody();
+        val body = ctx.arrayMatcherBody();
         if (body == null) {
             // Just "array" matches any array.
             return anyArray();
         }
         // "array where [matcher, matcher, ...]"
-        var elementMatchers = body.matchers.stream().map(MatcherConverter::convertNodeMatcher)
+        val elementMatchers = body.matchers.stream().map(MatcherConverter::convertNodeMatcher)
                 .toArray(ArgumentMatcher[]::new);
         return arrayContainingAll(elementMatchers);
     }
 
     private static ArgumentMatcher convertObjectMatcher(ObjectMatcherContext ctx) {
-        var body = ctx.objectMatcherBody();
+        val body = ctx.objectMatcherBody();
         if (body == null) {
             // Just "object" matches any object.
             return anyObject();
@@ -190,12 +191,12 @@ class MatcherConverter {
             if (!(v instanceof ObjectValue obj)) {
                 return false;
             }
-            for (var pair : body.members) {
-                var key = unquoteString(pair.key.getText());
+            for (val pair : body.members) {
+                val key = unquoteString(pair.key.getText());
                 if (!obj.containsKey(key)) {
                     return false;
                 }
-                var valueMatcher = convertNodeMatcher(pair.matcher);
+                val valueMatcher = convertNodeMatcher(pair.matcher);
                 if (!valueMatcher.matches(obj.get(key))) {
                     return false;
                 }

@@ -17,6 +17,7 @@
  */
 package io.sapl.test.verification;
 
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,8 +41,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 class TimesTests {
 
     @Test
+    @DisplayName("once verifies exactly one")
     void onceVerifiesExactlyOne() {
-        var once = once();
+        val once = once();
 
         assertThat(once.verify(1)).isTrue();
         assertThat(once.verify(0)).isFalse();
@@ -49,8 +51,9 @@ class TimesTests {
     }
 
     @Test
+    @DisplayName("never verifies zero")
     void neverVerifiesZero() {
-        var never = never();
+        val never = never();
 
         assertThat(never.verify(0)).isTrue();
         assertThat(never.verify(1)).isFalse();
@@ -59,8 +62,9 @@ class TimesTests {
 
     @ParameterizedTest(name = "times({0}) verifies exact count")
     @ValueSource(ints = { 0, 1, 2, 5, 10, 100 })
+    @DisplayName("times verifies exact count")
     void timesVerifiesExactCount(int expected) {
-        var times = times(expected);
+        val times = times(expected);
 
         assertThat(times.verify(expected)).isTrue();
         assertThat(times.verify(expected - 1)).isFalse();
@@ -68,6 +72,7 @@ class TimesTests {
     }
 
     @Test
+    @DisplayName("times negative throws")
     void timesNegativeThrows() {
         assertThatThrownBy(() -> times(-1)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(Times.ERROR_TIMES_NON_NEGATIVE.formatted(-1));
@@ -75,6 +80,7 @@ class TimesTests {
 
     @ParameterizedTest(name = "atLeast({0}).verify({1}) = {2}")
     @MethodSource("atLeastTestCases")
+    @DisplayName("at least verifies minimum")
     void atLeastVerifiesMinimum(int minimum, int actual, boolean expected) {
         assertThat(atLeast(minimum).verify(actual)).isEqualTo(expected);
     }
@@ -85,6 +91,7 @@ class TimesTests {
     }
 
     @Test
+    @DisplayName("at least negative throws")
     void atLeastNegativeThrows() {
         assertThatThrownBy(() -> atLeast(-1)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(Times.ERROR_AT_LEAST_NON_NEGATIVE.formatted(-1));
@@ -92,6 +99,7 @@ class TimesTests {
 
     @ParameterizedTest(name = "atMost({0}).verify({1}) = {2}")
     @MethodSource("atMostTestCases")
+    @DisplayName("at most verifies maximum")
     void atMostVerifiesMaximum(int maximum, int actual, boolean expected) {
         assertThat(atMost(maximum).verify(actual)).isEqualTo(expected);
     }
@@ -102,6 +110,7 @@ class TimesTests {
     }
 
     @Test
+    @DisplayName("at most negative throws")
     void atMostNegativeThrows() {
         assertThatThrownBy(() -> atMost(-1)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(Times.ERROR_AT_MOST_NON_NEGATIVE.formatted(-1));
@@ -109,6 +118,7 @@ class TimesTests {
 
     @ParameterizedTest(name = "between({0}, {1}).verify({2}) = {3}")
     @MethodSource("betweenTestCases")
+    @DisplayName("between verifies range")
     void betweenVerifiesRange(int min, int max, int actual, boolean expected) {
         assertThat(between(min, max).verify(actual)).isEqualTo(expected);
     }
@@ -121,28 +131,33 @@ class TimesTests {
     }
 
     @Test
+    @DisplayName("between min negative throws")
     void betweenMinNegativeThrows() {
         assertThatThrownBy(() -> between(-1, 5)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(Times.ERROR_BETWEEN_MIN_NON_NEG.formatted(-1));
     }
 
     @Test
+    @DisplayName("between max less than min throws")
     void betweenMaxLessThanMinThrows() {
         assertThatThrownBy(() -> between(5, 3)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(Times.ERROR_BETWEEN_MAX_GE_MIN.formatted(3, 5));
     }
 
     @Test
+    @DisplayName("once describes correctly")
     void onceDescribesCorrectly() {
         assertThat(once().describe()).isEqualTo("exactly once");
     }
 
     @Test
+    @DisplayName("never describes correctly")
     void neverDescribesCorrectly() {
         assertThat(never().describe()).isEqualTo("never");
     }
 
     @Test
+    @DisplayName("times describes correctly")
     void timesDescribesCorrectly() {
         assertThat(times(0).describe()).isEqualTo("never");
         assertThat(times(1).describe()).isEqualTo("exactly once");
@@ -151,24 +166,28 @@ class TimesTests {
     }
 
     @Test
+    @DisplayName("at least describes correctly")
     void atLeastDescribesCorrectly() {
         assertThat(atLeast(1).describe()).isEqualTo("at least once");
         assertThat(atLeast(3).describe()).isEqualTo("at least 3 times");
     }
 
     @Test
+    @DisplayName("at most describes correctly")
     void atMostDescribesCorrectly() {
         assertThat(atMost(1).describe()).isEqualTo("at most once");
         assertThat(atMost(5).describe()).isEqualTo("at most 5 times");
     }
 
     @Test
+    @DisplayName("between describes correctly")
     void betweenDescribesCorrectly() {
         assertThat(between(1, 3).describe()).isEqualTo("between 1 and 3 times");
         assertThat(between(5, 10).describe()).isEqualTo("between 5 and 10 times");
     }
 
     @Test
+    @DisplayName("failure message formats correctly")
     void failureMessageFormatsCorrectly() {
         assertThat(once().failureMessage(0)).isEqualTo("Expected exactly once but was invoked 0 time(s).");
         assertThat(once().failureMessage(5)).isEqualTo("Expected exactly once but was invoked 5 time(s).");
@@ -179,32 +198,36 @@ class TimesTests {
     }
 
     @Test
+    @DisplayName("exactly record has expected value")
     void exactlyRecordHasExpectedValue() {
-        var exactly = times(5);
+        val exactly = times(5);
 
         assertThat(exactly).isInstanceOf(Times.Exactly.class);
         assertThat(((Times.Exactly) exactly).expected()).isEqualTo(5);
     }
 
     @Test
+    @DisplayName("at least record has minimum value")
     void atLeastRecordHasMinimumValue() {
-        var minimum = atLeast(3);
+        val minimum = atLeast(3);
 
         assertThat(minimum).isInstanceOf(Times.AtLeast.class);
         assertThat(((Times.AtLeast) minimum).minimum()).isEqualTo(3);
     }
 
     @Test
+    @DisplayName("at most record has maximum value")
     void atMostRecordHasMaximumValue() {
-        var maximum = atMost(7);
+        val maximum = atMost(7);
 
         assertThat(maximum).isInstanceOf(Times.AtMost.class);
         assertThat(((Times.AtMost) maximum).maximum()).isEqualTo(7);
     }
 
     @Test
+    @DisplayName("between record has min and max values")
     void betweenRecordHasMinAndMaxValues() {
-        var range = between(2, 8);
+        val range = between(2, 8);
 
         assertThat(range).isInstanceOf(Times.Between.class);
         assertThat(((Times.Between) range).minimum()).isEqualTo(2);

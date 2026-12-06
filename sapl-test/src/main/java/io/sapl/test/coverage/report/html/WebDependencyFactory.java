@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.FileSystem;
+import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -55,8 +56,8 @@ class WebDependencyFactory {
     private static final String WEBJAR_CODEMIRROR = "codemirror";
 
     static final String ERROR_FAILED_DISCOVER_VERSION        = "Failed to discover version for WebJar: %s";
-    static final String ERROR_NO_VERSION_DIRECTORY_FOUND     = "No version directory found";
-    static final String ERROR_NO_VERSION_DIRECTORY_IN_WEBJAR = "No version directory found in WebJar";
+    static final String ERROR_NO_VERSION_DIRECTORY_FOUND     = "No version directory found.";
+    static final String ERROR_NO_VERSION_DIRECTORY_IN_WEBJAR = "No version directory found in WebJar.";
     static final String ERROR_WEBJAR_NOT_FOUND               = "WebJar not found on classpath: %s";
 
     private static final Map<String, String> WEBJAR_VERSIONS = new HashMap<>();
@@ -134,7 +135,7 @@ class WebDependencyFactory {
         FileSystem fileSystem;
         try {
             fileSystem = FileSystems.getFileSystem(uri);
-        } catch (java.nio.file.FileSystemNotFoundException e) {
+        } catch (FileSystemNotFoundException e) {
             fileSystem = FileSystems.newFileSystem(uri, Collections.emptyMap());
         }
         val path = fileSystem.getPath(basePath);

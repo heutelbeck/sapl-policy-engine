@@ -20,6 +20,7 @@ package io.sapl.benchmark.sapl4;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.pdp.Decision;
+import lombok.val;
 import org.openjdk.jmh.annotations.Mode;
 import org.openjdk.jmh.results.format.ResultFormatType;
 import org.openjdk.jmh.runner.Runner;
@@ -64,12 +65,13 @@ import java.util.stream.Collectors;
 @Command(name = "sapl-benchmark-sapl4", mixinStandardHelpOptions = true, description = "SAPL 4.0 embedded PDP benchmark.")
 class Sapl4Benchmark implements Callable<Integer> {
 
-    static final String         ERROR_CONVERGENCE_FAILED = "FAILED: did not converge after %d forks (CoV %.2f%%, threshold %.1f%%).";
-    static final String         ERROR_SANITY_CHECK       = "Sanity check failed: scenario '%s' produced %s but expected %s.";
-    static final String         ERROR_UNKNOWN_INDEXING   = "Unknown indexing strategy: %s. Valid strategies: %s.";
-    static final String         ERROR_UNKNOWN_METHOD     = "Unknown method: %s. Valid methods: %s.";
-    private static final String PROPERTY_UNKNOWN         = "unknown";
-    static final String         WARN_WRITE_FAILED        = "Warning: failed to write results: %s";
+    static final String         ERROR_CONVERGENCE_FAILED   = "FAILED: did not converge after %d forks (CoV %.2f%%, threshold %.1f%%).";
+    static final String         ERROR_FORK_WITHOUT_RESULTS = "Fork %d produced no results (forked VM may have failed).";
+    static final String         ERROR_SANITY_CHECK         = "Sanity check failed: scenario '%s' produced %s but expected %s.";
+    static final String         ERROR_UNKNOWN_INDEXING     = "Unknown indexing strategy: %s. Valid strategies: %s.";
+    static final String         ERROR_UNKNOWN_METHOD       = "Unknown method: %s. Valid methods: %s.";
+    private static final String PROPERTY_UNKNOWN           = "unknown";
+    static final String         WARN_WRITE_FAILED          = "Warning: failed to write results: %s";
 
     private static final String      FLAG_UNROLL_IN_OPERATOR = "unrollInOperator";
     private static final Set<String> VALID_INDEXING          = Set.of("AUTO", "NAIVE", "CANONICAL", "SMTDD");
@@ -162,13 +164,13 @@ class Sapl4Benchmark implements Callable<Integer> {
      */
     @Override
     public Integer call() throws Exception {
-        var out = spec.commandLine().getOut();
-        var err = spec.commandLine().getErr();
+        val out = spec.commandLine().getOut();
+        val err = spec.commandLine().getErr();
 
         commandLine = String.join(" ", spec.commandLine().getParseResult().originalArgs());
 
         if (export != null) {
-            var resolvedScenario = ScenarioFactory.create(scenario, seed);
+            val resolvedScenario = ScenarioFactory.create(scenario, seed);
             ScenarioFactory.exportScenario(resolvedScenario, export, indexing);
             out.println("Exported scenario '" + scenario + "' to " + export);
             out.flush();
@@ -226,12 +228,12 @@ class Sapl4Benchmark implements Callable<Integer> {
             return false;
         }
         try {
-            var resolvedScenario = ScenarioFactory.create(scenario, seed);
-            var flags            = ObjectValue.builder().put("indexing", Value.of(indexing.toUpperCase()))
+            val resolvedScenario = ScenarioFactory.create(scenario, seed);
+            val flags            = ObjectValue.builder().put("indexing", Value.of(indexing.toUpperCase()))
                     .put(FLAG_UNROLL_IN_OPERATOR, Value.of(unroll)).build();
-            var components       = resolvedScenario.buildPdp(flags);
-            var pdp              = components.pdp();
-            var decision         = pdp.decideOnce(resolvedScenario.subscription());
+            val components       = resolvedScenario.buildPdp(flags);
+            val pdp              = components.pdp();
+            val decision         = pdp.decideOnce(resolvedScenario.subscription());
             components.close();
             if (resolvedScenario.expectedDecision() != null
                     && decision.decision() != resolvedScenario.expectedDecision().decision()) {
@@ -246,9 +248,9 @@ class Sapl4Benchmark implements Callable<Integer> {
     }
 
     private void printHeader(PrintWriter out) {
-        var activeGc   = ManagementFactory.getGarbageCollectorMXBeans().stream().map(GarbageCollectorMXBean::getName)
+        val activeGc   = ManagementFactory.getGarbageCollectorMXBeans().stream().map(GarbageCollectorMXBean::getName)
                 .collect(Collectors.joining(", "));
-        var jvmVersion = System.getProperty("java.version", PROPERTY_UNKNOWN) + " ("
+        val jvmVersion = System.getProperty("java.version", PROPERTY_UNKNOWN) + " ("
                 + System.getProperty("java.vm.name", PROPERTY_UNKNOWN) + ")";
 
         out.println("SAPL 4.0 Benchmark");
@@ -275,15 +277,15 @@ class Sapl4Benchmark implements Callable<Integer> {
     }
 
     private ConvergenceResult runConvergenceForks(PrintWriter out, PrintWriter err) throws RunnerException {
-        var forkThroughputs = new ArrayList<Double>();
-        var includePattern  = EmbeddedPdpBenchmark.class.getName() + "\\." + method;
+        val forkThroughputs = new ArrayList<Double>();
+        val includePattern  = EmbeddedPdpBenchmark.class.getName() + "\\." + method;
 
         for (int forkIndex = 1; forkIndex <= maxForks; forkIndex++) {
-            var throughput = runSingleFork(includePattern, forkIndex);
+            val throughput = runSingleFork(includePattern, forkIndex);
             forkThroughputs.add(throughput);
 
-            var currentCoV = computeCoV(forkThroughputs);
-            var covDisplay = forkThroughputs.size() >= 2 ? String.format(Locale.US, " (CoV: %.2f%%)", currentCoV) : "";
+            val currentCoV = computeCoV(forkThroughputs);
+            val covDisplay = forkThroughputs.size() >= 2 ? String.format(Locale.US, " (CoV: %.2f%%)", currentCoV) : "";
             out.printf(Locale.US, "Fork %d: %,.0f ops/s%s%n", forkIndex, throughput, covDisplay);
             out.flush();
 
@@ -295,25 +297,25 @@ class Sapl4Benchmark implements Callable<Integer> {
             }
         }
 
-        err.printf(Locale.US, ERROR_CONVERGENCE_FAILED + "%n", maxForks, computeCoV(forkThroughputs),
-                convergenceThresholdPercent);
+        err.println(String.format(Locale.US, ERROR_CONVERGENCE_FAILED, maxForks, computeCoV(forkThroughputs),
+                convergenceThresholdPercent));
         return new ConvergenceResult(forkThroughputs, false);
     }
 
     private double runSingleFork(String includePattern, int forkIndex) throws RunnerException {
-        var builder = baseOptions(includePattern).mode(Mode.Throughput).timeUnit(TimeUnit.SECONDS);
+        val builder = baseOptions(includePattern).mode(Mode.Throughput).timeUnit(TimeUnit.SECONDS);
 
         buildJvmArgs(builder);
 
         if (output != null) {
-            var resultPath = output
+            val resultPath = output
                     .resolve(baseFileName() + "_" + method + "_" + threads + "t_fork" + forkIndex + ".json").toString();
             builder.resultFormat(ResultFormatType.JSON).result(resultPath);
         }
 
-        var runResults = new Runner(builder.build()).run();
+        val runResults = new Runner(builder.build()).run();
         if (runResults.isEmpty()) {
-            throw new RunnerException("Fork " + forkIndex + " produced no results (forked VM may have failed).");
+            throw new RunnerException(ERROR_FORK_WITHOUT_RESULTS.formatted(forkIndex));
         }
         return runResults.iterator().next().getPrimaryResult().getScore();
     }
@@ -323,22 +325,21 @@ class Sapl4Benchmark implements Callable<Integer> {
     }
 
     // The trailing convergence-window forks. Statistics and the convergence check
-    // both use
-    // this window, so reported CoV/CI match the criterion and exclude
+    // both use this window, so reported CoV/CI match the criterion and exclude
     // pre-convergence warmup.
     private List<Double> trailingWindow(List<Double> throughputs) {
-        var windowStart = Math.max(0, throughputs.size() - convergenceWindow);
+        val windowStart = Math.max(0, throughputs.size() - convergenceWindow);
         return throughputs.subList(windowStart, throughputs.size());
     }
 
     private double computeCoV(List<Double> throughputs) {
-        var recent = trailingWindow(throughputs);
-        var mean   = recent.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+        val recent = trailingWindow(throughputs);
+        val mean   = recent.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
         if (mean <= 0 || recent.size() < 2) {
             return Double.MAX_VALUE;
         }
-        var sumSquaredDeviation = recent.stream().mapToDouble(value -> (value - mean) * (value - mean)).sum();
-        var standardDeviation   = Math.sqrt(sumSquaredDeviation / (recent.size() - 1));
+        val sumSquaredDeviation = recent.stream().mapToDouble(value -> (value - mean) * (value - mean)).sum();
+        val standardDeviation   = Math.sqrt(sumSquaredDeviation / (recent.size() - 1));
         return (standardDeviation / mean) * 100.0;
     }
 
@@ -348,13 +349,13 @@ class Sapl4Benchmark implements Callable<Integer> {
         if (!forkThroughputs.isEmpty()) {
             // Statistics are over the trailing convergence window, matching the convergence
             // criterion. Pre-convergence warmup forks are excluded.
-            var window                 = trailingWindow(forkThroughputs);
-            var mean                   = window.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
-            var count                  = window.size();
-            var sumSquaredDeviation    = window.stream().mapToDouble(value -> (value - mean) * (value - mean)).sum();
-            var standardDeviation      = count > 1 ? Math.sqrt(sumSquaredDeviation / (count - 1)) : 0.0;
-            var coefficientOfVariation = mean > 0 ? (standardDeviation / mean) * 100.0 : 0.0;
-            var confidenceInterval95   = count > 1 ? tCritical95(count - 1) * standardDeviation / Math.sqrt(count)
+            val window                 = trailingWindow(forkThroughputs);
+            val mean                   = window.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+            val count                  = window.size();
+            val sumSquaredDeviation    = window.stream().mapToDouble(value -> (value - mean) * (value - mean)).sum();
+            val standardDeviation      = count > 1 ? Math.sqrt(sumSquaredDeviation / (count - 1)) : 0.0;
+            val coefficientOfVariation = mean > 0 ? (standardDeviation / mean) * 100.0 : 0.0;
+            val confidenceInterval95   = count > 1 ? tCritical95(count - 1) * standardDeviation / Math.sqrt(count)
                     : 0.0;
             out.printf(Locale.US, "  Mean:    %,.0f ops/s%n", mean);
             out.printf(Locale.US, "  StdDev:  %,.0f ops/s%n", standardDeviation);
@@ -377,8 +378,8 @@ class Sapl4Benchmark implements Callable<Integer> {
     private void writeResults(List<Double> forkThroughputs, LatencyResult latencyResult, PrintWriter out) {
         try {
             Files.createDirectories(output);
-            var csvPath = output.resolve(baseFileName() + "_" + method + "_" + threads + "t.csv");
-            var csv     = new StringBuilder();
+            val csvPath = output.resolve(baseFileName() + "_" + method + "_" + threads + "t.csv");
+            val csv     = new StringBuilder();
             csv.append("# SAPL 4.0 Benchmark Results\n");
             csv.append("# Command: ").append(commandLine).append('\n');
             csv.append("# JVM: ").append(System.getProperty("java.version", PROPERTY_UNKNOWN)).append(" (")
@@ -411,7 +412,7 @@ class Sapl4Benchmark implements Callable<Integer> {
                 csv.append("# Latency max (ns): ").append(String.format(Locale.US, "%.0f", latencyResult.max()))
                         .append('\n');
             }
-            var decisions = countDecisions();
+            val decisions = countDecisions();
             csv.append("# Decisions PERMIT: ").append(decisions.get(Decision.PERMIT)).append('\n');
             csv.append("# Decisions DENY: ").append(decisions.get(Decision.DENY)).append('\n');
             csv.append("# Decisions INDETERMINATE: ").append(decisions.get(Decision.INDETERMINATE)).append('\n');
@@ -432,21 +433,21 @@ class Sapl4Benchmark implements Callable<Integer> {
         out.println("Running latency pass (SampleTime)...");
         out.flush();
 
-        var includePattern = EmbeddedPdpBenchmark.class.getName() + "\\." + method;
+        val includePattern = EmbeddedPdpBenchmark.class.getName() + "\\." + method;
 
-        var builder = baseOptions(includePattern).mode(Mode.SampleTime).timeUnit(TimeUnit.NANOSECONDS);
+        val builder = baseOptions(includePattern).mode(Mode.SampleTime).timeUnit(TimeUnit.NANOSECONDS);
 
         buildJvmArgs(builder);
 
         if (output != null) {
-            var resultPath = output.resolve(baseFileName() + "_" + method + "_" + threads + "t_latency.json")
+            val resultPath = output.resolve(baseFileName() + "_" + method + "_" + threads + "t_latency.json")
                     .toString();
             builder.resultFormat(ResultFormatType.JSON).result(resultPath);
         }
 
-        var runResults = new Runner(builder.build()).run();
-        var result     = runResults.iterator().next().getPrimaryResult();
-        var statistics = result.getStatistics();
+        val runResults = new Runner(builder.build()).run();
+        val result     = runResults.iterator().next().getPrimaryResult();
+        val statistics = result.getStatistics();
         return new LatencyResult(statistics.getPercentile(50.0), statistics.getPercentile(90.0),
                 statistics.getPercentile(99.0), statistics.getPercentile(99.9), statistics.getMax());
     }
@@ -461,7 +462,7 @@ class Sapl4Benchmark implements Callable<Integer> {
     }
 
     private void buildJvmArgs(ChainedOptionsBuilder builder) {
-        var args = new ArrayList<String>();
+        val args = new ArrayList<String>();
         args.add("-Xmx" + heap);
         args.add("-Dorg.slf4j.simpleLogger.defaultLogLevel=WARN");
         if (gc != null) {
@@ -481,7 +482,7 @@ class Sapl4Benchmark implements Callable<Integer> {
 
     private void appendExtraJvmArgs(List<String> args) {
         if (jvmArgs != null) {
-            for (var arg : jvmArgs.split(",")) {
+            for (val arg : jvmArgs.split(",")) {
                 args.add(arg.trim());
             }
         }
@@ -498,29 +499,34 @@ class Sapl4Benchmark implements Callable<Integer> {
     }
 
     private String baseFileName() {
-        var gcLabel     = gc != null ? "_" + gc : "";
-        var unrollLabel = unroll ? "_unroll" : "";
+        val gcLabel     = gc != null ? "_" + gc : "";
+        val unrollLabel = unroll ? "_unroll" : "";
         return scenario + "_seed" + seed + gcLabel + "_" + indexing + unrollLabel;
     }
 
     private Map<Decision, Integer> countDecisions() {
-        var resolvedScenario = ScenarioFactory.create(scenario, seed);
-        var flags            = ObjectValue.builder().put("indexing", Value.of(indexing.toUpperCase()))
+        val resolvedScenario = ScenarioFactory.create(scenario, seed);
+        val flags            = ObjectValue.builder().put("indexing", Value.of(indexing.toUpperCase()))
                 .put(FLAG_UNROLL_IN_OPERATOR, Value.of(unroll)).build();
-        var components       = resolvedScenario.buildPdp(flags);
-        var pdp              = components.pdp();
-        var counts           = new EnumMap<Decision, Integer>(Decision.class);
-        for (var d : Decision.values()) {
+        val components       = resolvedScenario.buildPdp(flags);
+        val pdp              = components.pdp();
+        val counts           = new EnumMap<Decision, Integer>(Decision.class);
+        for (val d : Decision.values()) {
             counts.put(d, 0);
         }
-        for (var sub : resolvedScenario.subscriptions()) {
-            var decision = pdp.decideOnce(sub).decision();
+        for (val sub : resolvedScenario.subscriptions()) {
+            val decision = pdp.decideOnce(sub).decision();
             counts.merge(decision, 1, Integer::sum);
         }
         components.close();
         return counts;
     }
 
+    /**
+     * Runs the benchmark command.
+     *
+     * @param args the command line arguments
+     */
     public static void main(String[] args) {
         System.exit(new CommandLine(new Sapl4Benchmark()).execute(args));
     }

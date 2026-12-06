@@ -43,17 +43,32 @@ public final class ParsedDocumentGuards {
     private ParsedDocumentGuards() {
     }
 
+    /**
+     * Checks whether a document is larger than the compiler accepts.
+     *
+     * @param content the document text
+     * @return true if the UTF-8 encoded document exceeds the maximum document size
+     */
     public static boolean exceedsMaxLength(String content) {
         return content.getBytes(StandardCharsets.UTF_8).length > DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES;
     }
 
+    /**
+     * Creates the diagnostic for a document whose nesting exceeds the parser
+     * limit.
+     *
+     * @return the parse error reported at the start of the document
+     */
     public static ParseError nestingTooDeep() {
         return new ParseError(1, 0, ERROR_NESTING_TOO_DEEP, "");
     }
 
     /**
      * Diagnostics that can be determined before parsing: oversized input and
-     * bidirectional control characters. Returns an empty list for clean input.
+     * bidirectional control characters.
+     *
+     * @param content the document text
+     * @return the diagnostics found, or an empty list for clean input
      */
     public static List<ParseError> preParseDiagnostics(String content) {
         val diagnostics = new ArrayList<ParseError>();

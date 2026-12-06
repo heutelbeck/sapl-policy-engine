@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import lombok.val;
 
 /**
  * A FunctionBroker decorator that intercepts function calls and returns mocked
@@ -52,6 +53,7 @@ import java.util.function.Supplier;
 public final class MockingFunctionBroker implements FunctionBroker {
 
     static final String ERROR_ARGUMENTS_MUST_USE_ARGS     = "Arguments must be created via args().";
+    static final String ERROR_NO_DELEGATE                 = "MockingFunctionBroker has no delegate. Configure libraries on the delegate.";
     static final String ERROR_NO_MOCK_MATCHED_NO_DELEGATE = "No mock matched function '%s' and no delegate broker configured.";
     static final String ERROR_NO_RETURN_VALUES            = "At least one return value must be specified.";
     static final String ERROR_NULL_RETURN_VALUE           = "Return value at index %d must not be null.";
@@ -119,7 +121,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
     }
 
     private void recordInvocation(FunctionInvocation invocation) {
-        var invocationRecord = new FunctionInvocationRecord(invocation.functionName().full(), invocation.arguments(),
+        val invocationRecord = new FunctionInvocationRecord(invocation.functionName().full(), invocation.arguments(),
                 sequenceCounter.getAndIncrement());
         invocations.add(invocationRecord);
     }
@@ -127,8 +129,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
     @Override
     public void load(Object libraryInstance) {
         if (delegate == null) {
-            throw new IllegalStateException(
-                    "MockingFunctionBroker has no delegate; configure libraries on the delegate.");
+            throw new IllegalStateException(ERROR_NO_DELEGATE);
         }
         delegate.load(libraryInstance);
     }
@@ -197,10 +198,10 @@ public final class MockingFunctionBroker implements FunctionBroker {
 
         Supplier<Value> valueSupplier;
         if (returnValues.length == 1) {
-            var singleValue = returnValues[0];
+            val singleValue = returnValues[0];
             valueSupplier = () -> singleValue;
         } else {
-            var index = new AtomicInteger(0);
+            val index = new AtomicInteger(0);
             valueSupplier = () -> {
                 int currentIndex = index.getAndUpdate(i -> Math.min(i + 1, returnValues.length - 1));
                 return returnValues[currentIndex];
@@ -217,7 +218,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
      * @return true if at least one mock exists
      */
     public boolean hasMock(String functionName) {
-        var mockList = mocks.get(functionName);
+        val mockList = mocks.get(functionName);
         return mockList != null && !mockList.isEmpty();
     }
 
@@ -284,7 +285,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
             throw new IllegalArgumentException(ERROR_ARGUMENTS_MUST_USE_ARGS);
         }
 
-        var matchingCount = countMatchingInvocations(functionName, matchers);
+        val matchingCount = countMatchingInvocations(functionName, matchers);
         if (!times.verify(matchingCount)) {
             throw new MockVerificationError(buildVerificationMessage(functionName, times, matchingCount));
         }
@@ -336,16 +337,16 @@ public final class MockingFunctionBroker implements FunctionBroker {
     }
 
     private String buildVerificationMessage(String functionName, Times times, int actualCount) {
-        var sb = new StringBuilder();
+        val sb = new StringBuilder();
         sb.append(ERROR_VERIFICATION_FAILED.formatted(functionName));
         sb.append(times.failureMessage(actualCount));
 
-        var functionInvocations = getInvocations(functionName);
+        val functionInvocations = getInvocations(functionName);
         if (functionInvocations.isEmpty()) {
             sb.append(ERROR_VERIFICATION_NO_INVOCATIONS.formatted(functionName));
         } else {
             sb.append(ERROR_VERIFICATION_RECORDED.formatted(functionName));
-            for (var inv : functionInvocations) {
+            for (val inv : functionInvocations) {
                 sb.append("\n  - ").append(inv);
             }
         }
@@ -357,7 +358,7 @@ public final class MockingFunctionBroker implements FunctionBroker {
     }
 
     private Optional<FunctionMock> findMostSpecificMatch(FunctionInvocation invocation) {
-        var functionMocks = mocks.get(invocation.functionName().full());
+        val functionMocks = mocks.get(invocation.functionName().full());
         if (functionMocks == null || functionMocks.isEmpty()) {
             return Optional.empty();
         }
@@ -458,6 +459,9 @@ public final class MockingFunctionBroker implements FunctionBroker {
 
         /**
          * Creates argument matchers from a list of matchers.
+         *
+         * @param matchers the matchers, one per argument
+         * @return the argument matchers
          */
         public static ArgumentMatchers of(ArgumentMatcher... matchers) {
             return new ArgumentMatchers(List.of(matchers));
@@ -465,6 +469,9 @@ public final class MockingFunctionBroker implements FunctionBroker {
 
         /**
          * Creates argument matchers from a list.
+         *
+         * @param matchers the matchers, one per argument
+         * @return the argument matchers
          */
         public static ArgumentMatchers of(List<ArgumentMatcher> matchers) {
             return new ArgumentMatchers(matchers);

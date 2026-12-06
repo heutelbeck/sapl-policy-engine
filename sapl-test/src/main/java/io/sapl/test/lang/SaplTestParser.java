@@ -68,7 +68,7 @@ public class SaplTestParser {
      */
     public static SaplTestContext parse(InputStream inputStream) {
         try {
-            var securedStream = secureInputStream(inputStream);
+            val securedStream = secureInputStream(inputStream);
             return parseStream(securedStream);
         } catch (IOException e) {
             throw new SaplTestException(ERROR_FAILED_TO_READ_TEST_DEFINITION, e);
@@ -76,18 +76,18 @@ public class SaplTestParser {
     }
 
     private static InputStream secureInputStream(InputStream inputStream) throws IOException {
-        var converted = InputStreamUtil.detectAndConvertEncodingOfStream(inputStream);
+        val converted = InputStreamUtil.detectAndConvertEncodingOfStream(inputStream);
         return TrojanSourceUtil.guardInputStream(converted);
     }
 
     private static SaplTestContext parseStream(InputStream inputStream) throws IOException {
-        var charStream  = CharStreams.fromStream(inputStream, StandardCharsets.UTF_8);
-        var lexer       = new SAPLTestLexer(charStream);
-        var tokenStream = new CommonTokenStream(lexer);
-        var parser      = new SAPLTestParser(tokenStream);
+        val charStream  = CharStreams.fromStream(inputStream, StandardCharsets.UTF_8);
+        val lexer       = new SAPLTestLexer(charStream);
+        val tokenStream = new CommonTokenStream(lexer);
+        val parser      = new SAPLTestParser(tokenStream);
 
         // Collect syntax errors
-        var errorListener = new SaplTestErrorListener();
+        val errorListener = new SaplTestErrorListener();
         lexer.removeErrorListeners();
         lexer.addErrorListener(errorListener);
         parser.removeErrorListeners();

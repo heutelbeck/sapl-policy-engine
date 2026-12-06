@@ -17,6 +17,7 @@
  */
 package io.sapl.vaadin;
 
+import lombok.val;
 import tools.jackson.databind.node.JsonNodeFactory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -75,7 +76,7 @@ class MultiBuilderTests {
 
     @BeforeAll
     static void beforeAll() {
-        var subject = JsonNodeFactory.instance.objectNode();
+        val subject = JsonNodeFactory.instance.objectNode();
         subject.put("username", "dummy");
         securityHelperMock = mockStatic(SecurityHelper.class);
         securityHelperMock.when(SecurityHelper::getSubject).thenReturn(subject);
@@ -96,10 +97,11 @@ class MultiBuilderTests {
     @Test
     @SuppressWarnings("unchecked") // Suppress here because not allowed at (Consumer<? super
     // IdentifiableAuthorizationDecision>)any(Consumer.class)
-    void when_BuildIsCalled_then_SubscribeIsCalled() {
+    @DisplayName("when build is called then subscribe is called")
+    void whenBuildIsCalledThenSubscribeIsCalled() {
         // GIVEN
-        var buttonMock = getButtonMockWithUI();
-        var fluxMock   = getFluxMock();
+        val buttonMock = getButtonMockWithUI();
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
 
         // WHEN
@@ -112,13 +114,14 @@ class MultiBuilderTests {
 
     @Test
     @SuppressWarnings("unchecked") // suppress ComponentEventListener
-    void when_BuildIsCalledWithNotAttachedComponent_then_StartMultiSubscriptionIsAddedToAsAttachListener() {
+    @DisplayName("when build is called with not attached component then start multi subscription is added to as attach listener")
+    void whenBuildIsCalledWithNotAttachedComponentThenStartMultiSubscriptionIsAddedToAsAttachListener() {
         // GIVEN
-        var buttonMock = mock(Button.class);
-        var fluxMock   = getFluxMock();
+        val buttonMock = mock(Button.class);
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
-        var eventMock = mock(AttachEvent.class);
-        var uiMock    = mock(UI.class);
+        val eventMock = mock(AttachEvent.class);
+        val uiMock    = mock(UI.class);
 
         when(buttonMock.getUI()).thenReturn(Optional.of(uiMock));
         doAnswer(invocation -> {
@@ -137,12 +140,13 @@ class MultiBuilderTests {
 
     @Test
     @SuppressWarnings("unchecked") // suppress ComponentEventListener
-    void when_BuildIsCalledWithNotAttachedComponentAndUIIsNotPresent_then_AccessDeniedExceptionIsThrown() {
+    @DisplayName("when build is called with not attached component and UI is not present then access denied exception is thrown")
+    void whenBuildIsCalledWithNotAttachedComponentAndUIIsNotPresentThenAccessDeniedExceptionIsThrown() {
         // GIVEN
-        var buttonMock = mock(Button.class);
-        var fluxMock   = getFluxMock();
+        val buttonMock = mock(Button.class);
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
-        var eventMock = mock(AttachEvent.class);
+        val eventMock = mock(AttachEvent.class);
 
         Optional<UI> optionalUI = mock(Optional.class);
         when(optionalUI.isPresent()).thenReturn(false);
@@ -158,10 +162,11 @@ class MultiBuilderTests {
     }
 
     @Test
-    void when_BuildIsCalledTwice_then_AccessDeniedExceptionIsRaised() {
+    @DisplayName("when build is called twice then access denied exception is raised")
+    void whenBuildIsCalledTwiceThenAccessDeniedExceptionIsRaised() {
         // GIVEN
-        var buttonMock = getButtonMockWithUI();
-        var fluxMock   = getFluxMock();
+        val buttonMock = getButtonMockWithUI();
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
         sut.with(buttonMock).onDenyDo(x -> {}).action("action").resource("resource").build();
 
@@ -170,21 +175,23 @@ class MultiBuilderTests {
     }
 
     @Test
-    void when_BuildIsCalledWithoutDenyRule_then_AccessDeniedExceptionIsRaised() {
+    @DisplayName("when build is called without deny rule then access denied exception is raised")
+    void whenBuildIsCalledWithoutDenyRuleThenAccessDeniedExceptionIsRaised() {
         // GIVEN
-        var buttonMock = getButtonMockWithUI();
-        var fluxMock   = getFluxMock();
+        val buttonMock = getButtonMockWithUI();
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
-        var sutWithMockButton = sut.with(buttonMock);
+        val sutWithMockButton = sut.with(buttonMock);
         // WHEN+THEN
         assertThatThrownBy(sutWithMockButton::build).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
-    void when_WithAndBuildIsCalled_then_ComponentIsAddedToVaadinPepArrayList() {
+    @DisplayName("when with and build is called then component is added to vaadin pep array list")
+    void whenWithAndBuildIsCalledThenComponentIsAddedToVaadinPepArrayList() {
         // GIVEN
         var button   = getButtonMockWithUI();
-        var fluxMock = getFluxMock();
+        val fluxMock = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
 
         // WHEN
@@ -196,10 +203,11 @@ class MultiBuilderTests {
     }
 
     @Test
-    void when_UnregisterPepIsCalled_then_ComponentIsRemovedFromVaadinPepArrayList() {
+    @DisplayName("when unregister pep is called then component is removed from vaadin pep array list")
+    void whenUnregisterPepIsCalledThenComponentIsRemovedFromVaadinPepArrayList() {
         // GIVEN
         var button   = getButtonMockWithUI();
-        var fluxMock = getFluxMock();
+        val fluxMock = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
 
         // Methods on SUT
@@ -215,11 +223,12 @@ class MultiBuilderTests {
 
     @Test
     @SuppressWarnings("unchecked") // mocks
-    void when_buildIsCalledDetachListenerIsCalled_then_stopSubscription() {
+    @DisplayName("when build is called detach listener is called then stop subscription")
+    void whenBuildIsCalledDetachListenerIsCalledThenStopSubscription() {
         // GIVEN
-        var buttonMock      = getButtonMockWithUI();
-        var detachEventMock = mock(DetachEvent.class);
-        var fluxMock        = mock(Flux.class);
+        val buttonMock      = getButtonMockWithUI();
+        val detachEventMock = mock(DetachEvent.class);
+        val fluxMock        = mock(Flux.class);
         disposableMock = mock(Disposable.class);
         when(fluxMock.subscribe(any(Consumer.class))).thenReturn(disposableMock);
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
@@ -238,10 +247,11 @@ class MultiBuilderTests {
 
     @Test
     @SuppressWarnings("unchecked") // suppress at subscribe any consumer
-    void when_UnregisterPepIsCalledWithHigherIndexThenLength_then_ComponentIsNotRemovedFromList() {
+    @DisplayName("when unregister pep is called with higher index then length then component is not removed from list")
+    void whenUnregisterPepIsCalledWithHigherIndexThenLengthThenComponentIsNotRemovedFromList() {
         // GIVEN
-        var buttonMock = getButtonMockWithUI();
-        var fluxMock   = getFluxMock();
+        val buttonMock = getButtonMockWithUI();
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
 
         // Methods on SUT
@@ -259,10 +269,11 @@ class MultiBuilderTests {
 
     @Test
     @SuppressWarnings("unchecked") // suppress at subscribe any consumer
-    void when_UnregisterPepIsCalledAndOtherPepsAreInList_then_SubscriptionIsRestartedAfterStopping() {
+    @DisplayName("when unregister pep is called and other peps are in list then subscription is restarted after stopping")
+    void whenUnregisterPepIsCalledAndOtherPepsAreInListThenSubscriptionIsRestartedAfterStopping() {
         // GIVEN
-        var buttonMock = getButtonMockWithUI();
-        var fluxMock   = getFluxMock();
+        val buttonMock = getButtonMockWithUI();
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
 
         // Methods on SUT
@@ -278,10 +289,11 @@ class MultiBuilderTests {
     }
 
     @Test
-    void when_AndIsCalledAfterBuild_then_ThrowAccessDeniedException() {
+    @DisplayName("when and is called after build then throw access denied exception")
+    void whenAndIsCalledAfterBuildThenThrowAccessDeniedException() {
         // GIVEN
-        var buttonMock = getButtonMockWithUI();
-        var fluxMock   = getFluxMock();
+        val buttonMock = getButtonMockWithUI();
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
         VaadinMultiButtonPepBuilder pepBuilder = sut.with(buttonMock).onDenyDo(x -> {});
         pepBuilder.and();
@@ -296,12 +308,13 @@ class MultiBuilderTests {
      * is returned from the flux.subscribe() (See getFluxMock()).
      */
     @Test
-    void when_UnregisterPepIsCalled_then_DisposableDisposeIsCalled() {
+    @DisplayName("when unregister pep is called then disposable dispose is called")
+    void whenUnregisterPepIsCalledThenDisposableDisposeIsCalled() {
         // GIVEN
         disposableMock = mock(Disposable.class);
         when(disposableMock.isDisposed()).thenReturn(false);
-        var buttonMock = getButtonMockWithUI();
-        var fluxMock   = getFluxMock();
+        val buttonMock = getButtonMockWithUI();
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
 
         // Methods on SUT
@@ -315,12 +328,13 @@ class MultiBuilderTests {
     }
 
     @Test
-    void when_UnregisterPepIsCalledWithDisposedDisposable_then_DisposableDisposeIsNotCalled() {
+    @DisplayName("when unregister pep is called with disposed disposable then disposable dispose is not called")
+    void whenUnregisterPepIsCalledWithDisposedDisposableThenDisposableDisposeIsNotCalled() {
         // GIVEN
         disposableMock = mock(Disposable.class);
         when(disposableMock.isDisposed()).thenReturn(true);
-        var buttonMock = getButtonMockWithUI();
-        var fluxMock   = getFluxMock();
+        val buttonMock = getButtonMockWithUI();
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
 
         // Methods on SUT
@@ -334,16 +348,17 @@ class MultiBuilderTests {
     }
 
     @Test
-    void when_decisionOccurs_then_ConstraintsOfDecisionsAreEnforcedWithCorrectParameters() {
+    @DisplayName("when decision occurs then constraints of decisions are enforced with correct parameters")
+    void whenDecisionOccursThenConstraintsOfDecisionsAreEnforcedWithCorrectParameters() {
         // GIVEN
-        var buttonMock = getButtonMockWithUI();
-        var fluxMock   = getFluxMock();
+        val buttonMock = getButtonMockWithUI();
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
 
-        var iad = new IdentifiableAuthorizationDecision("0", AuthorizationDecision.PERMIT); // 0 = id of button
+        val iad = new IdentifiableAuthorizationDecision("0", AuthorizationDecision.PERMIT); // 0 = id of button
 
         @SuppressWarnings("unchecked")
-        var monoMock = (Mono<AuthorizationDecision>) mock(Mono.class);
+        val monoMock = (Mono<AuthorizationDecision>) mock(Mono.class);
         when(vaadinConstraintEnforcementService.enforceConstraintsOfDecision(any(AuthorizationDecision.class),
                 any(UI.class), any(VaadinPep.class))).thenReturn(monoMock);
 
@@ -365,16 +380,17 @@ class MultiBuilderTests {
     }
 
     @Test
-    void when_decisionOccursWithoutID_then_ConstraintsOfDecisionsAreNotEnforced() {
+    @DisplayName("when decision occurs without ID then constraints of decisions are not enforced")
+    void whenDecisionOccursWithoutIDThenConstraintsOfDecisionsAreNotEnforced() {
         // GIVEN
-        var buttonMock = getButtonMockWithUI();
-        var fluxMock   = getFluxMock();
+        val buttonMock = getButtonMockWithUI();
+        val fluxMock   = getFluxMock();
         when(pdpMock.decide(any(MultiAuthorizationSubscription.class))).thenReturn(fluxMock);
 
-        var iad = new IdentifiableAuthorizationDecision("non-matching-id", AuthorizationDecision.PERMIT);
+        val iad = new IdentifiableAuthorizationDecision("non-matching-id", AuthorizationDecision.PERMIT);
 
         @SuppressWarnings("unchecked")
-        var monoMock = (Mono<AuthorizationDecision>) mock(Mono.class);
+        val monoMock = (Mono<AuthorizationDecision>) mock(Mono.class);
         when(vaadinConstraintEnforcementService.enforceConstraintsOfDecision(any(AuthorizationDecision.class),
                 any(UI.class), any(VaadinPep.class))).thenReturn(monoMock);
 
@@ -391,7 +407,8 @@ class MultiBuilderTests {
     }
 
     @Test
-    void when_buildUIisNotPresent_then_AccessDeniedExceptionIsThrown() {
+    @DisplayName("when build u iis not present then access denied exception is thrown")
+    void whenBuildUIisNotPresentThenAccessDeniedExceptionIsThrown() {
         // GIVEN
 
         Component    component  = mock(Component.class);

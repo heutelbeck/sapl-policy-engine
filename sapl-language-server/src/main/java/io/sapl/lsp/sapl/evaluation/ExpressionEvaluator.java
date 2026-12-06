@@ -19,6 +19,7 @@ package io.sapl.lsp.sapl.evaluation;
 
 import java.util.Optional;
 
+import lombok.val;
 import tools.jackson.databind.JsonNode;
 
 import io.sapl.api.model.EvaluationContext;
@@ -68,8 +69,8 @@ public class ExpressionEvaluator {
                 return Optional.empty();
             }
 
-            var pdpData            = new PdpData(Value.ofObject(config.variables()), Value.EMPTY_OBJECT);
-            var compilationContext = new CompilationContext(pdpData, config.functionBroker());
+            val pdpData            = new PdpData(Value.ofObject(config.variables()), Value.EMPTY_OBJECT);
+            val compilationContext = new CompilationContext(pdpData, config.functionBroker());
 
             var compiledExpression = ExpressionCompiler.compile(expression, compilationContext);
 
@@ -78,7 +79,7 @@ public class ExpressionEvaluator {
             }
 
             if (compiledExpression instanceof PureOperator pureOperator) {
-                var evaluationContext = createEvaluationContext(config);
+                val evaluationContext = createEvaluationContext(config);
                 compiledExpression = pureOperator.evaluate(evaluationContext);
             }
 

@@ -17,6 +17,7 @@
  */
 package io.sapl.lsp.sapltest;
 
+import lombok.val;
 import org.antlr.v4.runtime.Token;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,8 +33,8 @@ class SAPLTestParsedDocumentTests {
 
     @Test
     @DisplayName("valid document parses without errors")
-    void whenParseValidDocument_thenNoErrors() {
-        var content = """
+    void whenParseValidDocumentThenNoErrors() {
+        val content = """
                 requirement "Access Control" {
                     scenario "basic permit"
                         when "user" attempts "read" on "document"
@@ -41,7 +42,7 @@ class SAPLTestParsedDocumentTests {
                 }
                 """;
 
-        var document = new SAPLTestParsedDocument(TEST_URI, content);
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
 
         assertThat(document.hasErrors()).isFalse();
         assertThat(document.getUri()).isEqualTo(TEST_URI);
@@ -53,13 +54,13 @@ class SAPLTestParsedDocumentTests {
 
     @Test
     @DisplayName("document with syntax error has parse errors")
-    void whenParseDocumentWithSyntaxError_thenHasParseErrors() {
-        var content = """
+    void whenParseDocumentWithSyntaxErrorThenHasParseErrors() {
+        val content = """
                 requirement "Test" {
                     scenario "Missing closing brace"
                 """;
 
-        var document = new SAPLTestParsedDocument(TEST_URI, content);
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
 
         assertThat(document.hasErrors()).isTrue();
         assertThat(document.getParseErrors()).isNotEmpty();
@@ -67,8 +68,8 @@ class SAPLTestParsedDocumentTests {
 
     @Test
     @DisplayName("document with mocks parses successfully")
-    void whenParseDocumentWithMocks_thenParsesSuccessfully() {
-        var content = """
+    void whenParseDocumentWithMocksThenParsesSuccessfully() {
+        val content = """
                 requirement "Mock Test" {
                     given
                         - document "testPolicy"
@@ -79,7 +80,7 @@ class SAPLTestParsedDocumentTests {
                 }
                 """;
 
-        var document = new SAPLTestParsedDocument(TEST_URI, content);
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
 
         assertThat(document.hasErrors()).isFalse();
         assertThat(document.getParseTree()).isNotNull();
@@ -87,8 +88,8 @@ class SAPLTestParsedDocumentTests {
 
     @Test
     @DisplayName("document with expectations parses successfully")
-    void whenParseDocumentWithExpectations_thenParsesSuccessfully() {
-        var content = """
+    void whenParseDocumentWithExpectationsThenParsesSuccessfully() {
+        val content = """
                 requirement "Expectation Test" {
                     scenario "complex expectations"
                         when "user" attempts "read" on "doc"
@@ -96,15 +97,15 @@ class SAPLTestParsedDocumentTests {
                 }
                 """;
 
-        var document = new SAPLTestParsedDocument(TEST_URI, content);
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
 
         assertThat(document.hasErrors()).isFalse();
     }
 
     @Test
     @DisplayName("getTokens returns all tokens")
-    void whenGetTokens_thenReturnsAllTokens() {
-        var content = """
+    void whenGetTokensThenReturnsAllTokens() {
+        val content = """
                 requirement "Simple" {
                     scenario "test"
                         when "x" attempts "y" on "z"
@@ -112,8 +113,8 @@ class SAPLTestParsedDocumentTests {
                 }
                 """;
 
-        var document = new SAPLTestParsedDocument(TEST_URI, content);
-        var tokens   = document.getTokens();
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
+        val tokens   = document.getTokens();
 
         assertThat(tokens).isNotEmpty();
         assertThat(tokens.stream().map(Token::getText)).contains("requirement", "scenario", "when", "expect", "permit");
@@ -121,8 +122,8 @@ class SAPLTestParsedDocumentTests {
 
     @Test
     @DisplayName("document with stream expectation parses successfully")
-    void whenParseDocumentWithStreamExpectation_thenParsesSuccessfully() {
-        var content = """
+    void whenParseDocumentWithStreamExpectationThenParsesSuccessfully() {
+        val content = """
                 requirement "Stream Test" {
                     given
                         - document "testPolicy"
@@ -138,17 +139,17 @@ class SAPLTestParsedDocumentTests {
                 }
                 """;
 
-        var document = new SAPLTestParsedDocument(TEST_URI, content);
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
 
         assertThat(document.hasErrors()).isFalse();
     }
 
     @Test
     @DisplayName("oversized document reports error and does not crash")
-    void whenDocumentExceedsMaxSize_thenReportsErrorAndDoesNotCrash() {
-        var content = "a".repeat(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES + 1);
+    void whenDocumentExceedsMaxSizeThenReportsErrorAndDoesNotCrash() {
+        val content = "a".repeat(DocumentCompiler.MAX_DOCUMENT_SIZE_BYTES + 1);
 
-        var document = new SAPLTestParsedDocument(TEST_URI, content);
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
 
         assertThat(document.hasErrors()).isTrue();
         assertThat(document.getParseErrors()).isNotEmpty();
@@ -156,10 +157,10 @@ class SAPLTestParsedDocumentTests {
 
     @Test
     @DisplayName("bidirectional control character reports an error diagnostic")
-    void whenTrojanSourceCharacter_thenReportsErrorDiagnostic() {
-        var content = "requirement \u202E\"x\" {}";
+    void whenTrojanSourceCharacterThenReportsErrorDiagnostic() {
+        val content = "requirement \u202E\"x\" {}";
 
-        var document = new SAPLTestParsedDocument(TEST_URI, content);
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
 
         assertThat(document.hasErrors()).isTrue();
         assertThat(document.getParseErrors()).isNotEmpty();
@@ -167,12 +168,12 @@ class SAPLTestParsedDocumentTests {
 
     @Test
     @DisplayName("deeply nested input does not crash the parser")
-    void whenDeeplyNestedInput_thenDoesNotCrash() {
-        var depth   = 100_000;
-        var content = "requirement \"x\" { scenario \"s\" when \"u\" attempts \"r\" on " + "(".repeat(depth) + "\"d\""
+    void whenDeeplyNestedInputThenDoesNotCrash() {
+        val depth   = 100_000;
+        val content = "requirement \"x\" { scenario \"s\" when \"u\" attempts \"r\" on " + "(".repeat(depth) + "\"d\""
                 + ")".repeat(depth) + " expect permit; }";
 
-        var document = new SAPLTestParsedDocument(TEST_URI, content);
+        val document = new SAPLTestParsedDocument(TEST_URI, content);
 
         assertThat(document).isNotNull();
         assertThat(document.hasErrors()).isTrue();

@@ -41,7 +41,7 @@ class SAPLTestParserTests {
 
     @Test
     @DisplayName("minimal document parses without syntax errors")
-    void whenParsingMinimalDocument_thenNoSyntaxErrors() {
+    void whenParsingMinimalDocumentThenNoSyntaxErrors() {
         val document = """
                 requirement "Arkham Access Control" {
                     scenario "basic permit"
@@ -55,7 +55,7 @@ class SAPLTestParserTests {
 
     @Test
     @DisplayName("multiple requirements parse without syntax errors")
-    void whenParsingMultipleRequirements_thenNoSyntaxErrors() {
+    void whenParsingMultipleRequirementsThenNoSyntaxErrors() {
         val document = """
                 requirement "R'lyeh Access" {
                     scenario "dreamer denied"
@@ -103,7 +103,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("documentSpecifications")
     @DisplayName("document specifications parse without syntax errors")
-    void whenParsingDocumentSpecification_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingDocumentSpecificationThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Document spec '%s' should parse without errors", description).isEmpty();
     }
@@ -163,7 +163,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("pdpConfigurations")
     @DisplayName("PDP configurations parse without syntax errors")
-    void whenParsingPdpConfiguration_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingPdpConfigurationThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("PDP security '%s' should parse without errors", description).isEmpty();
     }
@@ -226,7 +226,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("secretsDefinitions")
     @DisplayName("secrets definitions parse without syntax errors")
-    void whenParsingSecretsDefinition_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingSecretsDefinitionThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Secrets '%s' should parse without errors", description).isEmpty();
     }
@@ -318,7 +318,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("mockDefinitions")
     @DisplayName("mock definitions parse without syntax errors")
-    void whenParsingMockDefinition_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingMockDefinitionThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Mock '%s' should parse without errors", description).isEmpty();
     }
@@ -406,7 +406,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("authorizationSubscriptions")
     @DisplayName("authorization subscriptions parse without syntax errors")
-    void whenParsingAuthorizationSubscription_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingAuthorizationSubscriptionThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Subscription '%s' should parse without errors", description).isEmpty();
     }
@@ -469,7 +469,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("simpleExpectations")
     @DisplayName("simple expectations parse without syntax errors")
-    void whenParsingSimpleExpectation_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingSimpleExpectationThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Expectation '%s' should parse without errors", description).isEmpty();
     }
@@ -559,7 +559,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("matcherExpectations")
     @DisplayName("matcher expectations parse without syntax errors")
-    void whenParsingMatcherExpectation_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingMatcherExpectationThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Matcher expectation '%s' should parse without errors", description).isEmpty();
     }
@@ -644,7 +644,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("jsonNodeMatchers")
     @DisplayName("JSON node matchers parse without syntax errors")
-    void whenParsingJsonNodeMatcher_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingJsonNodeMatcherThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("JSON node matcher '%s' should parse without errors", description).isEmpty();
     }
@@ -768,7 +768,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("stringMatchers")
     @DisplayName("string matchers parse without syntax errors")
-    void whenParsingStringMatcher_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingStringMatcherThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("String matcher '%s' should parse without errors", description).isEmpty();
     }
@@ -817,7 +817,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("streamExpectations")
     @DisplayName("stream expectations parse without syntax errors")
-    void whenParsingStreamExpectation_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingStreamExpectationThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Stream expectation '%s' should parse without errors", description).isEmpty();
     }
@@ -878,7 +878,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("thenBlockExamples")
     @DisplayName("then blocks parse without syntax errors")
-    void whenParsingThenBlock_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingThenBlockThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Then block '%s' should parse without errors", description).isEmpty();
     }
@@ -957,14 +957,14 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("verifyBlockExamples")
     @DisplayName("verify blocks parse without syntax errors")
-    void whenParsingVerifyBlock_thenNoSyntaxErrors(String description, String document) {
+    void whenParsingVerifyBlockThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
         assertThat(errors).as("Verify block '%s' should parse without errors", description).isEmpty();
     }
 
     @Test
     @DisplayName("scenario-level given blocks parse without syntax errors")
-    void whenParsingScenarioLevelGiven_thenNoSyntaxErrors() {
+    void whenParsingScenarioLevelGivenThenNoSyntaxErrors() {
         val document = """
                 requirement "Test" {
                     given
@@ -982,7 +982,7 @@ class SAPLTestParserTests {
 
     @Test
     @DisplayName("complex combined document parses without syntax errors")
-    void whenParsingComplexDocument_thenNoSyntaxErrors() {
+    void whenParsingComplexDocumentThenNoSyntaxErrors() {
         val document = """
                 requirement "Miskatonic University Access Control" {
                     given
@@ -1038,7 +1038,7 @@ class SAPLTestParserTests {
 
     @Test
     @DisplayName("document without given block parses without syntax errors")
-    void whenParsingWithoutGivenBlock_thenNoSyntaxErrors() {
+    void whenParsingWithoutGivenBlockThenNoSyntaxErrors() {
         val document = """
                 requirement "Minimal Test" {
                     scenario "uses all documents with default algorithm"
@@ -1103,7 +1103,7 @@ class SAPLTestParserTests {
     @ParameterizedTest(name = "reject: {0}")
     @MethodSource("invalidSyntaxSnippets")
     @DisplayName("invalid syntax produces parse errors")
-    void whenParsingInvalidSyntax_thenSyntaxErrorsAreReported(String description, String snippet) {
+    void whenParsingInvalidSyntaxThenSyntaxErrorsAreReported(String description, String snippet) {
         val errors = parseAndCollectErrors(snippet);
         assertThat(errors).as("Parsing invalid SAPLTest (%s) should produce syntax errors", description).isNotEmpty();
     }

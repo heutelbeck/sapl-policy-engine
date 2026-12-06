@@ -40,7 +40,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("initializes with document metadata")
-    void whenCreated_thenHasCorrectMetadata() {
+    void whenCreatedThenHasCorrectMetadata() {
         val coverage = new PolicyCoverageData("elder-policy", CULTIST_POLICY, "policy");
 
         assertThat(coverage).satisfies(c -> {
@@ -55,7 +55,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("records target hit as true")
-    void whenRecordTargetHitTrue_thenTrueHitsIncremented() {
+    void whenRecordTargetHitTrueThenTrueHitsIncremented() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
         coverage.recordTargetHit(true);
@@ -71,7 +71,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("records target hit as false")
-    void whenRecordTargetHitFalse_thenFalseHitsIncremented() {
+    void whenRecordTargetHitFalseThenFalseHitsIncremented() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
         coverage.recordTargetHit(false);
@@ -86,7 +86,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("records condition hits and accumulates branches")
-    void whenRecordConditionHits_thenBranchesAccumulated() {
+    void whenRecordConditionHitsThenBranchesAccumulated() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
         coverage.recordConditionHit(0, 3, true);
@@ -102,7 +102,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("calculates branch coverage percentage")
-    void whenCalculateBranchCoverage_thenCorrectPercentage() {
+    void whenCalculateBranchCoverageThenCorrectPercentage() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
         coverage.recordConditionHit(0, 3, true);
@@ -114,7 +114,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("returns zero branch coverage when no conditions")
-    void whenNoConditions_thenZeroBranchCoverage() {
+    void whenNoConditionsThenZeroBranchCoverage() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
         assertThat(coverage.getBranchCoveragePercent()).isZero();
@@ -122,7 +122,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("merges coverage from same document")
-    void whenMergeSameDocument_thenCombinesCoverage() {
+    void whenMergeSameDocumentThenCombinesCoverage() {
         val coverage1 = new PolicyCoverageData("ritual-policy", "", "policy");
         coverage1.recordTargetHit(true);
         coverage1.recordConditionHit(0, 3, true);
@@ -144,7 +144,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("merge throws on different document names")
-    void whenMergeDifferentDocuments_thenThrows() {
+    void whenMergeDifferentDocumentsThenThrows() {
         val coverage1 = new PolicyCoverageData("cthulhu-policy", "", "policy");
         val coverage2 = new PolicyCoverageData("dagon-policy", "", "policy");
 
@@ -153,7 +153,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("returns branch hits as immutable list")
-    void whenGetBranchHits_thenReturnsImmutableList() {
+    void whenGetBranchHitsThenReturnsImmutableList() {
         val coverage = new PolicyCoverageData("test", "", "policy");
         coverage.recordConditionHit(0, 3, true);
         coverage.recordConditionHit(1, 5, false);
@@ -166,7 +166,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("calculates line count from source")
-    void whenGetLineCount_thenCountsSourceLines() {
+    void whenGetLineCountThenCountsSourceLines() {
         val coverage = new PolicyCoverageData("test", CULTIST_POLICY, "policy");
 
         assertThat(coverage.getLineCount()).isEqualTo(4);
@@ -174,7 +174,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("returns zero line count for empty source")
-    void whenEmptySource_thenZeroLineCount() {
+    void whenEmptySourceThenZeroLineCount() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
         assertThat(coverage.getLineCount()).isZero();
@@ -182,7 +182,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("returns zero line count for null source")
-    void whenNullSource_thenZeroLineCount() {
+    void whenNullSourceThenZeroLineCount() {
         val coverage = new PolicyCoverageData("test", null, "policy");
 
         assertThat(coverage.getLineCount()).isZero();
@@ -190,7 +190,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("returns covered lines set")
-    void whenGetCoveredLines_thenReturnsCorrectLines() {
+    void whenGetCoveredLinesThenReturnsCorrectLines() {
         val coverage = new PolicyCoverageData("test", "", "policy");
         coverage.recordTargetHit(true);
         coverage.recordConditionHit(0, 3, true);
@@ -201,7 +201,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("covered lines excludes target when not matched")
-    void whenTargetNotMatched_thenLine1NotIncluded() {
+    void whenTargetNotMatchedThenLine1NotIncluded() {
         val coverage = new PolicyCoverageData("test", "", "policy");
         coverage.recordTargetHit(false);
         coverage.recordConditionHit(0, 3, true);
@@ -211,7 +211,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("file path is null by default")
-    void whenCreated_thenFilePathIsNull() {
+    void whenCreatedThenFilePathIsNull() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
         assertThat(coverage.getFilePath()).isNull();
@@ -219,7 +219,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("file path can be set")
-    void whenSetFilePath_thenFilePathIsStored() {
+    void whenSetFilePathThenFilePathIsStored() {
         val coverage = new PolicyCoverageData("arkham-access", "", "policy");
 
         coverage.setFilePath("policies/arkham/access-control.sapl");
@@ -229,7 +229,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("conditions on same line with different character positions are tracked separately")
-    void whenTwoConditionsOnSameLine_thenTrackedSeparately() {
+    void whenTwoConditionsOnSameLineThenTrackedSeparately() {
         val coverage = new PolicyCoverageData("test", "", "policy");
 
         // Two conditions on line 5, at different character positions
@@ -245,7 +245,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("coverage ratio is independent of code layout - same line vs separate lines")
-    void whenSameConditionsDifferentLayout_thenSameCoverageRatio() {
+    void whenSameConditionsDifferentLayoutThenSameCoverageRatio() {
         // Layout 1: conditions on separate lines
         val coverageSeparateLines = new PolicyCoverageData("test", "", "policy");
         coverageSeparateLines.recordConditionHit(0, 5, 5, 0, 20, true);   // line 5
@@ -264,7 +264,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("line coverage shows aggregated branches for same-line conditions")
-    void whenTwoConditionsOnSameLine_thenLineCoverageShowsAggregatedBranches() {
+    void whenTwoConditionsOnSameLineThenLineCoverageShowsAggregatedBranches() {
         val source   = "line1\nline2\nline3\nline4\nline5";
         val coverage = new PolicyCoverageData("test", source, "policy");
 
@@ -286,7 +286,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("records single-branch policy outcome for policy without conditions")
-    void whenRecordPolicyOutcomeWithoutConditions_thenSingleBranch() {
+    void whenRecordPolicyOutcomeWithoutConditionsThenSingleBranch() {
         val coverage = new PolicyCoverageData("simple-permit", "policy \"test\" permit", "policy");
 
         coverage.recordPolicyOutcome(1, 1, 0, 20, true, false);
@@ -306,7 +306,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("records two-branch policy outcome for policy with conditions")
-    void whenRecordPolicyOutcomeWithConditions_thenTwoBranch() {
+    void whenRecordPolicyOutcomeWithConditionsThenTwoBranch() {
         val coverage = new PolicyCoverageData("conditional-permit", "policy \"test\" permit x > 0;", "policy");
 
         coverage.recordPolicyOutcome(1, 1, 0, 30, true, true);
@@ -326,7 +326,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("merges policy outcome hits for same policy")
-    void whenRecordMultiplePolicyOutcomes_thenMerged() {
+    void whenRecordMultiplePolicyOutcomesThenMerged() {
         val coverage = new PolicyCoverageData("test-policy", "policy \"test\" permit x > 0;", "policy");
 
         // First evaluation: effect returned
@@ -347,7 +347,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("single-branch policy is fully covered with one true hit")
-    void whenSingleBranchPolicyHitOnce_thenFullyCovered() {
+    void whenSingleBranchPolicyHitOnceThenFullyCovered() {
         val source   = "policy \"permit-all\" permit";
         val coverage = new PolicyCoverageData("permit-all", source, "policy");
 
@@ -359,7 +359,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("two-branch policy needs both outcomes for full coverage")
-    void whenTwoBranchPolicyOnlyOneOutcome_thenPartiallyCovered() {
+    void whenTwoBranchPolicyOnlyOneOutcomeThenPartiallyCovered() {
         val source   = "policy \"conditional\" permit x;";
         val coverage = new PolicyCoverageData("conditional", source, "policy");
 
@@ -377,7 +377,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("line coverage includes policy outcome with correct branch semantics")
-    void whenLineCoverageWithPolicyOutcome_thenCorrectBranchCounts() {
+    void whenLineCoverageWithPolicyOutcomeThenCorrectBranchCounts() {
         val source   = "line1\nline2";
         val coverage = new PolicyCoverageData("test", source, "policy");
 
@@ -396,7 +396,7 @@ class PolicyCoverageDataTests {
 
     @Test
     @DisplayName("target expression uses single-branch semantics")
-    void whenTargetExpressionHit_thenSingleBranchSemantics() {
+    void whenTargetExpressionHitThenSingleBranchSemantics() {
         val source   = "line1\nline2";
         val coverage = new PolicyCoverageData("test", source, "policy");
 

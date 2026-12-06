@@ -28,6 +28,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import lombok.val;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 
@@ -951,9 +952,9 @@ public class VaadinPep {
          */
         private void setDefaultSubject() {
             final JsonNodeFactory json    = JsonNodeFactory.instance;
-            var                   subject = json.objectNode();
+            val                   subject = json.objectNode();
             subject.put("username", getUsername());
-            var rolesNode = json.arrayNode();
+            val rolesNode = json.arrayNode();
             for (String role : getUserRoles()) {
                 rolesNode.add(role);
             }
@@ -1082,6 +1083,13 @@ public class VaadinPep {
             return onDenyNotify("You are not authorized!");
         }
 
+        /**
+         * Adds an action that is called when a PERMIT decision occurs.
+         *
+         * @param action the action called with the decision and the navigation
+         * event
+         * @return The current instance of this LifecycleEventHandlerPepBuilder.
+         */
         public L onPermitDo(BiConsumer<AuthorizationDecision, BeforeEvent> action) {
             this.onDecisionDo((decision, event) -> {
                 if (decision.decision() == Decision.PERMIT) {
@@ -1127,7 +1135,7 @@ public class VaadinPep {
          */
         protected void setResourceByNavigationTargetIfNotDefined(BeforeEvent event) {
             if (vaadinPep.resource == null) {
-                var resource = JsonNodeFactory.instance.objectNode();
+                val resource = JsonNodeFactory.instance.objectNode();
                 resource.put("target", event.getNavigationTarget().getName());
                 vaadinPep.resource = resource;
             }

@@ -55,7 +55,7 @@ class FixtureCoverageIntegrationTests {
 
     @Test
     @DisplayName("collects coverage when enabled")
-    void whenCoverageEnabled_thenWritesCoverageFile() throws IOException {
+    void whenCoverageEnabledThenWritesCoverageFile() throws IOException {
         val fixture = SaplTestFixture.createSingleTest().withPolicy(MISKATONIC_POLICY)
                 .withTestIdentifier("arkham-library-test").withCoverageOutput(tempDir);
 
@@ -71,7 +71,7 @@ class FixtureCoverageIntegrationTests {
 
     @Test
     @DisplayName("collects no coverage when disabled")
-    void whenCoverageDisabled_thenNoCoverageFile() {
+    void whenCoverageDisabledThenNoCoverageFile() {
         val fixture = SaplTestFixture.createSingleTest().withPolicy(MISKATONIC_POLICY).withCoverageOutput(tempDir)
                 .withCoverageFileWriteDisabled();
 
@@ -83,7 +83,7 @@ class FixtureCoverageIntegrationTests {
 
     @Test
     @DisplayName("generates test identifier when not provided")
-    void whenNoTestIdentifier_thenGeneratesOne() throws IOException {
+    void whenNoTestIdentifierThenGeneratesOne() throws IOException {
         val fixture = SaplTestFixture.createSingleTest().withPolicy(MISKATONIC_POLICY).withCoverageOutput(tempDir);
 
         fixture.whenDecide(facultySubscription()).expectPermit().verify();
@@ -96,7 +96,7 @@ class FixtureCoverageIntegrationTests {
 
     @Test
     @DisplayName("records policy coverage details")
-    void whenPolicyEvaluated_thenRecordsPolicyDetails() throws IOException {
+    void whenPolicyEvaluatedThenRecordsPolicyDetails() throws IOException {
         val fixture = SaplTestFixture.createSingleTest().withPolicy(MISKATONIC_POLICY)
                 .withTestIdentifier("coverage-detail-test").withCoverageOutput(tempDir);
 
@@ -116,7 +116,7 @@ class FixtureCoverageIntegrationTests {
 
     @Test
     @DisplayName("records decision counts")
-    void whenDecisionsRecorded_thenCountsCorrect() throws IOException {
+    void whenDecisionsRecordedThenCountsCorrect() throws IOException {
         val fixture = SaplTestFixture.createSingleTest().withPolicy(MISKATONIC_POLICY)
                 .withTestIdentifier("decision-count-test").withCoverageOutput(tempDir);
 
@@ -132,7 +132,7 @@ class FixtureCoverageIntegrationTests {
 
     @Test
     @DisplayName("accumulates multiple evaluations in single test")
-    void whenMultipleEvaluations_thenAccumulatesCoverage() throws IOException {
+    void whenMultipleEvaluationsThenAccumulatesCoverage() throws IOException {
         val fixture = SaplTestFixture.createSingleTest().withPolicy(MISKATONIC_POLICY)
                 .withTestIdentifier("multi-eval-test").withCoverageOutput(tempDir);
 
@@ -146,7 +146,7 @@ class FixtureCoverageIntegrationTests {
 
     @Test
     @DisplayName("verify returns TestResult with coverage")
-    void whenVerify_thenReturnsTestResultWithCoverage() {
+    void whenVerifyThenReturnsTestResultWithCoverage() {
         val fixture = SaplTestFixture.createSingleTest().withPolicy(MISKATONIC_POLICY).withTestIdentifier("result-test")
                 .withCoverageOutput(tempDir);
 
@@ -160,7 +160,7 @@ class FixtureCoverageIntegrationTests {
 
     @Test
     @DisplayName("withCoverageFileWriteDisabled prevents file writing")
-    void whenCoverageFileWriteDisabled_thenNoFileWritten() {
+    void whenCoverageFileWriteDisabledThenNoFileWritten() {
         val fixture = SaplTestFixture.createSingleTest().withPolicy(MISKATONIC_POLICY)
                 .withTestIdentifier("no-file-test").withCoverageOutput(tempDir).withCoverageFileWriteDisabled();
 

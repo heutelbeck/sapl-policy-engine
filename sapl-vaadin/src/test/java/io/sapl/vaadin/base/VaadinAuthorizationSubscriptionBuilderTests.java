@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import lombok.val;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,11 +53,12 @@ class VaadinAuthorizationSubscriptionBuilderTests {
     }
 
     @Test
-    void when_evaluateExpressionStringToJson_then_valueToTreeWithInputIsReturned() {
+    @DisplayName("when evaluate expression string to json then value to tree with input is returned")
+    void whenEvaluateExpressionStringToJsonThenValueToTreeWithInputIsReturned() {
         // GIVEN
-        var expressionParser = mock(ExpressionParser.class);
+        val expressionParser = mock(ExpressionParser.class);
         when(methodSecurityExpressionHandlerMock.getExpressionParser()).thenReturn(expressionParser);
-        var expressionMock = mock(Expression.class);
+        val expressionMock = mock(Expression.class);
         when(expressionMock.getValue(any(EvaluationContext.class))).thenReturn("1");
         when(expressionParser.parseExpression(any())).thenReturn(expressionMock);
 
@@ -68,11 +70,12 @@ class VaadinAuthorizationSubscriptionBuilderTests {
     }
 
     @Test
-    void when_evaluateExpressionStringToJsonWithThrownEvaluationException_then_IllegalArgumentExceptionIsGiven() {
+    @DisplayName("when evaluate expression string to json with thrown evaluation exception then illegal argument exception is given")
+    void whenEvaluateExpressionStringToJsonWithThrownEvaluationExceptionThenIllegalArgumentExceptionIsGiven() {
         // GIVEN
-        var expressionParser = mock(ExpressionParser.class);
+        val expressionParser = mock(ExpressionParser.class);
         when(methodSecurityExpressionHandlerMock.getExpressionParser()).thenReturn(expressionParser);
-        var expressionMock = mock(Expression.class);
+        val expressionMock = mock(Expression.class);
         when(expressionMock.getValue(any(EvaluationContext.class))).thenThrow(EvaluationException.class);
         when(expressionParser.parseExpression(any())).thenReturn(expressionMock);
         when(expressionMock.getExpressionString()).thenReturn("roles: getAuthorities().![getAuthority()]}");
@@ -84,9 +87,10 @@ class VaadinAuthorizationSubscriptionBuilderTests {
     }
 
     @Test
-    void when_retrieveSubjectCredentials_then_SubjectIsReturnedWithoutCredentials() {
+    @DisplayName("when retrieve subject credentials then subject is returned without credentials")
+    void whenRetrieveSubjectCredentialsThenSubjectIsReturnedWithoutCredentials() {
         // GIVEN
-        var authReq = new UsernamePasswordAuthenticationToken("user", "pass");
+        val authReq = new UsernamePasswordAuthenticationToken("user", "pass");
 
         // WHEN
         var ret = sut.retrieveSubject(authReq);
@@ -97,12 +101,13 @@ class VaadinAuthorizationSubscriptionBuilderTests {
     }
 
     @Test
-    void when_retrieveSubjectWithPasswordAndCredentials_then_SubjectIsReturnedWithoutBoth() {
+    @DisplayName("when retrieve subject with password and credentials then subject is returned without both")
+    void whenRetrieveSubjectWithPasswordAndCredentialsThenSubjectIsReturnedWithoutBoth() {
         // GIVEN
-        var subject = mapper.createObjectNode();
+        val subject = mapper.createObjectNode();
         subject.set("password", mapper.convertValue("password", JsonNode.class));
         subject.set("user", mapper.convertValue("user", JsonNode.class));
-        var authReq = new UsernamePasswordAuthenticationToken(subject, "pass");
+        val authReq = new UsernamePasswordAuthenticationToken(subject, "pass");
 
         // WHEN
         var ret = sut.retrieveSubject(authReq);
@@ -110,18 +115,19 @@ class VaadinAuthorizationSubscriptionBuilderTests {
         // THEN
         assertThat(ret.get("principal").get("password")).isNull();
         assertThat(ret.get("credentials")).isNull();
-        var expected = mapper.createObjectNode();
+        val expected = mapper.createObjectNode();
         expected.set("user", mapper.convertValue("user", JsonNode.class));
         assertThat(ret.get("principal")).isEqualTo(expected);
     }
 
     @Test
-    void when_retrieveSubjectWithPasswordAndCredentialsWithoutExpression_then_SubjectIsReturnedWithoutBoth() {
+    @DisplayName("when retrieve subject with password and credentials without expression then subject is returned without both")
+    void whenRetrieveSubjectWithPasswordAndCredentialsWithoutExpressionThenSubjectIsReturnedWithoutBoth() {
         // GIVEN
-        var subject = mapper.createObjectNode();
+        val subject = mapper.createObjectNode();
         subject.set("password", mapper.convertValue("password", JsonNode.class));
         subject.set("user", mapper.convertValue("user", JsonNode.class));
-        var authReq = new UsernamePasswordAuthenticationToken(subject, "pass");
+        val authReq = new UsernamePasswordAuthenticationToken(subject, "pass");
 
         // WHEN
         var ret = sut.retrieveSubject(authReq, null);
@@ -129,18 +135,19 @@ class VaadinAuthorizationSubscriptionBuilderTests {
         // THEN
         assertThat(ret.get("principal").get("password")).isNull();
         assertThat(ret.get("credentials")).isNull();
-        var expected = mapper.createObjectNode();
+        val expected = mapper.createObjectNode();
         expected.set("user", mapper.convertValue("user", JsonNode.class));
         assertThat(ret.get("principal")).isEqualTo(expected);
     }
 
     @Test
-    void when_retrieveSubjectWithPasswordAndCredentialsWithEmptyExpression_then_SubjectIsReturnedWithoutBoth() {
+    @DisplayName("when retrieve subject with password and credentials with empty expression then subject is returned without both")
+    void whenRetrieveSubjectWithPasswordAndCredentialsWithEmptyExpressionThenSubjectIsReturnedWithoutBoth() {
         // GIVEN
-        var subject = mapper.createObjectNode();
+        val subject = mapper.createObjectNode();
         subject.set("password", mapper.convertValue("password", JsonNode.class));
         subject.set("user", mapper.convertValue("user", JsonNode.class));
-        var authReq = new UsernamePasswordAuthenticationToken(subject, "pass");
+        val authReq = new UsernamePasswordAuthenticationToken(subject, "pass");
 
         // WHEN
         var ret = sut.retrieveSubject(authReq, "");
@@ -148,22 +155,23 @@ class VaadinAuthorizationSubscriptionBuilderTests {
         // THEN
         assertThat(ret.get("principal").get("password")).isNull();
         assertThat(ret.get("credentials")).isNull();
-        var expected = mapper.createObjectNode();
+        val expected = mapper.createObjectNode();
         expected.set("user", mapper.convertValue("user", JsonNode.class));
         assertThat(ret.get("principal")).isEqualTo(expected);
     }
 
     @Test
-    void when_retrieveSubjectWithExpression_then_valueToTreeWithInputIsReturned() {
+    @DisplayName("when retrieve subject with expression then value to tree with input is returned")
+    void whenRetrieveSubjectWithExpressionThenValueToTreeWithInputIsReturned() {
         // GIVEN
-        var subject = mapper.createObjectNode();
+        val subject = mapper.createObjectNode();
         subject.set("password", mapper.convertValue("password", JsonNode.class));
         subject.set("user", mapper.convertValue("user", JsonNode.class));
-        var authReq = new UsernamePasswordAuthenticationToken(subject, "pass");
+        val authReq = new UsernamePasswordAuthenticationToken(subject, "pass");
 
-        var expressionParser = mock(ExpressionParser.class);
+        val expressionParser = mock(ExpressionParser.class);
         when(methodSecurityExpressionHandlerMock.getExpressionParser()).thenReturn(expressionParser);
-        var expressionMock = mock(Expression.class);
+        val expressionMock = mock(Expression.class);
         when(expressionMock.getValue(any(EvaluationContext.class))).thenReturn("1");
         when(expressionParser.parseExpression(any())).thenReturn(expressionMock);
 
@@ -175,13 +183,14 @@ class VaadinAuthorizationSubscriptionBuilderTests {
     }
 
     @Test
-    void when_serializeTargetClassDescription() {
+    @DisplayName("when serialize target class description")
+    void whenSerializeTargetClassDescription() {
         // GIVEN
         // WHEN
         var ret = VaadinAuthorizationSubscriptionBuilderService.serializeTargetClassDescription(getClass());
 
         // THEN
-        var subject = mapper.createObjectNode();
+        val subject = mapper.createObjectNode();
         subject.set("name",
                 JsonNodeFactory.instance.stringNode("io.sapl.vaadin.base.VaadinAuthorizationSubscriptionBuilderTests"));
         subject.set("canonicalName",

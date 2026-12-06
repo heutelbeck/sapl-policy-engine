@@ -66,8 +66,9 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockWithSingleValue_thenAlwaysReturnsThatValue() {
-        var expected = Value.of("mocked");
+    @DisplayName("when mock with single value then always returns that value")
+    void whenMockWithSingleValueThenAlwaysReturnsThatValue() {
+        val expected = Value.of("mocked");
         broker.mock(FUNCTION_NAME, args(), expected);
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(expected);
@@ -95,15 +96,17 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockZeroArgs_thenMatchesZeroArgInvocation() {
+    @DisplayName("when mock zero args then matches zero arg invocation")
+    void whenMockZeroArgsThenMatchesZeroArgInvocation() {
         broker.mock(FUNCTION_NAME, args(), Value.of("zero"));
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(Value.of("zero"));
     }
 
     @Test
-    void whenMockZeroArgs_thenDoesNotMatchOneArgInvocation() {
-        var delegateResult = Value.of("delegate");
+    @DisplayName("when mock zero args then does not match one arg invocation")
+    void whenMockZeroArgsThenDoesNotMatchOneArgInvocation() {
+        val delegateResult = Value.of("delegate");
         broker.mock(FUNCTION_NAME, args(), Value.of("zero"));
         when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
 
@@ -111,14 +114,16 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockOneArg_thenMatchesOneArgInvocation() {
+    @DisplayName("when mock one arg then matches one arg invocation")
+    void whenMockOneArgThenMatchesOneArgInvocation() {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("one"));
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("anything")))).isEqualTo(Value.of("one"));
     }
 
     @Test
-    void whenMockTwoArgs_thenMatchesTwoArgInvocation() {
+    @DisplayName("when mock two args then matches two arg invocation")
+    void whenMockTwoArgsThenMatchesTwoArgInvocation() {
         broker.mock(FUNCTION_NAME, args(any(), any()), Value.of("two"));
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a"), Value.of("b"))))
@@ -126,10 +131,11 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockWithMultipleValues_thenReturnsInSequence() {
-        var first  = Value.of("first");
-        var second = Value.of("second");
-        var third  = Value.of("third");
+    @DisplayName("when mock with multiple values then returns in sequence")
+    void whenMockWithMultipleValuesThenReturnsInSequence() {
+        val first  = Value.of("first");
+        val second = Value.of("second");
+        val third  = Value.of("third");
         broker.mock(FUNCTION_NAME, args(), first, second, third);
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(first);
@@ -138,9 +144,10 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenSequenceExhausted_thenSticksOnLastValue() {
-        var first = Value.of("first");
-        var last  = Value.of("last");
+    @DisplayName("when sequence exhausted then sticks on last value")
+    void whenSequenceExhaustedThenSticksOnLastValue() {
+        val first = Value.of("first");
+        val last  = Value.of("last");
         broker.mock(FUNCTION_NAME, args(), first, last);
 
         broker.evaluateFunction(invocation(FUNCTION_NAME)); // first
@@ -152,7 +159,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenSequenceWithOneArg_thenArityMustMatch() {
+    @DisplayName("when sequence with one arg then arity must match")
+    void whenSequenceWithOneArgThenArityMustMatch() {
         broker.mock(FUNCTION_NAME, args(any()), Value.of(1), Value.of(2), Value.of(3));
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a")))).isEqualTo(Value.of(1));
@@ -161,25 +169,28 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockWithNoReturnValues_thenThrowsException() {
-        var argsParam = args();
+    @DisplayName("when mock with no return values then throws exception")
+    void whenMockWithNoReturnValuesThenThrowsException() {
+        val argsParam = args();
         assertThatThrownBy(() -> broker.mock(FUNCTION_NAME, argsParam)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(MockingFunctionBroker.ERROR_NO_RETURN_VALUES);
     }
 
     @Test
-    void whenExactMatch_thenReturnsValueOnMatch() {
-        var argument = Value.of("specific");
-        var expected = Value.of("result");
+    @DisplayName("when exact match then returns value on match")
+    void whenExactMatchThenReturnsValueOnMatch() {
+        val argument = Value.of("specific");
+        val expected = Value.of("result");
         broker.mock(FUNCTION_NAME, args(eq(argument)), expected);
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, argument))).isEqualTo(expected);
     }
 
     @Test
-    void whenExactMatch_thenDelegatesOnMismatch() {
-        var argument       = Value.of("specific");
-        var delegateResult = Value.of("delegate");
+    @DisplayName("when exact match then delegates on mismatch")
+    void whenExactMatchThenDelegatesOnMismatch() {
+        val argument       = Value.of("specific");
+        val delegateResult = Value.of("delegate");
         broker.mock(FUNCTION_NAME, args(eq(argument)), Value.of("mocked"));
         when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
 
@@ -187,8 +198,9 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenPredicateMatch_thenMatchesPredicateSatisfyingValues() {
-        var expected = Value.of("number result");
+    @DisplayName("when predicate match then matches predicate satisfying values")
+    void whenPredicateMatchThenMatchesPredicateSatisfyingValues() {
+        val expected = Value.of("number result");
         broker.mock(FUNCTION_NAME, args(anyNumber()), expected);
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of(42)))).isEqualTo(expected);
@@ -196,8 +208,9 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenPredicateMatch_thenDelegatesOnPredicateFailure() {
-        var delegateResult = Value.of("delegate");
+    @DisplayName("when predicate match then delegates on predicate failure")
+    void whenPredicateMatchThenDelegatesOnPredicateFailure() {
+        val delegateResult = Value.of("delegate");
         broker.mock(FUNCTION_NAME, args(anyNumber()), Value.of("number result"));
         when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
 
@@ -205,8 +218,9 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMultipleMatchers_thenAllMustMatch() {
-        var expected = Value.of("result");
+    @DisplayName("when multiple matchers then all must match")
+    void whenMultipleMatchersThenAllMustMatch() {
+        val expected = Value.of("result");
         broker.mock(FUNCTION_NAME, args(eq(Value.of("a")), eq(Value.of("b"))), expected);
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a"), Value.of("b"))))
@@ -214,8 +228,9 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMultipleMatchers_thenDelegatesOnPartialMatch() {
-        var delegateResult = Value.of("delegate");
+    @DisplayName("when multiple matchers then delegates on partial match")
+    void whenMultipleMatchersThenDelegatesOnPartialMatch() {
+        val delegateResult = Value.of("delegate");
         broker.mock(FUNCTION_NAME, args(eq(Value.of("a")), eq(Value.of("b"))), Value.of("result"));
         when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
 
@@ -225,16 +240,17 @@ class MockingFunctionBrokerTests {
 
     @ParameterizedTest(name = "mock arity {0} vs invocation arity {1}")
     @MethodSource("arityMismatchCases")
-    void whenArityMismatch_thenDelegates(int mockArity, int invocationArity) {
-        var delegateResult = Value.of("delegate");
-        var matchers       = new MockingFunctionBroker.ArgumentMatcher[mockArity];
+    @DisplayName("when arity mismatch then delegates")
+    void whenArityMismatchThenDelegates(int mockArity, int invocationArity) {
+        val delegateResult = Value.of("delegate");
+        val matchers       = new MockingFunctionBroker.ArgumentMatcher[mockArity];
         for (int i = 0; i < mockArity; i++) {
             matchers[i] = any();
         }
         broker.mock(FUNCTION_NAME, args(matchers), Value.of("mocked"));
         when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
 
-        var arguments = new Value[invocationArity];
+        val arguments = new Value[invocationArity];
         for (int i = 0; i < invocationArity; i++) {
             arguments[i] = Value.of(i);
         }
@@ -248,10 +264,11 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMultipleMocksMatch_thenMostSpecificWins() {
-        var anyResult   = Value.of("any");
-        var exactResult = Value.of("exact");
-        var specificArg = Value.of("specific");
+    @DisplayName("when multiple mocks match then most specific wins")
+    void whenMultipleMocksMatchThenMostSpecificWins() {
+        val anyResult   = Value.of("any");
+        val exactResult = Value.of("exact");
+        val specificArg = Value.of("specific");
 
         broker.mock(FUNCTION_NAME, args(any()), anyResult);
         broker.mock(FUNCTION_NAME, args(eq(specificArg)), exactResult);
@@ -261,10 +278,11 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMultipleMocksMatch_thenRegistrationOrderDoesNotMatter() {
-        var anyResult   = Value.of("any");
-        var exactResult = Value.of("exact");
-        var specificArg = Value.of("specific");
+    @DisplayName("when multiple mocks match then registration order does not matter")
+    void whenMultipleMocksMatchThenRegistrationOrderDoesNotMatter() {
+        val anyResult   = Value.of("any");
+        val exactResult = Value.of("exact");
+        val specificArg = Value.of("specific");
 
         // Register exact BEFORE any. It should still work.
         broker.mock(FUNCTION_NAME, args(eq(specificArg)), exactResult);
@@ -274,10 +292,11 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenExactAndPredicateBothMatch_thenExactWins() {
-        var predicateResult = Value.of("predicate");
-        var exactResult     = Value.of("exact");
-        var argument        = Value.of("text");
+    @DisplayName("when exact and predicate both match then exact wins")
+    void whenExactAndPredicateBothMatchThenExactWins() {
+        val predicateResult = Value.of("predicate");
+        val exactResult     = Value.of("exact");
+        val argument        = Value.of("text");
 
         broker.mock(FUNCTION_NAME, args(anyText()), predicateResult);
         broker.mock(FUNCTION_NAME, args(eq(argument)), exactResult);
@@ -286,9 +305,10 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenPredicateAndAnyBothMatch_thenPredicateWins() {
-        var anyResult       = Value.of("any");
-        var predicateResult = Value.of("predicate");
+    @DisplayName("when predicate and any both match then predicate wins")
+    void whenPredicateAndAnyBothMatchThenPredicateWins() {
+        val anyResult       = Value.of("any");
+        val predicateResult = Value.of("predicate");
 
         broker.mock(FUNCTION_NAME, args(any()), anyResult);
         broker.mock(FUNCTION_NAME, args(anyText()), predicateResult);
@@ -297,13 +317,14 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMultipleArgumentsWithMixedSpecificity_thenTotalSpecificityDeterminesWinner() {
-        var lowestResult  = Value.of("lowest");   // (any, any) = 0+0 = 0
-        var mediumResult  = Value.of("medium");   // (exact, any) = 2+0 = 2
-        var highestResult = Value.of("highest"); // (exact, exact) = 2+2 = 4
+    @DisplayName("when multiple arguments with mixed specificity then total specificity determines winner")
+    void whenMultipleArgumentsWithMixedSpecificityThenTotalSpecificityDeterminesWinner() {
+        val lowestResult  = Value.of("lowest");   // (any, any) = 0+0 = 0
+        val mediumResult  = Value.of("medium");   // (exact, any) = 2+0 = 2
+        val highestResult = Value.of("highest"); // (exact, exact) = 2+2 = 4
 
-        var argA = Value.of("A");
-        var argB = Value.of("B");
+        val argA = Value.of("A");
+        val argB = Value.of("B");
 
         broker.mock(FUNCTION_NAME, args(any(), any()), lowestResult);
         broker.mock(FUNCTION_NAME, args(eq(argA), any()), mediumResult);
@@ -316,7 +337,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenSameFunctionDifferentArities_thenEachArityIndependent() {
+    @DisplayName("when same function different arities then each arity independent")
+    void whenSameFunctionDifferentAritiesThenEachArityIndependent() {
         broker.mock(FUNCTION_NAME, args(), Value.of("zero"));
         broker.mock(FUNCTION_NAME, args(any()), Value.of("one"));
         broker.mock(FUNCTION_NAME, args(any(), any()), Value.of("two"));
@@ -328,7 +350,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenSameFunctionDifferentArities_thenSequencesAreIndependent() {
+    @DisplayName("when same function different arities then sequences are independent")
+    void whenSameFunctionDifferentAritiesThenSequencesAreIndependent() {
         broker.mock(FUNCTION_NAME, args(), Value.of("z1"), Value.of("z2"));
         broker.mock(FUNCTION_NAME, args(any()), Value.of("o1"), Value.of("o2"));
 
@@ -339,8 +362,9 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenNoMockRegistered_thenDelegatesToUnderlyingBroker() {
-        var delegateResult = Value.of("delegate");
+    @DisplayName("when no mock registered then delegates to underlying broker")
+    void whenNoMockRegisteredThenDelegatesToUnderlyingBroker() {
+        val delegateResult = Value.of("delegate");
         when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("arg")))).isEqualTo(delegateResult);
@@ -348,8 +372,9 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockForDifferentFunction_thenDelegates() {
-        var delegateResult = Value.of("delegate");
+    @DisplayName("when mock for different function then delegates")
+    void whenMockForDifferentFunctionThenDelegates() {
+        val delegateResult = Value.of("delegate");
         broker.mock(OTHER_FUNCTION, args(), Value.of("other"));
         when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
 
@@ -357,27 +382,31 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenGetRegisteredLibraries_thenDelegatesToUnderlyingBroker() {
-        var libraries = List.<Class<?>>of(String.class, Integer.class);
+    @DisplayName("when get registered libraries then delegates to underlying broker")
+    void whenGetRegisteredLibrariesThenDelegatesToUnderlyingBroker() {
+        val libraries = List.<Class<?>>of(String.class, Integer.class);
         when(delegate.getRegisteredLibraries()).thenReturn(libraries);
 
         assertThat(broker.getRegisteredLibraries()).isEqualTo(libraries);
     }
 
     @Test
-    void whenHasMockAfterRegistration_thenReturnsTrue() {
+    @DisplayName("when has mock after registration then returns true")
+    void whenHasMockAfterRegistrationThenReturnsTrue() {
         broker.mock(FUNCTION_NAME, args(), Value.of("value"));
 
         assertThat(broker.hasMock(FUNCTION_NAME)).isTrue();
     }
 
     @Test
-    void whenHasMockWithoutRegistration_thenReturnsFalse() {
+    @DisplayName("when has mock without registration then returns false")
+    void whenHasMockWithoutRegistrationThenReturnsFalse() {
         assertThat(broker.hasMock(FUNCTION_NAME)).isFalse();
     }
 
     @Test
-    void whenClearAllMocks_thenRemovesAllMocks() {
+    @DisplayName("when clear all mocks then removes all mocks")
+    void whenClearAllMocksThenRemovesAllMocks() {
         broker.mock(FUNCTION_NAME, args(), Value.of("value1"));
         broker.mock(OTHER_FUNCTION, args(), Value.of("value2"));
 
@@ -388,8 +417,9 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenClearAllMocks_thenSubsequentCallsDelegateToUnderlyingBroker() {
-        var delegateResult = Value.of("delegate");
+    @DisplayName("when clear all mocks then subsequent calls delegate to underlying broker")
+    void whenClearAllMocksThenSubsequentCallsDelegateToUnderlyingBroker() {
+        val delegateResult = Value.of("delegate");
         broker.mock(FUNCTION_NAME, args(), Value.of("mocked"));
         when(delegate.evaluateFunction(ArgumentMatchers.any())).thenReturn(delegateResult);
 
@@ -399,9 +429,10 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockWithInvalidParameters_thenThrowsException() {
-        var invalidParameters = new SaplTestFixture.Parameters() {};
-        var value             = Value.of("value");
+    @DisplayName("when mock with invalid parameters then throws exception")
+    void whenMockWithInvalidParametersThenThrowsException() {
+        val invalidParameters = new SaplTestFixture.Parameters() {};
+        val value             = Value.of("value");
 
         assertThatThrownBy(() -> broker.mock(FUNCTION_NAME, invalidParameters, value))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -409,8 +440,9 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenAnyMatcher_thenMatchesAllValues() {
-        var matcher = any();
+    @DisplayName("when any matcher then matches all values")
+    void whenAnyMatcherThenMatchesAllValues() {
+        val matcher = any();
 
         assertThat(matcher.matches(Value.of("text"))).isTrue();
         assertThat(matcher.matches(Value.of(42))).isTrue();
@@ -419,9 +451,10 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenExactMatcher_thenMatchesOnlyEqualValues() {
-        var expected = Value.of("expected");
-        var matcher  = eq(expected);
+    @DisplayName("when exact matcher then matches only equal values")
+    void whenExactMatcherThenMatchesOnlyEqualValues() {
+        val expected = Value.of("expected");
+        val matcher  = eq(expected);
 
         assertThat(matcher.matches(Value.of("expected"))).isTrue();
         assertThat(matcher.matches(Value.of("different"))).isFalse();
@@ -429,8 +462,9 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenPredicateMatcher_thenMatchesPredicateSatisfyingValues() {
-        var matcher = matching(v -> v instanceof TextValue text && text.value().startsWith("prefix"));
+    @DisplayName("when predicate matcher then matches predicate satisfying values")
+    void whenPredicateMatcherThenMatchesPredicateSatisfyingValues() {
+        val matcher = matching(v -> v instanceof TextValue text && text.value().startsWith("prefix"));
 
         assertThat(matcher.matches(Value.of("prefix-value"))).isTrue();
         assertThat(matcher.matches(Value.of("prefixed"))).isTrue();
@@ -439,6 +473,7 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
+    @DisplayName("when matchers have correct specificity")
     void whenMatchersHaveCorrectSpecificity() {
         assertThat(any().specificity()).isZero();
         assertThat(eq(Value.of("x")).specificity()).isEqualTo(2);
@@ -448,9 +483,10 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockingTimeFunction_thenWorksWithRealisticScenario() {
-        var monday  = Value.of("2025-01-06T10:00:00Z");
-        var tuesday = Value.of("2025-01-07T10:00:00Z");
+    @DisplayName("when mocking time function then works with realistic scenario")
+    void whenMockingTimeFunctionThenWorksWithRealisticScenario() {
+        val monday  = Value.of("2025-01-06T10:00:00Z");
+        val tuesday = Value.of("2025-01-07T10:00:00Z");
 
         broker.mock("time.dayOfWeek", args(eq(monday)), Value.of("MONDAY"));
         broker.mock("time.dayOfWeek", args(eq(tuesday)), Value.of("TUESDAY"));
@@ -463,7 +499,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockingWithMultipleFunctions_thenEachFunctionHasIndependentMocks() {
+    @DisplayName("when mocking with multiple functions then each function has independent mocks")
+    void whenMockingWithMultipleFunctionsThenEachFunctionHasIndependentMocks() {
         broker.mock("fn.alpha", args(), Value.of("alpha"));
         broker.mock("fn.beta", args(), Value.of("beta"));
         broker.mock("fn.counter", args(), Value.of(1), Value.of(2));
@@ -476,28 +513,31 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockWithUndefinedValue_thenReturnsUndefined() {
+    @DisplayName("when mock with undefined value then returns undefined")
+    void whenMockWithUndefinedValueThenReturnsUndefined() {
         broker.mock(FUNCTION_NAME, args(), Value.UNDEFINED);
 
-        var result = broker.evaluateFunction(invocation(FUNCTION_NAME));
+        val result = broker.evaluateFunction(invocation(FUNCTION_NAME));
 
         assertThat(result).isEqualTo(Value.UNDEFINED);
     }
 
     @Test
-    void whenMockWithUndefinedValueAndArgs_thenReturnsUndefined() {
+    @DisplayName("when mock with undefined value and args then returns undefined")
+    void whenMockWithUndefinedValueAndArgsThenReturnsUndefined() {
         broker.mock(FUNCTION_NAME, args(any()), Value.UNDEFINED);
 
-        var result = broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("test")));
+        val result = broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("test")));
 
         assertThat(result).isEqualTo(Value.UNDEFINED);
     }
 
     @Test
-    void whenMockWithSequenceIncludingUndefined_thenReturnsSequenceCorrectly() {
-        var first     = Value.of("defined");
-        var undefined = Value.UNDEFINED;
-        var last      = Value.of("also defined");
+    @DisplayName("when mock with sequence including undefined then returns sequence correctly")
+    void whenMockWithSequenceIncludingUndefinedThenReturnsSequenceCorrectly() {
+        val first     = Value.of("defined");
+        val undefined = Value.UNDEFINED;
+        val last      = Value.of("also defined");
         broker.mock(FUNCTION_NAME, args(), first, undefined, last);
 
         assertThat(broker.evaluateFunction(invocation(FUNCTION_NAME))).isEqualTo(first);
@@ -506,9 +546,10 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMockWithUndefinedAndExactMatcher_thenReturnsUndefinedOnMatch() {
-        var specificArg  = Value.of("missing_field");
-        var successValue = Value.of("found");
+    @DisplayName("when mock with undefined and exact matcher then returns undefined on match")
+    void whenMockWithUndefinedAndExactMatcherThenReturnsUndefinedOnMatch() {
+        val specificArg  = Value.of("missing_field");
+        val successValue = Value.of("found");
 
         broker.mock(FUNCTION_NAME, args(eq(specificArg)), Value.UNDEFINED);
         broker.mock(FUNCTION_NAME, args(any()), successValue);
@@ -518,7 +559,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenFunctionInvoked_thenRecordsInvocation() {
+    @DisplayName("when function invoked then records invocation")
+    void whenFunctionInvokedThenRecordsInvocation() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
@@ -528,7 +570,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenMultipleInvocations_thenRecordsAll() {
+    @DisplayName("when multiple invocations then records all")
+    void whenMultipleInvocationsThenRecordsAll() {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a")));
@@ -539,17 +582,19 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenInvocationRecorded_thenContainsArguments() {
+    @DisplayName("when invocation recorded then contains arguments")
+    void whenInvocationRecordedThenContainsArguments() {
         broker.mock(FUNCTION_NAME, args(any(), any()), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("arg1"), Value.of("arg2")));
 
-        var recorded = broker.getInvocations().getFirst();
+        val recorded = broker.getInvocations().getFirst();
         assertThat(recorded.arguments()).containsExactly(Value.of("arg1"), Value.of("arg2"));
     }
 
     @Test
-    void whenInvocationRecorded_thenHasSequenceNumber() {
+    @DisplayName("when invocation recorded then has sequence number")
+    void whenInvocationRecordedThenHasSequenceNumber() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
         broker.mock(OTHER_FUNCTION, args(), Value.of("other"));
 
@@ -557,14 +602,15 @@ class MockingFunctionBrokerTests {
         broker.evaluateFunction(invocation(OTHER_FUNCTION));
         broker.evaluateFunction(invocation(FUNCTION_NAME));
 
-        var invocations = broker.getInvocations();
+        val invocations = broker.getInvocations();
         assertThat(invocations.get(0).sequenceNumber()).isZero();
         assertThat(invocations.get(1).sequenceNumber()).isEqualTo(1);
         assertThat(invocations.get(2).sequenceNumber()).isEqualTo(2);
     }
 
     @Test
-    void whenGetInvocationsForFunction_thenFiltersCorrectly() {
+    @DisplayName("when get invocations for function then filters correctly")
+    void whenGetInvocationsForFunctionThenFiltersCorrectly() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
         broker.mock(OTHER_FUNCTION, args(), Value.of("other"));
 
@@ -577,7 +623,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenClearInvocations_thenKeepsMocksButClearsRecords() {
+    @DisplayName("when clear invocations then keeps mocks but clears records")
+    void whenClearInvocationsThenKeepsMocksButClearsRecords() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
@@ -591,7 +638,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenClearAllMocks_thenClearsInvocationsToo() {
+    @DisplayName("when clear all mocks then clears invocations too")
+    void whenClearAllMocksThenClearsInvocationsToo() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
@@ -602,7 +650,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenVerifyOnce_thenPassesIfCalledOnce() {
+    @DisplayName("when verify once then passes if called once")
+    void whenVerifyOnceThenPassesIfCalledOnce() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
@@ -611,52 +660,54 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenVerifyOnce_thenFailsIfNeverCalled() {
+    @DisplayName("when verify once then fails if never called")
+    void whenVerifyOnceThenFailsIfNeverCalled() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
-        var argsParam  = args();
-        var onceVerify = once();
+        val argsParam  = args();
+        val onceVerify = once();
 
         assertThatThrownBy(() -> broker.verify(FUNCTION_NAME, argsParam, onceVerify))
-                .isInstanceOf(MockVerificationError.class).hasMessageContaining("exactly once")
-                .hasMessageContaining("invoked 0 time(s)");
+                .isInstanceOf(MockVerificationError.class).hasMessageContaining(onceVerify.failureMessage(0));
     }
 
     @Test
-    void whenVerifyOnce_thenFailsIfCalledMultipleTimes() {
+    @DisplayName("when verify once then fails if called multiple times")
+    void whenVerifyOnceThenFailsIfCalledMultipleTimes() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
         broker.evaluateFunction(invocation(FUNCTION_NAME));
-        var argsParam  = args();
-        var onceVerify = once();
+        val argsParam  = args();
+        val onceVerify = once();
 
         assertThatThrownBy(() -> broker.verify(FUNCTION_NAME, argsParam, onceVerify))
-                .isInstanceOf(MockVerificationError.class).hasMessageContaining("exactly once")
-                .hasMessageContaining("invoked 2 time(s)");
+                .isInstanceOf(MockVerificationError.class).hasMessageContaining(onceVerify.failureMessage(2));
     }
 
     @Test
-    void whenVerifyNever_thenPassesIfNeverCalled() {
+    @DisplayName("when verify never then passes if never called")
+    void whenVerifyNeverThenPassesIfNeverCalled() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.verify(FUNCTION_NAME, args(), Times.never());
     }
 
     @Test
-    void whenVerifyNever_thenFailsIfCalled() {
+    @DisplayName("when verify never then fails if called")
+    void whenVerifyNeverThenFailsIfCalled() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
-        var argsParam   = args();
-        var neverVerify = Times.never();
+        val argsParam   = args();
+        val neverVerify = Times.never();
 
         assertThatThrownBy(() -> broker.verify(FUNCTION_NAME, argsParam, neverVerify))
-                .isInstanceOf(MockVerificationError.class).hasMessageContaining("never")
-                .hasMessageContaining("invoked 1 time(s)");
+                .isInstanceOf(MockVerificationError.class).hasMessageContaining(neverVerify.failureMessage(1));
     }
 
     @Test
-    void whenVerifyTimes_thenPassesIfCountMatches() {
+    @DisplayName("when verify times then passes if count matches")
+    void whenVerifyTimesThenPassesIfCountMatches() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
@@ -667,7 +718,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenVerifyAtLeast_thenPassesIfCountSufficient() {
+    @DisplayName("when verify at least then passes if count sufficient")
+    void whenVerifyAtLeastThenPassesIfCountSufficient() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
@@ -679,19 +731,21 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenVerifyAtLeast_thenFailsIfCountInsufficient() {
+    @DisplayName("when verify at least then fails if count insufficient")
+    void whenVerifyAtLeastThenFailsIfCountInsufficient() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
-        var argsParam     = args();
-        var atLeastVerify = atLeast(2);
+        val argsParam     = args();
+        val atLeastVerify = atLeast(2);
 
         assertThatThrownBy(() -> broker.verify(FUNCTION_NAME, argsParam, atLeastVerify))
                 .isInstanceOf(MockVerificationError.class);
     }
 
     @Test
-    void whenVerifyAtMost_thenPassesIfCountWithinLimit() {
+    @DisplayName("when verify at most then passes if count within limit")
+    void whenVerifyAtMostThenPassesIfCountWithinLimit() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
@@ -702,21 +756,23 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenVerifyAtMost_thenFailsIfCountExceedsLimit() {
+    @DisplayName("when verify at most then fails if count exceeds limit")
+    void whenVerifyAtMostThenFailsIfCountExceedsLimit() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
         broker.evaluateFunction(invocation(FUNCTION_NAME));
         broker.evaluateFunction(invocation(FUNCTION_NAME));
-        var argsParam    = args();
-        var atMostVerify = atMost(2);
+        val argsParam    = args();
+        val atMostVerify = atMost(2);
 
         assertThatThrownBy(() -> broker.verify(FUNCTION_NAME, argsParam, atMostVerify))
                 .isInstanceOf(MockVerificationError.class);
     }
 
     @Test
-    void whenVerifyWithArgumentMatchers_thenMatchesCorrectly() {
+    @DisplayName("when verify with argument matchers then matches correctly")
+    void whenVerifyWithArgumentMatchersThenMatchesCorrectly() {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("a")));
@@ -729,7 +785,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenVerifyWithDifferentArities_thenMatchesCorrectly() {
+    @DisplayName("when verify with different arities then matches correctly")
+    void whenVerifyWithDifferentAritiesThenMatchesCorrectly() {
         broker.mock(FUNCTION_NAME, args(), Value.of("zero"));
         broker.mock(FUNCTION_NAME, args(any()), Value.of("one"));
 
@@ -742,7 +799,8 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenVerifyCalled_thenIsConvenienceForAtLeastOnce() {
+    @DisplayName("when verify called then is convenience for at least once")
+    void whenVerifyCalledThenIsConvenienceForAtLeastOnce() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME));
@@ -752,40 +810,44 @@ class MockingFunctionBrokerTests {
     }
 
     @Test
-    void whenVerifyNeverCalled_thenIsConvenienceForNever() {
+    @DisplayName("when verify never called then is convenience for never")
+    void whenVerifyNeverCalledThenIsConvenienceForNever() {
         broker.mock(FUNCTION_NAME, args(), Value.of("result"));
 
         broker.verifyNeverCalled(FUNCTION_NAME, args());
     }
 
     @Test
-    void whenVerificationFails_thenMessageShowsRecordedInvocations() {
+    @DisplayName("when verification fails then message shows recorded invocations")
+    void whenVerificationFailsThenMessageShowsRecordedInvocations() {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("result"));
 
         broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("arg1")));
         broker.evaluateFunction(invocation(FUNCTION_NAME, Value.of("arg2")));
-        var otherValue = Value.of("other");
-        var argsParam  = args(eq(otherValue));
-        var onceVerify = once();
+        val otherValue = Value.of("other");
+        val argsParam  = args(eq(otherValue));
+        val onceVerify = once();
 
         assertThatThrownBy(() -> broker.verify(FUNCTION_NAME, argsParam, onceVerify))
-                .isInstanceOf(MockVerificationError.class).hasMessageContaining("Recorded invocations")
-                .hasMessageContaining(FUNCTION_NAME);
-    }
-
-    @Test
-    void whenVerificationFailsForUnknownFunction_thenMessageIndicatesNoInvocations() {
-        var argsParam  = args();
-        var onceVerify = once();
-        assertThatThrownBy(() -> broker.verify("unknown.function", argsParam, onceVerify))
                 .isInstanceOf(MockVerificationError.class)
-                .hasMessageContaining("No invocations of 'unknown.function' were recorded");
+                .hasMessageContaining(MockingFunctionBroker.ERROR_VERIFICATION_RECORDED.formatted(FUNCTION_NAME));
     }
 
     @Test
-    void whenVerifyWithInvalidParameters_thenThrows() {
-        var invalidParams = new SaplTestFixture.Parameters() {};
-        var onceVerify    = once();
+    @DisplayName("when verification fails for unknown function then message indicates no invocations")
+    void whenVerificationFailsForUnknownFunctionThenMessageIndicatesNoInvocations() {
+        val argsParam  = args();
+        val onceVerify = once();
+        assertThatThrownBy(() -> broker.verify("unknown.function", argsParam, onceVerify))
+                .isInstanceOf(MockVerificationError.class).hasMessageContaining(
+                        MockingFunctionBroker.ERROR_VERIFICATION_NO_INVOCATIONS.formatted("unknown.function"));
+    }
+
+    @Test
+    @DisplayName("when verify with invalid parameters then throws")
+    void whenVerifyWithInvalidParametersThenThrows() {
+        val invalidParams = new SaplTestFixture.Parameters() {};
+        val onceVerify    = once();
 
         assertThatThrownBy(() -> broker.verify(FUNCTION_NAME, invalidParams, onceVerify))
                 .isInstanceOf(IllegalArgumentException.class)

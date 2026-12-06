@@ -40,7 +40,7 @@ public class PlaygroundJson {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
-    static final String WARN_INVALID_VARIABLE_NAME = "Invalid variable name, skipping: {}";
+    static final String WARN_INVALID_VARIABLE_NAME = "Invalid variable name, skipping: {}.";
     static final String WARN_VARIABLES_NOT_READ    = "The variables are no JSON object of values, none is set.";
 
     /**

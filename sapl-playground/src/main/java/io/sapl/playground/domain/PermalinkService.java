@@ -40,8 +40,7 @@ import java.util.zip.GZIPOutputStream;
 
 /**
  * Service for encoding and decoding playground state into shareable permalinks.
- * Handles compression, encoding,
- * validation, and security checks.
+ * Handles compression, encoding, validation, and security checks.
  * <p/>
  * Current implementation uses conservative limits for cross-browser
  * compatibility. MAX_COMPRESSED_SIZE_BYTES is 100,000 (100KB compressed).
@@ -62,11 +61,10 @@ public class PermalinkService {
 
     /*
      * Maximum compressed size in bytes before base64 encoding. After base64
-     * encoding, results in approximately 133KB.
-     * Conservative limit ensuring compatibility with all modern browsers. Modern
-     * Edge/Chrome can handle 2MB URLs, but
-     * 100KB provides excellent cross-browser compatibility while allowing
-     * substantial playground state sharing.
+     * encoding, results in approximately 133KB. Conservative limit ensuring
+     * compatibility with all modern browsers. Modern Edge/Chrome can handle 2MB
+     * URLs, but 100KB provides excellent cross-browser compatibility while
+     * allowing substantial playground state sharing.
      */
     private static final int MAX_COMPRESSED_SIZE_BYTES = 100_000;
 
@@ -76,28 +74,30 @@ public class PermalinkService {
      */
     private static final int MAX_POLICIES_COUNT = 20;
 
-    static final String ERROR_AT_LEAST_ONE_POLICY_REQUIRED     = "At least one policy is required";
-    static final String ERROR_AUTHORIZATION_SUBSCRIPTION       = "Authorization subscription is required";
-    static final String ERROR_COMBINING_ALGORITHM_REQUIRED     = "Combining algorithm is required";
-    static final String ERROR_COMPRESSED_DATA_EXCEEDS_MAX_SIZE = "Compressed data exceeds maximum size";
-    static final String ERROR_COMPRESSED_STATE_EXCEEDS_MAX     = "Compressed state exceeds maximum size of %d bytes. Current size: %d";
-    static final String ERROR_CORRUPTED_PERMALINK_DATA         = "Corrupted permalink data";
-    static final String ERROR_DECOMPRESSED_DATA_EXCEEDS_MAX    = "Decompressed data exceeds maximum size";
-    static final String ERROR_ENCODED_PERMALINK_EMPTY          = "Encoded permalink is empty";
-    static final String ERROR_ENCODED_PERMALINK_EXCEEDS_LENGTH = "Encoded permalink exceeds maximum length";
-    static final String ERROR_FAILED_COMPRESSION               = "Failed to create permalink: compression error";
-    static final String ERROR_FAILED_SERIALIZATION             = "Failed to create permalink: serialization error";
-    static final String ERROR_INDIVIDUAL_POLICY_TOO_LARGE      = "Individual policy document too large";
+    static final String ERROR_AT_LEAST_ONE_POLICY_REQUIRED     = "At least one policy is required.";
+    static final String ERROR_AUTHORIZATION_SUBSCRIPTION       = "Authorization subscription is required.";
+    static final String ERROR_COMBINING_ALGORITHM_REQUIRED     = "Combining algorithm is required.";
+    static final String ERROR_COMPRESSED_DATA_EXCEEDS_MAX_SIZE = "Compressed data exceeds maximum size.";
+    static final String ERROR_COMPRESSED_STATE_EXCEEDS_MAX     = "Compressed state exceeds maximum size of %d bytes. Current size: %d.";
+    static final String ERROR_CORRUPTED_PERMALINK_DATA         = "Corrupted permalink data.";
+    static final String ERROR_DECOMPRESSED_DATA_EXCEEDS_MAX    = "Decompressed data exceeds maximum size.";
+    static final String ERROR_ENCODED_PERMALINK_EMPTY          = "Encoded permalink is empty.";
+    static final String ERROR_ENCODED_PERMALINK_EXCEEDS_LENGTH = "Encoded permalink exceeds maximum length.";
+    static final String ERROR_FAILED_COMPRESSION               = "Failed to create permalink: compression error.";
+    static final String ERROR_FAILED_SERIALIZATION             = "Failed to create permalink: serialization error.";
+    static final String ERROR_INDIVIDUAL_POLICY_TOO_LARGE      = "Individual policy document too large.";
     static final String ERROR_INVALID_AUTHORIZATION_SUBSCRIPT  = "Invalid authorization subscription: %s";
-    static final String ERROR_INVALID_PERMALINK_DATA           = "Invalid permalink data";
-    static final String ERROR_INVALID_PERMALINK_FORMAT         = "Invalid permalink format";
+    static final String ERROR_INVALID_PERMALINK_DATA           = "Invalid permalink data.";
+    static final String ERROR_INVALID_PERMALINK_FORMAT         = "Invalid permalink format.";
     static final String ERROR_INVALID_VARIABLES_DOCUMENT       = "Invalid variables document: %s";
-    static final String ERROR_PLAYGROUND_STATE_NULL            = "Playground state is null";
-    static final String ERROR_POLICIES_LIST_NULL               = "Policies list is null";
-    static final String ERROR_POLICY_DOCUMENT_NULL             = "Policy document is null";
-    static final String ERROR_SELECTED_POLICY_INDEX_OUT_BOUNDS = "Selected policy index out of bounds";
-    static final String ERROR_TOO_MANY_POLICIES                = "Too many policies (max: %d)";
-    static final String ERROR_VARIABLES_DOCUMENT_REQUIRED      = "Variables document is required";
+    static final String ERROR_PLAYGROUND_STATE_NULL            = "Playground state is null.";
+    static final String ERROR_POLICIES_LIST_NULL               = "Policies list is null.";
+    static final String ERROR_POLICY_DOCUMENT_NULL             = "Policy document is null.";
+    static final String ERROR_SELECTED_POLICY_INDEX_OUT_BOUNDS = "Selected policy index out of bounds.";
+    static final String ERROR_STATE_COMPRESSION_FAILED         = "Failed to compress playground state.";
+    static final String ERROR_STATE_SERIALIZATION_FAILED       = "Failed to serialize playground state.";
+    static final String ERROR_TOO_MANY_POLICIES                = "Too many policies (max: %d).";
+    static final String ERROR_VARIABLES_DOCUMENT_REQUIRED      = "Variables document is required.";
 
     private final JsonMapper          mapper;
     private final PlaygroundValidator validator;
@@ -129,10 +129,10 @@ public class PermalinkService {
             return Base64.getUrlEncoder().withoutPadding().encodeToString(compressedBytes);
 
         } catch (JacksonException exception) {
-            log.error("Failed to serialize playground state", exception);
+            log.error(ERROR_STATE_SERIALIZATION_FAILED, exception);
             throw new PermalinkException(ERROR_FAILED_SERIALIZATION, exception);
         } catch (IOException exception) {
-            log.error("Failed to compress playground state", exception);
+            log.error(ERROR_STATE_COMPRESSION_FAILED, exception);
             throw new PermalinkException(ERROR_FAILED_COMPRESSION, exception);
         }
     }
@@ -265,7 +265,7 @@ public class PermalinkService {
      * Validates each individual policy document.
      */
     private void validateEachPolicy(List<String> policies) throws PermalinkException {
-        for (var policy : policies) {
+        for (val policy : policies) {
             if (policy == null) {
                 throw new PermalinkException(ERROR_POLICY_DOCUMENT_NULL);
             }

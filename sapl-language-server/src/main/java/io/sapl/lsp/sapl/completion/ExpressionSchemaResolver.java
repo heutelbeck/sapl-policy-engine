@@ -28,6 +28,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import lombok.val;
 import tools.jackson.databind.JsonNode;
 
 import io.sapl.grammar.antlr.SAPLParser.AttributeFinderDotStepContext;
@@ -47,6 +48,8 @@ import io.sapl.grammar.antlr.SAPLParser.IdentifierBasicContext;
 import io.sapl.grammar.antlr.SAPLParser.ImportStatementContext;
 import io.sapl.grammar.antlr.SAPLParser.KeyDotStepContext;
 import io.sapl.grammar.antlr.SAPLParser.PolicyBodyContext;
+import io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext;
+import io.sapl.grammar.antlr.SAPLParser.PolicySetElementContext;
 import io.sapl.grammar.antlr.SAPLParser.SaplContext;
 import io.sapl.grammar.antlr.SAPLParser.SaplIdContext;
 import io.sapl.grammar.antlr.SAPLParser.SchemaStatementContext;
@@ -94,12 +97,12 @@ class ExpressionSchemaResolver {
 
         // Navigate down through lazyOr -> lazyAnd -> ... -> unaryExpression ->
         // basicExpression -> basic
-        var basicExpression = findBasicExpression(expression);
+        val basicExpression = findBasicExpression(expression);
         if (basicExpression == null) {
             return new ArrayList<>();
         }
 
-        var basic = basicExpression.basic();
+        val basic = basicExpression.basic();
         if (basic == null) {
             return new ArrayList<>();
         }
@@ -110,32 +113,32 @@ class ExpressionSchemaResolver {
         switch (basic) {
         case GroupBasicContext groupBasic                       -> {
             // Group may contain an expression with implicit schemas
-            var innerExpression = groupBasic.basicGroup().expression();
+            val innerExpression = groupBasic.basicGroup().expression();
             baseSchemas = inferPotentialSchemasOfExpression(innerExpression, sapl, cursorOffset, config, visited);
             steps       = extractStepsFromBasic(groupBasic);
         }
         case FunctionBasicContext functionBasic                 -> {
             // Function implementations may have schemas associated
-            var functionCtx = functionBasic.basicFunction();
+            val functionCtx = functionBasic.basicFunction();
             baseSchemas = inferPotentialSchemasFromFunction(functionCtx.functionIdentifier(), sapl, config);
             steps       = functionCtx.step();
         }
         case EnvAttributeBasicContext envAttributeBasic         -> {
             // PIP implementations may have schemas associated
-            var attrCtx = envAttributeBasic.basicEnvironmentAttribute();
+            val attrCtx = envAttributeBasic.basicEnvironmentAttribute();
             baseSchemas = inferPotentialSchemasFromAttributeFinder(attrCtx.functionIdentifier(), sapl, config);
             steps       = attrCtx.step();
         }
         case EnvHeadAttributeBasicContext envHeadAttributeBasic -> {
             // PIP implementations may have schemas associated
-            var attrCtx = envHeadAttributeBasic.basicEnvironmentHeadAttribute();
+            val attrCtx = envHeadAttributeBasic.basicEnvironmentHeadAttribute();
             baseSchemas = inferPotentialSchemasFromAttributeFinder(attrCtx.functionIdentifier(), sapl, config);
             steps       = attrCtx.step();
         }
         case IdentifierBasicContext identifierBasic             -> {
             // Identifier may be a subscription element or value definition
-            var identifierCtx = identifierBasic.basicIdentifier();
-            var identifier    = getIdentifierText(identifierCtx.saplId());
+            val identifierCtx = identifierBasic.basicIdentifier();
+            val identifier    = getIdentifierText(identifierCtx.saplId());
             baseSchemas = inferPotentialSchemasFromIdentifier(identifier, sapl, cursorOffset, config, visited);
             steps       = identifierCtx.step();
         }
@@ -165,17 +168,17 @@ class ExpressionSchemaResolver {
 
     private List<JsonNode> inferValueDefinitionSchemas(ValueDefinitionContext valueDefinition, SaplContext sapl,
             int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
-        // Guard against mutually recursive value definitions (e.g. var a = b; var b =
-        // a;) that would otherwise recurse without termination.
+        // Guard against mutually recursive value definitions such as "var a = b" and
+        // "var b = a", which would otherwise recurse without termination.
         if (!visited.add(valueDefinition)) {
             return new ArrayList<>();
         }
 
         // First infer schemas from the assigned expression
-        var schemas = inferPotentialSchemasOfExpression(valueDefinition.eval, sapl, cursorOffset, config, visited);
+        val schemas = inferPotentialSchemasOfExpression(valueDefinition.eval, sapl, cursorOffset, config, visited);
 
         // Then add explicit schema declarations
-        for (var schemaExpression : valueDefinition.schemaVarExpression) {
+        for (val schemaExpression : valueDefinition.schemaVarExpression) {
             ExpressionEvaluator.evaluateExpressionToJsonNode(schemaExpression, config).ifPresent(schemas::add);
         }
 
@@ -204,57 +207,57 @@ class ExpressionSchemaResolver {
             return null;
         }
 
-        var lazyOr = expression.lazyOr();
+        val lazyOr = expression.lazyOr();
         if (lazyOr.lazyAnd().size() != 1) {
             return null;
         }
 
-        var lazyAnd = lazyOr.lazyAnd(0);
+        val lazyAnd = lazyOr.lazyAnd(0);
         if (lazyAnd.eagerOr().size() != 1) {
             return null;
         }
 
-        var eagerOr = lazyAnd.eagerOr(0);
+        val eagerOr = lazyAnd.eagerOr(0);
         if (eagerOr.exclusiveOr().size() != 1) {
             return null;
         }
 
-        var exclusiveOr = eagerOr.exclusiveOr(0);
+        val exclusiveOr = eagerOr.exclusiveOr(0);
         if (exclusiveOr.eagerAnd().size() != 1) {
             return null;
         }
 
-        var eagerAnd = exclusiveOr.eagerAnd(0);
+        val eagerAnd = exclusiveOr.eagerAnd(0);
         if (eagerAnd.equality().size() != 1) {
             return null;
         }
 
-        var equality = eagerAnd.equality(0);
+        val equality = eagerAnd.equality(0);
         if (equality.hasExpression().size() != 1) {
             return null;
         }
 
-        var hasExpression = equality.hasExpression(0);
+        val hasExpression = equality.hasExpression(0);
         if (hasExpression.comparison().size() != 1) {
             return null;
         }
 
-        var comparison = hasExpression.comparison(0);
+        val comparison = hasExpression.comparison(0);
         if (comparison.addition().size() != 1) {
             return null;
         }
 
-        var addition = comparison.addition(0);
+        val addition = comparison.addition(0);
         if (addition.multiplication().size() != 1) {
             return null;
         }
 
-        var multiplication = addition.multiplication(0);
+        val multiplication = addition.multiplication(0);
         if (multiplication.unaryExpression().size() != 1) {
             return null;
         }
 
-        var unaryExpression = multiplication.unaryExpression(0);
+        val unaryExpression = multiplication.unaryExpression(0);
         return extractBasicExpression(unaryExpression);
     }
 
@@ -273,17 +276,17 @@ class ExpressionSchemaResolver {
             return baseSchemas;
         }
 
-        var head       = steps.getFirst();
+        val head       = steps.getFirst();
         var newSchemas = List.<JsonNode>of();
 
         if (head instanceof KeyDotStepContext keyDotStep) {
             // Navigate into property of object schema: subject.propertyName
-            var propertyName = keyDotStep.keyStep().saplId().getText();
+            val propertyName = keyDotStep.keyStep().saplId().getText();
             newSchemas = navigateToProperty(baseSchemas, propertyName);
         } else if (head instanceof EscapedKeyDotStepContext escapedKeyStep) {
             // Navigate into property with escaped key: subject.'property name'
-            var escapedText  = escapedKeyStep.escapedKeyStep().STRING().getText();
-            var propertyName = unquoteString(escapedText);
+            val escapedText  = escapedKeyStep.escapedKeyStep().STRING().getText();
+            val propertyName = unquoteString(escapedText);
             newSchemas = navigateToProperty(baseSchemas, propertyName);
         } else if (head instanceof BracketStepContext) {
             // Navigate into array items: subject[0] or subject[]
@@ -302,9 +305,9 @@ class ExpressionSchemaResolver {
     }
 
     private List<JsonNode> navigateToProperty(List<JsonNode> schemas, String propertyName) {
-        var result = new ArrayList<JsonNode>();
-        for (var schema : schemas) {
-            var propertySchema = getPropertySchema(schema, propertyName);
+        val result = new ArrayList<JsonNode>();
+        for (val schema : schemas) {
+            val propertySchema = getPropertySchema(schema, propertyName);
             if (propertySchema != null) {
                 result.add(propertySchema);
             }
@@ -316,7 +319,7 @@ class ExpressionSchemaResolver {
         if (schema == null || !schema.isObject()) {
             return null;
         }
-        var properties = schema.get("properties");
+        val properties = schema.get("properties");
         if (properties != null && properties.has(propertyName)) {
             return properties.get(propertyName);
         }
@@ -324,9 +327,9 @@ class ExpressionSchemaResolver {
     }
 
     private List<JsonNode> navigateToArrayItems(List<JsonNode> schemas) {
-        var result = new ArrayList<JsonNode>();
-        for (var schema : schemas) {
-            var itemsSchema = getArrayItemsSchema(schema);
+        val result = new ArrayList<JsonNode>();
+        for (val schema : schemas) {
+            val itemsSchema = getArrayItemsSchema(schema);
             if (itemsSchema != null) {
                 result.add(itemsSchema);
             }
@@ -338,7 +341,7 @@ class ExpressionSchemaResolver {
         if (schema == null || !schema.isObject()) {
             return null;
         }
-        var items = schema.get("items");
+        val items = schema.get("items");
         if (items != null && items.isObject()) {
             return items;
         }
@@ -354,15 +357,15 @@ class ExpressionSchemaResolver {
 
     private List<JsonNode> inferPotentialSchemasFromAttributeFinder(FunctionIdentifierContext identifier,
             SaplContext sapl, LSPConfiguration config) {
-        var nameInUse    = joinIdFragments(identifier);
-        var resolvedName = resolveImport(nameInUse, sapl);
+        val nameInUse    = joinIdFragments(identifier);
+        val resolvedName = resolveImport(nameInUse, sapl);
         return lookupSchemasByName(resolvedName, config.getAttributeSchemas());
     }
 
     private List<JsonNode> inferPotentialSchemasFromFunction(FunctionIdentifierContext identifier, SaplContext sapl,
             LSPConfiguration config) {
-        var nameInUse    = joinIdFragments(identifier);
-        var resolvedName = resolveImport(nameInUse, sapl);
+        val nameInUse    = joinIdFragments(identifier);
+        val resolvedName = resolveImport(nameInUse, sapl);
         return lookupSchemasByName(resolvedName, config.getFunctionSchemas());
     }
 
@@ -379,7 +382,7 @@ class ExpressionSchemaResolver {
     }
 
     private List<JsonNode> lookupSchemasByName(String resolvedName, Map<String, JsonNode> schemasByCodeTemplate) {
-        var discoveredSchemas = new ArrayList<JsonNode>();
+        val discoveredSchemas = new ArrayList<JsonNode>();
         // Match on the function identity, not on substring containment, so a short
         // name cannot pick up the schema of an unrelated longer-named function.
         schemasByCodeTemplate.entrySet().stream().filter(entry -> qualifiedNameOf(entry.getKey()).equals(resolvedName))
@@ -394,7 +397,7 @@ class ExpressionSchemaResolver {
         if (name.startsWith("<")) {
             name = name.substring(1);
         }
-        var firstDecoration = indexOfFirstDecoration(name);
+        val firstDecoration = indexOfFirstDecoration(name);
         if (firstDecoration >= 0) {
             name = name.substring(0, firstDecoration);
         }
@@ -402,8 +405,8 @@ class ExpressionSchemaResolver {
     }
 
     private int indexOfFirstDecoration(String name) {
-        var parenIndex = name.indexOf('(');
-        var angleIndex = name.indexOf('>');
+        val parenIndex = name.indexOf('(');
+        val angleIndex = name.indexOf('>');
         if (parenIndex < 0) {
             return angleIndex;
         }
@@ -419,7 +422,7 @@ class ExpressionSchemaResolver {
             return inferSubscriptionElementSchema(identifier, sapl, config);
         }
 
-        var schemas = new ArrayList<>(lookupSchemasOfMatchingValueDefinitionsInPolicySetHeader(identifier, sapl,
+        val schemas = new ArrayList<>(lookupSchemasOfMatchingValueDefinitionsInPolicySetHeader(identifier, sapl,
                 cursorOffset, config, visited));
         schemas.addAll(
                 lookupSchemasOfMatchingValueDefinitionsInPolicyBody(identifier, sapl, cursorOffset, config, visited));
@@ -428,12 +431,12 @@ class ExpressionSchemaResolver {
 
     private List<JsonNode> lookupSchemasOfMatchingValueDefinitionsInPolicySetHeader(String identifier, SaplContext sapl,
             int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
-        var schemas = new ArrayList<JsonNode>();
+        val schemas = new ArrayList<JsonNode>();
 
-        var policyElement = sapl.policyElement();
-        if (policyElement instanceof io.sapl.grammar.antlr.SAPLParser.PolicySetElementContext policySetElement) {
-            var policySet = policySetElement.policySet();
-            for (var valueDefinition : policySet.valueDefinition()) {
+        val policyElement = sapl.policyElement();
+        if (policyElement instanceof PolicySetElementContext policySetElement) {
+            val policySet = policySetElement.policySet();
+            for (val valueDefinition : policySet.valueDefinition()) {
                 if (nameMatchesAndIsInScope(identifier, valueDefinition, cursorOffset)) {
                     schemas.addAll(inferValueDefinitionSchemas(valueDefinition, sapl, cursorOffset, config, visited));
                 }
@@ -445,10 +448,10 @@ class ExpressionSchemaResolver {
 
     private List<JsonNode> lookupSchemasOfMatchingValueDefinitionsInPolicyBody(String identifier, SaplContext sapl,
             int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
-        var schemas      = new ArrayList<JsonNode>();
-        var policyBodies = collectPolicyBodies(sapl);
+        val schemas      = new ArrayList<JsonNode>();
+        val policyBodies = collectPolicyBodies(sapl);
 
-        for (var policyBody : policyBodies) {
+        for (val policyBody : policyBodies) {
             schemas.addAll(
                     findMatchingValueDefinitionsInBody(identifier, policyBody, sapl, cursorOffset, config, visited));
         }
@@ -456,18 +459,18 @@ class ExpressionSchemaResolver {
     }
 
     private List<PolicyBodyContext> collectPolicyBodies(SaplContext sapl) {
-        var policyBodies  = new ArrayList<PolicyBodyContext>();
-        var policyElement = sapl.policyElement();
+        val policyBodies  = new ArrayList<PolicyBodyContext>();
+        val policyElement = sapl.policyElement();
         if (policyElement == null) {
             return policyBodies;
         }
-        if (policyElement instanceof io.sapl.grammar.antlr.SAPLParser.PolicyOnlyElementContext policyOnlyElement) {
-            var policy = policyOnlyElement.policy();
+        if (policyElement instanceof PolicyOnlyElementContext policyOnlyElement) {
+            val policy = policyOnlyElement.policy();
             if (policy.policyBody() != null) {
                 policyBodies.add(policy.policyBody());
             }
-        } else if (policyElement instanceof io.sapl.grammar.antlr.SAPLParser.PolicySetElementContext policySetElement) {
-            for (var policy : policySetElement.policySet().policy()) {
+        } else if (policyElement instanceof PolicySetElementContext policySetElement) {
+            for (val policy : policySetElement.policySet().policy()) {
                 if (policy.policyBody() != null) {
                     policyBodies.add(policy.policyBody());
                 }
@@ -478,10 +481,10 @@ class ExpressionSchemaResolver {
 
     private List<JsonNode> findMatchingValueDefinitionsInBody(String identifier, PolicyBodyContext policyBody,
             SaplContext sapl, int cursorOffset, LSPConfiguration config, Set<ValueDefinitionContext> visited) {
-        var schemas = new ArrayList<JsonNode>();
-        for (var statement : policyBody.statement()) {
+        val schemas = new ArrayList<JsonNode>();
+        for (val statement : policyBody.statement()) {
             if (statement instanceof ValueDefinitionStatementContext valueDefStatement) {
-                var valueDefinition = valueDefStatement.valueDefinition();
+                val valueDefinition = valueDefStatement.valueDefinition();
                 if (nameMatchesAndIsInScope(identifier, valueDefinition, cursorOffset)) {
                     schemas.addAll(inferValueDefinitionSchemas(valueDefinition, sapl, cursorOffset, config, visited));
                 }
@@ -497,9 +500,9 @@ class ExpressionSchemaResolver {
 
     private List<JsonNode> inferSubscriptionElementSchema(String identifier, SaplContext sapl,
             LSPConfiguration config) {
-        var schemas = new ArrayList<JsonNode>();
-        for (var schemaStatement : sapl.schemaStatement()) {
-            var subscriptionElement = getSubscriptionElementName(schemaStatement);
+        val schemas = new ArrayList<JsonNode>();
+        for (val schemaStatement : sapl.schemaStatement()) {
+            val subscriptionElement = getSubscriptionElementName(schemaStatement);
             if (Objects.equals(identifier, subscriptionElement)) {
                 ExpressionEvaluator.evaluateExpressionToJsonNode(schemaStatement.schemaExpression, config)
                         .ifPresent(schemas::add);
@@ -520,14 +523,14 @@ class ExpressionSchemaResolver {
             return nameReference;
         }
 
-        var imports = sapl.importStatement();
+        val imports = sapl.importStatement();
         if (imports == null || imports.isEmpty()) {
             return nameReference;
         }
 
-        for (var currentImport : imports) {
-            var importedFunction = fullyQualifiedFunctionName(currentImport);
-            var alias            = currentImport.functionAlias != null ? currentImport.functionAlias.getText() : null;
+        for (val currentImport : imports) {
+            val importedFunction = fullyQualifiedFunctionName(currentImport);
+            val alias            = currentImport.functionAlias != null ? currentImport.functionAlias.getText() : null;
 
             if (nameReference.equals(alias) || importedFunction.equals(nameReference)
                     || importedFunction.endsWith("." + nameReference)) {
@@ -540,8 +543,8 @@ class ExpressionSchemaResolver {
 
     private String fullyQualifiedFunctionName(ImportStatementContext anImport) {
         // Import structure: library.steps.functionName
-        var libSteps     = anImport.libSteps.stream().map(SaplIdContext::getText).collect(Collectors.joining("."));
-        var functionName = anImport.functionName != null ? anImport.functionName.getText() : "";
+        val libSteps     = anImport.libSteps.stream().map(SaplIdContext::getText).collect(Collectors.joining("."));
+        val functionName = anImport.functionName != null ? anImport.functionName.getText() : "";
         if (libSteps.isEmpty()) {
             return functionName;
         }

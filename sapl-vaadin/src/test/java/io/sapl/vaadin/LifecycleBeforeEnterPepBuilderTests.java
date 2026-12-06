@@ -17,6 +17,7 @@
  */
 package io.sapl.vaadin;
 
+import lombok.val;
 import tools.jackson.databind.node.JsonNodeFactory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -76,7 +77,7 @@ class LifecycleBeforeEnterPepBuilderTests {
 
     @BeforeAll
     static void beforeAll() {
-        var subject = JsonNodeFactory.instance.objectNode();
+        val subject = JsonNodeFactory.instance.objectNode();
         subject.put("username", "dummy");
         securityHelperMock = mockStatic(SecurityHelper.class);
         securityHelperMock.when(SecurityHelper::getSubject).thenReturn(subject);
@@ -97,7 +98,8 @@ class LifecycleBeforeEnterPepBuilderTests {
     }
 
     @Test
-    void when_newInstance_then_isBuiltIsFalse() {
+    @DisplayName("when new instance then is built is false")
+    void whenNewInstanceThenIsBuiltIsFalse() {
         // GIVEN
 
         // WHEN
@@ -106,7 +108,8 @@ class LifecycleBeforeEnterPepBuilderTests {
     }
 
     @Test
-    void when_build_then_isBuiltIsTrue() {
+    @DisplayName("when build then is built is true")
+    void whenBuildThenIsBuiltIsTrue() {
         // GIVEN
         // WHEN
         sut.build();
@@ -117,7 +120,8 @@ class LifecycleBeforeEnterPepBuilderTests {
     }
 
     @Test
-    void when_buildTwice_then_exceptionIsThrown() {
+    @DisplayName("when build twice then exception is thrown")
+    void whenBuildTwiceThenExceptionIsThrown() {
         // GIVEN
         // WHEN
         sut.build();
@@ -128,10 +132,11 @@ class LifecycleBeforeEnterPepBuilderTests {
     }
 
     @Test
-    void when_ResourceIsDefined() {
+    @DisplayName("when resource is defined")
+    void whenResourceIsDefined() {
         // GIVEN
-        var beforeEnterEventMock  = mock(BeforeEnterEvent.class);
-        var beforeEnterEventMock2 = mock(BeforeEnterEvent.class);
+        val beforeEnterEventMock  = mock(BeforeEnterEvent.class);
+        val beforeEnterEventMock2 = mock(BeforeEnterEvent.class);
         doReturn(String.class).when(beforeEnterEventMock).getNavigationTarget();
         doReturn(String.class).when(beforeEnterEventMock2).getNavigationTarget();
         sut.setResourceByNavigationTargetIfNotDefined(beforeEnterEventMock);
@@ -145,9 +150,9 @@ class LifecycleBeforeEnterPepBuilderTests {
 
     @Test
 
-    void when_ResourceIsDefined_itIsSavedInSubscription() {
+    void whenResourceIsDefinedItIsSavedInSubscription() {
         // GIVEN
-        var resourceValue = Value.ofArray(Value.of("Resource"));
+        val resourceValue = Value.ofArray(Value.of("Resource"));
         // WHEN
         sut.resource(resourceValue);
 
@@ -156,10 +161,11 @@ class LifecycleBeforeEnterPepBuilderTests {
     }
 
     @Test
-    void when_beforeEnterWithEmptyDecisionEventListenerList_thenEventGetUIIsNotCalled() {
+    @DisplayName("when before enter with empty decision event listener list then event get UI is not called")
+    void whenBeforeEnterWithEmptyDecisionEventListenerListThenEventGetUIIsNotCalled() {
         // GIVEN
         var listener             = sut.build();
-        var beforeEnterEventMock = mock(BeforeEnterEvent.class);
+        val beforeEnterEventMock = mock(BeforeEnterEvent.class);
 
         // WHEN
         listener.beforeEnter(beforeEnterEventMock);
@@ -169,18 +175,19 @@ class LifecycleBeforeEnterPepBuilderTests {
     }
 
     @Test
-    void when_onDenyDoWithDeny_thenBiConsumerIsAccepted() {
+    @DisplayName("when on deny do with deny then bi consumer is accepted")
+    void whenOnDenyDoWithDenyThenBiConsumerIsAccepted() {
         // GIVEN
         mockSpringContextHolderAuthentication();
-        var permittingPdp = mockPdp();
+        val permittingPdp = mockPdp();
 
-        var beforeEnterEventMock = mockBeforeEnterEvent();
+        val beforeEnterEventMock = mockBeforeEnterEvent();
         doReturn(String.class).when(beforeEnterEventMock).getNavigationTarget();
 
-        var denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
+        val denyingEnforcementService = mockNextVaadinConstraintEnforcementService(Decision.DENY);
 
         // Methods on SUT
-        var pepUnderTest = new VaadinPep.LifecycleBeforeEnterPepBuilder(permittingPdp, denyingEnforcementService);
+        val pepUnderTest = new VaadinPep.LifecycleBeforeEnterPepBuilder(permittingPdp, denyingEnforcementService);
 
         @SuppressWarnings("unchecked") // suppress mock
         BiConsumer<AuthorizationDecision, BeforeEvent> biConsumerMock = mock(BiConsumer.class);
@@ -197,32 +204,32 @@ class LifecycleBeforeEnterPepBuilderTests {
     }
 
     private ReactivePolicyDecisionPoint mockPdp() {
-        var permittingPdp = mock(ReactivePolicyDecisionPoint.class);
-        var authzFlux     = Flux.just(AuthorizationDecision.PERMIT);
+        val permittingPdp = mock(ReactivePolicyDecisionPoint.class);
+        val authzFlux     = Flux.just(AuthorizationDecision.PERMIT);
         when(permittingPdp.decide(any(AuthorizationSubscription.class))).thenReturn(authzFlux);
         return permittingPdp;
     }
 
     private BeforeEnterEvent mockBeforeEnterEvent() {
-        var beforeEnterEventMock = mock(BeforeEnterEvent.class);
-        var locationMock         = mock(Location.class);
+        val beforeEnterEventMock = mock(BeforeEnterEvent.class);
+        val locationMock         = mock(Location.class);
         when(locationMock.getFirstSegment()).thenReturn("admin-page");
         doReturn(locationMock).when(beforeEnterEventMock).getLocation();
-        var mockedUI = UIMock.getMockedUI();
+        val mockedUI = UIMock.getMockedUI();
         when(beforeEnterEventMock.getUI()).thenReturn(mockedUI);
         return beforeEnterEventMock;
     }
 
     private static void mockSpringContextHolderAuthentication() {
-        var authentication  = mock(Authentication.class);
-        var securityContext = mock(SecurityContext.class);
+        val authentication  = mock(Authentication.class);
+        val securityContext = mock(SecurityContext.class);
         when(securityContext.getAuthentication()).thenReturn(authentication);
         SecurityContextHolder.setContext(securityContext);
     }
 
     private VaadinConstraintEnforcementService mockNextVaadinConstraintEnforcementService(Decision decision) {
-        var decisionEnforcementService = mock(VaadinConstraintEnforcementService.class);
-        var monoMock                   = Mono
+        val decisionEnforcementService = mock(VaadinConstraintEnforcementService.class);
+        val monoMock                   = Mono
                 .just(new AuthorizationDecision(decision, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY, Value.UNDEFINED));
         when(decisionEnforcementService.enforceConstraintsOfDecision(any(), any(), any())).thenReturn(monoMock);
         return decisionEnforcementService;

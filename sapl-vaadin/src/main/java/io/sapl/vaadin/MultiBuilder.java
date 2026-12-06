@@ -20,6 +20,7 @@ package io.sapl.vaadin;
 import java.util.ArrayList;
 import java.util.Optional;
 
+import lombok.val;
 import org.springframework.security.access.AccessDeniedException;
 
 import com.vaadin.flow.component.Component;
@@ -175,9 +176,9 @@ public class MultiBuilder {
      * containers
      */
     private MultiAuthorizationSubscription getMultiSubscription() {
-        var multiAuthorizationSubscription = new MultiAuthorizationSubscription();
+        val multiAuthorizationSubscription = new MultiAuthorizationSubscription();
         for (int i = 0; i < vaadinPepArrayList.size(); i++) {
-            var pep = vaadinPepArrayList.get(i);
+            val pep = vaadinPepArrayList.get(i);
             pep.subject(subject);
             multiAuthorizationSubscription.addSubscription(String.valueOf(i), pep.getAuthorizationSubscription());
         }
@@ -192,8 +193,8 @@ public class MultiBuilder {
             try {
                 var index = Integer.parseInt(identifiableDecision.subscriptionId());
                 if (index >= 0 && index < vaadinPepArrayList.size()) {
-                    var authzDecision = identifiableDecision.decision();
-                    var vaadinPep     = vaadinPepArrayList.get(index);
+                    val authzDecision = identifiableDecision.decision();
+                    val vaadinPep     = vaadinPepArrayList.get(index);
                     vaadinConstraintEnforcementService.enforceConstraintsOfDecision(authzDecision, ui, vaadinPep)
                             .subscribe(vaadinPep::handleDecision);
                 }

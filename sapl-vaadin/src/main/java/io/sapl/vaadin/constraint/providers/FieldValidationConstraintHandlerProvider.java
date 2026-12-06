@@ -29,8 +29,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import lombok.val;
 import org.springframework.security.access.AccessDeniedException;
 
+import io.sapl.api.model.jackson.SaplJacksonModule;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -91,22 +93,35 @@ public class FieldValidationConstraintHandlerProvider implements ConstraintHandl
 
     static final String ERROR_FIELD_NOT_BOUND = "Failed to validate field \"%s\". It has not been bound.";
 
-    private final Binder<?>                   binder;
-    private final Object                      objectWithMemberFields;
-    private static final JsonNodeFactory      JSON                              = JsonNodeFactory.instance;
-    final JsonMapper                          objectMapper;
-    private final Map<String, Schema>         jsonValidationSchemaFromFieldName = new HashMap<>();
-    private final Map<String, String>         validationMessageFromFieldName    = new HashMap<>();
-    private final Map<String, Boolean>        isBoundFromFieldName              = new HashMap<>();
-    private static final SpecificationVersion DEFAULT_JSON_SCHEMA_VERSION       = SpecificationVersion.DRAFT_2020_12;
+    private static final JsonNodeFactory      JSON                        = JsonNodeFactory.instance;
+    private static final SpecificationVersion DEFAULT_JSON_SCHEMA_VERSION = SpecificationVersion.DRAFT_2020_12;
 
+    private final Binder<?>            binder;
+    private final Object               objectWithMemberFields;
+    private final JsonMapper           objectMapper;
+    private final Map<String, Schema>  jsonValidationSchemaFromFieldName = new HashMap<>();
+    private final Map<String, String>  validationMessageFromFieldName    = new HashMap<>();
+    private final Map<String, Boolean> isBoundFromFieldName              = new HashMap<>();
+
+    /**
+     * Creates the provider with a JSON mapper that knows SAPL values.
+     *
+     * @param binder the binder whose fields are validated
+     * @param objectWithMemberFields the object holding the bound fields
+     */
     public FieldValidationConstraintHandlerProvider(Binder<?> binder, Object objectWithMemberFields) {
         this.binder                 = binder;
         this.objectWithMemberFields = objectWithMemberFields;
-        this.objectMapper           = JsonMapper.builder().addModule(new io.sapl.api.model.jackson.SaplJacksonModule())
-                .build();
+        this.objectMapper           = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
     }
 
+    /**
+     * Creates the provider.
+     *
+     * @param binder the binder whose fields are validated
+     * @param objectWithMemberFields the object holding the bound fields
+     * @param objectMapper the JSON mapper for the validated values
+     */
     public FieldValidationConstraintHandlerProvider(Binder<?> binder,
             Object objectWithMemberFields,
             JsonMapper objectMapper) {
@@ -135,6 +150,14 @@ public class FieldValidationConstraintHandlerProvider implements ConstraintHandl
         return List.of(new ScopedConstraintHandler(handler, VaadinSignals.UI_SIGNAL, 0));
     }
 
+    /**
+     * Checks whether a constraint is a field validation constraint of the
+     * SAPL Vaadin integration.
+     *
+     * @param constraint the constraint from the decision
+     * @return true if the constraint has the type saplVaadin and the id
+     * validation
+     */
     public boolean isResponsible(Value constraint) {
         if (!(constraint instanceof ObjectValue obj)) {
             return false;
@@ -158,12 +181,12 @@ public class FieldValidationConstraintHandlerProvider implements ConstraintHandl
 
     private void updateFieldValidation(String fieldName, Value fieldValue) {
         if (isBoundFromFieldName.containsKey(fieldName) && fieldValue instanceof ObjectValue fieldPolicy) {
-            var fieldPolicyJson = objectMapper.convertValue(fieldPolicy, JsonNode.class);
-            var validationJson  = JSON.objectNode();
+            val fieldPolicyJson = objectMapper.convertValue(fieldPolicy, JsonNode.class);
+            val validationJson  = JSON.objectNode();
             validationJson.set("properties", JSON.objectNode().set(fieldName, fieldPolicyJson));
 
-            var schemaVersion  = extractSchemaVersion(fieldPolicy);
-            var schemaRegistry = SchemaRegistry.withDefaultDialect(schemaVersion);
+            val schemaVersion  = extractSchemaVersion(fieldPolicy);
+            val schemaRegistry = SchemaRegistry.withDefaultDialect(schemaVersion);
 
             jsonValidationSchemaFromFieldName.put(fieldName, schemaRegistry.getSchema(validationJson));
 
@@ -202,8 +225,8 @@ public class FieldValidationConstraintHandlerProvider implements ConstraintHandl
 
     private <F> Validator<F> getSchemaBasedFieldValidator(Field memberField) {
         return (value, context) -> {
-            var fieldName        = memberField.getName();
-            var validationSchema = jsonValidationSchemaFromFieldName.get(fieldName);
+            val fieldName        = memberField.getName();
+            val validationSchema = jsonValidationSchemaFromFieldName.get(fieldName);
             if (validationSchema != null) {
                 var convertedValue = objectMapper.convertValue(value, JsonNode.class);
                 if (value instanceof LocalTime localTime) {
@@ -213,10 +236,10 @@ public class FieldValidationConstraintHandlerProvider implements ConstraintHandl
                     convertedValue = objectMapper
                             .convertValue(localDateTime.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME), JsonNode.class);
                 }
-                var dataJsonToValidate = JSON.objectNode().set(fieldName, convertedValue);
-                var result             = validationSchema.validate(dataJsonToValidate);
+                val dataJsonToValidate = JSON.objectNode().set(fieldName, convertedValue);
+                val result             = validationSchema.validate(dataJsonToValidate);
                 if (!result.isEmpty()) {
-                    var errorMessage = validationMessageFromFieldName.get(fieldName);
+                    val errorMessage = validationMessageFromFieldName.get(fieldName);
                     if (errorMessage != null) {
                         return ValidationResult.error(errorMessage);
                     } else {
@@ -242,6 +265,8 @@ public class FieldValidationConstraintHandlerProvider implements ConstraintHandl
             HasValue<?, ?> boundField = (HasValue<?, ?>) getMemberFieldValue(memberField, objectWithMemberFields);
             return boundField.equals(field);
         } catch (Exception e) {
+            // A member field that cannot be read or holds no HasValue is not the
+            // bound field.
             return false;
         }
     }

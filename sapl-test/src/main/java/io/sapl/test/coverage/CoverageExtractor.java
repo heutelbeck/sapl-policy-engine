@@ -51,6 +51,9 @@ import java.util.Map;
 @UtilityClass
 public class CoverageExtractor {
 
+    static final String ERROR_PDP_COVERAGE_CONTAINED = "PdpCoverage is the top-level wrapper and cannot appear as a contained document. Got: %s";
+    static final String ERROR_PDP_COVERAGE_NESTED    = "PdpCoverage is the top-level wrapper and cannot appear nested in a PolicySetCoverage. Got: %s";
+
     private static final String TYPE_POLICY = "policy";
     private static final String TYPE_SET    = "set";
 
@@ -104,8 +107,7 @@ public class CoverageExtractor {
         return switch (docCoverage) {
         case PolicyCoverage pc     -> extractPolicyCoverage(pc, vote, policySources);
         case PolicySetCoverage psc -> extractPolicySetCoverage(psc, vote, policySources);
-        case PdpCoverage pdpc      -> throw new IllegalStateException(
-                "PdpCoverage is the top-level wrapper and cannot appear as a contained document; got " + pdpc);
+        case PdpCoverage pdpc      -> throw new IllegalStateException(ERROR_PDP_COVERAGE_CONTAINED.formatted(pdpc));
         };
     }
 
@@ -171,8 +173,8 @@ public class CoverageExtractor {
                 extractNestedDocumentCoverage(innerDoc, vote, setCoverage);
             }
         }
-        case PdpCoverage pdpc                            -> throw new IllegalStateException(
-                "PdpCoverage is the top-level wrapper and cannot appear nested in a PolicySetCoverage; got " + pdpc);
+        case PdpCoverage pdpc                            ->
+            throw new IllegalStateException(ERROR_PDP_COVERAGE_NESTED.formatted(pdpc));
         }
     }
 

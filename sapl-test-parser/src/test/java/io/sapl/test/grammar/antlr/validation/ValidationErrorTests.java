@@ -35,7 +35,7 @@ class ValidationErrorTests {
 
     @Test
     @DisplayName("all fields are accessible when creating validation error")
-    void whenCreatingValidationError_thenAllFieldsAreAccessible() {
+    void whenCreatingValidationErrorThenAllFieldsAreAccessible() {
         val error = new ValidationError(MESSAGE, 13, 42, "Cthulhu");
 
         assertThat(error.message()).isEqualTo(MESSAGE);
@@ -46,7 +46,7 @@ class ValidationErrorTests {
 
     @Test
     @DisplayName("toString formats correctly")
-    void whenCallingToString_thenFormatsCorrectly() {
+    void whenCallingToStringThenFormatsCorrectly() {
         val error = new ValidationError("Forbidden knowledge detected.", 7, 23, "necronomicon");
 
         assertThat(error).hasToString("line 7:23 Forbidden knowledge detected.");
@@ -54,7 +54,7 @@ class ValidationErrorTests {
 
     @Test
     @DisplayName("creating from token extracts token information")
-    void whenCreatingFromToken_thenExtractsTokenInformation() {
+    void whenCreatingFromTokenThenExtractsTokenInformation() {
         val document = """
                 requirement "Arkham" {
                     scenario "test"
@@ -79,7 +79,7 @@ class ValidationErrorTests {
 
     @Test
     @DisplayName("creating from context extracts context information")
-    void whenCreatingFromContext_thenExtractsContextInformation() {
+    void whenCreatingFromContextThenExtractsContextInformation() {
         val document = """
                 requirement "Miskatonic" {
                     scenario "library access"
@@ -104,7 +104,7 @@ class ValidationErrorTests {
 
     @Test
     @DisplayName("creating from context with null start token returns default values")
-    void whenCreatingFromContextWithNullStartToken_thenReturnsDefaultValues() {
+    void whenCreatingFromContextWithNullStartTokenThenReturnsDefaultValues() {
         val error = ValidationError.fromContext(MESSAGE, null);
 
         assertThat(error.message()).isEqualTo(MESSAGE);
@@ -115,7 +115,7 @@ class ValidationErrorTests {
 
     @Test
     @DisplayName("two errors with same values are equal")
-    void whenTwoErrorsHaveSameValues_thenTheyAreEqual() {
+    void whenTwoErrorsHaveSameValuesThenTheyAreEqual() {
         val error1 = new ValidationError("Eldritch error.", 5, 10, "dagon");
         val error2 = new ValidationError("Eldritch error.", 5, 10, "dagon");
 
@@ -124,7 +124,7 @@ class ValidationErrorTests {
 
     @Test
     @DisplayName("two errors with different values are not equal")
-    void whenTwoErrorsHaveDifferentValues_thenTheyAreNotEqual() {
+    void whenTwoErrorsHaveDifferentValuesThenTheyAreNotEqual() {
         val error1 = new ValidationError("Eldritch error.", 5, 10, "dagon");
         val error2 = new ValidationError("Cosmic error.", 5, 10, "dagon");
         val error3 = new ValidationError("Eldritch error.", 6, 10, "dagon");

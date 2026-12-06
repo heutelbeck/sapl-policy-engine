@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -412,7 +413,8 @@ class MockingAttributeBrokerTests {
             val never  = Times.never();
 
             assertThatThrownBy(() -> broker.verifyEnvironmentAttribute("time.now", params, never))
-                    .isInstanceOf(MockVerificationError.class).hasMessageContaining("time.now");
+                    .isInstanceOf(MockVerificationError.class)
+                    .hasMessageContaining(MockingAttributeBroker.ERROR_VERIFICATION_FAILED.formatted("time.now"));
         }
 
         @Test
@@ -433,7 +435,8 @@ class MockingAttributeBrokerTests {
             val twice  = Times.times(2);
 
             assertThatThrownBy(() -> broker.verifyEnvironmentAttribute("time.now", params, twice))
-                    .isInstanceOf(MockVerificationError.class).hasMessageContaining("Recorded invocations");
+                    .isInstanceOf(MockVerificationError.class)
+                    .hasMessageContaining(MockingAttributeBroker.ERROR_VERIFICATION_RECORDED.formatted("time.now"));
         }
     }
 
@@ -524,8 +527,8 @@ class MockingAttributeBrokerTests {
      */
     private static final class FakeDelegateBroker implements AttributeBroker {
 
-        private final Map<AttributeFinderInvocation, AttributeBinding> mailbox    = new java.util.HashMap<>();
-        private final Map<String, FakeSubscription>                    subs       = new java.util.HashMap<>();
+        private final Map<AttributeFinderInvocation, AttributeBinding> mailbox    = new HashMap<>();
+        private final Map<String, FakeSubscription>                    subs       = new HashMap<>();
         final AtomicInteger                                            openCount  = new AtomicInteger(0);
         final AtomicInteger                                            closeCount = new AtomicInteger(0);
 
@@ -559,7 +562,7 @@ class MockingAttributeBrokerTests {
         }
 
         private void notifySync(FakeSubscription sub) {
-            val bindings = new java.util.HashMap<AttributeFinderInvocation, AttributeBinding>();
+            val bindings = new HashMap<AttributeFinderInvocation, AttributeBinding>();
             for (val k : sub.attributeDependencies) {
                 val v = mailbox.get(k);
                 if (v != null) {

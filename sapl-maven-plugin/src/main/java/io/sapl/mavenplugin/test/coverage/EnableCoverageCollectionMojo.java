@@ -26,6 +26,10 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 import java.io.IOException;
 
+/**
+ * Maven mojo that prepares the collection of SAPL policy coverage by deleting
+ * the coverage data of earlier runs.
+ */
 @Mojo(name = "enable-coverage-collection", defaultPhase = LifecyclePhase.PROCESS_TEST_CLASSES)
 public class EnableCoverageCollectionMojo extends AbstractMojo {
 

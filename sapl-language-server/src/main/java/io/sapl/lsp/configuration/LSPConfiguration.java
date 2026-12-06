@@ -20,6 +20,7 @@ package io.sapl.lsp.configuration;
 import java.util.HashMap;
 import java.util.Map;
 
+import lombok.val;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.JsonNode;
 
@@ -77,12 +78,12 @@ public record LSPConfiguration(
      * @return map of code template to schema, or empty map if no schemas defined
      */
     public Map<String, JsonNode> getFunctionSchemas() {
-        var schemas = new HashMap<String, JsonNode>();
-        for (var library : documentationBundle.functionLibraries()) {
-            for (var entry : library.entries()) {
-                var schemaString = entry.schema();
+        val schemas = new HashMap<String, JsonNode>();
+        for (val library : documentationBundle.functionLibraries()) {
+            for (val entry : library.entries()) {
+                val schemaString = entry.schema();
                 if (schemaString != null && !schemaString.isBlank()) {
-                    var jsonSchema = parseSchema(schemaString);
+                    val jsonSchema = parseSchema(schemaString);
                     if (jsonSchema != null) {
                         schemas.put(entry.codeTemplate(library.name()), jsonSchema);
                     }
@@ -98,15 +99,15 @@ public record LSPConfiguration(
      * @return map of code template to schema, or empty map if no schemas defined
      */
     public Map<String, JsonNode> getAttributeSchemas() {
-        var schemas = new HashMap<String, JsonNode>();
-        for (var pip : documentationBundle.policyInformationPoints()) {
+        val schemas = new HashMap<String, JsonNode>();
+        for (val pip : documentationBundle.policyInformationPoints()) {
             addAttributeSchemasFromPip(schemas, pip);
         }
         return schemas;
     }
 
     private void addAttributeSchemasFromPip(Map<String, JsonNode> schemas, LibraryDocumentation pip) {
-        for (var entry : pip.entries()) {
+        for (val entry : pip.entries()) {
             if (isAttributeEntry(entry)) {
                 addSchemaIfPresent(schemas, entry.schema(), entry.codeTemplate(pip.name()));
             }
@@ -119,7 +120,7 @@ public record LSPConfiguration(
 
     private void addSchemaIfPresent(Map<String, JsonNode> schemas, String schemaString, String codeTemplate) {
         if (schemaString != null && !schemaString.isBlank()) {
-            var jsonSchema = parseSchema(schemaString);
+            val jsonSchema = parseSchema(schemaString);
             if (jsonSchema != null) {
                 schemas.put(codeTemplate, jsonSchema);
             }
@@ -130,6 +131,8 @@ public record LSPConfiguration(
         try {
             return MAPPER.readTree(schemaString);
         } catch (Exception e) {
+            // A documented schema that is not valid JSON offers no completion
+            // proposals. It must not break the configuration.
             return null;
         }
     }

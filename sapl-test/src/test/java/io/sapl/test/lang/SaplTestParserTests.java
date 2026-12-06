@@ -30,8 +30,9 @@ import lombok.val;
 class SaplTestParserTests {
 
     @Test
-    void whenValidTestDefinition_thenParsesSuccessfully() {
-        var testDefinition = """
+    @DisplayName("when valid test definition then parses successfully")
+    void whenValidTestDefinitionThenParsesSuccessfully() {
+        val testDefinition = """
                 requirement "basic access control" {
                     scenario "permit admin access"
                         given
@@ -41,7 +42,7 @@ class SaplTestParserTests {
                 }
                 """;
 
-        var result = SaplTestParser.parse(testDefinition);
+        val result = SaplTestParser.parse(testDefinition);
 
         assertThat(result).isNotNull();
         assertThat(result.requirement()).hasSize(1);
@@ -52,8 +53,9 @@ class SaplTestParserTests {
     }
 
     @Test
-    void whenMultipleScenarios_thenAllAreParsed() {
-        var testDefinition = """
+    @DisplayName("when multiple scenarios then all are parsed")
+    void whenMultipleScenariosThenAllAreParsed() {
+        val testDefinition = """
                 requirement "multi-scenario test" {
                     scenario "scenario one"
                         given
@@ -67,14 +69,15 @@ class SaplTestParserTests {
                 }
                 """;
 
-        var result = SaplTestParser.parse(testDefinition);
+        val result = SaplTestParser.parse(testDefinition);
 
         assertThat(result.requirement().getFirst().scenario()).hasSize(2);
     }
 
     @Test
-    void whenInvalidSyntax_thenThrowsParseException() {
-        var invalidTestDefinition = """
+    @DisplayName("when invalid syntax then throws parse exception")
+    void whenInvalidSyntaxThenThrowsParseException() {
+        val invalidTestDefinition = """
                 requirement "broken" {
                     scenario "missing when"
                         given
@@ -87,13 +90,15 @@ class SaplTestParserTests {
     }
 
     @Test
-    void whenEmptyInput_thenThrowsParseException() {
+    @DisplayName("when empty input then throws parse exception")
+    void whenEmptyInputThenThrowsParseException() {
         assertThatThrownBy(() -> SaplTestParser.parse("")).isInstanceOf(SaplTestException.class);
     }
 
     @Test
-    void whenStrayLexicallySkippableCharacter_thenThrowsParseException() {
-        var testDefinition = """
+    @DisplayName("when stray lexically skippable character then throws parse exception")
+    void whenStrayLexicallySkippableCharacterThenThrowsParseException() {
+        val testDefinition = """
                 requirement "stray character" {
                     scenario "permit access" #
                         when subject "user" attempts action "read" on resource "data"
@@ -105,8 +110,9 @@ class SaplTestParserTests {
     }
 
     @Test
-    void whenComplexSubscription_thenParsesAllParts() {
-        var testDefinition = """
+    @DisplayName("when complex subscription then parses all parts")
+    void whenComplexSubscriptionThenParsesAllParts() {
+        val testDefinition = """
                 requirement "complex subscription" {
                     scenario "with environment"
                         given
@@ -119,9 +125,9 @@ class SaplTestParserTests {
                 }
                 """;
 
-        var result       = SaplTestParser.parse(testDefinition);
-        var scenario     = result.requirement().getFirst().scenario().getFirst();
-        var subscription = scenario.whenStep().authorizationSubscription();
+        val result       = SaplTestParser.parse(testDefinition);
+        val scenario     = result.requirement().getFirst().scenario().getFirst();
+        val subscription = scenario.whenStep().authorizationSubscription();
 
         assertThat(subscription.subject).isNotNull();
         assertThat(subscription.action).isNotNull();

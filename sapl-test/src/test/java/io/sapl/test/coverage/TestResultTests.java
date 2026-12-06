@@ -29,7 +29,7 @@ class TestResultTests {
 
     @Test
     @DisplayName("success creates passing result with coverage")
-    void whenSuccess_thenPassedIsTrueAndCoverageAvailable() {
+    void whenSuccessThenPassedIsTrueAndCoverageAvailable() {
         val coverage = new TestCoverageRecord("elder-ritual-test");
         val result   = TestResult.success(coverage);
 
@@ -43,7 +43,7 @@ class TestResultTests {
 
     @Test
     @DisplayName("success with null coverage")
-    void whenSuccessWithNullCoverage_thenPassedAndNoCoverage() {
+    void whenSuccessWithNullCoverageThenPassedAndNoCoverage() {
         val result = TestResult.success(null);
 
         assertThat(result.passed()).isTrue();
@@ -53,7 +53,7 @@ class TestResultTests {
 
     @Test
     @DisplayName("failure with message and cause")
-    void whenFailureWithMessageAndCause_thenAllFieldsSet() {
+    void whenFailureWithMessageAndCauseThenAllFieldsSet() {
         val cause    = new RuntimeException("Summoning ritual failed");
         val coverage = new TestCoverageRecord("cthulhu-test");
         val message  = "Assertion failed";
@@ -68,7 +68,7 @@ class TestResultTests {
 
     @Test
     @DisplayName("failure from exception")
-    void whenFailureFromException_thenMessageExtractedFromException() {
+    void whenFailureFromExceptionThenMessageExtractedFromException() {
         val cause    = new IllegalStateException("Necronomicon pages missing");
         val coverage = new TestCoverageRecord("arkham-test");
         val result   = TestResult.failure(cause, coverage);
@@ -80,7 +80,7 @@ class TestResultTests {
 
     @Test
     @DisplayName("failure with null coverage")
-    void whenFailureWithNullCoverage_thenFailedAndNoCoverage() {
+    void whenFailureWithNullCoverageThenFailedAndNoCoverage() {
         val result = TestResult.failure("Test failed", null, null);
 
         assertThat(result.failed()).isTrue();
