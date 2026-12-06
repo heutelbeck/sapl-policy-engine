@@ -61,8 +61,9 @@ public class AuthorizationDecisionDeserializer extends StdDeserializer<Authoriza
         ArrayValue advice      = Value.EMPTY_ARRAY;
         Value      resource    = Value.UNDEFINED;
 
+        val names = new MemberNames();
         while (parser.nextToken() != JsonToken.END_OBJECT) {
-            val fieldName = parser.currentName();
+            val fieldName = names.next(parser, context, AuthorizationDecision.class);
             parser.nextToken();
 
             switch (fieldName) {

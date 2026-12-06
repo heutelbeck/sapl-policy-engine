@@ -99,8 +99,9 @@ public class PDPConfigurationDeserializer extends StdDeserializer<PDPConfigurati
         Set<String>        requiredExtensions    = Set.of();
         val                objectFields          = new HashMap<String, ObjectValue>();
 
+        val names = new MemberNames();
         while (parser.nextToken() != JsonToken.END_OBJECT) {
-            val fieldName = parser.currentName();
+            val fieldName = names.next(parser, context, PDPConfiguration.class);
             parser.nextToken();
 
             if (OBJECT_FIELDS.contains(fieldName)) {
@@ -177,9 +178,10 @@ public class PDPConfigurationDeserializer extends StdDeserializer<PDPConfigurati
             return context.reportInputMismatch(ObjectValue.class, ERROR_EXPECTED_START_OBJECT_MAP);
         }
 
-        val map = new HashMap<String, Value>();
+        val map   = new HashMap<String, Value>();
+        val names = new MemberNames();
         while (parser.nextToken() != JsonToken.END_OBJECT) {
-            val fieldName = parser.currentName();
+            val fieldName = names.next(parser, context, ObjectValue.class);
             parser.nextToken();
             map.put(fieldName, valueDeserializer.deserialize(parser, context));
         }

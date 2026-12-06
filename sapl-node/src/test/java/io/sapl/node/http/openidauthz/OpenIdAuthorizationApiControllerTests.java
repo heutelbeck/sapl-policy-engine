@@ -25,6 +25,7 @@ import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
+import io.sapl.node.http.StrictJsonConfiguration;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import io.sapl.spring.pdp.embedded.PdpObjectMapperAutoConfiguration;
@@ -66,7 +67,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("OpenID Authorization API controller")
 @WebMvcTest(controllers = OpenIdAuthorizationApiController.class)
 @ContextConfiguration(classes = { OpenIdAuthorizationApiController.class, OpenIdAuthorizationApiExceptionHandler.class,
-        PdpObjectMapperAutoConfiguration.class })
+        PdpObjectMapperAutoConfiguration.class, StrictJsonConfiguration.class })
 class OpenIdAuthorizationApiControllerTests {
 
     private static final String EVALUATION_PATH = "/access/v1/evaluation";
@@ -299,6 +300,11 @@ class OpenIdAuthorizationApiControllerTests {
                     { "subject":  { "type": "user", "id": "alice" },
                       "action":   { "name": "can_read" },
                       "resource": { "type": "book" } }
+                    """), arguments("a member twice", """
+                    { "subject":  { "type": "user", "id": "alice" },
+                      "subject":  { "type": "user", "id": "mallory" },
+                      "action":   { "name": "can_read" },
+                      "resource": { "type": "book", "id": "42" } }
                     """), arguments("malformed JSON", "not json at all"));
         }
     }

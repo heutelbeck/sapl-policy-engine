@@ -107,9 +107,10 @@ public class ValueDeserializer extends StdDeserializer<Value> {
     }
 
     private Value deserializeObject(JsonParser parser, DeserializationContext context, int depth) {
+        val names   = new MemberNames();
         val builder = ObjectValue.builder();
         while (parser.nextToken() != JsonToken.END_OBJECT) {
-            val fieldName = wellFormed(parser.currentName(), context);
+            val fieldName = wellFormed(names.next(parser, context, Value.class), context);
             parser.nextToken();
             builder.put(fieldName, deserializeValue(parser, context, depth));
         }

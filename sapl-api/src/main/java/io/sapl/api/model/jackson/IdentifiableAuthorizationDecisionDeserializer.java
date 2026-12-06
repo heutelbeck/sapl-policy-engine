@@ -51,8 +51,9 @@ public class IdentifiableAuthorizationDecisionDeserializer extends StdDeserializ
         String                subscriptionId = null;
         AuthorizationDecision decision       = null;
 
+        val names = new MemberNames();
         while (parser.nextToken() != JsonToken.END_OBJECT) {
-            val fieldName = parser.currentName();
+            val fieldName = names.next(parser, context, IdentifiableAuthorizationDecision.class);
             parser.nextToken();
 
             switch (fieldName) {

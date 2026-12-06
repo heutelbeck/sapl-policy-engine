@@ -17,8 +17,6 @@
  */
 package io.sapl.api.model.jackson;
 
-import java.util.HashSet;
-
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import lombok.val;
 import tools.jackson.core.JsonParser;
@@ -33,8 +31,7 @@ import tools.jackson.databind.deser.std.StdDeserializer;
  */
 public class MultiAuthorizationDecisionDeserializer extends StdDeserializer<MultiAuthorizationDecision> {
 
-    static final String ERROR_DUPLICATE_SUBSCRIPTION_ID = "Duplicate subscription id in multi-decision payload: %s.";
-    static final String ERROR_EXPECTED_START_OBJECT     = "Expected START_OBJECT for MultiAuthorizationDecision.";
+    static final String ERROR_EXPECTED_START_OBJECT = "Expected START_OBJECT for MultiAuthorizationDecision.";
 
     private final AuthorizationDecisionDeserializer decisionDeserializer = new AuthorizationDecisionDeserializer();
 
@@ -52,14 +49,10 @@ public class MultiAuthorizationDecisionDeserializer extends StdDeserializer<Mult
         }
 
         val multiDecision = new MultiAuthorizationDecision();
-        val seenIds       = new HashSet<String>();
+        val names         = new MemberNames();
 
         while (parser.nextToken() != JsonToken.END_OBJECT) {
-            val subscriptionId = parser.currentName();
-            if (!seenIds.add(subscriptionId)) {
-                return context.reportInputMismatch(MultiAuthorizationDecision.class,
-                        ERROR_DUPLICATE_SUBSCRIPTION_ID.formatted(subscriptionId));
-            }
+            val subscriptionId = names.next(parser, context, MultiAuthorizationDecision.class);
             parser.nextToken();
             val decision = decisionDeserializer.deserialize(parser, context);
             multiDecision.setDecision(subscriptionId, decision);

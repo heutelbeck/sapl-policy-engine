@@ -53,8 +53,9 @@ public class IdentifiableAuthorizationSubscriptionDeserializer
         String                    subscriptionId = null;
         AuthorizationSubscription subscription   = null;
 
+        val names = new MemberNames();
         while (parser.nextToken() != JsonToken.END_OBJECT) {
-            val fieldName = parser.currentName();
+            val fieldName = names.next(parser, context, IdentifiableAuthorizationSubscription.class);
             parser.nextToken();
 
             switch (fieldName) {

@@ -57,8 +57,9 @@ public class AuthorizationSubscriptionDeserializer extends StdDeserializer<Autho
         Value       environment = Value.UNDEFINED;
         ObjectValue secrets     = Value.EMPTY_OBJECT;
 
+        val names = new MemberNames();
         while (parser.nextToken() != JsonToken.END_OBJECT) {
-            val fieldName = parser.currentName();
+            val fieldName = names.next(parser, context, AuthorizationSubscription.class);
             parser.nextToken();
 
             switch (fieldName) {

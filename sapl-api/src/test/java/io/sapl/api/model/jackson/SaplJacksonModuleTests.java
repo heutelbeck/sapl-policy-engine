@@ -416,19 +416,50 @@ class SaplJacksonModuleTests {
         assertThat(restored.getDecision("guarded-action").obligations().getFirst()).isEqualTo(obligation);
     }
 
-    @Test
-    @DisplayName("multi-decision JSON with duplicate subscription IDs is rejected")
-    void whenMultiDecisionJsonContainsDuplicateSubscriptionIdThenDecoderRejectsIt() {
-        val json = """
-                {
-                  "guarded-action": { "decision": "DENY" },
-                  "guarded-action": { "decision": "PERMIT" }
-                }
-                """;
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("membersTwice")
+    @DisplayName("an object with a member twice is rejected, so that no member silently replaces another")
+    void whenMemberTwiceThenRejected(String description, Class<?> type, String json, String member) {
+        assertThatThrownBy(() -> mapper.readValue(json, type)).isInstanceOf(JacksonException.class)
+                .extracting(error -> ((JacksonException) error).getOriginalMessage())
+                .isEqualTo(MemberNames.ERROR_DUPLICATE_MEMBER.formatted(member));
+    }
 
-        val decode = (ThrowingCallable) () -> mapper.readValue(json, MultiAuthorizationDecision.class);
-
-        assertThatThrownBy(decode).isInstanceOf(JacksonException.class);
+    static Stream<Arguments> membersTwice() {
+        return Stream.of(arguments("a value", Value.class, """
+                {"a": 1, "a": 2}""", "a"), arguments("a nested value", Value.class, """
+                [{"b": {"a": 1, "a": 1}}]""", "a"), arguments("a subscription", AuthorizationSubscription.class, """
+                {"subject": "alice", "action": "read", "resource": "file", "subject": "mallory"}""", "subject"),
+                arguments("an identifiable subscription", IdentifiableAuthorizationSubscription.class, """
+                        {"subscriptionId": "a", "subscriptionId": "b",
+                         "subscription": {"subject": "alice", "action": "read", "resource": "file"}}""",
+                        "subscriptionId"),
+                arguments("a multi-subscription", MultiAuthorizationSubscription.class, """
+                        {"read-tome": {"subject": "scholar", "action": "read", "resource": "necronomicon"},
+                         "read-tome": {"subject": "scholar", "action": "read", "resource": "pnakotic"}}""",
+                        "read-tome"),
+                arguments("a multi-decision", MultiAuthorizationDecision.class, """
+                        {"guarded-action": {"decision": "DENY"}, "guarded-action": {"decision": "PERMIT"}}""",
+                        "guarded-action"),
+                arguments("a decision", AuthorizationDecision.class, """
+                        {"decision": "DENY", "decision": "PERMIT"}""", "decision"),
+                arguments("an identifiable decision", IdentifiableAuthorizationDecision.class,
+                        """
+                                {"subscriptionId": "a", "decision": {"decision": "DENY"}, "decision": {"decision": "PERMIT"}}""",
+                        "decision"),
+                arguments("a combining algorithm", CombiningAlgorithm.class, """
+                        {"votingMode": "UNIQUE", "defaultDecision": "DENY", "errorHandling": "PROPAGATE",
+                         "defaultDecision": "PERMIT"}""", "defaultDecision"),
+                arguments("a PDP configuration", PDPConfiguration.class,
+                        """
+                                {"pdpId": "a", "configurationId": "c", "pdpId": "b",
+                                 "combiningAlgorithm": {"votingMode": "UNIQUE", "defaultDecision": "DENY", "errorHandling": "PROPAGATE"}}""",
+                        "pdpId"),
+                arguments("the variables of a PDP configuration", PDPConfiguration.class,
+                        """
+                                {"pdpId": "a", "configurationId": "c", "variables": {"x": 1, "x": 2},
+                                 "combiningAlgorithm": {"votingMode": "UNIQUE", "defaultDecision": "DENY", "errorHandling": "PROPAGATE"}}""",
+                        "x"));
     }
 
     @ParameterizedTest(name = "{index}")

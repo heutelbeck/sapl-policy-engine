@@ -40,19 +40,6 @@ class MultiAuthorizationSubscriptionDeserializerTests {
     }
 
     @Test
-    @DisplayName("Duplicate subscription IDs in the JSON body are rejected as a clean Jackson databind error, not a raw runtime exception")
-    void whenDeserializingMultiSubscriptionWithDuplicateIdThenThrowsDatabindException() {
-        val              json        = """
-                {
-                    "read-tome": {"subject":"scholar","action":"read","resource":"necronomicon"},
-                    "read-tome": {"subject":"scholar","action":"read","resource":"pnakotic_manuscripts"}
-                }""";
-        ThrowingCallable deserialize = () -> mapper.readValue(json, MultiAuthorizationSubscription.class);
-
-        assertThatThrownBy(deserialize).isInstanceOf(DatabindException.class);
-    }
-
-    @Test
     @DisplayName("Empty subscription IDs in the JSON body are rejected as invalid correlation IDs")
     void whenDeserializingMultiSubscriptionWithEmptyIdThenThrowsDatabindException() {
         val              json        = """

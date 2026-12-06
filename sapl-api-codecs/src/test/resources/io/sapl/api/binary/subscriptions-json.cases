@@ -1,8 +1,10 @@
 Authorization subscriptions in JSON, as the HTTP API receives them.
 
 A subscription is an object with a subject, an action and a resource, and optionally an environment
-and secrets. Other keys are ignored. The JSON is strict: UTF-8, no comments, nothing after the
-document. Arrays and objects nest at most 500 deep, counted from the parts of the subscription.
+and secrets. Other keys are ignored. A key given twice in one object, the subscription or any object
+in it, refuses the whole payload (member twice). The JSON is strict: UTF-8, no comments, nothing
+after the document. Arrays and objects nest at most 500 deep, counted from the parts of the
+subscription.
 
 A number is valid if and only if the value model can represent it: at most 1000 digits in the
 coefficient and a scale of at most 1000 in magnitude, after the scale is fitted exactly. A number
@@ -70,20 +72,12 @@ secrets: {}
 === a part given twice
 {"subject":"first","action":2,"resource":3,"subject":"second"}
 ---
-subject: "second"
-action: 2
-resource: 3
-environment: undefined
-secrets: {}
+refused: member twice
 
 === a key given twice in an object of a part
 {"subject":{"role":"guest","role":"admin"},"action":2,"resource":3}
 ---
-subject: {"role":"admin"}
-action: 2
-resource: 3
-environment: undefined
-secrets: {}
+refused: member twice
 
 === empty secrets
 {"subject":1,"action":2,"resource":3,"secrets":{}}
@@ -175,11 +169,7 @@ secrets: {}
 === a key written with an escape is the same key as written without
 {"subject":{"ab":1,"a\u0062":2},"action":2,"resource":3}
 ---
-subject: {"ab":2}
-action: 2
-resource: 3
-environment: undefined
-secrets: {}
+refused: member twice
 
 === a character outside the basic plane written as two escapes
 {"subject":"x\ud83d\ude00y","action":2,"resource":3}

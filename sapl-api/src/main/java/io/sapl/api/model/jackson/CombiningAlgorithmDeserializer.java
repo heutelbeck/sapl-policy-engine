@@ -71,8 +71,9 @@ public class CombiningAlgorithmDeserializer extends StdDeserializer<CombiningAlg
         DefaultDecision defaultDecision = null;
         ErrorHandling   errorHandling   = null;
 
+        val names = new MemberNames();
         while (parser.nextToken() != JsonToken.END_OBJECT) {
-            val fieldName = parser.currentName();
+            val fieldName = names.next(parser, context, CombiningAlgorithm.class);
             if (fieldName == null) {
                 return context.reportInputMismatch(CombiningAlgorithm.class, ERROR_EXPECTED_FIELD_NAME);
             }
