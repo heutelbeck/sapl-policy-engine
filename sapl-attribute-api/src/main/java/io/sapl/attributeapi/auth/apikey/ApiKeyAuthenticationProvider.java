@@ -33,7 +33,8 @@ import java.util.Optional;
  * yields an authenticated token with the user's pdp id.
  */
 public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
-    static final String                       ERROR_NO_API_KEY = "Invalid api key.";
+    static final String                       ERROR_HASH_ALGORITHM_MISSING = "The hash algorithm for API keys is not available: %s";
+    static final String                       ERROR_NO_API_KEY             = "Invalid API key.";
     private final ApiKeyAuthenticationService service;
 
     /**
@@ -68,7 +69,7 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
                 throw new BadCredentialsException(ERROR_NO_API_KEY);
             }
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
+            throw new IllegalStateException(ERROR_HASH_ALGORITHM_MISSING.formatted(e.getMessage()), e);
         }
     }
 

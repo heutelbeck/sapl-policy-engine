@@ -86,7 +86,7 @@ public final class BundlePDPConfigurationSource implements PDPConfigurationSourc
     private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
 
     static final String ERROR_FAILED_TO_FORCE_STOP_FILE_MONITOR = "Failed to force stop file monitor.";
-    static final String ERROR_FAILED_TO_LOAD_BUNDLE             = "Failed to load bundle '{}': {}.";
+    static final String ERROR_FAILED_TO_LOAD_BUNDLE             = "Failed to load bundle '{}': {}";
     static final String ERROR_FAILED_TO_LOAD_BUNDLES            = "Failed to load bundles from directory.";
     static final String ERROR_FAILED_TO_RELOAD_BUNDLE           = "Failed to reload bundle: {}.";
     static final String ERROR_FAILED_TO_START_FILE_MONITOR      = "Failed to start file monitor for bundle directory.";

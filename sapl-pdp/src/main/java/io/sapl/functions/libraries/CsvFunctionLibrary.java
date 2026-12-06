@@ -193,7 +193,7 @@ public class CsvFunctionLibrary {
 
             Returns: Array of objects, one per data row
 
-            Example - parse user allowlist:
+            Example: Parse user allowlist
             ```sapl
             policy "example"
             permit
@@ -265,7 +265,7 @@ public class CsvFunctionLibrary {
 
             Returns: CSV string with headers
 
-            Example - generate audit log:
+            Example: Generate audit log
             ```sapl
             policy "example"
             permit

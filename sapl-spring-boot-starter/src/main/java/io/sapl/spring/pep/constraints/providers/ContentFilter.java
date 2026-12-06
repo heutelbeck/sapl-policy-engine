@@ -61,21 +61,21 @@ import tools.jackson.databind.ObjectMapper;
 @UtilityClass
 public class ContentFilter {
 
-    static final String ERROR_ACTIONS_NOT_AN_ARRAY                    = "'actions' is not an array.";
+    static final String ERROR_ACTIONS_NOT_AN_ARRAY                    = "The 'actions' field is not an array.";
     static final String ERROR_ACTION_NOT_AN_OBJECT                    = "An action in 'actions' is not an object.";
-    static final String ERROR_CONDITIONS_NOT_AN_ARRAY                 = "'conditions' not an array: %s.";
+    static final String ERROR_CONDITIONS_NOT_AN_ARRAY                 = "The 'conditions' field is not an array: %s.";
     static final String ERROR_CONSTRAINT_INVALID                      = "Not a valid constraint. Expected an object value.";
     static final String ERROR_CONSTRAINT_PATH_NOT_PRESENT             = "Error evaluating a constraint predicate. The path defined in the constraint is not present in the data.";
     static final String ERROR_CONSTRAINT_PATH_NOT_PRESENT_ENFORCEMENT = "Constraint enforcement failed. Error evaluating a constraint predicate. The path defined in the constraint is not present in the data.";
     static final String ERROR_CONVERTING_MODIFIED_OBJECT              = "Error converting modified object to original class type.";
     static final String ERROR_LENGTH_NEGATIVE_S                       = "An action's '%s' must not be negative.";
-    static final String ERROR_LENGTH_NOT_NUMBER                       = "'length' of 'blacken' action is not numeric.";
-    static final String ERROR_LENGTH_TOO_LARGE                        = "'length' of 'blacken' action exceeds the maximum permitted blacken length.";
+    static final String ERROR_LENGTH_NOT_NUMBER                       = "The 'length' of a 'blacken' action is not numeric.";
+    static final String ERROR_LENGTH_TOO_LARGE                        = "The 'length' of a 'blacken' action exceeds the maximum permitted blacken length.";
     static final String ERROR_NO_REPLACEMENT_SPECIFIED                = "The constraint indicates a text node to be replaced. However, the action does not specify a 'replacement'.";
-    static final String ERROR_PATH_NOT_TEXTUAL                        = "The constraint indicates a text node to be blackened. However, the node identified by the path is not a text note.";
+    static final String ERROR_PATH_NOT_TEXTUAL                        = "The constraint indicates a text node to be blackened. However, the node identified by the path is not a text node.";
     static final String ERROR_PREDICATE_CONDITION_INVALID             = "Not a valid predicate condition: %s.";
     static final String ERROR_PREDICATE_REGEX_INVALID                 = "Invalid regular expression '%s' in a predicate condition: %s";
-    static final String ERROR_REPLACEMENT_NOT_TEXTUAL                 = "'replacement' of 'blacken' action is not textual.";
+    static final String ERROR_REPLACEMENT_NOT_TEXTUAL                 = "The 'replacement' of a 'blacken' action is not textual.";
     static final String ERROR_UNKNOWN_ACTION_S                        = "Unknown action type: '%s'.";
     static final String ERROR_VALUE_NOT_INTEGER_S                     = "An action's '%s' is not an integer.";
     static final String ERROR_VALUE_NOT_TEXTUAL_S                     = "An action's '%s' is not textual.";

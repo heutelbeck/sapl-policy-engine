@@ -86,9 +86,10 @@ public class VaadinPep {
     private Object                                                     resource;
     private Object                                                     environment;
 
-    static final String ERROR_BUILDER_HAS_ALREADY_BEEN_BUILD_THE_BUILDER_CAN_ONLY_BE_USED_ONCE = "Builder has already been build. The builder can only be used once.";
+    static final String ERROR_BUILDER_HAS_ALREADY_BEEN_BUILD_THE_BUILDER_CAN_ONLY_BE_USED_ONCE = "The builder has already been built. It can only be used once.";
     static final String ERROR_NO_DENY_HANDLER                                                  = "You need to define at least one handler for DENY decisions.";
-    static final String ERROR_UI_NOT_PRESENT                                                   = "Unable to start subscription, UI is not present.";
+    static final String ERROR_NOT_AUTHORIZED                                                   = "You are not authorized.";
+    static final String ERROR_UI_NOT_PRESENT                                                   = "Unable to start the subscription. The UI is not present.";
 
     /**
      * This function shall execute all decision listener consumers
@@ -1075,12 +1076,12 @@ public class VaadinPep {
         }
 
         /**
-         * Calls the method onDenyNotify with the message "You are not authorized!"
+         * Calls the method onDenyNotify with the message "You are not authorized."
          *
          * @return The current instance of this LifecycleEventHandlerPepBuilder.
          */
         public L onDenyNotify() {
-            return onDenyNotify("You are not authorized!");
+            return onDenyNotify(ERROR_NOT_AUTHORIZED);
         }
 
         /**

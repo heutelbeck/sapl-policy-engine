@@ -219,7 +219,7 @@ public final class PlaygroundView extends Composite<VerticalLayout> {
     static final String ERROR_FAILED_SUBSCRIBE           = "Failed to subscribe: %s";
     static final String ERROR_INVALID_SUBSCRIPTION       = "Invalid authorization subscription.";
     static final String ERROR_MAX_TABS_REACHED           = "Maximum number of policy tabs (%d) reached.";
-    static final String ERROR_PDP_ERROR                  = "PDP ERROR - %s";
+    static final String ERROR_PDP_ERROR                  = "PDP error: %s";
     static final String ERROR_PDP_SUBSCRIPTION           = "Error in PDP subscription.";
     static final String ERROR_PERMALINK_CREATION_FAILED  = "Failed to create permalink.";
     static final String ERROR_PERMALINK_LOADING_FAILED   = "Failed to load permalink.";

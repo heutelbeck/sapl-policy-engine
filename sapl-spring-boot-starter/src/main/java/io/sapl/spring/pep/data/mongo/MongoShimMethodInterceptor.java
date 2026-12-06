@@ -231,7 +231,8 @@ public class MongoShimMethodInterceptor implements MethodInterceptor {
             return Mono.deferContextual(ctx -> applyShimAndInvokeTerminating(ctx, delegate, originalQuery, method, args)
                     .flatMap(it -> (Mono<?>) it));
         }
-        throw new UnsupportedOperationException(ERROR_UNEXPECTED_TERMINATING_RETURN_TYPE + returnType.getName());
+        throw new UnsupportedOperationException(
+                ERROR_UNEXPECTED_TERMINATING_RETURN_TYPE.formatted(returnType.getName()));
     }
 
     private static Mono<Object> applyShimAndInvokeTerminating(ContextView ctx, FindWithQuery<?> delegate,
@@ -330,7 +331,8 @@ public class MongoShimMethodInterceptor implements MethodInterceptor {
             return Mono.deferContextual(ctx -> applyShimAndInvokeWrite(ctx, rescope, capturedQuery, method, args)
                     .flatMap(it -> (Mono<?>) it));
         }
-        throw new UnsupportedOperationException(ERROR_UNEXPECTED_TERMINATING_RETURN_TYPE + returnType.getName());
+        throw new UnsupportedOperationException(
+                ERROR_UNEXPECTED_TERMINATING_RETURN_TYPE.formatted(returnType.getName()));
     }
 
     private static Mono<Object> applyShimAndInvokeWrite(ContextView ctx, Function<Query, Object> rescope,

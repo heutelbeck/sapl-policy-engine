@@ -78,17 +78,17 @@ public final class MultiDirectoryPDPConfigurationSource implements PDPConfigurat
     private static final long POLL_INTERVAL_MS        = 500;
     private static final long MONITOR_STOP_TIMEOUT_MS = 5000;
 
-    static final String ERROR_FAILED_TO_CREATE_CHILD_SOURCE          = "Failed to create child source for PDP '{}': {}.";
-    static final String ERROR_FAILED_TO_CREATE_ROOT_SOURCE           = "Failed to create root source for default PDP: {}.";
+    static final String ERROR_FAILED_TO_CREATE_CHILD_SOURCE          = "Failed to create child source for PDP '{}': {}";
+    static final String ERROR_FAILED_TO_CREATE_ROOT_SOURCE           = "Failed to create root source for default PDP: {}";
     static final String ERROR_FAILED_TO_FORCE_STOP_DIRECTORY_MONITOR = "Failed to force stop directory monitor.";
     static final String ERROR_FAILED_TO_LOAD_CONFIGURATIONS          = "Failed to load configurations from directory.";
     static final String ERROR_FAILED_TO_START_MONITOR                = "Failed to start directory monitor.";
     static final String ERROR_PATH_IS_NOT_DIRECTORY                  = "Configuration path is not a directory.";
 
-    static final String WARN_CHILD_SOURCE_CLOSE_FAILED               = "Error closing child source for PDP '{}': {}.";
-    static final String WARN_DEFAULT_SUBDIRECTORY_SHADOWS_ROOT_FILES = "Subdirectory named 'default' exists, root files will not be loaded as default PDP.";
+    static final String WARN_CHILD_SOURCE_CLOSE_FAILED               = "Error closing child source for PDP '{}': {}";
+    static final String WARN_DEFAULT_SUBDIRECTORY_SHADOWS_ROOT_FILES = "A subdirectory named 'default' exists. Root files will not be loaded as the default PDP.";
     static final String WARN_DIRECTORY_MONITOR_STOP_FAILED           = "Error stopping directory monitor.";
-    static final String WARN_DUPLICATE_PDP_ID                        = "Duplicate PDP ID '{}', skipping.";
+    static final String WARN_DUPLICATE_PDP_ID                        = "Skipping the duplicate PDP ID '{}'.";
     static final String WARN_SUBDIRECTORY_INVALID_NAME               = "Skipping subdirectory with invalid name: {}.";
     static final String WARN_SUBDIRECTORY_WITHOUT_NAME               = "Skipping subdirectory with no name: {}.";
     static final String WARN_SUBSCRIBER_THREW                        = "Configuration subscriber threw on event {}: {}";

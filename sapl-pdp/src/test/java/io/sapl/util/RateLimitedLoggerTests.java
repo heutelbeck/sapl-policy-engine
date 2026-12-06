@@ -90,7 +90,7 @@ class RateLimitedLoggerTests {
     }
 
     private static String withNote(String format, long suppressedCount, String renderedInterval) {
-        return format + WARN_MESSAGES_SUPPRESSED.formatted(suppressedCount, renderedInterval);
+        return WARN_MESSAGES_SUPPRESSED.formatted(format, suppressedCount, renderedInterval);
     }
 
     /**

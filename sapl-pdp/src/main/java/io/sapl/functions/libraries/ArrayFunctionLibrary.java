@@ -49,7 +49,7 @@ public class ArrayFunctionLibrary {
             ## Core Principles
 
             Array functions treat inputs as immutable collections and return new arrays. Equality
-            comparison uses JSON value equality - numerically equivalent but differently formatted
+            comparison uses JSON value equality. Numerically equivalent but differently formatted
             numbers (e.g., 0 versus 0.000) may not match. Empty arrays are valid inputs and follow
             mathematical conventions: empty union returns empty, empty intersection returns empty,
             sum of empty returns 0, product of empty returns 1.
@@ -209,7 +209,7 @@ public class ArrayFunctionLibrary {
 
             Returns: New array with elements in array1 but not in array2
 
-            Example - remove revoked permissions:
+            Example: Remove revoked permissions
             ```sapl
             policy "example"
             permit
@@ -251,7 +251,7 @@ public class ArrayFunctionLibrary {
 
             Returns: New array with all unique elements
 
-            Example - combine permissions from multiple sources:
+            Example: Combine permissions from multiple sources
             ```sapl
             policy "example"
             permit
@@ -317,7 +317,7 @@ public class ArrayFunctionLibrary {
 
                     Returns: New array with common elements
 
-                    Example - find shared permissions:
+                    Example: Find shared permissions
             ```sapl
             policy "example"
             permit
@@ -371,7 +371,7 @@ public class ArrayFunctionLibrary {
 
             Returns: Boolean indicating whether elements appear in order
 
-            Example - verify approval workflow sequence:
+            Example: Verify approval workflow sequence
             ```sapl
             policy "example"
             permit action == "finalize_contract";
@@ -795,7 +795,7 @@ public class ArrayFunctionLibrary {
 
             Returns: Sum of all elements
 
-            Example - enforce rate limit:
+            Example: Enforce rate limit
             ```sapl
             policy "example"
             deny action == "api_call";
@@ -1097,7 +1097,7 @@ public class ArrayFunctionLibrary {
 
             Returns: Array of all possible pairs
 
-            Example - generate permission-resource combinations:
+            Example: Generate permission-resource combinations
             ```sapl
             policy "example"
             permit

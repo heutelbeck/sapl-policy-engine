@@ -45,7 +45,7 @@ final class MongoShimSupport {
 
     static final String ERROR_ACCESS_DENIED_OBLIGATION_FAILED     = "Access Denied. A MongoDB query-rewriting obligation handler failed.";
     static final String ERROR_ACCESS_DENIED_UNSUPPORTED_OPERATION = "Access Denied. A MongoDB query-rewriting obligation is in force but the requested operation cannot be narrowed by a row-level query.";
-    static final String ERROR_UNEXPECTED_TERMINATING_RETURN_TYPE  = "Cannot enforce the query-rewriting obligation for an unexpected terminating return type: ";
+    static final String ERROR_UNEXPECTED_TERMINATING_RETURN_TYPE  = "Cannot enforce the query-rewriting obligation for an unexpected terminating return type: %s.";
 
     static final String METHOD_QUERY         = "query";
     static final String METHOD_FIND_ALL      = "findAll";

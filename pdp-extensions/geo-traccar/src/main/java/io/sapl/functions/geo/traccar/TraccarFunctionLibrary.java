@@ -43,10 +43,10 @@ import java.util.stream.Stream;
 @FunctionLibrary(name = "traccar", description = TraccarFunctionLibrary.DESCRIPTION)
 public class TraccarFunctionLibrary {
 
-    static final String DESCRIPTION = "An utility function library for extracting geometries from Traccar positions and geofences.";
+    static final String DESCRIPTION = "A utility function library for extracting geometries from Traccar positions and geofences.";
 
     static final String ERROR_CROSSES_ANTIMERIDIAN     = "The geofence crosses the antimeridian.";
-    static final String ERROR_GEOFENCE_MISSING_AREA    = "The geofence object missing the 'area' field.";
+    static final String ERROR_GEOFENCE_MISSING_AREA    = "The geofence object is missing the 'area' field.";
     static final String ERROR_GEOMETRY_PROCESSING      = "Error processing geometry: %s";
     static final String ERROR_INVALID_CIRCLE           = "Invalid circle.";
     static final String ERROR_INVALID_DISTANCE         = "The 'polylineDistance' of a geofence must be a number that is not negative.";

@@ -70,7 +70,7 @@ class DocumentCompilerTests {
             val document = DocumentCompiler.parseDocument("policy \"test\" permit");
 
             assertThat(document).satisfies(d -> assertThat(d.isInvalid()).isFalse(),
-                    d -> assertThat(d.errorMessage()).isEqualTo("OK"));
+                    d -> assertThat(d.errorMessage()).isEqualTo(DocumentCompiler.NO_ERRORS));
         }
 
         @Test
@@ -375,8 +375,8 @@ class DocumentCompilerTests {
             assertThat(failures).isEmpty();
             assertThat(documents).satisfies(
                     d -> assertThat(d).hasSize(60)
-                            .allSatisfy(document -> assertThat(document.errorMessage()).containsAnyOf("OK",
-                                    DocumentCompiler.ERROR_NESTING_TOO_DEEP, tooDeep)),
+                            .allSatisfy(document -> assertThat(document.errorMessage()).containsAnyOf(
+                                    DocumentCompiler.NO_ERRORS, DocumentCompiler.ERROR_NESTING_TOO_DEEP, tooDeep)),
                     d -> assertThat(d.getFirst().isInvalid()).isFalse());
         }
 
@@ -394,7 +394,7 @@ class DocumentCompilerTests {
             val beyond  = "policy \"x\" permit var y = " + start.repeat(depth + 1) + content + end.repeat(depth + 1)
                     + ";";
 
-            assertThat(DocumentCompiler.parseDocument(atLimit).errorMessage()).isEqualTo("OK");
+            assertThat(DocumentCompiler.parseDocument(atLimit).errorMessage()).isEqualTo(DocumentCompiler.NO_ERRORS);
             assertThat(DocumentCompiler.parseDocument(beyond).errorMessage())
                     .isEqualTo(DocumentCompiler.ERROR_NESTING_TOO_DEEP);
         }

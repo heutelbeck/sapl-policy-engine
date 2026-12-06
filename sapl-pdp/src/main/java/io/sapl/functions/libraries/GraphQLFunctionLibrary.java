@@ -68,28 +68,28 @@ public class GraphQLFunctionLibrary {
             var gql = graphql.validateQuery(resource.query, resource."schema");
 
             // Access properties directly
-            gql.valid;                  // boolean - query validity
-            gql.fields;                 // array - all field names
-            gql.depth;                  // integer - maximum nesting depth
-            gql.operation;              // string - operation type (query/mutation/subscription)
-            gql.complexity;             // integer - complexity score
+            gql.valid;                  // boolean: query validity
+            gql.fields;                 // array: all field names
+            gql.depth;                  // integer: maximum nesting depth
+            gql.operation;              // string: operation type (query/mutation/subscription)
+            gql.complexity;             // integer: complexity score
 
             // Security metrics
-            gql.security.aliasCount;             // integer - aliased field count
-            gql.security.batchingScore;          // integer - batching attack indicator
-            gql.security.maxPaginationLimit;     // integer - highest pagination limit
-            gql.security.hasCircularFragments;   // boolean - circular fragment detection
-            gql.security.isIntrospection;        // boolean - introspection query
-            gql.security.directiveCount;         // integer - directive count
-            gql.security.directivesPerField;     // number - average directives per field
+            gql.security.aliasCount;             // integer: aliased field count
+            gql.security.batchingScore;          // integer: batching attack indicator
+            gql.security.maxPaginationLimit;     // integer: highest pagination limit
+            gql.security.hasCircularFragments;   // boolean: circular fragment detection
+            gql.security.isIntrospection;        // boolean: introspection query
+            gql.security.directiveCount;         // integer: directive count
+            gql.security.directivesPerField;     // number: average directives per field
 
             // AST details
-            gql.ast.operationName;      // string - operation name
-            gql.ast.types;              // array - types used
-            gql.ast.variables;          // object - variable definitions
-            gql.ast.arguments;          // object - field arguments
-            gql.ast.fragments;          // object - fragment definitions
-            gql.ast.directives;         // array - directive details
+            gql.ast.operationName;      // string: operation name
+            gql.ast.types;              // array: types used
+            gql.ast.variables;          // object: variable definitions
+            gql.ast.arguments;          // object: field arguments
+            gql.ast.fragments;          // object: fragment definitions
+            gql.ast.directives;         // array: directive details
             ```
 
             ## Functions
@@ -206,7 +206,7 @@ public class GraphQLFunctionLibrary {
 
             ## Multiple operations
 
-            A document may declare several named operations; the one executed is chosen at request time by the
+            A document may declare several named operations. The one executed is chosen at request time by the
             `operationName` parameter, which this analysis does not observe. The security metrics (`depth`, `fields`,
             `complexity`, `security.*`) therefore describe the worst case across every operation in the document: the
             maximum depth and pagination limit, the union of all field names, and the logical OR of the introspection

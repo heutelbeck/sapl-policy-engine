@@ -93,7 +93,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
     static final String ERROR_DIRECTORY_MISSING                    = "Policy directory for PDP '{}' is missing: '{}'. Every decision is INDETERMINATE until the directory exists with a valid configuration. Decisions resume automatically once it is created.";
     static final String ERROR_FAILED_TO_FORCE_STOP_FILE_MONITOR    = "Failed to force stop file monitor.";
     static final String ERROR_FAILED_TO_LOAD_INITIAL_CONFIGURATION = "The configuration for PDP '{}' could not be loaded: {}. Every decision is INDETERMINATE until a valid configuration is in place. Decisions resume automatically once it is corrected.";
-    static final String ERROR_FAILED_TO_RELOAD_CONFIGURATION       = "Failed to reload configuration for PDP '{}': {}.";
+    static final String ERROR_FAILED_TO_RELOAD_CONFIGURATION       = "Failed to reload configuration for PDP '{}': {}";
     static final String ERROR_FAILED_TO_START_FILE_MONITOR         = "Failed to start file monitor for configuration directory: '%s'.";
     static final String ERROR_PATH_IS_NOT_DIRECTORY                = "Configuration path is not a directory: '%s'.";
 
@@ -298,7 +298,7 @@ public final class DirectoryPDPConfigurationSource implements PDPConfigurationSo
             }
             if (Files.isDirectory(directoryPath)) {
                 if (directoryPresent.compareAndSet(false, true)) {
-                    log.info("Directory for PDP '{}' reappeared; reloading configuration.", pdpId);
+                    log.info("Directory for PDP '{}' reappeared. Reloading configuration.", pdpId);
                     handleFileChange(directoryPath.toFile());
                 }
                 return;

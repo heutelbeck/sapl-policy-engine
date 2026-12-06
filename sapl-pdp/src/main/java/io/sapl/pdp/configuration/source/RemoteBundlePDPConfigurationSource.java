@@ -101,7 +101,7 @@ public final class RemoteBundlePDPConfigurationSource implements PDPConfiguratio
     static final String ERROR_SEQUENCE_STORE_NULL     = "The sequenceStore must not be null.";
     static final String ERROR_UNEXPECTED_NOT_MODIFIED = "Server returned 304 for '%s' without a matching conditional request.";
 
-    static final String WARN_BUNDLE_REJECTED                   = "Rejected remote bundle for pdpId '{}': {}.";
+    static final String WARN_BUNDLE_REJECTED                   = "Rejected remote bundle for pdpId '{}': {}";
     static final String WARN_CREDENTIAL_WITHHELD_CROSS_ORIGIN  = "Withholding the configured auth credential from '{}' because it is not on the bundle source origin '{}'. A credential is only ever sent to the configured origin.";
     static final String WARN_EXPIRED_NO_CONTACT                = "Remote bundle for pdpId '{}' had no successful contact for over {}. Failing closed and dropping the last-good configuration.";
     static final String WARN_FETCH_FAILED                      = "Fetch failed for '{}' (retry #{}): {}";

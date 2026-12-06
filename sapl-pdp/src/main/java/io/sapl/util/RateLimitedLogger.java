@@ -20,6 +20,7 @@ package io.sapl.util;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -63,7 +64,7 @@ import lombok.val;
 public final class RateLimitedLogger {
 
     static final String ERROR_INTERVAL_NOT_POSITIVE = "The interval must be positive, got %s.";
-    static final String WARN_MESSAGES_SUPPRESSED    = " Similar messages suppressed since the last one: %d (interval %s).";
+    static final String WARN_MESSAGES_SUPPRESSED    = "%s Similar messages suppressed since the last one: %d (interval %s).";
 
     private static final long NANOS_PER_MILLISECOND = 1_000_000L;
 
@@ -165,7 +166,9 @@ public final class RateLimitedLogger {
         }
         val suppressedCount = suppressed.getAndSet(0);
         if (suppressedCount > 0) {
-            level.accept(format + WARN_MESSAGES_SUPPRESSED.formatted(suppressedCount, renderedInterval), arguments);
+            level.accept(
+                    String.format(Locale.ROOT, WARN_MESSAGES_SUPPRESSED, format, suppressedCount, renderedInterval),
+                    arguments);
         } else {
             level.accept(format, arguments);
         }

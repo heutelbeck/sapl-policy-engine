@@ -44,8 +44,9 @@ public class DocumentCompiler {
     static final String ERROR_DOCUMENT_TOO_LARGE   = "Parsing of SAPL document failed: document exceeds the maximum size of %d bytes.";
     static final String ERROR_NESTING_TOO_DEEP     = "Parsing of SAPL document failed: document nesting is too deep.";
     static final String ERROR_PARSING_AST_NULL     = "Parsing of SAPL document failed: AST was null.";
-    static final String ERROR_PARSING_FAILED       = "Parsing of SAPL document failed: %s.";
-    static final String ERROR_SYNTAX               = "line %d:%d %s";
+    static final String ERROR_PARSING_FAILED       = "Parsing of SAPL document failed: %s";
+    static final String ERROR_SYNTAX               = "Syntax error at line %d, column %d: %s";
+    static final String NO_ERRORS                  = "OK";
 
     /**
      * Maximum size of a SAPL document the engine will compile. Shared with the
@@ -120,7 +121,7 @@ public class DocumentCompiler {
     private String buildErrorMessage(List<String> syntaxErrors, List<ValidationError> validationErrors,
             Exception astException) {
         if (syntaxErrors.isEmpty() && validationErrors.isEmpty()) {
-            return "OK";
+            return NO_ERRORS;
         }
 
         val messages = new ArrayList<String>();
@@ -130,7 +131,7 @@ public class DocumentCompiler {
             messages.add(astException.getMessage());
         }
 
-        return String.join("; ", messages);
+        return String.join("\n", messages);
     }
 
     private ParseResult parseWithErrors(String input) {

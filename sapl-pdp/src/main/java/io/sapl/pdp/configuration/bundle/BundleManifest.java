@@ -128,7 +128,7 @@ public record BundleManifest(
     /** Filename for the manifest within the bundle. */
     public static final String MANIFEST_FILENAME = ".sapl-manifest.json";
 
-    static final String MIGRATION_GUIDANCE = "The configurationId moved to the bundle manifest; rebuild the bundle with SAPL 5.0.0 or later.";
+    static final String MIGRATION_GUIDANCE = "The configurationId moved to the bundle manifest. Rebuild the bundle with SAPL 5.0.0 or later.";
 
     static final String ERROR_ATTRIBUTION_MISSING = "Manifest is missing required field 'attribution'. "
             + MIGRATION_GUIDANCE;

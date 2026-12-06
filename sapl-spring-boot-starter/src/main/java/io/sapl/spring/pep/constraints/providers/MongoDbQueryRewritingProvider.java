@@ -119,8 +119,8 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
 
     private static final JsonMapper STRICT_JSON = JsonMapper.builder().build();
 
-    static final String ERROR_NON_JSON_CONDITION    = "mongo:queryRewriting condition is not strict JSON: %s";
-    static final String ERROR_UNBUILDABLE_CRITERION = "mongo:queryRewriting typed criterion is malformed and cannot be built: %s";
+    static final String ERROR_NON_JSON_CONDITION    = "The mongo:queryRewriting condition is not strict JSON: %s";
+    static final String ERROR_UNBUILDABLE_CRITERION = "The mongo:queryRewriting typed criterion is malformed and cannot be built: %s";
 
     @Override
     public List<ScopedConstraintHandler> getConstraintHandlers(Value constraint, Set<SignalType> supportedSignals) {
