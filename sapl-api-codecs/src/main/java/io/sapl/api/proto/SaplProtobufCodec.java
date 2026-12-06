@@ -87,11 +87,14 @@ public class SaplProtobufCodec {
     static final int    MAX_VALUE_DEPTH                         = ValueJsonMarshaller.MAX_DEPTH;
     static final String ERROR_DUPLICATE_DECISION_ID             = "Duplicate subscription id in multi-decision payload: %s.";
     static final String ERROR_DUPLICATE_SUBSCRIPTION_ID         = "Duplicate subscription id in multi-subscription payload.";
+    static final String ERROR_FIELD_TWICE                       = "The field %d is given twice in a protobuf message.";
     static final String ERROR_INVALID_NUMBER                    = "Malformed or out-of-bounds number value in protobuf payload.";
     static final String ERROR_MAX_DEPTH_EXCEEDED                = "Protobuf value nesting exceeds the maximum depth of %d.";
     static final String ERROR_MAX_MULTI_SUBSCRIPTION_COUNT      = "Maximum multi-subscription count must be positive.";
+    static final String ERROR_MEMBER_TWICE                      = "An object has a member twice.";
     static final String ERROR_MULTI_SUBSCRIPTION_COUNT_EXCEEDED = "Multi-subscription exceeds the maximum of %d entries.";
     static final String ERROR_SECRETS_NOT_OBJECT                = "The secrets of an authorization subscription must be an object.";
+    static final String ERROR_VALUE_FIELDS                      = "A protobuf value has more than one field.";
 
     // AuthorizationSubscription field numbers
     private static final int SUBSCRIPTION_SUBJECT     = 1;
@@ -166,9 +169,16 @@ public class SaplProtobufCodec {
 
     private static Value readValueFields(CodedInputStream input, int depth) throws IOException {
         Value result = Value.UNDEFINED;
+        var   given  = false;
         while (!input.isAtEnd()) {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
+            if (fieldNumber >= VALUE_NULL && fieldNumber <= VALUE_ERROR) {
+                if (given) {
+                    throw new IOException(ERROR_VALUE_FIELDS);
+                }
+                given = true;
+            }
             result = switch (fieldNumber) {
             case VALUE_NULL      -> {
                 input.skipRawBytes(input.readRawVarint32());
@@ -219,16 +229,41 @@ public class SaplProtobufCodec {
     private static ObjectValue readObjectValue(CodedInputStream input, int depth) throws IOException {
         val limit   = input.pushLimit(input.readRawVarint32());
         val builder = ObjectValue.builder();
+        var entries = 0;
         while (!input.isAtEnd()) {
             val tag = input.readTag();
             if (getTagFieldNumber(tag) == OBJECT_FIELDS) {
                 readMapEntry(input, builder, depth);
+                entries++;
             } else {
                 input.skipField(tag);
             }
         }
         input.popLimit(limit);
-        return builder.build();
+        return withEveryEntry(builder.build(), entries);
+    }
+
+    // An object with fewer entries than were read was given a key twice.
+    private static ObjectValue withEveryEntry(ObjectValue object, int entries) throws IOException {
+        if (object.size() != entries) {
+            throw new IOException(ERROR_MEMBER_TWICE);
+        }
+        return object;
+    }
+
+    // A field that is not repeated is given at most once. Protobuf would let the
+    // later one win, so that two readers of one payload could act on different
+    // values. In every message read here the fields 1 to lastSingular are not
+    // repeated.
+    private static int once(int given, int fieldNumber, int lastSingular) throws IOException {
+        if (fieldNumber < 1 || fieldNumber > lastSingular) {
+            return given;
+        }
+        val bit = 1 << fieldNumber;
+        if ((given & bit) != 0) {
+            throw new IOException(ERROR_FIELD_TWICE.formatted(fieldNumber));
+        }
+        return given | bit;
     }
 
     private static void readMapEntry(CodedInputStream input, ObjectValue.Builder builder, int depth)
@@ -236,9 +271,11 @@ public class SaplProtobufCodec {
         val    limit = input.pushLimit(input.readRawVarint32());
         String key   = "";
         Value  value = Value.UNDEFINED;
+        var    given = 0;
         while (!input.isAtEnd()) {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
+            given = once(given, fieldNumber, MAP_ENTRY_VALUE);
             switch (fieldNumber) {
             case MAP_ENTRY_KEY   -> key = input.readStringRequireUtf8();
             case MAP_ENTRY_VALUE -> value = readEmbeddedValue(input, depth);
@@ -252,9 +289,11 @@ public class SaplProtobufCodec {
     private static ErrorValue readErrorValue(CodedInputStream input) throws IOException {
         val limit   = input.pushLimit(input.readRawVarint32());
         var message = "";
+        var given   = 0;
         while (!input.isAtEnd()) {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
+            given = once(given, fieldNumber, ERROR_MESSAGE);
             if (fieldNumber == ERROR_MESSAGE) {
                 message = input.readStringRequireUtf8();
             } else {
@@ -395,10 +434,11 @@ public class SaplProtobufCodec {
         Value       resource    = Value.UNDEFINED;
         Value       environment = Value.UNDEFINED;
         ObjectValue secrets     = Value.EMPTY_OBJECT;
-
+        var         given       = 0;
         while (!input.isAtEnd()) {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
+            given = once(given, fieldNumber, SUBSCRIPTION_SECRETS);
             switch (fieldNumber) {
             case SUBSCRIPTION_SUBJECT     -> subject = readEmbeddedValue(input, 0);
             case SUBSCRIPTION_ACTION      -> action = readEmbeddedValue(input, 0);
@@ -416,14 +456,16 @@ public class SaplProtobufCodec {
     private static ObjectValue readSecrets(CodedInputStream input) throws IOException {
         val limit   = input.pushLimit(input.readRawVarint32());
         val builder = ObjectValue.builder();
+        var entries = 0;
         while (!input.isAtEnd()) {
             if (getTagFieldNumber(input.readTag()) != OBJECT_FIELDS) {
                 throw new IOException(ERROR_SECRETS_NOT_OBJECT);
             }
             readMapEntry(input, builder, 1);
+            entries++;
         }
         input.popLimit(limit);
-        return builder.build();
+        return withEveryEntry(builder.build(), entries);
     }
 
     private static void writeAuthorizationSubscriptionFields(AuthorizationSubscription sub, CodedOutputStream output)
@@ -519,10 +561,11 @@ public class SaplProtobufCodec {
         ArrayValue obligations = Value.EMPTY_ARRAY;
         ArrayValue advice      = Value.EMPTY_ARRAY;
         Value      resource    = Value.UNDEFINED;
-
+        var        given       = 0;
         while (!input.isAtEnd()) {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
+            given = once(given, fieldNumber, DECISION_RESOURCE);
             switch (fieldNumber) {
             case DECISION_DECISION    -> decision = readDecision(input);
             case DECISION_OBLIGATIONS -> obligations = readArrayValue(input, 0);
@@ -676,9 +719,11 @@ public class SaplProtobufCodec {
         val                       limit = input.pushLimit(input.readRawVarint32());
         String                    id    = "";
         AuthorizationSubscription sub   = EMPTY_SUBSCRIPTION;
+        var                       given = 0;
         while (!input.isAtEnd()) {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
+            given = once(given, fieldNumber, ID_SUB_SUBSCRIPTION);
             switch (fieldNumber) {
             case ID_SUB_ID           -> id = input.readStringRequireUtf8();
             case ID_SUB_SUBSCRIPTION -> sub = readEmbeddedSubscription(input);
@@ -779,11 +824,13 @@ public class SaplProtobufCodec {
 
     private static IdentifiableAuthorizationDecision readIdAndDecisionFields(CodedInputStream input)
             throws IOException {
-        String                id  = "";
-        AuthorizationDecision dec = AuthorizationDecision.INDETERMINATE;
+        String                id    = "";
+        AuthorizationDecision dec   = AuthorizationDecision.INDETERMINATE;
+        var                   given = 0;
         while (!input.isAtEnd()) {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
+            given = once(given, fieldNumber, ID_DEC_DECISION);
             switch (fieldNumber) {
             case ID_DEC_ID       -> id = input.readStringRequireUtf8();
             case ID_DEC_DECISION -> dec = readEmbeddedDecision(input);

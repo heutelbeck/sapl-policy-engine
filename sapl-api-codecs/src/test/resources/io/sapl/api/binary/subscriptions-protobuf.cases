@@ -2,9 +2,11 @@ Authorization subscriptions in protobuf, as the RSocket API receives them.
 
 The message is AuthorizationSubscription of sapl_types.proto. Every part may be missing: a missing
 subject, action, resource or environment is undefined, missing secrets are empty. A value without
-any field set is undefined, and of several fields of a value the last one counts. Unknown fields
-are skipped, except in the secrets, which must hold object entries and nothing else. A number is
-a decimal text.
+any field set is undefined. A value has at most one field, and a field that is not repeated, such
+as a part, the key or the value of an object entry or the message of an error, is given at most
+once, otherwise the payload is malformed. A key given twice in an object or in the secrets refuses
+the payload (member twice). Unknown fields are skipped, except in the secrets, which must hold
+object entries and nothing else. A number is a decimal text.
 
 A number is valid if and only if the value model can represent it: at most 1000 digits in the
 coefficient and a scale of at most 1000 in magnitude, after the scale is fitted exactly. A number
@@ -107,21 +109,13 @@ secrets: {}
 === a value with two fields
 0a 05 22 01 61 10 01                // subject, text "a", then true
 ---
-subject: true
-action: undefined
-resource: undefined
-environment: undefined
-secrets: {}
+refused: malformed
 
 === a part given twice
 0a 03 22 01 61                      // subject "a"
 0a 00                               // subject without any field
 ---
-subject: undefined
-action: undefined
-resource: undefined
-environment: undefined
-secrets: {}
+refused: malformed
 
 === unknown fields of every wire type
 0a 05 22 01 61 48 01                // subject "a" with an unknown varint field
@@ -159,11 +153,22 @@ secrets: {}
    0a 0f 0a 04 72 6f 6c 65 12 07 22 05 67 75 65 73 74   // "role": "guest"
    0a 0f 0a 04 72 6f 6c 65 12 07 22 05 61 64 6d 69 6e   // "role": "admin"
 ---
-subject: {"role":"admin"}
-action: undefined
-resource: undefined
-environment: undefined
-secrets: {}
+refused: member twice
+
+=== the key of an object entry given twice
+0a 0e 32 0c 0a 0a 0a 01 61 0a 01 62 12 02 10 01    // subject, object with one entry: key "a", key "b", true
+---
+refused: malformed
+
+=== the value of an object entry given twice
+0a 0f 32 0d 0a 0b 0a 01 61 12 02 10 01 12 02 10 00 // subject, object with one entry: key "a", true, false
+---
+refused: malformed
+
+=== the message of an error given twice
+0a 08 42 06 0a 01 61 0a 01 62       // subject, error with the messages "a" and "b"
+---
+refused: malformed
 
 === a boolean written as 2
 0a 02 10 02
@@ -233,11 +238,7 @@ secrets: {}
    0a 08 0a 01 6b 12 03 22 01 78    // "k": "x"
    0a 08 0a 01 6b 12 03 22 01 79    // "k": "y"
 ---
-subject: undefined
-action: undefined
-resource: undefined
-environment: undefined
-secrets: {"k":"y"}
+refused: member twice
 
 === a secrets entry whose length takes a byte more than it needs
 2a 0b

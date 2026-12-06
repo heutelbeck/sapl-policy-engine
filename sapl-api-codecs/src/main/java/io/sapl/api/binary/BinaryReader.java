@@ -19,6 +19,7 @@ package io.sapl.api.binary;
 
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.INVALID_NUMBER;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.MALFORMED;
+import static io.sapl.api.binary.SaplBinaryFormatException.Reason.MEMBER_TWICE;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.SECRETS_NOT_AN_OBJECT;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.TOO_DEEP;
 
@@ -338,6 +339,7 @@ final class BinaryReader {
         }
         val frame = nextFrame();
         frame.remaining = count;
+        frame.count     = count;
         frame.start     = scratchSize;
         if (isObject) {
             frame.builder = ObjectValue.builder();
@@ -347,13 +349,20 @@ final class BinaryReader {
         return null;
     }
 
-    /** The array or object of a frame, from its elements or its builder. */
-    private Value close(Frame frame) {
+    /**
+     * The array or object of a frame, from its elements or its builder. An object
+     * with fewer entries than announced was given a key twice.
+     */
+    private Value close(Frame frame) throws SaplBinaryFormatException {
         val builder = frame.builder;
         if (builder != null) {
             frame.builder = null;
             frame.key     = null;
-            return builder.build();
+            val object = builder.build();
+            if (object.size() != frame.count) {
+                throw new SaplBinaryFormatException(MEMBER_TWICE);
+            }
+            return object;
         }
         val elements = Arrays.copyOfRange(scratch, frame.start, scratchSize);
         Arrays.fill(scratch, frame.start, scratchSize, null);
@@ -384,13 +393,14 @@ final class BinaryReader {
     }
 
     /**
-     * An array or object being read: how many elements or entries it still
-     * awaits, where its elements start on the scratch stack, and for an object
+     * An array or object being read: how many elements or entries it has and
+     * still awaits, where its elements start on the scratch stack, and for an object
      * its builder and the key of the entry being read. A frame is reused for
      * every array or object at its depth.
      */
     private static final class Frame {
         private int                           remaining;
+        private int                           count;
         private int                           start;
         private ObjectValue.@Nullable Builder builder;
         private @Nullable String              key;

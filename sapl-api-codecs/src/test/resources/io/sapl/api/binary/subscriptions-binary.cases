@@ -6,6 +6,7 @@ is the version of the format, the length of the text region, the region with all
 and the structure: subject, action, resource, environment and secrets, one value each. A value is
 one tag byte, followed by what the tag needs; a text names the next bytes of the region. The
 secrets must be an object. Nothing may follow, and every byte of the region must belong to a text.
+A key given twice in an object refuses the payload (member twice).
 Arrays and objects nest at most 500 deep, the secrets object at depth 1.
 
 A number is valid if and only if the value model can represent it: at most 1000 digits in the
@@ -130,17 +131,13 @@ resource: null
 environment: undefined
 secrets: {}
 
-=== a key authored twice keeps its first position and the last value
+=== a key given twice in an object
 00 03 61 62 61                  // region "aba", the keys in order
 00 00
 63 01 81 01 82 01 83            // resource {"a":1,"b":2,"a":3}
 00 60
 ---
-subject: undefined
-action: undefined
-resource: {"a":3,"b":2}
-environment: undefined
-secrets: {}
+refused: member twice
 
 === characters outside ASCII
 00 06 c3 a9 f0 9f 98 80         // region

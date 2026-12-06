@@ -2,8 +2,9 @@ Multi-subscriptions in protobuf, as the RSocket API receives them.
 
 The message is MultiAuthorizationSubscription of sapl_types.proto: a list of entries, each with an
 id and a subscription. A missing id is empty, and an entry without a subscription has all parts
-undefined. An id is neither empty nor blank, and no id occurs twice. At most 256 entries are
-allowed. Each subscription follows the rules of subscriptions-protobuf.cases.
+undefined. An entry gives its id and its subscription at most once. An id is neither empty nor
+blank, and no id occurs twice. At most 256 entries are allowed. Each subscription follows the
+rules of subscriptions-protobuf.cases.
 
 A number is valid if and only if the value model can represent it: at most 1000 digits in the
 coefficient and a scale of at most 1000 in magnitude, after the scale is fitted exactly. A number
@@ -49,6 +50,11 @@ refused: blank id
 0a 03 0a 01 61
 ---
 refused: duplicate id
+
+=== an entry with its id given twice
+0a 06 0a 01 61 0a 01 62
+---
+refused: malformed
 
 === an entry whose subscription is malformed
 0a 07 0a 01 61 12 02 08 01

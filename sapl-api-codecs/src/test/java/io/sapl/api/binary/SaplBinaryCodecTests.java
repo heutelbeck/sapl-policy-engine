@@ -156,6 +156,7 @@ class SaplBinaryCodecTests {
             return WireCases.field(vector.expectation(), "refused").map(reason -> switch (reason) {
             case "malformed"              -> MALFORMED;
             case "invalid number"         -> INVALID_NUMBER;
+            case "member twice"           -> Reason.MEMBER_TWICE;
             case "too deep"               -> TOO_DEEP;
             case "secrets not an object"  -> Reason.SECRETS_NOT_AN_OBJECT;
             case "too many subscriptions" -> TOO_MANY_SUBSCRIPTIONS;

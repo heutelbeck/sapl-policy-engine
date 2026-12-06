@@ -142,8 +142,8 @@ cannot be true, since every element takes at least one byte, and refuses the pay
 reader never reserves memory for a count beyond what the bytes left could hold, and never
 multiplies counts across levels.
 
-**Duplicate keys.** When a key occurs twice in an object, the later value wins and the key keeps
-its first position, as in the JSON and protobuf readers.
+**Duplicate keys.** An object that gives a key twice refuses the payload (member twice), as in the
+JSON and protobuf readers.
 
 ### Wire objects
 
@@ -218,8 +218,8 @@ it is cut off anywhere, if anything follows its end,
 if the region is not UTF-8 or a text does not start and end at a character boundary, if a text
 reaches beyond the region or the region holds bytes no text names, if a tag is unknown, if a count
 reaches beyond the payload, or if a varint is longer than ten bytes or beyond 64 bits. Further
-refusals are **invalid number**, **too deep**, **secrets not an object**, **too many
-subscriptions**, and a **blank or repeated id**. The node answers a refused request with the
+refusals are **invalid number**, **member twice** for an object that gives a key twice, **too
+deep**, **secrets not an object**, **too many subscriptions**, and a **blank or repeated id**. The node answers a refused request with the
 RSocket error `INVALID` and the message `Bad request`, as for protobuf.
 
 The format carries no checksum; the integrity of a payload is the job of the transport (TLS).

@@ -36,6 +36,7 @@ public final class SaplBinaryFormatException extends IOException {
     static final String ERROR_BLANK_SUBSCRIPTION_ID     = "A subscription id must not be empty or blank.";
     static final String ERROR_DUPLICATE_SUBSCRIPTION_ID = "A subscription id is used twice.";
     static final String ERROR_INVALID_NUMBER            = "A number is malformed or out of range.";
+    static final String ERROR_MEMBER_TWICE              = "An object has a member twice.";
     static final String ERROR_MALFORMED                 = "The payload is not a SAPL binary payload of the expected kind.";
     static final String ERROR_SECRETS_NOT_AN_OBJECT     = "The secrets of a subscription must be an object.";
     static final String ERROR_TOO_DEEP                  = "Arrays and objects are nested too deeply.";
@@ -54,6 +55,8 @@ public final class SaplBinaryFormatException extends IOException {
         MALFORMED(ERROR_MALFORMED),
         /** A number is beyond the limits of the value model. */
         INVALID_NUMBER(ERROR_INVALID_NUMBER),
+        /** An object gives a key twice. */
+        MEMBER_TWICE(ERROR_MEMBER_TWICE),
         /** Arrays and objects are nested more than 500 deep. */
         TOO_DEEP(ERROR_TOO_DEEP),
         /** The secrets of a subscription are not an object. */
