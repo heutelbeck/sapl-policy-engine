@@ -663,11 +663,6 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         }
 
         /**
-         * Build the {@link RSocketRemotePolicyDecisionPoint}.
-         *
-         * @return a new instance
-         */
-        /**
          * Seals the secrets of each subscription to the public key of the PDP
          * before sending it, so only the PDP can read them. Secrets that are
          * already sealed are sent as given. Without this option secrets are sent
@@ -684,6 +679,11 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
             return this;
         }
 
+        /**
+         * Build the {@link RSocketRemotePolicyDecisionPoint}.
+         *
+         * @return a new instance
+         */
         public RSocketRemotePolicyDecisionPoint build() {
             if (setupPayloadMono != null && !secure) {
                 if (!allowInsecureTransport) {

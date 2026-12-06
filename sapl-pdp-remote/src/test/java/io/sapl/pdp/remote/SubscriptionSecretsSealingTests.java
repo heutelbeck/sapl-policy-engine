@@ -24,7 +24,6 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
 import java.time.Duration;
-import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -167,21 +166,22 @@ class SubscriptionSecretsSealingTests {
     }
 
     static Stream<Arguments> unusableKeys() throws JOSEException {
-        val                                    ed25519   = new OctetKeyPairGenerator(Curve.Ed25519).keyID("k")
-                .generate().toPublicJWK();
-        val                                    withoutId = new OctetKeyPairGenerator(Curve.X25519).generate()
-                .toPublicJWK();
-        val                                    keys      = List.of(
-                arguments("null", null, SubscriptionSealing.ERROR_KEY_NULL),
-                arguments("not X25519", ed25519, SubscriptionSealing.ERROR_KEY_NOT_X25519),
-                arguments("without key id", withoutId, SubscriptionSealing.ERROR_KEY_WITHOUT_ID));
-        final Consumer<@Nullable OctetKeyPair> http      = key -> RemotePolicyDecisionPoint.builder().http()
-                .sealSecretsWith(key);
-        final Consumer<@Nullable OctetKeyPair> rsocket   = key -> RemotePolicyDecisionPoint.builder().rsocket()
-                .sealSecretsWith(key);
-        return keys.stream().map(Arguments::get)
-                .flatMap(key -> Stream.of(arguments("HTTP, " + key[0], http, key[1], key[2]),
-                        arguments("RSocket, " + key[0], rsocket, key[1], key[2])));
+        val ed25519   = new OctetKeyPairGenerator(Curve.Ed25519).keyID("k").generate().toPublicJWK();
+        val withoutId = new OctetKeyPairGenerator(Curve.X25519).generate().toPublicJWK();
+        return Stream
+                .of(onBothClients("null", null, SubscriptionSealing.ERROR_KEY_NULL),
+                        onBothClients("not X25519", ed25519, SubscriptionSealing.ERROR_KEY_NOT_X25519),
+                        onBothClients("without key id", withoutId, SubscriptionSealing.ERROR_KEY_WITHOUT_ID))
+                .flatMap(Function.identity());
+    }
+
+    private static Stream<Arguments> onBothClients(String name, @Nullable OctetKeyPair key, String message) {
+        final Consumer<@Nullable OctetKeyPair> http    = unusable -> RemotePolicyDecisionPoint.builder().http()
+                .sealSecretsWith(unusable);
+        final Consumer<@Nullable OctetKeyPair> rsocket = unusable -> RemotePolicyDecisionPoint.builder().rsocket()
+                .sealSecretsWith(unusable);
+        return Stream.of(arguments("HTTP, " + name, http, key, message),
+                arguments("RSocket, " + name, rsocket, key, message));
     }
 
     private static AuthorizationSubscription subscription(ObjectValue secrets) {

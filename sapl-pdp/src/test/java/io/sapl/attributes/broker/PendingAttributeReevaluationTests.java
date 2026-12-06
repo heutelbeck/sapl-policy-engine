@@ -231,13 +231,14 @@ class PendingAttributeReevaluationTests {
                     pip.emit(releasedB);
                 }
                 val finalResult = requireNonNull(completed.get(5, TimeUnit.SECONDS).result());
+                val finalVote   = requireNonNull(finalResult.vote());
                 assertThat(finalResult.attributeDependencies().invocations()).containsOnly(a);
-                assertThat(finalResult.vote().authorizationDecision().decision()).isEqualTo(expected);
+                assertThat(finalVote.authorizationDecision().decision()).isEqualTo(expected);
                 assertThat(terminations).isEmpty();
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(pip.closed).hasValue(1));
                 assertThat(withoutB)
                         .as("A must make pending B unnecessary. Decisions before B: %s. After releasing B: %s.",
-                                decisionsBeforeB, finalResult.vote().authorizationDecision().decision())
+                                decisionsBeforeB, finalVote.authorizationDecision().decision())
                         .isNotNull().satisfies(evaluation -> {
                             assertThat(evaluation.inputs()).hasEntrySatisfying(a,
                                     input -> assertThat(input.value()).isEqualTo(changedA));
