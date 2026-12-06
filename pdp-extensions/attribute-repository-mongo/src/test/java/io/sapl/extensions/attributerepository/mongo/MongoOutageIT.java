@@ -31,7 +31,7 @@ import io.sapl.api.model.Value;
 import lombok.val;
 
 @DisplayName("MongoDB that goes down")
-class MongoOutageTests {
+class MongoOutageIT {
 
     private static final Duration WITHIN_SECONDS = Duration.ofSeconds(15);
     private static final String   PDP_ID         = "default";

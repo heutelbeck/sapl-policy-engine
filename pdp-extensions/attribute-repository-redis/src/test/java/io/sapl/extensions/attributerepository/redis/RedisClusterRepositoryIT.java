@@ -63,7 +63,7 @@ import lombok.val;
  * their cluster bus needs no TLS.
  */
 @DisplayName("Persistent attribute repository on a Redis Cluster")
-class RedisClusterRepositoryTests {
+class RedisClusterRepositoryIT {
 
     private static final int           MASTERS   = 3;
     private static final int           SLOTS     = 16_384;

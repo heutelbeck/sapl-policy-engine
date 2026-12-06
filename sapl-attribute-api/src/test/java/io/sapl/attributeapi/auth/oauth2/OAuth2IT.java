@@ -50,7 +50,7 @@ import io.sapl.attributeapi.AttributeApiTestApplication;
 @Testcontainers
 @AutoConfigureMockMvc
 @DisabledOnOs(OS.WINDOWS)
-class OAuth2Tests {
+class OAuth2IT {
 
     @Container
     static KeycloakContainer keycloak = createKeycloakContainer();
