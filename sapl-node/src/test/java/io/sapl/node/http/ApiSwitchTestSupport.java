@@ -39,12 +39,12 @@ import lombok.val;
  */
 abstract class ApiSwitchTestSupport {
 
-    static final String ATTRIBUTE_PATH  = "/api/attributes/test.value";
+    static final String ATTRIBUTE_PATH  = "/api/attributes/write";
     static final String AUTHZEN_PATH    = "/access/v1/evaluation";
     static final String DECIDE_ONCE     = "/api/pdp/decide-once";
     static final String API_DOCS        = "/v3/api-docs";
     static final String ATTRIBUTE_VALUE = """
-            { "value": 1 }""";
+            { "operations": [{ "name": "test.value", "value": 1 }] }""";
     static final String SUBSCRIPTION    = """
             { "subject": "alice", "action": "read", "resource": "file" }""";
     static final String EVALUATION      = """

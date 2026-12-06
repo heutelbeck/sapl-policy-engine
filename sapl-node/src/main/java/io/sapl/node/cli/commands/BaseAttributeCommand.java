@@ -17,9 +17,21 @@
  */
 package io.sapl.node.cli.commands;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.reactive.function.client.WebClient;
+
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.node.cli.options.RemoteConnectionOptions;
 import io.sapl.node.cli.support.PdpSetup;
 import lombok.val;
@@ -28,21 +40,18 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 import reactor.netty.http.HttpProtocol;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.StringNode;
-import java.util.concurrent.Callable;
-import java.util.function.Consumer;
-import java.util.function.Function;
+import reactor.netty.http.client.HttpClient;
 
 /**
- * Base attribute command with common functions that all sub commmands are using
- * and only needs to be defined once.
+ * Sends one request to the Attribute API of a running SAPL node. Every request
+ * is a POST with a JSON body to {@code /api/attributes/<operation>}.
  */
 public abstract class BaseAttributeCommand implements Callable<Integer> {
-    private static final String     DEFAULT_URL = "http://localhost:8080";
-    private static final JsonMapper JSON        = JsonMapper.builder().build();
+
+    static final String ERROR_NO_VALUE = "The address has no value.";
+    static final String ERROR_REJECTED = "The Attribute API answered %d: %s";
+
+    private static final String DEFAULT_URL = "http://localhost:8080";
 
     Function<String, String> environment = System::getenv;
 
@@ -55,89 +64,107 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
     @ArgGroup(exclusive = true)
     RemoteConnectionOptions.AuthOptions auth;
 
-    final WebClient webClient = WebClient.builder().clientConnector(
-            new ReactorClientHttpConnector(reactor.netty.http.client.HttpClient.create().protocol(HttpProtocol.HTTP11)))
-            .build();
+    final WebClient webClient = WebClient.builder()
+            .clientConnector(new ReactorClientHttpConnector(HttpClient.create().protocol(HttpProtocol.HTTP11))).build();
 
     /**
-     * Converts the {@code --value} text into a JSON value. Text that is JSON,
-     * such as {@code 42}, {@code true}, {@code null}, {@code "42"},
-     * {@code {"level":3}} or {@code [1,2]}, is that value. Any other text is a
-     * string.
+     * Sends a request and tells the outcome.
      *
-     * @param rawValue the value as given on the command line.
-     * @return the JSON value.
+     * @param operation the operation, such as {@code read}
+     * @param body the body of the request
+     * @return the answer of the Attribute API
      */
-    JsonNode parseLiteral(String rawValue) {
-        try {
-            val json = JSON.readTree(rawValue);
-            if (!json.isMissingNode()) {
-                return json;
-            }
-        } catch (JacksonException notJson) {
-            // Text that is no JSON is sent as a string.
+    ResponseEntity<String> send(String operation, String body) {
+        return Objects.requireNonNull(webClient.post().uri(resolvedURL() + "/api/attributes/" + operation)
+                .headers(authHeaders()).contentType(MediaType.APPLICATION_JSON).bodyValue(body)
+                .exchangeToMono(response -> response.toEntity(String.class)).block());
+    }
+
+    /**
+     * Sends a request with a JSON object as body.
+     *
+     * @param operation the operation, such as {@code read}
+     * @param body the body of the request
+     * @return the answer of the Attribute API
+     */
+    ResponseEntity<String> send(String operation, ObjectValue body) {
+        return send(operation, ValueJsonMarshaller.toJsonString(body));
+    }
+
+    /**
+     * Tells the outcome of an answer: its body on success, the reason the API
+     * gives otherwise.
+     *
+     * @param response the answer of the Attribute API
+     * @param success what to do with the body of a successful answer
+     * @return 0 on success, 1 otherwise
+     */
+    int outcome(ResponseEntity<String> response, Consumer<String> success) {
+        val body = Objects.requireNonNullElse(response.getBody(), "");
+        if (response.getStatusCode().is2xxSuccessful()) {
+            success.accept(body);
+            return 0;
         }
-        return StringNode.valueOf(rawValue);
+        spec.commandLine().getErr()
+                .println("Error: " + ERROR_REJECTED.formatted(response.getStatusCode().value(), body));
+        return 1;
     }
 
     /**
-     * Builds the URL path of an attribute. The path is
-     * {@code /api/attributes/<entity>/<name>} or {@code /api/attributes/<name>}
-     * without an entity.
+     * Prints the body of an answer to the output of the command.
      *
-     * @param entity the optional entity.
-     * @param name the attribute name.
-     * @return the URL path of the attribute.
+     * @param output where the command writes
+     * @param answer the body of the answer
      */
-    String attributePath(String entity, String name) {
-        return (entity != null && !entity.isBlank()) ? "/api/attributes/" + entity + "/" + name
-                : "/api/attributes/" + name;
+    static void print(FileMixin output, String answer) {
+        try {
+            output.getFileWriter().println(answer);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**
-     * Resolves the given URL and checks if it's empty
+     * Resolves the URL of the Attribute API: the option, else the environment
+     * variable {@code SAPL_URL}, else the default.
      *
-     * @return The resolved URL
+     * @return the URL
      */
     String resolvedURL() {
         if (url != null) {
             return url;
         }
-        var env = environment.apply("SAPL_URL");
+        val env = environment.apply("SAPL_URL");
         return env != null ? env : DEFAULT_URL;
     }
 
     /**
-     * Sets the right HTTP header for the chosen authentication. >HTTP Basic for the
-     * --basic-auth option and Bearer for the --token option (JWT and OAuth2/JWT).
+     * Sets the authorization header of the chosen authentication: HTTP Basic for
+     * {@code --basic-auth}, Bearer for {@code --token}, else the environment.
      *
-     * @return A function that sets the Authorization header on a header for an
-     * outgoing request. No-op if no credentials were configured.
+     * @return a function that sets the authorization header of a request, which
+     * does nothing if no credentials are configured
      */
     Consumer<HttpHeaders> authHeaders() {
         if (auth != null && auth.basicAuth != null) {
-            var parsed = PdpSetup.parseBasicAuth(auth.basicAuth);
+            val parsed = PdpSetup.parseBasicAuth(auth.basicAuth);
             return headers -> {
                 headers.setBasicAuth(parsed.username(), parsed.password());
                 headers.set("X-SAPL-Client", "cli");
             };
         }
-
         if (auth != null && auth.token != null) {
             return headers -> headers.setBearerAuth(auth.token);
         }
-
-        var envBasicAuth = environment.apply("SAPL_BASIC_AUTH");
+        val envBasicAuth = environment.apply("SAPL_BASIC_AUTH");
         if (envBasicAuth != null) {
-            var parsed = PdpSetup.parseBasicAuth(envBasicAuth);
+            val parsed = PdpSetup.parseBasicAuth(envBasicAuth);
             return headers -> headers.setBasicAuth(parsed.username(), parsed.password());
         }
-
-        var envToken = environment.apply("SAPL_BEARER_TOKEN");
+        val envToken = environment.apply("SAPL_BEARER_TOKEN");
         if (envToken != null) {
             return headers -> headers.setBearerAuth(envToken);
         }
-
         return headers -> {};
     }
 }

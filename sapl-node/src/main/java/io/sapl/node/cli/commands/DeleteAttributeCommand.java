@@ -17,35 +17,24 @@
  */
 package io.sapl.node.cli.commands;
 
-import org.springframework.web.util.UriComponentsBuilder;
-import picocli.CommandLine;
-
-import java.util.List;
-import java.util.Objects;
+import picocli.CommandLine.ArgGroup;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
+import lombok.val;
+import picocli.CommandLine.Command;
 
 /**
- * CLI command remove and attribute from the attribute repository for a given pdp id.
+ * Deletes the value at an address.
  */
-@CommandLine.Command(name = "delete", mixinStandardHelpOptions = true, description = "Removes an attribute from the attribute repository of a running SAPL node")
+@Command(name = "delete", mixinStandardHelpOptions = true, description = "Deletes the value at an address in the Attribute API of a running SAPL node.")
 public class DeleteAttributeCommand extends BaseAttributeCommand {
 
-    @CommandLine.Option(names = "--entity", description = "The subject or resource the attribute belongs to (omit for global attributes)")
-    String entity;
-
-    @CommandLine.Option(names = "--name", required = true, description = "The fully qualified attribute name, a library and a name, e.g. user.role")
-    String name;
-
-    @CommandLine.Option(names = "--arguments", description = "Comma-separated list of arguments", defaultValue = "", split = ",")
-    List<String> arguments;
+    @ArgGroup(exclusive = false, multiplicity = "1")
+    AddressOptions address;
 
     @Override
     public Integer call() {
-        var uriBuilder = UriComponentsBuilder.fromUriString(resolvedURL() + attributePath(entity, name));
-        arguments.stream().filter(s -> !s.isEmpty()).forEach(arg -> uriBuilder.queryParam("arg", arg));
-
-        var response = Objects.requireNonNull(webClient.delete().uri(uriBuilder.build().toUri()).headers(authHeaders())
-                .retrieve().toEntity(Void.class).block());
-
-        return response.getStatusCode().is2xxSuccessful() ? 0 : 1;
+        val body = ObjectValue.builder().put("addresses", Value.ofArray(address.toObject().build())).build();
+        return outcome(send("delete", body), answer -> {});
     }
 }

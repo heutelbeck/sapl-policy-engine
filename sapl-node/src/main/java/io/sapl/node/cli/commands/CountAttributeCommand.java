@@ -17,33 +17,32 @@
  */
 package io.sapl.node.cli.commands;
 
-import java.io.IOException;
-import java.util.Objects;
-
-import org.springframework.web.util.UriComponentsBuilder;
-import picocli.CommandLine;
+import io.sapl.api.model.Value;
+import io.sapl.node.cli.options.JsonOptions;
+import io.sapl.api.model.ObjectValue;
+import lombok.val;
+import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
+import picocli.CommandLine.Option;
 
 /**
- * CLI command to count the amount of attributes for a given pdp id.
+ * Counts the values a filter selects.
  */
-@CommandLine.Command(name = "count", mixinStandardHelpOptions = true, description = "Counts the amount of attributes for a given pdp id")
+@Command(name = "count", mixinStandardHelpOptions = true, description = "Counts the values a filter selects in the Attribute API of a running SAPL node.")
 public class CountAttributeCommand extends BaseAttributeCommand {
+
+    @Option(names = "--filter", converter = JsonOptions.JsonObject.class, description = "The filter as a JSON object, e.g. '{\"name\":\"user.role\"}'. Omit it for all values.")
+    Value filter;
+
     @Mixin
-    FileMixin file;
+    FileMixin output;
 
     @Override
     public Integer call() throws Exception {
-        var uriBuilder = UriComponentsBuilder.fromUriString(resolvedURL() + "/api/attributes").queryParam("count",
-                "true");
-        var response   = Objects.requireNonNull(webClient.get().uri(uriBuilder.build().toUri()).headers(authHeaders())
-                .retrieve().toEntity(String.class).block());
-
-        print(Objects.requireNonNullElse(response.getBody(), ""));
-        return response.getStatusCode().is2xxSuccessful() ? 0 : 1;
-    }
-
-    private void print(String content) throws IOException {
-        file.getFileWriter().println(content);
+        val body = ObjectValue.builder();
+        if (filter != null) {
+            body.put("filter", filter);
+        }
+        return output.run(() -> outcome(send("count", body.build()), answer -> print(output, answer)));
     }
 }

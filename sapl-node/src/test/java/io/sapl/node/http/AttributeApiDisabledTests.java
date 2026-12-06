@@ -39,7 +39,7 @@ class AttributeApiDisabledTests extends ApiSwitchTestSupport {
     @Test
     @DisplayName("changes no attribute value")
     void whenAttributeApiDisabledThenNoAttributeChange() throws Exception {
-        assertThat(status("PUT", ATTRIBUTE_PATH, ATTRIBUTE_VALUE)).isEqualTo(404);
+        assertThat(status("POST", ATTRIBUTE_PATH, ATTRIBUTE_VALUE)).isEqualTo(404);
     }
 
     @Test

@@ -39,7 +39,7 @@ class AttributesCommandTests {
     @DisplayName("when help is requested then all subcommands are listed")
     void whenHelpIsRequestedThenAllSubcommandsAreListed() {
         cmd.execute("--help");
-        assertThat(out.toString()).contains("publish", "delete", "get", "getall", "count");
+        assertThat(out.toString()).contains("read", "write", "delete", "list", "count");
         assertThat(cmd.execute()).isZero();
     }
 }

@@ -17,27 +17,28 @@
  */
 package io.sapl.node.cli.options;
 
+import io.sapl.api.model.Value;
 import picocli.CommandLine.Option;
 
 public class NamedSubscriptionOptions {
 
     @Option(names = { "-s",
-            "--subject" }, required = true, description = "Subject as a JSON value (string, number, object, or array)")
-    public String subject;
+            "--subject" }, required = true, converter = JsonOptions.JsonValue.class, description = "Subject as a JSON value (string, number, object, or array)")
+    public Value subject;
 
     @Option(names = { "-a",
-            "--action" }, required = true, description = "Action as a JSON value (string, number, object, or array)")
-    public String action;
+            "--action" }, required = true, converter = JsonOptions.JsonValue.class, description = "Action as a JSON value (string, number, object, or array)")
+    public Value action;
 
     @Option(names = { "-r",
-            "--resource" }, required = true, description = "Resource as a JSON value (string, number, object, or array)")
-    public String resource;
+            "--resource" }, required = true, converter = JsonOptions.JsonValue.class, description = "Resource as a JSON value (string, number, object, or array)")
+    public Value resource;
 
     @Option(names = { "-e",
-            "--environment" }, description = "Environment as a JSON value (optional context for policy evaluation)")
-    public String environment;
+            "--environment" }, converter = JsonOptions.JsonValue.class, description = "Environment as a JSON value (optional context for policy evaluation)")
+    public Value environment;
 
-    @Option(names = "--secrets", description = "Secrets as a JSON object (available to policies via the secrets() function)")
-    public String secrets;
+    @Option(names = "--secrets", converter = JsonOptions.JsonObject.class, description = "Secrets as a JSON object (available to policies via the secrets() function)")
+    public Value secrets;
 
 }

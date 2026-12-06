@@ -45,7 +45,7 @@ class FileMixinTests {
         Path dir;
 
         private final StringWriter out = new StringWriter();
-        private final CommandLine  cmd = new CommandLine(new GetAttributeCommand());
+        private final CommandLine  cmd = new CommandLine(new ReadAttributeCommand());
         private AttributeApiStub   apiServer;
 
         @BeforeEach

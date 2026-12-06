@@ -17,8 +17,6 @@
  */
 package io.sapl.node.cli.support;
 
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.node.cli.options.NamedSubscriptionOptions;
 import io.sapl.node.cli.options.SubscriptionInputOptions;
@@ -37,10 +35,8 @@ public class SubscriptionResolver {
 
     private static final Path STDIN_MARKER = Path.of("-");
 
-    static final String ERROR_INVALID_JSON_VALUE          = "Error: Invalid JSON value: %s.";
     static final String ERROR_READING_STDIN               = "Error: Failed to read subscription from stdin: %s";
     static final String ERROR_READING_SUBSCRIPTION_FILE   = "Error: Failed to read subscription file: %s";
-    static final String ERROR_SECRETS_NOT_OBJECT          = "Error: --secrets value must be a JSON object.";
     static final String ERROR_SUBSCRIPTION_FILE_NOT_FOUND = "Error: Subscription file not found: %s.";
     static final String ERROR_SUBSCRIPTION_INVALID_JSON   = "Error: Invalid JSON in subscription: %s";
     static final String ERROR_SUBSCRIPTION_REQUIRED       = "Error: No subscription provided. Use -s/-a/-r flags or -f <file> (-f - for stdin).";
@@ -61,12 +57,8 @@ public class SubscriptionResolver {
     }
 
     private static AuthorizationSubscription buildNamedSubscription(NamedSubscriptionOptions named, JsonMapper mapper) {
-        val subject     = parseJson(mapper, named.subject);
-        val action      = parseJson(mapper, named.action);
-        val resource    = parseJson(mapper, named.resource);
-        val environment = named.environment != null ? parseJson(mapper, named.environment) : null;
-        val secrets     = named.secrets != null ? parseSecretsJson(mapper, named.secrets) : null;
-        return AuthorizationSubscription.of(subject, action, resource, environment, secrets, mapper);
+        return AuthorizationSubscription.of(named.subject, named.action, named.resource, named.environment,
+                named.secrets, mapper);
     }
 
     private static AuthorizationSubscription buildFileSubscription(Path file, JsonMapper mapper) {
@@ -91,22 +83,6 @@ public class SubscriptionResolver {
         } catch (IOException e) {
             throw new IllegalArgumentException(ERROR_READING_STDIN.formatted(e.getMessage()), e);
         }
-    }
-
-    private static Value parseJson(JsonMapper mapper, String value) {
-        try {
-            return mapper.readValue(value, Value.class);
-        } catch (JacksonException e) {
-            throw new IllegalArgumentException(ERROR_INVALID_JSON_VALUE.formatted(value), e);
-        }
-    }
-
-    private static Value parseSecretsJson(JsonMapper mapper, String value) {
-        val secrets = parseJson(mapper, value);
-        if (!(secrets instanceof ObjectValue)) {
-            throw new IllegalArgumentException(ERROR_SECRETS_NOT_OBJECT);
-        }
-        return secrets;
     }
 
     private static AuthorizationSubscription deserializeSubscription(JsonMapper mapper, String json) {

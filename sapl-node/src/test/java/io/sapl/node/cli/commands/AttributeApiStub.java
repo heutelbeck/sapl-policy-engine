@@ -67,6 +67,10 @@ final class AttributeApiStub implements AutoCloseable {
         return requests.getLast();
     }
 
+    List<ApiRequest> requests() {
+        return List.copyOf(requests);
+    }
+
     @Override
     public void close() {
         apiServer.stop(0);

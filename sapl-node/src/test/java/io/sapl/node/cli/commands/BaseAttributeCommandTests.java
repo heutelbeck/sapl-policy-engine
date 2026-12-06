@@ -22,12 +22,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpHeaders;
 
 import lombok.val;
 import picocli.CommandLine;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -45,7 +44,7 @@ class BaseAttributeCommandTests {
         private static final String URL  = "http://localhost:1";
 
         private final StringWriter out = new StringWriter();
-        private final CommandLine  cmd = new CommandLine(new GetAttributeCommand());
+        private final CommandLine  cmd = new CommandLine(new ReadAttributeCommand());
         private AttributeApiStub   apiServer;
 
         @BeforeEach
@@ -74,26 +73,6 @@ class BaseAttributeCommandTests {
             cmd.execute("--url", apiServer.url(), "--name", NAME, "--token", "sapl_somekey12345");
             assertThat(apiServer.lastRequest().headers().getFirst("Authorization"))
                     .isEqualTo("Bearer sapl_somekey12345");
-        }
-
-        @ParameterizedTest(name = "{0} is sent as {1}")
-        @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
-                true         | true
-                false        | false
-                null         | null
-                42           | 42
-                4.2          | 4.2
-                "42"         | "42"
-                {"level":3}  | {"level":3}
-                [42,"eu"]    | [42,"eu"]
-                text         | "text"
-                TRUE         | "TRUE"
-                42 eu        | "42 eu"
-                ``           | ""
-                """)
-        @DisplayName("then a value that is JSON is sent as that JSON value and any other text as a string")
-        void thenJsonIsSentAsJsonAndOtherTextAsString(String input, String expectedJson) {
-            assertThat(new GetAttributeCommand().parseLiteral(input)).hasToString(expectedJson);
         }
 
         @Test
@@ -145,14 +124,14 @@ class BaseAttributeCommandTests {
             assertThat(headers.getFirst(HttpHeaders.AUTHORIZATION)).isNull();
         }
 
-        private GetAttributeCommand commandWith(Map<String, String> environment, String... args) {
-            val command = new GetAttributeCommand();
+        private ReadAttributeCommand commandWith(Map<String, String> environment, String... args) {
+            val command = new ReadAttributeCommand();
             command.environment = environment::get;
             new CommandLine(command).parseArgs(args);
             return command;
         }
 
-        private HttpHeaders headersOf(GetAttributeCommand command) {
+        private HttpHeaders headersOf(ReadAttributeCommand command) {
             val headers = new HttpHeaders();
             command.authHeaders().accept(headers);
             return headers;

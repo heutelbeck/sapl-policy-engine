@@ -47,7 +47,7 @@ class PdpApiDisabledTests extends ApiSwitchTestSupport {
     @Test
     @DisplayName("still changes attribute values, since the Attribute API is on by default")
     void whenPdpApiDisabledThenAttributeApiStillOn() throws Exception {
-        assertThat(status("PUT", ATTRIBUTE_PATH, ATTRIBUTE_VALUE)).isEqualTo(204);
+        assertThat(status("POST", ATTRIBUTE_PATH, ATTRIBUTE_VALUE)).isEqualTo(204);
     }
 
     @Test
