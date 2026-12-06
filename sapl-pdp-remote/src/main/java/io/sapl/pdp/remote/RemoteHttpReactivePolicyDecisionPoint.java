@@ -32,6 +32,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import com.nimbusds.jose.jwk.OctetKeyPair;
 import lombok.val;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.web.reactive.function.client.ClientRequest;
@@ -105,7 +106,8 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
     static final String WARN_INSECURE_CREDENTIAL_TRANSPORT  = "Sending remote PDP credentials over a plaintext http connection because allowInsecureTransport() is set. A network attacker can capture the credential. Do not use in production.";
     static final int    RETRY_ESCALATION_THRESHOLD          = RemotePdpRetry.RETRY_ESCALATION_THRESHOLD;
 
-    private final WebClient client;
+    private final WebClient           client;
+    private final SubscriptionSealing sealing;
 
     @Setter
     @Getter
@@ -173,13 +175,15 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             String clientSecret,
             HttpClient httpClient) {
         enforceCredentialTransportSecurity(baseUrl, false);
-        client = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
+        client  = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
                 .clientConnector(new ReactorClientHttpConnector(httpClient)).baseUrl(baseUrl)
                 .defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret)).build();
+        sealing = SubscriptionSealing.NONE;
     }
 
-    private RemoteHttpReactivePolicyDecisionPoint(WebClient client) {
-        this.client = client;
+    private RemoteHttpReactivePolicyDecisionPoint(WebClient client, SubscriptionSealing sealing) {
+        this.client  = client;
+        this.sealing = sealing;
     }
 
     /**
@@ -221,8 +225,9 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         val consecutiveFailures = new AtomicLong();
         val type                = new ParameterizedTypeReference<ServerSentEvent<AuthorizationDecision>>() {};
         return Flux
-                .defer(() -> streamSse(DECIDE, type, authzSubscription).doOnNext(d -> consecutiveFailures.set(0))
-                        .doOnError(this::logStreamError).concatWith(Flux.error(new StreamEndedException())))
+                .defer(() -> streamSse(DECIDE, type, sealing.seal(authzSubscription))
+                        .doOnNext(d -> consecutiveFailures.set(0)).doOnError(this::logStreamError)
+                        .concatWith(Flux.error(new StreamEndedException())))
                 .onErrorResume(error -> Flux.concat(Flux.just(AuthorizationDecision.INDETERMINATE), Flux.error(error)))
                 .retryWhen(createRetrySpec(consecutiveFailures)).distinctUntilChanged();
     }
@@ -234,10 +239,11 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         // record), so multi-tenant routing is determined entirely by the
         // configured credentials of this client.
         val type = new ParameterizedTypeReference<AuthorizationDecision>() {};
-        return client.post().uri(DECIDE_ONCE).accept(MediaType.APPLICATION_JSON).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(authzSubscription).retrieve().bodyToMono(type).timeout(Duration.ofMillis(timeoutMillis))
-                .doOnError(this::logStreamError).onErrorReturn(AuthorizationDecision.INDETERMINATE)
-                .defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
+        return Mono.fromCallable(() -> sealing.seal(authzSubscription))
+                .flatMap(sealed -> client.post().uri(DECIDE_ONCE).accept(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON).bodyValue(sealed).retrieve().bodyToMono(type))
+                .timeout(Duration.ofMillis(timeoutMillis)).doOnError(this::logStreamError)
+                .onErrorReturn(AuthorizationDecision.INDETERMINATE).defaultIfEmpty(AuthorizationDecision.INDETERMINATE);
     }
 
     @Override
@@ -250,7 +256,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         val consecutiveFailures = new AtomicLong();
         val type                = new ParameterizedTypeReference<ServerSentEvent<IdentifiableAuthorizationDecision>>() {};
         return Flux
-                .defer(() -> streamSse(MULTI_DECIDE, type, multiAuthzSubscription)
+                .defer(() -> streamSse(MULTI_DECIDE, type, sealing.seal(multiAuthzSubscription))
                         .doOnNext(d -> consecutiveFailures.set(0)).doOnError(this::logStreamError)
                         .concatWith(Flux.error(new StreamEndedException())))
                 .onErrorResume(error -> Flux.concat(Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE),
@@ -268,7 +274,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         val consecutiveFailures = new AtomicLong();
         val type                = new ParameterizedTypeReference<ServerSentEvent<MultiAuthorizationDecision>>() {};
         return Flux
-                .defer(() -> streamSse(MULTI_DECIDE_ALL, type, multiAuthzSubscription)
+                .defer(() -> streamSse(MULTI_DECIDE_ALL, type, sealing.seal(multiAuthzSubscription))
                         .doOnNext(d -> consecutiveFailures.set(0)).doOnError(this::logStreamError)
                         .concatWith(Flux.error(new StreamEndedException())))
                 .onErrorResume(
@@ -288,8 +294,9 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
      */
     public Mono<MultiAuthorizationDecision> decideAllOnce(MultiAuthorizationSubscription multiAuthzSubscription) {
         val type = new ParameterizedTypeReference<MultiAuthorizationDecision>() {};
-        return client.post().uri(MULTI_DECIDE_ALL_ONCE).accept(MediaType.APPLICATION_JSON)
-                .contentType(MediaType.APPLICATION_JSON).bodyValue(multiAuthzSubscription).retrieve().bodyToMono(type)
+        return Mono.fromCallable(() -> sealing.seal(multiAuthzSubscription))
+                .flatMap(sealed -> client.post().uri(MULTI_DECIDE_ALL_ONCE).accept(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON).bodyValue(sealed).retrieve().bodyToMono(type))
                 .timeout(Duration.ofMillis(timeoutMillis)).doOnError(this::logStreamError)
                 .onErrorReturn(MultiAuthorizationDecision.indeterminate())
                 .defaultIfEmpty(MultiAuthorizationDecision.indeterminate());
@@ -340,6 +347,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
                 .create(DEFAULT_CONNECTION_PROVIDER).protocol(HttpProtocol.HTTP11, HttpProtocol.H2);
         private Function<WebClient.Builder, WebClient.Builder> authenticationCustomizer;
         private boolean                                        allowInsecureTransport;
+        private SubscriptionSealing                            sealing    = SubscriptionSealing.NONE;
 
         /**
          * Accept sending credentials over a plaintext (non-https) connection.
@@ -432,6 +440,23 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             return this;
         }
 
+        /**
+         * Seals the secrets of each subscription to the public key of the PDP
+         * before sending it, so only the PDP can read them. Secrets that are
+         * already sealed are sent as given. Without this option secrets are sent
+         * as given.
+         *
+         * @param recipientPublicKey the X25519 public key of the PDP, with a key
+         * id
+         * @return this builder
+         * @throws IllegalArgumentException if the key is null, not X25519 or names
+         * no key id
+         */
+        public RemoteHttpPolicyDecisionPointBuilder sealSecretsWith(OctetKeyPair recipientPublicKey) {
+            this.sealing = SubscriptionSealing.to(recipientPublicKey);
+            return this;
+        }
+
         public RemoteHttpReactivePolicyDecisionPoint build() {
             enforceCredentialTransportSecurity();
             WebClient.Builder builder = WebClient.builder().exchangeStrategies(saplExchangeStrategies())
@@ -440,7 +465,7 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             if (this.authenticationCustomizer != null) {
                 builder = authenticationCustomizer.apply(builder);
             }
-            return new RemoteHttpReactivePolicyDecisionPoint(builder.build());
+            return new RemoteHttpReactivePolicyDecisionPoint(builder.build(), sealing);
         }
 
         private void enforceCredentialTransportSecurity() {

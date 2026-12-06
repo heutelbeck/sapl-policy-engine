@@ -78,11 +78,11 @@ public record PdpSetup(
     public static final String ERROR_BASIC_AUTH_FORMAT = "Error: --basic-auth must be in format 'user:password'.";
     static final String ERROR_BUNDLE_VERIFICATION_NOT_CONFIGURED = "Refusing to load bundles with signature verification disabled without an explicit opt-in.";
     public static final String ERROR_EVALUATION_FAILED = "Error: Evaluation failed: %s.";
+    static final String ERROR_KEY_UNREADABLE = "Error: Cannot read the key %s: %s";
     public static final String ERROR_REMOTE_CONNECTION = "Error: Failed to connect to remote PDP: %s.";
     public static final String ERROR_REMOTE_WITH_LOCAL = "Error: --remote cannot be used with --dir or --bundle.";
     static final String ERROR_REMOTE_WITH_SECRETS_KEY = "Error: --remote cannot be used with --secrets-key.";
     public static final String ERROR_REMOTE_WITH_VERIFICATION = "Error: --remote cannot be used with --public-key or --no-verify.";
-    static final String ERROR_SECRETS_KEY_UNREADABLE = "Error: Cannot read the secrets key %s: %s";
 
     /**
      * Opens a PDP session based on the CLI options. Returns {@code null} if
@@ -162,6 +162,9 @@ public record PdpSetup(
             builder.withUnsecureSSL().allowInsecureTransport();
         }
         configureAuth(builder, remote.auth);
+        if (remote.sealTo != null) {
+            builder.sealSecretsWith(readKey(remote.sealTo));
+        }
         val reactive = builder.build();
         val blocking = new DelegatingBlockingPolicyDecisionPoint(reactive);
         val mapper   = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
@@ -186,6 +189,9 @@ public record PdpSetup(
             builder.protobufFormat();
         }
         configureRsocketAuth(builder, remote.auth);
+        if (remote.sealTo != null) {
+            builder.sealSecretsWith(readKey(remote.sealTo));
+        }
         val reactive = builder.build();
         val blocking = new DelegatingBlockingPolicyDecisionPoint(reactive);
         val mapper   = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
@@ -198,7 +204,7 @@ public record PdpSetup(
         if (resolved == null) {
             return null;
         }
-        val secretsKey = readSecretsKey(options.secretsKey);
+        val secretsKey = options.secretsKey != null ? readKey(options.secretsKey) : null;
         val mapper     = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
         val builder    = PolicyDecisionPointBuilder.withDefaults(mapper)
                 .withFunctionLibraries(SaplExtensions.functionLibraries())
@@ -223,14 +229,11 @@ public record PdpSetup(
                 new SubscriptionSecretsUnsealing(keyring, true));
     }
 
-    private static @Nullable OctetKeyPair readSecretsKey(@Nullable Path keyFile) {
-        if (keyFile == null) {
-            return null;
-        }
+    private static OctetKeyPair readKey(Path keyFile) {
         try {
             return OctetKeyPair.parse(Files.readString(keyFile));
         } catch (IOException | ParseException e) {
-            throw new IllegalArgumentException(ERROR_SECRETS_KEY_UNREADABLE.formatted(keyFile, e.getMessage()), e);
+            throw new IllegalArgumentException(ERROR_KEY_UNREADABLE.formatted(keyFile, e.getMessage()), e);
         }
     }
 

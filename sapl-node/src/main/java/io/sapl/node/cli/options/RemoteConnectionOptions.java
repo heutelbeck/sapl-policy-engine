@@ -17,6 +17,8 @@
  */
 package io.sapl.node.cli.options;
 
+import java.nio.file.Path;
+
 import org.jspecify.annotations.Nullable;
 
 import picocli.CommandLine.ArgGroup;
@@ -50,6 +52,9 @@ public class RemoteConnectionOptions {
 
     @ArgGroup(exclusive = true)
     public AuthOptions auth;
+
+    @Option(names = "--seal-to", description = "X25519 public key of the remote PDP (JWK file). Seals the secrets of the subscription before they are sent")
+    public Path sealTo;
 
     @Option(names = "--insecure", description = "Accept insecure transport (skip TLS certificate verification and allow credentials over plaintext). Development only")
     public boolean insecure;

@@ -46,6 +46,8 @@ import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import javax.net.ssl.SSLException;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import com.nimbusds.jose.jwk.OctetKeyPair;
+import io.sapl.secrets.SecretSealingException;
 import lombok.val;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -105,6 +107,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
 
     private final @Nullable RSocketClientResources clientResources;
     private final RSocketPool                      pool;
+    private final SubscriptionSealing              sealing;
 
     @Getter
     private final int firstBackoffMillis;
@@ -138,7 +141,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
             int timeoutMillis,
             int connections) {
         this(format -> rSocketMono, PayloadFormat.PROTOBUF, false, firstBackoffMillis, maxBackOffMillis, timeoutMillis,
-                connections, null);
+                connections, null, SubscriptionSealing.NONE);
     }
 
     private RSocketRemotePolicyDecisionPoint(Function<PayloadFormat, Mono<RSocket>> connect,
@@ -148,8 +151,10 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
             int maxBackOffMillis,
             int timeoutMillis,
             int connections,
-            @Nullable RSocketClientResources clientResources) {
+            @Nullable RSocketClientResources clientResources,
+            SubscriptionSealing sealing) {
         this.clientResources    = clientResources;
+        this.sealing            = sealing;
         this.pool               = new RSocketPool(
                 connectionFormat -> connect.apply(connectionFormat).timeout(Duration.ofMillis(timeoutMillis)), format,
                 mayFallBack, connections, firstBackoffMillis, maxBackOffMillis);
@@ -172,11 +177,11 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         val consecutiveFailures = new AtomicLong();
         return pool.stream(connection -> {
             try {
-                val payload = createPayload(ROUTE_DECIDE, connection.format().write(authzSubscription));
+                val payload = createPayload(ROUTE_DECIDE, connection.format().write(sealing.seal(authzSubscription)));
                 return connection.socket().requestStream(payload)
                         .map(answer -> decodeAuthorizationDecision(connection.format(), answer))
                         .doOnNext(d -> consecutiveFailures.set(0));
-            } catch (IOException e) {
+            } catch (IOException | SecretSealingException e) {
                 log.error(ERROR_ENCODE_SUBSCRIPTION, e.getMessage());
                 return Flux.just(AuthorizationDecision.INDETERMINATE);
             }
@@ -198,10 +203,11 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         // configured credentials of this client.
         return pool.request(connection -> {
             try {
-                val payload = createPayload(ROUTE_DECIDE_ONCE, connection.format().write(authzSubscription));
+                val payload = createPayload(ROUTE_DECIDE_ONCE,
+                        connection.format().write(sealing.seal(authzSubscription)));
                 return connection.socket().requestResponse(payload)
                         .map(answer -> decodeAuthorizationDecision(connection.format(), answer));
-            } catch (IOException e) {
+            } catch (IOException | SecretSealingException e) {
                 log.error(ERROR_ENCODE_SUBSCRIPTION, e.getMessage());
                 return Mono.just(AuthorizationDecision.INDETERMINATE);
             }
@@ -225,11 +231,12 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         val consecutiveFailures = new AtomicLong();
         return pool.stream(connection -> {
             try {
-                val payload = createPayload(ROUTE_MULTI_DECIDE, connection.format().write(multiAuthzSubscription));
+                val payload = createPayload(ROUTE_MULTI_DECIDE,
+                        connection.format().write(sealing.seal(multiAuthzSubscription)));
                 return connection.socket().requestStream(payload)
                         .map(answer -> decodeIdentifiableAuthorizationDecision(connection.format(), answer))
                         .doOnNext(d -> consecutiveFailures.set(0));
-            } catch (IOException e) {
+            } catch (IOException | SecretSealingException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
                 return Flux.just(IdentifiableAuthorizationDecision.INDETERMINATE);
             }
@@ -253,11 +260,12 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         val consecutiveFailures = new AtomicLong();
         return pool.stream(connection -> {
             try {
-                val payload = createPayload(ROUTE_MULTI_DECIDE_ALL, connection.format().write(multiAuthzSubscription));
+                val payload = createPayload(ROUTE_MULTI_DECIDE_ALL,
+                        connection.format().write(sealing.seal(multiAuthzSubscription)));
                 return connection.socket().requestStream(payload)
                         .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer))
                         .doOnNext(d -> consecutiveFailures.set(0));
-            } catch (IOException e) {
+            } catch (IOException | SecretSealingException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
                 return Flux.just(MultiAuthorizationDecision.indeterminate());
             }
@@ -286,10 +294,10 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
         return pool.request(connection -> {
             try {
                 val payload = createPayload(ROUTE_MULTI_DECIDE_ALL_ONCE,
-                        connection.format().write(multiAuthzSubscription));
+                        connection.format().write(sealing.seal(multiAuthzSubscription)));
                 return connection.socket().requestResponse(payload)
                         .map(answer -> decodeMultiAuthorizationDecision(connection.format(), answer));
-            } catch (IOException e) {
+            } catch (IOException | SecretSealingException e) {
                 log.error(ERROR_ENCODE_MULTI_SUBSCRIPTION, e.getMessage());
                 return Mono.just(MultiAuthorizationDecision.indeterminate());
             }
@@ -395,15 +403,16 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
      */
     public static class Builder {
 
-        private TcpClient     tcpClient   = TcpClient.create();
-        private Duration      keepAlive   = Duration.ofSeconds(20);
-        private Duration      maxLifeTime = Duration.ofSeconds(60);
-        private Mono<Payload> setupPayloadMono;
-        private boolean       secure;
-        private boolean       allowInsecureTransport;
-        private int           connections = 1;
-        private PayloadFormat format      = PayloadFormat.BINARY;
-        private boolean       mayFallBack = true;
+        private TcpClient           tcpClient   = TcpClient.create();
+        private Duration            keepAlive   = Duration.ofSeconds(20);
+        private Duration            maxLifeTime = Duration.ofSeconds(60);
+        private Mono<Payload>       setupPayloadMono;
+        private boolean             secure;
+        private boolean             allowInsecureTransport;
+        private int                 connections = 1;
+        private PayloadFormat       format      = PayloadFormat.BINARY;
+        private boolean             mayFallBack = true;
+        private SubscriptionSealing sealing     = SubscriptionSealing.NONE;
 
         /**
          * Configure insecure SSL (development only).
@@ -658,6 +667,23 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          *
          * @return a new instance
          */
+        /**
+         * Seals the secrets of each subscription to the public key of the PDP
+         * before sending it, so only the PDP can read them. Secrets that are
+         * already sealed are sent as given. Without this option secrets are sent
+         * as given.
+         *
+         * @param recipientPublicKey the X25519 public key of the PDP, with a key
+         * id
+         * @return this builder
+         * @throws IllegalArgumentException if the key is null, not X25519 or names
+         * no key id
+         */
+        public Builder sealSecretsWith(OctetKeyPair recipientPublicKey) {
+            this.sealing = SubscriptionSealing.to(recipientPublicKey);
+            return this;
+        }
+
         public RSocketRemotePolicyDecisionPoint build() {
             if (setupPayloadMono != null && !secure) {
                 if (!allowInsecureTransport) {
@@ -681,7 +707,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
                             .connect(TcpClientTransport.create(clientResources.configure(client))));
             // Sustained failure backs off to a 60s heartbeat, not a tight reconnect storm.
             return new RSocketRemotePolicyDecisionPoint(connect, format, mayFallBack, 500, 60000, 5000, connections,
-                    clientResources);
+                    clientResources, sealing);
         }
     }
 }

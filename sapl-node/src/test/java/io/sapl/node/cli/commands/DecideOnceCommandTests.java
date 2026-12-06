@@ -182,7 +182,7 @@ class DecideOnceCommandTests {
     }
 
     @Nested
-    @DisplayName("sealed secrets with local policies")
+    @DisplayName("sealed secrets")
     class SealedSecretsTests {
 
         private static final OctetKeyPair KEY = SecretSealing.generateRecipientKey();
@@ -216,6 +216,25 @@ class DecideOnceCommandTests {
             assertThat(exitCode).isEqualTo(expectedExitCode);
             if (expectedExitCode == 0) {
                 assertThat(out.toString()).contains("PERMIT");
+            }
+        }
+
+        @Test
+        @DisplayName("with --seal-to the secrets of the subscription reach the remote PDP sealed to its key")
+        void whenSealToThenRemotePdpReceivesSealedSecrets(@TempDir Path dir) throws IOException {
+            val publicKeyFile = dir.resolve("pdp.pub.jwk");
+            Files.writeString(publicKeyFile, KEY.toPublicJWK().toJSONString());
+            try (val pdp = new AttributeApiStub()) {
+                pdp.respondWith(200, "{\"decision\":\"PERMIT\"}");
+
+                new CommandLine(new DecideOnceCommand()).execute("--remote", "--url", pdp.url(), "--seal-to",
+                        publicKeyFile.toString(), "-s", "\"a\"", "-a", "\"b\"", "-r", "\"c\"", "--secrets",
+                        "{\"apiKey\":\"x\"}");
+
+                val sent = ((ObjectValue) Value.ofJson(pdp.lastRequest().body())).get("secrets");
+                assertThat(ValueSealer.hasSealedShape(sent)).isTrue();
+                assertThat(ValueSealer.unseal(KEY, sent))
+                        .isEqualTo(ObjectValue.builder().put("apiKey", Value.of("x")).build());
             }
         }
 
