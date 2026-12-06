@@ -130,7 +130,7 @@ public class ProviderFields {
 
     private static @Nullable Integer wholeOrNull(String text) {
         try {
-            return Integer.parseInt(text);
+            return Integer.valueOf(text);
         } catch (NumberFormatException e) {
             return null;
         }
