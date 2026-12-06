@@ -334,6 +334,10 @@
 							<buildArg>-march=compatibility</buildArg>
 							<buildArg>-O3</buildArg>
 							<buildArg>${jvm.access.args}</buildArg>
+							<!-- sun.misc.Unsafe reads its memory access mode once, while the image is
+							     built. Without this, Netty and RSocket print the JDK deprecation
+							     warning on every start of the binary. -->
+							<buildArg>-J--sun-misc-unsafe-memory-access=allow</buildArg>
 							<buildArg>--initialize-at-run-time=com.scalar.maven.core.ScalarHtmlRenderer</buildArg>
 							<!-- NIO installs this ClassGraph provider into the image heap at build time. -->
 							<buildArg>--initialize-at-build-time=io.github.classgraph.vfs.VfsFileSystemProvider</buildArg>
