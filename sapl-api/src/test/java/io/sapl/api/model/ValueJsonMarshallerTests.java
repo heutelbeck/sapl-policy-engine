@@ -511,13 +511,6 @@ class ValueJsonMarshallerTests {
                 arguments("invalid escape", "\"bad\\x\""));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "[1, 2", "{\"key\": ", "\"unterminated", "{\"key\": [1, {\"a\": 2}" })
-    @DisplayName("JSON text that ends before its value is complete is reported as such, without where the parser stood")
-    void whenJsonEndsEarlyThenErrorSaysSo(String json) {
-        assertThat(ValueJsonMarshaller.json(json)).isEqualTo(Value.error(ValueJsonMarshaller.ERROR_JSON_ENDS_EARLY));
-    }
-
     @Test
     @DisplayName("json() with empty string returns error")
     void whenJsonWithEmptyStringThenReturnsError() {

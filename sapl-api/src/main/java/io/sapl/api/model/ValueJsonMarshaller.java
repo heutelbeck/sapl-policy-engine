@@ -21,7 +21,6 @@ import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.StreamWriteConstraints;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.core.JacksonException;
-import tools.jackson.core.exc.UnexpectedEndOfInputException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectReader;
 import tools.jackson.databind.json.JsonMapper;
@@ -77,7 +76,6 @@ public class ValueJsonMarshaller {
     static final String ERROR_CANNOT_MARSHALL_NULL            = "Cannot marshall null to JsonNode.";
     static final String ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE = "Cannot marshall UndefinedValue to JSON.";
     static final String ERROR_FAILED_TO_PARSE_JSON            = "Failed to parse JSON: %s";
-    static final String ERROR_JSON_ENDS_EARLY                 = "The JSON text ends before its value is complete.";
     static final String ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED  = "Maximum nesting depth exceeded.";
     static final String ERROR_NON_FINITE_NUMBER               = "Number is not finite (NaN or Infinity).";
     static final String ERROR_UNKNOWN_JSON_NODE_TYPE          = "Unknown JsonNode type: %s.";
@@ -317,10 +315,6 @@ public class ValueJsonMarshaller {
     public static Value json(String json) {
         try {
             return JsonTextReader.READER.readValue(json);
-        } catch (UnexpectedEndOfInputException e) {
-            // Its message names where the open array or object began, which the
-            // parser cannot tell without echoing the text.
-            return Value.error(ERROR_JSON_ENDS_EARLY);
         } catch (JacksonException e) {
             return Value.error(ERROR_FAILED_TO_PARSE_JSON.formatted(e.getOriginalMessage()));
         }
