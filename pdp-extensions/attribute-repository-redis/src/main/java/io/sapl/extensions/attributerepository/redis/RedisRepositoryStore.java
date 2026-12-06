@@ -91,7 +91,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
      */
     public static final Duration DEFAULT_RECEIPT_RETENTION = Duration.ofDays(7);
 
-    private static final Pattern  PREFIX_PATTERN       = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
+    private static final Pattern  PREFIX_PATTERN       = Pattern.compile("[A-Za-z_]\\w{0,40}");
     private static final Duration HEARTBEAT            = Duration.ofSeconds(5);
     private static final Duration CHECK_INTERVAL       = Duration.ofMillis(500);
     private static final Duration FIRST_RETRY          = Duration.ofMillis(200);

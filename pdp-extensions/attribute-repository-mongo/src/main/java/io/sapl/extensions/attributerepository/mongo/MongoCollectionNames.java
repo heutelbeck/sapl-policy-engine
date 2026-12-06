@@ -36,7 +36,7 @@ record MongoCollectionNames(String values, String receipts, String transactions,
     static final String ERROR_INVALID_PREFIX = "The collection prefix '%s' is not a valid name. It must match %s.";
 
     /** The form of a prefix, an argument of {@link #ERROR_INVALID_PREFIX}. */
-    static final Pattern PREFIX_PATTERN = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,40}");
+    static final Pattern PREFIX_PATTERN = Pattern.compile("[A-Za-z_]\\w{0,40}");
 
     /**
      * @param prefix the prefix of every collection name

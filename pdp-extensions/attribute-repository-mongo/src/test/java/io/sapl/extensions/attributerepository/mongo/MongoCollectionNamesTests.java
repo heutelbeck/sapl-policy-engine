@@ -38,7 +38,7 @@ import lombok.val;
 class MongoCollectionNamesTests {
 
     static Stream<String> prefixesThatAreNoPlainName() {
-        return Stream.of("", "a-b", "a.b", "1st", "a$b", "a b", "a".repeat(42));
+        return Stream.of("", "a-b", "a.b", "1st", "a$b", "a b", "\u00e4b", "a".repeat(42));
     }
 
     @ParameterizedTest(name = "\"{0}\"")
