@@ -172,14 +172,21 @@ class PipBrokerSpecTests {
                         Awaitility.await().atMost(AWAIT).until(() -> clock.delivered() > deliveredBefore);
                     }
                     goOn.complete(null);
-                    Awaitility.await().atMost(AWAIT).until(() -> calls.size() == 3);
-                    Awaitility.await().during(Duration.ofMillis(200)).atMost(AWAIT).until(() -> calls.size() == 3);
+                    Awaitility.await().atMost(AWAIT).until(() -> calls.getLast().values().stream()
+                            .anyMatch(binding -> binding.value().equals(Value.of(emissions - 1))));
+                    val settled = calls.size();
+                    Awaitility.await().during(Duration.ofMillis(200)).atMost(AWAIT)
+                            .until(() -> calls.size() == settled);
                 }
             } finally {
                 goOn.complete(null);
                 broker.close();
             }
-            assertThat(calls.getLast().values()).extracting(AttributeBinding::value).contains(Value.of(emissions - 1));
+            // The clock counts a value when the broker takes its timestamp, just before the broker
+            // takes the value over. So the last value may still be on its way when the listener is
+            // released, and then follows in a second notification. Without coalescing there would
+            // be one notification for each of the values.
+            assertThat(calls).hasSizeBetween(3, 4);
         }
     }
 
@@ -610,6 +617,12 @@ class PipBrokerSpecTests {
         static final AtomicInteger                 openCount    = new AtomicInteger();
         static final AtomicInteger                 closeCount   = new AtomicInteger();
         static final List<LatestSlotStream<Value>> innerStreams = new CopyOnWriteArrayList<>();
+        /**
+         * The test that runs. The broker closes raw streams on threads of their own, so the close
+         * of a stream may come after its test has ended. Only closes of streams opened in the
+         * running test are counted.
+         */
+        private static final AtomicInteger         epoch        = new AtomicInteger();
 
         static void reset() {
             for (val s : new ArrayList<>(innerStreams)) {
@@ -619,6 +632,7 @@ class PipBrokerSpecTests {
                     // best-effort cleanup
                 }
             }
+            epoch.incrementAndGet();
             openCount.set(0);
             closeCount.set(0);
             innerStreams.clear();
@@ -646,6 +660,7 @@ class PipBrokerSpecTests {
 
         static final class TrackedStream implements Stream<Value> {
             private final LatestSlotStream<Value> delegate;
+            private final int                     openedIn = epoch.get();
 
             TrackedStream(LatestSlotStream<Value> delegate) {
                 this.delegate = delegate;
@@ -663,7 +678,9 @@ class PipBrokerSpecTests {
 
             @Override
             public void close() {
-                closeCount.incrementAndGet();
+                if (openedIn == epoch.get()) {
+                    closeCount.incrementAndGet();
+                }
                 delegate.close();
             }
         }
