@@ -33,7 +33,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
 
@@ -56,8 +55,6 @@ import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 
-import static io.sapl.extensions.attributerepository.postgres.PostgresSchema.withPrefix;
-
 /**
  * The PostgreSQL database behind a persistent attribute repository. See
  * {@link PostgresSchema} for its tables and the functions every writer uses.
@@ -79,13 +76,9 @@ import static io.sapl.extensions.attributerepository.postgres.PostgresSchema.wit
 public final class PostgresRepositoryStore implements RepositoryStore {
 
     static final String ERROR_DATABASE_FAILED  = "The PostgreSQL database of the attribute repository failed with SQL state %s.";
-    static final String ERROR_INVALID_PREFIX   = "The table prefix '%s' is not a valid name. It must match %s and have at most %d characters.";
     static final String ERROR_LISTENING_FAILED = "The attribute repository lost its notifications from PostgreSQL with SQL state {} and listens again in {} ms.";
     static final String ERROR_SCHEMA_NEWER     = "The tables of the attribute repository are of version %d. This version of the repository uses version %d and does not change them.";
     static final String ERROR_TRIM_FAILED      = "The attribute repository failed to delete old records in PostgreSQL with SQL state {} and tries again later.";
-
-    /** The longest prefix, so that every derived name fits the name length of PostgreSQL. */
-    static final int MAX_PREFIX_LENGTH = 40;
 
     /** How long the database keeps the record of a transaction by default. */
     public static final Duration DEFAULT_RETENTION = Duration.ofHours(1);
@@ -96,7 +89,6 @@ public final class PostgresRepositoryStore implements RepositoryStore {
      */
     public static final Duration DEFAULT_RECEIPT_RETENTION = Duration.ofDays(7);
 
-    private static final Pattern  PREFIX_PATTERN     = Pattern.compile("[a-z_][a-z0-9_]*");
     private static final Duration TRIM_INTERVAL      = Duration.ofMinutes(1);
     private static final Duration HEARTBEAT          = Duration.ofSeconds(5);
     private static final int      LISTEN_WAIT_MS     = 500;
@@ -110,12 +102,12 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private static final String   RESTORE_TIMEOUTS   = "SELECT set_config('statement_timeout', ?, false), set_config('lock_timeout', ?, false)";
     private static final Duration LISTENER_STOP_WAIT = Duration.ofSeconds(5);
 
-    private final DataSource        dataSource;
-    private final String            prefix;
-    private final long              retentionMillis;
-    private final long              receiptRetentionMillis;
-    private final RateLimitedLogger listeningFailureLog = new RateLimitedLogger(log, LOG_INTERVAL);
-    private final RateLimitedLogger trimFailureLog      = new RateLimitedLogger(log, LOG_INTERVAL);
+    private final DataSource         dataSource;
+    private final PostgresStatements statements;
+    private final long               retentionMillis;
+    private final long               receiptRetentionMillis;
+    private final RateLimitedLogger  listeningFailureLog = new RateLimitedLogger(log, LOG_INTERVAL);
+    private final RateLimitedLogger  trimFailureLog      = new RateLimitedLogger(log, LOG_INTERVAL);
 
     /** Used by the worker of the repository only. */
     private @Nullable Connection connection;
@@ -164,14 +156,10 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             @NonNull String prefix,
             @NonNull Duration retention,
             @NonNull Duration receiptRetention) {
-        if (!PREFIX_PATTERN.matcher(prefix).matches() || prefix.length() > MAX_PREFIX_LENGTH) {
-            throw new InvalidSettingsException(
-                    ERROR_INVALID_PREFIX.formatted(prefix, PREFIX_PATTERN.pattern(), MAX_PREFIX_LENGTH));
-        }
+        this.statements             = PostgresStatements.forPrefix(prefix);
         this.retentionMillis        = Retention.millis(retention);
         this.receiptRetentionMillis = Retention.millis(receiptRetention);
         this.dataSource             = dataSource;
-        this.prefix                 = prefix;
     }
 
     @Override
@@ -184,7 +172,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     public long commit(UUID transactionId, String pdpId, List<AttributeOperation> operations) {
         return withConnection(connection -> {
             final long sequenceNumber;
-            try (val statement = connection.prepareStatement(sql(PostgresSchema.COMMIT))) {
+            try (val statement = connection.prepareStatement(statements.commit())) {
                 statement.setString(1, pdpId);
                 statement.setObject(2, transactionId);
                 statement.setString(3, RecordEncoding.operationsText(operations));
@@ -201,7 +189,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     @Override
     public void endDue(String pdpId) {
         withConnection(connection -> {
-            try (val statement = connection.prepareStatement(sql(PostgresSchema.END_DUE))) {
+            try (val statement = connection.prepareStatement(statements.endDue())) {
                 statement.setString(1, pdpId);
                 statement.executeQuery().close();
             }
@@ -233,7 +221,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         val selection = Selection.of(filter);
         return withConnection(connection -> {
             val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
-            try (val statement = connection.prepareStatement(selection.in(sql(PostgresSchema.LIST)))) {
+            try (val statement = connection.prepareStatement(statements.list(selection.conditions()))) {
                 statement.setString(1, pdpId);
                 val next = selection.bind(statement, 2);
                 statement.setInt(next, offset);
@@ -255,7 +243,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     public long count(String pdpId, AttributeFilter filter) {
         val selection = Selection.of(filter);
         return withConnection(connection -> {
-            try (val statement = connection.prepareStatement(selection.in(sql(PostgresSchema.COUNT)))) {
+            try (val statement = connection.prepareStatement(statements.count(selection.conditions()))) {
                 statement.setString(1, pdpId);
                 selection.bind(statement, 2);
                 try (val result = statement.executeQuery()) {
@@ -349,7 +337,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             val alreadyListening = listensAlready(statement);
             listenConnection.setAutoCommit(true);
             if (!alreadyListening) {
-                statement.execute("LISTEN " + sql(PostgresSchema.CHANNEL));
+                statement.execute(statements.listen());
             }
             listenedLastTime = true;
             try {
@@ -370,7 +358,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private boolean listensAlready(Statement statement) throws SQLException {
         try (val channels = statement.executeQuery("SELECT pg_listening_channels()")) {
             while (channels.next()) {
-                if (sql(PostgresSchema.CHANNEL).equals(channels.getString(1))) {
+                if (statements.channel().equals(channels.getString(1))) {
                     return true;
                 }
             }
@@ -411,7 +399,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
      */
     private boolean unlisten(Statement statement) {
         try {
-            statement.execute("UNLISTEN " + sql(PostgresSchema.CHANNEL));
+            statement.execute(statements.unlisten());
             return true;
         } catch (SQLException e) {
             return false;
@@ -496,7 +484,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private void createSchema(Connection connection) throws SQLException {
         connection.setAutoCommit(false);
         try {
-            run(connection, PostgresSchema.SHARED_LOCK);
+            run(connection, statements.sharedLock());
             val current = schemaIsCurrent(connection);
             connection.commit();
             if (!current) {
@@ -511,25 +499,25 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     }
 
     private void createSchemaAlone(Connection connection) throws SQLException {
-        run(connection, PostgresSchema.LOCK_ALONE);
+        run(connection, statements.lockAlone());
         connection.commit();
         try {
             if (!schemaIsCurrent(connection)) {
-                run(connection, PostgresSchema.CREATE);
+                run(connection, statements.create());
             }
             connection.commit();
         } catch (SQLException e) {
             connection.rollback();
             throw e;
         } finally {
-            run(connection, PostgresSchema.UNLOCK_ALONE);
+            run(connection, statements.unlockAlone());
             connection.commit();
         }
     }
 
-    private void run(Connection connection, String statement) throws SQLException {
-        try (val sqlStatement = connection.createStatement()) {
-            sqlStatement.execute(sql(statement));
+    private static void run(Connection connection, String sql) throws SQLException {
+        try (val statement = connection.createStatement()) {
+            statement.execute(sql);
         }
     }
 
@@ -539,12 +527,12 @@ public final class PostgresRepositoryStore implements RepositoryStore {
      * must not replace
      */
     private boolean schemaIsCurrent(Connection connection) throws SQLException {
-        if (!queryBoolean(connection, PostgresSchema.HAS_VERSION)) {
+        if (!queryBoolean(connection, statements.hasVersion())) {
             return false;
         }
         final int version;
         try (val statement = connection.createStatement();
-                val result = statement.executeQuery(sql(PostgresSchema.VERSION_OF))) {
+                val result = statement.executeQuery(statements.versionOf())) {
             result.next();
             version = result.getInt(1);
         }
@@ -552,11 +540,11 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             throw new SQLException(ERROR_SCHEMA_NEWER.formatted(version, PostgresSchema.VERSION),
                     PostgresSchema.NEWER_VERSION_STATE);
         }
-        return version == PostgresSchema.VERSION && queryBoolean(connection, PostgresSchema.COMPLETE);
+        return version == PostgresSchema.VERSION && queryBoolean(connection, statements.complete());
     }
 
-    private boolean queryBoolean(Connection connection, String query) throws SQLException {
-        try (val statement = connection.createStatement(); val result = statement.executeQuery(sql(query))) {
+    private static boolean queryBoolean(Connection connection, String query) throws SQLException {
+        try (val statement = connection.createStatement(); val result = statement.executeQuery(query)) {
             return result.next() && result.getBoolean(1);
         }
     }
@@ -571,7 +559,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             return;
         }
         nextTrim = now + TRIM_INTERVAL.toNanos();
-        try (val statement = connection.prepareStatement(sql(PostgresSchema.TRIM))) {
+        try (val statement = connection.prepareStatement(statements.trim())) {
             statement.setLong(1, retentionMillis);
             statement.setLong(2, receiptRetentionMillis);
             statement.executeQuery().close();
@@ -602,7 +590,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     }
 
     private Point point(Connection connection, String pdpId) throws SQLException {
-        try (val statement = connection.prepareStatement(sql(PostgresSchema.POINT))) {
+        try (val statement = connection.prepareStatement(statements.point())) {
             statement.setString(1, pdpId);
             try (val result = statement.executeQuery()) {
                 result.next();
@@ -625,7 +613,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         }
         val last         = Math.min(point.sequenceNumber(), sequenceNumber + PAGE_SIZE);
         val transactions = new ArrayList<RecordedTransaction>();
-        try (val statement = connection.prepareStatement(sql(PostgresSchema.TRANSACTIONS_AFTER))) {
+        try (val statement = connection.prepareStatement(statements.transactionsAfter())) {
             statement.setString(1, pdpId);
             statement.setLong(2, sequenceNumber);
             statement.setLong(3, last);
@@ -658,7 +646,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             return values;
         }
         val texts = ordered.stream().map(AttributeEncoding::addressText).toArray(String[]::new);
-        try (val statement = connection.prepareStatement(sql(PostgresSchema.VALUES))) {
+        try (val statement = connection.prepareStatement(statements.values())) {
             statement.setArray(1, connection.createArrayOf("text", texts));
             statement.setString(2, pdpId);
             try (val result = statement.executeQuery()) {
@@ -675,10 +663,6 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private static @Nullable Long expiresAt(ResultSet result, int column) throws SQLException {
         val micros = result.getLong(column);
         return result.wasNull() ? null : micros;
-    }
-
-    private String sql(String statement) {
-        return withPrefix(statement, prefix);
     }
 
     /**
@@ -724,26 +708,26 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     private record Timeouts(String statement, String lock) {}
 
     /**
-     * The conditions of a filter on the parts of an address, as SQL, and their
+     * The conditions of a filter on the parts of an address and their
      * parameters in order.
      */
-    private record Selection(String conditions, List<Object> parameters) {
+    private record Selection(List<FilterCondition> conditions, List<Object> parameters) {
 
         static Selection of(AttributeFilter filter) {
-            val conditions = new StringBuilder();
+            val conditions = new ArrayList<FilterCondition>();
             val parameters = new ArrayList<Object>();
             switch (filter.name()) {
             case NameCondition.Any ignored            -> {
                 // every name
             }
             case NameCondition.Exactly(var name)      -> {
-                conditions.append(PostgresSchema.NAME_IS);
+                conditions.add(FilterCondition.NAME_IS);
                 parameters.add(name);
             }
             case NameCondition.InLibrary(var library) -> {
                 // The names of a library lie from "library." to before "library/",
                 // since '/' follows '.' and a name holds neither.
-                conditions.append(PostgresSchema.NAME_FROM_TO);
+                conditions.add(FilterCondition.NAME_FROM_TO);
                 parameters.add(library + ".");
                 parameters.add(library + "/");
             }
@@ -752,26 +736,22 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             case EntityCondition.Any ignored         -> {
                 // every entity and none
             }
-            case EntityCondition.Environment ignored -> conditions.append(PostgresSchema.NO_ENTITY);
+            case EntityCondition.Environment ignored -> conditions.add(FilterCondition.NO_ENTITY);
             case EntityCondition.EqualTo(var entity) -> {
-                conditions.append(PostgresSchema.ENTITY_IS);
+                conditions.add(FilterCondition.ENTITY_IS);
                 parameters.add(AttributeEncoding.partText(entity));
             }
             }
             filter.arguments().forEach((position, argument) -> {
-                conditions.append(PostgresSchema.ARGUMENT_IS);
+                conditions.add(FilterCondition.ARGUMENT_IS);
                 parameters.add(position);
                 parameters.add(AttributeEncoding.partText(argument));
             });
             if (filter.argumentCount() != null) {
-                conditions.append(PostgresSchema.ARGUMENT_COUNT_IS);
+                conditions.add(FilterCondition.ARGUMENT_COUNT_IS);
                 parameters.add(filter.argumentCount());
             }
-            return new Selection(conditions.toString(), parameters);
-        }
-
-        String in(String statement) {
-            return statement.replace(PostgresSchema.CONDITIONS, conditions);
+            return new Selection(conditions, parameters);
         }
 
         /** Binds the parameters from the given index on and returns the next index. */

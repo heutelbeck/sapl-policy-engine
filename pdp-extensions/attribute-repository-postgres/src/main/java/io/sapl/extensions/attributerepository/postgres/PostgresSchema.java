@@ -354,24 +354,6 @@ class PostgresSchema {
 
     static final String COUNT = "SELECT count(*) FROM {p}_values a WHERE a.pdp_id = ?{conditions}";
 
-    /** A filter condition: the name of the address is the parameter. */
-    static final String NAME_IS = " AND (a.address_parts->>'name') COLLATE \"C\" = ?";
-
-    /** A filter condition: the name of the address lies from the first parameter to before the second. */
-    static final String NAME_FROM_TO = " AND (a.address_parts->>'name') COLLATE \"C\" >= ? AND (a.address_parts->>'name') COLLATE \"C\" < ?";
-
-    /** A filter condition: the address has no entity. */
-    static final String NO_ENTITY = " AND a.address_parts IS NOT NULL AND a.address_parts->'entity' IS NULL";
-
-    /** A filter condition: the entity of the address is the parameter, as the text of a part of an address. */
-    static final String ENTITY_IS = " AND a.address_parts->'entity' = ?::jsonb";
-
-    /** A filter condition: the argument at the first parameter is the second, as the text of a part of an address. */
-    static final String ARGUMENT_IS = " AND a.address_parts->'arguments'->(?::integer) = ?::jsonb";
-
-    /** A filter condition: the address has as many arguments as the parameter. */
-    static final String ARGUMENT_COUNT_IS = " AND jsonb_array_length(a.address_parts->'arguments') = ?";
-
     static final String CHANNEL = "{p}_transactions";
 
     /**
