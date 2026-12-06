@@ -52,20 +52,20 @@ public class SaplFunctionLibrary {
 
     private static final String GIT_PROPERTIES_PATH = "/git.properties";
 
-    private static final String PROPERTY_GIT_COMMIT_ID  = "gitCommitId";
-    private static final String PROPERTY_GIT_BRANCH     = "gitBranch";
-    private static final String PROPERTY_GIT_BUILD_TIME = "gitBuildTime";
-    private static final String PROPERTY_JDK_VERSION    = "jdkVersion";
-    private static final String PROPERTY_JAVA_VERSION   = "javaVersion";
-    private static final String PROPERTY_JAVA_VENDOR    = "javaVendor";
-    private static final String PROPERTY_OS_NAME        = "osName";
-    private static final String PROPERTY_OS_VERSION     = "osVersion";
-    private static final String PROPERTY_OS_ARCH        = "osArch";
-    private static final String PROPERTY_SAPL_VERSION   = "saplVersion";
+    private static final String PROPERTY_GIT_COMMIT_ID   = "gitCommitId";
+    private static final String PROPERTY_GIT_BRANCH      = "gitBranch";
+    private static final String PROPERTY_GIT_COMMIT_TIME = "gitCommitTime";
+    private static final String PROPERTY_JDK_VERSION     = "jdkVersion";
+    private static final String PROPERTY_JAVA_VERSION    = "javaVersion";
+    private static final String PROPERTY_JAVA_VENDOR     = "javaVendor";
+    private static final String PROPERTY_OS_NAME         = "osName";
+    private static final String PROPERTY_OS_VERSION      = "osVersion";
+    private static final String PROPERTY_OS_ARCH         = "osArch";
+    private static final String PROPERTY_SAPL_VERSION    = "saplVersion";
 
     private static final String GIT_COMMIT_ID_ABBREV = "git.commit.id.abbrev";
     private static final String GIT_BRANCH           = "git.branch";
-    private static final String GIT_BUILD_TIME       = "git.build.time";
+    private static final String GIT_COMMIT_TIME      = "git.commit.time";
 
     private static final String JAVA_SPECIFICATION_VERSION = "java.specification.version";
     private static final String JAVA_VERSION               = "java.version";
@@ -91,7 +91,7 @@ public class SaplFunctionLibrary {
             - ```saplVersion```: Version of the SAPL Engine
             - ```gitCommitId```: Abbreviated git commit hash
             - ```gitBranch```: Git branch name
-            - ```gitBuildTime```: Build timestamp
+            - ```gitCommitTime```: Time of the git commit the engine was built from
             - ```jdkVersion```: JDK version used for compilation
             - ```javaVersion```: Current JRE version
             - ```javaVendor```: Java vendor name
@@ -137,7 +137,7 @@ public class SaplFunctionLibrary {
 
         builder.put(PROPERTY_GIT_COMMIT_ID, gitProperty(GIT_COMMIT_ID_ABBREV));
         builder.put(PROPERTY_GIT_BRANCH, gitProperty(GIT_BRANCH));
-        builder.put(PROPERTY_GIT_BUILD_TIME, gitProperty(GIT_BUILD_TIME));
+        builder.put(PROPERTY_GIT_COMMIT_TIME, gitProperty(GIT_COMMIT_TIME));
 
         builder.put(PROPERTY_JDK_VERSION, systemProperty(JAVA_SPECIFICATION_VERSION));
         builder.put(PROPERTY_JAVA_VERSION, systemProperty(JAVA_VERSION));

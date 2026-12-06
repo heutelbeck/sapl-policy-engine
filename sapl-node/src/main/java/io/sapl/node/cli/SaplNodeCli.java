@@ -162,9 +162,9 @@ public class SaplNodeCli implements Callable<Integer> {
         public String[] getVersion() {
             val info = (ObjectValue) SaplFunctionLibrary.info();
             return new String[] { "SAPL Node %s (%s)".formatted(text(info, "saplVersion"), text(info, "gitCommitId")),
-                    "Built: %s on branch %s".formatted(text(info, "gitBuildTime"), text(info, "gitBranch")),
-                    "Java:  %s (%s)".formatted(text(info, "javaVersion"), text(info, "javaVendor")),
-                    "OS:    %s %s %s".formatted(text(info, "osName"), text(info, "osVersion"), text(info, "osArch")) };
+                    "Commit: %s on branch %s".formatted(text(info, "gitCommitTime"), text(info, "gitBranch")),
+                    "Java:   %s (%s)".formatted(text(info, "javaVersion"), text(info, "javaVendor")),
+                    "OS:     %s %s %s".formatted(text(info, "osName"), text(info, "osVersion"), text(info, "osArch")) };
         }
 
         private static String text(ObjectValue info, String key) {

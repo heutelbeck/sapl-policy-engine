@@ -21,6 +21,9 @@ import static io.sapl.pdp.SaplBuildInfo.version;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -34,12 +37,26 @@ import lombok.val;
 @DisplayName("SaplFunctionLibrary")
 class SaplFunctionLibraryTests {
 
+    // The default project.build.outputTimestamp of Maven. Every reproducible build carries it.
+    private static final Instant REPRODUCIBLE_BUILD_TIMESTAMP = Instant.parse("1980-02-01T00:00:00Z");
+
     @Test
     @DisplayName("System information reports the actual engine build version")
     void whenInfoIsRequestedThenActualEngineVersionIsReported() {
         val info = (ObjectValue) SaplFunctionLibrary.info();
 
         assertThat(info.get("saplVersion")).isEqualTo(Value.of(version()));
+    }
+
+    @Test
+    @DisplayName("System information reports when the engine source was committed, not the fixed timestamp of reproducible builds")
+    void whenInfoIsRequestedThenCommitTimeOfTheEngineSourceIsReported() {
+        val info = (ObjectValue) SaplFunctionLibrary.info();
+
+        assertThat(info).doesNotContainKey("gitBuildTime").containsKey("gitCommitTime");
+        assertThat(info.get("gitCommitTime")).isInstanceOfSatisfying(TextValue.class,
+                commitTime -> assertThat(OffsetDateTime.parse(commitTime.value()).toInstant())
+                        .isNotEqualTo(REPRODUCIBLE_BUILD_TIMESTAMP));
     }
 
     @Test
@@ -56,7 +73,7 @@ class SaplFunctionLibraryTests {
 
         ObjectValue infoObject = (ObjectValue) result;
         assertThat(infoObject).containsKey("saplVersion").containsKey("gitCommitId").containsKey("gitBranch")
-                .containsKey("gitBuildTime").containsKey("jdkVersion").containsKey("javaVersion")
+                .containsKey("gitCommitTime").containsKey("jdkVersion").containsKey("javaVersion")
                 .containsKey("javaVendor").containsKey("osName").containsKey("osVersion").containsKey("osArch");
     }
 

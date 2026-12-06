@@ -232,7 +232,9 @@
                     <includeOnlyProperties>
                         <includeOnlyProperty>^git.commit.id.abbrev$</includeOnlyProperty>
                         <includeOnlyProperty>^git.branch$</includeOnlyProperty>
-                        <includeOnlyProperty>^git.build.time$</includeOnlyProperty>
+                        <!-- The commit time, not git.build.time: Maven builds reproducibly with a fixed
+                             project.build.outputTimestamp, and the plugin reports that as the build time. -->
+                        <includeOnlyProperty>^git.commit.time$</includeOnlyProperty>
                     </includeOnlyProperties>
                 </configuration>
             </plugin>

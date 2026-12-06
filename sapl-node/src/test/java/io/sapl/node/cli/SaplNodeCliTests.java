@@ -48,14 +48,14 @@ class SaplNodeCliTests {
     class GlobalOptionsTests {
 
         @Test
-        @DisplayName("--version outputs SAPL version, build info, Java, and OS details")
+        @DisplayName("--version outputs SAPL version, commit, Java, and OS details")
         void whenVersionFlagThenSucceedsWithVersionInfo() {
             val exitCode = cmd.execute("--version");
 
             assertThat(exitCode).isZero();
             assertThat(out.toString()).satisfies(output -> {
                 assertThat(output).contains("SAPL Node");
-                assertThat(output).contains("Built:");
+                assertThat(output).contains("Commit:").doesNotContain("Built:");
                 assertThat(output).contains("Java:");
                 assertThat(output).contains("OS:");
             });

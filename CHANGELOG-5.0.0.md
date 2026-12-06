@@ -61,6 +61,7 @@
 - In glob classes an escaped hyphen, `&` and `~` are literals.
 - `geo` works in WGS 84 with the longitude first and in two dimensions. Invalid and empty geometries are errors, nothing is repaired, and the work of a call is limited. `geoDistance`, `isSimple`, `gml2ToGeoJSON` and `gml3ToGeoJSON` are removed.
 - `<jwt.token>` shows `null` for a header or payload with a number outside the value model.
+- `sapl.info()` reports `gitCommitTime`, the time of the commit the engine was built from, instead of `gitBuildTime`, which reproducible builds fix at 1980-02-01.
 
 ### SAPL Node, CLI and transports
 
@@ -71,6 +72,7 @@
 - The `configurationId` of a bundle manifest must be a string.
 - The Docker image of SAPL Node has no Spring Cloud Bindings.
 - The FlatBuffers codec is removed.
+- `sapl --version` shows the commit time in a `Commit:` line instead of the build time in a `Built:` line.
 
 ### Java API
 
