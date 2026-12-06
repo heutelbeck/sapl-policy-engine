@@ -179,7 +179,8 @@ class WireCases {
             if (stream == null) {
                 throw new IllegalArgumentException("No case file " + fileName + ".");
             }
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            // A checkout on Windows may end the lines with CR LF.
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
