@@ -428,8 +428,8 @@ class SAPLParserTests {
                                 """));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("policies")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("when parsing policy then no syntax errors")
     void whenParsingPolicyThenNoSyntaxErrors(String description, String policy) {
         val ctxAndErrors = parseAndCollectErrors(policy);
@@ -510,8 +510,8 @@ class SAPLParserTests {
                 """));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("policySets")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("when parsing policy set then no syntax errors")
     void whenParsingPolicySetThenNoSyntaxErrors(String description, String policy) {
         val ctxAndErrors = parseAndCollectErrors(policy);
@@ -552,8 +552,8 @@ class SAPLParserTests {
                         """));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("jwtPolicies")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("when parsing jwt policy then no syntax errors")
     void whenParsingJwtPolicyThenNoSyntaxErrors(String description, String policy) {
         val ctxAndErrors = parseAndCollectErrors(policy);
@@ -833,8 +833,8 @@ class SAPLParserTests {
                 arguments("filter without function", "policy \"test\" permit transform resource |-"));
     }
 
-    @ParameterizedTest(name = "reject: {0}")
     @MethodSource("invalidSyntaxSnippets")
+    @ParameterizedTest(name = "reject: {0}")
     @DisplayName("when parsing invalid syntax then syntax errors are reported")
     void whenParsingInvalidSyntaxThenSyntaxErrorsAreReported(String description, String snippet) {
         val ctxAndErrors = parseAndCollectErrors(snippet);

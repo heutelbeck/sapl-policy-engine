@@ -63,8 +63,8 @@ class TrojanSourceUtilTests {
         }
 
         @ParameterizedTest(name = "rejects input containing {0}")
-        @ValueSource(chars = { LRE, RLE, PDF, LRO, RLO, LRI, RLI, FSI, PDI })
         @DisplayName("rejects input containing trojan source characters")
+        @ValueSource(chars = { LRE, RLE, PDF, LRO, RLO, LRI, RLI, FSI, PDI })
         void whenTrojanCharacterThenThrows(char trojanChar) {
             val malicious = "policy \"te" + trojanChar + "st\" permit";
             assertThatThrownBy(() -> TrojanSourceUtil.assertNoTrojanSourceCharacters(malicious))
@@ -87,8 +87,8 @@ class TrojanSourceUtilTests {
         }
 
         @ParameterizedTest(name = "detects {0} in stream")
-        @ValueSource(chars = { LRE, RLE, PDF, LRO, RLO, LRI, RLI, FSI, PDI })
         @DisplayName("detects trojan source characters in stream")
+        @ValueSource(chars = { LRE, RLE, PDF, LRO, RLO, LRI, RLI, FSI, PDI })
         void whenTrojanCharacterInStreamThenThrows(char trojanChar) {
             val malicious = "policy \"te" + trojanChar + "st\" permit";
             val stream    = TrojanSourceUtil

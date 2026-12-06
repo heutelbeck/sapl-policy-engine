@@ -89,8 +89,8 @@ class MarkupLimitsTests {
                 .isEqualTo(Value.error(ERROR_GEOMETRY_INPUT_TOO_LARGE, MAX_GEO_INPUT_BYTES));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("documents")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a document within the limits is read and any other is refused")
     void whenDocumentIsLargeThenItsSizeDecides(String name, String document, Value expected) {
         assertThat(GeographicFunctionLibrary.kmlToGeoJSON(Value.of(document))).isEqualTo(expected);
@@ -143,8 +143,8 @@ class MarkupLimitsTests {
         return arguments(name, call);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("deepInputs")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("what nests as deep as the limits allow is read with a stack of 512 KB")
     void whenStackIsSmallThenDeepInputsAreRead(String name, Supplier<Value> call) throws InterruptedException {
         val results = new CopyOnWriteArrayList<Value>();
@@ -161,8 +161,8 @@ class MarkupLimitsTests {
                 arguments("a long dimension", "srsDimension='%s2'".formatted(longText), false));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("contexts")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("the reference system and the dimension of positions are short")
     void whenContextIsLongThenItIsRefused(String name, String attributes, boolean isRead) {
         val gml = "<LineString xmlns='http://www.opengis.net/gml' %s><posList>%s</posList></LineString>"

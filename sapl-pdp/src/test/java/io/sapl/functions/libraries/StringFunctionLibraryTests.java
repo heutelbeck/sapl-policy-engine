@@ -404,8 +404,8 @@ class StringFunctionLibraryTests {
         assertThat(result.value()).isEqualTo(expected);
     }
 
-    @ParameterizedTest(name = "replace with empty target returns error")
     @ValueSource(strings = { "text", "another", "something" })
+    @ParameterizedTest(name = "replace with empty target returns error")
     void replaceReturnsErrorForEmptyTarget(String text) {
         val result = StringFunctionLibrary.replace((TextValue) Value.of(text), (TextValue) Value.of(""),
                 (TextValue) Value.of("x"));
@@ -425,8 +425,8 @@ class StringFunctionLibraryTests {
         assertThat(result.value()).isEqualTo(expected);
     }
 
-    @ParameterizedTest(name = "replaceFirst with empty target returns error")
     @ValueSource(strings = { "text", "another", "something" })
+    @ParameterizedTest(name = "replaceFirst with empty target returns error")
     void replaceFirstReturnsErrorForEmptyTarget(String text) {
         val result = StringFunctionLibrary.replaceFirst((TextValue) Value.of(text), (TextValue) Value.of(""),
                 (TextValue) Value.of("x"));
@@ -453,8 +453,8 @@ class StringFunctionLibraryTests {
         assertThat(result.value()).isEqualTo(expected);
     }
 
-    @ParameterizedTest(name = "leftPad with multi-char pad returns error")
     @ValueSource(strings = { "xx", "ab", "---" })
+    @ParameterizedTest(name = "leftPad with multi-char pad returns error")
     void leftPadReturnsErrorForMultiCharacterPad(String padChar) {
         val result = StringFunctionLibrary.leftPad((TextValue) Value.of("text"), Value.of(10),
                 (TextValue) Value.of(padChar));
@@ -481,8 +481,8 @@ class StringFunctionLibraryTests {
         assertThat(result.value()).isEqualTo(expected);
     }
 
-    @ParameterizedTest(name = "rightPad with multi-char pad returns error")
     @ValueSource(strings = { "ab", "xyz", "--" })
+    @ParameterizedTest(name = "rightPad with multi-char pad returns error")
     void rightPadReturnsErrorForMultiCharacterPad(String padChar) {
         val result = StringFunctionLibrary.rightPad((TextValue) Value.of("text"), Value.of(10),
                 (TextValue) Value.of(padChar));
@@ -509,8 +509,8 @@ class StringFunctionLibraryTests {
         assertThat(result.value()).isEqualTo(expected);
     }
 
-    @ParameterizedTest(name = "repeat with count {0} returns error")
     @ValueSource(ints = { -1, -10, 10_001, 20_000 })
+    @ParameterizedTest(name = "repeat with count {0} returns error")
     void repeatReturnsErrorForInvalidCount(int count) {
         val result = StringFunctionLibrary.repeat((TextValue) Value.of("x"), Value.of(count));
         assertThat(result).isInstanceOf(ErrorValue.class);
@@ -522,8 +522,8 @@ class StringFunctionLibraryTests {
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
-    @ParameterizedTest(name = "repeat handles maximum allowed count")
     @ValueSource(ints = { 10_000, 9_999, 5_000 })
+    @ParameterizedTest(name = "repeat handles maximum allowed count")
     void repeatHandlesLargeValidCounts(int count) {
         val result = (TextValue) StringFunctionLibrary.repeat((TextValue) Value.of("x"), Value.of(count));
         assertThat(result.value().length()).isEqualTo(count);

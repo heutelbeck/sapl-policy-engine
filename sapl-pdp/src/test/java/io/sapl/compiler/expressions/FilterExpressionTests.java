@@ -51,9 +51,9 @@ class FilterExpressionTests {
     @DisplayName("Basic Filter Operations")
     class BasicFilterOperations {
 
+        @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("when basic filter applied then produces expected result")
-        @MethodSource
         void whenBasicFilterAppliedThenProducesExpectedResult(String description, String expression, Value expected) {
             assertEvaluatesTo(expression, expected);
         }
@@ -95,9 +95,9 @@ class FilterExpressionTests {
     @DisplayName("Each Filter Operations")
     class EachFilterOperations {
 
+        @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("when each filter applied then produces expected result")
-        @MethodSource
         void whenEachFilterAppliedThenProducesExpectedResult(String description, String expression, Value expected) {
             assertEvaluatesTo(expression, expected);
         }
@@ -119,9 +119,9 @@ class FilterExpressionTests {
     @DisplayName("Extended Filter Operations")
     class ExtendedFilterOperations {
 
+        @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("when extended filter applied then produces expected result")
-        @MethodSource
         void whenExtendedFilterAppliedThenProducesExpectedResult(String description, String expression,
                 Value expected) {
             assertEvaluatesTo(expression, expected);
@@ -177,9 +177,9 @@ class FilterExpressionTests {
     @DisplayName("Wildcard Filters")
     class WildcardFilters {
 
+        @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("when wildcard filter applied then produces expected result")
-        @MethodSource
         void whenWildcardFilterAppliedThenProducesExpectedResult(String description, String expression,
                 Value expected) {
             assertEvaluatesTo(expression, expected);
@@ -206,9 +206,9 @@ class FilterExpressionTests {
     @DisplayName("Condition Step Filters")
     class ConditionStepFilters {
 
+        @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("when condition step filter applied then produces expected result")
-        @MethodSource
         void whenConditionStepFilterAppliedThenProducesExpectedResult(String description, String expression,
                 Value expected) {
             assertEvaluatesTo(expression, expected);
@@ -263,8 +263,8 @@ class FilterExpressionTests {
     @DisplayName("Extended Filter Grammar Validation")
     class ExtendedFilterGrammarValidation {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("Empty path in extended filter statement is rejected by parser")
         void whenEmptyPathInExtendedFilterThenParserRejects(String description, String expression) {
             assertThatThrownBy(() -> parseExpression(expression)).isInstanceOf(RuntimeException.class);
@@ -283,9 +283,9 @@ class FilterExpressionTests {
     @DisplayName("Filter Error Cases")
     class FilterErrorCases {
 
+        @MethodSource
         @ParameterizedTest(name = "{0}, {1}")
         @DisplayName("when error condition then produces error")
-        @MethodSource
         void whenErrorConditionThenProducesError(String description, String expression) {
             val result = evaluate(expression);
             assertThat(result).isInstanceOf(ErrorValue.class);
@@ -297,9 +297,9 @@ class FilterExpressionTests {
         }
 
         // Blacklist semantics: path type mismatches return unchanged, not errors
+        @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("when path type mismatch then returns unchanged")
-        @MethodSource
         void whenPathTypeMismatchThenReturnsUnchanged(String description, String expression, String expected) {
             val result = evaluate(expression);
             assertThat(result).isEqualTo(json(expected));
@@ -408,9 +408,9 @@ class FilterExpressionTests {
     @DisplayName("Subtemplate Operations")
     class SubtemplateOperations {
 
+        @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("when subtemplate applied then produces expected result")
-        @MethodSource
         void whenSubtemplateAppliedThenProducesExpectedResult(String description, String expression, Value expected) {
             assertEvaluatesTo(expression, expected);
         }
@@ -500,9 +500,9 @@ class FilterExpressionTests {
     @DisplayName("Subtemplate Error Cases")
     class SubtemplateErrorCases {
 
+        @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("when subtemplate with error then produces error")
-        @MethodSource
         void whenSubtemplateWithErrorThenProducesError(String description, String expression) {
             val result = evaluate(expression);
             assertThat(result).isInstanceOf(ErrorValue.class);

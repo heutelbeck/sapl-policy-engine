@@ -92,8 +92,8 @@ public abstract class AttributeRepositoryProviderContractTests {
         assertThat(provider().type()).isEqualTo(type());
     }
 
-    @ParameterizedTest(name = "without {0}")
     @MethodSource("requiredSettingNames")
+    @ParameterizedTest(name = "without {0}")
     @DisplayName("Settings without a required setting are refused with a message that names it")
     void whenRequiredSettingMissingThenRefusedAndNamed(String missing) {
         val settings = new HashMap<>(requiredSettings());

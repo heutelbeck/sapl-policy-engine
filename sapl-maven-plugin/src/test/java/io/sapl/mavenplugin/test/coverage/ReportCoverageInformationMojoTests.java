@@ -85,8 +85,8 @@ class ReportCoverageInformationMojoTests {
                 .hasMessage(ERROR_CANNOT_REPORT_COVERAGE_DISABLED);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("testSkipFlags")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("fails when tests are skipped and disabled tests are enforced")
     void whenTestsSkippedWithFailOnDisabledThenFails(String flag, Consumer<ReportCoverageInformationMojo> skipTests)
             throws Exception {
@@ -100,8 +100,8 @@ class ReportCoverageInformationMojoTests {
         verify(log, atLeastOnce()).error(any(CharSequence.class));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("testSkipFlags")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("skips the coverage validation when tests are skipped and disabled tests are allowed")
     void whenTestsSkippedWithoutFailOnDisabledThenSkips(String flag, Consumer<ReportCoverageInformationMojo> skipTests)
             throws Exception {

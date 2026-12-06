@@ -59,8 +59,8 @@ class AttributesWithoutPdpStartupWarningTests {
         logger.setLevel(originalLevel);
     }
 
-    @ParameterizedTest(name = "PDP API {0}, Attribute API {1}: warns {2}")
     @MethodSource("switches")
+    @ParameterizedTest(name = "PDP API {0}, Attribute API {1}: warns {2}")
     @DisplayName("warns only when attribute values can be changed but no client gets a decision from them")
     void whenAttributeApiWithoutPdpApiThenWarn(boolean pdpApiEnabled, boolean attributeApiEnabled, boolean warns) {
         new AttributesWithoutPdpStartupWarning(pdpApiEnabled, attributeApiEnabled).warnIfAttributesInMemoryWithoutPdp();

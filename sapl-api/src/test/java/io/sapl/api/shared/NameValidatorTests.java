@@ -50,8 +50,8 @@ class NameValidatorTests {
     }
 
     @ParameterizedTest(name = "valid library name \"{0}\" is accepted")
-    @ValueSource(strings = { "time", "digest", "test_lib", "lib$", "_library", "$", "a1" })
     @DisplayName("when library name is a single identifier then no exception is thrown")
+    @ValueSource(strings = { "time", "digest", "test_lib", "lib$", "_library", "$", "a1" })
     void whenLibraryNameIsSingleIdentifierThenNoExceptionIsThrown(String name) {
         assertThatCode(() -> requireValidLibraryName(name)).doesNotThrowAnyException();
     }

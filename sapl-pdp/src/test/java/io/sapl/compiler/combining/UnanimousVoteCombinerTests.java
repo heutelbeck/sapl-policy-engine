@@ -202,9 +202,9 @@ class UnanimousVoteCombinerTests {
             };
         }
 
+        @DisplayName("pairwise combination")
         @ParameterizedTest(name = "{0} + {1} = {2}")
         @MethodSource("pairwiseCombinationDecisionTable")
-        @DisplayName("pairwise combination")
         void pairwiseCombination(Decision accDecision, Decision newDecision, Decision expectedDecision) {
             val acc    = UnanimousVoteCombiner.accumulatorVoteFrom(voteFor(accDecision), TEST_METADATA);
             val result = UnanimousVoteCombiner.combineVotes(acc, voteFor(newDecision), TEST_METADATA, false);

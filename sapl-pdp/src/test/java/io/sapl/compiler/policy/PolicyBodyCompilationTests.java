@@ -219,8 +219,8 @@ class PolicyBodyCompilationTests {
     @DisplayName("Single emission scenarios")
     class SingleEmissionTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("testCases")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("pure and streaming sections compile correctly")
         void whenBodyCompiledThenBothSectionsCorrect(TestCase tc) throws InterruptedException {
             verifySplitBodyCompilation(tc);
@@ -282,8 +282,8 @@ class PolicyBodyCompilationTests {
     @DisplayName("Error scenarios")
     class ErrorTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("errorCases")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("errors propagate through appropriate section")
         void whenErrorThenAppropiateSectionReturnsError(ErrorTestCase tc) throws InterruptedException {
             val body    = parsePolicyBody(tc.bodyContent());

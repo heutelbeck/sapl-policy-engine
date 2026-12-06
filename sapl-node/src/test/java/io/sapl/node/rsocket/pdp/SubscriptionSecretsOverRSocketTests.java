@@ -101,8 +101,8 @@ class SubscriptionSecretsOverRSocketTests {
         return Stream.of("decide-once", "multi-decide-all-once", "decide", "multi-decide", "multi-decide-all");
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("routes")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("secrets in clear text are refused as a rejected request, not an invalid one that a client takes for a refusal of its format")
     void whenSecretsAreInClearTextThenTheRequestIsRejected(String route) throws Exception {
         val response = request(route, SECRETS);

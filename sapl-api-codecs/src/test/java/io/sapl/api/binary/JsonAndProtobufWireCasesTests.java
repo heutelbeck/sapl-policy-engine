@@ -133,8 +133,8 @@ class JsonAndProtobufWireCasesTests {
         assertThat(read).isEqualTo(expected(vector, WireCases::idsOf));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("decisions")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a decision is written in JSON as stated or is refused")
     void whenDecisionIsWrittenInJsonThenItGivesItsStatedForm(Case vector) {
         val stated  = WireCases.field(vector.expectation(), "json").orElseThrow();
@@ -142,8 +142,8 @@ class JsonAndProtobufWireCasesTests {
         assertThat(written).isEqualTo(stated);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("decisions")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a decision is written in protobuf byte for byte and reads back unchanged")
     void whenDecisionIsWrittenInProtobufThenItGivesItsStatedBytesAndReadsBack(Case vector) throws IOException {
         val decision = WireCases.decisionOf(vector);

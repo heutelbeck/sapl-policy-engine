@@ -44,8 +44,8 @@ class SanitizationFunctionLibraryTests {
         assertThatCode(() -> functionBroker.load(new SanitizationFunctionLibrary())).doesNotThrowAnyException();
     }
 
-    @ParameterizedTest(name = "[{index}] {1}: {0}")
     @MethodSource("balancedModeLegitimateInputs")
+    @ParameterizedTest(name = "[{index}] {1}: {0}")
     void assertNoSqlInjectionWhenLegitimateInputThenReturnsInputUnchanged(String input, String description) {
         val inputVal = Value.of(input);
 
@@ -54,8 +54,8 @@ class SanitizationFunctionLibraryTests {
         assertThat(result).isEqualTo(inputVal);
     }
 
-    @ParameterizedTest(name = "[{index}] {1}: {0}")
     @MethodSource("balancedModeInjectionAttempts")
+    @ParameterizedTest(name = "[{index}] {1}: {0}")
     void assertNoSqlInjectionWhenInjectionAttemptThenReturnsError(String input, String description) {
         val inputVal = Value.of(input);
 
@@ -94,8 +94,8 @@ class SanitizationFunctionLibraryTests {
                 .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
-    @ParameterizedTest(name = "[{index}] {1}: {0}")
     @MethodSource("strictModeValidIdentifiers")
+    @ParameterizedTest(name = "[{index}] {1}: {0}")
     void assertNoSqlInjectionStrictWhenCleanIdentifierThenReturnsInputUnchanged(String input, String description) {
         val inputVal = Value.of(input);
 
@@ -104,8 +104,8 @@ class SanitizationFunctionLibraryTests {
         assertThat(result).isEqualTo(inputVal);
     }
 
-    @ParameterizedTest(name = "[{index}] {1}: {0}")
     @MethodSource("strictModeRejectedInputs")
+    @ParameterizedTest(name = "[{index}] {1}: {0}")
     void assertNoSqlInjectionStrictWhenAnySqlSyntaxThenReturnsError(String input, String description) {
         val inputVal = Value.of(input);
 
@@ -135,8 +135,8 @@ class SanitizationFunctionLibraryTests {
                 .isEqualTo(Value.error(TextParseLimits.ERROR_INPUT_TOO_LARGE, TextParseLimits.MAX_INPUT_CHARS));
     }
 
-    @ParameterizedTest(name = "[{index}] {3}: {0}")
     @MethodSource("balancedVsStrictComparison")
+    @ParameterizedTest(name = "[{index}] {3}: {0}")
     void compareModesWhenDifferentInputsThenBehavesAsExpected(String input, boolean balancedBlocks,
             boolean strictBlocks, String description) {
         val inputVal       = Value.of(input);
@@ -156,8 +156,8 @@ class SanitizationFunctionLibraryTests {
         }
     }
 
-    @ParameterizedTest(name = "[{index}] {2}: {0}")
     @MethodSource("edgeCasesAndSecurityTests")
+    @ParameterizedTest(name = "[{index}] {2}: {0}")
     void assertNoSqlInjectionWhenEdgeCasesThenHandlesCorrectly(String input, boolean shouldBlock, String description) {
         val inputVal = Value.of(input);
 

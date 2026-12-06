@@ -59,8 +59,8 @@ class SaplProtobufCodecTests {
     @DisplayName("Value serialization")
     class ValueSerializationTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("valueTestCases")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("should round-trip Value types correctly")
         void shouldRoundTripValueTypes(String description, Value original) throws IOException {
             val bytes        = SaplProtobufCodec.writeValue(original);
@@ -303,8 +303,8 @@ class SaplProtobufCodecTests {
                             "0a0b22096c696272617269616e12062204726561641a0e220c6e6563726f6e6f6d69636f6e220722056e696768742a340a320a0a617263686976654b6579122422226d69736b61746f6e69632d726573747269637465642d73656374696f6e2d37373331"));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("wireForms")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("writes and reads the wire form of the schema")
         void whenEncodedThenBytesAreTheWireFormOfTheSchema(String description, AuthorizationSubscription subscription,
                 String hexBytes) throws IOException {

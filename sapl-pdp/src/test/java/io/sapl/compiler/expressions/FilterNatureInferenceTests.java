@@ -43,9 +43,9 @@ class FilterNatureInferenceTests {
     @DisplayName("Simple Filter: base |- func(arg)")
     class SimpleFilterTests {
 
-        @ParameterizedTest(name = "base={0}, arg={2} -> {4}")
-        @DisplayName("simple filter strata matrix")
         @MethodSource("simpleFilterCombinations")
+        @DisplayName("simple filter strata matrix")
+        @ParameterizedTest(name = "base={0}, arg={2} -> {4}")
         void simpleFilterStrataMatrix(String baseExpr, Stratum baseStratum, String argExpr, Stratum argStratum,
                 Stratum expectedStratum) {
             val expression = argStratum == Stratum.VALUE ? baseExpr + " |- simple.doubleValue"
@@ -77,9 +77,9 @@ class FilterNatureInferenceTests {
     @DisplayName("Extended Filter: base |- { @[(pathExpr)] : func(arg) }")
     class ExtendedFilterTests {
 
-        @ParameterizedTest(name = "base={0}, pathExpr={2}, funcArg={4} -> {6}")
-        @DisplayName("extended filter strata matrix")
         @MethodSource("extendedFilterCombinations")
+        @DisplayName("extended filter strata matrix")
+        @ParameterizedTest(name = "base={0}, pathExpr={2}, funcArg={4} -> {6}")
         void extendedFilterStrataMatrix(String baseExpr, Stratum baseStratum, String pathExprExpr,
                 Stratum pathExprStratum, String funcArgExpr, Stratum funcArgStratum, Stratum expectedStratum) {
             val expression = String.format("%s |- { @[(%s)] : simple.addValue(%s) }", baseExpr, pathExprExpr,
@@ -158,9 +158,9 @@ class FilterNatureInferenceTests {
     @DisplayName("Each Filter: base |- each func(arg)")
     class EachFilterTests {
 
-        @ParameterizedTest(name = "base={0}, arg={2} -> {4}")
-        @DisplayName("each filter strata matrix")
         @MethodSource("eachFilterCombinations")
+        @DisplayName("each filter strata matrix")
+        @ParameterizedTest(name = "base={0}, arg={2} -> {4}")
         void eachFilterStrataMatrix(String baseExpr, Stratum baseStratum, String argExpr, Stratum argStratum,
                 Stratum expectedStratum) {
             val expression = argStratum == Stratum.VALUE ? baseExpr + " |- each simple.doubleValue"
@@ -188,8 +188,8 @@ class FilterNatureInferenceTests {
     class StrataVerificationTests {
 
         @ParameterizedTest(name = "{0} -> {2}")
-        @DisplayName("expression has expected stratum")
         @MethodSource("strataVerificationCases")
+        @DisplayName("expression has expected stratum")
         void expressionHasExpectedStratum(String description, String expression, Stratum expectedStratum) {
             assertStratumOfCompiledExpression(expression, expectedStratum);
         }

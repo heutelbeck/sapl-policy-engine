@@ -444,8 +444,8 @@ class PatternsFunctionLibraryTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "(a+)+", "(a*)*", "(a|a)*", "(a|ab)*", "(.*)*", "(a+)+b", ".*.*test" })
     @Timeout(value = 5, unit = TimeUnit.SECONDS)
+    @ValueSource(strings = { "(a+)+", "(a*)*", "(a|a)*", "(a|ab)*", "(.*)*", "(a+)+b", ".*.*test" })
     @DisplayName("nested quantifiers that backtracking engines take exponential time for are matched in linear time")
     void whenNestedQuantifiersOnHostileInputThenMatchedInLinearTime(String pattern) {
         val result = PatternsFunctionLibrary.findMatchesLimited(Value.of(pattern), Value.of("a".repeat(59_999) + "X"),

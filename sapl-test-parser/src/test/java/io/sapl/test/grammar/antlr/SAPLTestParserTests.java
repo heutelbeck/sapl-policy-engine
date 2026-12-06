@@ -765,8 +765,8 @@ class SAPLTestParserTests {
                         """));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("stringMatchers")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("string matchers parse without syntax errors")
     void whenParsingStringMatcherThenNoSyntaxErrors(String description, String document) {
         val errors = parseAndCollectErrors(document);
@@ -1100,8 +1100,8 @@ class SAPLTestParserTests {
                         """));
     }
 
-    @ParameterizedTest(name = "reject: {0}")
     @MethodSource("invalidSyntaxSnippets")
+    @ParameterizedTest(name = "reject: {0}")
     @DisplayName("invalid syntax produces parse errors")
     void whenParsingInvalidSyntaxThenSyntaxErrorsAreReported(String description, String snippet) {
         val errors = parseAndCollectErrors(snippet);

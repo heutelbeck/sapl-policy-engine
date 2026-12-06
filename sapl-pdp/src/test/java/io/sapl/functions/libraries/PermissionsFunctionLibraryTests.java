@@ -602,8 +602,8 @@ class PermissionsFunctionLibraryTests {
                 arguments(functionName, fractional)));
     }
 
-    @ParameterizedTest(name = "unixMode arg index {0} = {1}")
     @MethodSource("provideUnixModeArgumentValidationCases")
+    @ParameterizedTest(name = "unixMode arg index {0} = {1}")
     void whenUnixModeArgumentIsFractionalOrOutOfLongRangeThenReturnsError(int argumentIndex, String argument) {
         val         invalid = (NumberValue) Value.of(new BigDecimal(argument));
         val         valid   = (NumberValue) Value.of(7L);

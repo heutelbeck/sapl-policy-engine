@@ -282,8 +282,8 @@ class FunctionCallCompilerTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "bad-name.fn", "lib.bad-name", "1lib.fn", "lib.1fn", "lib..fn", "a.b.c" })
     @DisplayName("Invalid function names fail at compile time before evaluation")
+    @ValueSource(strings = { "bad-name.fn", "lib.bad-name", "1lib.fn", "lib.1fn", "lib..fn", "a.b.c" })
     void whenFunctionNameIsSyntacticallyInvalidThenCompilerExceptionIsRaisedBeforeEvaluation(String invalidName) {
         val                    ctx       = compilationContext();
         val                    arguments = List.<Expression>of();
@@ -420,8 +420,8 @@ class FunctionCallCompilerTests {
                     arguments("probe.called(1, <failing.attribute>, subject.n / 0)", "<failing.attribute>"));
         }
 
-        @ParameterizedTest(name = "{0} is the error of {1}")
         @MethodSource("callsOfFunctionsNotAcceptingErrors")
+        @ParameterizedTest(name = "{0} is the error of {1}")
         @DisplayName("A function that does not accept errors is not called and the first error argument is the result")
         void whenFunctionDoesNotAcceptErrorsThenTheFirstErrorArgumentIsTheResult(String expression,
                 String erroringArgument) {

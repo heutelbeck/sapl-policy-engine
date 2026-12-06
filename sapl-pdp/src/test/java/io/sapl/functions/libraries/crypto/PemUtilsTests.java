@@ -36,8 +36,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import lombok.val;
 
-@DisplayName("PemUtils private key file permissions")
 @DisabledOnOs(OS.WINDOWS)
+@DisplayName("PemUtils private key file permissions")
 class PemUtilsTests {
 
     private static KeyPair keyPair;

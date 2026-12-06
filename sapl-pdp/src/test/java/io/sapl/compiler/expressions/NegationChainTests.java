@@ -50,8 +50,8 @@ class NegationChainTests {
     }
 
     @ParameterizedTest(name = "{0} is an error")
-    @ValueSource(strings = { "!(1 < \"a\")", "!!(1 < \"a\")", "!!(true && 5)" })
     @DisplayName("An error of the negated expression stays an error")
+    @ValueSource(strings = { "!(1 < \"a\")", "!!(1 < \"a\")", "!!(true && 5)" })
     void whenNegatedExpressionFailsThenError(String expression) {
         assertThat(evaluateExpression(expression)).isInstanceOf(ErrorValue.class);
     }

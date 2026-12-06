@@ -108,8 +108,8 @@ class SignatureFunctionLibraryTests {
         ed25519KeyPair = edGenerator.generateKeyPair();
     }
 
-    @ParameterizedTest(name = "[{index}] {0} with valid signature returns true")
     @MethodSource("validSignatureScenarios")
+    @ParameterizedTest(name = "[{index}] {0} with valid signature returns true")
     void isValidWhenValidSignatureReturnsTrue(String algorithmName, Function<SignatureParams, Value> verifyFunction,
             KeyPair keyPair, String javaAlgorithm, String testMessage) throws Exception {
         val signature    = createSignature(keyPair.getPrivate(), javaAlgorithm, testMessage);
@@ -157,8 +157,8 @@ class SignatureFunctionLibraryTests {
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
-    @ParameterizedTest(name = "[{index}] {0} with tampered message returns false")
     @MethodSource("invalidSignatureScenarios")
+    @ParameterizedTest(name = "[{index}] {0} with tampered message returns false")
     void isValidWhenTamperedMessageReturnsFalse(String algorithmName, Function<SignatureParams, Value> verifyFunction,
             KeyPair keyPair, String javaAlgorithm, String originalMessage, String tamperedMessage) throws Exception {
         val signature    = createSignature(keyPair.getPrivate(), javaAlgorithm, originalMessage);
@@ -189,8 +189,8 @@ class SignatureFunctionLibraryTests {
                         AZATHOTH_PROPHECY, "At the center of infinity, SANE Azathoth"));
     }
 
-    @ParameterizedTest(name = "[{index}] {0} with wrong key returns false")
     @MethodSource("wrongKeyScenarios")
+    @ParameterizedTest(name = "[{index}] {0} with wrong key returns false")
     void isValidWhenWrongPublicKeyReturnsFalse(String algorithmName, Function<SignatureParams, Value> verifyFunction,
             KeyPair correctKeyPair, KeyPair wrongKeyPair, String javaAlgorithm) throws Exception {
         val signature      = createSignature(correctKeyPair.getPrivate(), javaAlgorithm, NYARLATHOTEP_RIDDLE);
@@ -224,8 +224,8 @@ class SignatureFunctionLibraryTests {
                         "Ed25519"));
     }
 
-    @ParameterizedTest(name = "[{index}] {0} with {1} encoding")
     @MethodSource("signatureFormatScenarios")
+    @ParameterizedTest(name = "[{index}] {0} with {1} encoding")
     void verifyWithDifferentEncodingsSucceeds(String algorithmName, String encodingType,
             Function<SignatureParams, Value> verifyFunction, KeyPair keyPair, String javaAlgorithm,
             Function<byte[], String> encoder) throws Exception {
@@ -319,8 +319,8 @@ class SignatureFunctionLibraryTests {
         assertThat(result).as("Signature with whitespace in middle should return error").isInstanceOf(ErrorValue.class);
     }
 
-    @ParameterizedTest(name = "[{index}] {0}")
     @MethodSource("errorScenarios")
+    @ParameterizedTest(name = "[{index}] {0}")
     void verifyWithInvalidInputReturnsError(String scenarioName, Function<SignatureParams, Value> verifyFunction,
             String message, String signature, String publicKey) {
         val result = verifyFunction.apply(new SignatureParams(message, signature, publicKey));
@@ -387,9 +387,9 @@ class SignatureFunctionLibraryTests {
     @DisplayName("Curve enforcement")
     class CurveEnforcement {
 
+        @DisplayName("ECDSA curve functions reject keys on a different NIST curve")
         @ParameterizedTest(name = "[{index}] {0} rejects a key on the wrong NIST curve")
         @MethodSource("io.sapl.functions.libraries.SignatureFunctionLibraryTests#wrongCurveScenarios")
-        @DisplayName("ECDSA curve functions reject keys on a different NIST curve")
         void isValidEcdsaWhenKeyOnDifferentNistCurveReturnsError(String scenarioName,
                 Function<SignatureParams, Value> verifyFunction, KeyPair wrongCurveKeyPair, String javaAlgorithm)
                 throws Exception {

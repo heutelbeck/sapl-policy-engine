@@ -57,8 +57,8 @@ class PostgresStatementsTests {
     }
 
     @ParameterizedTest(name = "\"{0}\"")
-    @ValueSource(strings = { "a", "_", "sapl_attributes", "t2" })
     @DisplayName("accepts a plain name as prefix")
+    @ValueSource(strings = { "a", "_", "sapl_attributes", "t2" })
     void whenThePrefixIsAPlainNameThenTheStatementsAreBuilt(String prefix) {
         assertThat(PostgresStatements.forPrefix(prefix).channel()).isEqualTo(prefix + "_transactions");
     }
@@ -79,8 +79,8 @@ class PostgresStatementsTests {
         return statements.stream();
     }
 
-    @ParameterizedTest(name = "statement {index}")
     @MethodSource("statements")
+    @ParameterizedTest(name = "statement {index}")
     @DisplayName("fills in every placeholder of the schema except the place for filter conditions")
     void whenBuiltThenNoPlaceholderOfThePrefixRemains(String statement) {
         assertThat(statement).doesNotContain("{p}", "{version}", "{max_ttl_micros}").contains(PREFIX);

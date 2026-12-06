@@ -65,8 +65,8 @@ class ArrayValueTests {
         }
 
         @ParameterizedTest(name = "Builder {0}")
-        @MethodSource("io.sapl.api.model.ArrayValueTests#provideBuilderCases")
         @DisplayName("Builder methods chain fluently")
+        @MethodSource("io.sapl.api.model.ArrayValueTests#provideBuilderCases")
         void whenBuilderMethodsCalledThenChainFluently(String description, Iterable<Value> expected) {
             ArrayValue result;
 

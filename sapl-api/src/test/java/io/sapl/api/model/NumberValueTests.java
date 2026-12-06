@@ -37,9 +37,9 @@ import lombok.val;
 @DisplayName("NumberValue Tests")
 class NumberValueTests {
 
-    @ParameterizedTest(name = "NumberValue({0}) construction")
     @MethodSource
     @DisplayName("Constructor creates value correctly")
+    @ParameterizedTest(name = "NumberValue({0}) construction")
     void whenConstructedThenCreatesValue(BigDecimal number) {
         val value = new NumberValue(number);
 
@@ -66,8 +66,8 @@ class NumberValueTests {
         assertThatThrownBy(() -> new NumberValue(null)).isInstanceOf(NullPointerException.class);
     }
 
-    @ParameterizedTest(name = "Value.of({0}L) returns singleton")
     @ValueSource(longs = { 0, 1, 10 })
+    @ParameterizedTest(name = "Value.of({0}L) returns singleton")
     @DisplayName("Factory with singleton values returns singleton")
     void whenFactoryLongCalledWithSingletonValueThenReturnsSingleton(long value) {
         Value expected = switch ((int) value) {
@@ -80,8 +80,8 @@ class NumberValueTests {
         assertThat(Value.of(value)).isSameAs(expected);
     }
 
-    @ParameterizedTest(name = "Value.of({0}) returns singleton")
     @ValueSource(doubles = { 0.0, 1.0, 10.0 })
+    @ParameterizedTest(name = "Value.of({0}) returns singleton")
     @DisplayName("Factory with double singleton values returns singleton")
     void whenFactoryDoubleCalledWithSingletonValueThenReturnsSingleton(double value) {
         Value expected = switch ((int) value) {
@@ -108,17 +108,17 @@ class NumberValueTests {
         assertThat(Value.of(Double.NaN)).isEqualTo(Value.error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_NAN));
     }
 
+    @DisplayName("Factory with infinity returns an ErrorValue")
     @ParameterizedTest(name = "Value.of({0}) returns an ErrorValue")
     @ValueSource(doubles = { Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY })
-    @DisplayName("Factory with infinity returns an ErrorValue")
     void whenFactoryDoubleCalledWithInfinityThenErrorValue(double value) {
         assertThat(Value.of(value))
                 .isEqualTo(Value.error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_INFINITE_DOUBLE.formatted(value)));
     }
 
-    @ParameterizedTest(name = "{0} equals {1} numerically")
     @MethodSource
     @DisplayName("Numerically equal values are equal")
+    @ParameterizedTest(name = "{0} equals {1} numerically")
     void whenComparedNumericallyThenEqualValuesAreEqual(BigDecimal value1, BigDecimal value2) {
         val num1 = new NumberValue(value1);
         val num2 = new NumberValue(value2);
@@ -144,9 +144,9 @@ class NumberValueTests {
         assertThat(one).isNotEqualTo(ten).doesNotHaveSameHashCodeAs(ten);
     }
 
-    @ParameterizedTest(name = "{0} toString()={1}")
     @MethodSource
     @DisplayName("toString() shows value")
+    @ParameterizedTest(name = "{0} toString()={1}")
     void whenToStringCalledThenShowsValue(BigDecimal number, String expected) {
         val value = new NumberValue(number);
 
@@ -223,9 +223,9 @@ class NumberValueTests {
 
     // HASH CONTRACT AND EDGE CASES
 
-    @ParameterizedTest(name = "Zero with scale {0} hashes identically")
     @MethodSource
     @DisplayName("Zero with different scales has same hashCode")
+    @ParameterizedTest(name = "Zero with scale {0} hashes identically")
     void whenZeroWithDifferentScaleThenHashesIdentically(int scale) {
         val zero1 = new NumberValue(BigDecimal.ZERO);
         val zero2 = new NumberValue(BigDecimal.ZERO.setScale(scale));
@@ -267,8 +267,8 @@ class NumberValueTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithinLimits")
     @DisplayName("a number within the limits is stored as it is held")
+    @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithinLimits")
     void whenConstructedWithNumberWithinTheLimitsThenStoredAsHeld(String description, BigDecimal number) {
         assertThat(new NumberValue(number).value()).isSameAs(number);
     }
@@ -286,9 +286,9 @@ class NumberValueTests {
         assertThat(hashes).isEqualTo(values.size());
     }
 
-    @ParameterizedTest(name = "Powers of 10: {0} equals {1}")
     @MethodSource
     @DisplayName("Powers of 10 hash consistently")
+    @ParameterizedTest(name = "Powers of 10: {0} equals {1}")
     void whenPowersOfTenThenHashConsistently(String decimalNotation, String exponentialNotation) {
         val decimal     = new NumberValue(new BigDecimal(decimalNotation));
         val exponential = new NumberValue(new BigDecimal(exponentialNotation));
@@ -310,8 +310,8 @@ class NumberValueTests {
         assertThat(zero.hashCode()).isEqualTo(expectedHash);
     }
 
-    @ParameterizedTest(name = "JSON number: {0}")
     @MethodSource
+    @ParameterizedTest(name = "JSON number: {0}")
     @DisplayName("Typical JSON numbers hash correctly")
     void whenTypicalJsonNumbersHashedThenHashCorrectly(String jsonValue) {
         val value1 = new NumberValue(new BigDecimal(jsonValue));

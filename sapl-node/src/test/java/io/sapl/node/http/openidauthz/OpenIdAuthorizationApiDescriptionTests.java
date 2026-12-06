@@ -64,8 +64,8 @@ class OpenIdAuthorizationApiDescriptionTests {
     @Autowired
     private MockMvc mockMvc;
 
-    @ParameterizedTest(name = "{1} of {0}")
     @MethodSource
+    @ParameterizedTest(name = "{1} of {0}")
     @DisplayName("free-form attributes are described as free-form objects")
     void whenDescribedThenFreeFormAttributesAreFreeFormObjects(String schema, String property) throws Exception {
         val described = schemas().path(schema).path("properties").path(property);

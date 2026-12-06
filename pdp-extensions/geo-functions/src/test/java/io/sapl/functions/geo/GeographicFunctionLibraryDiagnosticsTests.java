@@ -181,8 +181,8 @@ class GeographicFunctionLibraryDiagnosticsTests {
                         () -> GeographicFunctionLibrary.buffer(POINT, (NumberValue) json("1e400"))));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("exceededLimits")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("an exceeded limit is an error that names the limit")
     void whenLimitIsExceededThenErrorNamesTheLimit(String name, Value expected, Supplier<Value> call) {
         assertThat(call.get()).isEqualTo(expected);
@@ -208,8 +208,8 @@ class GeographicFunctionLibraryDiagnosticsTests {
         return call;
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("largeInputs")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a relation of usual large geometries is answered")
     void whenGeometriesAreLargeThenTheirRelationIsAnswered(String name, boolean expected, Supplier<Value> call) {
         assertThat(call.get()).isEqualTo(Value.of(expected));

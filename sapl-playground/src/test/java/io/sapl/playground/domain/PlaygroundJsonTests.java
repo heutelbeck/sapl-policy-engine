@@ -64,8 +64,8 @@ class PlaygroundJsonTests {
                     .containsOnlyKeys("valid_name").containsEntry("valid_name", Value.of(1));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a text that is no JSON object of values sets no variables")
         void whenTextIsNoObjectOfValuesThenNoVariables(String description, String json) {
             assertThat(PlaygroundJson.variablesOf(json)).isEmpty();
@@ -101,8 +101,8 @@ class PlaygroundJsonTests {
                     json -> assertThat(json.lines()).hasSizeGreaterThan(1).contains("  \"action\" : \"read\","));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a text that is no JSON is not formatted")
         void whenTextIsNoJsonThenNothing(String description, String json) {
             assertThat(PlaygroundJson.formatted(json)).isEmpty();

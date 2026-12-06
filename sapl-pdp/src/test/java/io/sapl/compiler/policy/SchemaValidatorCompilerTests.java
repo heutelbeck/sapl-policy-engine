@@ -160,9 +160,9 @@ class SchemaValidatorCompilerTests {
                             .formatted(UndefinedValue.class.getSimpleName()));
         }
 
-        @ParameterizedTest(name = "when schema is {0} then throws SaplCompilerException")
-        @DisplayName("when schema not object value then throws compiler exception")
         @MethodSource("nonObjectSchemas")
+        @DisplayName("when schema not object value then throws compiler exception")
+        @ParameterizedTest(name = "when schema is {0} then throws SaplCompilerException")
         void whenSchemaNotObjectValueThenThrowsCompilerException(String description, Value schema) {
             val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema));
             val ctx     = compilationContext();
@@ -212,9 +212,9 @@ class SchemaValidatorCompilerTests {
     @DisplayName("PrecompiledSchemaValidator")
     class PrecompiledSchemaValidatorTests {
 
-        @ParameterizedTest(name = "when element is {0} and matches schema then returns TRUE")
-        @DisplayName("when element matches schema then returns true")
         @EnumSource(SubscriptionElement.class)
+        @DisplayName("when element matches schema then returns true")
+        @ParameterizedTest(name = "when element is {0} and matches schema then returns TRUE")
         void whenElementMatchesSchemaThenReturnsTrue(SubscriptionElement element) {
             val schemas   = List.of(enforcedSchema(element, STRING_SCHEMA));
             val validator = compileValidator(schemas, compilationContext());
@@ -231,9 +231,9 @@ class SchemaValidatorCompilerTests {
             assertThat(result).isEqualTo(Value.TRUE);
         }
 
-        @ParameterizedTest(name = "when element is {0} and does not match schema then returns FALSE")
-        @DisplayName("when element does not match schema then returns false")
         @EnumSource(SubscriptionElement.class)
+        @DisplayName("when element does not match schema then returns false")
+        @ParameterizedTest(name = "when element is {0} and does not match schema then returns FALSE")
         void whenElementDoesNotMatchSchemaThenReturnsFalse(SubscriptionElement element) {
             val schemas   = List.of(enforcedSchema(element, STRING_SCHEMA));
             val validator = compileValidator(schemas, compilationContext());
@@ -308,9 +308,9 @@ class SchemaValidatorCompilerTests {
     @DisplayName("Patterns the regex engine refuses")
     class RefusedPatternTests {
 
+        @MethodSource
         @ParameterizedTest(name = "when schema holds {0} then the document is refused at compile time")
         @DisplayName("when schema holds pattern refused by the regex engine then throws compiler exception")
-        @MethodSource
         void whenSchemaHoldsPatternRefusedByTheRegexEngineThenThrowsCompilerException(String description,
                 String schema) {
             val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, ValueJsonMarshaller.json(schema)));

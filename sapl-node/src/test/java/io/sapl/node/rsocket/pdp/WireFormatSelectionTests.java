@@ -162,8 +162,8 @@ class WireFormatSelectionTests {
         rsocket.dispose();
     }
 
-    @ParameterizedTest(name = "{0}: {1}")
     @MethodSource("unreadablePayloads")
+    @ParameterizedTest(name = "{0}: {1}")
     @DisplayName("a payload that is not in the format of its connection is refused as invalid, not misread")
     void whenPayloadIsNotInTheFormatOfTheConnectionThenItIsRefusedAsInvalid(String mimeType, String description,
             byte[] payload) {

@@ -422,8 +422,8 @@ class SaplJacksonModuleTests {
         assertThat(restored.getDecision("guarded-action").obligations().getFirst()).isEqualTo(obligation);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("membersTwice")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("an object with a member twice is rejected, so that no member silently replaces another")
     void whenMemberTwiceThenRejected(String description, Class<?> type, String json, String member) {
         assertThatThrownBy(() -> mapper.readValue(json, type)).isInstanceOf(JacksonException.class)
@@ -648,8 +648,8 @@ class SaplJacksonModuleTests {
         });
     }
 
-    @ParameterizedTest(name = "expected message contains {1}")
     @MethodSource("invalidPDPConfigurationCases")
+    @ParameterizedTest(name = "expected message contains {1}")
     @DisplayName("when deserializing invalid pdp configuration then throws exception")
     void whenDeserializingInvalidPDPConfigurationThenThrowsException(String json, String expectedMessage) {
         val decode = (ThrowingCallable) () -> mapper.readValue(json, PDPConfiguration.class);
@@ -741,8 +741,8 @@ class SaplJacksonModuleTests {
         });
     }
 
-    @ParameterizedTest(name = "saplDocuments element {0}")
     @MethodSource("nonStringSaplDocumentElementCases")
+    @ParameterizedTest(name = "saplDocuments element {0}")
     @DisplayName("when deserializing pdp configuration with non string sapl document then throws exception")
     void whenDeserializingPDPConfigurationWithNonStringSaplDocumentThenThrowsException(String element) {
         val document = (ObjectNode) mapper.readTree(

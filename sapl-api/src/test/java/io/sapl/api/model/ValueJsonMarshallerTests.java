@@ -51,9 +51,9 @@ class ValueJsonMarshallerTests {
 
     // Round-trip Conversion Tests: Primitives
 
-    @ParameterizedTest(name = "round-trip null: {0}")
     @MethodSource("nullValues")
     @DisplayName("Round-trip null preserves value")
+    @ParameterizedTest(name = "round-trip null: {0}")
     void whenRoundTripNullThenPreservesValue(String description, Value value) {
         val node   = ValueJsonMarshaller.toJsonNode(value);
         val result = ValueJsonMarshaller.fromJsonNode(node);
@@ -65,9 +65,9 @@ class ValueJsonMarshallerTests {
         return Stream.of(arguments("singleton", Value.NULL), arguments("new instance", new NullValue()));
     }
 
-    @ParameterizedTest(name = "round-trip boolean: {0}")
     @ValueSource(booleans = { true, false })
     @DisplayName("Round-trip boolean preserves value")
+    @ParameterizedTest(name = "round-trip boolean: {0}")
     void whenRoundTripBooleanThenPreservesValue(boolean value) {
         val original = Value.of(value);
         val node     = ValueJsonMarshaller.toJsonNode(original);
@@ -78,9 +78,9 @@ class ValueJsonMarshallerTests {
         assertThat(node.asBoolean()).isEqualTo(value);
     }
 
-    @ParameterizedTest(name = "round-trip number: {0}")
     @MethodSource("numberValues")
     @DisplayName("Round-trip number preserves value")
+    @ParameterizedTest(name = "round-trip number: {0}")
     void whenRoundTripNumberThenPreservesValue(BigDecimal value) {
         val original = Value.of(value);
         val node     = ValueJsonMarshaller.toJsonNode(original);
@@ -99,8 +99,8 @@ class ValueJsonMarshallerTests {
                 arguments(new BigDecimal(HORROR_LEVEL_MAX)));
     }
 
-    @ParameterizedTest(name = "rejected number: {0}")
     @MethodSource
+    @ParameterizedTest(name = "rejected number: {0}")
     @DisplayName("a number whose scale magnitude exceeds the bound is rejected as an error, not admitted")
     void whenNumberExceedsBoundThenError(String description, BigDecimal value) {
         val node   = FACTORY.numberNode(value);
@@ -113,8 +113,8 @@ class ValueJsonMarshallerTests {
                 arguments("extreme positive scale", new BigDecimal("1E-1000000000")));
     }
 
-    @ParameterizedTest(name = "non-finite: {0}")
     @MethodSource
+    @ParameterizedTest(name = "non-finite: {0}")
     @DisplayName("a non-finite number node (NaN/Infinity) becomes an error instead of throwing on the eval path")
     void whenNonFiniteNumberThenError(String description, double value) {
         val node   = FACTORY.numberNode(value);
@@ -127,9 +127,9 @@ class ValueJsonMarshallerTests {
                 arguments("negative infinity", Double.NEGATIVE_INFINITY));
     }
 
-    @ParameterizedTest(name = "round-trip text: {0}")
     @MethodSource("textValues")
     @DisplayName("Round-trip text preserves value")
+    @ParameterizedTest(name = "round-trip text: {0}")
     void whenRoundTripTextThenPreservesValue(String description, String value) {
         val original = Value.of(value);
         val node     = ValueJsonMarshaller.toJsonNode(original);
@@ -149,17 +149,17 @@ class ValueJsonMarshallerTests {
     }
 
     @ParameterizedTest(name = "float {0}")
-    @ValueSource(strings = { "0.1", "19.99", "2.5", "1.0E10", "-0.3", "3.4028235E38", "1.4E-45" })
     @DisplayName("a float is the decimal it was written as, not its widening to a double")
+    @ValueSource(strings = { "0.1", "19.99", "2.5", "1.0E10", "-0.3", "3.4028235E38", "1.4E-45" })
     void whenNodeHoldsFloatThenValueIsItsShortestDecimal(String written) {
         val node = JsonNodeFactory.instance.numberNode(Float.parseFloat(written));
 
         assertThat(ValueJsonMarshaller.fromJsonNode(node)).isEqualTo(Value.of(new BigDecimal(written)));
     }
 
-    @ParameterizedTest(name = "round-trip double: {0}")
     @MethodSource("doubleValues")
     @DisplayName("Round-trip double preserves value")
+    @ParameterizedTest(name = "round-trip double: {0}")
     void whenRoundTripDoubleThenPreservesValue(String description, double value) {
         val original = Value.of(value);
         val node     = ValueJsonMarshaller.toJsonNode(original);
@@ -191,8 +191,8 @@ class ValueJsonMarshallerTests {
 
     // Round-trip Conversion Tests: Collections
 
-    @ParameterizedTest(name = "round-trip empty: {0}")
     @MethodSource("emptyCollections")
+    @ParameterizedTest(name = "round-trip empty: {0}")
     @DisplayName("Round-trip empty collection preserves value")
     void whenRoundTripEmptyCollectionThenPreservesValue(String description, Value original, Class<?> expectedType) {
         val node   = ValueJsonMarshaller.toJsonNode(original);
@@ -336,8 +336,8 @@ class ValueJsonMarshallerTests {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    @ParameterizedTest(name = "fromJsonNode handles: {0}")
     @MethodSource("specialJsonNodes")
+    @ParameterizedTest(name = "fromJsonNode handles: {0}")
     @DisplayName("fromJsonNode handles special nodes correctly")
     void whenFromJsonNodeWithSpecialNodesThenHandlesCorrectly(String description, JsonNode node, Value expected) {
         val result = ValueJsonMarshaller.fromJsonNode(node);
@@ -351,8 +351,8 @@ class ValueJsonMarshallerTests {
                 arguments("missing node", objectNode.get("nonexistent"), Value.NULL));
     }
 
-    @ParameterizedTest(name = "fromJsonNode returns error for: {0}")
     @MethodSource("unsupportedJsonNodes")
+    @ParameterizedTest(name = "fromJsonNode returns error for: {0}")
     @DisplayName("fromJsonNode returns error for unsupported types")
     void whenFromJsonNodeWithUnsupportedTypeThenReturnsError(String description, JsonNode node) {
         val result = ValueJsonMarshaller.fromJsonNode(node);
@@ -368,8 +368,8 @@ class ValueJsonMarshallerTests {
 
     // JSON Compatibility Tests
 
-    @ParameterizedTest(name = "isJsonCompatible true for: {0}")
     @MethodSource("jsonCompatibleValues")
+    @ParameterizedTest(name = "isJsonCompatible true for: {0}")
     @DisplayName("isJsonCompatible returns true for compatible values")
     void whenIsJsonCompatibleWithCompatibleValueThenReturnsTrue(String description, Value value) {
         assertThat(ValueJsonMarshaller.isJsonCompatible(value)).isTrue();
@@ -387,8 +387,8 @@ class ValueJsonMarshallerTests {
                 arguments("max depth", createDeeplyNestedArray(ValueJsonMarshaller.MAX_DEPTH)));
     }
 
-    @ParameterizedTest(name = "isJsonCompatible false for: {0}")
     @MethodSource("jsonIncompatibleValues")
+    @ParameterizedTest(name = "isJsonCompatible false for: {0}")
     @DisplayName("isJsonCompatible returns false for incompatible values")
     void whenIsJsonCompatibleWithIncompatibleValueThenReturnsFalse(String description, Value value) {
         assertThat(ValueJsonMarshaller.isJsonCompatible(value)).isFalse();
@@ -420,9 +420,9 @@ class ValueJsonMarshallerTests {
 
     // Depth Protection Tests
 
-    @ParameterizedTest(name = "toJsonNode rejects excessive depth: {0}")
     @MethodSource("excessivelyDeepValueStructures")
     @DisplayName("toJsonNode rejects excessive depth")
+    @ParameterizedTest(name = "toJsonNode rejects excessive depth: {0}")
     void whenToJsonNodeWithExcessiveDepthThenRejects(String description, Value deepStructure) {
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(deepStructure))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -443,9 +443,9 @@ class ValueJsonMarshallerTests {
         assertThatCode(() -> ValueJsonMarshaller.toJsonNode(deepArray)).doesNotThrowAnyException();
     }
 
-    @ParameterizedTest(name = "fromJsonNode rejects excessive depth: {0}")
     @MethodSource("excessivelyDeepJsonNodes")
     @DisplayName("fromJsonNode returns error for excessive depth")
+    @ParameterizedTest(name = "fromJsonNode rejects excessive depth: {0}")
     void whenFromJsonNodeWithExcessiveDepthThenReturnsError(String description, JsonNode deepNode) {
         val result = ValueJsonMarshaller.fromJsonNode(deepNode);
 
@@ -468,8 +468,8 @@ class ValueJsonMarshallerTests {
 
     // ofJson Tests
 
-    @ParameterizedTest(name = "ofJson parses: {0}")
     @MethodSource("validJsonStrings")
+    @ParameterizedTest(name = "ofJson parses: {0}")
     @DisplayName("json() parses valid JSON strings")
     void whenValidJsonThenJsonReturnsExpectedValue(String description, String json, Value expected) {
         val result = ValueJsonMarshaller.json(json);
@@ -495,9 +495,9 @@ class ValueJsonMarshallerTests {
                         Value.ofObject(Map.of("role", Value.of("admin"), "clearance", Value.of(5)))));
     }
 
-    @ParameterizedTest(name = "ofJson returns error for: {0}")
     @MethodSource("invalidJsonStrings")
     @DisplayName("json() returns error for invalid JSON")
+    @ParameterizedTest(name = "ofJson returns error for: {0}")
     void whenInvalidJsonThenJsonReturnsErrorValue(String description, String json) {
         val result = ValueJsonMarshaller.json(json);
 
@@ -547,8 +547,8 @@ class ValueJsonMarshallerTests {
                         number -> assertThat(number.value()).isEqualTo(expected)));
     }
 
-    @ParameterizedTest(name = "number outside the value model: {0}")
     @MethodSource("numbersOutsideValueModel")
+    @ParameterizedTest(name = "number outside the value model: {0}")
     @DisplayName("json() and Value.ofJson refuse the whole document for a number the value model cannot hold")
     void whenJsonHoldsNumberOutsideValueModelThenWholeDocumentIsError(String description, String literal) {
         val nested = "{\"entity\":\"%s\",\"sanity\":[%s]}".formatted(ENTITY_CTHULHU, literal);
@@ -557,8 +557,8 @@ class ValueJsonMarshallerTests {
                 .allSatisfy(value -> assertThat(value).isInstanceOf(ErrorValue.class));
     }
 
-    @ParameterizedTest(name = "number outside the value model: {0}")
     @MethodSource("numbersOutsideValueModel")
+    @ParameterizedTest(name = "number outside the value model: {0}")
     @DisplayName("fromJsonNode refuses the whole tree for a number the value model cannot hold")
     void whenTreeHoldsNumberOutsideValueModelThenWholeTreeIsError(String description, String literal) {
         val tree = FACTORY.objectNode();
@@ -569,8 +569,8 @@ class ValueJsonMarshallerTests {
                 .isEqualTo(Value.error(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS));
     }
 
-    @ParameterizedTest(name = "inadmissible node: {0}")
     @MethodSource
+    @ParameterizedTest(name = "inadmissible node: {0}")
     @DisplayName("fromJsonNode refuses the whole tree for a node without a value inside it")
     void whenTreeHoldsInadmissibleNodeThenWholeTreeIsError(String description, JsonNode inadmissible, Value expected) {
         val inObject = FACTORY.objectNode();
@@ -632,9 +632,9 @@ class ValueJsonMarshallerTests {
 
     // toJsonString Tests
 
-    @ParameterizedTest(name = "toJsonString serializes: {0}")
     @MethodSource("valuesToJsonStrings")
     @DisplayName("toJsonString serializes values correctly")
+    @ParameterizedTest(name = "toJsonString serializes: {0}")
     void whenValueThenToJsonStringReturnsExpectedJson(String description, Value value, String expectedJson) {
         val result = ValueJsonMarshaller.toJsonString(value);
 
@@ -677,9 +677,9 @@ class ValueJsonMarshallerTests {
 
     // Edge Cases
 
-    @ParameterizedTest(name = "round-trip edge case: {0}")
     @MethodSource("edgeCaseStructures")
     @DisplayName("Round-trip edge cases preserve value")
+    @ParameterizedTest(name = "round-trip edge case: {0}")
     void whenRoundTripEdgeCaseThenPreservesValue(String description, Value original) {
         val node   = ValueJsonMarshaller.toJsonNode(original);
         val result = ValueJsonMarshaller.fromJsonNode(node);
@@ -780,8 +780,8 @@ class ValueJsonMarshallerTests {
 
     // Pretty Printing Tests
 
-    @ParameterizedTest(name = "toPrettyString primitive: {0}")
     @MethodSource("primitivePrettyStringCases")
+    @ParameterizedTest(name = "toPrettyString primitive: {0}")
     @DisplayName("toPrettyString formats primitives correctly")
     void whenToPrettyStringWithPrimitiveThenFormatsCorrectly(String description, Value value, String expected) {
         assertThat(ValueJsonMarshaller.toPrettyString(value)).isEqualTo(expected);

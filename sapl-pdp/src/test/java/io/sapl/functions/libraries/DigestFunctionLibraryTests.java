@@ -88,8 +88,8 @@ class DigestFunctionLibraryTests {
                 arguments("sha1", "", "da39a3ee5e6b4b0d3255bfef95601890afd80709"));
     }
 
-    @ParameterizedTest(name = "{0}(\"{1}\") should produce correct hash")
     @MethodSource("hashCorrectnessTestCases")
+    @ParameterizedTest(name = "{0}(\"{1}\") should produce correct hash")
     void digestFunctionWhenGivenInputComputesCorrectHash(String algorithm, String input, String expectedHash) {
         val digestFunction = getDigestFunction(algorithm);
         val result         = digestFunction.apply(Value.of(input));
@@ -167,8 +167,8 @@ class DigestFunctionLibraryTests {
                 arguments("long input", "a".repeat(10000)));
     }
 
-    @ParameterizedTest(name = "All algorithms should handle: {0}")
     @MethodSource("specialInputTestCases")
+    @ParameterizedTest(name = "All algorithms should handle: {0}")
     void allDigestsHandleSpecialInputsCorrectly(String description, String input) {
         val value = Value.of(input);
 

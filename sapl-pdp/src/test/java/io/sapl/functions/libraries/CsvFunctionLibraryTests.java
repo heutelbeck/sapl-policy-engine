@@ -45,8 +45,8 @@ class CsvFunctionLibraryTests {
         return CsvFunctionLibrary.valToCsv((ArrayValue) json(json));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("documents")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("A text with a header line is read as objects with text values")
     void whenDocumentIsValidThenItsRowsAreRead(String rule, String csv, String expectedJson) {
         assertThat(CsvFunctionLibrary.csvToVal(Value.of(csv))).isEqualTo(json(expectedJson));
@@ -96,8 +96,8 @@ class CsvFunctionLibraryTests {
         assertThat(written("[]")).isEqualTo(Value.EMPTY_TEXT);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("rows")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("Written CSV reads back as the text of its cells")
     void whenRowsAreWrittenThenTheyReadBack(String rule, String json, String expectedJson) {
         assertThat(CsvFunctionLibrary.csvToVal((TextValue) written(json))).isEqualTo(json(expectedJson));
@@ -121,8 +121,8 @@ class CsvFunctionLibraryTests {
                         [{"'=a":"1"}]"""));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("unwritableRows")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("Rows CSV cannot hold are an error")
     void whenRowsCannotBeWrittenThenError(String rule, String json) {
         assertThat(written(json)).isInstanceOf(ErrorValue.class);

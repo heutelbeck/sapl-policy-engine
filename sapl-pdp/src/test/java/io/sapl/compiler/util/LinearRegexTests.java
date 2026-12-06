@@ -195,8 +195,8 @@ class LinearRegexTests {
                             refused -> assertThat(refused.getDescription()).isEqualTo(reason));
         }
 
-        @ValueSource(strings = { "a\uD800", "too long" })
         @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "a\uD800", "too long" })
         @DisplayName("a text the engine cannot search is neither a match nor a non-match")
         void whenTextCannotBeSearchedThenMatchingFails(String kind) {
             val regex = LinearRegex.compileOrRefuse("a");

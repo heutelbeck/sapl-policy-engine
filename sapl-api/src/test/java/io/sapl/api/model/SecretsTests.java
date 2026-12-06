@@ -67,8 +67,8 @@ class SecretsTests {
                     arguments("nested secrets of every kind of value", new Secrets(nested), redacted, false));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("redactedForms")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("keeps the structure of the secrets and replaces every value by REDACTED, also in its printed form")
         void whenRedactedThenTheStructureStaysAndEveryValueIsReplaced(String description, Secrets secrets,
                 ObjectValue expected, boolean empty) {

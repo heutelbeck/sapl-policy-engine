@@ -97,8 +97,8 @@ class RSocketWireFormatInteroperabilityTests {
                 arguments("protobuf", (UnaryOperator<Builder>) Builder::protobufFormat));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("clientFormats")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a client gets the decisions of the node on one-shot and stream routes")
     void whenClientConnectsToTheNodeThenItGetsTheDecisionsOfTheNode(String format, UnaryOperator<Builder> configure) {
         stubDecisions();

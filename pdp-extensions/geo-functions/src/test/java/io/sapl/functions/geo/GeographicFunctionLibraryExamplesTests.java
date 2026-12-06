@@ -47,8 +47,8 @@ class GeographicFunctionLibraryExamplesTests {
                 .map(method -> Arguments.arguments(method.toString(), exampleOf(method)));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("functions")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("the example of a function permits")
     void whenExampleIsEvaluatedThenItPermits(String function, String example) throws Exception {
         val components = PolicyDecisionPointBuilder.withDefaults().withFunctionLibrary(new GeographicFunctionLibrary())

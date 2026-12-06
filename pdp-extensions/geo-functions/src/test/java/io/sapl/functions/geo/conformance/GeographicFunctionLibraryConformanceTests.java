@@ -45,8 +45,8 @@ class GeographicFunctionLibraryConformanceTests {
         return CASE_FILES.stream().flatMap(file -> GeoCase.read(file).stream());
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("cases")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a call returns what its case states")
     void whenFunctionIsCalledThenItReturnsWhatTheCaseStates(GeoCase geoCase) {
         val result = resultOf(geoCase);

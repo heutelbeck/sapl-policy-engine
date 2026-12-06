@@ -95,8 +95,8 @@ class ErroringPolicySetCombinerTests {
             policy "pureSibling" permit false;
             """;
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("scenarios")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("the set target error is carried as INDETERMINATE and its inner combining never runs")
     void whenSetTargetErrorsThenCombinerYieldsIndeterminate(String label, VotingMode mode, String siblingSource,
             @Nullable Value streamAttribute) {

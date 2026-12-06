@@ -119,8 +119,8 @@ class LibraryDocumentationExtractorTests {
                 .containsExactly(List.of("Text"), List.of("Number"), List.of("Bool"));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("varArgsCases")
+    @ParameterizedTest(name = "{0}")
     void whenExtractingFunctionWithVarArgsThenVarArgsIsDetectedAndTypeIsDerived(String functionName,
             String expectedType) {
         val documentation = LibraryDocumentationExtractor.extractFunctionLibrary(TestFunctionLibrary.class);

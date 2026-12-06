@@ -59,8 +59,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @DisplayName("AttributeCompiler")
 class AttributeCompilerTests {
 
-    @MethodSource("validAttributeAccesses")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("validAttributeAccesses")
     @DisplayName("Lexer-valid attribute names retain their name and entity during evaluation")
     void whenAttributeNameMatchesLexerThenEvaluationReturnsBoundValue(String source, String attributeName,
             Value entity) {

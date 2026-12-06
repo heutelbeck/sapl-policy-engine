@@ -31,8 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class XmlNilAttributeTests {
 
     @ParameterizedTest(name = "attributes {0}")
-    @ValueSource(strings = { "s:nil=\"true\" note=\"desk\"", "note=\"desk\" s:nil=\"true\"" })
     @DisplayName("A null marker applies in any attribute position")
+    @ValueSource(strings = { "s:nil=\"true\" note=\"desk\"", "note=\"desk\" s:nil=\"true\"" })
     void whenReadingANilElementThenItsAttributePositionDoesNotChangeTheValue(String attributes) {
         val xml = "<root xmlns:s=\"http://www.w3.org/2001/XMLSchema-instance\"><room " + attributes + "/></root>";
         assertThat(XmlFunctionLibrary.xmlToVal((TextValue) Value.of(xml)))

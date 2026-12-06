@@ -35,8 +35,8 @@ import lombok.val;
 /**
  * Configuration properties for SAPL Node authentication and user management.
  */
-@Slf4j
 @Data
+@Slf4j
 @ConfigurationProperties(prefix = "io.sapl.node")
 public class SaplNodeProperties implements InitializingBean {
 

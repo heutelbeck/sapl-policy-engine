@@ -42,16 +42,16 @@ class TemporalIsoDurationTests {
     }
 
     @ParameterizedTest(name = "{0} ms is {1}")
-    @CsvSource({ "31556952000, P1Y", "63113904000, P2Y", "2629746000, P1M", "31556951999, P11M30DT10H29M5S" })
     @DisplayName("A verbose duration counts a year as 365.2425 days")
+    @CsvSource({ "31556952000, P1Y", "63113904000, P2Y", "2629746000, P1M", "31556951999, P11M30DT10H29M5S" })
     void whenDurationIsWrittenVerboselyThenAYearIsExact(long milliseconds, String duration) {
         assertThat(TemporalFunctionLibrary.durationToISOVerbose((NumberValue) Value.of(milliseconds)))
                 .isEqualTo(Value.of(duration));
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "P", "PT", "P1YT", "P1Y2", "1Y", "P1H", "PT1Y", "P1M2Y" })
     @DisplayName("A malformed duration is an error")
+    @ValueSource(strings = { "P", "PT", "P1YT", "P1Y2", "1Y", "P1H", "PT1Y", "P1M2Y" })
     void whenDurationIsMalformedThenError(String duration) {
         assertThat(TemporalFunctionLibrary.durationFromISO((TextValue) Value.of(duration)))
                 .isInstanceOf(ErrorValue.class);

@@ -234,8 +234,8 @@ class NumeralFunctionLibraryTests {
                         493L, 2, "755"));
     }
 
-    @ParameterizedTest(name = "{0} rejects an oversized width")
     @MethodSource("provideOversizedWidthCases")
+    @ParameterizedTest(name = "{0} rejects an oversized width")
     void whenPaddedWidthExceedsMaximumThenError(String baseName, BiFunction<Value, Value, Value> formatFunction) {
         val result = formatFunction.apply(Value.of(0), Value.of(1000));
 
@@ -280,8 +280,8 @@ class NumeralFunctionLibraryTests {
                 "FFFFFFFFFFFFFFFF");
     }
 
-    @ParameterizedTest(name = "[{index}] {0}")
     @MethodSource("provideInvalidHexStrings")
+    @ParameterizedTest(name = "[{index}] {0}")
     void whenIsValidHexWithInvalidInputThenReturnsFalse(String invalidInput) {
         val actual = NumeralFunctionLibrary.isValidHex(Value.of(invalidInput));
         assertThat(actual).isInstanceOf(BooleanValue.class);

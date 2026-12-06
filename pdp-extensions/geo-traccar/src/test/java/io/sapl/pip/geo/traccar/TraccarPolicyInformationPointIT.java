@@ -142,8 +142,8 @@ class TraccarPolicyInformationPointIT {
         }
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("serverSettingsVariations")
         @DisplayName("returns server info")
+        @MethodSource("serverSettingsVariations")
         void whenValidSettingsThenReturnsServerInfo(String description, String settingsTemplate) {
             val testConfig = (ObjectValue) json(settingsTemplate.formatted(host, port));
             try (val stream = TRACCAR_PIP.server(testConfig, secrets)) {

@@ -117,8 +117,8 @@ class ExamplesCollectionTests {
                         ExamplesCollection.ACCESS_CONTROL_BREWER_NASH_CONSULTING, Decision.DENY));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("Default example decides by business hours (mocked time)")
     void whenDefaultExampleAtMockedTimeThenDecisionByBusinessHours(String description, String now,
             DecisionMatcher expectedDecision) throws Exception {

@@ -172,9 +172,9 @@ class UniqueVoteCombinerTests {
                     arguments(Decision.INDETERMINATE, Decision.INDETERMINATE, Decision.INDETERMINATE));
         }
 
+        @DisplayName("pairwise combination")
         @ParameterizedTest(name = "{0} + {1} = {2}")
         @MethodSource("pairwiseCombinationDecisionTable")
-        @DisplayName("pairwise combination")
         void pairwiseCombination(Decision accDecision, Decision newDecision, Decision expectedDecision) {
             val acc    = UniqueVoteCombiner.accumulatorVoteFrom(voteFor(accDecision), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, voteFor(newDecision), TEST_METADATA);
@@ -258,9 +258,9 @@ class UniqueVoteCombinerTests {
                     arguments(Decision.SUSPEND, Outcome.SUSPEND));
         }
 
-        @ParameterizedTest(name = "single {0} returns {0}")
         @MethodSource("singleApplicableVotes")
         @DisplayName("single applicable vote")
+        @ParameterizedTest(name = "single {0} returns {0}")
         void whenSingleApplicableThenReturnsItsDecisionAndOutcome(Decision decision, Outcome expectedOutcome) {
             val votes  = List.of(voteFor(decision));
             val result = UniqueVoteCombiner.combineMultipleVotes(votes, TEST_METADATA);
@@ -303,8 +303,8 @@ class UniqueVoteCombinerTests {
                     arguments("DENY and SUSPEND", List.of(voteFor(Decision.DENY), voteFor(Decision.SUSPEND))));
         }
 
-        @ParameterizedTest(name = "{0} returns INDETERMINATE")
         @MethodSource("collisionScenarios")
+        @ParameterizedTest(name = "{0} returns INDETERMINATE")
         @DisplayName("multiple applicable returns INDETERMINATE")
         void whenMultipleApplicableThenReturnsIndeterminate(String scenario, List<Vote> votes) {
             val result = UniqueVoteCombiner.combineMultipleVotes(votes, TEST_METADATA);

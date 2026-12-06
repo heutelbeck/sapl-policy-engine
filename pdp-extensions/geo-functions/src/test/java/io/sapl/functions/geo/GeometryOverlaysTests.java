@@ -48,8 +48,8 @@ class GeometryOverlaysTests {
                                 [118.71350967,15.04902878],[118.66518438,15.06513721],[118.68129281,15.04902877],[118.68129281,15.04902878],[118.69740123,14.98459505],[118.71350968,15.00070349],[118.76535421,15.09454599],[118.71350967,15.04902878]"""));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("closeAreas")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("results are valid as they are written")
     void whenAreasAreCloseThenResultsAreValid(String name, String firstRing, String secondRing) {
         val first  = polygon(firstRing);

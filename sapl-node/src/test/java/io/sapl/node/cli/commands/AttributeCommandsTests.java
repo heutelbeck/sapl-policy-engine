@@ -248,8 +248,8 @@ class AttributeCommandsTests {
         }
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("invalidOptions")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("an option that takes JSON and gets something else is a usage error and nothing is sent")
     void whenJsonOptionInvalidThenUsageErrorAndNothingSent(String description, Supplier<Callable<Integer>> command,
             List<String> arguments) {

@@ -526,8 +526,8 @@ class DefaultFunctionBrokerTests {
                 arguments("unknown library", "unknown.inspect", 1, false));
     }
 
-    @ParameterizedTest(name = "{0}: {1} with {2} arguments")
     @MethodSource("callsAndWhetherTheyAcceptErrors")
+    @ParameterizedTest(name = "{0}: {1} with {2} arguments")
     @DisplayName("A call accepts errors if the function that would be invoked declares it")
     void whenCallIsResolvedThenTheResolvedFunctionDecidesOnAcceptingErrors(String description, String functionName,
             int argumentCount, boolean expected) {

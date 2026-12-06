@@ -62,8 +62,8 @@ class SignatureContractTests {
     private static final String ED25519_SIGNATURE = "5qLJ67fCbY0QmyS10XjVRTFjMI8g3KdZvUp0m0SyUPUYsmXLWe1G0PB3bSOgw1Ye"
             + "qgqChvo3HMONV4VOecp+BQ==";
 
-    @ParameterizedTest(name = "{0} accepts standard and URL-safe Base64 with optional padding")
     @MethodSource("publishedSignatures")
+    @ParameterizedTest(name = "{0} accepts standard and URL-safe Base64 with optional padding")
     void whenPublishedSignaturesUseEitherBase64AlphabetThenTheyVerify(String function, String message, String signature,
             String publicKey) {
         val broker = new DefaultFunctionBroker();

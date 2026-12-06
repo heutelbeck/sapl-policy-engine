@@ -94,8 +94,8 @@ class ValueTests {
         }
 
         @ParameterizedTest
-        @ValueSource(longs = { 2L, 5L, 42L, 100L, 1000L, -1L, -10L, -100L })
         @DisplayName("of(other values) creates new NumberValue")
+        @ValueSource(longs = { 2L, 5L, 42L, 100L, 1000L, -1L, -10L, -100L })
         void whenOfOtherValuesThenCreatesNumberValue(long value) {
             val result = Value.of(value);
 
@@ -172,8 +172,8 @@ class ValueTests {
         }
 
         @ParameterizedTest
-        @ValueSource(doubles = { 1.5, 2.5, 3.7, -1.0, 0.001, 1e10, 1e-10 })
         @DisplayName("of(other values) creates new NumberValue")
+        @ValueSource(doubles = { 1.5, 2.5, 3.7, -1.0, 0.001, 1e10, 1e-10 })
         void whenOfOtherValuesThenCreatesNumberValue(double value) {
             val result = Value.of(value);
 
@@ -281,8 +281,8 @@ class ValueTests {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = { "hello", "world", "test", " ", "  ", "\t", "\n" })
         @DisplayName("of(non-empty strings) creates new TextValue")
+        @ValueSource(strings = { "hello", "world", "test", " ", "  ", "\t", "\n" })
         void whenOfNonEmptyStringsThenCreatesTextValue(String value) {
             val result = Value.of(value);
 

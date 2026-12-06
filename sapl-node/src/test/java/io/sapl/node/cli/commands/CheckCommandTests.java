@@ -48,9 +48,9 @@ class CheckCommandTests {
     @DisplayName("exit code mapping")
     class ExitCodeMappingTests {
 
+        @MethodSource
         @ParameterizedTest(name = "{0} -> exit {1}")
         @DisplayName("decision maps to expected exit code")
-        @MethodSource
         void whenDecisionThenExpectedExitCode(String description, AuthorizationDecision decision, int expectedCode) {
             assertThat(toExitCode(decision)).isEqualTo(expectedCode);
         }
@@ -63,9 +63,9 @@ class CheckCommandTests {
                     arguments("SUSPEND", AuthorizationDecision.SUSPEND, 6));
         }
 
+        @MethodSource
         @ParameterizedTest(name = "PERMIT with {0} -> exit 5")
         @DisplayName("PERMIT with constraints returns exit code 5")
-        @MethodSource
         void whenPermitWithConstraintsThenExitCode5(String description, AuthorizationDecision decision) {
             assertThat(toExitCode(decision)).isEqualTo(5);
         }

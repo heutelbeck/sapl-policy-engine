@@ -167,8 +167,8 @@ class X509FunctionLibraryTests {
                         ""), "Missing PEM markers"));
     }
 
-    @ParameterizedTest(name = "[{index}] {0}")
     @ValueSource(strings = { " \n", "\r\n" })
+    @ParameterizedTest(name = "[{index}] {0}")
     void whenParseCertificateWithWhitespaceVariationsThenSucceeds(String padding) {
         val modified = padding + cthulhuCertPem.replace("\n", padding) + padding;
         val result   = X509FunctionLibrary.parseCertificate(Value.of(modified));
@@ -460,8 +460,8 @@ class X509FunctionLibraryTests {
                 arguments((Function<TextValue, Value>) X509FunctionLibrary::extractNotAfter));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("unicodeDns")
+    @ParameterizedTest(name = "{0}")
     void whenParseAndExtractWithVariousUnicodeScriptsThenSucceeds(String dn, String description)
             throws OperatorCreationException, CertificateException, IOException {
         val cert = generateCertificate(dn, REFERENCE.minus(1, ChronoUnit.DAYS), REFERENCE.plus(365, ChronoUnit.DAYS),

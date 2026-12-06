@@ -286,9 +286,9 @@ class GraphQLFunctionLibraryTests {
                         "security.aliasCount", 3, "multiple aliases"));
     }
 
-    @DisplayName("a query with a number the value model cannot hold is an error as a whole")
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideUnrepresentableNumberQueries")
+    @DisplayName("a query with a number the value model cannot hold is an error as a whole")
     void whenQueryHoldsUnrepresentableNumberThenWholeResultIsError(String position, String query) {
         assertThat(GraphQLFunctionLibrary.analyzeQuery(Value.of(query))).isInstanceOf(ErrorValue.class);
     }
@@ -308,8 +308,8 @@ class GraphQLFunctionLibraryTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "2.50", "0.12345678901234567890123", "1234567890123456.789012345", "1e400", "-1e-400" })
     @DisplayName("a float of the query keeps its exact value")
+    @ValueSource(strings = { "2.50", "0.12345678901234567890123", "1234567890123456.789012345", "1e400", "-1e-400" })
     void whenQueryHoldsFloatThenItsValueIsExact(String literal) {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("{ a(x: %s) }".formatted(literal)));
 
@@ -325,9 +325,9 @@ class GraphQLFunctionLibraryTests {
         assertThat(GraphQLFunctionLibrary.validateQuery(query, schema)).isInstanceOf(ErrorValue.class);
     }
 
-    @DisplayName("a number the parser refuses makes the query invalid without a nested error")
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideNumbersRefusedByParser")
+    @DisplayName("a number the parser refuses makes the query invalid without a nested error")
     void whenParserRefusesNumberThenQueryIsInvalid(String description, String literal) {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("{ a(x: %s) }".formatted(literal)));
 
@@ -342,9 +342,9 @@ class GraphQLFunctionLibraryTests {
                 arguments("float beyond the exponent range", "1e99999999999"));
     }
 
-    @DisplayName("a query with a large number the value model holds is analyzed")
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideLargeRepresentableNumbers")
+    @DisplayName("a query with a large number the value model holds is analyzed")
     void whenQueryHoldsLargeRepresentableNumberThenAnalyzed(String description, String literal) {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("{ a(x: %s) }".formatted(literal)));
 
@@ -357,8 +357,8 @@ class GraphQLFunctionLibraryTests {
                 arguments("largest double", "1.7976931348623157e308"));
     }
 
-    @ParameterizedTest(name = "pagination first:{0} reported as {1}")
     @MethodSource("providePaginationOverflowCases")
+    @ParameterizedTest(name = "pagination first:{0} reported as {1}")
     void whenPaginationLimitExceedsIntRangeThenReportedFaithfullyNotTruncated(String literal, long expected) {
         val result = GraphQLFunctionLibrary.analyzeQuery(Value.of("{ users(first: " + literal + ") { id } }"));
         val parsed = ValueJsonMarshaller.toJsonNode(result);

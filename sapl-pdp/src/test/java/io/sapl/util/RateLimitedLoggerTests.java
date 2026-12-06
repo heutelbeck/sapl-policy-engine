@@ -131,8 +131,8 @@ class RateLimitedLoggerTests {
                     arguments(Duration.ofNanos(Long.MAX_VALUE), Long.MAX_VALUE));
         }
 
-        @ParameterizedTest(name = "interval {0}, clock at {1}")
         @MethodSource("intervalsAndClockReadings")
+        @ParameterizedTest(name = "interval {0}, clock at {1}")
         @DisplayName("the first call passes unchanged, whatever the interval and the clock")
         void whenFirstCallThenPassesUnchanged(Duration interval, long clockStart) {
             when(delegate.isWarnEnabled()).thenReturn(true);
@@ -296,8 +296,8 @@ class RateLimitedLoggerTests {
                     arguments(Duration.ofDays(1).plusMillis(1), "1 day 1 millisecond"));
         }
 
-        @ParameterizedTest(name = "{0} is rendered as {1}")
         @MethodSource("intervals")
+        @ParameterizedTest(name = "{0} is rendered as {1}")
         @DisplayName("the note renders the interval in a readable form")
         void whenNoteLoggedThenIntervalIsReadable(Duration interval, String rendered) {
             when(delegate.isWarnEnabled()).thenReturn(true);
@@ -316,8 +316,8 @@ class RateLimitedLoggerTests {
     @DisplayName("Levels")
     class Levels {
 
-        @ParameterizedTest(name = "{0}")
         @EnumSource(Level.class)
+        @ParameterizedTest(name = "{0}")
         @DisplayName("each level is limited and delegates to the same level")
         void whenLevelEnabledThenLimitedAndDelegatedToSameLevel(Level level) {
             when(level.enabled.test(delegate)).thenReturn(true);
@@ -334,8 +334,8 @@ class RateLimitedLoggerTests {
             level.direct.log(order.verify(delegate), withNote(FORMAT, 1, RENDERED_INTERVAL), arguments);
         }
 
-        @ParameterizedTest(name = "{0}")
         @EnumSource(Level.class)
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a disabled level does nothing, consumes no interval and counts nothing")
         void whenLevelDisabledThenNothingHappens(Level level) {
             when(level.enabled.test(delegate)).thenReturn(false, false, true);
@@ -357,8 +357,8 @@ class RateLimitedLoggerTests {
     class Construction {
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "PT0S", "PT-0.000000001S", "PT-5S" })
         @DisplayName("a zero or negative interval is rejected")
+        @ValueSource(strings = { "PT0S", "PT-0.000000001S", "PT-5S" })
         void whenIntervalNotPositiveThenRejected(String text) {
             val interval = Duration.parse(text);
 
@@ -373,8 +373,8 @@ class RateLimitedLoggerTests {
                     arguments("null clock", (ThrowingCallable) () -> new RateLimitedLogger(logger, INTERVAL, null)));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("nullArguments")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("null arguments are rejected")
         void whenArgumentNullThenRejected(String description, ThrowingCallable construction) {
             assertThatNullPointerException().isThrownBy(construction);

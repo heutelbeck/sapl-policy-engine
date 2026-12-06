@@ -145,8 +145,8 @@ class FakeDatabaseRepositoryTests extends AttributeRepositoryContractTests {
         }
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("invalidTimings")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("A repository refuses timings that would make it spin")
     void whenTimingInvalidThenRefused(String description, Duration poll, Duration firstRetry, Duration maxRetry) {
         val store = database.store();

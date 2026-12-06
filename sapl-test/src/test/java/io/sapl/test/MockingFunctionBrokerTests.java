@@ -76,8 +76,8 @@ class MockingFunctionBrokerTests {
         verify(delegate, never()).evaluateFunction(ArgumentMatchers.any());
     }
 
-    @ParameterizedTest(name = "delegate answers {0}")
     @ValueSource(booleans = { true, false })
+    @ParameterizedTest(name = "delegate answers {0}")
     @DisplayName("Whether a call accepts errors is decided by the delegate, also for a mocked function")
     void whenAskedWhetherCallAcceptsErrorsThenTheDelegateDecides(boolean delegateAnswer) {
         broker.mock(FUNCTION_NAME, args(any()), Value.of("mocked"));
@@ -238,9 +238,9 @@ class MockingFunctionBrokerTests {
                 .isEqualTo(delegateResult);
     }
 
-    @ParameterizedTest(name = "mock arity {0} vs invocation arity {1}")
     @MethodSource("arityMismatchCases")
     @DisplayName("when arity mismatch then delegates")
+    @ParameterizedTest(name = "mock arity {0} vs invocation arity {1}")
     void whenArityMismatchThenDelegates(int mockArity, int invocationArity) {
         val delegateResult = Value.of("delegate");
         val matchers       = new MockingFunctionBroker.ArgumentMatcher[mockArity];

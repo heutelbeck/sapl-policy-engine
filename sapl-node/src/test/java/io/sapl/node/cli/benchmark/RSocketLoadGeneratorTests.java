@@ -107,8 +107,8 @@ class RSocketLoadGeneratorTests {
     }
 
     @Timeout(30)
-    @ParameterizedTest(name = "{1}")
     @MethodSource("refusedFormats")
+    @ParameterizedTest(name = "{1}")
     @DisplayName("ends with an error naming the other format when the server refuses the payload format")
     void whenServerRefusesThePayloadFormatThenTheLoadTestEndsWithAnError(String dataMimeType, String format,
             String otherOption) {

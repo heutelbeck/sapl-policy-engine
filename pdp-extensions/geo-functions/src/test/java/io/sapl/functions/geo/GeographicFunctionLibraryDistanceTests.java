@@ -67,8 +67,8 @@ class GeographicFunctionLibraryDistanceTests {
                     .flatMap(kilometers -> Stream.of(0, 45, 90).map(angle -> arguments(latitude, kilometers, angle))));
         }
 
-        @ParameterizedTest(name = "latitude {0}, {1} km, {2} degrees from the parallel")
         @MethodSource("edges")
+        @ParameterizedTest(name = "latitude {0}, {1} km, {2} degrees from the parallel")
         @DisplayName("is the sampled minimum, from points up to half the edge length away, in both argument orders")
         void whenPointIsNearAnEdgeThenDistanceIsTheSampledMinimum(double latitude, double kilometers, double angle) {
             val halfHeight = kilometers * 500 / METERS_PER_DEGREE * Math.sin(Math.toRadians(angle));
@@ -101,8 +101,8 @@ class GeographicFunctionLibraryDistanceTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @CsvSource({ "-179.9, 0, 179.9, -1, 179.9, 1", "-179.9, 60, 179, 60, 180, 60", "180, 5, -180, 0, -180, 4" })
         @DisplayName("across the antimeridian is the sampled minimum")
+        @CsvSource({ "-179.9, 0, 179.9, -1, 179.9, 1", "-179.9, 60, 179, 60, 180, 60", "180, 5, -180, 0, -180, 4" })
         void whenPointIsAcrossTheAntimeridianThenDistanceIsTheSampledMinimum(double longitude, double latitude,
                 double fromLongitude, double fromLatitude, double toLongitude, double toLatitude) {
             val from     = new Coordinate(fromLongitude, fromLatitude);
@@ -135,8 +135,8 @@ class GeographicFunctionLibraryDistanceTests {
                     .containsOnly(Value.error(GeodesicDistance.ERROR_NO_POINT));
         }
 
-        @ParameterizedTest(name = "point at longitude {0}, latitude {1}")
         @CsvSource({ "10, 90", "-180, 90", "10, -90" })
+        @ParameterizedTest(name = "point at longitude {0}, latitude {1}")
         @DisplayName("from a pole is the distance to the edge point next to the pole")
         void whenPointIsAPoleThenDistanceFollowsTheMeridian(double longitude, double latitude) {
             val next     = new Coordinate(100, latitude * 8 / 9);
@@ -196,8 +196,8 @@ class GeographicFunctionLibraryDistanceTests {
                     function("isWithinDistance", (first, second) -> isWithinDistance(first, second, Value.of(1))));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("functions")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("refuses more pairs of positions than the limit and accepts the limit")
         void whenPairsExceedLimitThenError(String name, DistanceFunction function) {
             val atLimit = arc(999, 0);

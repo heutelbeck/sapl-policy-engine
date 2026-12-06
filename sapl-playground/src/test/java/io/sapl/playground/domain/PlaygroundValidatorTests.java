@@ -95,8 +95,8 @@ class PlaygroundValidatorTests {
     @DisplayName("JSON of the value model")
     class JsonOfTheValueModel {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("variables are valid if and only if they are an object with valid names")
         void whenVariablesAreJsonThenJudgedByShapeAndNames(String json, boolean valid) {
             assertThat(validator.validateVariablesJson(json).isValid()).isEqualTo(valid);
@@ -107,8 +107,8 @@ class PlaygroundValidatorTests {
                     arguments("[1]", false), arguments("{\"a\":", false), arguments("", false));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("an authorization subscription is valid if and only if it names subject, action and resource")
         void whenSubscriptionIsJsonThenJudgedByItsFields(String json, boolean valid) {
             assertThat(validator.validateAuthorizationSubscription(json).isValid()).isEqualTo(valid);

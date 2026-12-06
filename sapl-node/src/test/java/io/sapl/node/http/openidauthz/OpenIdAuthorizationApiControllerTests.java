@@ -244,8 +244,8 @@ class OpenIdAuthorizationApiControllerTests {
             };
         }
 
-        @ParameterizedTest(name = "{0} in {1}")
         @MethodSource
+        @ParameterizedTest(name = "{0} in {1}")
         @DisplayName("an attribute the value model does not admit is a bad request and the PDP is never consulted")
         void whenAttributeIsNotAdmittedThenBadRequest(String description, String place, String body) throws Exception {
             stubPdp(AuthorizationDecision.PERMIT);

@@ -141,9 +141,9 @@ class SaplNodePropertiesTests {
 
         private static final String VALID_API_KEY = "$argon2id$v=19$m=16384,t=2,p=1$FttHTp38SkUUzUA4cA5Epg$QjzIAdvmNGP0auVlkCDpjrgr2LHeM5ul0BYLr7QKwBM";
 
-        @ParameterizedTest(name = "api-key-id = \"{0}\"")
         @NullSource
         @ValueSource(strings = { "", "   " })
+        @ParameterizedTest(name = "api-key-id = \"{0}\"")
         @DisplayName("throws when a user has an api-key but no usable api-key-id")
         void whenApiKeySetButApiKeyIdMissingThenThrows(String apiKeyId) {
             var user = createUserEntry("api-user", "default");

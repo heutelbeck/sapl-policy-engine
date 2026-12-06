@@ -158,8 +158,8 @@ class SecretSealingTests {
             return Stream.of(arguments("secret-for-a", keyA), arguments("secret-for-b", keyB));
         }
 
-        @MethodSource("plaintextsAndKeys")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("plaintextsAndKeys")
         @DisplayName("a keyring routes each token to the key its own key id names")
         void whenKeyringHoldsManyKeysThenEachTokenRoutesToItsOwnKey(String plaintext, OctetKeyPair key) {
             val ring   = Keyring.of(keyA, keyB);

@@ -50,8 +50,8 @@ class MongoCollectionNamesTests {
     }
 
     @ParameterizedTest(name = "\"{0}\"")
-    @ValueSource(strings = { "a", "_", "Sapl_Attributes", "t2" })
     @DisplayName("accepts a plain name as prefix")
+    @ValueSource(strings = { "a", "_", "Sapl_Attributes", "t2" })
     void whenThePrefixIsAPlainNameThenTheNamesAreBuilt(String prefix) {
         assertThat(MongoCollectionNames.forPrefix(prefix).values()).isEqualTo(prefix + "_values");
     }

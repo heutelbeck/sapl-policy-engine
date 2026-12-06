@@ -72,8 +72,8 @@ class TraccarFunctionLibraryConformanceTests {
         }
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("cases")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a call returns what its case states")
     void whenFunctionIsCalledThenItReturnsWhatTheCaseStates(TraccarCase traccarCase) {
         val result = BROKER.evaluateFunction(new FunctionInvocation(traccarCase.function(), traccarCase.arguments()));

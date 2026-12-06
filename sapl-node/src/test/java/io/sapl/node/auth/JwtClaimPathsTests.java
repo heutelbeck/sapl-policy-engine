@@ -95,18 +95,18 @@ class JwtClaimPathsTests {
         assertThat(resolveStringClaim(jwt, "groups.tenant")).isNull();
     }
 
-    @ParameterizedTest(name = "path ''{0}'' is rejected")
     @NullSource
-    @ValueSource(strings = { "", "   ", ".", ".tenant", "tenant.", "a..b", "a. .b" })
+    @ParameterizedTest(name = "path ''{0}'' is rejected")
     @DisplayName("malformed claim paths are rejected by validation")
+    @ValueSource(strings = { "", "   ", ".", ".tenant", "tenant.", "a..b", "a. .b" })
     void whenPathMalformedThenValidationRejects(String path) {
         assertThatThrownBy(() -> requireValidPath(path)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(JwtClaimPaths.ERROR_INVALID_PATH.formatted(path));
     }
 
     @ParameterizedTest(name = "path ''{0}'' is accepted")
-    @ValueSource(strings = { "sapl_pdp_id", "a.b", "resource_access.sapl.tenant" })
     @DisplayName("well-formed claim names and paths pass validation")
+    @ValueSource(strings = { "sapl_pdp_id", "a.b", "resource_access.sapl.tenant" })
     void whenPathWellFormedThenValidationAccepts(String path) {
         assertThatCode(() -> requireValidPath(path)).doesNotThrowAnyException();
     }

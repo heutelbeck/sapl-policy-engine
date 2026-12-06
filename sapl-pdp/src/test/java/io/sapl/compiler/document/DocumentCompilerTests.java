@@ -273,8 +273,8 @@ class DocumentCompilerTests {
         private static final char PDI = '\u2069';
         private static final char RLO = '\u202E';
 
-        @ParameterizedTest(name = "rejects input containing {0}")
         @ValueSource(chars = { LRI, RLI, PDI, RLO })
+        @ParameterizedTest(name = "rejects input containing {0}")
         @DisplayName("parseDocument rejects trojan source characters")
         void whenTrojanCharacterInParseDocumentThenThrows(char trojanChar) {
             val malicious = "policy \"te" + trojanChar + "st\" permit";
@@ -283,8 +283,8 @@ class DocumentCompilerTests {
                     .isInstanceOf(SaplCompilerException.class);
         }
 
-        @ParameterizedTest(name = "rejects input containing {0}")
         @ValueSource(chars = { LRI, RLI, PDI, RLO })
+        @ParameterizedTest(name = "rejects input containing {0}")
         @DisplayName("compileDocument rejects trojan source characters")
         void whenTrojanCharacterInCompileDocumentThenThrows(char trojanChar) {
             val malicious = "policy \"te" + trojanChar + "st\" permit";
@@ -385,8 +385,8 @@ class DocumentCompilerTests {
                     arguments("[(", "1", ")]"), arguments("filter.remove(", "1", ")"));
         }
 
-        @MethodSource("nestingsAtTheLimit")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("nestingsAtTheLimit")
         @DisplayName("parseDocument limits the nesting of brackets")
         void whenBracketsExceedTheLimitThenDocumentIsInvalid(String start, String content, String end) {
             val depth   = DocumentCompiler.MAX_NESTING_DEPTH / end.length();

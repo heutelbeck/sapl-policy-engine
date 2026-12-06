@@ -193,8 +193,8 @@ class ArrayFunctionLibraryTests {
     }
 
     @MethodSource
-    @DisplayName("sort orders numbers by their exact value")
     @ParameterizedTest(name = "{0} sorts to {1}")
+    @DisplayName("sort orders numbers by their exact value")
     void whenSortingNumbersThenComparisonIsExact(List<String> input, List<String> expected) {
         val builder = ArrayValue.builder();
         input.forEach(number -> builder.add(Value.of(new BigDecimal(number))));

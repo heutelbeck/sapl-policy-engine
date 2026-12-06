@@ -41,8 +41,8 @@ class YamlFunctionLibraryTests {
         return JsonFunctionLibrary.jsonToVal(Value.of(json));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("documents")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("A document is read by the YAML 1.2 Core schema")
     void whenDocumentIsValidThenItsValueIsRead(String rule, String yaml, String expectedJson) {
         assertThat(YamlFunctionLibrary.yamlToVal(Value.of(yaml))).isEqualTo(json(expectedJson));
@@ -118,8 +118,8 @@ class YamlFunctionLibraryTests {
         assertThat(YamlFunctionLibrary.yamlToVal(yaml)).isNotInstanceOf(ErrorValue.class);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("values")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("Written YAML reads back to the value it was written from")
     void whenValueIsWrittenThenItReadsBack(String json) {
         val value   = json(json);

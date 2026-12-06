@@ -45,8 +45,8 @@ class CoverageEquivalenceTests {
                 arguments("false body condition", "policy \"test\" permit false;"));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("staticPolicies")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("Static policies: coverage matches production")
     void staticPoliciesCoverageMatches(String name, String policy) {
         assertCoverageMatchesProduction(DEFAULT_SUBSCRIPTION, policy);

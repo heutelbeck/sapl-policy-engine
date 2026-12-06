@@ -34,8 +34,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 @DisplayName("Public standard coordinates in JWK output")
 class KeysPublicCoordinateFormattingTests {
-    @MethodSource("standardGenerators")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("standardGenerators")
     @DisplayName("Coordinates retain their full curve field width")
     void whenPublicGeneratorIsWrittenAsJwkThenCoordinatesRetainFieldWidth(String curve, String pem, String x,
             String y) {

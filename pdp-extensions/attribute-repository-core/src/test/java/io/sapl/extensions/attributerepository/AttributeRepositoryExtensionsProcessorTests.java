@@ -87,8 +87,8 @@ class AttributeRepositoryExtensionsProcessorTests {
             repositories.close();
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("configurations")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("accepts one without the extension or naming an available type, and rejects any other")
         void whenPreparedThenAcceptedOrRejectedWithReason(String description, PDPConfiguration configuration,
                 PreparationResult expected) {
@@ -205,8 +205,8 @@ class AttributeRepositoryExtensionsProcessorTests {
                     .containsExactly(error(ERROR_BUILD_FAILED, PDP_ID, IllegalStateException.class.getName()));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("endings")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("lets a PDP id use the shared repository again once its configuration has no extension or is removed")
         void whenExtensionGoneThenSharedRepositoryAgain(String description, Ending ending) {
             processor.commit(PDP_ID, configuration(ON_HOST_A, null));

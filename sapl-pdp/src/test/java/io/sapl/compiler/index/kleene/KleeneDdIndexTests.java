@@ -72,16 +72,16 @@ class KleeneDdIndexTests {
                     .isEqualTo(matches(conjunction, disjunction));
         }
 
+        @DisplayName("negation preserves errors")
         @ParameterizedTest(name = "not {0} yields {1}")
         @CsvSource({ "TRUE,FALSE", "FALSE,TRUE", "ERROR,ERROR" })
-        @DisplayName("negation preserves errors")
         void whenApplicabilityNegatedThenErrorsRemainErrors(Truth input, Truth expected) {
             val index = build(new Not(new Atom(0)));
             assertThat(index.lookup(ignored -> input)).isEqualTo(matches(expected));
         }
 
-        @ParameterizedTest(name = "predicate outcome {0}")
         @EnumSource(Truth.class)
+        @ParameterizedTest(name = "predicate outcome {0}")
         @DisplayName("excluded middle and contradiction are not Boolean constants on errors")
         void whenPredicateErrorsThenComplementaryOccurrencesRemainErrors(Truth outcome) {
             val operands = List.<Formula>of(new Atom(0), new Not(new Atom(0)));
@@ -104,8 +104,8 @@ class KleeneDdIndexTests {
             });
         }
 
-        @ParameterizedTest(name = "shared applicability outcome {0}")
         @EnumSource(Truth.class)
+        @ParameterizedTest(name = "shared applicability outcome {0}")
         @DisplayName("documents with identical applicability retain distinct identities")
         void whenDocumentsShareAFormulaThenBothIdentitiesAreReturned(Truth outcome) {
             val index = build(new Atom(0), new Atom(0));
@@ -122,8 +122,8 @@ class KleeneDdIndexTests {
         }
     }
 
-    @ParameterizedTest(name = "predicate order {0}")
     @MethodSource("predicateOrders")
+    @ParameterizedTest(name = "predicate order {0}")
     @DisplayName("nested applicability matches an independent interpreter for every predicate valuation")
     void whenFormulasNestedThenEveryValuationAgreesWithDirectEvaluation(List<Integer> order) {
         val random   = new Random(73029L);
@@ -202,8 +202,8 @@ class KleeneDdIndexTests {
                     .isInstanceOf(IllegalStateException.class);
         }
 
-        @ParameterizedTest(name = "node limit {0}")
         @ValueSource(ints = { 0, -1 })
+        @ParameterizedTest(name = "node limit {0}")
         @DisplayName("growth experiments must supply a positive node limit")
         void whenNodeLimitInvalidThenConstructionRejectsIt(int limit) {
             val empty = List.<Formula>of();
@@ -213,8 +213,8 @@ class KleeneDdIndexTests {
         }
 
         @ParameterizedTest(name = "{1}")
-        @MethodSource("io.sapl.compiler.index.kleene.KleeneDdIndexTests#invalidOrders")
         @DisplayName("the predicate order covers every atom without duplicates")
+        @MethodSource("io.sapl.compiler.index.kleene.KleeneDdIndexTests#invalidOrders")
         void whenOrderInvalidThenConstructionRejectsIt(List<Integer> order) {
             val documents = List.<Formula>of(new Atom(0));
             assertThatThrownBy(() -> KleeneDdIndex.build(documents, order, NODE_LIMIT))
@@ -234,9 +234,9 @@ class KleeneDdIndexTests {
                     i -> assertThat(i.lookup(ignored -> TRUE)).isEqualTo(matches(TRUE, ERROR)));
         }
 
+        @DisplayName("null input collections are rejected")
         @ParameterizedTest(name = "null collection: documents={0}, order={1}")
         @MethodSource("io.sapl.compiler.index.kleene.KleeneDdIndexTests#nullInputs")
-        @DisplayName("null input collections are rejected")
         void whenInputCollectionNullThenConstructionRejectsIt(List<Formula> documents, List<Integer> order) {
             assertThatThrownBy(() -> KleeneDdIndex.build(documents, order, NODE_LIMIT))
                     .isInstanceOf(NullPointerException.class);

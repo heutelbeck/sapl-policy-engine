@@ -39,9 +39,9 @@ class CombiningUtilsTests {
     @DisplayName("decisionToOutcome")
     class DecisionToOutcome {
 
+        @MethodSource("concreteDecisionCases")
         @ParameterizedTest(name = "Decision.{0} -> Outcome.{1}")
         @DisplayName("when concrete decision then maps to corresponding outcome")
-        @MethodSource("concreteDecisionCases")
         void whenConcreteDecisionThenMapsToCorrespondingOutcome(Decision decision, Outcome expected) {
             assertThat(CombiningUtils.decisionToOutcome(decision)).isEqualTo(expected);
         }
@@ -51,9 +51,9 @@ class CombiningUtilsTests {
                     arguments(Decision.SUSPEND, Outcome.SUSPEND));
         }
 
+        @MethodSource("nonConcreteDecisionCases")
         @ParameterizedTest(name = "Decision.{0} throws")
         @DisplayName("when non concrete decision then throws illegal argument exception")
-        @MethodSource("nonConcreteDecisionCases")
         void whenNonConcreteDecisionThenThrowsIllegalArgumentException(Decision decision) {
             assertThatThrownBy(() -> CombiningUtils.decisionToOutcome(decision))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -87,9 +87,9 @@ class CombiningUtilsTests {
             assertThat(CombiningUtils.combineOutcomes(null, null)).isNull();
         }
 
-        @ParameterizedTest(name = "combineOutcomes({0}, {1}) = {2}")
-        @DisplayName("when both non null then returns union")
         @MethodSource("unionCases")
+        @DisplayName("when both non null then returns union")
+        @ParameterizedTest(name = "combineOutcomes({0}, {1}) = {2}")
         void whenBothNonNullThenReturnsUnion(Outcome a, Outcome b, Outcome expected) {
             assertThat(CombiningUtils.combineOutcomes(a, b)).isEqualTo(expected);
         }

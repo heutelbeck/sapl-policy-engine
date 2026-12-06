@@ -172,8 +172,8 @@ class CidrFunctionLibraryTests {
         assertThat(result).isEqualTo(Value.error(CidrFunctionLibrary.ERROR_CIDR_MATCH_OUTPUT_EXCEEDS_MAXIMUM, 65535));
     }
 
-    @ParameterizedTest(name = "Expand {0} into expected addresses")
     @MethodSource("expandTestCases")
+    @ParameterizedTest(name = "Expand {0} into expected addresses")
     void expandWhenValidCidrThenReturnsExpectedAddresses(String cidr, String[] expectedAddresses) {
         val result = CidrFunctionLibrary.expand(Value.of(cidr));
 
@@ -250,8 +250,8 @@ class CidrFunctionLibraryTests {
         assertThat(result).isEqualTo(Value.FALSE);
     }
 
-    @ParameterizedTest(name = "Merge: {0}")
     @MethodSource("mergeTestCases")
+    @ParameterizedTest(name = "Merge: {0}")
     void mergeWhenValidInputsThenReturnsExpectedCidrs(String[] inputCidrs, String[] expectedCidrs) {
         val inputArray = buildStringArray(inputCidrs);
 

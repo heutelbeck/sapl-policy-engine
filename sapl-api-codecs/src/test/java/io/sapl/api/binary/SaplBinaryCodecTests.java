@@ -115,8 +115,8 @@ class SaplBinaryCodecTests {
             assertThat(read).isEqualTo(expectedIds(vector));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("decisionCases")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a decision vector is written byte for byte and reads back unchanged")
         void whenDecisionVectorIsWrittenThenItGivesItsBinaryFormAndReadsBack(Case vector) throws Exception {
             val decision = WireCases.decisionOf(vector);
@@ -208,8 +208,8 @@ class SaplBinaryCodecTests {
                     arguments("a permit in the long form", "00 00 01 00 00 00", AuthorizationDecision.PERMIT));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("plainDecisions")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a decision that is its verdict alone is read from its plain or its long form")
         void whenDecisionIsItsVerdictAloneThenItIsRead(String description, String hex, AuthorizationDecision expected)
                 throws Exception {

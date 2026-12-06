@@ -242,9 +242,9 @@ class AttributeOptionsCompilerTests {
     @DisplayName("when an option that may be zero is negative")
     class WhenAnOptionThatMayBeZeroIsNegative {
 
+        @DisplayName("throws exception")
         @MethodSource("optionsThatMayBeZero")
         @ParameterizedTest(name = "negative {0} throws SaplCompilerException")
-        @DisplayName("throws exception")
         void throwsException(String optionKey, Function<AttributeOptions, Long> ignored) {
             val options = ObjectValue.builder().put(optionKey, Value.of(-1L)).build();
             val expr    = new Literal(options, TEST_LOCATION);
@@ -259,9 +259,9 @@ class AttributeOptionsCompilerTests {
             }
         }
 
+        @DisplayName("zero is accepted")
         @MethodSource("optionsThatMayBeZero")
         @ParameterizedTest(name = "zero {0} is accepted")
-        @DisplayName("zero is accepted")
         void zeroIsAccepted(String optionKey, Function<AttributeOptions, Long> compiledValue) {
             val options = ObjectValue.builder().put(optionKey, Value.of(0L)).build();
             val expr    = new Literal(options, TEST_LOCATION);

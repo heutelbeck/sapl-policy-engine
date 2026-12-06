@@ -106,9 +106,9 @@ class PolicySetCompilerTests {
                     arguments("priority deny or suspend", List.of("deny"), Outcome.DENY_OR_SUSPEND));
         }
 
+        @MethodSource("outcomeUnionCases")
         @ParameterizedTest(name = "{0} with member effects {1} yields {2}")
         @DisplayName("when compiling set then outcome is union of member effects and default decision")
-        @MethodSource("outcomeUnionCases")
         void whenCompilingSetThenOutcomeIsUnionOfMemberEffectsAndDefaultDecision(String algorithm, List<String> effects,
                 Outcome expected) {
             val source = new StringBuilder("set \"test\"\n").append(algorithm).append('\n');

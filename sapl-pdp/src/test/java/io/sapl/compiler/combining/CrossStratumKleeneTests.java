@@ -63,8 +63,8 @@ class CrossStratumKleeneTests {
     private static final String PURE_FIRST   = "subject.pure; <test.attr>;";
     private static final String STREAM_FIRST = "<test.attr>; subject.pure;";
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("cells")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("decision follows the Kleene truth table for both condition orders")
     void whenPureAndStreamCombineThenDecisionFollowsKleene(String label, String algorithm, String body, String pureJson,
             Value streamValue, Decision expected) {

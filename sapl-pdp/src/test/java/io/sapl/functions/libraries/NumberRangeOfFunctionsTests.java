@@ -50,8 +50,8 @@ class NumberRangeOfFunctionsTests {
         return new NumberValue(new BigDecimal(literal));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a result outside the value model is an error")
     void whenResultIsOutsideValueModelThenError(String expression, Value result) {
         assertThat(result).isInstanceOf(ErrorValue.class);
@@ -76,8 +76,8 @@ class NumberRangeOfFunctionsTests {
                         UnitsFunctionLibrary.parseBytes(Value.of("1E2000KB"))));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a result the value model holds is a number within its limits")
     void whenValueModelHoldsResultThenNumberWithinLimits(String expression, Value result, String expected) {
         assertThat(result).isInstanceOfSatisfying(NumberValue.class,

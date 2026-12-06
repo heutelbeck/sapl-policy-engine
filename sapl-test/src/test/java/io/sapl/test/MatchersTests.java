@@ -66,8 +66,8 @@ class MatchersTests {
         assertThat(matchers.get(2)).isInstanceOf(MockingFunctionBroker.ArgumentMatcher.Predicated.class);
     }
 
-    @ParameterizedTest(name = "any() matches {0}")
     @MethodSource("allValueTypes")
+    @ParameterizedTest(name = "any() matches {0}")
     @DisplayName("when any then matches all value types")
     void whenAnyThenMatchesAllValueTypes(Value value) {
         assertThat(any().matches(value)).isTrue();
@@ -107,8 +107,8 @@ class MatchersTests {
         assertThat(eq(Value.of("x")).specificity()).isEqualTo(2);
     }
 
-    @ParameterizedTest(name = "eq({0}) matches {1}")
     @MethodSource("equalValuePairs")
+    @ParameterizedTest(name = "eq({0}) matches {1}")
     @DisplayName("when eq with equal values then matches")
     void whenEqWithEqualValuesThenMatches(Value expected, Value actual) {
         assertThat(eq(expected).matches(actual)).isTrue();
@@ -178,8 +178,8 @@ class MatchersTests {
         assertThat(anyArray().matches(Value.of(42))).isFalse();
     }
 
-    @ParameterizedTest(name = "{0} has specificity 1")
     @MethodSource("typeMatcherSpecificities")
+    @ParameterizedTest(name = "{0} has specificity 1")
     @DisplayName("when type matcher then has specificity one")
     void whenTypeMatcherThenHasSpecificityOne(MockingFunctionBroker.ArgumentMatcher matcher) {
         assertThat(matcher.specificity()).isEqualTo(1);
@@ -207,16 +207,16 @@ class MatchersTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "user@example.com", "admin@test.org", "x@y.z" })
     @DisplayName("when text matching email pattern then matches emails")
+    @ValueSource(strings = { "user@example.com", "admin@test.org", "x@y.z" })
     void whenTextMatchingEmailPatternThenMatchesEmails(String email) {
         val emailPattern = ".*@.*\\..*";
         assertThat(textMatching(emailPattern).matches(Value.of(email))).isTrue();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "not-an-email", "missing@domain", "@invalid.com" })
     @DisplayName("when text matching email pattern then rejects non emails")
+    @ValueSource(strings = { "not-an-email", "missing@domain", "@invalid.com" })
     void whenTextMatchingEmailPatternThenRejectsNonEmails(String notEmail) {
         val emailPattern = ".+@.+\\..+";
         assertThat(textMatching(emailPattern).matches(Value.of(notEmail))).isFalse();

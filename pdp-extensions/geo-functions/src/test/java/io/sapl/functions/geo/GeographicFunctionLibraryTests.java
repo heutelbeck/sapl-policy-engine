@@ -60,8 +60,8 @@ class GeographicFunctionLibraryTests {
         GML
     }
 
-    @ParameterizedTest(name = "{0}")
     @EnumSource(XxeCase.class)
+    @ParameterizedTest(name = "{0}")
     @DisplayName("an external entity in a document is not resolved")
     void whenDocumentReferencesExternalEntityThenContentIsNotResolved(XxeCase xxeCase) throws IOException {
         val payloadFile = tempDir.resolve("xxe-payload.txt");
@@ -98,8 +98,8 @@ class GeographicFunctionLibraryTests {
         assertThat(result.toString()).doesNotContain(injectedLon);
     }
 
-    @ParameterizedTest(name = "{0}")
     @EnumSource(XxeCase.class)
+    @ParameterizedTest(name = "{0}")
     @DisplayName("an external entity with the address of a schema causes no outbound request")
     void whenDocumentReferencesRemoteSchemaWithXsdSuffixThenNoOutboundRequestIsIssued(XxeCase xxeCase)
             throws IOException {
@@ -147,8 +147,8 @@ class GeographicFunctionLibraryTests {
         }
     }
 
-    @ParameterizedTest(name = "{0}")
     @EnumSource(XxeCase.class)
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a schema location in a document causes no outbound request")
     void whenDocumentReferencesRemoteSchemaViaSchemaLocationThenNoOutboundRequestIsIssued(XxeCase xxeCase)
             throws IOException {

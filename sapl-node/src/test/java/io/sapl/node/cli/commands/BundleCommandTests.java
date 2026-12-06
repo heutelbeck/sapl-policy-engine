@@ -893,8 +893,8 @@ class BundleCommandTests {
             assertThat(err.toString()).contains(ERROR_NOT_A_DIRECTORY.formatted(tempDir.resolve("nonexistent")));
         }
 
-        @ParameterizedTest(name = "missing {0} key file fails")
         @MethodSource("missingKeyScenarios")
+        @ParameterizedTest(name = "missing {0} key file fails")
         void whenKeyFileNotFoundThenFails(String missingOption) throws IOException {
             val dir = sealedDir("recipientA");
             cmd.execute("bundle", "keygen-secrets", "-o", tempDir.resolve("recipientB").toString());
@@ -1111,8 +1111,8 @@ class BundleCommandTests {
             assertThat(manifestField(manifest, "configurationId")).isEqualTo("release-77");
         }
 
-        @ParameterizedTest(name = "invalid configuration id \"{0}\" is rejected")
         @MethodSource("invalidConfigurationIds")
+        @ParameterizedTest(name = "invalid configuration id \"{0}\" is rejected")
         void whenInvalidConfigurationIdThenCreateFails(String invalidConfigurationId) throws Exception {
             val inputDir   = createPolicyInputDir();
             val outputFile = tempDir.resolve("invalid-id.saplbundle");

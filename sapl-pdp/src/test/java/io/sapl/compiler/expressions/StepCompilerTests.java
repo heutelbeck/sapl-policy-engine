@@ -49,8 +49,8 @@ class StepCompilerTests {
     @DisplayName("KeyStep")
     class KeyStepTests {
 
-        @ParameterizedTest(name = "{0} = {1}")
         @MethodSource
+        @ParameterizedTest(name = "{0} = {1}")
         @DisplayName("on Value (compile-time)")
         void onValue(String expr, Value expected) {
             assertCompilesTo(expr, expected);
@@ -65,8 +65,8 @@ class StepCompilerTests {
                     arguments("{\"key with space\": 123}[\"key with space\"]", Value.of(123)));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("array projection")
         void arrayProjection(String description, String expr, Value expected) {
             val result = compileExpression(expr);
@@ -128,8 +128,8 @@ class StepCompilerTests {
     @DisplayName("IndexStep")
     class IndexStepTests {
 
-        @ParameterizedTest(name = "{0} = {1}")
         @MethodSource
+        @ParameterizedTest(name = "{0} = {1}")
         @DisplayName("on Value: valid indices")
         void onValueValid(String expr, Value expected) {
             assertCompilesTo(expr, expected);
@@ -140,8 +140,8 @@ class StepCompilerTests {
                     arguments("[10, 20, 30][-1]", Value.of(30)), arguments("[10, 20, 30][-2]", Value.of(20)));
         }
 
-        @ParameterizedTest(name = "{0}: {1}")
         @MethodSource
+        @ParameterizedTest(name = "{0}: {1}")
         @DisplayName("an index that selects no element returns an error instead of wrapping to an element")
         void whenIndexSelectsNoElementThenError(String description, String expr) {
             assertThat(compileExpression(expr)).isInstanceOf(ErrorValue.class);
@@ -196,9 +196,9 @@ class StepCompilerTests {
             }
         }
 
-        @ParameterizedTest(name = "{0} = {1}")
         @MethodSource
         @DisplayName("chaining")
+        @ParameterizedTest(name = "{0} = {1}")
         void chaining(String expr, Value expected) {
             assertCompilesTo(expr, expected);
         }
@@ -215,9 +215,9 @@ class StepCompilerTests {
     @DisplayName("WildcardStep")
     class WildcardStepTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
         @DisplayName("on Value")
+        @ParameterizedTest(name = "{0}")
         void onValue(String description, String expr, Value expected) {
             val result = compileExpression(expr);
             if (expected instanceof ArrayValue arr && result instanceof ArrayValue resArr) {
@@ -238,8 +238,8 @@ class StepCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "42.*", "\"hello\".*", "true.*", "null.*" })
         @DisplayName("wildcard on non-collection returns errors")
+        @ValueSource(strings = { "42.*", "\"hello\".*", "true.*", "null.*" })
         void nonCollectionReturnsError(String expr) {
             val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
@@ -277,9 +277,9 @@ class StepCompilerTests {
     @DisplayName("IndexUnionStep")
     class IndexUnionStepTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
         @DisplayName("on Value")
+        @ParameterizedTest(name = "{0}")
         void onValue(String description, String expr, Value expected) {
             assertCompilesTo(expr, expected);
         }
@@ -296,8 +296,8 @@ class StepCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "{\"a\": 1}[0, 1]", "42[0, 1]", "\"hello\"[0, 1]", "true[0, 1]", "null[0, 1]" })
         @DisplayName("index union on non-array returns errors")
+        @ValueSource(strings = { "{\"a\": 1}[0, 1]", "42[0, 1]", "\"hello\"[0, 1]", "true[0, 1]", "null[0, 1]" })
         void nonArrayReturnsError(String expr) {
             val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
@@ -333,9 +333,9 @@ class StepCompilerTests {
     @DisplayName("AttributeUnionStep")
     class AttributeUnionStepTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
         @DisplayName("on Value")
+        @ParameterizedTest(name = "{0}")
         void onValue(String description, String expr, Value expected) {
             assertCompilesTo(expr, expected);
         }
@@ -391,8 +391,8 @@ class StepCompilerTests {
     @DisplayName("SliceStep")
     class SliceStepTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("on Value: valid slices")
         void onValueValid(String description, String expr, Value expected) {
             assertCompilesTo(expr, expected);
@@ -455,8 +455,8 @@ class StepCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "{\"a\": 1}[1:3]", "42[1:3]", "\"hello\"[1:3]", "true[1:3]", "null[1:3]" })
         @DisplayName("slice on non-array returns errors")
+        @ValueSource(strings = { "{\"a\": 1}[1:3]", "42[1:3]", "\"hello\"[1:3]", "true[1:3]", "null[1:3]" })
         void nonArrayReturnsError(String expr) {
             val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
@@ -485,9 +485,9 @@ class StepCompilerTests {
     @DisplayName("ExpressionStep")
     class ExpressionStepTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
         @DisplayName("on Value")
+        @ParameterizedTest(name = "{0}")
         void onValue(String description, String expr, Value expected) {
             assertCompilesTo(expr, expected);
         }
@@ -533,8 +533,8 @@ class StepCompilerTests {
     @DisplayName("ConditionStep")
     class ConditionStepTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("on Value: constant folds")
         void onValue(String description, String expr, Value expected) {
             val result = compileExpression(expr);
@@ -591,9 +591,9 @@ class StepCompilerTests {
     @DisplayName("RecursiveKeyStep")
     class RecursiveKeyStepTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
         @DisplayName("on Value")
+        @ParameterizedTest(name = "{0}")
         void onValue(String description, String expr, int expectedSize) {
             val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ArrayValue.class);
@@ -636,9 +636,9 @@ class StepCompilerTests {
     @DisplayName("RecursiveIndexStep")
     class RecursiveIndexStepTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
         @DisplayName("on Value")
+        @ParameterizedTest(name = "{0}")
         void onValue(String description, String expr, int expectedSize) {
             val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ArrayValue.class);
@@ -687,9 +687,9 @@ class StepCompilerTests {
     @DisplayName("RecursiveWildcardStep")
     class RecursiveWildcardStepTests {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
         @DisplayName("on Value")
+        @ParameterizedTest(name = "{0}")
         void onValue(String description, String expr, int expectedSize) {
             val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ArrayValue.class);
@@ -738,8 +738,8 @@ class StepCompilerTests {
 
         private static final Value ERROR = Value.error("test errors");
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("step on errors propagates errors")
         void stepOnErrorPropagatesError(String description, Value result) {
             assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message())

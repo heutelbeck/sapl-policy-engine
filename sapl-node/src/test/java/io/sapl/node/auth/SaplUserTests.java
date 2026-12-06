@@ -43,19 +43,19 @@ class SaplUserTests {
             assertThat(user.pdpId()).isEqualTo("production");
         }
 
-        @ParameterizedTest(name = "throws for null/blank id: \"{0}\"")
         @NullAndEmptySource
         @ValueSource(strings = { "  ", "\t", "\n" })
+        @ParameterizedTest(name = "throws for null/blank id: \"{0}\"")
         @DisplayName("throws IllegalArgumentException for null or blank id")
         void whenNullOrBlankIdThenThrows(String id) {
             assertThatThrownBy(() -> new SaplUser(id, "pdp")).isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(SaplUser.ERROR_ID_NULL_OR_BLANK);
         }
 
-        @ParameterizedTest(name = "defaults pdpId to \"default\" for: \"{0}\"")
         @NullAndEmptySource
         @ValueSource(strings = { "  ", "\t", "\n" })
         @DisplayName("defaults pdpId to 'default' when null or blank")
+        @ParameterizedTest(name = "defaults pdpId to \"default\" for: \"{0}\"")
         void whenNullOrBlankPdpIdThenDefaultsToDefault(String pdpId) {
             var user = new SaplUser("user-1", pdpId);
 

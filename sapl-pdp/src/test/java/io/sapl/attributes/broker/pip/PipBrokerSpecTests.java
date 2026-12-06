@@ -234,8 +234,7 @@ class PipBrokerSpecTests {
                     Awaitility.await().atMost(AWAIT)
                             .untilAsserted(() -> assertThat(recorder.notifications).isNotEmpty());
                     val firstSeen = recorder.notifications.get(0).get(k).value();
-                    assertThat(firstSeen).isEqualTo(Value.UNDEFINED);
-                    assertThat(firstSeen).isNotInstanceOf(ErrorValue.class);
+                    assertThat(firstSeen).isEqualTo(Value.UNDEFINED).isNotInstanceOf(ErrorValue.class);
                 }
             } finally {
                 broker.close();

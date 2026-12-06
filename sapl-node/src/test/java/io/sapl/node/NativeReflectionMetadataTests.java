@@ -46,8 +46,8 @@ import tools.jackson.databind.json.JsonMapper;
 class NativeReflectionMetadataTests {
 
     @MethodSource("bundledPluginTypes")
-    @ParameterizedTest(name = "supports broker method discovery and invocation for {0}")
     @DisplayName("registers methods of bundled function libraries and extension PIPs")
+    @ParameterizedTest(name = "supports broker method discovery and invocation for {0}")
     void whenNodeLoadsBundledPluginThenMethodsAreRegistered(Class<?> pluginType) throws IOException {
         val metadata = reflectionMetadata();
         assertThat(metadata).extractingByKey(pluginType.getName()).as(pluginType.getName()).isNotNull()

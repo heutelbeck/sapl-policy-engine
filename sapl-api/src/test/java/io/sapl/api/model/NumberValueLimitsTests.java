@@ -66,16 +66,16 @@ class NumberValueLimitsTests {
     class BoundedNumber {
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithinLimits")
         @DisplayName("admits a number within the precision and scale bounds")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithinLimits")
         void whenWithinBoundsThenNumberValue(String description, BigDecimal value) {
             assertThat(NumberValueLimits.boundedNumber(value)).isInstanceOf(NumberValue.class)
                     .isEqualTo(Value.of(value));
         }
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithoutRepresentation")
         @DisplayName("rejects a number that has no representation within the bounds")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithoutRepresentation")
         void whenExceedsBoundsThenError(String description, BigDecimal value) {
             assertThat(NumberValueLimits.boundedNumber(value)).isInstanceOf(ErrorValue.class);
         }
@@ -95,8 +95,8 @@ class NumberValueLimitsTests {
     class Fitted {
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithinLimits")
         @DisplayName("keeps a number within the bounds as it is held")
+        @MethodSource("io.sapl.api.model.NumberValueLimitsTests#numbersWithinLimits")
         void whenWithinBoundsThenSameNumber(String description, BigDecimal value) {
             assertThat(NumberValueLimits.fitted(value)).isSameAs(value);
         }
@@ -130,8 +130,8 @@ class NumberValueLimitsTests {
                     .isEqualTo(Value.of(new BigDecimal("123.45")));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource
+        @ParameterizedTest(name = "{0}")
         @DisplayName("fails closed on an over-long, malformed, or out-of-bounds literal")
         void whenInvalidOrOutOfBoundsThenError(String description, String literal) {
             assertThat(NumberValueLimits.parseBoundedNumber(literal)).isInstanceOf(ErrorValue.class);

@@ -77,8 +77,8 @@ class FunctionErrorLocaleTests {
         }
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("Numbers in function errors are written in ASCII digits")
     void whenFunctionReportsNumberThenDigitsAreAscii(String problem, Supplier<Value> call) {
         val reported = call.get().toString();

@@ -192,8 +192,8 @@ class RegexCompilerTests {
     }
 
     @ParameterizedTest(name = "{0} on {1}")
-    @CsvSource({ "\\\\w+@\\\\w+, alice@example, true", "(a|b)*c, ababab, false", "'a{2,5}', aaa, true" })
     @DisplayName("the smallest lazy DFA yields the results of the default")
+    @CsvSource({ "\\\\w+@\\\\w+, alice@example, true", "(a|b)*c, ababab, false", "'a{2,5}', aaa, true" })
     void whenLazyDfaIsSmallestThenResultsAreThoseOfTheDefault(String pattern, String text, boolean expected) {
         val expression   = "subject =~ \"%s\"".formatted(pattern);
         val subscription = AuthorizationSubscription.of(Value.of(text), Value.NULL, Value.NULL, Value.NULL);

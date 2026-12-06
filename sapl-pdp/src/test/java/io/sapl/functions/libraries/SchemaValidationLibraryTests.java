@@ -69,8 +69,8 @@ class SchemaValidationLibraryTests {
         assertThat(result).isEqualTo(Value.FALSE);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a schema pattern matches any part of the text, and $ only at the end of the text")
     void whenSchemaPatternMatchedThenSemanticsOfJsonSchemaApply(String description, String pattern, String text,
             boolean compliant) {
@@ -92,8 +92,8 @@ class SchemaValidationLibraryTests {
                 validateWithExternalSchemas(validationSubject, jsonSchema, Value.EMPTY_ARRAY));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a schema with a pattern the regex engine refuses is an error in every function, never a compliant subject")
     void whenSchemaPatternRefusedThenEveryFunctionReturnsError(String description, String schema, String subject) {
         assertThat(resultsOfEveryFunction(json(subject), (ObjectValue) json(schema)))
@@ -114,8 +114,8 @@ class SchemaValidationLibraryTests {
                 """, "\"a\""));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a subject the regex engine cannot search is an error in every function, never a compliant subject")
     void whenSubjectCannotBeSearchedThenEveryFunctionReturnsError(String description, String schema,
             Value validationSubject) {
@@ -160,8 +160,8 @@ class SchemaValidationLibraryTests {
         assertThat(networkntLogs).allSatisfy(log -> assertThat(log.getAllLoggingEvents()).isEmpty());
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a schema pattern the regex engine refuses leaves no trace in the log, as subscriptions may supply schemas")
     void whenSchemaPatternRefusedThenNothingIsLogged(String description, String schema, String subject) {
         val jsonSchema    = (ObjectValue) json(schema);
@@ -496,8 +496,8 @@ class SchemaValidationLibraryTests {
         assertThat(result).isInstanceOf(BooleanValue.class).isEqualTo(Value.FALSE);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("numeric schema constraints compare exact quantities in subjects and schemas")
     void whenNumbersAreValidatedThenExactQuantitiesDetermineCompliance(String description, Value subject,
             ObjectValue schema, boolean compliant) {

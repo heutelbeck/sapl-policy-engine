@@ -76,8 +76,8 @@ import tools.jackson.databind.json.JsonMapper;
  * </ul>
  */
 @Slf4j
-@Configuration(proxyBeanMethods = false)
 @RequiredArgsConstructor
+@Configuration(proxyBeanMethods = false)
 class OpenApiSecuritySchemesCustomizer {
 
     private static final String SCHEME_BASIC   = "basic";

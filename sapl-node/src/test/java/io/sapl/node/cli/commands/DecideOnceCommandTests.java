@@ -70,9 +70,9 @@ class DecideOnceCommandTests {
             assertThat(cmd.pdpOptions.policySource.bundle).isEqualTo(Path.of("/tmp/my.saplbundle"));
         }
 
+        @MethodSource
         @ParameterizedTest(name = "rejects {0}")
         @DisplayName("mutually exclusive options are rejected")
-        @MethodSource
         void whenMutuallyExclusiveOptionsThenNonZeroExitCode(String description, String[] args) {
             val err = new StringWriter();
             val cmd = new CommandLine(new DecideOnceCommand());
@@ -187,8 +187,8 @@ class DecideOnceCommandTests {
 
         private static final OctetKeyPair KEY = SecretSealing.generateRecipientKey();
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("secretsCases")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("sealed secrets are unsealed with --secrets-key and refused without it")
         void whenSecretsGivenThenUnsealedWithKeyOrRefused(String name, boolean sealedPolicySecrets,
                 String subscriptionSecrets, boolean withKey, int expectedExitCode, @TempDir Path dir)

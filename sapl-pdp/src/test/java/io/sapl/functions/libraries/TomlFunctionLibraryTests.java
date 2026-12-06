@@ -41,8 +41,8 @@ class TomlFunctionLibraryTests {
         return JsonFunctionLibrary.jsonToVal(Value.of(json));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("documents")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("A document is read by TOML 1.0")
     void whenDocumentIsValidThenItsValueIsRead(String rule, String toml, String expectedJson) {
         assertThat(TomlFunctionLibrary.tomlToVal(Value.of(toml))).isEqualTo(json(expectedJson));
@@ -85,8 +85,8 @@ class TomlFunctionLibraryTests {
                 arguments("input beyond the limit", "a = '" + "x".repeat(TextParseLimits.MAX_INPUT_CHARS) + "'"));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("values")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("Written TOML reads back to the value it was written from")
     void whenValueIsWrittenThenItReadsBack(String json) {
         val value   = json(json);

@@ -90,8 +90,8 @@ class LoadtestCommandTests {
         }
 
         @ParameterizedTest(name = "{0} {1} {2}")
-        @CsvSource({ "--url, http://localhost:8080, --binary", "--host, pdp.example.com, --json" })
         @DisplayName("refuses an address of the other transport")
+        @CsvSource({ "--url, http://localhost:8080, --binary", "--host, pdp.example.com, --json" })
         void whenAddressOfTheOtherTransportThenExitsWithError(String option, String value, String transport) {
             val err = new StringWriter();
             val cmd = new CommandLine(new LoadtestCommand());

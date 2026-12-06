@@ -51,8 +51,8 @@ class GeometryValidityTests {
                 arguments("teeth", teeth(600)), arguments("holes in the bend of others", nestedHoles(40)));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("detailedAreas")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("detailed areas are valid")
     void whenAreaIsDetailedThenItIsValidated(String name, String area) {
         assertThat(GeographicFunctionLibrary.isValid((ObjectValue) json(area))).isEqualTo(Value.TRUE);
@@ -79,8 +79,8 @@ class GeometryValidityTests {
                 .containsOnly(expected);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("invalidAreas")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("an area that is not valid is named as the reason of an error")
     void whenAreaIsInvalidThenErrorNamesIt(String name, String area) {
         val geometry = (ObjectValue) json(area);

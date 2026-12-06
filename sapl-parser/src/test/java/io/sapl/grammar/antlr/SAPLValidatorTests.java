@@ -171,8 +171,8 @@ class SAPLValidatorTests {
                 """));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("validPolicies")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("when valid policy then no validation errors")
     void whenValidPolicyThenNoValidationErrors(String description, String policy) {
         val errors = validatePolicy(policy);

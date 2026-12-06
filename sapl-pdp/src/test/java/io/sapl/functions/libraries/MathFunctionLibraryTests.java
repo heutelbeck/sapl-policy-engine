@@ -59,8 +59,8 @@ class MathFunctionLibraryTests {
                 .satisfies(v -> assertThat(v).isEqualByComparingTo(new BigDecimal("1e400")));
     }
 
-    @ParameterizedTest(name = "{0} preserves exact integer magnitude above 2^53")
     @MethodSource("exactLargeIntegerCases")
+    @ParameterizedTest(name = "{0} preserves exact integer magnitude above 2^53")
     void whenExactFunctionOnLargeIntegerThenPreservesPrecision(String operation, BigDecimal a, BigDecimal b,
             BigDecimal expected) {
         val numA   = (NumberValue) Value.of(a);
@@ -99,8 +99,8 @@ class MathFunctionLibraryTests {
         assertThat(MathFunctionLibrary.pow(Value.of(10L), Value.of(400L))).isInstanceOf(ErrorValue.class);
     }
 
-    @ParameterizedTest(name = "{0}: {1} and {2} = {3}")
     @MethodSource("binaryOperationCases")
+    @ParameterizedTest(name = "{0}: {1} and {2} = {3}")
     void whenBinaryOperationThenReturnsCorrectResult(String operation, double a, double b, double expected) {
         val actual = switch (operation) {
         case "min" -> MathFunctionLibrary.min(num(a), num(b));
@@ -119,8 +119,8 @@ class MathFunctionLibraryTests {
                 arguments("max", 0.0, 0.0, 0.0));
     }
 
-    @ParameterizedTest(name = "{0}({1}) = {2}")
     @MethodSource("unaryOperationCases")
+    @ParameterizedTest(name = "{0}({1}) = {2}")
     void whenUnaryOperationThenReturnsCorrectResult(String operation, double value, double expected) {
         val actual = switch (operation) {
         case "abs"   -> MathFunctionLibrary.abs(num(value));
@@ -154,8 +154,8 @@ class MathFunctionLibraryTests {
                 arguments("sign", -0.1, -1.0), arguments("sign", 100.0, 1.0));
     }
 
-    @ParameterizedTest(name = "pow({0}, {1}) = {2}")
     @MethodSource("powCases")
+    @ParameterizedTest(name = "pow({0}, {1}) = {2}")
     void whenPowThenReturnsCorrectResult(double base, double exponent, double expected) {
         val actual = MathFunctionLibrary.pow(num(base), num(exponent));
 
@@ -169,8 +169,8 @@ class MathFunctionLibraryTests {
                 arguments(2.0, 10.0, 1024.0));
     }
 
-    @ParameterizedTest(name = "sqrt({0}) = {1}")
     @MethodSource("sqrtCases")
+    @ParameterizedTest(name = "sqrt({0}) = {1}")
     void whenSqrtThenReturnsCorrectResult(double value, double expected) {
         val actual = MathFunctionLibrary.sqrt(num(value));
 
@@ -183,8 +183,8 @@ class MathFunctionLibraryTests {
                 arguments(100.0, 10.0), arguments(0.25, 0.5));
     }
 
-    @ParameterizedTest(name = "clamp({0}, {1}, {2}) = {3}")
     @MethodSource("clampCases")
+    @ParameterizedTest(name = "clamp({0}, {1}, {2}) = {3}")
     void whenClampThenReturnsCorrectResult(double value, double min, double max, double expected) {
         val actual = MathFunctionLibrary.clamp(num(value), num(min), num(max));
 
@@ -198,8 +198,8 @@ class MathFunctionLibraryTests {
                 arguments(10.0, 0.0, 10.0, 10.0));
     }
 
-    @ParameterizedTest(name = "{0}() = {1}")
     @MethodSource("constantCases")
+    @ParameterizedTest(name = "{0}() = {1}")
     void whenConstantFunctionThenReturnsCorrectValue(String constantName, double expectedValue) {
         val actual = "pi".equals(constantName) ? MathFunctionLibrary.pi() : MathFunctionLibrary.e();
 
@@ -211,8 +211,8 @@ class MathFunctionLibraryTests {
         return Stream.of(arguments("pi", Math.PI), arguments("e", Math.E));
     }
 
-    @ParameterizedTest(name = "log({0}) = {1}")
     @MethodSource("logCases")
+    @ParameterizedTest(name = "log({0}) = {1}")
     void whenLogThenReturnsCorrectResult(double value, double expected) {
         val actual = MathFunctionLibrary.log(num(value));
 
@@ -225,8 +225,8 @@ class MathFunctionLibraryTests {
                 arguments(Math.E * Math.E, 2.0));
     }
 
-    @ParameterizedTest(name = "log10({0}) = {1}")
     @MethodSource("log10Cases")
+    @ParameterizedTest(name = "log10({0}) = {1}")
     void whenLog10ThenReturnsCorrectResult(double value, double expected) {
         val actual = MathFunctionLibrary.log10(num(value));
 
@@ -239,8 +239,8 @@ class MathFunctionLibraryTests {
                 arguments(0.1, -1.0));
     }
 
-    @ParameterizedTest(name = "logb({0}, {1}) = {2}")
     @MethodSource("logbCases")
+    @ParameterizedTest(name = "logb({0}, {1}) = {2}")
     void whenLogbThenReturnsCorrectResult(double value, double base, double expected) {
         val actual = MathFunctionLibrary.logb(num(value), num(base));
 
@@ -253,8 +253,8 @@ class MathFunctionLibraryTests {
                 arguments(16.0, 4.0, 2.0), arguments(1.0, 10.0, 0.0));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("errorCases")
+    @ParameterizedTest(name = "{0}")
     void whenInvalidInputThenReturnsError(String description, Value result, String expectedMessage) {
         assertThat(result).isEqualTo(Value.error(expectedMessage));
     }
@@ -294,8 +294,8 @@ class MathFunctionLibraryTests {
     }
 
     @MethodSource
-    @DisplayName("clamp compares exactly and returns the selected number unchanged")
     @ParameterizedTest(name = "clamp({0}, {1}, {2}) = {3}")
+    @DisplayName("clamp compares exactly and returns the selected number unchanged")
     void whenClampingNumbersBeyondDoublePrecisionThenResultIsExact(String value, String minimum, String maximum,
             String expected) {
         val actual = MathFunctionLibrary.clamp(exact(value), exact(minimum), exact(maximum));

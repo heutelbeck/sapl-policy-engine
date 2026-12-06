@@ -80,8 +80,8 @@ class SubscriptionSecretsUnsealingTests {
     @DisplayName("sealed secrets")
     class Sealed {
 
-        @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
         @ValueSource(booleans = { false, true })
+        @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
         @DisplayName("are unsealed for the policy information points, the rest of the subscription unchanged")
         void whenAllValuesAreSealedForTheNodeThenTheyAreUnsealed(boolean allowUnsealed) throws Exception {
             val arriving = subscription(sealedFor(NODE_KEY));
@@ -150,9 +150,9 @@ class SubscriptionSecretsUnsealingTests {
             assertThat(node(true).unseal(arriving)).isEqualTo(arriving);
         }
 
-        @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
         @ValueSource(booleans = { false, true })
         @DisplayName("mixed with sealed values are always refused")
+        @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
         void whenSecretsArePartlySealedThenTheSubscriptionIsRefused(boolean allowUnsealed) {
             val partly   = ObjectValue.builder().putAll(sealedFor(NODE_KEY)).put("retries", Value.of(3)).build();
             val arriving = subscription(partly);
@@ -162,9 +162,9 @@ class SubscriptionSecretsUnsealingTests {
         }
     }
 
-    @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
     @ValueSource(booleans = { false, true })
     @DisplayName("a subscription without secrets passes unchanged")
+    @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
     void whenTheSubscriptionHasNoSecretsThenItPassesUnchanged(boolean allowUnsealed) throws Exception {
         val arriving = subscription(Value.EMPTY_OBJECT);
 

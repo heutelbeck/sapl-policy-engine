@@ -181,8 +181,8 @@ class AuthorizationSubscriptionSecretsTests {
                                     {"subject":"librarian","action":"read","resource":"necronomicon","environment":"night","secrets":{"archiveKey":"miskatonic-restricted-section-7731"}}"""));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("wireForms")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("writes and reads the established JSON wire form")
         void whenSerializedThenJsonIsTheEstablishedWireForm(String description, AuthorizationSubscription subscription,
                 String json) throws JacksonException {
@@ -248,8 +248,8 @@ class AuthorizationSubscriptionSecretsTests {
         }
 
         @ParameterizedTest(name = "secrets={0}")
-        @DisplayName("rejects a non-object secrets field instead of silently dropping it")
         @ValueSource(strings = { "\"x\"", "[1,2]", "42", "true", "null" })
+        @DisplayName("rejects a non-object secrets field instead of silently dropping it")
         void whenSecretsNotObjectThenReportsInputMismatch(String secretsValue) {
             val json = """
                     {"subject":"user","action":"read","resource":"data","secrets":%s}""".formatted(secretsValue);

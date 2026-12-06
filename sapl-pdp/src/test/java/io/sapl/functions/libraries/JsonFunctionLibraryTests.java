@@ -236,8 +236,8 @@ class JsonFunctionLibraryTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "[1, {\"a\": 1e2000}]", "{\"a\": 1E1000000000}", "[\"\\ud83d\"]" })
     @DisplayName("A document with a value outside the value model is an error as a whole")
+    @ValueSource(strings = { "[1, {\"a\": 1e2000}]", "{\"a\": 1E1000000000}", "[\"\\ud83d\"]" })
     void whenDocumentHoldsValueOutsideTheModelThenWholeCallIsAnError(String json) {
         assertThat(JsonFunctionLibrary.jsonToVal(Value.of(json))).isInstanceOf(ErrorValue.class);
     }

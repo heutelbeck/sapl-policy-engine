@@ -125,16 +125,16 @@ class ValueSealerTests {
         }
     }
 
-    @MethodSource("unsealableValues")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("unsealableValues")
     @DisplayName("a value that cannot legitimately appear in a secrets section is refused (fail closed)")
     void whenSealingUnsupportedValueThenThrows(Value value) {
         val key = sealingKey();
         assertThatThrownBy(() -> ValueSealer.seal(key, value)).isInstanceOf(SecretSealingException.class);
     }
 
-    @MethodSource("nonScalarLeafPayloads")
     @ParameterizedTest(name = "{0}")
+    @MethodSource("nonScalarLeafPayloads")
     @DisplayName("a sealed leaf that decrypts to a non-scalar or unparseable payload is refused (fail closed)")
     void whenSealedLeafIsNotScalarThenThrows(String payload) {
         val token   = SecretSealing.seal(sealingKey(), payload);
@@ -219,8 +219,8 @@ class ValueSealerTests {
             assertThatThrownBy(() -> ValueSealer.unseal(keyA, resealed)).isInstanceOf(SecretSealingException.class);
         }
 
-        @MethodSource("io.sapl.secrets.ValueSealerTests#scalars")
         @ParameterizedTest(name = "{0}")
+        @MethodSource("io.sapl.secrets.ValueSealerTests#scalars")
         @DisplayName("resealing preserves each scalar's original type and value")
         void whenResealedThenScalarTypesPreserved(Value scalar) {
             val sealed   = ValueSealer.seal(keyA.toPublicJWK(), scalar);

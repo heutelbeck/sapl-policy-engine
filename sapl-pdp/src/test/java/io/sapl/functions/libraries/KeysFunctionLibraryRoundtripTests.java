@@ -114,8 +114,8 @@ class KeysFunctionLibraryRoundtripTests {
                 arguments(ecP384PublicKeyPem, ecP384KeyPair, "P-384", "secp384r1"));
     }
 
-    @ParameterizedTest(name = "EC {2} round-trip")
     @MethodSource("ecKeyTestCases")
+    @ParameterizedTest(name = "EC {2} round-trip")
     void ecKeyRoundTripConversionProducesEquivalentKey(String pemKey, KeyPair keyPair, String jwkCurve,
             String javaCurve) {
         // Convert to JWK

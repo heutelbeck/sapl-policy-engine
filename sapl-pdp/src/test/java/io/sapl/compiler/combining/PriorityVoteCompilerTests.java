@@ -379,8 +379,8 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("finalize vote vote handles all cases")
         @MethodSource("finalizeVoteVoteCases")
+        @DisplayName("finalize vote vote handles all cases")
         void finalizeVoteVoteHandlesAllCases(String description, String algorithm, String whereClause,
                 Decision expected) {
             val effect   = algorithm.contains("priority permit") ? "permit" : "deny";
@@ -488,9 +488,9 @@ class PriorityVoteCompilerTests {
                             Decision.INDETERMINATE, 0, TARGET_ERROR));
         }
 
+        @MethodSource("targetCases")
         @ParameterizedTest(name = "{0}")
         @DisplayName("target evaluation")
-        @MethodSource("targetCases")
         void targetEvaluation(String description, String targetClause, String subject, Decision expectedDecision,
                 int expectedPolicyCoverageCount, TargetHit expectedTargetHit) {
             val compiled           = compilePolicySet("""
@@ -607,8 +607,8 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("production and coverage paths return same decision")
         @MethodSource("equivalenceCases")
+        @DisplayName("production and coverage paths return same decision")
         void productionAndCoveragePathsReturnSameDecision(String description, String policySetSource, String subject) {
             val compiled       = compilePolicySet(policySetSource);
             val ctx            = subscriptionContext("""
@@ -659,8 +659,8 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("priority decision determines winner")
         @MethodSource("priorityDecisionCases")
+        @DisplayName("priority decision determines winner")
         void priorityDecisionDeterminesWinner(String description, String algorithm, Decision expected) {
             val compiled = compilePolicySet("""
                     set "conflict"
@@ -699,8 +699,8 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("default decision when all not applicable")
         @MethodSource("defaultDecisionCases")
+        @DisplayName("default decision when all not applicable")
         void defaultDecisionWhenAllNotApplicable(String description, String algorithm, String defaultDecision,
                 Decision expected) {
             val compiled = compilePolicySet("""
@@ -731,8 +731,8 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("error handling determines outcome")
         @MethodSource("errorHandlingCases")
+        @DisplayName("error handling determines outcome")
         void errorHandlingDeterminesOutcome(String description, String algorithm, Decision expected) {
             val compiled = compilePolicySet("""
                     set "test"
@@ -756,8 +756,8 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("priority decision wins over error")
         @MethodSource("priorityOverErrorCases")
+        @DisplayName("priority decision wins over error")
         void priorityDecisionWinsOverError(String description, String algorithm, String winningEffect,
                 String errorEffect, Decision expected) {
             val compiled = compilePolicySet("""
@@ -833,8 +833,8 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("when priority suspend chain scenario then expected decision")
         @MethodSource("suspendChainCases")
+        @DisplayName("when priority suspend chain scenario then expected decision")
         void whenPrioritySuspendChainScenarioThenExpectedDecision(String description, String policySet,
                 Decision expected) {
             val compiled = compilePolicySet(policySet);
@@ -924,8 +924,8 @@ class PriorityVoteCompilerTests {
                     arguments("errors propagate", "priority suspend or abstain errors propagate"));
         }
 
-        @ParameterizedTest(name = "{0} passes SUSPEND through unchanged")
         @MethodSource("errorHandlingCases")
+        @ParameterizedTest(name = "{0} passes SUSPEND through unchanged")
         @DisplayName("priority suspend: error handling does not affect a SUSPEND vote")
         void whenSuspendVoteUnderAnyErrorHandlingThenReturnsSuspend(String description, String algorithm) {
             val compiled = compilePolicySet("""

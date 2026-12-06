@@ -101,16 +101,16 @@ class CompilerOptionsTests {
     class RegexSizeLimitTests {
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("a whole number up to the maximum is accepted")
         @CsvSource({ "1, 1", "256.0, 256", "1048576, 1048576" })
+        @DisplayName("a whole number up to the maximum is accepted")
         void whenSizeLimitIsInRangeThenItIsAccepted(String jsonValue, int expected) {
             assertThat(CompilerOptions.of(options("regexSizeLimitKilobytes", jsonValue)).regexSizeLimitKilobytes())
                     .isEqualTo(expected);
         }
 
         @ParameterizedTest(name = "{0}")
-        @DisplayName("a size limit outside the range, a fraction and a non-number are rejected")
         @ValueSource(strings = { "0", "-1", "1048577", "1.5", "\"large\"", "null" })
+        @DisplayName("a size limit outside the range, a fraction and a non-number are rejected")
         void whenSizeLimitIsNotInRangeThenConfigurationIsRejected(String jsonValue) {
             val configured = options("regexSizeLimitKilobytes", jsonValue);
 

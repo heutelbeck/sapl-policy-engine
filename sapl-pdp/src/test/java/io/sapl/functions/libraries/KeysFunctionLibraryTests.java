@@ -120,8 +120,8 @@ class KeysFunctionLibraryTests {
                 arguments(ed25519PublicKeyPem, "EdDSA", "X.509", 256, null));
     }
 
-    @ParameterizedTest(name = "{1} key with size {3}")
     @MethodSource("keyTypeTestCases")
+    @ParameterizedTest(name = "{1} key with size {3}")
     void whenParsePublicKeyWithVariousKeyTypesThenReturnsCorrectKeyObject(String keyPem, String expectedAlgorithm,
             String expectedFormat, int expectedSize, String expectedCurve) {
         val result = KEYS.publicKeyFromPem(Value.of(keyPem));
@@ -162,8 +162,8 @@ class KeysFunctionLibraryTests {
         return Stream.of(arguments("rsaCertificatePem", "RSA"), arguments("ecCertificatePem", "EC"));
     }
 
-    @ParameterizedTest(name = "Extract {1} key from certificate")
     @MethodSource("certificateTestCases")
+    @ParameterizedTest(name = "Extract {1} key from certificate")
     void whenExtractPublicKeyFromCertificateWithValidCertThenReturnsValidPem(String certFieldName,
             String expectedAlgorithm) throws Exception {
         val certPem = (String) KeysFunctionLibraryTests.class.getDeclaredField(certFieldName).get(null);
@@ -187,8 +187,8 @@ class KeysFunctionLibraryTests {
                 -----END CERTIFICATE-----""");
     }
 
-    @ParameterizedTest(name = "[{index}] {0}")
     @MethodSource("invalidCertificates")
+    @ParameterizedTest(name = "[{index}] {0}")
     void whenExtractPublicKeyFromCertificateWithInvalidCertThenReturnsError(String invalidCert) {
         val result = KEYS.publicKeyFromCertificate(Value.of(invalidCert));
 
@@ -214,8 +214,8 @@ class KeysFunctionLibraryTests {
 
     /* Key Information Extraction Tests */
 
-    @ParameterizedTest(name = "Extract algorithm from {0}")
     @MethodSource("keyTypeTestCases")
+    @ParameterizedTest(name = "Extract algorithm from {0}")
     void whenExtractKeyAlgorithmWithVariousKeysThenReturnsCorrectAlgorithm(String keyPem, String expectedAlgorithm,
             String ignored1, int ignored2, String ignored3) {
         val result = KEYS.algorithmFromKey(Value.of(keyPem));
@@ -223,8 +223,8 @@ class KeysFunctionLibraryTests {
         assertThat(result).isNotInstanceOf(ErrorValue.class).isEqualTo(Value.of(expectedAlgorithm));
     }
 
-    @ParameterizedTest(name = "Extract size from key with expected size {3}")
     @MethodSource("keyTypeTestCases")
+    @ParameterizedTest(name = "Extract size from key with expected size {3}")
     void whenExtractKeySizeWithVariousKeysThenReturnsCorrectSize(String keyPem, String ignored1, String ignored2,
             int expectedSize, String ignored3) {
         val result = KEYS.sizeFromKey(Value.of(keyPem));
@@ -237,8 +237,8 @@ class KeysFunctionLibraryTests {
                 arguments(ecP521PublicKeyPem, "secp521r1"));
     }
 
-    @ParameterizedTest(name = "Extract curve {1}")
     @MethodSource("ecCurveTestCases")
+    @ParameterizedTest(name = "Extract curve {1}")
     void whenExtractEcCurveWithEcKeysThenReturnsCorrectCurve(String keyPem, String expectedCurve) {
         val result = KEYS.curveFromKey(Value.of(keyPem));
 
@@ -249,8 +249,8 @@ class KeysFunctionLibraryTests {
         return Stream.of(rsa2048PublicKeyPem, rsa4096PublicKeyPem, ed25519PublicKeyPem);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("nonEcKeys")
+    @ParameterizedTest(name = "{0}")
     void whenExtractEcCurveWithNonEcKeyThenReturnsError(String nonEcKeyPem) {
         val result = KEYS.curveFromKey(Value.of(nonEcKeyPem));
 
@@ -284,8 +284,8 @@ class KeysFunctionLibraryTests {
                 arguments(ecP521PublicKeyPem, "P-521"));
     }
 
-    @ParameterizedTest(name = "EC key with curve {1}")
     @MethodSource("ecJwkTestCases")
+    @ParameterizedTest(name = "EC key with curve {1}")
     void whenPublicKeyToJwkWithEcKeyThenReturnsValidJwk(String keyPem, String expectedCurve) {
         val result = KEYS.jwkFromPublicKey(Value.of(keyPem));
 
@@ -328,8 +328,8 @@ class KeysFunctionLibraryTests {
         assertThat(parsedKey).containsEntry("algorithm", Value.of("RSA"));
     }
 
-    @ParameterizedTest(name = "EC key with curve {1}")
     @MethodSource("ecJwkTestCases")
+    @ParameterizedTest(name = "EC key with curve {1}")
     void whenJwkToPublicKeyWithEcJwkThenReturnsValidPem(String keyPem, String expectedCurve) {
         val originalJwk = KEYS.jwkFromPublicKey(Value.of(keyPem));
         val result      = (TextValue) KEYS.publicKeyFromJwk((ObjectValue) originalJwk);
@@ -386,8 +386,8 @@ class KeysFunctionLibraryTests {
                         "invalid base64"));
     }
 
-    @ParameterizedTest(name = "Invalid JWK: {1}")
     @MethodSource("invalidJwkTestCases")
+    @ParameterizedTest(name = "Invalid JWK: {1}")
     void whenJwkToPublicKeyWithInvalidJwkThenReturnsError(tools.jackson.databind.node.ObjectNode invalidJwk,
             String description) {
         val result = KEYS.publicKeyFromJwk((ObjectValue) ValueJsonMarshaller.fromJsonNode(invalidJwk));
@@ -404,8 +404,8 @@ class KeysFunctionLibraryTests {
                 arguments(ed25519PublicKeyPem, "OKP", "x", null));
     }
 
-    @ParameterizedTest(name = "{1} key round-trip")
     @MethodSource("roundTripTestCases")
+    @ParameterizedTest(name = "{1} key round-trip")
     void whenKeyRoundTripPemToJwkToPemThenMaintainsKeyMaterial(String originalPem, String keyType, String param1,
             String param2) {
         val originalJwkValue = (ObjectValue) KEYS.jwkFromPublicKey(Value.of(originalPem));

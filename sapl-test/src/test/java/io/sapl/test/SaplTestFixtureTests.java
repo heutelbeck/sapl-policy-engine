@@ -102,8 +102,8 @@ class SaplTestFixtureTests {
                 .hasMessage(SaplTestFixture.ERROR_SINGLE_TEST_ONLY_ONE_POLICY);
     }
 
-    @ParameterizedTest(name = "{0} not allowed in single test mode")
     @MethodSource("singleModeDisallowedOperations")
+    @ParameterizedTest(name = "{0} not allowed in single test mode")
     @DisplayName("when using integration only method in single mode then throws exception")
     void whenUsingIntegrationOnlyMethodInSingleModeThenThrowsException(String methodName,
             Consumer<SaplTestFixture> operation) {
@@ -160,9 +160,9 @@ class SaplTestFixtureTests {
         assertThat(fixture).isNotNull();
     }
 
-    @ParameterizedTest(name = "reserved variable name ''{0}'' throws exception")
-    @ValueSource(strings = { "subject", "action", "resource", "environment" })
     @DisplayName("when adding reserved variable name then throws exception")
+    @ValueSource(strings = { "subject", "action", "resource", "environment" })
+    @ParameterizedTest(name = "reserved variable name ''{0}'' throws exception")
     void whenAddingReservedVariableNameThenThrowsException(String reservedName) {
         var fixture = SaplTestFixture.createSingleTest();
         val value   = Value.of("test");
@@ -405,8 +405,8 @@ class SaplTestFixtureTests {
             return (String) method.invoke(fixture, policySource);
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("documentShapes")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("documents that begin with imports or schemas still expose their name")
         void whenDocumentBeginsWithLeadingStatementsThenPolicyNameIsRecovered(String shape, String document,
                 String expectedName) throws Exception {

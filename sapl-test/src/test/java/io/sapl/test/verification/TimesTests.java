@@ -60,9 +60,9 @@ class TimesTests {
         assertThat(never.verify(5)).isFalse();
     }
 
-    @ParameterizedTest(name = "times({0}) verifies exact count")
-    @ValueSource(ints = { 0, 1, 2, 5, 10, 100 })
     @DisplayName("times verifies exact count")
+    @ValueSource(ints = { 0, 1, 2, 5, 10, 100 })
+    @ParameterizedTest(name = "times({0}) verifies exact count")
     void timesVerifiesExactCount(int expected) {
         val times = times(expected);
 
@@ -78,9 +78,9 @@ class TimesTests {
                 .hasMessage(Times.ERROR_TIMES_NON_NEGATIVE.formatted(-1));
     }
 
-    @ParameterizedTest(name = "atLeast({0}).verify({1}) = {2}")
     @MethodSource("atLeastTestCases")
     @DisplayName("at least verifies minimum")
+    @ParameterizedTest(name = "atLeast({0}).verify({1}) = {2}")
     void atLeastVerifiesMinimum(int minimum, int actual, boolean expected) {
         assertThat(atLeast(minimum).verify(actual)).isEqualTo(expected);
     }
@@ -97,9 +97,9 @@ class TimesTests {
                 .hasMessage(Times.ERROR_AT_LEAST_NON_NEGATIVE.formatted(-1));
     }
 
-    @ParameterizedTest(name = "atMost({0}).verify({1}) = {2}")
     @MethodSource("atMostTestCases")
     @DisplayName("at most verifies maximum")
+    @ParameterizedTest(name = "atMost({0}).verify({1}) = {2}")
     void atMostVerifiesMaximum(int maximum, int actual, boolean expected) {
         assertThat(atMost(maximum).verify(actual)).isEqualTo(expected);
     }
@@ -116,9 +116,9 @@ class TimesTests {
                 .hasMessage(Times.ERROR_AT_MOST_NON_NEGATIVE.formatted(-1));
     }
 
-    @ParameterizedTest(name = "between({0}, {1}).verify({2}) = {3}")
     @MethodSource("betweenTestCases")
     @DisplayName("between verifies range")
+    @ParameterizedTest(name = "between({0}, {1}).verify({2}) = {3}")
     void betweenVerifiesRange(int min, int max, int actual, boolean expected) {
         assertThat(between(min, max).verify(actual)).isEqualTo(expected);
     }

@@ -638,8 +638,8 @@ public abstract class AttributeRepositoryContractTests {
         assertThat(List.of(reader.count(PDP_ID, ALL), reader.count(OTHER_PDP_ID, ALL))).containsExactly(5L, 1L);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("filters")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("A filter lists page by page and counts exactly the values whose addresses meet all of its conditions, comparing values as SAPL does")
     void whenFilteredThenExactlyTheSelectedValues(String description, AttributeFilter filter, int selected) {
         val writer = application(ContractRecorder.recording());
@@ -689,8 +689,8 @@ public abstract class AttributeRepositoryContractTests {
         return Value.ofObject(members);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("readings")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("A value whose time to live passed is neither read, listed nor counted, also when nobody subscribed it")
     void whenTimeToLivePassedThenNeitherReadListedNorCounted(String reading,
             Consumer<PersistentAttributeRepository> seesOnlyB) {

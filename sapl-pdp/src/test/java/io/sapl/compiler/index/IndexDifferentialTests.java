@@ -84,8 +84,8 @@ class IndexDifferentialTests {
     private static final CanonicalPolicyIndex   CANON  = CanonicalPolicyIndex.create(CORPUS);
     private static final SmtddPolicyIndex       SMTDD  = SmtddPolicyIndex.create(CORPUS, 0);
 
-    @ParameterizedTest(name = "subscription {0}")
     @MethodSource("subscriptions")
+    @ParameterizedTest(name = "subscription {0}")
     @DisplayName("canonical matches naive on every subscription (Kleene contract)")
     void canonicalMatchesNaiveOnKleeneContract(int index, String subjectJson) {
         val ctx   = subscriptionContext(wrap(subjectJson));
@@ -97,8 +97,8 @@ class IndexDifferentialTests {
                 .isEqualTo(erroredKleene(naive));
     }
 
-    @ParameterizedTest(name = "subscription {0}")
     @MethodSource("subscriptions")
+    @ParameterizedTest(name = "subscription {0}")
     @DisplayName("SMTDD matches naive on every subscription (Kleene contract)")
     void smtddMatchesNaiveOnKleeneContract(int index, String subjectJson) {
         val ctx   = subscriptionContext(wrap(subjectJson));
@@ -110,8 +110,8 @@ class IndexDifferentialTests {
                 .isEqualTo(erroredKleene(naive));
     }
 
-    @ParameterizedTest(name = "subscription {0}")
     @MethodSource("subscriptions")
+    @ParameterizedTest(name = "subscription {0}")
     @DisplayName("matchKleeneWhile yields the same matches as matchKleene for every backend")
     void matchKleeneWhileAgreesWithMatchKleene(int index, String subjectJson) {
         val ctx = subscriptionContext(wrap(subjectJson));

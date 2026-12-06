@@ -70,8 +70,8 @@ class StandardFunctionLibraryTests {
         assertThat(StandardFunctionLibrary.length(object)).isEqualTo(Value.of(5));
     }
 
-    @ParameterizedTest(name = "[{index}] {0}")
     @MethodSource("textAndLengths")
+    @ParameterizedTest(name = "[{index}] {0}")
     void whenLengthOfTextThenReturnsExpectedLength(String text, int expectedLength) {
         assertThat(StandardFunctionLibrary.length(Value.of(text))).isEqualTo(Value.of(expectedLength));
     }

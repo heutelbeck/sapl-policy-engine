@@ -38,8 +38,8 @@ class StratifiedBooleanOperationCompilerTests {
     @DisplayName("and constant folding")
     class AndConstantFolding {
 
-        @ParameterizedTest(name = "{0} && {1} = {2}")
         @DisplayName("truth table")
+        @ParameterizedTest(name = "{0} && {1} = {2}")
         @CsvSource({ "true,  true,  true", "true,  false, false", "false, true,  false", "false, false, false" })
         void truthTable(boolean left, boolean right, boolean expected) {
             val result = evaluateExpression(left + " && " + right);
@@ -59,8 +59,8 @@ class StratifiedBooleanOperationCompilerTests {
     @DisplayName("or constant folding")
     class OrConstantFolding {
 
-        @ParameterizedTest(name = "{0} || {1} = {2}")
         @DisplayName("truth table")
+        @ParameterizedTest(name = "{0} || {1} = {2}")
         @CsvSource({ "true,  true,  true", "true,  false, true", "false, true,  true", "false, false, false" })
         void truthTable(boolean left, boolean right, boolean expected) {
             val result = evaluateExpression(left + " || " + right);

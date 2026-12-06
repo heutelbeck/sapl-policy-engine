@@ -589,8 +589,8 @@ class FirstVoteCompilerTests {
         }
 
         @MethodSource
-        @ParameterizedTest(name = "{0}")
         @DisplayName("pure test cases")
+        @ParameterizedTest(name = "{0}")
         void pureTestCases(PureTestCase testCase) {
             val compiled           = compilePolicySet(testCase.policySet());
             val ctx                = subscriptionContext(testCase.subscription());
@@ -1004,9 +1004,9 @@ class FirstVoteCompilerTests {
                             List.of()));
         }
 
+        @MethodSource
         @ParameterizedTest(name = "{0}")
         @DisplayName("stream test cases")
-        @MethodSource
         void streamTestCases(StreamTestCase testCase) throws InterruptedException {
             val compiled = compilePolicySet(testCase.policySet());
             val ctx      = evaluationContext(parseSubscription(testCase.subscription()));
@@ -1047,9 +1047,9 @@ class FirstVoteCompilerTests {
                     arguments("first or suspend errors propagate", "permit", Decision.SUSPEND));
         }
 
-        @ParameterizedTest(name = "{0}: all NOT_APPLICABLE returns {2}")
         @MethodSource("defaultDecisionCases")
         @DisplayName("default decision when all NOT_APPLICABLE")
+        @ParameterizedTest(name = "{0}: all NOT_APPLICABLE returns {2}")
         void whenAllNotApplicableThenReturnsDefaultDecision(String algorithm, String effect,
                 Decision expectedDecision) {
             val compiled = compilePolicySet("""
@@ -1229,9 +1229,9 @@ class FirstVoteCompilerTests {
             return Stream.of(arguments("first or deny", "permit"), arguments("first or permit", "deny"));
         }
 
-        @ParameterizedTest(name = "{0}: errors causes abstain (NOT default)")
         @MethodSource("errorsAbstainOverridesDefaultCases")
         @DisplayName("errors abstain overrides default decision")
+        @ParameterizedTest(name = "{0}: errors causes abstain (NOT default)")
         void whenErrorsAbstainThenOverridesDefaultDecision(String algorithm, String effect) {
             val compiled = compilePolicySet("""
                     set "test"
@@ -1255,9 +1255,9 @@ class FirstVoteCompilerTests {
                     arguments("first or permit errors propagate", "deny"));
         }
 
-        @ParameterizedTest(name = "{0}: errors returns INDETERMINATE")
-        @MethodSource("errorsPropagateReturnsIndeterminateCases")
         @DisplayName("errors propagate returns INDETERMINATE")
+        @MethodSource("errorsPropagateReturnsIndeterminateCases")
+        @ParameterizedTest(name = "{0}: errors returns INDETERMINATE")
         void whenErrorsPropagateThenReturnsIndeterminate(String algorithm, String effect) {
             val compiled = compilePolicySet("""
                     set "test"
@@ -1585,9 +1585,9 @@ class FirstVoteCompilerTests {
                     arguments("errors propagate", "first or abstain errors propagate"));
         }
 
-        @ParameterizedTest(name = "{0} passes SUSPEND through unchanged")
         @MethodSource("errorHandlingDoesNotAffectSuspendCases")
         @DisplayName("error handling does not affect a SUSPEND vote")
+        @ParameterizedTest(name = "{0} passes SUSPEND through unchanged")
         void whenSuspendVoteUnderAnyErrorHandlingThenReturnsSuspend(String description, String algorithm) {
             val compiled = compilePolicySet("""
                     set "test"

@@ -58,8 +58,8 @@ class AttributeEncodingTests {
                 ObjectValue.builder().put("\uD800".repeat(12_000), Value.of(1)).build(), Value.of("\"\\"));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("values")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("A value read back from its text equals the value")
     void whenValueWrittenThenReadBackEqual(Value value) {
         assertThat(AttributeEncoding.valueFromText(AttributeEncoding.valueText(value))).isEqualTo(new Present(value));
@@ -74,8 +74,8 @@ class AttributeEncodingTests {
         assertThat(texts).hasSameSizeAs(list);
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("values")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("An address with the value as entity and argument is read back equal")
     void whenAddressWrittenThenReadBackEqual(Value value) {
         val address = new AttributeAddress(value, "test.a", List.of(value, Value.of(1)), PDP_ID);

@@ -49,8 +49,8 @@ class JsonOptionsTests {
 
     private static final int USAGE_ERROR = 2;
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("jsonValues")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("an option that takes JSON is exactly that JSON value, numbers with every digit")
     void whenJsonThenThatValue(String text, Value expected) {
         val probe = new Probe();

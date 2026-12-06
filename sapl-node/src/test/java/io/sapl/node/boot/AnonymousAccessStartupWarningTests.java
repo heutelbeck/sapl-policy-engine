@@ -170,8 +170,8 @@ class AnonymousAccessStartupWarningTests {
             assertThat(appender.list).isEmpty();
         }
 
-        @MethodSource("io.sapl.node.boot.AnonymousAccessStartupWarningTests#apisOverHttp")
         @ParameterizedTest(name = "PDP API {0}, Attribute API {1}")
+        @MethodSource("io.sapl.node.boot.AnonymousAccessStartupWarningTests#apisOverHttp")
         @DisplayName("a non-loopback HTTP bind names what anonymous clients may do over the APIs that are on")
         void whenHttpExposedThenWarnNamesTheAccessOfEnabledApis(boolean pdpApi, boolean attributeApi, boolean decisions,
                 boolean attributes) throws Exception {

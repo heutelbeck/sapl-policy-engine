@@ -118,8 +118,8 @@ class SubscriptionSecretsOverHttpTests {
         return Stream.of("decide-once", "multi-decide-all-once", "decide", "multi-decide", "multi-decide-all");
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("routes")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("secrets in clear text are refused with 400 before the PDP sees the subscription")
     void whenSecretsAreInClearTextThenTheSubscriptionIsRefused(String name) throws Exception {
         val route = route(name);
@@ -157,10 +157,10 @@ class SubscriptionSecretsOverHttpTests {
         return Stream.of("decide", "multi-decide", "multi-decide-all");
     }
 
+    @SuppressWarnings("unchecked")
     @ParameterizedTest(name = "{0}")
     @MethodSource("streamingRoutes")
     @DisplayName("the streaming routes open the stream on the subscription with its secrets unsealed")
-    @SuppressWarnings("unchecked")
     void whenSecretsAreSealedThenTheStreamingRoutesUnsealThem(String name) throws Exception {
         val route    = route(name);
         val servlet  = (SseStreamServlet<Object, ?>) route.servlet();

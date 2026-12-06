@@ -49,9 +49,9 @@ class PdpVoterMetadataTests {
                 .hasMessage(PdpVoterMetadata.ERROR_CONFIGURATION_ID_BLANK);
     }
 
+    @ValueSource(strings = { "", " ", "\t", "  \n" })
     @ParameterizedTest(name = "blank configurationId \"{0}\" is rejected")
     @DisplayName("when configuration id blank then construction rejected")
-    @ValueSource(strings = { "", " ", "\t", "  \n" })
     void whenConfigurationIdBlankThenConstructionRejected(String blankConfigurationId) {
         assertThatThrownBy(() -> metadataWithConfigurationId(blankConfigurationId))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage(PdpVoterMetadata.ERROR_CONFIGURATION_ID_BLANK);

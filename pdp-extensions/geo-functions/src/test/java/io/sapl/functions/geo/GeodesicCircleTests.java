@@ -71,8 +71,8 @@ class GeodesicCircleTests {
                 arguments("too large", 0.0, 0.0, MAX_RADIUS + 1.0, radius));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("refusedCircles")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a circle that is no polygon is refused")
     void whenCircleCannotBeAPolygonThenError(String name, double longitude, double latitude, double radius,
             Value expected) {

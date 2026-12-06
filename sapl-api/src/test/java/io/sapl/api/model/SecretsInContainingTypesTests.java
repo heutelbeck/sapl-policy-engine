@@ -93,8 +93,8 @@ class SecretsInContainingTypesTests {
                                     {"subject"="librarian", "action"="read", "resource"="necronomicon", "secrets"={"archiveKey"="REDACTED"}}"""));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("printedForms")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("shows the names of the secrets and never a value")
         void whenPrintedThenShowsTheNamesOfTheSecretsAndNoValue(String description, Object carrier, String expected) {
             assertThat(carrier).hasToString(expected);
@@ -159,8 +159,8 @@ class SecretsInContainingTypesTests {
                     arguments("subscriptions", subscription(namedSecret()), subscription(copy)));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("equalCarriers")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("carriers with equal secrets are equal")
         void whenSecretsAreEqualThenCarriersAreEqual(String description, Object carrier, Object other) {
             assertThat(carrier).isEqualTo(other).hasSameHashCodeAs(other);

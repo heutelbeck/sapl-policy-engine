@@ -119,8 +119,8 @@ class PdpSetupTests {
             return new PrintWriter(Writer.nullWriter());
         }
 
-        @ParameterizedTest(name = "rsocket: {0}")
         @ValueSource(booleans = { false, true })
+        @ParameterizedTest(name = "rsocket: {0}")
         @DisplayName("options of the other transport are refused")
         void whenOptionsOfTheOtherTransportAreGivenThenNoConnectionIsOpened(boolean rsocket) throws SSLException {
             val options = remoteOptions(rsocket, true);

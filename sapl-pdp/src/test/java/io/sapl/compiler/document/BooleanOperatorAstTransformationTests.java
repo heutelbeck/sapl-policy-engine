@@ -41,9 +41,9 @@ class BooleanOperatorAstTransformationTests {
     @DisplayName("Binary (2 operands) produces BinaryOperator with correct type")
     class BinaryOperands {
 
+        @MethodSource
         @ParameterizedTest(name = "{0} -> {1}")
         @DisplayName("when two operands then binary operator with correct type")
-        @MethodSource
         void whenTwoOperandsThenBinaryOperatorWithCorrectType(String expr, BinaryOperatorType expectedType) {
             val ast = parseExpression(expr);
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class,
@@ -107,9 +107,9 @@ class BooleanOperatorAstTransformationTests {
     @DisplayName("N-ary (4+ operands) produces correct nodes with varying lengths")
     class VaryingLengths {
 
+        @MethodSource
         @ParameterizedTest(name = "&&: {0} operands")
         @DisplayName("when multiple lazy and then lazy conjunction with correct size")
-        @MethodSource
         void whenMultipleLazyAndThenLazyConjunctionWithCorrectSize(String expr, int expectedSize) {
             val ast = parseExpression(expr);
             assertThat(ast).isInstanceOfSatisfying(Conjunction.class, c -> {
@@ -123,9 +123,9 @@ class BooleanOperatorAstTransformationTests {
                     arguments("true && true && true && true && true", 5));
         }
 
+        @MethodSource
         @ParameterizedTest(name = "&: {0} operands")
         @DisplayName("when multiple eager and then eager conjunction with correct size")
-        @MethodSource
         void whenMultipleEagerAndThenEagerConjunctionWithCorrectSize(String expr, int expectedSize) {
             val ast = parseExpression(expr);
             assertThat(ast).isInstanceOfSatisfying(Conjunction.class, c -> {
@@ -139,9 +139,9 @@ class BooleanOperatorAstTransformationTests {
                     arguments("true & true & true & true & true", 5));
         }
 
+        @MethodSource
         @ParameterizedTest(name = "||: {0} operands")
         @DisplayName("when multiple lazy or then lazy disjunction with correct size")
-        @MethodSource
         void whenMultipleLazyOrThenLazyDisjunctionWithCorrectSize(String expr, int expectedSize) {
             val ast = parseExpression(expr);
             assertThat(ast).isInstanceOfSatisfying(Disjunction.class, d -> {
@@ -155,9 +155,9 @@ class BooleanOperatorAstTransformationTests {
                     arguments("true || true || true || true || true", 5));
         }
 
+        @MethodSource
         @ParameterizedTest(name = "|: {0} operands")
         @DisplayName("when multiple eager or then eager disjunction with correct size")
-        @MethodSource
         void whenMultipleEagerOrThenEagerDisjunctionWithCorrectSize(String expr, int expectedSize) {
             val ast = parseExpression(expr);
             assertThat(ast).isInstanceOfSatisfying(Disjunction.class, d -> {
@@ -469,9 +469,9 @@ class BooleanOperatorAstTransformationTests {
     @DisplayName("Negation normalization")
     class NegationNormalization {
 
-        @ParameterizedTest(name = "!({0}) normalizes to {1}")
-        @DisplayName("when negated comparison then flipped")
         @MethodSource
+        @DisplayName("when negated comparison then flipped")
+        @ParameterizedTest(name = "!({0}) normalizes to {1}")
         void whenNegatedComparisonThenFlipped(String inner, BinaryOperatorType expectedOp) {
             val ast = parseExpression("!(" + inner + ")");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class,
@@ -484,8 +484,8 @@ class BooleanOperatorAstTransformationTests {
                     arguments("a <= b", BinaryOperatorType.GT), arguments("a >= b", BinaryOperatorType.LT));
         }
 
-        @ParameterizedTest(name = "{0} checks that its operand is a boolean")
         @ValueSource(strings = { "!!a", "!!!!a", "!!f.g(a)", "!!(a + b)" })
+        @ParameterizedTest(name = "{0} checks that its operand is a boolean")
         @DisplayName("An even number of negations becomes one boolean check")
         void whenEvenNumberOfNegationsThenBooleanCheck(String source) {
             assertThat(parseExpression(source)).isInstanceOfSatisfying(UnaryOperator.class,
@@ -493,8 +493,8 @@ class BooleanOperatorAstTransformationTests {
         }
 
         @ParameterizedTest(name = "!!({0}) needs no check")
-        @ValueSource(strings = { "a < b", "a == b", "a && b", "a || b", "a ^ b", "a in b", "a =~ b", "true" })
         @DisplayName("A pair of negations around a boolean expression is dropped")
+        @ValueSource(strings = { "a < b", "a == b", "a && b", "a || b", "a ^ b", "a in b", "a =~ b", "true" })
         void whenOperandHasBooleanResultThenPairOfNegationsIsDropped(String operand) {
             assertThat(parseExpression("!!(" + operand + ")")).usingRecursiveComparison()
                     .ignoringFieldsOfTypes(SourceLocation.class).isEqualTo(parseExpression(operand));
@@ -508,9 +508,9 @@ class BooleanOperatorAstTransformationTests {
                     u -> assertThat(u.op()).isEqualTo(UnaryOperatorType.NOT));
         }
 
+        @ValueSource(strings = { "a + b", "a in b" })
         @ParameterizedTest(name = "!({0}) is unchanged")
         @DisplayName("when negated non negatable then unchanged")
-        @ValueSource(strings = { "a + b", "a in b" })
         void whenNegatedNonNegatableThenUnchanged(String inner) {
             val ast = parseExpression("!(" + inner + ")");
             assertThat(ast).isInstanceOfSatisfying(UnaryOperator.class,

@@ -61,8 +61,8 @@ class CoverageStratumKleeneTests {
             { "subject": "alice", "action": "read", "resource": "data" }
             """;
 
-    @ParameterizedTest(name = "lowLatencyMode={0}")
     @ValueSource(booleans = { true, false })
+    @ParameterizedTest(name = "lowLatencyMode={0}")
     @DisplayName("a streaming FALSE dominates an earlier streaming error")
     void whenStreamErrorBeforeStreamFalseThenNotApplicable(boolean lowLatencyMode) throws InterruptedException {
         val result = coverage("policy \"p\" permit <test.a>; <test.b>;", lowLatencyMode, broker -> {
@@ -73,8 +73,8 @@ class CoverageStratumKleeneTests {
         assertThat(hitStatementIds(result)).containsExactly(0L, 1L);
     }
 
-    @ParameterizedTest(name = "lowLatencyMode={0}")
     @ValueSource(booleans = { true, false })
+    @ParameterizedTest(name = "lowLatencyMode={0}")
     @DisplayName("a constant FALSE blocks an earlier pure condition from being evaluated")
     void whenConstantFalseAfterPureThenPureNotHit(boolean lowLatencyMode) throws InterruptedException {
         val result = coverage("policy \"p\" permit subject == \"alice\"; false;", lowLatencyMode, broker -> {});
@@ -84,9 +84,9 @@ class CoverageStratumKleeneTests {
         assertThat(hitStatementIds(result)).containsExactly(1L);
     }
 
-    @ParameterizedTest(name = "lowLatencyMode={0}")
-    @ValueSource(booleans = { true, false })
     @Timeout(10)
+    @ValueSource(booleans = { true, false })
+    @ParameterizedTest(name = "lowLatencyMode={0}")
     @DisplayName("a pure FALSE decides the body without awaiting a stream that never arrives")
     void whenPureFalseBesideNeverArrivingStreamThenNotApplicableWithoutHanging(boolean lowLatencyMode)
             throws InterruptedException {

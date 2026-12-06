@@ -44,8 +44,8 @@ class ParsedDocumentGuardsTests {
                     arguments("RLI", '\u2067'), arguments("FSI", '\u2068'), arguments("PDI", '\u2069'));
         }
 
-        @ParameterizedTest(name = "{0} is flagged as a trojan-source diagnostic")
         @MethodSource("bidiControlCharacters")
+        @ParameterizedTest(name = "{0} is flagged as a trojan-source diagnostic")
         @DisplayName("every Trojan-Source bidi control character produces a diagnostic")
         void whenBidiControlCharacterPresentThenDiagnosticEmitted(String name, char control) {
             val content     = "permit" + control + "where true";

@@ -139,9 +139,9 @@ class PdpCompilerTests {
                     arguments(DefaultDecision.ABSTAIN, Decision.NOT_APPLICABLE));
         }
 
-        @ParameterizedTest(name = "empty policy set with {0} default returns {1}")
-        @DisplayName("when no policies then returns default decision")
         @MethodSource("defaultDecisionCases")
+        @DisplayName("when no policies then returns default decision")
+        @ParameterizedTest(name = "empty policy set with {0} default returns {1}")
         void whenNoPoliciesThenReturnsDefaultDecision(DefaultDecision defaultDecision, Decision expected) {
             val algorithm = new CombiningAlgorithm(VotingMode.PRIORITY_DENY, defaultDecision, ErrorHandling.PROPAGATE);
             val config    = new PDPConfiguration("test-pdp", "config-1", algorithm, List.of(),
@@ -160,9 +160,9 @@ class PdpCompilerTests {
                     arguments(new CombiningAlgorithm(PRIORITY_PERMIT, ABSTAIN, PROPAGATE), Decision.PERMIT));
         }
 
+        @MethodSource("priorityAlgorithmCases")
         @ParameterizedTest(name = "{0} with conflicting policies returns {1}")
         @DisplayName("when priority algorithm with conflict then priority wins")
-        @MethodSource("priorityAlgorithmCases")
         void whenPriorityAlgorithmWithConflictThenPriorityWins(CombiningAlgorithm algorithm, Decision expected) {
             val config = new PDPConfiguration("test-pdp", "config-1", algorithm, List.of(POLICY_A, POLICY_B),
                     new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
@@ -216,9 +216,9 @@ class PdpCompilerTests {
                     arguments(ABSTAIN, List.<String>of(), Outcome.PERMIT_OR_DENY_OR_SUSPEND));
         }
 
+        @MethodSource("pdpOutcomeCases")
         @ParameterizedTest(name = "default {0} with documents {1} yields {2}")
         @DisplayName("when compiling pdp then metadata outcome is union of document outcomes and default")
-        @MethodSource("pdpOutcomeCases")
         void whenCompilingPdpThenMetadataOutcomeIsUnionOfDocumentOutcomesAndDefault(DefaultDecision defaultDecision,
                 List<String> documents, Outcome expected) {
             val config = new PDPConfiguration("test-pdp", "config-1",

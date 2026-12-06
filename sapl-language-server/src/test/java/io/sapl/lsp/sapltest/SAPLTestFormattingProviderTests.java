@@ -119,10 +119,9 @@ class SAPLTestFormattingProviderTests {
 
             assertThat(edits).hasSize(1).first().satisfies(edit -> {
                 var text = edit.getNewText();
-                assertThat(text).contains("        expect permit\n");
-                assertThat(text).contains("        then\n");
-                assertThat(text).contains("            - attribute \"nowMock\" emits \"t2\"\n");
-                assertThat(text).contains("        expect deny;\n");
+                assertThat(text).contains("        expect permit\n").contains("        then\n")
+                        .contains("            - attribute \"nowMock\" emits \"t2\"\n")
+                        .contains("        expect deny;\n");
             });
         }
 

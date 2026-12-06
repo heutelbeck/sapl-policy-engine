@@ -48,8 +48,8 @@ class ArithmeticOperatorsRangeTests {
         return new NumberValue(new BigDecimal(literal));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a result outside the value model is an error at the operator")
     void whenResultIsOutsideValueModelThenErrorWithLocation(String expression, BinaryOperator<Value> operator,
             String left, String right) {
@@ -66,8 +66,8 @@ class ArithmeticOperatorsRangeTests {
                 arguments("1 / 3E+1000", DIV, "1", "3E+1000"));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("a result at the limits of the value model is a number within them")
     void whenResultIsAtTheLimitThenNumberWithinLimits(String expression, BinaryOperator<Value> operator, String left,
             String right, String expected) {
@@ -89,8 +89,8 @@ class ArithmeticOperatorsRangeTests {
                 arguments("7E+1000 % 4E+1000", MOD, "7E+1000", "4E+1000", "3E+1000"));
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource
+    @ParameterizedTest(name = "{0}")
     @DisplayName("ordinary results are exact, and a whole result has no scale")
     void whenResultIsOrdinaryThenItIsExact(String expression, BinaryOperator<Value> operator, String left, String right,
             String expected) {

@@ -57,8 +57,8 @@ class SaplNodeMainTests {
         System.setOut(originalOut);
     }
 
-    @ParameterizedTest(name = "generate {0} exits with zero")
     @ValueSource(strings = { "apikey", "basic" })
+    @ParameterizedTest(name = "generate {0} exits with zero")
     void whenGenerateCommandThenReturnsZero(String credentialType) {
         val exitCode = SaplNodeApplication.run(new String[] { "generate", credentialType });
         assertThat(exitCode).isZero();
@@ -73,8 +73,8 @@ class SaplNodeMainTests {
                 arguments("help flag", new String[] { "--help" }, false));
     }
 
-    @ParameterizedTest(name = "{0} gives server mode {2}")
     @MethodSource("serverModeCases")
+    @ParameterizedTest(name = "{0} gives server mode {2}")
     void whenArgumentsGivenThenServerModeIsDecided(String description, String[] arguments, boolean serverMode) {
         assertThat(SaplNodeApplication.isServerMode(arguments)).isEqualTo(serverMode);
     }
