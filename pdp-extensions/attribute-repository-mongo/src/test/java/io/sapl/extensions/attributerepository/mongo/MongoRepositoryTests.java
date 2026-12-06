@@ -48,6 +48,7 @@ import com.mongodb.client.model.Filters;
 
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeOperation.Put;
@@ -368,13 +369,14 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
         }
 
         @Override
-        public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
-            return store.list(pdpId, offset, limit);
+        public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, AttributeFilter filter, int offset,
+                int limit) {
+            return store.list(pdpId, filter, offset, limit);
         }
 
         @Override
-        public long count(String pdpId) {
-            return store.count(pdpId);
+        public long count(String pdpId, AttributeFilter filter) {
+            return store.count(pdpId, filter);
         }
 
         @Override

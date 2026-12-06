@@ -40,6 +40,7 @@ import io.sapl.attributeapi.attributes.dto.AttributeBatchChange;
 import io.sapl.attributeapi.attributes.dto.AttributePublishRequest;
 import io.sapl.attributeapi.auth.AttributeApiSecurityProperties;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
@@ -224,7 +225,7 @@ public class AttributeApiService {
         if (offset != null && offset < 0) {
             throw new IllegalArgumentException(ERROR_OFFSET_NEGATIVE);
         }
-        val page   = reader().list(resolvePdpId(pdpId), offset == null ? 0 : offset,
+        val page   = reader().list(resolvePdpId(pdpId), AttributeFilter.ALL, offset == null ? 0 : offset,
                 limit == null ? properties.getMaxLimit() : limit);
         val listed = new ArrayList<JsonNode>();
         page.forEach((address, value) -> listed.add(toJsonNode(address, value)));
@@ -240,7 +241,7 @@ public class AttributeApiService {
      * be read
      */
     public long count(@Nullable String pdpId) {
-        return reader().count(resolvePdpId(pdpId));
+        return reader().count(resolvePdpId(pdpId), AttributeFilter.ALL);
     }
 
     /**

@@ -38,6 +38,8 @@ import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
+import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
@@ -223,27 +225,99 @@ public final class RedisRepositoryStore implements RepositoryStore {
         return new StoreRead(read.sequenceNumber(), read.values());
     }
 
+    /**
+     * Lists a filtered page. The set of addresses orders them by name, so a
+     * name or a library is a range of it. Every other condition is checked
+     * here on the read addresses, a block of them at a time.
+     */
     @Override
-    public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
-        val answer = run(RedisScripts.LIST, ScriptOutputType.MULTI, keysOf(pdpId, null), Integer.toString(offset),
-                Integer.toString(limit));
-        if (!(answer instanceof List<?> pairs)) {
-            throw new IllegalStateException(ERROR_UNEXPECTED_ANSWER);
+    public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, AttributeFilter filter, int offset,
+            int limit) {
+        val range = rangeOf(filter);
+        if (selectedByRangeAlone(filter)) {
+            return block(pdpId, range, offset, limit).values();
         }
-        val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
-        for (var index = 0; index + 1 < pairs.size(); index += 2) {
-            val address = AttributeEncoding.addressFromText(String.valueOf(pairs.get(index)), pdpId);
-            if (address != null) {
-                page.put(address, AttributeEncoding.valueFromText(String.valueOf(pairs.get(index + 1))));
+        val page   = new LinkedHashMap<AttributeAddress, AttributeValue>();
+        var toSkip = offset;
+        for (var at = 0;; at += PAGE_SIZE) {
+            val block = block(pdpId, range, at, PAGE_SIZE);
+            for (val entry : block.values().entrySet()) {
+                if (!filter.matches(entry.getKey())) {
+                    continue;
+                }
+                if (toSkip > 0) {
+                    toSkip--;
+                    continue;
+                }
+                page.put(entry.getKey(), entry.getValue());
+                if (page.size() == limit) {
+                    return page;
+                }
+            }
+            if (block.lookedAt() < PAGE_SIZE) {
+                return page;
             }
         }
-        return page;
     }
 
     @Override
-    public long count(String pdpId) {
-        return parseLong(run(RedisScripts.COUNT, ScriptOutputType.INTEGER, keysOf(pdpId, null)));
+    public long count(String pdpId, AttributeFilter filter) {
+        val range = rangeOf(filter);
+        if (selectedByRangeAlone(filter)) {
+            return parseLong(
+                    run(RedisScripts.COUNT, ScriptOutputType.INTEGER, keysOf(pdpId, null), range[0], range[1]));
+        }
+        var count = 0L;
+        for (var at = 0;; at += PAGE_SIZE) {
+            val block = block(pdpId, range, at, PAGE_SIZE);
+            count += block.values().keySet().stream().filter(filter::matches).count();
+            if (block.lookedAt() < PAGE_SIZE) {
+                return count;
+            }
+        }
     }
+
+    /** Reads the values of members of the set of addresses in a range of it. */
+    private Block block(String pdpId, String[] range, int at, int size) {
+        val answer = run(RedisScripts.LIST, ScriptOutputType.MULTI, keysOf(pdpId, null), range[0], range[1],
+                Integer.toString(at), Integer.toString(size));
+        if (!(answer instanceof List<?> items) || items.isEmpty()) {
+            throw new IllegalStateException(ERROR_UNEXPECTED_ANSWER);
+        }
+        val values = new LinkedHashMap<AttributeAddress, AttributeValue>();
+        for (var index = 1; index + 1 < items.size(); index += 2) {
+            val address = AttributeEncoding.addressFromText(String.valueOf(items.get(index)), pdpId);
+            if (address != null) {
+                values.put(address, AttributeEncoding.valueFromText(String.valueOf(items.get(index + 1))));
+            }
+        }
+        return new Block(parseLong(items.getFirst()), values);
+    }
+
+    /**
+     * The range of the set of addresses that holds the name or the library of
+     * the filter, as {@code ZRANGEBYLEX} takes it. A member starts with the
+     * name and a zero byte, and a name holds neither '/' nor a byte below it
+     * but '.', so the members of a name lie before its name and the byte one,
+     * those of a library before the library and '/'.
+     */
+    private static String[] rangeOf(AttributeFilter filter) {
+        if (filter.name() != null) {
+            return new String[] { "[" + filter.name() + "\0", "(" + filter.name() + "\u0001" };
+        }
+        if (filter.library() != null) {
+            return new String[] { "[" + filter.library() + ".", "(" + filter.library() + "/" };
+        }
+        return new String[] { "-", "+" };
+    }
+
+    private static boolean selectedByRangeAlone(AttributeFilter filter) {
+        return filter.entity() instanceof EntityCondition.Any && filter.arguments().isEmpty()
+                && filter.argumentCount() == null;
+    }
+
+    /** Read members of the set of addresses: how many, and their values. */
+    private record Block(long lookedAt, SequencedMap<AttributeAddress, AttributeValue> values) {}
 
     /**
      * Stops the subscriber and waits for it a bounded time before the

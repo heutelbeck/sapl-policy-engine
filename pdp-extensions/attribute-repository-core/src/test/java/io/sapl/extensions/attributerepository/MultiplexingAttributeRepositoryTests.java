@@ -17,6 +17,8 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import static io.sapl.attributes.repository.AttributeFilter.ALL;
+
 import static io.sapl.attributes.repository.AttributeValue.ABSENT;
 import static io.sapl.attributes.repository.PublishResult.APPLIED;
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
@@ -102,8 +104,8 @@ class MultiplexingAttributeRepositoryTests {
         multiplexer.use("alpha", own);
 
         assertThat(List.of(multiplexer.get(ALPHA), multiplexer.get(BETA))).containsExactly(TWO, ONE);
-        assertThat(multiplexer.list("alpha", 0, 10)).containsExactly(entry(ALPHA, TWO.value()));
-        assertThat(List.of(multiplexer.count("alpha"), multiplexer.count("beta"))).containsExactly(1L, 1L);
+        assertThat(multiplexer.list("alpha", ALL, 0, 10)).containsExactly(entry(ALPHA, TWO.value()));
+        assertThat(List.of(multiplexer.count("alpha", ALL), multiplexer.count("beta", ALL))).containsExactly(1L, 1L);
     }
 
     @Test

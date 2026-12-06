@@ -17,10 +17,13 @@
  */
 package io.sapl.extensions.attributerepository;
 
+import static io.sapl.attributes.repository.AttributeFilter.ALL;
+
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +47,9 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
+import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
+import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
@@ -99,6 +105,16 @@ public abstract class AttributeRepositoryContractTests {
     private static final int      MANY           = 300;
     private static final Present  ONE            = present(1);
     private static final Present  TWO            = present(2);
+
+    private static final List<AttributeAddress> FILTERED = List.of(
+            new AttributeAddress(null, "site.mode", List.of(), PDP_ID),
+            new AttributeAddress(null, "site.mode", List.of(object("zone", Value.of(1), "floor", Value.of(2))), PDP_ID),
+            new AttributeAddress(Value.of("alice"), "user.role", List.of(), PDP_ID),
+            new AttributeAddress(Value.of("alice"), "user.clearance",
+                    List.of(Value.of(new BigDecimal("42.0")), Value.of("eu")), PDP_ID),
+            new AttributeAddress(Value.of("bob"), "user.clearance", List.of(Value.of(42), Value.of("us")), PDP_ID),
+            new AttributeAddress(Value.NULL, "user.role", List.of(), PDP_ID),
+            new AttributeAddress(object("id", Value.of(1), "type", Value.of("doc")), "doc.owner", List.of(), PDP_ID));
 
     private final List<PersistentAttributeRepository> applications = new ArrayList<>();
     private final List<AtomicInteger>                 callbacks    = new CopyOnWriteArrayList<>();
@@ -467,8 +483,8 @@ public abstract class AttributeRepositoryContractTests {
     @DisplayName("Values JSON cannot write exactly keep their value, alone and inside arrays and objects")
     void whenValuesBeyondJsonPublishedThenSubscribersAtAnotherApplicationGetThemExactly() {
         val values    = List.of(Value.of(new BigDecimal("1E+1000")), Value.ofArray(Value.of(1), Value.UNDEFINED),
-                ObjectValue.builder().put("broken", Value.error("Sensor offline.")).build(), Value.of("a\u0000b"),
-                Value.error("Sensor offline."), Value.of("a\uD800b"));
+                ObjectValue.builder().put("unknown", Value.UNDEFINED).build(), Value.of("a\u0000b"),
+                Value.of("a\uD800b"));
         val writer    = application(Recorder.recording());
         val reader    = application(Recorder.recording());
         val addresses = new ArrayList<AttributeAddress>();
@@ -604,7 +620,8 @@ public abstract class AttributeRepositoryContractTests {
         }
         writer.publish(put(new AttributeAddress(null, A.name(), List.of(), OTHER_PDP_ID), ONE));
         val reader = application(Recorder.recording()).repository();
-        val pages  = List.of(reader.list(PDP_ID, 0, 2), reader.list(PDP_ID, 2, 2), reader.list(PDP_ID, 4, 2));
+        val pages  = List.of(reader.list(PDP_ID, ALL, 0, 2), reader.list(PDP_ID, ALL, 2, 2),
+                reader.list(PDP_ID, ALL, 4, 2));
         val listed = new ArrayList<AttributeAddress>();
         val values = new HashMap<AttributeAddress, Value>();
         pages.forEach(page -> {
@@ -612,11 +629,62 @@ public abstract class AttributeRepositoryContractTests {
             values.putAll(page);
         });
         assertThat(pages).extracting(Map::size).containsExactly(2, 2, 1);
-        assertThat(listed).containsExactlyElementsOf(reader.list(PDP_ID, 0, 5).keySet())
+        assertThat(listed).containsExactlyElementsOf(reader.list(PDP_ID, ALL, 0, 5).keySet())
                 .containsExactlyInAnyOrderElementsOf(addresses);
         assertThat(values)
                 .allSatisfy((address, value) -> assertThat(value).isEqualTo(Value.of(addresses.indexOf(address))));
-        assertThat(List.of(reader.count(PDP_ID), reader.count(OTHER_PDP_ID))).containsExactly(5L, 1L);
+        assertThat(List.of(reader.count(PDP_ID, ALL), reader.count(OTHER_PDP_ID, ALL))).containsExactly(5L, 1L);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("filters")
+    @DisplayName("A filter lists page by page and counts exactly the values whose addresses meet all of its conditions, comparing values as SAPL does")
+    void whenFilteredThenExactlyTheSelectedValues(String description, AttributeFilter filter, int selected) {
+        val writer = application(Recorder.recording());
+        for (val address : FILTERED) {
+            writer.publish(put(address, ONE));
+        }
+        writer.publish(put(new AttributeAddress(Value.of("alice"), "user.role", List.of(), OTHER_PDP_ID), ONE));
+        val reader   = application(Recorder.recording()).repository();
+        val expected = FILTERED.stream().filter(filter::matches).toList();
+        val paged    = new ArrayList<AttributeAddress>();
+        for (var offset = 0; offset <= FILTERED.size(); offset += 2) {
+            paged.addAll(reader.list(PDP_ID, filter, offset, 2).keySet());
+        }
+        assertThat(expected).hasSize(selected);
+        assertThat(paged).containsExactlyInAnyOrderElementsOf(expected)
+                .containsExactlyElementsOf(reader.list(PDP_ID, filter, 0, FILTERED.size()).keySet());
+        assertThat(reader.count(PDP_ID, filter)).isEqualTo(selected);
+    }
+
+    static Stream<Arguments> filters() {
+        return Stream.of(arguments("no condition", ALL, 7), arguments("a name", ALL.withName("user.clearance"), 2),
+                arguments("a library", ALL.withLibrary("user"), 4),
+                arguments("a prefix of a library is no library", ALL.withLibrary("use"), 0),
+                arguments("environment attributes", ALL.withEntity(EntityCondition.ENVIRONMENT), 2),
+                arguments("a text entity", ALL.withEntity(new EntityCondition.EqualTo(Value.of("alice"))), 2),
+                arguments("the entity null is an entity", ALL.withEntity(new EntityCondition.EqualTo(Value.NULL)), 1),
+                arguments("an object entity with its members in another order",
+                        ALL.withEntity(new EntityCondition.EqualTo(object("type", Value.of("doc"), "id", Value.of(1)))),
+                        1),
+                arguments("a number argument written otherwise", ALL.withArgument(0, Value.of(42)), 2),
+                arguments("a text argument is no number argument", ALL.withArgument(0, Value.of("42")), 0),
+                arguments("a text argument at a later position", ALL.withArgument(1, Value.of("eu")), 1),
+                arguments("an object argument with its members in another order",
+                        ALL.withArgument(0, object("floor", Value.of(new BigDecimal("2.00")), "zone", Value.of(1))), 1),
+                arguments("a position beyond the arguments", ALL.withArgument(2, Value.of(42)), 0),
+                arguments("a number of arguments", ALL.withArgumentCount(0), 4),
+                arguments(
+                        "several conditions together", ALL.withName("user.clearance")
+                                .withEntity(new EntityCondition.EqualTo(Value.of("bob"))).withArgument(0, Value.of(42)),
+                        1));
+    }
+
+    private static Value object(String firstName, Value first, String secondName, Value second) {
+        val members = new LinkedHashMap<String, Value>();
+        members.put(firstName, first);
+        members.put(secondName, second);
+        return Value.ofObject(members);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -636,19 +704,20 @@ public abstract class AttributeRepositoryContractTests {
                         (Consumer<PersistentAttributeRepository>) reader -> assertThat(reader.get(A))
                                 .isEqualTo(ABSENT)),
                 arguments("listed",
-                        (Consumer<PersistentAttributeRepository>) reader -> assertThat(reader.list(PDP_ID, 0, 1))
+                        (Consumer<PersistentAttributeRepository>) reader -> assertThat(reader.list(PDP_ID, ALL, 0, 1))
                                 .containsOnlyKeys(B)),
                 arguments("counted",
-                        (Consumer<PersistentAttributeRepository>) reader -> assertThat(reader.count(PDP_ID)).isOne()));
+                        (Consumer<PersistentAttributeRepository>) reader -> assertThat(reader.count(PDP_ID, ALL))
+                                .isOne()));
     }
 
     @Test
     @DisplayName("A page with a negative offset or a limit below one is a programming error")
     void whenPageInvalidThenThrows() {
         val reader = application(Recorder.recording()).repository();
-        assertThatIllegalArgumentException().isThrownBy(() -> reader.list(PDP_ID, -1, 1))
+        assertThatIllegalArgumentException().isThrownBy(() -> reader.list(PDP_ID, ALL, -1, 1))
                 .withMessage(PersistentAttributeRepository.ERROR_INVALID_PAGE.formatted(-1, 1));
-        assertThatIllegalArgumentException().isThrownBy(() -> reader.list(PDP_ID, 0, 0))
+        assertThatIllegalArgumentException().isThrownBy(() -> reader.list(PDP_ID, ALL, 0, 0))
                 .withMessage(PersistentAttributeRepository.ERROR_INVALID_PAGE.formatted(0, 0));
     }
 
@@ -663,11 +732,12 @@ public abstract class AttributeRepositoryContractTests {
         assertThat(reader.get(A)).isInstanceOf(Unavailable.class);
         assertThat(application.recorder().changesOf(B)).singleElement().isInstanceOf(Unavailable.class);
         assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
-                .isThrownBy(() -> reader.list(PDP_ID, 0, 1));
-        assertThatExceptionOfType(AttributeRepositoryUnavailableException.class).isThrownBy(() -> reader.count(PDP_ID));
+                .isThrownBy(() -> reader.list(PDP_ID, ALL, 0, 1));
+        assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
+                .isThrownBy(() -> reader.count(PDP_ID, ALL));
         setReachable(application.store(), true);
         await().atMost(WAIT).until(() -> ONE.equals(reader.get(A)));
-        assertThat(reader.count(PDP_ID)).isOne();
+        assertThat(reader.count(PDP_ID, ALL)).isOne();
     }
 
     @Test
@@ -680,7 +750,9 @@ public abstract class AttributeRepositoryContractTests {
         reader.close();
         assertThat(reader.get(A)).isInstanceOf(Unavailable.class);
         assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
-                .isThrownBy(() -> reader.list(PDP_ID, 0, 1)).withMessage(PersistentAttributeRepository.ERROR_CLOSED);
-        assertThatExceptionOfType(AttributeRepositoryUnavailableException.class).isThrownBy(() -> reader.count(PDP_ID));
+                .isThrownBy(() -> reader.list(PDP_ID, ALL, 0, 1))
+                .withMessage(PersistentAttributeRepository.ERROR_CLOSED);
+        assertThatExceptionOfType(AttributeRepositoryUnavailableException.class)
+                .isThrownBy(() -> reader.count(PDP_ID, ALL));
     }
 }

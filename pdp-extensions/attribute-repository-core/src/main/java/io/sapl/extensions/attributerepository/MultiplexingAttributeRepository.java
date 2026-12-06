@@ -33,6 +33,7 @@ import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.AttributeRepositoryReader;
@@ -393,13 +394,14 @@ public final class MultiplexingAttributeRepository implements AttributeRepositor
     }
 
     @Override
-    public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, int offset, int limit) {
-        return readerOf(pdpId).list(pdpId, offset, limit);
+    public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, @NonNull AttributeFilter filter,
+            int offset, int limit) {
+        return readerOf(pdpId).list(pdpId, filter, offset, limit);
     }
 
     @Override
-    public long count(@NonNull String pdpId) {
-        return readerOf(pdpId).count(pdpId);
+    public long count(@NonNull String pdpId, @NonNull AttributeFilter filter) {
+        return readerOf(pdpId).count(pdpId, filter);
     }
 
     /**

@@ -34,6 +34,7 @@ import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributeapi.AttributeApiTestApplication;
+import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
 import io.sapl.attributes.repository.AttributeRepository;
@@ -77,7 +78,7 @@ class AttributeApiTests {
     @BeforeEach
     void setUp() {
         val reader  = (AttributeRepositoryReader) repository;
-        val removes = reader.list(DEFAULT_PDP_ID, 0, Integer.MAX_VALUE).keySet().stream()
+        val removes = reader.list(DEFAULT_PDP_ID, AttributeFilter.ALL, 0, Integer.MAX_VALUE).keySet().stream()
                 .map(address -> (AttributeOperation) new Remove(address)).toArray(AttributeOperation[]::new);
         val done    = new CompletableFuture<Object>();
         repository.publish(Transaction.of(removes), done::complete);

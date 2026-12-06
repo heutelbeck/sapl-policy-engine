@@ -29,7 +29,11 @@ import lombok.experimental.UtilityClass;
  * PDP id, with the sequence number of the transaction that put the value and
  * the time its time to live ends. Address and value are text as
  * {@code AttributeEncoding} writes it. The row is found by a hash of the
- * address and its text is compared, so an address of any length fits.
+ * address and its text is compared, so an address of any length fits. The
+ * column {@code address_parts} derives the address as {@code jsonb} from its
+ * text, so that a reader can select values by the name, the entity and the
+ * arguments of their addresses. Since the text is canonical and every number
+ * of SAPL fits {@code numeric}, equal values are equal there too.
  * {@code <prefix>_transactions} holds the record of every transaction: the
  * attribute value each of its addresses has afterwards, as
  * {@code RecordEncoding} lists it. {@code <prefix>_sequence_numbers} holds the
@@ -82,6 +86,15 @@ class PostgresSchema {
             END
             $d$;
 
+            CREATE OR REPLACE FUNCTION {p}_address_parts(p_address text) RETURNS jsonb
+            LANGUAGE plpgsql IMMUTABLE AS $f$
+            BEGIN
+                RETURN p_address::jsonb;
+            EXCEPTION WHEN others THEN
+                RETURN NULL;
+            END
+            $f$;
+
             CREATE TABLE IF NOT EXISTS {p}_values (
                 pdp_id          text        NOT NULL,
                 address_hash    bytea       NOT NULL,
@@ -89,11 +102,17 @@ class PostgresSchema {
                 value           text        NOT NULL,
                 expires_at      timestamptz,
                 sequence_number bigint      NOT NULL,
+                address_parts   jsonb       GENERATED ALWAYS AS ({p}_address_parts(address)) STORED,
                 CONSTRAINT {p}_values_address PRIMARY KEY (pdp_id, address_hash)
             );
 
+            ALTER TABLE {p}_values ADD COLUMN IF NOT EXISTS address_parts jsonb
+                GENERATED ALWAYS AS ({p}_address_parts(address)) STORED;
+
             CREATE INDEX IF NOT EXISTS {p}_values_due ON {p}_values (pdp_id, expires_at)
                 WHERE expires_at IS NOT NULL;
+
+            CREATE INDEX IF NOT EXISTS {p}_values_name ON {p}_values (pdp_id, ((address_parts->>'name') COLLATE "C"));
 
             CREATE TABLE IF NOT EXISTS {p}_sequence_numbers (
                 pdp_id          text   PRIMARY KEY,
@@ -264,7 +283,7 @@ class PostgresSchema {
             """;
 
     /** The version of the tables and functions. Raised whenever they change. */
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     /** Whether every table and function exists, without taking a lock. */
     static final String COMPLETE = """
@@ -272,6 +291,7 @@ class PostgresSchema {
                AND to_regclass('{p}_transactions') IS NOT NULL AND to_regclass('{p}_receipts') IS NOT NULL
                AND to_regprocedure('{p}_schema_version()') IS NOT NULL
                AND to_regprocedure('{p}_address_hash(text)') IS NOT NULL
+               AND to_regprocedure('{p}_address_parts(text)') IS NOT NULL
                AND to_regprocedure('{p}_lock(text)') IS NOT NULL
                AND to_regprocedure('{p}_record(text, bigint, jsonb)') IS NOT NULL
                AND to_regprocedure('{p}_commit(text, uuid, jsonb)') IS NOT NULL
@@ -324,12 +344,33 @@ class PostgresSchema {
                               AND a.address = r.address
             """;
 
+    /** The placeholder for the conditions of a filter in {@link #LIST} and {@link #COUNT}. */
+    static final String CONDITIONS = "{conditions}";
+
     static final String LIST = """
-            SELECT a.address, a.value FROM {p}_values a WHERE a.pdp_id = ?
+            SELECT a.address, a.value FROM {p}_values a WHERE a.pdp_id = ?{conditions}
             ORDER BY a.address_hash, a.address OFFSET ? LIMIT ?
             """;
 
-    static final String COUNT = "SELECT count(*) FROM {p}_values a WHERE a.pdp_id = ?";
+    static final String COUNT = "SELECT count(*) FROM {p}_values a WHERE a.pdp_id = ?{conditions}";
+
+    /** A filter condition: the name of the address is the parameter. */
+    static final String NAME_IS = " AND (a.address_parts->>'name') COLLATE \"C\" = ?";
+
+    /** A filter condition: the name of the address lies from the first parameter to before the second. */
+    static final String NAME_FROM_TO = " AND (a.address_parts->>'name') COLLATE \"C\" >= ? AND (a.address_parts->>'name') COLLATE \"C\" < ?";
+
+    /** A filter condition: the address has no entity. */
+    static final String NO_ENTITY = " AND a.address_parts IS NOT NULL AND a.address_parts->'entity' IS NULL";
+
+    /** A filter condition: the entity of the address is the parameter, as the text of a part of an address. */
+    static final String ENTITY_IS = " AND a.address_parts->'entity' = ?::jsonb";
+
+    /** A filter condition: the argument at the first parameter is the second, as the text of a part of an address. */
+    static final String ARGUMENT_IS = " AND a.address_parts->'arguments'->(?::integer) = ?::jsonb";
+
+    /** A filter condition: the address has as many arguments as the parameter. */
+    static final String ARGUMENT_COUNT_IS = " AND jsonb_array_length(a.address_parts->'arguments') = ?";
 
     static final String CHANNEL = "{p}_transactions";
 

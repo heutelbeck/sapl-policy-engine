@@ -148,6 +148,17 @@ public class AttributeEncoding {
     }
 
     /**
+     * @param part the entity or an argument of an address
+     * @return its canonical text, as the text of an address holds it, so that
+     * equal values have the same text
+     */
+    public static String partText(Value part) {
+        val text = new StringBuilder();
+        append(part, text, true, true);
+        return text.toString();
+    }
+
+    /**
      * @param text the text of an address as {@link #addressText(AttributeAddress)}
      * writes it
      * @param pdpId the PDP id the database keeps beside it

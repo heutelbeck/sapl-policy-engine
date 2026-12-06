@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
@@ -175,16 +176,18 @@ final class FakeDatabase {
         return new StoreRead(sequenceNumbers.getOrDefault(pdpId, RepositoryStore.NO_TRANSACTION), values);
     }
 
-    private synchronized SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
+    private synchronized SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, AttributeFilter filter,
+            int offset, int limit) {
         val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
-        rows.entrySet().stream().filter(entry -> entry.getKey().pdpId().equals(pdpId))
+        rows.entrySet().stream().filter(entry -> entry.getKey().pdpId().equals(pdpId) && filter.matches(entry.getKey()))
                 .sorted(Comparator.comparing(entry -> AttributeEncoding.addressText(entry.getKey()))).skip(offset)
                 .limit(limit).forEach(entry -> page.put(entry.getKey(), entry.getValue().value()));
         return page;
     }
 
-    private synchronized long count(String pdpId) {
-        return rows.keySet().stream().filter(address -> address.pdpId().equals(pdpId)).count();
+    private synchronized long count(String pdpId, AttributeFilter filter) {
+        return rows.keySet().stream().filter(address -> address.pdpId().equals(pdpId) && filter.matches(address))
+                .count();
     }
 
     private record Row(Present value, @Nullable Long expiresAt) {
@@ -266,15 +269,16 @@ final class FakeDatabase {
         }
 
         @Override
-        public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
+        public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, AttributeFilter filter, int offset,
+                int limit) {
             requireReachable();
-            return FakeDatabase.this.list(pdpId, offset, limit);
+            return FakeDatabase.this.list(pdpId, filter, offset, limit);
         }
 
         @Override
-        public long count(String pdpId) {
+        public long count(String pdpId, AttributeFilter filter) {
             requireReachable();
-            return FakeDatabase.this.count(pdpId);
+            return FakeDatabase.this.count(pdpId, filter);
         }
 
         @Override

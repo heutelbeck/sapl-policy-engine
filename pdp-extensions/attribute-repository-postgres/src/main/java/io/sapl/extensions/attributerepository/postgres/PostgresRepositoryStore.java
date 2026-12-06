@@ -18,6 +18,7 @@
 package io.sapl.extensions.attributerepository.postgres;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -40,6 +41,8 @@ import org.jspecify.annotations.Nullable;
 import org.postgresql.PGConnection;
 
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
+import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
@@ -224,13 +227,16 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     }
 
     @Override
-    public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
+    public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, AttributeFilter filter, int offset,
+            int limit) {
+        val selection = Selection.of(filter);
         return withConnection(connection -> {
             val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
-            try (val statement = connection.prepareStatement(sql(PostgresSchema.LIST))) {
+            try (val statement = connection.prepareStatement(selection.in(sql(PostgresSchema.LIST)))) {
                 statement.setString(1, pdpId);
-                statement.setInt(2, offset);
-                statement.setInt(3, limit);
+                val next = selection.bind(statement, 2);
+                statement.setInt(next, offset);
+                statement.setInt(next + 1, limit);
                 try (val result = statement.executeQuery()) {
                     while (result.next()) {
                         val address = AttributeEncoding.addressFromText(result.getString(1), pdpId);
@@ -245,10 +251,12 @@ public final class PostgresRepositoryStore implements RepositoryStore {
     }
 
     @Override
-    public long count(String pdpId) {
+    public long count(String pdpId, AttributeFilter filter) {
+        val selection = Selection.of(filter);
         return withConnection(connection -> {
-            try (val statement = connection.prepareStatement(sql(PostgresSchema.COUNT))) {
+            try (val statement = connection.prepareStatement(selection.in(sql(PostgresSchema.COUNT)))) {
                 statement.setString(1, pdpId);
+                selection.bind(statement, 2);
                 try (val result = statement.executeQuery()) {
                     result.next();
                     return result.getLong(1);
@@ -713,4 +721,60 @@ public final class PostgresRepositoryStore implements RepositoryStore {
 
     /** The timeouts a connection came with. */
     private record Timeouts(String statement, String lock) {}
+
+    /**
+     * The conditions of a filter on the parts of an address, as SQL, and their
+     * parameters in order.
+     */
+    private record Selection(String conditions, List<Object> parameters) {
+
+        static Selection of(AttributeFilter filter) {
+            val conditions = new StringBuilder();
+            val parameters = new ArrayList<Object>();
+            if (filter.name() != null) {
+                conditions.append(PostgresSchema.NAME_IS);
+                parameters.add(filter.name());
+            }
+            if (filter.library() != null) {
+                // The names of a library lie from "library." to before "library/",
+                // since '/' follows '.' and a name holds neither.
+                conditions.append(PostgresSchema.NAME_FROM_TO);
+                parameters.add(filter.library() + ".");
+                parameters.add(filter.library() + "/");
+            }
+            switch (filter.entity()) {
+            case EntityCondition.Any ignored         -> {
+                // every entity and none
+            }
+            case EntityCondition.Environment ignored -> conditions.append(PostgresSchema.NO_ENTITY);
+            case EntityCondition.EqualTo(var entity) -> {
+                conditions.append(PostgresSchema.ENTITY_IS);
+                parameters.add(AttributeEncoding.partText(entity));
+            }
+            }
+            filter.arguments().forEach((position, argument) -> {
+                conditions.append(PostgresSchema.ARGUMENT_IS);
+                parameters.add(position);
+                parameters.add(AttributeEncoding.partText(argument));
+            });
+            if (filter.argumentCount() != null) {
+                conditions.append(PostgresSchema.ARGUMENT_COUNT_IS);
+                parameters.add(filter.argumentCount());
+            }
+            return new Selection(conditions.toString(), parameters);
+        }
+
+        String in(String statement) {
+            return statement.replace(PostgresSchema.CONDITIONS, conditions);
+        }
+
+        /** Binds the parameters from the given index on and returns the next index. */
+        int bind(PreparedStatement statement, int first) throws SQLException {
+            var index = first;
+            for (val parameter : parameters) {
+                statement.setObject(index++, parameter);
+            }
+            return index;
+        }
+    }
 }

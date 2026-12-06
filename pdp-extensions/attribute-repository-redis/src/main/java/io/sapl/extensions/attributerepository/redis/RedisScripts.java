@@ -27,9 +27,11 @@ import lombok.experimental.UtilityClass;
  * Every key of a PDP id starts with the hash tag {@code {<prefix>:<pdpId>}},
  * so that all of them lie in one slot of a cluster:
  * {@code ...:values} is a hash from the text of an address to the text of its
- * value, {@code ...:addresses} a sorted set of the text of every address that
- * holds a value, all with the score zero so that they are listed in the order
- * of their text, {@code ...:expires} a sorted set of the addresses with a limited time
+ * value, {@code ...:addresses} a sorted set with a member for every address
+ * that holds a value: its attribute name, a zero byte and its text, all with
+ * the score zero, so that they are listed in the order of their name and text
+ * and the addresses of a name or a library lie together, {@code ...:expires} a sorted set of the addresses with a
+ * limited time
  * to live by its end in microseconds of the Redis clock, {@code ...:sequence}
  * the last sequence number and {@code ...:transactions} a stream with the
  * record of every transaction under the id {@code <sequence number>-0}.
@@ -75,6 +77,12 @@ class RedisScripts {
                 text = text .. ',"expiresAt":'
                 if expires_at then text = text .. string.format('%d', expires_at) else text = text .. 'null' end
                 return text .. '}'
+            end
+
+            -- The member of an address in the set of addresses.
+            local function member(address)
+                local name = string.match(address, ',"name":"([^"]*)"}$') or ''
+                return name .. '\0' .. address
             end
 
             local function record(transactions, sequence_number, changes, now)
@@ -130,10 +138,10 @@ class RedisScripts {
                             value = nil
                             redis.call('HDEL', KEYS[1], address)
                             redis.call('ZREM', KEYS[2], address)
-                            redis.call('ZREM', KEYS[5], address)
+                            redis.call('ZREM', KEYS[5], member(address))
                         else
                             redis.call('HSET', KEYS[1], address, value)
-                            redis.call('ZADD', KEYS[5], 0, address)
+                            redis.call('ZADD', KEYS[5], 0, member(address))
                             local time_to_live = operation['timeToLive']
                             if time_to_live == nil or time_to_live == cjson.null then
                                 redis.call('ZREM', KEYS[2], address)
@@ -169,7 +177,7 @@ class RedisScripts {
                     for _, address in ipairs(due) do
                         redis.call('HDEL', KEYS[1], address)
                         redis.call('ZREM', KEYS[2], address)
-                        redis.call('ZREM', KEYS[5], address)
+                        redis.call('ZREM', KEYS[5], member(address))
                         changes[#changes + 1] = change(address, nil, nil)
                     end
                     record(KEYS[4], sequence_number, changes, now)
@@ -211,15 +219,18 @@ class RedisScripts {
             """;
 
     /**
-     * Lists one page of the values in the order of their addresses. Keys:
-     * values, expires, sequence, transactions, addresses. Arguments: offset,
-     * limit. Returns pairs of address and value.
+     * Lists the values of the members of the set of addresses in a range of
+     * their order. Keys: values, expires, sequence, transactions, addresses.
+     * Arguments: the first and the last member of the range as
+     * {@code ZRANGEBYLEX} takes them, offset, limit. Returns how many members
+     * it looked at, then pairs of address and value.
      */
     static final String LIST = """
             #!lua flags=no-writes
-            local addresses = redis.call('ZRANGEBYLEX', KEYS[5], '-', '+', 'LIMIT', ARGV[1], ARGV[2])
-            local page = {}
-            for _, address in ipairs(addresses) do
+            local members = redis.call('ZRANGEBYLEX', KEYS[5], ARGV[1], ARGV[2], 'LIMIT', ARGV[3], ARGV[4])
+            local page = {#members}
+            for _, member in ipairs(members) do
+                local address = string.sub(member, string.find(member, '\0', 1, true) + 1)
                 local value = redis.call('HGET', KEYS[1], address)
                 if value then
                     page[#page + 1] = address
@@ -229,9 +240,14 @@ class RedisScripts {
             return page
             """;
 
-    /** Counts the values. Keys: values. Returns their number. */
+    /**
+     * Counts the members of the set of addresses in a range of their order.
+     * Keys: values, expires, sequence, transactions, addresses. Arguments: the
+     * first and the last member of the range as {@code ZLEXCOUNT} takes them.
+     * Returns their number.
+     */
     static final String COUNT = """
             #!lua flags=no-writes
-            return redis.call('HLEN', KEYS[1])
+            return redis.call('ZLEXCOUNT', KEYS[5], ARGV[1], ARGV[2])
             """;
 }

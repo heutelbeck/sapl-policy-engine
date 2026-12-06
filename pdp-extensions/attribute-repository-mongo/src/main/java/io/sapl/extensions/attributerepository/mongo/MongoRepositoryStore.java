@@ -57,6 +57,8 @@ import com.mongodb.client.model.Sorts;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
+import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeOperation.Put;
@@ -80,6 +82,10 @@ import lombok.val;
  * document per address and PDP id with the id {@code {pdpId, key}}. The key is
  * the canonical text of the address, so that equal addresses in another
  * notation meet. Values are text as {@code AttributeEncoding} writes it.
+ * Beside it, a document holds the parts of its address, so that a reader can
+ * select values by them: {@code name}, {@code entity} as the canonical text of
+ * the entity, missing for an environment attribute, and {@code arguments} as
+ * the canonical texts of the arguments. Equal values have equal texts.
  * {@code <prefix>_transactions} holds the record of every transaction with the
  * id {@code {pdpId, sequenceNumber}}, as {@code RecordEncoding} lists it.
  * {@code <prefix>_sequence_numbers} holds the last sequence number per PDP id
@@ -126,6 +132,9 @@ public final class MongoRepositoryStore implements RepositoryStore {
     private static final String   ID_KEY              = "_id.key";
     private static final String   ID_SEQUENCE         = "_id.sequenceNumber";
     private static final String   VALUE               = "value";
+    private static final String   NAME                = "name";
+    private static final String   ENTITY              = "entity";
+    private static final String   ARGUMENTS           = "arguments";
     private static final String   EXPIRES_AT          = "expiresAt";
     private static final String   SEQUENCE_NUMBER     = "sequenceNumber";
     private static final String   RECORDED_AT         = "recordedAt";
@@ -234,7 +243,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
                             ? next.nowMillis() + millisRoundedUp(duration)
                             : null;
                     values.replaceOne(session, Filters.eq(ID, id),
-                            new Document(ID, id).append(VALUE, AttributeEncoding.valueText(value))
+                            withParts(new Document(ID, id), address).append(VALUE, AttributeEncoding.valueText(value))
                                     .append(EXPIRES_AT, expiresAt == null ? null : new Date(expiresAt))
                                     .append(SEQUENCE_NUMBER, next.sequenceNumber()),
                             new ReplaceOptions().upsert(true));
@@ -339,11 +348,13 @@ public final class MongoRepositoryStore implements RepositoryStore {
     }
 
     @Override
-    public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit) {
+    public SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, AttributeFilter filter, int offset,
+            int limit) {
+        val selection = selection(pdpId, filter);
         return inTransaction(WRITING, (session, database) -> {
             val page = new LinkedHashMap<AttributeAddress, AttributeValue>();
-            for (val document : values(database).find(session, Filters.eq(ID_PDP_ID, pdpId))
-                    .sort(Sorts.ascending(ID_KEY)).skip(offset).limit(limit)) {
+            for (val document : values(database).find(session, selection).sort(Sorts.ascending(ID_KEY)).skip(offset)
+                    .limit(limit)) {
                 val address = AttributeEncoding.addressFromText(document.get(ID, Document.class).getString(KEY), pdpId);
                 if (address != null) {
                     page.put(address, document.get(VALUE) instanceof String text ? AttributeEncoding.valueFromText(text)
@@ -355,9 +366,47 @@ public final class MongoRepositoryStore implements RepositoryStore {
     }
 
     @Override
-    public long count(String pdpId) {
-        return inTransaction(WRITING,
-                (session, database) -> values(database).countDocuments(session, Filters.eq(ID_PDP_ID, pdpId)));
+    public long count(String pdpId, AttributeFilter filter) {
+        val selection = selection(pdpId, filter);
+        return inTransaction(WRITING, (session, database) -> values(database).countDocuments(session, selection));
+    }
+
+    /** The documents of a PDP id whose address parts meet the filter. */
+    private static Bson selection(String pdpId, AttributeFilter filter) {
+        val conditions = new ArrayList<Bson>();
+        conditions.add(Filters.eq(ID_PDP_ID, pdpId));
+        if (filter.name() != null) {
+            conditions.add(Filters.eq(NAME, filter.name()));
+        }
+        if (filter.library() != null) {
+            // The names of a library lie from "library." to before "library/",
+            // since '/' follows '.' and a name holds neither.
+            conditions.add(Filters.gte(NAME, filter.library() + "."));
+            conditions.add(Filters.lt(NAME, filter.library() + "/"));
+        }
+        switch (filter.entity()) {
+        case EntityCondition.Any ignored         -> {
+            // every entity and none
+        }
+        case EntityCondition.Environment ignored -> conditions.add(Filters.exists(ENTITY, false));
+        case EntityCondition.EqualTo(var entity) ->
+            conditions.add(Filters.eq(ENTITY, AttributeEncoding.partText(entity)));
+        }
+        filter.arguments().forEach((position, argument) -> conditions
+                .add(Filters.eq(ARGUMENTS + "." + position, AttributeEncoding.partText(argument))));
+        if (filter.argumentCount() != null) {
+            conditions.add(Filters.size(ARGUMENTS, filter.argumentCount()));
+        }
+        return Filters.and(conditions);
+    }
+
+    /** Adds the parts of the address a reader selects by. */
+    private static Document withParts(Document document, AttributeAddress address) {
+        document.append(NAME, address.name());
+        if (address.entity() != null) {
+            document.append(ENTITY, AttributeEncoding.partText(address.entity()));
+        }
+        return document.append(ARGUMENTS, address.arguments().stream().map(AttributeEncoding::partText).toList());
     }
 
     @Override
@@ -472,6 +521,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
         values(database).createIndex(Indexes.ascending(ID_PDP_ID, EXPIRES_AT),
                 new IndexOptions().partialFilterExpression(Filters.type(EXPIRES_AT, "date")));
         values(database).createIndex(Indexes.ascending(ID_PDP_ID, ID_KEY));
+        values(database).createIndex(Indexes.ascending(ID_PDP_ID, NAME));
         records(database).createIndex(Indexes.ascending(RECORDED_AT));
         records(database).createIndex(Indexes.ascending(ID_PDP_ID, ID_SEQUENCE));
         receipts(database).createIndex(Indexes.ascending(COMMITTED_AT));

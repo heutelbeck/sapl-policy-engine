@@ -27,6 +27,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 
@@ -120,27 +121,30 @@ public interface RepositoryStore extends AutoCloseable {
     StoreRead read(String pdpId, Set<AttributeAddress> addresses);
 
     /**
-     * Reads one page of the values of a PDP id, in an order of the database
-     * that stays the same while the values do not change. A value whose time
-     * to live has passed may be listed until it is ended. An address the
-     * database holds in a form it cannot read is left out.
+     * Reads one page of the values of a PDP id whose addresses the filter
+     * selects, in an order of the database that stays the same while the values
+     * do not change. A value whose time to live has passed may be listed until
+     * it is ended. An address the database holds in a form it cannot read is
+     * left out.
      *
      * @param pdpId the PDP id
-     * @param offset how many values of the order to skip, at least zero
+     * @param filter selects the addresses
+     * @param offset how many selected values of the order to skip, at least zero
      * @param limit how many values to list at most, at least one
      * @return the attribute value per address, in the order of the database,
      * {@link AttributeEncoding#MALFORMED} for a value it cannot read
      */
-    SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, int offset, int limit);
+    SequencedMap<AttributeAddress, AttributeValue> list(String pdpId, AttributeFilter filter, int offset, int limit);
 
     /**
-     * Counts the values of a PDP id. A value whose time to live has passed
-     * counts until it is ended.
+     * Counts the values of a PDP id whose addresses the filter selects. A value
+     * whose time to live has passed counts until it is ended.
      *
      * @param pdpId the PDP id
-     * @return the number of addresses of the PDP id that hold a value
+     * @param filter selects the addresses
+     * @return the number of selected addresses of the PDP id that hold a value
      */
-    long count(String pdpId);
+    long count(String pdpId, AttributeFilter filter);
 
     /** Stops watching and releases the connections. Never throws. */
     @Override

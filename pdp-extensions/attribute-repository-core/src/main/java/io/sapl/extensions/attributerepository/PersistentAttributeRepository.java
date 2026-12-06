@@ -44,6 +44,7 @@ import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeRepository;
 import io.sapl.attributes.repository.AttributeRepositoryReader;
@@ -301,14 +302,15 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     }
 
     @Override
-    public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, int offset, int limit) {
+    public SequencedMap<AttributeAddress, Value> list(@NonNull String pdpId, @NonNull AttributeFilter filter,
+            int offset, int limit) {
         if (offset < 0 || limit < 1) {
             throw new IllegalArgumentException(ERROR_INVALID_PAGE.formatted(offset, limit));
         }
         return read(() -> {
             store.endDue(pdpId);
             val page = new LinkedHashMap<AttributeAddress, Value>();
-            store.list(pdpId, offset, limit).forEach((address, value) -> {
+            store.list(pdpId, filter, offset, limit).forEach((address, value) -> {
                 switch (value) {
                 case Present(var present)    -> page.put(address, present);
                 case Unavailable(var reason) -> page.put(address, reason);
@@ -322,10 +324,10 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     }
 
     @Override
-    public long count(@NonNull String pdpId) {
+    public long count(@NonNull String pdpId, @NonNull AttributeFilter filter) {
         return read(() -> {
             store.endDue(pdpId);
-            return store.count(pdpId);
+            return store.count(pdpId, filter);
         });
     }
 
