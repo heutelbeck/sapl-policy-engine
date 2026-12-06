@@ -60,11 +60,7 @@ class AttributeOptionsCompilerTests {
             val ctx    = compilationContext();
             val result = AttributeCompiler.compileOptions(null, ctx);
 
-            assertThat(result)
-                    .isEqualTo(new AttributeOptions(Duration.ofMillis(DEFAULT_TIMEOUT_MS),
-                            Duration.ofMillis(DEFAULT_POLL_INTERVAL_MS), Duration.ofMillis(DEFAULT_BACKOFF_MS),
-                            Duration.ofMillis(DEFAULT_GRACE_PERIOD_MS), DEFAULT_RETRIES, false))
-                    .isEqualTo(DEFAULT_OPTIONS);
+            assertThat(result).isEqualTo(DEFAULT_OPTIONS);
         }
 
         @Test
