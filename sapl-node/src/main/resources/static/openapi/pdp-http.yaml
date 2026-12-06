@@ -189,7 +189,11 @@ components:
           description: Optional contextual information. Any JSON value or omitted.
         secrets:
           type: object
-          description: Optional object whose entries are accessible to policies via `secrets()` and not echoed back in responses.
+          description: |
+            Optional object of named secrets, such as credentials, for the policy
+            information points. Policies cannot read them, and they never appear in
+            decisions or logs. They travel as plain JSON, so only TLS protects them in
+            transit. A value that is not an object is refused with `400`.
       example:
         subject: "alice"
         action: "read"
