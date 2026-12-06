@@ -37,6 +37,7 @@ import org.bson.conversions.Bson;
 import org.jspecify.annotations.Nullable;
 
 import com.mongodb.MongoException;
+import com.mongodb.MongoServerException;
 import com.mongodb.ReadConcern;
 import com.mongodb.ReadPreference;
 import com.mongodb.TransactionOptions;
@@ -148,6 +149,11 @@ public final class MongoRepositoryStore implements RepositoryStore {
     /** Room in a document for its member names, ids, numbers and dates beside its texts. */
     private static final long     DOCUMENT_MEMBERS_BYTES = 4L * 1024;
     private static final long     ID_OVERHEAD_BYTES      = 64;
+    /**
+     * How long a transaction is tried again after a conflict the database
+     * answered. A database that does not answer fails the transaction at once.
+     */
+    private static final Duration CONFLICT_RETRY_TIME    = Duration.ofSeconds(5);
 
     private static final TransactionOptions WRITING = TransactionOptions.builder()
             .readPreference(ReadPreference.primary()).readConcern(ReadConcern.SNAPSHOT)
@@ -497,14 +503,37 @@ public final class MongoRepositoryStore implements RepositoryStore {
         }
     }
 
+    /**
+     * Runs the work in one transaction. A transient conflict the database
+     * answered, such as a write conflict with another application, is tried
+     * again for a short time. Any other failure, above all a database that
+     * cannot be reached, fails at once, so that the repository reports the
+     * outage within seconds and reconnects by itself.
+     */
     private <T> T inTransaction(TransactionOptions options, MongoWork<T> work) {
-        try {
-            val database = database();
-            try (val session = currentClient().startSession()) {
-                return session.withTransaction(() -> work.perform(session, database), options);
+        val retryUntil = System.nanoTime() + CONFLICT_RETRY_TIME.toNanos();
+        while (true) {
+            try {
+                return once(options, work);
+            } catch (MongoServerException e) {
+                if (!e.hasErrorLabel(MongoException.TRANSIENT_TRANSACTION_ERROR_LABEL)
+                        || System.nanoTime() - retryUntil >= 0) {
+                    throw failed(e);
+                }
+            } catch (MongoException | BSONException | IllegalStateException e) {
+                throw failed(e);
             }
-        } catch (MongoException | BSONException | IllegalStateException e) {
-            throw failed(e);
+        }
+    }
+
+    /** A transaction that is not committed is aborted when its session closes. */
+    private <T> T once(TransactionOptions options, MongoWork<T> work) {
+        val database = database();
+        try (val session = currentClient().startSession()) {
+            session.startTransaction(options);
+            val result = work.perform(session, database);
+            session.commitTransaction();
+            return result;
         }
     }
 
