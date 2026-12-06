@@ -71,7 +71,7 @@ import static org.awaitility.Awaitility.await;
 
 @Testcontainers
 @DisplayName("Persistent attribute repository on PostgreSQL")
-class PostgresRepositoryTests extends AttributeRepositoryContractTests {
+class PostgresRepositoryIT extends AttributeRepositoryContractTests {
 
     @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.6");
@@ -209,7 +209,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
         }
         val threads = applications.stream().map(application -> Thread.ofVirtual().start(() -> application.subscribe(A)))
                 .toList();
-        threads.forEach(PostgresRepositoryTests::join);
+        threads.forEach(PostgresRepositoryIT::join);
         assertThat(applications).allSatisfy(application -> assertThat(application.recorder().told()).hasSize(1).first()
                 .isEqualTo(new ContractRecorder.Answer(Map.of(A, ABSENT))));
     }

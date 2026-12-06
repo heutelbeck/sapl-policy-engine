@@ -71,7 +71,7 @@ import static org.awaitility.Awaitility.await;
 
 @Testcontainers
 @DisplayName("Persistent attribute repository on MongoDB")
-class MongoRepositoryTests extends AttributeRepositoryContractTests {
+class MongoRepositoryIT extends AttributeRepositoryContractTests {
 
     @Container
     static final MongoDBContainer MONGO = new MongoDBContainer("mongo:8.0").withReplicaSet();

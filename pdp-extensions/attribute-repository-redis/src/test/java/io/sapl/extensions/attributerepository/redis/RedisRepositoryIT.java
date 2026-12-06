@@ -76,7 +76,7 @@ import static org.awaitility.Awaitility.await;
 
 @Testcontainers
 @DisplayName("Persistent attribute repository on Redis")
-class RedisRepositoryTests extends AttributeRepositoryContractTests {
+class RedisRepositoryIT extends AttributeRepositoryContractTests {
 
     @Container
     static final RedisContainer REDIS = new RedisContainer(DockerImageName.parse("redis:8"));
