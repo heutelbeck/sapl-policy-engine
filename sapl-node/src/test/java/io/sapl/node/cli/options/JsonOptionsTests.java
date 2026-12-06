@@ -35,8 +35,10 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import lombok.val;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -67,16 +69,17 @@ class JsonOptionsTests {
 
     @ParameterizedTest(name = "[{0}]")
     @ValueSource(strings = { "admin", "TRUE", "42 eu", "{\"level\":3", "", "1E-1000000000" })
-    @DisplayName("an option that takes JSON rejects anything else as a usage error and never takes it as text")
+    @DisplayName("an option that takes JSON rejects anything else as a usage error, tells why as the parser does, and never takes it as text")
     void whenNoJsonThenUsageError(String text) {
-        val probe = new Probe();
-        val err   = new StringWriter();
-        val cli   = new CommandLine(probe);
+        val probe  = new Probe();
+        val err    = new StringWriter();
+        val cli    = new CommandLine(probe);
+        val reason = ((ErrorValue) ValueJsonMarshaller.json(text)).message();
         cli.setErr(new PrintWriter(err));
 
         assertThat(cli.execute("--value", text)).isEqualTo(USAGE_ERROR);
         assertThat(probe.value).isNull();
-        assertThat(err.toString()).contains("--value");
+        assertThat(err.toString()).contains("'--value': " + reason);
     }
 
     @Test

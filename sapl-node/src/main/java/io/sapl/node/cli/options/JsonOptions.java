@@ -36,7 +36,6 @@ public final class JsonOptions {
 
     static final String ERROR_NOT_AN_ARRAY  = "The JSON value must be an array.";
     static final String ERROR_NOT_AN_OBJECT = "The JSON value must be an object.";
-    static final String ERROR_NOT_JSON      = "The text is no JSON: %s";
 
     private JsonOptions() {
     }
@@ -44,7 +43,7 @@ public final class JsonOptions {
     private static Value json(String text) {
         val value = ValueJsonMarshaller.json(text);
         if (value instanceof ErrorValue error) {
-            throw new TypeConversionException(ERROR_NOT_JSON.formatted(error.message()));
+            throw new TypeConversionException(error.message());
         }
         return value;
     }
