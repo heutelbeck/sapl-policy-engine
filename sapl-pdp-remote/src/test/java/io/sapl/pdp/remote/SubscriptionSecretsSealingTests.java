@@ -138,6 +138,17 @@ class SubscriptionSecretsSealingTests {
 
     @MethodSource("transports")
     @ParameterizedTest(name = "{0}")
+    @DisplayName("With sealSecretsWith a subscription without secrets leaves the client unchanged")
+    void whenSealingAndNoSecretsThenSubscriptionSentUnchanged(String name,
+            Function<@Nullable OctetKeyPair, Transport> open) throws Exception {
+        val subscription = subscription(Value.EMPTY_OBJECT);
+        try (val transport = open.apply(KEY.toPublicJWK())) {
+            assertThat(transport.decideOnce(subscription)).isEqualTo(subscription);
+        }
+    }
+
+    @MethodSource("transports")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("Without sealSecretsWith the secrets leave the client as given")
     void whenNotSealingThenSecretsSentAsGiven(String name, Function<@Nullable OctetKeyPair, Transport> open)
             throws Exception {

@@ -98,6 +98,10 @@ public class RemotePDPProperties implements Validator {
 
     private Oauth2 oauth2 = new Oauth2();
 
+    // The X25519 public key of the PDP as a JWK file. When set, the secrets of each
+    // subscription are sealed to this key before they are sent.
+    private String sealTo = "";
+
     /**
      * OAuth2 client_credentials grant configuration. References a Spring Security
      * OAuth2 client registration declared

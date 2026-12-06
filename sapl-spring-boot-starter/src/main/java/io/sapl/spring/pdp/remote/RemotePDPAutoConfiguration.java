@@ -17,6 +17,11 @@
  */
 package io.sapl.spring.pdp.remote;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.ParseException;
+
 import javax.net.ssl.SSLException;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -27,6 +32,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository;
+
+import com.nimbusds.jose.jwk.OctetKeyPair;
 
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.pdp.remote.DelegatingBlockingPolicyDecisionPoint;
@@ -51,6 +58,7 @@ public class RemotePDPAutoConfiguration {
             ReactiveClientRegistrationRepository bean is available. \
             Add spring-boot-starter-oauth2-client to your dependencies and declare \
             the client registration via spring.security.oauth2.client.registration.%s.*""";
+    static final String ERROR_SEAL_TO_UNREADABLE                     = "The key file %s in io.sapl.pdp.remote.seal-to cannot be read: %s";
     static final String ERROR_UNSUPPORTED_REMOTE_PDP_CONNECTION_TYPE = "Unsupported remote PDP connection type: %s";
 
     static final String WARN_INSECURE_CREDENTIAL_TRANSPORT = "Sending remote PDP credentials over an unencrypted channel because 'allowInsecureHttp' is enabled. A network attacker on this hop can capture the credential and observe or forge authorization decisions. Do not use in production.";
@@ -90,7 +98,19 @@ public class RemotePDPAutoConfiguration {
         if (hasCredentials() && !isHttpsHost()) {
             builder.allowInsecureTransport();
         }
+        if (!configuration.getSealTo().isEmpty()) {
+            builder.sealSecretsWith(sealingKey());
+        }
         return builder.build();
+    }
+
+    private OctetKeyPair sealingKey() {
+        val keyFile = configuration.getSealTo();
+        try {
+            return OctetKeyPair.parse(Files.readString(Path.of(keyFile)));
+        } catch (IOException | ParseException e) {
+            throw new IllegalStateException(ERROR_SEAL_TO_UNREADABLE.formatted(keyFile, e.getMessage()), e);
+        }
     }
 
     private void applyHttpTls(RemoteHttpPolicyDecisionPointBuilder builder) throws SSLException {
@@ -145,6 +165,9 @@ public class RemotePDPAutoConfiguration {
         // the builder's own fail-closed guard is satisfied rather than throwing.
         if (hasCredentials() && !configuration.isTls() && !configuration.isIgnoreCertificates()) {
             builder.allowInsecureTransport();
+        }
+        if (!configuration.getSealTo().isEmpty()) {
+            builder.sealSecretsWith(sealingKey());
         }
         return builder.build();
     }
