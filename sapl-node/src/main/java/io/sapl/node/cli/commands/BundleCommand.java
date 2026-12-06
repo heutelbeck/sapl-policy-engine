@@ -1487,7 +1487,7 @@ public class BundleCommand {
                 && manifest.get("configurationId") instanceof TextValue(var configurationId)) {
             return configurationId;
         }
-        return "(none recorded; manifest predates SAPL 5.0.0)";
+        return "(none recorded, the manifest predates SAPL 5.0.0)";
     }
 
     private static String sealDocument(String jsonContent, OctetKeyPair recipientPublicKey) {

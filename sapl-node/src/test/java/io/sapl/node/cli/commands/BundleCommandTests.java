@@ -1184,7 +1184,7 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "unpack", "-b", bundleFile.toString(), "-o", outDir.toString());
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).contains("Configuration ID: (none recorded; manifest predates SAPL 5.0.0)");
+            assertThat(out.toString()).contains("Configuration ID: (none recorded, the manifest predates SAPL 5.0.0)");
             assertThat(outDir.resolve("test.sapl")).exists();
         }
 
@@ -1197,7 +1197,7 @@ class BundleCommandTests {
 
             assertThat(exitCode).isZero();
             assertThat(out.toString()).contains("Status: UNKNOWN (manifest predates SAPL 5.0.0 or is malformed)")
-                    .contains("Configuration ID: (none recorded; manifest predates SAPL 5.0.0)");
+                    .contains("Configuration ID: (none recorded, the manifest predates SAPL 5.0.0)");
         }
 
         private Path createLegacyBundle() throws IOException {
