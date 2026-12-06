@@ -123,7 +123,7 @@ sapl attributes delete --url http://localhost:8080 --token sapl_a1b2c3_secret --
 
 `read`, `list` and `count` print the answer of the API, or write it to the file of `--output`. `--url` defaults to the environment variable `SAPL_URL`, else to `http://localhost:8080`. `--basic-auth user:password` authenticates with HTTP Basic instead of a token. Without either, the environment variables `SAPL_BASIC_AUTH` and `SAPL_BEARER_TOKEN` apply.
 
-A command exits with `0` on success. It exits with `1` if the API rejects the request, finds no value, or cannot be reached, and prints the reason. It exits with `2` if the command line is invalid. `sapl attributes <command> --help` shows the options of a command and examples.
+A command exits with `0` on success. If the API answers `202`, the change waits for the database of the repository, and the command prints a warning on stderr, which `sapl -q attributes ...` leaves out. A command exits with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and prints the reason. It exits with `2` if the command line is invalid, for example a JSON option that is no JSON, or `write` with both `-f` and `--value`. `sapl attributes <command> --help` shows the options of a command and examples.
 
 ## Configuration
 

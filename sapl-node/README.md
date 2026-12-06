@@ -380,7 +380,7 @@ Options of every command:
   --output       File for the answer of read, list and count
 ```
 
-`write -f` takes a body of `/api/attributes/write` and applies all its operations in one transaction. `-f -` reads it from stdin. A command exits with `0` on success, with `1` if the API rejects the request, finds no value, or cannot be reached, and with `2` if the command line is invalid. The README of `sapl-attribute-api` describes the filter and every answer.
+`write -f` takes a body of `/api/attributes/write` and applies all its operations in one transaction. `-f -` reads it from stdin. A command exits with `0` on success, with `1` if a file cannot be read, the node cannot be reached, or the API rejects the request or finds no value, and with `2` if the command line is invalid. A change that waits for the database of the repository prints a warning on stderr, which `sapl -q attributes ...` leaves out. The README of `sapl-attribute-api` describes the filter and every answer.
 
 ```shell
 sapl attributes write --entity '"alice"' --name user.role --value '"admin"' --ttl 60

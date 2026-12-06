@@ -18,6 +18,7 @@
 package io.sapl.node.cli.commands;
 
 import java.io.IOException;
+import java.io.Serial;
 import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.util.Objects;
@@ -30,6 +31,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.ValueJsonMarshaller;
@@ -50,13 +52,14 @@ import reactor.netty.http.client.HttpClient;
  * is a POST with a JSON body to {@code /api/attributes/<operation>}.
  */
 @Command(exitCodeListHeading = "%nExit codes:%n", exitCodeList = { "0:The request succeeded.",
-        "1:The Attribute API rejected the request, found no value, or could not be reached.",
+        "1:A file could not be read, the node could not be reached, or the Attribute API rejected the request or found no value.",
         "2:The command line is invalid." })
 public abstract class BaseAttributeCommand implements Callable<Integer> {
 
-    static final String ERROR_NO_VALUE = "The address has no value.";
-    static final String ERROR_REJECTED = "The Attribute API answered %d: %s";
-    static final String WARN_PENDING   = "Warning: The database of the attribute repository cannot be reached. The change takes effect once it is back.";
+    static final String ERROR_NO_VALUE    = "The address has no value.";
+    static final String ERROR_REJECTED    = "The Attribute API answered %d: %s";
+    static final String ERROR_UNREACHABLE = "The node at %s cannot be reached. Run with -v for the cause.";
+    static final String WARN_PENDING      = "Warning: The database of the attribute repository cannot be reached. The change takes effect once it is back.";
 
     private static final String DEFAULT_URL = "http://localhost:8080";
 
@@ -82,9 +85,14 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
      * @return the answer of the Attribute API
      */
     ResponseEntity<String> send(String operation, String body) {
-        return Objects.requireNonNull(webClient.post().uri(resolvedURL() + "/api/attributes/" + operation)
-                .headers(authHeaders()).contentType(MediaType.APPLICATION_JSON).bodyValue(body)
-                .exchangeToMono(response -> response.toEntity(String.class)).block());
+        val url = resolvedURL();
+        try {
+            return Objects.requireNonNull(webClient.post().uri(url + "/api/attributes/" + operation)
+                    .headers(authHeaders()).contentType(MediaType.APPLICATION_JSON).bodyValue(body)
+                    .exchangeToMono(response -> response.toEntity(String.class)).block());
+        } catch (WebClientRequestException e) {
+            throw new NodeUnreachableException(ERROR_UNREACHABLE.formatted(url), e);
+        }
     }
 
     /**
@@ -123,6 +131,21 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
 
     private boolean quiet() {
         return spec.root().userObject() instanceof SaplNodeCli cli && cli.isQuiet();
+    }
+
+    /**
+     * The request did not reach the node: the connection was refused, timed out
+     * or failed its TLS handshake. The message names the node, the cause says
+     * why.
+     */
+    static final class NodeUnreachableException extends RuntimeException {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        NodeUnreachableException(String message, Throwable cause) {
+            super(message, cause);
+        }
     }
 
     /**

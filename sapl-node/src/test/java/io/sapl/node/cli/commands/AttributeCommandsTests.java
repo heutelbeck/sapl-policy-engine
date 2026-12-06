@@ -19,6 +19,7 @@ package io.sapl.node.cli.commands;
 
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_NO_VALUE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_REJECTED;
+import static io.sapl.node.cli.commands.BaseAttributeCommand.ERROR_UNREACHABLE;
 import static io.sapl.node.cli.commands.BaseAttributeCommand.WARN_PENDING;
 import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_AND_VALUE;
 import static io.sapl.node.cli.commands.WriteAttributeCommand.ERROR_FILE_NOT_JSON;
@@ -297,6 +298,16 @@ class AttributeCommandsTests {
         assertThat(cli.execute("-q", "attributes", "delete", "--url", api.url(), "--name", "user.role")).isZero();
         assertThat(api.requests()).hasSize(1);
         assertThat(err.toString()).doesNotContain(WARN_PENDING);
+    }
+
+    @Test
+    @DisplayName("a node that cannot be reached is an error that names the node")
+    void whenNodeUnreachableThenErrorNamesNode() {
+        val url = api.url();
+        api.close();
+
+        assertThat(run(new CountAttributeCommand())).isEqualTo(ERROR);
+        assertThat(err.toString()).contains(ERROR_UNREACHABLE.formatted(url));
     }
 
     @Test

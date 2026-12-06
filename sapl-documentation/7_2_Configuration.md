@@ -212,7 +212,7 @@ sapl attributes delete --url http://localhost:8080 --token sapl_a1b2c3_secret --
 sapl attributes write --url http://localhost:8080 --token sapl_a1b2c3_secret -f operations.json
 ```
 
-Every option that takes JSON, `--entity`, `--arguments`, `--value` and `--filter` included, must be exactly one JSON value. A text is written in quotes, so `--entity alice` is a usage error and `--entity '"alice"'` is the text `alice`. A usage error exits with `2` and sends nothing. A request the API rejects exits with `1`.
+Every option that takes JSON, `--entity`, `--arguments`, `--value` and `--filter` included, must be exactly one JSON value. A text is written in quotes, so `--entity alice` is a usage error and `--entity '"alice"'` is the text `alice`. A usage error exits with `2` and sends nothing. A request the API rejects, or a node that cannot be reached, exits with `1`. A change that waits for the database prints a warning on stderr, which `sapl -q attributes ...` leaves out.
 
 | Property | Type | Default | Description |
 |----------|------|---------|-------------|
