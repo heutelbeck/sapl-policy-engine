@@ -37,9 +37,7 @@ import static java.util.Collections.unmodifiableSortedMap;
  * {@code 1} equals {@code 1.0} and the order of the members of an object does
  * not matter.
  *
- * @param name the fully qualified attribute name, or {@code null} for any name
- * @param library the library of the attribute name, or {@code null} for any
- * library
+ * @param name the condition on the attribute name
  * @param entity the condition on the entity
  * @param arguments the arguments by their position, counted from zero
  * (defensively copied, ordered by position)
@@ -48,8 +46,7 @@ import static java.util.Collections.unmodifiableSortedMap;
  * @since 5.0.0
  */
 public record AttributeFilter(
-        @Nullable String name,
-        @Nullable String library,
+        @NonNull NameCondition name,
         @NonNull EntityCondition entity,
         @NonNull SortedMap<Integer, Value> arguments,
         @Nullable Integer argumentCount) {
@@ -57,32 +54,21 @@ public record AttributeFilter(
     static final String ERROR_ARGUMENT_COUNT_NEGATIVE = "The number of arguments of a filter must be at least zero.";
     static final String ERROR_ERROR_VALUE = "An error is no attribute value, so a filter cannot compare with one.";
     static final String ERROR_INVALID_LIBRARY = "The library of a filter must be a name without dots.";
-    static final String ERROR_NAME_AND_LIBRARY = "A filter has a name or a library, not both.";
     static final String ERROR_POSITION_BEYOND_COUNT = "A filter compares an argument at a position beyond its number of arguments.";
     static final String ERROR_POSITION_NEGATIVE = "The position of an argument of a filter must be at least zero.";
 
     /** The filter that selects every address. */
-    public static final AttributeFilter ALL = new AttributeFilter(null, null, EntityCondition.ANY, new TreeMap<>(),
-            null);
+    public static final AttributeFilter ALL = new AttributeFilter(NameCondition.ANY, EntityCondition.ANY,
+            new TreeMap<>(), null);
 
     /**
      * Checks the conditions and copies the arguments.
      *
-     * @throws IllegalArgumentException if the filter has a name and a library,
-     * an invalid name or library, an argument position or a number of arguments
-     * below zero, a position beyond the number of arguments, or compares with an
-     * error
+     * @throws IllegalArgumentException if the filter has an argument position
+     * or a number of arguments below zero, a position beyond the number of
+     * arguments, or compares with an error
      */
     public AttributeFilter {
-        if (name != null && library != null) {
-            throw new IllegalArgumentException(ERROR_NAME_AND_LIBRARY);
-        }
-        if (name != null) {
-            requireValidName(name);
-        }
-        if (library != null && (library.isEmpty() || library.contains("."))) {
-            throw new IllegalArgumentException(ERROR_INVALID_LIBRARY);
-        }
         if (argumentCount != null && argumentCount < 0) {
             throw new IllegalArgumentException(ERROR_ARGUMENT_COUNT_NEGATIVE);
         }
@@ -104,19 +90,32 @@ public record AttributeFilter(
     }
 
     /**
+     * @param name the condition on the attribute name
+     * @return this filter, selecting only addresses whose name meets it. It
+     * replaces the condition on the name this filter had.
+     */
+    public AttributeFilter withName(@NonNull NameCondition name) {
+        return new AttributeFilter(name, entity, arguments, argumentCount);
+    }
+
+    /**
      * @param name the fully qualified attribute name
-     * @return this filter, selecting only addresses with this name
+     * @return this filter, selecting only addresses with this name. It replaces
+     * the condition on the name this filter had.
+     * @throws IllegalArgumentException if the name is not fully qualified
      */
     public AttributeFilter withName(@NonNull String name) {
-        return new AttributeFilter(name, null, entity, arguments, argumentCount);
+        return withName(new NameCondition.Exactly(name));
     }
 
     /**
      * @param library the library of the attribute name
-     * @return this filter, selecting only addresses whose name is of this library
+     * @return this filter, selecting only addresses whose name is of this
+     * library. It replaces the condition on the name this filter had.
+     * @throws IllegalArgumentException if the library is empty or has a dot
      */
     public AttributeFilter withLibrary(@NonNull String library) {
-        return new AttributeFilter(null, library, entity, arguments, argumentCount);
+        return withName(new NameCondition.InLibrary(library));
     }
 
     /**
@@ -124,7 +123,7 @@ public record AttributeFilter(
      * @return this filter, selecting only addresses whose entity meets it
      */
     public AttributeFilter withEntity(@NonNull EntityCondition entity) {
-        return new AttributeFilter(name, library, entity, arguments, argumentCount);
+        return new AttributeFilter(name, entity, arguments, argumentCount);
     }
 
     /**
@@ -136,7 +135,7 @@ public record AttributeFilter(
     public AttributeFilter withArgument(int position, @NonNull Value value) {
         val withArgument = new TreeMap<>(arguments);
         withArgument.put(position, value);
-        return new AttributeFilter(name, library, entity, withArgument, argumentCount);
+        return new AttributeFilter(name, entity, withArgument, argumentCount);
     }
 
     /**
@@ -144,7 +143,7 @@ public record AttributeFilter(
      * @return this filter, selecting only addresses with this many arguments
      */
     public AttributeFilter withArgumentCount(int count) {
-        return new AttributeFilter(name, library, entity, arguments, count);
+        return new AttributeFilter(name, entity, arguments, count);
     }
 
     /**
@@ -152,15 +151,8 @@ public record AttributeFilter(
      * @return whether the address meets every condition of this filter
      */
     public boolean matches(@NonNull AttributeAddress address) {
-        return matchesName(address.name()) && entity.matches(address.entity())
+        return name.matches(address.name()) && entity.matches(address.entity())
                 && (argumentCount == null || address.arguments().size() == argumentCount) && matchesArguments(address);
-    }
-
-    private boolean matchesName(String addressName) {
-        if (name != null) {
-            return name.equals(addressName);
-        }
-        return library == null || addressName.startsWith(library + ".");
     }
 
     private boolean matchesArguments(AttributeAddress address) {
@@ -172,6 +164,74 @@ public record AttributeFilter(
             }
         }
         return true;
+    }
+
+    /**
+     * The condition of a filter on the attribute name of an address.
+     *
+     * @since 5.0.0
+     */
+    public sealed interface NameCondition {
+
+        /** Any name. */
+        NameCondition ANY = new Any();
+
+        /**
+         * @param name the fully qualified attribute name of an address
+         * @return whether the name meets the condition
+         */
+        boolean matches(@NonNull String name);
+
+        /** Any name. */
+        record Any() implements NameCondition {
+            @Override
+            public boolean matches(@NonNull String name) {
+                return true;
+            }
+        }
+
+        /**
+         * Exactly one fully qualified attribute name.
+         *
+         * @param name the name
+         */
+        record Exactly(@NonNull String name) implements NameCondition {
+
+            /**
+             * @throws IllegalArgumentException if the name is not fully qualified
+             */
+            public Exactly {
+                requireValidName(name);
+            }
+
+            @Override
+            public boolean matches(@NonNull String name) {
+                return this.name.equals(name);
+            }
+        }
+
+        /**
+         * The names of one library.
+         *
+         * @param library the library, the part of a name before its dot
+         */
+        record InLibrary(@NonNull String library) implements NameCondition {
+
+            /**
+             * @throws IllegalArgumentException if the library is empty or has a
+             * dot
+             */
+            public InLibrary {
+                if (library.isEmpty() || library.contains(".")) {
+                    throw new IllegalArgumentException(ERROR_INVALID_LIBRARY);
+                }
+            }
+
+            @Override
+            public boolean matches(@NonNull String name) {
+                return name.startsWith(library + ".");
+            }
+        }
     }
 
     /**

@@ -28,10 +28,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
-import lombok.val;
+import io.sapl.attributes.repository.AttributeFilter.NameCondition;
 
 import static io.sapl.attributes.repository.AttributeFilter.ALL;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +67,9 @@ class AttributeFilterTests {
                 arguments("a name", ALL.withName("user.clearance"), List.of(CLEARANCE_EU, CLEARANCE_US)),
                 arguments("a library", ALL.withLibrary("user"), List.of(ROLE_OF_ALICE, CLEARANCE_EU, CLEARANCE_US)),
                 arguments("a library is not a prefix of a library", ALL.withLibrary("use"), List.of()),
+                arguments("a later condition on the name replaces the earlier",
+                        ALL.withName("user.clearance").withLibrary("site"), List.of(SITE_MODE, SITE_MODE_ZONE)),
+                arguments("any name after a name", ALL.withName("user.role").withName(NameCondition.ANY), ADDRESSES),
                 arguments("environment attributes only", ALL.withEntity(EntityCondition.ENVIRONMENT),
                         List.of(SITE_MODE, SITE_MODE_ZONE)),
                 arguments("an entity", ALL.withEntity(new EntityCondition.EqualTo(Value.of("alice"))),
@@ -87,6 +91,13 @@ class AttributeFilterTests {
     }
 
     @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "role", "user.role.extra", "" })
+    @DisplayName("a name that is not fully qualified is rejected")
+    void whenNameNotQualifiedThenRejected(String name) {
+        assertThatThrownBy(() -> ALL.withName(name)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest(name = "{0}")
     @MethodSource("invalidFilters")
     @DisplayName("a filter that cannot select consistently is rejected")
     void whenFilterInvalidThenRejected(String description, Supplier<AttributeFilter> filter, String message) {
@@ -94,12 +105,7 @@ class AttributeFilterTests {
     }
 
     static Stream<Arguments> invalidFilters() {
-        val noArguments = new TreeMap<Integer, Value>();
         return Stream.of(
-                arguments("a name and a library",
-                        (Supplier<AttributeFilter>) () -> new AttributeFilter("user.role", "user", EntityCondition.ANY,
-                                noArguments, null),
-                        AttributeFilter.ERROR_NAME_AND_LIBRARY),
                 arguments("a library with a dot", (Supplier<AttributeFilter>) () -> ALL.withLibrary("user.role"),
                         AttributeFilter.ERROR_INVALID_LIBRARY),
                 arguments("a negative position", (Supplier<AttributeFilter>) () -> ALL.withArgument(-1, Value.of(1)),

@@ -23,6 +23,7 @@ import static io.sapl.attributeapi.attributes.service.AttributeApiService.Outcom
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_ARGUMENTS_LIMIT;
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_ARGUMENT_POSITION;
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_ENTITY_AND_ENVIRONMENT;
+import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NAME_AND_LIBRARY;
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_MISSING_MEMBER;
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NOT_AN_ARRAY;
 import static io.sapl.attributeapi.attributes.service.RequestReader.ERROR_NOT_AN_OBJECT;
@@ -290,7 +291,7 @@ class AttributeApiServiceTests {
                     arguments("{\"nam\": \"sapl.attribute\"}", ERROR_UNKNOWN_MEMBER.formatted("nam")),
                     arguments("{\"name\": 42}", ERROR_NOT_A_TEXT.formatted("name")),
                     arguments("{\"library\": 42}", ERROR_NOT_A_TEXT.formatted("library")),
-                    arguments("{\"name\": \"sapl.attribute\", \"library\": \"sapl\"}", null),
+                    arguments("{\"name\": \"sapl.attribute\", \"library\": \"sapl\"}", ERROR_NAME_AND_LIBRARY),
                     arguments("{\"library\": \"sapl.\"}", null),
                     arguments("{\"entity\": 1, \"environment\": true}", ERROR_ENTITY_AND_ENVIRONMENT),
                     arguments("{\"environment\": 1}", ERROR_NOT_A_BOOLEAN.formatted("environment")),

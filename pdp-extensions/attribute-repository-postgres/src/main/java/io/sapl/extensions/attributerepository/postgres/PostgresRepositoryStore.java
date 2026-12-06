@@ -43,6 +43,7 @@ import org.postgresql.PGConnection;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
+import io.sapl.attributes.repository.AttributeFilter.NameCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
@@ -731,16 +732,21 @@ public final class PostgresRepositoryStore implements RepositoryStore {
         static Selection of(AttributeFilter filter) {
             val conditions = new StringBuilder();
             val parameters = new ArrayList<Object>();
-            if (filter.name() != null) {
-                conditions.append(PostgresSchema.NAME_IS);
-                parameters.add(filter.name());
+            switch (filter.name()) {
+            case NameCondition.Any ignored            -> {
+                // every name
             }
-            if (filter.library() != null) {
+            case NameCondition.Exactly(var name)      -> {
+                conditions.append(PostgresSchema.NAME_IS);
+                parameters.add(name);
+            }
+            case NameCondition.InLibrary(var library) -> {
                 // The names of a library lie from "library." to before "library/",
                 // since '/' follows '.' and a name holds neither.
                 conditions.append(PostgresSchema.NAME_FROM_TO);
-                parameters.add(filter.library() + ".");
-                parameters.add(filter.library() + "/");
+                parameters.add(library + ".");
+                parameters.add(library + "/");
+            }
             }
             switch (filter.entity()) {
             case EntityCondition.Any ignored         -> {

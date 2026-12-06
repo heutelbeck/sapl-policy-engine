@@ -38,6 +38,7 @@ import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
+import io.sapl.attributes.repository.AttributeFilter.NameCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
@@ -56,6 +57,7 @@ final class RequestReader {
     static final String ERROR_ARGUMENT_POSITION      = "The argument position '%s' must be a whole number of at least zero.";
     static final String ERROR_BODY_NOT_JSON          = "The body of the request is no JSON: %s";
     static final String ERROR_ENTITY_AND_ENVIRONMENT = "A filter selects either an entity or the environment, not both.";
+    static final String ERROR_NAME_AND_LIBRARY       = "A filter selects either a name or a library, not both.";
     static final String ERROR_MISSING_MEMBER         = "The member '%s' is missing.";
     static final String ERROR_NOT_AN_ARRAY           = "The member '%s' must be an array.";
     static final String ERROR_NOT_AN_OBJECT          = "The %s must be an object.";
@@ -208,8 +210,6 @@ final class RequestReader {
         }
         val object = object(required(request, FILTER_MEMBER), FILTER);
         allowOnly(object, FILTER_MEMBERS);
-        val name          = object.containsKey(NAME_MEMBER) ? text(object, NAME_MEMBER) : null;
-        val library       = object.containsKey(LIBRARY_MEMBER) ? text(object, LIBRARY_MEMBER) : null;
         val arguments     = new TreeMap<Integer, Value>();
         val argumentCount = object.containsKey(ARGUMENT_COUNT_MEMBER)
                 ? (int) wholeNumber(object, ARGUMENT_COUNT_MEMBER, 0, Integer.MAX_VALUE, 0)
@@ -219,7 +219,20 @@ final class RequestReader {
                 arguments.put(position(argument.getKey()), argument.getValue());
             }
         }
-        return new AttributeFilter(name, library, entityCondition(object), arguments, argumentCount);
+        return new AttributeFilter(nameCondition(object), entityCondition(object), arguments, argumentCount);
+    }
+
+    private static NameCondition nameCondition(ObjectValue filter) {
+        if (filter.containsKey(NAME_MEMBER) && filter.containsKey(LIBRARY_MEMBER)) {
+            throw new IllegalArgumentException(ERROR_NAME_AND_LIBRARY);
+        }
+        if (filter.containsKey(LIBRARY_MEMBER)) {
+            return new NameCondition.InLibrary(text(filter, LIBRARY_MEMBER));
+        }
+        if (filter.containsKey(NAME_MEMBER)) {
+            return new NameCondition.Exactly(text(filter, NAME_MEMBER));
+        }
+        return NameCondition.ANY;
     }
 
     private static EntityCondition entityCondition(ObjectValue object) {

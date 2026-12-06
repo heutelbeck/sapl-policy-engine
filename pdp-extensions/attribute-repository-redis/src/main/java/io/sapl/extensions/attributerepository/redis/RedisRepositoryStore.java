@@ -42,6 +42,7 @@ import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
+import io.sapl.attributes.repository.AttributeFilter.NameCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
@@ -335,13 +336,11 @@ public final class RedisRepositoryStore implements RepositoryStore {
      * those of a library before the library and '/'.
      */
     private static String[] rangeOf(AttributeFilter filter) {
-        if (filter.name() != null) {
-            return new String[] { "[" + filter.name() + "\0", "(" + filter.name() + "\u0001" };
-        }
-        if (filter.library() != null) {
-            return new String[] { "[" + filter.library() + ".", "(" + filter.library() + "/" };
-        }
-        return new String[] { "-", "+" };
+        return switch (filter.name()) {
+        case NameCondition.Any ignored            -> new String[] { "-", "+" };
+        case NameCondition.Exactly(var name)      -> new String[] { "[" + name + "\0", "(" + name + "\u0001" };
+        case NameCondition.InLibrary(var library) -> new String[] { "[" + library + ".", "(" + library + "/" };
+        };
     }
 
     private static boolean selectedByRangeAlone(AttributeFilter filter) {

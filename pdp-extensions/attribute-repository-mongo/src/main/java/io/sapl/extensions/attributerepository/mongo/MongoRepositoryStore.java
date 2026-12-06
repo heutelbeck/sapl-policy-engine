@@ -59,6 +59,7 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.attributes.repository.AttributeAddress;
 import io.sapl.attributes.repository.AttributeFilter;
 import io.sapl.attributes.repository.AttributeFilter.EntityCondition;
+import io.sapl.attributes.repository.AttributeFilter.NameCondition;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeValue;
 import io.sapl.attributes.repository.AttributeOperation.Put;
@@ -401,14 +402,17 @@ public final class MongoRepositoryStore implements RepositoryStore {
     private static Bson selection(String pdpId, AttributeFilter filter) {
         val conditions = new ArrayList<Bson>();
         conditions.add(Filters.eq(ID_PDP_ID, pdpId));
-        if (filter.name() != null) {
-            conditions.add(Filters.eq(NAME, filter.name()));
+        switch (filter.name()) {
+        case NameCondition.Any ignored            -> {
+            // every name
         }
-        if (filter.library() != null) {
+        case NameCondition.Exactly(var name)      -> conditions.add(Filters.eq(NAME, name));
+        case NameCondition.InLibrary(var library) -> {
             // The names of a library lie from "library." to before "library/",
             // since '/' follows '.' and a name holds neither.
-            conditions.add(Filters.gte(NAME, filter.library() + "."));
-            conditions.add(Filters.lt(NAME, filter.library() + "/"));
+            conditions.add(Filters.gte(NAME, library + "."));
+            conditions.add(Filters.lt(NAME, library + "/"));
+        }
         }
         switch (filter.entity()) {
         case EntityCondition.Any ignored         -> {
