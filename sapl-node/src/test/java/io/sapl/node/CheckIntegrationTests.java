@@ -68,15 +68,28 @@ class CheckIntegrationTests extends AbstractCliIntegrationTests {
         }
 
         @Test
-        @DisplayName("policy with obligation exits with code 4")
-        void whenPolicyWithObligationThenExitCode4() throws IOException {
+        @DisplayName("policy with obligation exits with code 5")
+        void whenPolicyWithObligationThenExitCode5() throws IOException {
             Files.writeString(policyDir.resolve("test.sapl"),
                     "policy \"with-obligation\" permit obligation \"log-access\"");
 
             val exitCode = SaplNodeApplication.run(new String[] { "check", "--dir", policyDir.toString(), "-s",
                     "\"alice\"", "-a", "\"read\"", "-r", "\"document\"" });
 
-            assertThat(exitCode).isEqualTo(4);
+            assertThat(exitCode).isEqualTo(5);
+        }
+
+        @Test
+        @DisplayName("an invalid command line exits with 2, which no decision uses")
+        void whenSubscriptionNoJsonThenUsageErrorDistinctFromDecisions() throws IOException {
+            Files.writeString(policyDir.resolve("test.sapl"), "policy \"deny all\" deny");
+
+            val usageError = SaplNodeApplication.run(new String[] { "check", "--dir", policyDir.toString(), "-s",
+                    "alice", "-a", "\"read\"", "-r", "\"document\"" });
+            val deny       = SaplNodeApplication.run(new String[] { "check", "--dir", policyDir.toString(), "-s",
+                    "\"alice\"", "-a", "\"read\"", "-r", "\"document\"" });
+
+            assertThat(usageError).isEqualTo(2).isNotEqualTo(deny);
         }
 
     }

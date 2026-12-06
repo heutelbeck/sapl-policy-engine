@@ -81,7 +81,7 @@ Tests:  2 passed, 2 total
 Time:   20ms
 ```
 
-Exit codes encode the result: `0` for all tests passed, `2` for failures, `3` for quality gate not met (see [Coverage](../5_9_Coverage/)).
+Exit codes encode the result: `0` for all tests passed, `1` for an error, `2` for an invalid command line, `3` for failures, `4` for quality gate not met (see [Coverage](../5_9_Coverage/)).
 
 ### CI/CD Integration
 

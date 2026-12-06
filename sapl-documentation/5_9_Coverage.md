@@ -20,7 +20,7 @@ Tests verify that policies behave correctly for specific scenarios, but they do 
 
 ### CLI Coverage
 
-The `sapl test` command collects coverage data, generates reports, and optionally enforces minimum thresholds. When a threshold is not met, the command exits with code `3`. This makes `sapl test` a quality gate for policy code in any CI pipeline.
+The `sapl test` command collects coverage data, generates reports, and optionally enforces minimum thresholds. When a threshold is not met, the command exits with code `4`. This makes `sapl test` a quality gate for policy code in any CI pipeline.
 
 Run tests with coverage thresholds:
 
@@ -48,8 +48,9 @@ A threshold of `0` disables the check. Any value from `1` to `100` enforces that
 |------|-----------------------------------------------------------|
 | `0`  | All tests passed and quality gate met (if configured)     |
 | `1`  | Error during test execution (I/O, parse errors)           |
-| `2`  | One or more tests failed                                  |
-| `3`  | Tests passed but coverage is below the required threshold |
+| `2`  | Invalid command line                                      |
+| `3`  | One or more tests failed                                  |
+| `4`  | Tests passed but coverage is below the required threshold |
 
 #### Reports
 

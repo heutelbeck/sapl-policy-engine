@@ -170,8 +170,8 @@ class TestCommandTests {
         }
 
         @Test
-        @DisplayName("failing tests return exit code 2")
-        void whenTestsFailThenExitCode2(@TempDir Path tempDir) throws Exception {
+        @DisplayName("failing tests return exit code 3")
+        void whenTestsFailThenExitCode3(@TempDir Path tempDir) throws Exception {
             Files.writeString(tempDir.resolve("greet.sapl"), POLICY);
             Files.writeString(tempDir.resolve("greet.sapltest"), TEST_FAILING);
 
@@ -181,7 +181,7 @@ class TestCommandTests {
             val exitCode = cmd.execute("--dir", tempDir.toString(), "--output", tempDir.resolve("coverage").toString(),
                     "--no-html");
 
-            assertThat(exitCode).isEqualTo(2);
+            assertThat(exitCode).isEqualTo(3);
             assertThat(out.toString()).contains("FAIL", "1 failed");
         }
 
@@ -253,8 +253,8 @@ class TestCommandTests {
         }
 
         @Test
-        @DisplayName("quality gate not met returns exit code 3")
-        void whenQualityGateNotMetThenExitCode3(@TempDir Path tempDir) throws Exception {
+        @DisplayName("quality gate not met returns exit code 4")
+        void whenQualityGateNotMetThenExitCode4(@TempDir Path tempDir) throws Exception {
             Files.writeString(tempDir.resolve("greet.sapl"), POLICY);
             Files.writeString(tempDir.resolve("greet.sapltest"), TEST_PASSING);
 
@@ -264,13 +264,13 @@ class TestCommandTests {
             val exitCode = cmd.execute("--dir", tempDir.toString(), "--output", tempDir.resolve("coverage").toString(),
                     "--no-html", "--branch-coverage-ratio", "100");
 
-            assertThat(exitCode).isEqualTo(3);
+            assertThat(exitCode).isEqualTo(4);
             assertThat(err.toString()).contains("Quality gate not met");
         }
 
         @Test
         @DisplayName("test failures take precedence over quality gate")
-        void whenTestsFailAndQualityGateNotMetThenExitCode2(@TempDir Path tempDir) throws Exception {
+        void whenTestsFailAndQualityGateNotMetThenExitCode3(@TempDir Path tempDir) throws Exception {
             Files.writeString(tempDir.resolve("greet.sapl"), POLICY);
             Files.writeString(tempDir.resolve("greet.sapltest"), TEST_FAILING);
 
@@ -280,7 +280,15 @@ class TestCommandTests {
             val exitCode = cmd.execute("--dir", tempDir.toString(), "--output", tempDir.resolve("coverage").toString(),
                     "--no-html", "--branch-coverage-ratio", "100");
 
-            assertThat(exitCode).isEqualTo(2);
+            assertThat(exitCode).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("an invalid command line returns exit code 2, which no test result uses")
+        void whenOptionUnknownThenExitCode2(@TempDir Path tempDir) {
+            val cmd = newCommand(new StringWriter(), new StringWriter());
+
+            assertThat(cmd.execute("--dir", tempDir.toString(), "--no-such-option")).isEqualTo(2);
         }
 
         @Test

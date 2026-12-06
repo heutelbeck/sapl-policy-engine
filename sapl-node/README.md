@@ -303,7 +303,7 @@ Options:
 
 ### bundle verify
 
-Verify a signed bundle against an Ed25519 public key. Exit code 0 on success, 1 on failure.
+Verify a signed bundle against an Ed25519 public key. Exit code 0 on success, 1 on failure, 2 for an invalid command line.
 
 ```
 sapl bundle verify -b <file> -k <key> [options]

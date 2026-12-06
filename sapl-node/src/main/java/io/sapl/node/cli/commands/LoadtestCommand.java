@@ -78,7 +78,8 @@ import java.util.concurrent.Callable;
     exitCodeListHeading = "%nExit Codes:%n",
     exitCodeList = {
         " 0:Load test completed successfully",
-        " 1:Error during load test"
+        " 1:Error during load test",
+        " 2:Invalid command line"
     },
     footerHeading = "%nExamples:%n",
     footer = { """

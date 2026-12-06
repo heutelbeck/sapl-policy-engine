@@ -42,11 +42,12 @@ import static io.sapl.node.cli.support.PdpSetup.ERROR_REMOTE_CONNECTION;
  * <ul>
  * <li>0: simple PERMIT (no obligations, no resource transformation)</li>
  * <li>1: error during evaluation</li>
- * <li>2: DENY</li>
- * <li>3: NOT_APPLICABLE</li>
- * <li>4: INDETERMINATE, or PERMIT with obligations/resource
+ * <li>2: invalid command line</li>
+ * <li>3: DENY</li>
+ * <li>4: NOT_APPLICABLE</li>
+ * <li>5: INDETERMINATE, or PERMIT with obligations/resource
  * transformation</li>
- * <li>5: SUSPEND</li>
+ * <li>6: SUSPEND</li>
  * </ul>
  */
 // @formatter:off
@@ -68,10 +69,11 @@ import static io.sapl.node.cli.support.PdpSetup.ERROR_REMOTE_CONNECTION;
     exitCodeList = {
         " 0:PERMIT without obligations or resource transformation",
         " 1:Error during evaluation",
-        " 2:DENY",
-        " 3:NOT_APPLICABLE (no matching policy)",
-        " 4:INDETERMINATE, or PERMIT with obligations/resource transformation",
-        " 5:SUSPEND"
+        " 2:Invalid command line",
+        " 3:DENY",
+        " 4:NOT_APPLICABLE (no matching policy)",
+        " 5:INDETERMINATE, or PERMIT with obligations/resource transformation",
+        " 6:SUSPEND"
     },
     footerHeading = "%nExamples:%n",
     footer = { """
@@ -127,11 +129,11 @@ public class CheckCommand implements Callable<Integer> {
 
     public static int toExitCode(AuthorizationDecision decision) {
         return switch (decision.decision()) {
-        case PERMIT         -> isSimplePermit(decision) ? 0 : 4;
-        case DENY           -> 2;
-        case NOT_APPLICABLE -> 3;
-        case INDETERMINATE  -> 4;
-        case SUSPEND        -> 5;
+        case PERMIT         -> isSimplePermit(decision) ? 0 : 5;
+        case DENY           -> 3;
+        case NOT_APPLICABLE -> 4;
+        case INDETERMINATE  -> 5;
+        case SUSPEND        -> 6;
         };
     }
 

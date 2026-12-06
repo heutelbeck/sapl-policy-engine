@@ -71,8 +71,9 @@ import java.util.stream.Stream;
     exitCodeList = {
         " 0:All tests passed (and quality gate met, if configured)",
         " 1:Error during test execution (I/O, parse errors)",
-        " 2:One or more tests failed",
-        " 3:Quality gate not met (tests passed but coverage below threshold)"
+        " 2:Invalid command line",
+        " 3:One or more tests failed",
+        " 4:Quality gate not met (tests passed but coverage below threshold)"
     },
     footerHeading = "%nExamples:%n",
     footer = { """
@@ -209,7 +210,7 @@ public class TestCommand implements Callable<Integer> {
         generateReports(coverage, err);
 
         if (results.errors() > 0 || !results.allPassed()) {
-            return 2;
+            return 3;
         }
 
         return checkQualityGate(coverage, out, err);
@@ -437,7 +438,7 @@ public class TestCommand implements Callable<Integer> {
             return 0;
         }
         err.println(ERROR_QUALITY_GATE_FAILED);
-        return 3;
+        return 4;
     }
 
     private static boolean checkThreshold(String label, double actual, double required, boolean color,
