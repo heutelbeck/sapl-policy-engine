@@ -30,6 +30,7 @@ import io.sapl.node.cli.commands.DecideCommand;
 import io.sapl.node.cli.commands.DecideOnceCommand;
 import io.sapl.node.cli.commands.GenerateCredentialsCommand;
 import io.sapl.node.cli.commands.LoadtestCommand;
+import io.sapl.node.cli.commands.SecretsCommand;
 import io.sapl.node.cli.commands.ServerCommand;
 import io.sapl.node.cli.commands.TestCommand;
 import org.slf4j.Logger;
@@ -87,7 +88,7 @@ import picocli.CommandLine.IVersionProvider;
           application.yml     Server configuration (in config/ or working directory)
         """ },
     subcommands = {
-        ServerCommand.class, BundleCommand.class, CheckCommand.class,
+        ServerCommand.class, BundleCommand.class, SecretsCommand.class, CheckCommand.class,
         DecideCommand.class, DecideOnceCommand.class, GenerateCredentialsCommand.class,
         TestCommand.class, BenchmarkCommand.class,
         LoadtestCommand.class, AttributesCommand.class

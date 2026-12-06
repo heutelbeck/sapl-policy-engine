@@ -110,6 +110,20 @@
     "allDeclaredFields": true
   },
   {
+    "name": "io.sapl.node.cli.commands.SecretsCommand",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "name": "io.sapl.node.cli.commands.SecretsCommand$Seal",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
     "name": "io.sapl.node.cli.commands.ServerCommand",
     "allDeclaredConstructors": true,
     "allPublicConstructors": true,
