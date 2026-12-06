@@ -101,7 +101,7 @@ public final class RepositoryCallbacks {
         }
         try {
             listener.get().onChange(changes);
-        } catch (Throwable e) { // NOSONAR foreign code must not stop the worker, an Error included
+        } catch (Throwable e) { // foreign code must not stop the worker, an Error included
             logContained(listenerFailureLog, ERROR_LISTENER_THREW, e);
         }
         // The listener may have left the flag set. The next foreign code must not see it.
@@ -163,7 +163,7 @@ public final class RepositoryCallbacks {
     public void logContained(RateLimitedLogger failureLog, String message, Throwable failure) {
         try {
             failureLog.error(message, failure);
-        } catch (Throwable unloggable) { // NOSONAR logging a foreign failure must not stop the worker either
+        } catch (Throwable unloggable) { // logging a foreign failure must not stop the worker either
             logWithoutFailure(message);
         }
     }
@@ -176,7 +176,7 @@ public final class RepositoryCallbacks {
     public void logWithoutFailure(String message) {
         try {
             log.error(message);
-        } catch (Throwable ignored) { // NOSONAR a failing log backend has nowhere left to be reported
+        } catch (Throwable ignored) { // a failing log backend has nowhere left to be reported
             // Deliberately empty.
         }
     }
@@ -184,7 +184,7 @@ public final class RepositoryCallbacks {
     private <T> void callContained(Consumer<T> callback, T result) {
         try {
             callback.accept(result);
-        } catch (Throwable e) { // NOSONAR foreign code must not stop the worker or escape to the caller
+        } catch (Throwable e) { // foreign code must not stop the worker or escape to the caller
             logContained(callbackFailureLog, ERROR_CALLBACK_THREW, e);
         }
     }

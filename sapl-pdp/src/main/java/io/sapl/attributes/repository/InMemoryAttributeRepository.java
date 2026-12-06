@@ -252,7 +252,7 @@ public final class InMemoryAttributeRepository implements AttributeRepository, A
                 return false;
             }
             }
-        } catch (Throwable e) { // NOSONAR the worker must outlive every failure, an Error included
+        } catch (Throwable e) { // the worker must outlive every failure, an Error included
             callbacks.logContained(jobFailureLog, ERROR_JOB_FAILED, e);
             return !(job instanceof Close);
         }
