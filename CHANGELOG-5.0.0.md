@@ -98,4 +98,5 @@
 - The local `sapl` commands load the same libraries and PIPs as the server.
 - Applications with an embedded PDP read JSON values at the limits of the value model.
 - Error messages are whole sentences.
+- The API reference of the Attribute API describes the plain text reason of a refused request, the answers without a body and the JSON of a read, list and count, without the Java type `JsonNode`.
 - Native executables use GraalVM Community. GeoTools and spatial4j are no longer needed.
