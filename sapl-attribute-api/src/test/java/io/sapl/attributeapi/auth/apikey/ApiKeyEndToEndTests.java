@@ -29,8 +29,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -57,32 +56,36 @@ class ApiKeyEndToEndTests {
     @Test
     @DisplayName("Valid API key authenticates and can publish and read an attribute")
     void whenApiKeyValidThenPublishAndRead() throws Exception {
-        mockMvc.perform(put("/api/attributes/sapl.apikey").header(HttpHeaders.AUTHORIZATION, VALID_KEY_HEADER)
+        mockMvc.perform(post("/api/attributes/write").header(HttpHeaders.AUTHORIZATION, VALID_KEY_HEADER)
                 .contentType(MediaType.APPLICATION_JSON).content("""
-                        { "value": "test_apikey", "ttl": 60 }
+                        { "operations": [{ "name": "sapl.apikey", "value": "test_apikey", "ttl": 60 }] }
                         """)).andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/attributes/sapl.apikey").header(HttpHeaders.AUTHORIZATION, VALID_KEY_HEADER))
+        mockMvc.perform(post("/api/attributes/read").header(HttpHeaders.AUTHORIZATION, VALID_KEY_HEADER)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"sapl.apikey\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").value("test_apikey"));
     }
 
     @Test
     @DisplayName("Unknown API key is rejected")
     void whenApiKeyIsUnknownThenReject() throws Exception {
-        mockMvc.perform(get("/api/attributes/sapl.apikey").header(HttpHeaders.AUTHORIZATION, UNKNOWN_KEY_HEADER))
+        mockMvc.perform(post("/api/attributes/read").header(HttpHeaders.AUTHORIZATION, UNKNOWN_KEY_HEADER)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"sapl.apikey\"}"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     @DisplayName("Missing Authorization header is rejected")
     void whenAuthorizationHeaderIsMissingThenReject() throws Exception {
-        mockMvc.perform(get("/api/attributes/sapl.apikey")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"sapl.apikey\"}")).andExpect(status().isUnauthorized());
     }
 
     @Test
     @DisplayName("Authorization header without the sapl_ API key prefix is rejected")
     void whenApiKeyPrefixIsWrongThenReject() throws Exception {
-        mockMvc.perform(get("/api/attributes/sapl.apikey").header(HttpHeaders.AUTHORIZATION, "Bearer sometoken"))
+        mockMvc.perform(post("/api/attributes/read").header(HttpHeaders.AUTHORIZATION, "Bearer sometoken")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"sapl.apikey\"}"))
                 .andExpect(status().isUnauthorized());
     }
 }

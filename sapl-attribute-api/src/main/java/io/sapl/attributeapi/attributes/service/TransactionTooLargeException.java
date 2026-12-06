@@ -15,17 +15,23 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.sapl.attributeapi.attributes.dto;
+package io.sapl.attributeapi.attributes.service;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-import tools.jackson.databind.JsonNode;
+import java.io.Serial;
 
 /**
- * The attribute publish request that is used in the HTTP body.
+ * The attribute repository can never store a change, because it is too large.
+ * Sending it again does not help.
  */
-public record AttributePublishRequest(
-        @Schema(description = DESC_TTL, example = "600") Long ttl,
-        @Schema(description = DESC_VALUE, type = "string", example = "IT") JsonNode value) {
-    private static final String DESC_VALUE = "The value to publish or update the attribute as a JSON literal.";
-    private static final String DESC_TTL = "The time to live (TTL) in seconds for the attribute. If not set, the attribute's lifetime is unlimited.";
+public class TransactionTooLargeException extends RuntimeException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    /**
+     * @param message what was too large
+     */
+    public TransactionTooLargeException(String message) {
+        super(message);
+    }
 }

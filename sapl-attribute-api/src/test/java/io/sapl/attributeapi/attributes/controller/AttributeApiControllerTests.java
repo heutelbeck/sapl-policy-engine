@@ -17,22 +17,21 @@
  */
 package io.sapl.attributeapi.attributes.controller;
 
+import static io.sapl.attributeapi.attributes.controller.AttributeApiController.ERROR_BODY_UNREADABLE;
 import static io.sapl.attributeapi.attributes.controller.AttributeApiController.ERROR_UNEXPECTED;
 import static io.sapl.attributeapi.attributes.controller.AttributeApiController.RETRY_AFTER;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -48,13 +48,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.RequestBuilder;
 
 import io.sapl.attributeapi.attributes.service.AttributeApiService;
 import io.sapl.attributeapi.attributes.service.AttributeApiService.Outcome;
+import io.sapl.attributeapi.attributes.service.TransactionTooLargeException;
 import io.sapl.attributes.repository.AttributeRepositoryUnavailableException;
 import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import lombok.val;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 @WebMvcTest(AttributeApiController.class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -62,7 +63,11 @@ import lombok.val;
 @DisplayName("AttributeApiController")
 class AttributeApiControllerTests {
 
-    private static final String NAME        = "sapl.test";
+    private static final String PDP_ID      = "tenant";
+    private static final String BODY        = """
+            {"name": "sapl.test"}""";
+    private static final String INVALID     = "The member 'surplus' is unknown here.";
+    private static final String TOO_LARGE   = "The change is too large for the attribute repository to store.";
     private static final String UNAVAILABLE = "The attribute repository is closed.";
 
     @Autowired
@@ -76,14 +81,15 @@ class AttributeApiControllerTests {
 
     @ParameterizedTest(name = "{0} answers {1} when the change is {0}")
     @MethodSource("outcomes")
-    @DisplayName("a change answers 204 once it took effect and 202 while it waits for the database")
+    @DisplayName("a write and a delete answer 204 once they took effect and 202 while they wait for the database")
     void whenChangeThenStatusOfItsOutcome(Outcome outcome, int status) throws Exception {
-        when(service.publish(isNull(), eq(NAME), any(), any(), any())).thenReturn(outcome);
-        when(service.delete(isNull(), eq(NAME), any(), any())).thenReturn(outcome);
-        when(service.patchBatchChange(any(), anyList())).thenReturn(outcome);
+        when(tenantResolver.resolve()).thenReturn(PDP_ID);
+        when(service.write(PDP_ID, BODY)).thenReturn(outcome);
+        when(service.delete(PDP_ID, BODY)).thenReturn(outcome);
 
-        for (val request : changes()) {
-            mockMvc.perform(request).andExpect(status().is(status));
+        for (val path : List.of("/api/attributes/write", "/api/attributes/delete")) {
+            mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(BODY))
+                    .andExpect(status().is(status));
         }
     }
 
@@ -92,12 +98,74 @@ class AttributeApiControllerTests {
     }
 
     @Test
+    @DisplayName("a read answers the bare value of the PDP id of the caller")
+    void whenReadThenBareValue() throws Exception {
+        when(tenantResolver.resolve()).thenReturn(PDP_ID);
+        when(service.read(PDP_ID, BODY)).thenReturn(JsonNodeFactory.instance.stringNode("x"));
+
+        mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isOk()).andExpect(content().json("\"x\""));
+    }
+
+    @Test
+    @DisplayName("a list and a count without a body take all values")
+    void whenListOrCountWithoutBodyThenAll() throws Exception {
+        when(tenantResolver.resolve()).thenReturn(PDP_ID);
+        when(service.list(PDP_ID, null)).thenReturn(List.of());
+        when(service.count(PDP_ID, null)).thenReturn(7L);
+
+        mockMvc.perform(post("/api/attributes/list")).andExpect(status().isOk()).andExpect(content().json("[]"));
+        mockMvc.perform(post("/api/attributes/count")).andExpect(status().isOk()).andExpect(content().string("7"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "read", "write", "delete", "list", "count" })
+    @DisplayName("an invalid request answers 400 with the reason")
+    void whenRequestInvalidThenBadRequestWithReason(String operation) throws Exception {
+        when(service.read(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
+        when(service.write(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
+        when(service.delete(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
+        when(service.list(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
+        when(service.count(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
+
+        mockMvc.perform(post("/api/attributes/" + operation).contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isBadRequest()).andExpect(content().string(INVALID));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { "read", "write", "delete" })
+    @DisplayName("a read, a write or a delete without a body answers 400 and reaches no repository")
+    void whenBodyMissingThenBadRequest(String operation) throws Exception {
+        mockMvc.perform(post("/api/attributes/" + operation)).andExpect(status().isBadRequest())
+                .andExpect(content().string(ERROR_BODY_UNREADABLE));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    @DisplayName("an address without a value answers 404")
+    void whenNoValueThenNotFound() throws Exception {
+        when(service.read(any(), eq(BODY))).thenThrow(new NoSuchElementException());
+
+        mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("a change too large to ever be stored answers 413, so that the caller does not try again")
+    void whenTooLargeThenContentTooLarge() throws Exception {
+        when(service.write(any(), eq(BODY))).thenThrow(new TransactionTooLargeException(TOO_LARGE));
+
+        mockMvc.perform(post("/api/attributes/write").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isContentTooLarge()).andExpect(content().string(TOO_LARGE));
+    }
+
+    @Test
     @DisplayName("an unavailable repository answers 503 with its message and when to try again")
     void whenRepositoryUnavailableThenServiceUnavailableWithRetryAfter() throws Exception {
-        when(service.get(isNull(), eq(NAME), any(), any()))
-                .thenThrow(new AttributeRepositoryUnavailableException(UNAVAILABLE));
+        when(service.read(any(), eq(BODY))).thenThrow(new AttributeRepositoryUnavailableException(UNAVAILABLE));
 
-        mockMvc.perform(get("/api/attributes/" + NAME)).andExpect(status().isServiceUnavailable())
+        mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string(HttpHeaders.RETRY_AFTER, String.valueOf(RETRY_AFTER.toSeconds())))
                 .andExpect(content().string(UNAVAILABLE));
     }
@@ -105,16 +173,9 @@ class AttributeApiControllerTests {
     @Test
     @DisplayName("an unexpected failure answers 500 with a message that names no internals")
     void whenUnexpectedExceptionThenHttpInternalServerError() throws Exception {
-        when(service.get(isNull(), eq(NAME), any(), any())).thenThrow(new IllegalStateException("internal detail"));
+        when(service.read(any(), eq(BODY))).thenThrow(new IllegalStateException("internal detail"));
 
-        mockMvc.perform(get("/api/attributes/" + NAME)).andExpect(status().isInternalServerError())
-                .andExpect(content().string(ERROR_UNEXPECTED));
-    }
-
-    private static RequestBuilder[] changes() {
-        return new RequestBuilder[] { put("/api/attributes/" + NAME).contentType(MediaType.APPLICATION_JSON).content("""
-                { "value": "x" }"""), delete("/api/attributes/" + NAME),
-                patch("/api/attributes").contentType(MediaType.APPLICATION_JSON).content("""
-                        [ { "op": "delete", "name": "sapl.test" } ]""") };
+        mockMvc.perform(post("/api/attributes/read").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isInternalServerError()).andExpect(content().string(ERROR_UNEXPECTED));
     }
 }

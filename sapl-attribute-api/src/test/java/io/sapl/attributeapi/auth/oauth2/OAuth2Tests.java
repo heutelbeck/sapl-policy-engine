@@ -17,8 +17,7 @@
  */
 package io.sapl.attributeapi.auth.oauth2;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -75,12 +74,13 @@ class OAuth2Tests {
     void whenTokenIsValidThenUserIsAuthenticated() throws Exception {
         var token = getToken("test-api-client", "test-api-client-secret");
 
-        mockMvc.perform(put("/api/attributes/sapl.oauth2").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        mockMvc.perform(post("/api/attributes/write").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("""
-                        { "value": "test_oauth2", "ttl": 60 }
+                        { "operations": [{ "name": "sapl.oauth2", "value": "test_oauth2", "ttl": 60 }] }
                         """)).andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/attributes/sapl.oauth2").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+        mockMvc.perform(post("/api/attributes/read").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"sapl.oauth2\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").value("test_oauth2"));
     }
 
@@ -88,9 +88,9 @@ class OAuth2Tests {
     @DisplayName("An valid token is unauthorized when the set claim name for the pdp id is missing")
     void whenTokenClaimIsMissingThePdpIdClaimThenHttpUnauthorized() throws Exception {
         var token = getToken("test-no-pdp-id", "test-no-pdp-id-secret");
-        mockMvc.perform(put("/api/attributes/sapl.oauth2").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        mockMvc.perform(post("/api/attributes/write").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("""
-                        { "value": "test_oauth2", "ttl": 60 }
+                        { "operations": [{ "name": "sapl.oauth2", "value": "test_oauth2", "ttl": 60 }] }
                         """)).andExpect(status().isUnauthorized());
     }
 
