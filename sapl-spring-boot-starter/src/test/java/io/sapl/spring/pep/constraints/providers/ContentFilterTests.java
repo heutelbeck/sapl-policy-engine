@@ -18,6 +18,7 @@
 package io.sapl.spring.pep.constraints.providers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -88,8 +89,8 @@ class ContentFilterTests {
         }
 
         @Test
-        @DisplayName("Optional payload with present value is filtered elementwise")
         @SuppressWarnings("unchecked")
+        @DisplayName("Optional payload with present value is filtered elementwise")
         void givenOptionalPresentThenFilteredElementwise() {
             val handler = ContentFilter.getHandler(deleteName, MAPPER);
             val result  = (Optional<Map<String, Object>>) handler
@@ -99,8 +100,8 @@ class ContentFilterTests {
         }
 
         @Test
-        @DisplayName("Optional empty payload remains empty")
         @SuppressWarnings("unchecked")
+        @DisplayName("Optional empty payload remains empty")
         void givenOptionalEmptyThenRemainsEmpty() {
             val handler = ContentFilter.getHandler(deleteName, MAPPER);
             val result  = (Optional<Object>) handler.apply(Optional.empty());
@@ -108,8 +109,8 @@ class ContentFilterTests {
         }
 
         @Test
-        @DisplayName("List payload is filtered elementwise")
         @SuppressWarnings("unchecked")
+        @DisplayName("List payload is filtered elementwise")
         void givenListPayloadThenFilteredElementwise() {
             val handler = ContentFilter.getHandler(deleteName, MAPPER);
             val result  = (List<Map<String, Object>>) handler
@@ -119,8 +120,8 @@ class ContentFilterTests {
         }
 
         @Test
-        @DisplayName("Set payload is filtered elementwise")
         @SuppressWarnings("unchecked")
+        @DisplayName("Set payload is filtered elementwise")
         void givenSetPayloadThenFilteredElementwise() {
             val input = new LinkedHashSet<Map<String, Object>>();
             input.add(new HashMap<>(Map.of("name", "Alice", "age", 30)));
@@ -131,8 +132,8 @@ class ContentFilterTests {
         }
 
         @Test
-        @DisplayName("Object array payload is filtered elementwise")
         @SuppressWarnings({ "unchecked", "rawtypes" })
+        @DisplayName("Object array payload is filtered elementwise")
         void givenArrayPayloadThenFilteredElementwise() {
             val input   = new Map[] { new HashMap<>(Map.of("name", "Alice", "age", 30)),
                     new HashMap<>(Map.of("name", "Bob", "age", 40)) };
@@ -143,8 +144,8 @@ class ContentFilterTests {
         }
 
         @Test
-        @DisplayName("Mono payload is filtered elementwise")
         @SuppressWarnings("unchecked")
+        @DisplayName("Mono payload is filtered elementwise")
         void givenMonoPayloadThenFilteredElementwise() {
             val handler = ContentFilter.getHandler(deleteName, MAPPER);
             val result  = (Mono<Map<String, Object>>) handler
@@ -246,8 +247,9 @@ class ContentFilterTests {
                     """), MAPPER);
             assertThat(predicate).satisfies(p -> {
                 assertThat(p.test(Map.of("name", "Alice", "age", 30))).isTrue();
-                assertThat(p.test(Map.of("name", "Alice", "age", 10))).isFalse();
-                assertThat(p.test(Map.of("name", "Bob", "age", 30))).isFalse();
+                assertThatObject(p).satisfies(
+                        actual -> assertThat(actual.test(Map.of("name", "Alice", "age", 10))).isFalse(),
+                        actual -> assertThat(actual.test(Map.of("name", "Bob", "age", 30))).isFalse());
             });
         }
 

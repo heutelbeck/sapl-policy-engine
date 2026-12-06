@@ -34,6 +34,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.security.oauth2.client.autoconfigure.reactive.ReactiveOAuth2ClientAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.BindMode;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.ImagePullPolicy;
@@ -58,9 +59,9 @@ import reactor.test.StepVerifier;
  * {@code OAuth2AuthorizedClientManager}.
  */
 @Testcontainers
-@DisplayName("RemotePDP Starter OAuth2 Integration Tests")
-@Timeout(value = 10, unit = TimeUnit.MINUTES)
 @TestInstance(Lifecycle.PER_CLASS)
+@Timeout(value = 10, unit = TimeUnit.MINUTES)
+@DisplayName("RemotePDP Starter OAuth2 Integration Tests")
 class RemotePDPOAuth2IT {
 
     private static final int             RSOCKET_PORT      = 7000;
@@ -105,8 +106,7 @@ class RemotePDPOAuth2IT {
                 .withEnv("SERVER_ADDRESS", "0.0.0.0").withEnv("SERVER_PORT", String.valueOf(HTTP_PORT))
                 .withEnv("SERVER_SSL_ENABLED", "false").withEnv("IO_SAPL_PDP_EMBEDDED_PDPCONFIGTYPE", "DIRECTORY")
                 .withEnv("IO_SAPL_PDP_EMBEDDED_POLICIESPATH", "/pdp/data")
-                .withClasspathResourceMapping(POLICIES_PATH, "/pdp/data/",
-                        org.testcontainers.containers.BindMode.READ_ONLY)
+                .withClasspathResourceMapping(POLICIES_PATH, "/pdp/data/", BindMode.READ_ONLY)
                 .withEnv("SAPL_PDP_RSOCKET_ENABLED", "true")
                 .withEnv("SAPL_PDP_RSOCKET_PORT", String.valueOf(RSOCKET_PORT))
                 .withEnv("IO_SAPL_NODE_ALLOWNOAUTH", "false").withEnv("IO_SAPL_NODE_ALLOWBASICAUTH", "false")

@@ -18,8 +18,14 @@
 package io.sapl.spring.pdp.remote;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import org.junit.jupiter.api.Test;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
@@ -34,6 +40,13 @@ import io.sapl.pdp.remote.RemoteHttpReactivePolicyDecisionPoint;
 import lombok.val;
 
 class RemotePDPAutoConfigurationTests {
+
+    private static final String ENABLED      = "io.sapl.pdp.remote.enabled=true";
+    private static final String HTTP         = "io.sapl.pdp.remote.type=http";
+    private static final String HTTPS_HOST   = "io.sapl.pdp.remote.host=https://localhost:8443";
+    private static final String RSOCKET      = "io.sapl.pdp.remote.type=rsocket";
+    private static final String RSOCKET_HOST = "io.sapl.pdp.remote.host=localhost";
+    private static final String RSOCKET_PORT = "io.sapl.pdp.remote.port=7000";
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(RemotePDPAutoConfiguration.class));
@@ -50,141 +63,73 @@ class RemotePDPAutoConfigurationTests {
         }
     }
 
-    @Test
-    void whenValidHttpBasicPropertiesArePresent_thenTheRemotePdpIsPresent() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=http",
-                "io.sapl.pdp.remote.host=https://localhost:8443", "io.sapl.pdp.remote.key=aKey",
-                "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.enabled=true").run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(RemoteHttpReactivePolicyDecisionPoint.class);
-                });
+    static Stream<Arguments> validConfigurations() {
+        return Stream.of(
+                arguments("http basic", RemoteHttpReactivePolicyDecisionPoint.class, false,
+                        new String[] { HTTP, HTTPS_HOST, "io.sapl.pdp.remote.key=aKey",
+                                "io.sapl.pdp.remote.secret=aSecret", ENABLED }),
+                arguments("http api key", RemoteHttpReactivePolicyDecisionPoint.class, false,
+                        new String[] { HTTP, ENABLED, HTTPS_HOST, "io.sapl.pdp.remote.bearerToken=anApiKey" }),
+                arguments("http ignoring certificates", RemoteHttpReactivePolicyDecisionPoint.class, false,
+                        new String[] { HTTP, ENABLED, HTTPS_HOST, "io.sapl.pdp.remote.key=aKey",
+                                "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.ignoreCertificates=true" }),
+                arguments("rsocket api key", RSocketRemotePolicyDecisionPoint.class, false,
+                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT,
+                                "io.sapl.pdp.remote.bearerToken=anApiKey",
+                                "io.sapl.pdp.remote.allow-insecure-http=true" }),
+                arguments("rsocket basic", RSocketRemotePolicyDecisionPoint.class, false,
+                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT, "io.sapl.pdp.remote.key=aKey",
+                                "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.allow-insecure-http=true" }),
+                arguments("rsocket tls", RSocketRemotePolicyDecisionPoint.class, false,
+                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT,
+                                "io.sapl.pdp.remote.bearerToken=anApiKey", "io.sapl.pdp.remote.tls=true" }),
+                arguments("rsocket ignoring certificates", RSocketRemotePolicyDecisionPoint.class, false,
+                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT,
+                                "io.sapl.pdp.remote.bearerToken=anApiKey",
+                                "io.sapl.pdp.remote.ignoreCertificates=true" }),
+                arguments("http oauth2 with registration bean", RemoteHttpReactivePolicyDecisionPoint.class, true,
+                        new String[] { HTTP, ENABLED, HTTPS_HOST,
+                                "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp" }),
+                arguments("rsocket oauth2 with registration bean", RSocketRemotePolicyDecisionPoint.class, true,
+                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT,
+                                "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp",
+                                "io.sapl.pdp.remote.allow-insecure-http=true" }),
+                arguments("http credentials over plaintext explicitly allowed",
+                        RemoteHttpReactivePolicyDecisionPoint.class, false,
+                        new String[] { HTTP, ENABLED, "io.sapl.pdp.remote.host=http://localhost:8080",
+                                "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=aSecret",
+                                "io.sapl.pdp.remote.allow-insecure-http=true" }));
     }
 
-    @Test
-    void whenValidHttpApiKeyPropertiesArePresent_thenTheRemotePdpIsPresent() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.enabled=true",
-                        "io.sapl.pdp.remote.host=https://localhost:8443", "io.sapl.pdp.remote.bearerToken=anApiKey")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(RemoteHttpReactivePolicyDecisionPoint.class);
-                });
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("validConfigurations")
+    @DisplayName("when the configuration is valid then the remote pdp is present")
+    void whenConfigurationIsValidThenTheRemotePdpIsPresent(String description, Class<?> expectedPdp,
+            boolean withClientRegistrations, String[] properties) {
+        val runner           = contextRunner.withPropertyValues(properties);
+        val configuredRunner = withClientRegistrations
+                ? runner.withUserConfiguration(StubClientRegistrationRepositoryConfiguration.class)
+                : runner;
+        configuredRunner.run(context -> assertThat(context).hasNotFailed().hasSingleBean(expectedPdp));
     }
 
-    @Test
-    void whenValidHttpPropertiesWithIgnoreCertificatesArePresent_thenTheRemotePdpIsPresent() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.enabled=true",
-                        "io.sapl.pdp.remote.host=https://localhost:8443", "io.sapl.pdp.remote.key=aKey",
-                        "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.ignoreCertificates=true")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(RemoteHttpReactivePolicyDecisionPoint.class);
-                });
+    static Stream<Arguments> rejectedConfigurations() {
+        return Stream.of(
+                arguments("http credentials over plaintext not allowed",
+                        new String[] { HTTP, ENABLED, "io.sapl.pdp.remote.host=http://localhost:8080",
+                                "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=aSecret" }),
+                arguments("rsocket credentials without tls not allowed",
+                        new String[] { RSOCKET, ENABLED, RSOCKET_HOST, RSOCKET_PORT,
+                                "io.sapl.pdp.remote.bearerToken=anApiKey" }),
+                arguments("oauth2 registration id set but no repository bean", new String[] { HTTP, ENABLED, HTTPS_HOST,
+                        "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp" }));
     }
 
-    @Test
-    void whenValidRSocketApiKeyPropertiesArePresent_thenTheRemotePdpIsPresent() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.enabled=true",
-                        "io.sapl.pdp.remote.host=localhost", "io.sapl.pdp.remote.port=7000",
-                        "io.sapl.pdp.remote.bearerToken=anApiKey", "io.sapl.pdp.remote.allow-insecure-http=true")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
-                });
-    }
-
-    @Test
-    void whenValidRSocketBasicPropertiesArePresent_thenTheRemotePdpIsPresent() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.enabled=true",
-                "io.sapl.pdp.remote.host=localhost", "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.key=aKey",
-                "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.allow-insecure-http=true").run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
-                });
-    }
-
-    @Test
-    void whenValidRSocketTlsPropertiesArePresent_thenTheRemotePdpIsPresent() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.enabled=true",
-                "io.sapl.pdp.remote.host=localhost", "io.sapl.pdp.remote.port=7000",
-                "io.sapl.pdp.remote.bearerToken=anApiKey", "io.sapl.pdp.remote.tls=true").run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
-                });
-    }
-
-    @Test
-    void whenValidRSocketIgnoreCertificatesPropertiesArePresent_thenTheRemotePdpIsPresent() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.enabled=true",
-                        "io.sapl.pdp.remote.host=localhost", "io.sapl.pdp.remote.port=7000",
-                        "io.sapl.pdp.remote.bearerToken=anApiKey", "io.sapl.pdp.remote.ignoreCertificates=true")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
-                });
-    }
-
-    @Test
-    void whenHttpOauth2WithRegistrationBean_thenTheRemotePdpIsPresent() {
-        contextRunner.withUserConfiguration(StubClientRegistrationRepositoryConfiguration.class)
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.enabled=true",
-                        "io.sapl.pdp.remote.host=https://localhost:8443",
-                        "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(RemoteHttpReactivePolicyDecisionPoint.class);
-                });
-    }
-
-    @Test
-    void whenRSocketOauth2WithRegistrationBean_thenTheRemotePdpIsPresent() {
-        contextRunner.withUserConfiguration(StubClientRegistrationRepositoryConfiguration.class)
-                .withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.enabled=true",
-                        "io.sapl.pdp.remote.host=localhost", "io.sapl.pdp.remote.port=7000",
-                        "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp",
-                        "io.sapl.pdp.remote.allow-insecure-http=true")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
-                });
-    }
-
-    @Test
-    void whenHttpCredentialsOverPlaintextAndNotAllowed_thenContextFails() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.enabled=true",
-                "io.sapl.pdp.remote.host=http://localhost:8080", "io.sapl.pdp.remote.key=aKey",
-                "io.sapl.pdp.remote.secret=aSecret").run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenHttpCredentialsOverPlaintextButExplicitlyAllowed_thenTheRemotePdpIsPresent() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.enabled=true",
-                        "io.sapl.pdp.remote.host=http://localhost:8080", "io.sapl.pdp.remote.key=aKey",
-                        "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.allow-insecure-http=true")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(RemoteHttpReactivePolicyDecisionPoint.class);
-                });
-    }
-
-    @Test
-    void whenRSocketCredentialsWithoutTlsAndNotAllowed_thenContextFails() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.enabled=true",
-                "io.sapl.pdp.remote.host=localhost", "io.sapl.pdp.remote.port=7000",
-                "io.sapl.pdp.remote.bearerToken=anApiKey").run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenOauth2RegistrationIdSetButNoRepositoryBean_thenContextFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.enabled=true",
-                        "io.sapl.pdp.remote.host=https://localhost:8443",
-                        "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp")
-                .run(context -> assertThat(context).hasFailed());
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("rejectedConfigurations")
+    @DisplayName("when the configuration is rejected then the context fails")
+    void whenConfigurationIsRejectedThenContextFails(String description, String[] properties) {
+        contextRunner.withPropertyValues(properties).run(context -> assertThat(context).hasFailed());
     }
 
 }

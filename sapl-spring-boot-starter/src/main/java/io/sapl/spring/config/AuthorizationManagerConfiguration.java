@@ -69,8 +69,8 @@ public final class AuthorizationManagerConfiguration {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass(name = "io.sapl.spring.pep.http.servlet.SaplAuthorizationManager")
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    @ConditionalOnClass(name = "io.sapl.spring.pep.http.servlet.SaplAuthorizationManager")
     static class Servlet {
 
         @Bean
@@ -106,8 +106,8 @@ public final class AuthorizationManagerConfiguration {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @ConditionalOnClass(name = "io.sapl.spring.pep.http.reactive.ReactiveSaplAuthorizationManager")
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
+    @ConditionalOnClass(name = "io.sapl.spring.pep.http.reactive.ReactiveSaplAuthorizationManager")
     static class Reactive {
 
         @Bean

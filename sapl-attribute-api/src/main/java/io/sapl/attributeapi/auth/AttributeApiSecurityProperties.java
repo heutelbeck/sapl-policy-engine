@@ -37,12 +37,10 @@ import java.util.regex.Pattern;
 @Data
 @ConfigurationProperties(prefix = "io.sapl.attribute-api")
 public class AttributeApiSecurityProperties implements InitializingBean {
-    private static final String ERROR_DUPLICATE_API_KEY_ID = "Attribute API failed to start. A duplicate api-key-id '%s' was found in the configuration.";
-    private static final String ERROR_MISSING_API_KEY_ID   = "Attribute API failed to start. User '%s' has set an api-key but no api-key-id configured.";
-    private static final String ERROR_KEY_IS_NOT_ENCODED   = "Attribute API failed to start. The given api key for user '%s' does not look encoded. "
-            + "Please set the argon2 encoded value.";
-    private static final String ERROR_INVALID_PDP_ID       = "Attribute API failed to start. User '%s' has an invalid pdp-id '%s'. "
-            + "Only alphanumeric characters, hyphens, underscores, and dots are allowed.";
+    static final String ERROR_DUPLICATE_API_KEY_ID = "Attribute API failed to start. A duplicate api-key-id '%s' was found in the configuration.";
+    static final String ERROR_INVALID_PDP_ID       = "Attribute API failed to start. User '%s' has an invalid pdp-id '%s'. Only alphanumeric characters, hyphens, underscores, and dots are allowed.";
+    static final String ERROR_KEY_IS_NOT_ENCODED   = "Attribute API failed to start. The given api key for user '%s' does not look encoded. Please set the argon2 encoded value.";
+    static final String ERROR_MISSING_API_KEY_ID   = "Attribute API failed to start. User '%s' has set an api-key but no api-key-id configured.";
 
     private static final Pattern VALID_PDP_ID_PATTERN = Pattern.compile("^[a-zA-Z0-9._-]+$");
     private static final int     MAX_PDP_ID_LENGTH    = 255;
@@ -85,7 +83,7 @@ public class AttributeApiSecurityProperties implements InitializingBean {
     public void afterPropertiesSet() {
         val nextIndex = new HashMap<String, UserEntry>();
 
-        for (UserEntry user : users) {
+        for (val user : users) {
             if (user.getPdpId() != null && !isValidPdpId(user.getPdpId())) {
                 throw new IllegalStateException(ERROR_INVALID_PDP_ID.formatted(user.getId(), user.getPdpId()));
             }
@@ -126,7 +124,7 @@ public class AttributeApiSecurityProperties implements InitializingBean {
      * Checks if the pdp id is not too long and also if the pattern is compliant.
      *
      * @param pdpId The pdp id to check for.
-     * @return {@code true}, if the it's a valid pdp id.
+     * @return {@code true}, if it's a valid pdp id.
      */
     public static boolean isValidPdpId(String pdpId) {
         return pdpId != null && pdpId.length() <= MAX_PDP_ID_LENGTH && VALID_PDP_ID_PATTERN.matcher(pdpId).matches();

@@ -32,6 +32,10 @@ import jakarta.validation.constraints.NotEmpty;
 import lombok.Data;
 import lombok.val;
 
+/**
+ * Settings of the remote PDP under {@code io.sapl.pdp.remote}. Validates that
+ * the connection settings fit the chosen connection type.
+ */
 @Data
 @Validated
 @ConfigurationProperties(prefix = "io.sapl.pdp.remote")

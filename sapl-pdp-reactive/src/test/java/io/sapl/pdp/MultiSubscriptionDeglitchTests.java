@@ -50,6 +50,7 @@ import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatObject;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Locks the de-glitching invariants of the multi-subscription paths
@@ -119,10 +120,10 @@ class MultiSubscriptionDeglitchTests {
 
     private static void assertBundleDecisions(MultiAuthorizationDecision bundle, Decision aliceExpected,
             Decision bobExpected) {
-        assertThatObject(bundle).isNotNull().satisfies(b -> {
-            assertThat(b.getDecision("alice-sub").decision()).as("alice-sub decision").isEqualTo(aliceExpected);
-            assertThat(b.getDecision("bob-sub").decision()).as("bob-sub decision").isEqualTo(bobExpected);
-        });
+        assertThatObject(bundle).isNotNull().satisfies(
+                b -> assertThat(b.getDecision("alice-sub").decision()).as("alice-sub decision")
+                        .isEqualTo(aliceExpected),
+                b -> assertThat(b.getDecision("bob-sub").decision()).as("bob-sub decision").isEqualTo(bobExpected));
     }
 
     @Nested
@@ -250,19 +251,17 @@ class MultiSubscriptionDeglitchTests {
 
                 try (val stream = blocking.decide(twoSubs())) {
                     val initial = List.of(stream.awaitNext(), stream.awaitNext());
-                    assertThat(initial).satisfies(items -> {
-                        assertThat(items).extracting(IdentifiableAuthorizationDecision::subscriptionId)
-                                .containsExactlyInAnyOrder("alice-sub", "bob-sub");
-                        assertThat(items).extracting(c -> c.decision().decision()).containsOnly(Decision.DENY);
-                    });
+                    assertThat(initial)
+                            .extracting(IdentifiableAuthorizationDecision::subscriptionId, c -> c.decision().decision())
+                            .containsExactlyInAnyOrder(tuple("alice-sub", Decision.DENY),
+                                    tuple("bob-sub", Decision.DENY));
 
                     flagPip.publish(Value.of(true));
                     val flipped = List.of(stream.awaitNext(), stream.awaitNext());
-                    assertThat(flipped).satisfies(items -> {
-                        assertThat(items).extracting(IdentifiableAuthorizationDecision::subscriptionId)
-                                .containsExactlyInAnyOrder("alice-sub", "bob-sub");
-                        assertThat(items).extracting(c -> c.decision().decision()).containsOnly(Decision.PERMIT);
-                    });
+                    assertThat(flipped)
+                            .extracting(IdentifiableAuthorizationDecision::subscriptionId, c -> c.decision().decision())
+                            .containsExactlyInAnyOrder(tuple("alice-sub", Decision.PERMIT),
+                                    tuple("bob-sub", Decision.PERMIT));
 
                     assertThatExceptionOfType(TimeoutException.class).isThrownBy(() -> stream.awaitNext(QUIET_WINDOW));
                 }

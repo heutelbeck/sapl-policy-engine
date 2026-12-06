@@ -67,6 +67,18 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
         public static final ResolvableType VALUE_TYPE = ResolvableType.forClass(AuthorizationDecision.class);
         public static final SignalType SIGNAL_TYPE = new SignalType.ValueSignalType<>(DecisionSignal.class, VALUE_TYPE);
 
+        /**
+         *
+         * Creates the signal for the given value.
+         *
+         *
+         *
+         * @param decision the authorization decision from the PDP
+         *
+         * @return the decision signal
+         *
+         */
+
         public static DecisionSignal of(AuthorizationDecision decision) {
             return new DecisionSignal(decision);
         }
@@ -88,6 +100,18 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
     record InputSignal(MethodInvocation value) implements ValueSignal<MethodInvocation> {
         public static final ResolvableType VALUE_TYPE = ResolvableType.forClass(MethodInvocation.class);
         public static final SignalType SIGNAL_TYPE = new SignalType.ValueSignalType<>(InputSignal.class, VALUE_TYPE);
+
+        /**
+         *
+         * Creates the signal for the given value.
+         *
+         *
+         *
+         * @param invocation the intercepted method invocation
+         *
+         * @return the input signal
+         *
+         */
 
         public static InputSignal of(MethodInvocation invocation) {
             return new InputSignal(invocation);
@@ -172,6 +196,12 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
             return typeFor(valueType);
         }
 
+        /**
+         * Returns the signal type of an output signal for the given value type.
+         *
+         * @param valueType the type of the value the RAP emits
+         * @return the output signal type for this value type
+         */
         @SuppressWarnings({ "unchecked", "rawtypes" })
         public static SignalType typeFor(ResolvableType valueType) {
             return new SignalType.ValueSignalType<>(
@@ -197,6 +227,18 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
         public static final ResolvableType VALUE_TYPE = ResolvableType.forClass(Throwable.class);
         public static final SignalType SIGNAL_TYPE = new SignalType.ValueSignalType<>(ErrorSignal.class, VALUE_TYPE);
 
+        /**
+         *
+         * Creates the signal for the given value.
+         *
+         *
+         *
+         * @param throwable the throwable raised or emitted by the RAP
+         *
+         * @return the error signal
+         *
+         */
+
         public static ErrorSignal of(Throwable throwable) {
             return new ErrorSignal(throwable);
         }
@@ -217,6 +259,18 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
         public static final ResolvableType VALUE_TYPE = ResolvableType.forClass(Long.class);
         public static final SignalType SIGNAL_TYPE = new SignalType.ValueSignalType<>(SubscriptionSignal.class,
                 VALUE_TYPE);
+
+        /**
+         *
+         * Creates the signal for the given value.
+         *
+         *
+         *
+         * @param demand the demand requested downstream
+         *
+         * @return the subscription signal
+         *
+         */
 
         public static SubscriptionSignal of(Long demand) {
             return new SubscriptionSignal(demand);
@@ -290,6 +344,18 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
         public static final ResolvableType VALUE_TYPE = ResolvableType.forClass(String.class);
         public static final SignalType SIGNAL_TYPE = new SignalType.ValueSignalType<>(SqlShimSignal.class, VALUE_TYPE);
 
+        /**
+         *
+         * Creates the signal for the given value.
+         *
+         *
+         *
+         * @param sql the SQL statement about to be executed
+         *
+         * @return the SQL shim signal
+         *
+         */
+
         public static SqlShimSignal of(String sql) {
             return new SqlShimSignal(sql);
         }
@@ -321,6 +387,18 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
         public static final SignalType SIGNAL_TYPE = new SignalType.ValueSignalType<>(MongoDbQueryShimSignal.class,
                 VALUE_TYPE);
 
+        /**
+         *
+         * Creates the signal for the given value.
+         *
+         *
+         *
+         * @param query the MongoDB query about to be executed
+         *
+         * @return the MongoDB query shim signal
+         *
+         */
+
         public static MongoDbQueryShimSignal of(Query query) {
             return new MongoDbQueryShimSignal(query);
         }
@@ -350,6 +428,18 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
         public static final SignalType SIGNAL_TYPE = new SignalType.ValueSignalType<>(HttpRequestSignal.class,
                 VALUE_TYPE);
 
+        /**
+         *
+         * Creates the signal for the given value.
+         *
+         *
+         *
+         * @param request the incoming HTTP request
+         *
+         * @return the HTTP request signal
+         *
+         */
+
         public static HttpRequestSignal of(HttpRequest request) {
             return new HttpRequestSignal(request);
         }
@@ -376,6 +466,18 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
         public static final ResolvableType VALUE_TYPE = ResolvableType.forClass(MutableHttpRequest.class);
         public static final SignalType SIGNAL_TYPE = new SignalType.ValueSignalType<>(HttpRequestMutationSignal.class,
                 VALUE_TYPE);
+
+        /**
+         *
+         * Creates the signal for the given value.
+         *
+         *
+         *
+         * @param request the mutable view of the incoming HTTP request
+         *
+         * @return the HTTP request mutation signal
+         *
+         */
 
         public static HttpRequestMutationSignal of(MutableHttpRequest request) {
             return new HttpRequestMutationSignal(request);
@@ -406,6 +508,18 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
         public static final SignalType SIGNAL_TYPE = new SignalType.ValueSignalType<>(HttpResponseSignal.class,
                 VALUE_TYPE);
 
+        /**
+         *
+         * Creates the signal for the given value.
+         *
+         *
+         *
+         * @param response the buffered HTTP response
+         *
+         * @return the HTTP response signal
+         *
+         */
+
         public static HttpResponseSignal of(MutableHttpResponse response) {
             return new HttpResponseSignal(response);
         }
@@ -433,6 +547,18 @@ public sealed interface Signal permits Signal.VoidSignal, Signal.ValueSignal {
         public static final ResolvableType VALUE_TYPE = ResolvableType.forClass(MutableHttpResponse.class);
         public static final SignalType SIGNAL_TYPE = new SignalType.ValueSignalType<>(HttpDenialSignal.class,
                 VALUE_TYPE);
+
+        /**
+         *
+         * Creates the signal for the given value.
+         *
+         *
+         *
+         * @param response the HTTP response that carries the denial
+         *
+         * @return the HTTP denial signal
+         *
+         */
 
         public static HttpDenialSignal of(MutableHttpResponse response) {
             return new HttpDenialSignal(response);

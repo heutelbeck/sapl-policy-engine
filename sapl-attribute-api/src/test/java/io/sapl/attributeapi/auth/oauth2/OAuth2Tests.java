@@ -26,6 +26,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -46,8 +47,8 @@ import io.sapl.attributeapi.AttributeApiTestApplication;
 
 @SpringBootTest(classes = AttributeApiTestApplication.class, properties = { "io.sapl.attribute-api.enabled=true",
         "io.sapl.attribute-api.allow-oauth2-auth=true" })
-@AutoConfigureMockMvc
 @Testcontainers
+@AutoConfigureMockMvc
 @DisabledOnOs(OS.WINDOWS)
 class OAuth2Tests {
 
@@ -55,7 +56,7 @@ class OAuth2Tests {
     static KeycloakContainer keycloak = createKeycloakContainer();
 
     private static KeycloakContainer createKeycloakContainer() {
-        KeycloakContainer container = new KeycloakContainer("quay.io/keycloak/keycloak:26.7");
+        val container = new KeycloakContainer("quay.io/keycloak/keycloak:26.7");
         container.withRealmImportFile("keycloak/realm-export.json");
         return container;
     }
@@ -72,7 +73,7 @@ class OAuth2Tests {
     @Test
     @DisplayName("A valid token as JWT from Keycloak authenticates the user")
     void whenTokenIsValidThenUserIsAuthenticated() throws Exception {
-        var token = getToken("test-api-client", "test-api-client-secret");
+        val token = getToken("test-api-client", "test-api-client-secret");
 
         mockMvc.perform(post("/api/attributes/write").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("""
@@ -87,7 +88,7 @@ class OAuth2Tests {
     @Test
     @DisplayName("An valid token is unauthorized when the set claim name for the pdp id is missing")
     void whenTokenClaimIsMissingThePdpIdClaimThenHttpUnauthorized() throws Exception {
-        var token = getToken("test-no-pdp-id", "test-no-pdp-id-secret");
+        val token = getToken("test-no-pdp-id", "test-no-pdp-id-secret");
         mockMvc.perform(post("/api/attributes/write").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("""
                         { "operations": [{ "name": "sapl.oauth2", "value": "test_oauth2", "ttl": 60 }] }
@@ -95,14 +96,14 @@ class OAuth2Tests {
     }
 
     private String getToken(String clientId, String clientSecret) throws IOException, InterruptedException {
-        var tokenURL = keycloak.getAuthServerUrl() + "/realms/test-realm/protocol/openid-connect/token";
-        var form     = "grant_type=client_credentials&client_id=" + clientId + "&client_secret=" + clientSecret;
-        var request  = HttpRequest.newBuilder(URI.create(tokenURL))
+        val tokenURL = keycloak.getAuthServerUrl() + "/realms/test-realm/protocol/openid-connect/token";
+        val form     = "grant_type=client_credentials&client_id=" + clientId + "&client_secret=" + clientSecret;
+        val request  = HttpRequest.newBuilder(URI.create(tokenURL))
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(form)).build();
 
-        var response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
-        var json     = JsonMapper.builder().build().readTree(response.body());
+        val response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        val json     = JsonMapper.builder().build().readTree(response.body());
         return json.get("access_token").asString();
     }
 }

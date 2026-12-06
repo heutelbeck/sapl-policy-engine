@@ -114,23 +114,23 @@ class AttributeApiServiceTests {
     @DisplayName("checking a request")
     class Checking {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("requests")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("rejects a body that is no JSON")
         void whenBodyNoJsonThenRejected(String request, Request call) {
             assertThatIllegalArgumentException().isThrownBy(() -> call.send(service, "{\"name\": "));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("requests")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("rejects a body that is no JSON object")
         void whenBodyNoObjectThenRejected(String request, Request call) {
             assertThatIllegalArgumentException().isThrownBy(() -> call.send(service, "[1, 2]"))
                     .withMessage(ERROR_NOT_AN_OBJECT.formatted(RequestReader.BODY));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("requests")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("rejects a body with a member it does not know, so that a misspelt member is never ignored")
         void whenBodyHasUnknownMemberThenRejected(String request, Request call) {
             assertThatIllegalArgumentException().isThrownBy(() -> call.send(service, "{\"surplus\": 1}"))
@@ -156,8 +156,8 @@ class AttributeApiServiceTests {
             assertThatCode(() -> call.send(service, withArguments(CUSTOM_MOST))).doesNotThrowAnyException();
         }
 
-        @ParameterizedTest(name = "{0}: {1}")
         @MethodSource("invalidAddresses")
+        @ParameterizedTest(name = "{0}: {1}")
         @DisplayName("rejects an address that is incomplete or holds a member of the wrong type")
         void whenAddressInvalidThenRejected(String request, String address, String message, AddressRequest call) {
             assertThatIllegalArgumentException().isThrownBy(() -> call.send(service, address)).withMessage(message);
@@ -196,8 +196,8 @@ class AttributeApiServiceTests {
                             "{\"addresses\": [" + address + "]}")));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("invalidWrites")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("rejects a write with an invalid operation and applies none of its operations")
         void whenWriteHasInvalidOperationThenNoneApplied(String description, String operation, String message) {
             val body = "{\"operations\": [{\"name\": \"sapl.first\", \"value\": 1}, " + operation + "]}";
@@ -256,8 +256,8 @@ class AttributeApiServiceTests {
                             "{\"addresses\": [42]}", ERROR_NOT_AN_OBJECT.formatted(RequestReader.ADDRESS_OBJECT)));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("invalidPages")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("rejects a limit below one or above the configured most and an offset below zero")
         void whenPageInvalidThenRejected(String page, String message) {
             assertThatIllegalArgumentException().isThrownBy(() -> service.list(PDP_ID, page)).withMessage(message);
@@ -273,8 +273,8 @@ class AttributeApiServiceTests {
                     arguments("{\"offset\": 1e30}", offset));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("invalidFilters")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("rejects a filter that is invalid, for a list and a count alike")
         void whenFilterInvalidThenRejected(String filter, @Nullable String message) {
             for (val call : List.<Request>of(AttributeApiService::list, AttributeApiService::count)) {
@@ -456,8 +456,8 @@ class AttributeApiServiceTests {
                     {"name":"sapl.environment","arguments":[],"value":"y"}""");
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("filters")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("lists and counts exactly the values a filter selects, comparing as SAPL does")
         void whenFilteredThenExactlySelected(String filter, Set<Integer> selected) {
             service.write(PDP_ID, SELECTION);
@@ -491,8 +491,8 @@ class AttributeApiServiceTests {
             assertThat(second).hasSize(3);
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("reads")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a read of a closed repository is unavailable")
         void whenRepositoryClosedThenReadsUnavailable(String read, Consumer<AttributeApiService> reading) {
             repository.close();
@@ -501,8 +501,8 @@ class AttributeApiServiceTests {
                     .isThrownBy(() -> reading.accept(service));
         }
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("reads")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("a read of a repository without a reader is unavailable")
         void whenRepositoryHasNoReaderThenReadsUnavailable(String read, Consumer<AttributeApiService> reading) {
             val withoutReader = new AttributeApiService(new AnsweringRepository(null), properties);

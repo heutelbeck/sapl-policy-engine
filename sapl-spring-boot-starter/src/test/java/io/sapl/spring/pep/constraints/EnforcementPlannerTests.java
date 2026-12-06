@@ -19,6 +19,7 @@ package io.sapl.spring.pep.constraints;
 
 import static io.sapl.spring.pep.constraints.EnforcementPlanAssert.assertThatPlan;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
@@ -390,16 +391,17 @@ class EnforcementPlannerTests {
             val outputEntries = plan.entriesFor(OUTPUT_STRING_TYPE);
             assertThat(outputEntries).hasSize(1).first().satisfies(entry -> {
                 assertThat(entry.priority()).isEqualTo(Integer.MIN_VALUE);
-                assertThat(entry.constraintType()).isEqualTo(ConstraintType.OBLIGATION);
-                assertThat(entry.handler()).isInstanceOf(ConstraintHandler.Mapper.class);
-                assertThat(entry.constraint()).isEqualTo(decision.resource());
+                assertThatObject(entry).satisfies(
+                        actual -> assertThat(actual.constraintType()).isEqualTo(ConstraintType.OBLIGATION),
+                        actual -> assertThat(actual.handler()).isInstanceOf(ConstraintHandler.Mapper.class),
+                        actual -> assertThat(actual.constraint()).isEqualTo(decision.resource()));
             });
             assertThatPlan(plan).satisfiesAllInvariants(decision, SUPPORTED_SIGNALS);
         }
 
         @Test
-        @DisplayName("implicit Mapper substitutes the RAP output with the resource value")
         @SuppressWarnings("unchecked")
+        @DisplayName("implicit Mapper substitutes the RAP output with the resource value")
         void givenImplicitMapperWhenAppliedThenReturnsResource() {
             val decision       = permit("[]", "[]", "\"the-resource\"");
             val plan           = plannerWith().plan(decision, SUPPORTED_SIGNALS);
@@ -422,8 +424,8 @@ class EnforcementPlannerTests {
         }
 
         @Test
-        @DisplayName("malformed resource fails the obligation at runtime via AccessConstraintViolationException")
         @SuppressWarnings("unchecked")
+        @DisplayName("malformed resource fails the obligation at runtime via AccessConstraintViolationException")
         void givenMalformedResourceWhenMapperAppliedThenThrows() {
             val decision       = permit("[]", "[]", """
                     {"not": "a-string"}

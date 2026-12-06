@@ -18,6 +18,7 @@
 package io.sapl.attributeapi.attributes.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -71,14 +72,15 @@ class AttributeApiDescriptionTests {
         assertThat(description().path("components").path("schemas").propertyNames()).isEmpty();
     }
 
-    @ParameterizedTest(name = "{1} of {0}")
     @MethodSource
+    @ParameterizedTest(name = "{1} of {0}")
     @DisplayName("a rejected request is described with the plain text reason the client receives")
     void whenRequestIsRejectedThenTheReasonIsDescribedAsPlainText(String operation, String status) throws Exception {
         val content = response(operation, status).path("content");
 
-        assertThat(content.propertyNames()).containsExactly("text/plain");
-        assertThat(content.path("text/plain").path("schema").path("type").asString()).isEqualTo("string");
+        assertThatObject(content).satisfies(actual -> assertThat(actual.propertyNames()).containsExactly("text/plain"),
+                actual -> assertThat(actual.path("text/plain").path("schema").path("type").asString())
+                        .isEqualTo("string"));
     }
 
     static Stream<Arguments> whenRequestIsRejectedThenTheReasonIsDescribedAsPlainText() {
@@ -88,8 +90,8 @@ class AttributeApiDescriptionTests {
                 arguments("list", "503"), arguments("count", "400"), arguments("count", "503"));
     }
 
-    @ParameterizedTest(name = "{1} of {0}")
     @MethodSource
+    @ParameterizedTest(name = "{1} of {0}")
     @DisplayName("an answer without a body is described without content")
     void whenAnswerHasNoBodyThenNoContentIsDescribed(String operation, String status) throws Exception {
         assertThat(response(operation, status).has("content")).isFalse();
@@ -100,14 +102,16 @@ class AttributeApiDescriptionTests {
                 arguments("delete", "202"), arguments("delete", "204"));
     }
 
-    @ParameterizedTest(name = "{0} answers {1}")
     @MethodSource
+    @ParameterizedTest(name = "{0} answers {1}")
     @DisplayName("a successful read, list and count is described as the JSON the client receives")
     void whenAnswerIsJsonThenItsShapeIsDescribed(String operation, String type) throws Exception {
         val content = response(operation, "200").path("content");
 
-        assertThat(content.propertyNames()).containsExactly("application/json");
-        assertThat(content.path("application/json").path("schema").path("type").asString()).isEqualTo(type);
+        assertThatObject(content).satisfies(
+                actual -> assertThat(actual.propertyNames()).containsExactly("application/json"),
+                actual -> assertThat(actual.path("application/json").path("schema").path("type").asString())
+                        .isEqualTo(type));
     }
 
     static Stream<Arguments> whenAnswerIsJsonThenItsShapeIsDescribed() {
@@ -119,8 +123,9 @@ class AttributeApiDescriptionTests {
     void whenReadSucceedsThenAnyJsonValueIsDescribed() throws Exception {
         val content = response("read", "200").path("content");
 
-        assertThat(content.propertyNames()).containsExactly("application/json");
-        assertThat(content.path("application/json").path("schema").has("$ref")).isFalse();
+        assertThatObject(content).satisfies(
+                actual -> assertThat(actual.propertyNames()).containsExactly("application/json"),
+                actual -> assertThat(actual.path("application/json").path("schema").has("$ref")).isFalse());
     }
 
     private JsonNode response(String operation, String status) throws Exception {

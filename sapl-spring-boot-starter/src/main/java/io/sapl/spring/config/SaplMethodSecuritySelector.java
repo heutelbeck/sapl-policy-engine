@@ -18,6 +18,7 @@
 package io.sapl.spring.config;
 
 import lombok.extern.slf4j.Slf4j;
+import lombok.val;
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.AdviceMode;
 import org.springframework.context.annotation.AdviceModeImportSelector;
@@ -40,25 +41,26 @@ final class SaplMethodSecuritySelector implements ImportSelector {
     private final ImportSelector autoProxy = new AutoProxyRegistrarSelector();
 
     @Override
-    public String @lombok.NonNull [] selectImports(@NonNull AnnotationMetadata importMetadata) {
+    public String @NonNull [] selectImports(@NonNull AnnotationMetadata importMetadata) {
         if (!importMetadata.hasAnnotation(EnableSaplMethodSecurity.class.getName())) {
             return new String[0];
         }
         log.debug("Blocking SAPL method security activated.");
-        final var imports = new ArrayList<>(Arrays.asList(this.autoProxy.selectImports(importMetadata)));
+        val imports = new ArrayList<>(Arrays.asList(this.autoProxy.selectImports(importMetadata)));
         imports.add(SaplMethodSecurityConfiguration.class.getName());
         imports.add(SaplTransactionManagementConfiguration.class.getName());
         return imports.toArray(new String[0]);
     }
 
     private static final class AutoProxyRegistrarSelector extends AdviceModeImportSelector<EnableSaplMethodSecurity> {
-        // Spring security also support AspectJ, SAPL does (currently) not.
+        // Spring Security also supports AspectJ. SAPL supports only the proxy mode.
         private static final String[] IMPORTS = { AutoProxyRegistrar.class.getName() };
 
         @Override
         protected String[] selectImports(@NonNull AdviceMode adviceMode) {
-            if (adviceMode != AdviceMode.PROXY)
+            if (adviceMode != AdviceMode.PROXY) {
                 throw new IllegalStateException(ERROR_ASPECTJ_UNSUPPORTED);
+            }
             return IMPORTS;
         }
 

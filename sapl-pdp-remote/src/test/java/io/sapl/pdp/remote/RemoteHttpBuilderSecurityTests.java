@@ -49,8 +49,8 @@ class RemoteHttpBuilderSecurityTests {
                 arguments("apiKey", (UnaryOperator<RemoteHttpPolicyDecisionPointBuilder>) b -> b.apiKey("token")));
     }
 
-    @ParameterizedTest(name = "{0} over plaintext http is refused")
     @MethodSource("credentialAppliers")
+    @ParameterizedTest(name = "{0} over plaintext http is refused")
     @DisplayName("credentials over plaintext http are refused by default (fail closed)")
     void whenCredentialsWithoutTlsThenBuildFailsClosed(String name,
             UnaryOperator<RemoteHttpPolicyDecisionPointBuilder> credential) {
@@ -60,8 +60,8 @@ class RemoteHttpBuilderSecurityTests {
                 .hasMessage(RemoteHttpReactivePolicyDecisionPoint.ERROR_INSECURE_CREDENTIAL_TRANSPORT);
     }
 
-    @ParameterizedTest(name = "{0} over https builds")
     @MethodSource("credentialAppliers")
+    @ParameterizedTest(name = "{0} over https builds")
     @DisplayName("credentials over https build successfully")
     void whenCredentialsWithHttpsThenBuildSucceeds(String name,
             UnaryOperator<RemoteHttpPolicyDecisionPointBuilder> credential) {
@@ -70,8 +70,8 @@ class RemoteHttpBuilderSecurityTests {
         assertThat(pdp).isNotNull();
     }
 
-    @ParameterizedTest(name = "{0} over plaintext http with opt-in builds")
     @MethodSource("credentialAppliers")
+    @ParameterizedTest(name = "{0} over plaintext http with opt-in builds")
     @DisplayName("credentials over plaintext http build only with the explicit insecure opt-in")
     void whenCredentialsPlaintextWithOptInThenBuildSucceeds(String name,
             UnaryOperator<RemoteHttpPolicyDecisionPointBuilder> credential) {

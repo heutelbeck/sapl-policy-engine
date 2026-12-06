@@ -58,15 +58,15 @@ import tools.jackson.databind.JsonNode;
  * and never encoded into a URL. The PDP id comes from the authenticated
  * caller.
  */
+@Slf4j
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/attributes")
+@ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")
 @Tag(name = "Attribute API", description = """
         Reads, writes, deletes, lists and counts the attribute values of the PDP id of the caller. \
         An address is an object with the attribute name, and the entity and the arguments if it has them. \
         An address without entity is an environment attribute.""")
-@Slf4j
-@RequiredArgsConstructor
-@ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")
-@RestController
-@RequestMapping("/api/attributes")
 public class AttributeApiController {
 
     static final String ERROR_BODY_UNREADABLE = "The body of the request cannot be read.";

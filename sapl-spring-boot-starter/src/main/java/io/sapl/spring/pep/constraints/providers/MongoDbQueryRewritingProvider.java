@@ -17,11 +17,13 @@
  */
 package io.sapl.spring.pep.constraints.providers;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
+import org.bson.Document;
 import org.springframework.data.mongodb.core.query.BasicQuery;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -117,12 +119,12 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
 
     private static final JsonMapper STRICT_JSON = JsonMapper.builder().build();
 
-    static final String ERROR_NON_JSON_CONDITION    = "mongo:queryRewriting condition is not strict JSON: ";
-    static final String ERROR_UNBUILDABLE_CRITERION = "mongo:queryRewriting typed criterion is malformed and cannot be built: ";
+    static final String ERROR_NON_JSON_CONDITION    = "mongo:queryRewriting condition is not strict JSON: %s";
+    static final String ERROR_UNBUILDABLE_CRITERION = "mongo:queryRewriting typed criterion is malformed and cannot be built: %s";
 
     @Override
     public List<ScopedConstraintHandler> getConstraintHandlers(Value constraint, Set<SignalType> supportedSignals) {
-        var signalOpt = ConstraintHandlerProvider.constraintTypeAndSignal(constraint, CONSTRAINT_TYPE, supportedSignals,
+        val signalOpt = ConstraintHandlerProvider.constraintTypeAndSignal(constraint, CONSTRAINT_TYPE, supportedSignals,
                 MongoDbQueryShimSignal.SIGNAL_TYPE);
         if (signalOpt.isEmpty()) {
             return List.of();
@@ -207,9 +209,9 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
      */
     private static Query rebuildWithMergedBson(Query query, List<String> conditions) {
         val original = query.getQueryObject();
-        val parts    = new ArrayList<org.bson.Document>(conditions.size() + 1);
+        val parts    = new ArrayList<Document>(conditions.size() + 1);
         if (!original.isEmpty()) {
-            parts.add(new org.bson.Document(original));
+            parts.add(new Document(original));
         }
         for (val condition : conditions) {
             val parsed = parseStrictCondition(condition);
@@ -217,7 +219,7 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
                 parts.add(parsed);
             }
         }
-        val merged  = parts.size() == 1 ? parts.getFirst() : new org.bson.Document("$and", parts);
+        val merged  = parts.size() == 1 ? parts.getFirst() : new Document("$and", parts);
         val rebuilt = new BasicQuery(merged, query.getFieldsObject());
         if (query.getSkip() > 0) {
             rebuilt.skip(query.getSkip());
@@ -252,11 +254,11 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
      * accepts strict JSON only. A non-JSON fragment raises, so the planner fails
      * closed.
      */
-    private static org.bson.Document parseStrictCondition(String condition) {
+    private static Document parseStrictCondition(String condition) {
         try {
             STRICT_JSON.readTree(condition);
         } catch (JacksonException e) {
-            throw new IllegalArgumentException(ERROR_NON_JSON_CONDITION + condition, e);
+            throw new IllegalArgumentException(ERROR_NON_JSON_CONDITION.formatted(condition), e);
         }
         return new BasicQuery(condition).getQueryObject();
     }
@@ -273,7 +275,7 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
 
     private static Criteria buildCriterionNode(Value entry) {
         if (!(entry instanceof ObjectValue object)) {
-            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION + entry);
+            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION.formatted(entry));
         }
         if (object.get(FIELD_OR) instanceof ArrayValue orChildren) {
             return buildGroup(orChildren, Criteria::orOperator);
@@ -286,7 +288,7 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
 
     private static Criteria buildGroup(ArrayValue children, CriteriaCombiner combiner) {
         if (children.isEmpty()) {
-            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION + children);
+            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION.formatted(children));
         }
         val parts = new ArrayList<Criteria>(children.size());
         for (val child : children) {
@@ -297,10 +299,10 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
 
     private static Criteria buildLeaf(ObjectValue object) {
         if (!(object.get(FIELD_COLUMN) instanceof TextValue(String column))) {
-            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION + object);
+            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION.formatted(object));
         }
         if (!(object.get(FIELD_OP) instanceof TextValue(String op))) {
-            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION + object);
+            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION.formatted(object));
         }
         val builder = Criteria.where(column);
         if ("isNull".equals(op)) {
@@ -311,7 +313,7 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
         }
         val valueNode = object.get(FIELD_VALUE);
         if (valueNode == null || valueNode instanceof UndefinedValue) {
-            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION + object);
+            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION.formatted(object));
         }
         return applyBinaryOp(builder, op, valueNode, object);
     }
@@ -329,32 +331,31 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
             if (javaValue instanceof Collection<?> c) {
                 yield builder.in(c);
             }
-            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION + object);
+            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION.formatted(object));
         }
-        default   -> throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION + object);
+        default   -> throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION.formatted(object));
         };
     }
 
     private static Object unwrap(Value value) {
         return switch (value) {
-        case TextValue(String text)              -> text;
-        case NumberValue(java.math.BigDecimal n) -> compactNumber(n);
-        case BooleanValue(boolean b)             -> b;
-        case NullValue ignored                   -> null;
-        case ArrayValue array                    -> {
+        case TextValue(String text)    -> text;
+        case NumberValue(BigDecimal n) -> compactNumber(n);
+        case BooleanValue(boolean b)   -> b;
+        case NullValue ignored         -> null;
+        case ArrayValue array          -> {
             val list = new ArrayList<Object>(array.size());
             for (val element : array) {
                 list.add(unwrap(element));
             }
             yield list;
         }
-        default                                  ->
-            throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION + value);
+        default                        -> throw new AccessDeniedException(ERROR_UNBUILDABLE_CRITERION.formatted(value));
         };
     }
 
     /**
-     * Reduces a {@link java.math.BigDecimal} to the narrowest Java number type that
+     * Reduces a {@link BigDecimal} to the narrowest Java number type that
      * fits losslessly so MongoDB BSON
      * renders it compactly (plain {@code 7} instead of the
      * {@code {"$numberDecimal": "7"}} extended-JSON wrapper). For
@@ -362,7 +363,7 @@ public class MongoDbQueryRewritingProvider implements ConstraintHandlerProvider 
      * precision loss inherent to JSON
      * numerics in the obligation payload.
      */
-    private static Number compactNumber(java.math.BigDecimal n) {
+    private static Number compactNumber(BigDecimal n) {
         if (n.scale() <= 0) {
             try {
                 return n.intValueExact();

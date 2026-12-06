@@ -74,6 +74,7 @@ import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 
 @DisplayName("BlockingWebClient")
 class BlockingWebClientTests {
@@ -168,8 +169,8 @@ class BlockingWebClientTests {
         val headers = recorded.getHeaders().toMultimap();
 
         assertThat(url).contains("willi=wurst").contains("h%C3%A4nschen=klein").contains("/rainbow?");
-        assertThat(headers.get("X-A")).contains("einmal");
-        assertThat(headers.get("X-B")).contains("a", "b", "c");
+        assertThatObject(headers).satisfies(actual -> assertThat(actual.get("X-A")).contains("einmal"),
+                actual -> assertThat(actual.get("X-B")).contains("a", "b", "c"));
     }
 
     @Test
@@ -395,9 +396,9 @@ class BlockingWebClientTests {
         }
 
         val recorded = server.takeRequest(1L, TimeUnit.SECONDS);
-        assertThat(recorded).isNotNull();
-        assertThat(recorded.getMethod()).isEqualTo("POST");
-        assertThat(recorded.getBody().readUtf8()).contains("\"some\":\"data\"");
+        assertThatObject(recorded).satisfies(actual -> assertThat(actual).isNotNull(),
+                actual -> assertThat(actual.getMethod()).isEqualTo("POST"),
+                actual -> assertThat(actual.getBody().readUtf8()).contains("\"some\":\"data\""));
     }
 
     @Test
@@ -419,8 +420,8 @@ class BlockingWebClientTests {
         }
     }
 
-    @ParameterizedTest(name = "maxResponseBytes={0}")
     @ValueSource(longs = { 0L, -1L })
+    @ParameterizedTest(name = "maxResponseBytes={0}")
     @DisplayName("a non-positive maxResponseBytes is rejected with an error value")
     void whenMaxResponseBytesNotPositiveThenError(long maxBytes) {
         val template = """

@@ -349,8 +349,8 @@ public class BlockingWebClient {
             val listener = new WebSocketListener(accumulator, emit, complete, maxBytes);
             val wsRef    = new AtomicReference<WebSocket>();
             try {
-                CompletableFuture<WebSocket> future = builder.buildAsync(uri, listener).toCompletableFuture();
-                val                          ws     = future.get();
+                val future = builder.buildAsync(uri, listener).toCompletableFuture();
+                val ws     = future.get();
                 wsRef.set(ws);
                 if (body != null) {
                     ws.sendText(body.asString(), true);

@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -104,9 +105,8 @@ class EnforcementPlanContextTests {
         @Test
         @DisplayName("Concurrent subscribers see independent plan bindings")
         void givenConcurrentSubscribersThenEachSeesItsOwnPlan() {
-            val builder = (java.util.function.Function<EnforcementPlan, Mono<EnforcementPlan>>) plan -> EnforcementPlanContext
-                    .withReactor(plan,
-                            Mono.deferContextual(ctx -> Mono.justOrEmpty(EnforcementPlanContext.currentReactor(ctx))));
+            val builder = (Function<EnforcementPlan, Mono<EnforcementPlan>>) plan -> EnforcementPlanContext.withReactor(
+                    plan, Mono.deferContextual(ctx -> Mono.justOrEmpty(EnforcementPlanContext.currentReactor(ctx))));
 
             val subscribers = Flux.merge(builder.apply(PLAN_A).subscribeOn(Schedulers.parallel()),
                     builder.apply(PLAN_B).subscribeOn(Schedulers.parallel())).collectList();

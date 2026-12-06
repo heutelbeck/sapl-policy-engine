@@ -20,6 +20,8 @@ package io.sapl.spring.config;
 import io.sapl.api.model.jackson.SaplJacksonModule;
 import io.sapl.spring.serialization.SaplReactiveJacksonModule;
 import io.sapl.spring.serialization.SaplServletJacksonModule;
+import lombok.val;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -35,36 +37,36 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 class ObjectMapperAutoConfigurationTests {
 
     @Test
-    void whenRan_thenModulesAreRegistered() {
-        final var contextRunner = new ApplicationContextRunner().withConfiguration(
+    @DisplayName("when ran then modules are registered")
+    void whenRanThenModulesAreRegistered() {
+        val contextRunner = new ApplicationContextRunner().withConfiguration(
                 AutoConfigurations.of(JacksonAutoConfiguration.class, ObjectMapperAutoConfiguration.class));
         contextRunner.run(context -> {
-            assertThat(context).hasNotFailed();
-            assertThat(context).hasSingleBean(JsonMapper.class);
-            assertThat(context).hasSingleBean(SaplJacksonModule.class);
-            assertThat(context).hasSingleBean(SaplServletJacksonModule.class);
-            assertThat(context).hasSingleBean(SaplReactiveJacksonModule.class);
+            assertThat(context).hasNotFailed().hasSingleBean(JsonMapper.class).hasSingleBean(SaplJacksonModule.class)
+                    .hasSingleBean(SaplServletJacksonModule.class).hasSingleBean(SaplReactiveJacksonModule.class);
         });
     }
 
     @Test
-    void whenRan_thenJsonMapperCanSerializeServletRequest() {
-        final var contextRunner = new ApplicationContextRunner().withConfiguration(
+    @DisplayName("when ran then json mapper can serialize servlet request")
+    void whenRanThenJsonMapperCanSerializeServletRequest() {
+        val contextRunner = new ApplicationContextRunner().withConfiguration(
                 AutoConfigurations.of(JacksonAutoConfiguration.class, ObjectMapperAutoConfiguration.class));
         contextRunner.run(context -> {
-            final var mapper  = context.getBean(JsonMapper.class);
-            final var request = new MockHttpServletRequest("GET", "/test");
+            val mapper  = context.getBean(JsonMapper.class);
+            val request = new MockHttpServletRequest("GET", "/test");
             assertThatCode(() -> mapper.writeValueAsString(request)).doesNotThrowAnyException();
         });
     }
 
     @Test
-    void whenRan_thenJsonMapperCanSerializeReactiveRequest() {
-        final var contextRunner = new ApplicationContextRunner().withConfiguration(
+    @DisplayName("when ran then json mapper can serialize reactive request")
+    void whenRanThenJsonMapperCanSerializeReactiveRequest() {
+        val contextRunner = new ApplicationContextRunner().withConfiguration(
                 AutoConfigurations.of(JacksonAutoConfiguration.class, ObjectMapperAutoConfiguration.class));
         contextRunner.run(context -> {
-            final var mapper  = context.getBean(JsonMapper.class);
-            final var request = MockServerHttpRequest.get("/test").build();
+            val mapper  = context.getBean(JsonMapper.class);
+            val request = MockServerHttpRequest.get("/test").build();
             assertThatCode(() -> mapper.writeValueAsString(request)).doesNotThrowAnyException();
         });
     }

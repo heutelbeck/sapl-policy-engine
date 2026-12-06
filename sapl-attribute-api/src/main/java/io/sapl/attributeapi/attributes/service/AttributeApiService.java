@@ -59,8 +59,8 @@ import static io.sapl.attributes.repository.PublishResult.Reason.TOO_LARGE;
  * and reads through the reader of the repository.
  */
 @Service
-@ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")
 @EnableConfigurationProperties(AttributeApiSecurityProperties.class)
+@ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")
 public class AttributeApiService {
 
     static final String ERROR_NOT_READABLE   = "The attribute repository cannot be read.";

@@ -143,7 +143,7 @@ public class PDPAutoConfiguration {
 
     static final String ERROR_FAILED_TO_PARSE_KEY_IN_CATALOGUE = "Failed to parse public key '%s' in key catalogue.";
     static final String ERROR_FAILED_TO_PARSE_PUBLIC_KEY       = "Failed to parse Ed25519 public key.";
-    static final String ERROR_FAILED_TO_READ_PUBLIC_KEY        = "Failed to read public key from: ";
+    static final String ERROR_FAILED_TO_READ_PUBLIC_KEY        = "Failed to read public key from: %s.";
     static final String ERROR_FAILED_TO_READ_SECRETS_KEY       = "Failed to read a secrets decryption key.";
     static final String ERROR_INVALID_SECRETS_KEY_ENTRY        = "Secrets decryption key lists must not contain null or blank entries.";
 
@@ -163,8 +163,8 @@ public class PDPAutoConfiguration {
      * owned by the application context and closed on shutdown.
      */
     @Bean
-    @ConditionalOnMissingBean(name = "timestampSource")
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+    @ConditionalOnMissingBean(name = "timestampSource")
     InstantSource timestampSource(EmbeddedPDPProperties properties, Clock clock) {
         if (properties.isCoarseTimestamps()) {
             log.debug("Using coarse-resolution clock for observability timestamps.");
@@ -335,8 +335,8 @@ public class PDPAutoConfiguration {
 
     @Bean
     @Primary
-    @ConditionalOnMissingBean(name = "attributeBroker")
     @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+    @ConditionalOnMissingBean(name = "attributeBroker")
     AttributeBroker attributeBroker(PolicyInformationPointAttributeBroker policyInformationPointAttributeBroker) {
         return policyInformationPointAttributeBroker;
     }
@@ -410,7 +410,7 @@ public class PDPAutoConfiguration {
             val keyBytes = PemUtils.decodePemFromFile(Path.of(keyPath));
             return buildEd25519PublicKey(keyBytes);
         } catch (IOException | NoSuchAlgorithmException | InvalidKeySpecException e) {
-            throw new IllegalStateException(ERROR_FAILED_TO_READ_PUBLIC_KEY + keyPath, e);
+            throw new IllegalStateException(ERROR_FAILED_TO_READ_PUBLIC_KEY.formatted(keyPath), e);
         }
     }
 

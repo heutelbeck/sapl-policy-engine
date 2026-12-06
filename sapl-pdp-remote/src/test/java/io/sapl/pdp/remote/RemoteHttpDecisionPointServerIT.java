@@ -24,6 +24,7 @@ import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.boot.SpringBootConfiguration;
@@ -64,11 +65,11 @@ import java.net.URLEncoder;
 import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
-@Timeout(value = 5, unit = TimeUnit.MINUTES)
 @DirtiesContext
 @Testcontainers
 @SpringBootTest
 @ActiveProfiles(profiles = "quiet")
+@Timeout(value = 5, unit = TimeUnit.MINUTES)
 class RemoteHttpDecisionPointServerIT {
     private static final int             SAPL_SERVER_PORT  = 8080;
     private static final String          SAPL_SERVER_IMAGE = System.getProperty("sapl.node.image",
@@ -228,6 +229,7 @@ class RemoteHttpDecisionPointServerIT {
 
     // HTTP Protocol
     @Test
+    @DisplayName("when requesting decision from http pdp with no auth then decision is provided")
     void whenRequestingDecisionFromHttpPdpWithNoAuthThenDecisionIsProvided() {
         try (var baseContainer = new GenericContainer<>(DockerImageName.parse(SAPL_SERVER_IMAGE));
         // @formatter:off
@@ -256,6 +258,7 @@ class RemoteHttpDecisionPointServerIT {
 
     // HTTPS Protocol
     @Test
+    @DisplayName("when requesting decision from https pdp with no auth then decision is provided")
     void whenRequestingDecisionFromHttpsPdpWithNoAuthThenDecisionIsProvided() throws SSLException {
         try (var baseContainer = new GenericContainer<>(DockerImageName.parse(SAPL_SERVER_IMAGE));
                 val container = saplServerWithTls(baseContainer).withEnv("IO_SAPL_NODE_ALLOWNOAUTH", "true")) {
@@ -291,6 +294,7 @@ class RemoteHttpDecisionPointServerIT {
     }
 
     @Test
+    @DisplayName("when requesting decision from https pdp with basic auth then decision is provided")
     void whenRequestingDecisionFromHttpsPdpWithBasicAuthThenDecisionIsProvided() throws SSLException {
         val username      = "mpI3KjU7n1";
         val secret        = "haTPcbYA8Dwkl91$)gG42S)UG98eF!*m";
@@ -313,6 +317,7 @@ class RemoteHttpDecisionPointServerIT {
     }
 
     @Test
+    @DisplayName("when requesting decision from https pdp with invalid basic auth then indeterminate decision is provided")
     void whenRequestingDecisionFromHttpsPdpWithInvalidBasicAuthThenIndeterminateDecisionIsProvided()
             throws SSLException {
         val username      = "mpI3KjU7n1";
@@ -337,6 +342,7 @@ class RemoteHttpDecisionPointServerIT {
     }
 
     @Test
+    @DisplayName("when requesting decision from https pdp with api key auth then decision is provided")
     void whenRequestingDecisionFromHttpsPdpWithApiKeyAuthThenDecisionIsProvided() throws SSLException {
         val apiKey        = "sapl_7A7ByyQd6U_5nTv3KXXLPiZ8JzHQywF9gww2v0iuA3j";
         val encodedApiKey = "$argon2id$v=19$m=16384,t=2,p=1$FttHTp38SkUUzUA4cA5Epg$QjzIAdvmNGP0auVlkCDpjrgr2LHeM5ul0BYLr7QKwBM";
@@ -357,10 +363,11 @@ class RemoteHttpDecisionPointServerIT {
     }
 
     @Test
+    @DisplayName("when requesting decision from https pdp with oauth2 auth then decision is provided")
     void whenRequestingDecisionFromHttpsPdpWithOauth2AuthThenDecisionIsProvided() throws SSLException {
         val issuerUrl = "http://auth-host:8080/" + OAUTH2_ISSUER_ID;
         try (var network = Network.newNetwork();
-                var oauthBaseContainer = new GenericContainer<>(
+                val oauthBaseContainer = new GenericContainer<>(
                         DockerImageName.parse("ghcr.io/navikt/mock-oauth2-server:2.1.0"));
                 val oauth2Container = oauthBaseContainer.withNetwork(network).withNetworkAliases("auth-host")
                         .withExposedPorts(8080).withEnv("JSON_CONFIG", oauth2JsonConfig(issuerUrl))

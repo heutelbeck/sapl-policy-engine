@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -118,8 +119,7 @@ class EnforcementPlanTests {
         @Test
         @DisplayName("Mapper transforms the present value")
         void givenMapperWhenExecutedThenValueTransformed() {
-            val plan = plan(outputString("hello"),
-                    obligation(mapper((String s) -> s.toUpperCase(java.util.Locale.ROOT)), 0));
+            val plan = plan(outputString("hello"), obligation(mapper((String s) -> s.toUpperCase(Locale.ROOT)), 0));
 
             val result = plan.execute(outputString("hello"), false);
 
@@ -333,7 +333,7 @@ class EnforcementPlanTests {
     class SelfContainedSignal {
 
         @Test
-        @DisplayName("runner at the decision signal executes; value remains absent")
+        @DisplayName("runner at the decision signal executes. Value remains absent")
         void givenRunnerAtDecisionSignalThenValueAbsent() {
             val invocations = new AtomicInteger();
             val plan        = plan(decisionSignal(), obligation(runner(invocations::incrementAndGet), 0));

@@ -18,15 +18,34 @@
 package io.sapl.spring.pdp.remote;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class RemotePDPPropertiesValidationTests {
+
+    private static final String HTTP           = "io.sapl.pdp.remote.type=http";
+    private static final String HTTPS_HOST     = "io.sapl.pdp.remote.host=https://localhost:8443";
+    private static final String PLAIN_HOST     = "io.sapl.pdp.remote.host=http://localhost:8080";
+    private static final String RSOCKET        = "io.sapl.pdp.remote.type=rsocket";
+    private static final String RSOCKET_HOST   = "io.sapl.pdp.remote.host=localhost";
+    private static final String RSOCKET_PORT   = "io.sapl.pdp.remote.port=7000";
+    private static final String KEY            = "io.sapl.pdp.remote.key=aKey";
+    private static final String SECRET         = "io.sapl.pdp.remote.secret=aSecret";
+    private static final String BEARER_TOKEN   = "io.sapl.pdp.remote.bearerToken=aApiKey";
+    private static final String TLS            = "io.sapl.pdp.remote.tls=true";
+    private static final String OAUTH2         = "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp";
+    private static final String TOKEN_RELAY    = "io.sapl.pdp.remote.tokenRelay=true";
+    private static final String ALLOW_INSECURE = "io.sapl.pdp.remote.allowInsecureHttp=true";
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(EnablePropertiesInApplicationTestRunnerConfiguration.class);
@@ -36,175 +55,64 @@ class RemotePDPPropertiesValidationTests {
 
     }
 
-    @Test
-    void whenValidHttpPropertiesPresent_thenConfigurationBeanIsPresent() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=http",
-                "io.sapl.pdp.remote.host=https://localhost:8443", "io.sapl.pdp.remote.bearerToken=aApiKey")
-                .run(context -> assertThat(context).hasNotFailed());
+    static Stream<Arguments> validConfigurations() {
+        return Stream.of(arguments("http with bearer token", new String[] { HTTP, HTTPS_HOST, BEARER_TOKEN }),
+                arguments("rsocket with tls", new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, TLS }),
+                arguments("rsocket over a socket path",
+                        new String[] { RSOCKET, "io.sapl.pdp.remote.socketPath=/tmp/sapl.sock", BEARER_TOKEN }),
+                arguments("http with oauth2 registration", new String[] { HTTP, HTTPS_HOST, OAUTH2 }),
+                arguments("rsocket with oauth2 registration",
+                        new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, TLS, OAUTH2 }),
+                arguments("http credentials over plaintext with allow insecure",
+                        new String[] { HTTP, PLAIN_HOST, KEY, SECRET, ALLOW_INSECURE }),
+                arguments("rsocket credentials with tls",
+                        new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, TLS }),
+                arguments("rsocket credentials without tls but allow insecure",
+                        new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, ALLOW_INSECURE }));
     }
 
-    @Test
-    void whenInvalidHostPropertyPresent_thenConfigurationFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.host=ht tps://loc alhost:8443",
-                        "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=aSecret")
-                .run(context -> assertThat(context).hasFailed());
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("validConfigurations")
+    @DisplayName("when the properties are valid then the configuration bean is present")
+    void whenPropertiesAreValidThenConfigurationBeanIsPresent(String description, String[] properties) {
+        contextRunner.withPropertyValues(properties).run(context -> assertThat(context).hasNotFailed());
     }
 
-    @Test
-    void whenHostPropertyMissing_thenConfigurationFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.host=",
-                        "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=aSecret")
-                .run(context -> assertThat(context).hasFailed());
+    static Stream<Arguments> invalidConfigurations() {
+        return Stream.of(
+                arguments("invalid host",
+                        new String[] { HTTP, "io.sapl.pdp.remote.host=ht tps://loc alhost:8443", KEY, SECRET }),
+                arguments("host missing", new String[] { HTTP, "io.sapl.pdp.remote.host=", KEY, SECRET }),
+                arguments("key missing", new String[] { HTTPS_HOST, "io.sapl.pdp.remote.key=", SECRET }),
+                arguments("secret missing", new String[] { HTTPS_HOST, KEY, "io.sapl.pdp.remote.secret=" }),
+                arguments("invalid type", new String[] { "io.sapl.pdp.remote.type=other", HTTPS_HOST, KEY, SECRET }),
+                arguments("rsocket host missing", new String[] { RSOCKET, "io.sapl.pdp.remote.host=", BEARER_TOKEN }),
+                arguments("rsocket port out of range",
+                        new String[] { RSOCKET, RSOCKET_HOST, "io.sapl.pdp.remote.port=0", BEARER_TOKEN }),
+                arguments("rsocket with token relay",
+                        new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, TOKEN_RELAY }),
+                arguments("oauth2 combined with basic", new String[] { HTTP, HTTPS_HOST, KEY, SECRET, OAUTH2 }),
+                arguments("oauth2 combined with bearer token",
+                        new String[] { HTTP, HTTPS_HOST, "io.sapl.pdp.remote.bearer-token=aToken", OAUTH2 }),
+                arguments("oauth2 combined with token relay", new String[] { HTTP, HTTPS_HOST, TOKEN_RELAY, OAUTH2 }),
+                arguments("http credentials over plaintext", new String[] { HTTP, PLAIN_HOST, KEY, SECRET }),
+                arguments("rsocket credentials without tls",
+                        new String[] { RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN }));
     }
 
-    @Test
-    void whenKeyPropertyMissing_thenConfigurationFails() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.host=https://localhost:8443", "io.sapl.pdp.remote.key=",
-                "io.sapl.pdp.remote.secret=aSecret").run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenSecretPropertyMissing_thenConfigurationFails() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.host=https://localhost:8443",
-                "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=")
-                .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenInvalidTypePropertyPresent_thenConfigurationFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=other", "io.sapl.pdp.remote.host=https://localhost:8443",
-                        "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=aSecret")
-                .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenValidRSocketPropertiesPresent_thenConfigurationBeanIsPresent() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=localhost",
-                "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.bearerToken=aApiKey", "io.sapl.pdp.remote.tls=true")
-                .run(context -> assertThat(context).hasNotFailed());
-    }
-
-    @Test
-    void whenValidRSocketSocketPathPropertiesPresent_thenConfigurationBeanIsPresent() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket",
-                "io.sapl.pdp.remote.socketPath=/tmp/sapl.sock", "io.sapl.pdp.remote.bearerToken=aApiKey")
-                .run(context -> assertThat(context).hasNotFailed());
-    }
-
-    @Test
-    void whenRSocketHostMissing_thenConfigurationFails() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=",
-                "io.sapl.pdp.remote.bearerToken=aApiKey").run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenRSocketPortOutOfRange_thenConfigurationFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=localhost",
-                        "io.sapl.pdp.remote.port=0", "io.sapl.pdp.remote.bearerToken=aApiKey")
-                .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenRSocketWithTokenRelay_thenConfigurationFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=localhost",
-                        "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.tokenRelay=true")
-                .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenHttpOauth2RegistrationPresent_thenConfigurationBeanIsPresent() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.host=https://localhost:8443",
-                        "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp")
-                .run(context -> assertThat(context).hasNotFailed());
-    }
-
-    @Test
-    void whenRSocketOauth2RegistrationPresent_thenConfigurationBeanIsPresent() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=localhost",
-                        "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.tls=true",
-                        "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp")
-                .run(context -> assertThat(context).hasNotFailed());
-    }
-
-    @Test
-    void whenOauth2CombinedWithBasic_thenConfigurationFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.host=https://localhost:8443",
-                        "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=aSecret",
-                        "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp")
-                .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenOauth2CombinedWithBearerToken_thenConfigurationFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.host=https://localhost:8443",
-                        "io.sapl.pdp.remote.bearer-token=aToken",
-                        "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp")
-                .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenOauth2CombinedWithTokenRelay_thenConfigurationFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.host=https://localhost:8443",
-                        "io.sapl.pdp.remote.tokenRelay=true",
-                        "io.sapl.pdp.remote.oauth2.client-registration-id=sapl-pdp")
-                .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenHttpCredentialsOverPlaintext_thenConfigurationFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=http", "io.sapl.pdp.remote.host=http://localhost:8080",
-                        "io.sapl.pdp.remote.key=aKey", "io.sapl.pdp.remote.secret=aSecret")
-                .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenHttpCredentialsOverPlaintextWithAllowInsecure_thenConfigurationBeanIsPresent() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=http",
-                "io.sapl.pdp.remote.host=http://localhost:8080", "io.sapl.pdp.remote.key=aKey",
-                "io.sapl.pdp.remote.secret=aSecret", "io.sapl.pdp.remote.allowInsecureHttp=true")
-                .run(context -> assertThat(context).hasNotFailed());
-    }
-
-    @Test
-    void whenRSocketCredentialsWithoutTls_thenConfigurationFails() {
-        contextRunner
-                .withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=localhost",
-                        "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.bearerToken=aApiKey")
-                .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void whenRSocketCredentialsWithTls_thenConfigurationBeanIsPresent() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=localhost",
-                "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.bearerToken=aApiKey", "io.sapl.pdp.remote.tls=true")
-                .run(context -> assertThat(context).hasNotFailed());
-    }
-
-    @Test
-    void whenRSocketCredentialsWithoutTlsButAllowInsecure_thenConfigurationBeanIsPresent() {
-        contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=localhost",
-                "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.bearerToken=aApiKey",
-                "io.sapl.pdp.remote.allowInsecureHttp=true").run(context -> assertThat(context).hasNotFailed());
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidConfigurations")
+    @DisplayName("when the properties are invalid then the configuration fails")
+    void whenPropertiesAreInvalidThenConfigurationFails(String description, String[] properties) {
+        contextRunner.withPropertyValues(properties).run(context -> assertThat(context).hasFailed());
     }
 
     @Test
     @DisplayName("the rsocket transport keeps one connection and chooses the payload format itself unless configured")
     void whenRSocketPoolAndFormatAreNotConfiguredThenOneConnectionAndAutomaticFormat() {
-        rsocket().run(context -> assertThat(context.getBean(RemotePDPProperties.class)).satisfies(properties -> {
-            assertThat(properties.getConnections()).isEqualTo(1);
-            assertThat(properties.getFormat()).isEqualTo(RemotePDPProperties.FORMAT_AUTO);
-        }));
+        rsocket().run(context -> assertThat(context.getBean(RemotePDPProperties.class)).satisfies(
+                properties -> assertThat(properties.getConnections()).isEqualTo(1),
+                properties -> assertThat(properties.getFormat()).isEqualTo(RemotePDPProperties.FORMAT_AUTO)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -225,8 +133,7 @@ class RemotePDPPropertiesValidationTests {
     }
 
     private ApplicationContextRunner rsocket(String... properties) {
-        return contextRunner.withPropertyValues("io.sapl.pdp.remote.type=rsocket", "io.sapl.pdp.remote.host=localhost",
-                "io.sapl.pdp.remote.port=7000", "io.sapl.pdp.remote.bearerToken=aApiKey", "io.sapl.pdp.remote.tls=true")
+        return contextRunner.withPropertyValues(RSOCKET, RSOCKET_HOST, RSOCKET_PORT, BEARER_TOKEN, TLS)
                 .withPropertyValues(properties);
     }
 }

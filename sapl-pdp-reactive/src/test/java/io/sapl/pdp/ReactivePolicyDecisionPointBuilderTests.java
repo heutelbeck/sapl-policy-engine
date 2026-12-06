@@ -34,7 +34,10 @@ import lombok.val;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.test.StepVerifier;
 
 import java.nio.file.Files;
@@ -46,11 +49,12 @@ import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 import static io.sapl.api.test.pdp.PdpTestHelper.createBundle;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static java.util.Objects.requireNonNull;
-import static org.mockito.Mockito.mock;
 
+@ExtendWith(MockitoExtension.class)
 @DisplayName("PolicyDecisionPointBuilder")
 class ReactivePolicyDecisionPointBuilderTests {
 
@@ -64,40 +68,52 @@ class ReactivePolicyDecisionPointBuilderTests {
     @TempDir
     Path tempDir;
 
+    @Mock
+    private AttributeBroker externalAttributeBroker;
+
+    @Mock
+    private FunctionBroker externalFunctionBroker;
+
+    @Mock
+    private PDPConfigurationSource secondarySource;
+
     @BeforeAll
     static void setupSecurityPolicy() {
         developmentPolicy = BundleSecurityPolicy.builder().disableSignatureVerification().build();
     }
 
     @Test
+    @DisplayName("when building with defaults then pdp is created")
     void whenBuildingWithDefaultsThenPdpIsCreated() throws Exception {
         val components = PolicyDecisionPointBuilder.withDefaults().build();
 
         assertThat(components).satisfies(c -> {
             assertThat(c.pdp()).isNotNull();
-            assertThat(c.pdpVoterSource()).isNotNull();
-            assertThat(c.functionBroker()).isNotNull();
-            assertThat(c.attributeBroker()).isNotNull();
-            assertThat(c.source()).isNull();
+            assertThatObject(c).satisfies(actual -> assertThat(actual.pdpVoterSource()).isNotNull(),
+                    actual -> assertThat(actual.functionBroker()).isNotNull(),
+                    actual -> assertThat(actual.attributeBroker()).isNotNull(),
+                    actual -> assertThat(actual.source()).isNull());
         });
 
         closeSource(components);
     }
 
     @Test
+    @DisplayName("when building without defaults then minimal pdp is created")
     void whenBuildingWithoutDefaultsThenMinimalPdpIsCreated() throws Exception {
         val components = PolicyDecisionPointBuilder.withoutDefaults().build();
 
         assertThat(components).satisfies(c -> {
             assertThat(c.pdp()).isNotNull();
-            assertThat(c.pdpVoterSource()).isNotNull();
-            assertThat(c.source()).isNull();
+            assertThatObject(c).satisfies(actual -> assertThat(actual.pdpVoterSource()).isNotNull(),
+                    actual -> assertThat(actual.source()).isNull());
         });
 
         closeSource(components);
     }
 
     @Test
+    @DisplayName("when building with configuration then configuration is loaded")
     void whenBuildingWithConfigurationThenConfigurationIsLoaded() throws Exception {
         val policy = "policy \"permit-all\" permit";
         val config = new PDPConfiguration(DEFAULT_PDP_ID, "v1", PERMIT_OVERRIDES, List.of(policy),
@@ -114,6 +130,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when building with bundle then configuration is loaded")
     void whenBuildingWithBundleThenConfigurationIsLoaded() throws Exception {
         val bundleBytes = createBundle("policy \"deny-all\" deny");
 
@@ -129,6 +146,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when building with directory source then policies are loaded")
     void whenBuildingWithDirectorySourceThenPoliciesAreLoaded() throws Exception {
         val policyDir = tempDir.resolve("policies");
         Files.createDirectories(policyDir);
@@ -152,6 +170,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when building with bundle directory source then bundles are loaded")
     void whenBuildingWithBundleDirectorySourceThenBundlesAreLoaded() throws Exception {
         val bundleDir = tempDir.resolve("bundles");
         Files.createDirectories(bundleDir);
@@ -172,6 +191,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when dispose source then resources are released")
     void whenDisposeSourceThenResourcesAreReleased() throws Exception {
         val policyDir = tempDir.resolve("dispose-test");
         Files.createDirectories(policyDir);
@@ -193,6 +213,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when building with multiple configurations then all are loaded")
     void whenBuildingWithMultipleConfigurationsThenAllAreLoaded() throws Exception {
         val config1 = new PDPConfiguration("pdp1", "v1", PERMIT_OVERRIDES, List.of("policy \"p1\" permit"),
                 new PdpData(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT));
@@ -209,6 +230,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when registering directory source twice then exception is thrown")
     void whenRegisteringDirectorySourceTwiceThenExceptionIsThrown() {
         val policyDir1 = tempDir.resolve("policies1");
         val policyDir2 = tempDir.resolve("policies2");
@@ -219,6 +241,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when registering bundle source after directory source then exception is thrown")
     void whenRegisteringBundleSourceAfterDirectorySourceThenExceptionIsThrown() {
         val policyDir = tempDir.resolve("policies");
         val bundleDir = tempDir.resolve("bundles");
@@ -230,6 +253,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when registering resources source after directory source then exception is thrown")
     void whenRegisteringResourcesSourceAfterDirectorySourceThenExceptionIsThrown() {
         val policyDir = tempDir.resolve("policies");
 
@@ -239,6 +263,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when registering multi directory source after bundle source then exception is thrown")
     void whenRegisteringMultiDirectorySourceAfterBundleSourceThenExceptionIsThrown() {
         val bundleDir = tempDir.resolve("bundles");
         val multiDir  = tempDir.resolve("multi");
@@ -250,40 +275,39 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when registering custom source after resources source then exception is thrown")
     void whenRegisteringCustomSourceAfterResourcesSourceThenExceptionIsThrown() {
-        val builder         = PolicyDecisionPointBuilder.withoutDefaults().withResourcesSource();
-        val secondarySource = mock(PDPConfigurationSource.class);
+        val builder = PolicyDecisionPointBuilder.withoutDefaults().withResourcesSource();
 
         assertThatThrownBy(() -> builder.withConfigurationSource(secondarySource))
                 .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
+    @DisplayName("when building with external function broker then broker is used")
     void whenBuildingWithExternalFunctionBrokerThenBrokerIsUsed() throws Exception {
-        val externalBroker = mock(FunctionBroker.class);
+        val components = PolicyDecisionPointBuilder.withoutDefaults().withFunctionBroker(externalFunctionBroker)
+                .build();
 
-        val components = PolicyDecisionPointBuilder.withoutDefaults().withFunctionBroker(externalBroker).build();
-
-        assertThat(components.functionBroker()).isSameAs(externalBroker);
+        assertThat(components.functionBroker()).isSameAs(externalFunctionBroker);
 
         closeSource(components);
     }
 
     @Test
+    @DisplayName("when building with external attribute store then store is used")
     void whenBuildingWithExternalAttributeStoreThenStoreIsUsed() throws Exception {
-        val externalStore = mock(AttributeBroker.class);
+        val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(externalAttributeBroker)
+                .build();
 
-        val components = PolicyDecisionPointBuilder.withoutDefaults().withAttributeBroker(externalStore).build();
-
-        assertThat(components.attributeBroker()).isSameAs(externalStore);
+        assertThat(components.attributeBroker()).isSameAs(externalAttributeBroker);
 
         closeSource(components);
     }
 
     @Test
+    @DisplayName("when building with external function broker then libraries are ignored")
     void whenBuildingWithExternalFunctionBrokerThenLibrariesAreIgnored() throws Exception {
-        val externalFunctionBroker = mock(FunctionBroker.class);
-
         val components = PolicyDecisionPointBuilder.withoutDefaults().withFunctionBroker(externalFunctionBroker)
                 .withFunctionLibraries(List.of(new Object())).build();
 
@@ -293,6 +317,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when building with collection methods then builder accepts collections")
     void whenBuildingWithCollectionMethodsThenBuilderAcceptsCollections() throws Exception {
         // Just verify the builder methods accept collections. Actual loading is tested
         // elsewhere.
@@ -309,6 +334,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when building with policies and algorithm then pdp builds successfully")
     void whenBuildingWithPoliciesAndAlgorithmThenPdpBuildsSuccessfully() throws Exception {
         val policy = "policy \"elder-wards\" permit";
         val config = new PDPConfiguration(DEFAULT_PDP_ID, "v1", DENY_OVERRIDES, List.of(policy),
@@ -325,6 +351,7 @@ class ReactivePolicyDecisionPointBuilderTests {
     }
 
     @Test
+    @DisplayName("when building with policies then pdp builds successfully")
     void whenBuildingWithPoliciesThenPdpBuildsSuccessfully() throws Exception {
         val components = PolicyDecisionPointBuilder.withoutDefaults().withCombiningAlgorithm(PERMIT_OVERRIDES)
                 .withPolicy("policy \"test\" permit").build();

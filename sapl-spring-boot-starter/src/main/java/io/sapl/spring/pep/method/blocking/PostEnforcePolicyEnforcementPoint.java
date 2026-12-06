@@ -87,7 +87,7 @@ public final class PostEnforcePolicyEnforcementPoint implements MethodIntercepto
         val enforcementPlan = enforcementPlannerProvider.getObject().plan(authzDecision, supportedSignals);
 
         try {
-            var enforcementFailed = enforcementPlan.enforceDecisionConstraints(authzDecision);
+            val enforcementFailed = enforcementPlan.enforceDecisionConstraints(authzDecision);
 
             if (authzDecision.decision() != Decision.PERMIT) {
                 throw new AccessDeniedException(

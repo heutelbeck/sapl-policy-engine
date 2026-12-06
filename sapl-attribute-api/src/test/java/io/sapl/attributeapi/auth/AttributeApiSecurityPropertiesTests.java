@@ -18,19 +18,27 @@
 package io.sapl.attributeapi.auth;
 
 import io.sapl.attributeapi.auth.AttributeApiSecurityProperties.UserEntry;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import static io.sapl.attributeapi.auth.AttributeApiSecurityProperties.ERROR_DUPLICATE_API_KEY_ID;
+import static io.sapl.attributeapi.auth.AttributeApiSecurityProperties.ERROR_KEY_IS_NOT_ENCODED;
+import static io.sapl.attributeapi.auth.AttributeApiSecurityProperties.ERROR_MISSING_API_KEY_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class AttributeApiSecurityPropertiesTests {
 
     private static UserEntry userWith(String id, String apiKeyId, String apiKey) {
-        var user = new UserEntry();
+        val user = new UserEntry();
         user.setId(id);
         user.setApiKeyId(apiKeyId);
         user.setApiKey(apiKey);
@@ -41,24 +49,24 @@ class AttributeApiSecurityPropertiesTests {
     class AfterPropertiesSetTests {
 
         @Test
-        @DisplayName("A duplicate api keys let's the server startup fail")
+        @DisplayName("A duplicate api key id lets the server startup fail")
         void whenApiKeyIdIsDuplicateThenStartupFails() {
-            var user1 = userWith("user-1", "duplicate", "$argon2id$...");
-            var user2 = userWith("user-2", "duplicate", "$argon2id$...");
+            val user1 = userWith("user-1", "duplicate", "$argon2id$...");
+            val user2 = userWith("user-2", "duplicate", "$argon2id$...");
 
-            var properties = new AttributeApiSecurityProperties();
+            val properties = new AttributeApiSecurityProperties();
             properties.setUsers(List.of(user1, user2));
 
             assertThatThrownBy(properties::afterPropertiesSet).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("dup");
+                    .hasMessage(ERROR_DUPLICATE_API_KEY_ID.formatted("duplicate"));
         }
 
         @Test
         @DisplayName("A user without a valid api key will be ignored on server startup")
         void whenUserHasNoApiKeyThenUserIsIgnored() {
-            var user = userWith("user-1", null, null);
+            val user = userWith("user-1", null, null);
 
-            var properties = new AttributeApiSecurityProperties();
+            val properties = new AttributeApiSecurityProperties();
             properties.setUsers(List.of(user));
             properties.afterPropertiesSet();
 
@@ -66,42 +74,42 @@ class AttributeApiSecurityPropertiesTests {
         }
 
         @Test
-        @DisplayName("When a user has a valid key then its included in the generated list of users on startup")
+        @DisplayName("When a user has a valid key then it is included in the generated list of users on startup")
         void whenConfigurationIsValidThenUserIsInIndexList() {
-            var users = List.of(userWith("user-1", "id1", "$argon2id$..."), userWith("user-2", "id2", "{bcrypt}x"),
+            val users = List.of(userWith("user-1", "id1", "$argon2id$..."), userWith("user-2", "id2", "{bcrypt}x"),
                     userWith("user-3", "id3", "$argon2i$x"), userWith("user-4", "id4", "$argon2d$x"));
 
-            var properties = new AttributeApiSecurityProperties();
+            val properties = new AttributeApiSecurityProperties();
             properties.setUsers(users);
             properties.afterPropertiesSet();
 
             assertThat(properties.getApiKeyIdIndex()).hasSize(4).containsValues(users.toArray(UserEntry[]::new));
         }
 
-        @Test
-        @DisplayName("When a pdp id is too long then reject it")
-        void whenPdpIdIsTooLongThenRejectIt() {
-            var pdpId = "a".repeat(256);
+        @MethodSource("invalidPdpIds")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("When a pdp id is null or too long then reject it")
+        void whenPdpIdIsNullOrTooLongThenRejectIt(String description, String pdpId) {
             assertThat(AttributeApiSecurityProperties.isValidPdpId(pdpId)).isFalse();
         }
 
-        @Test
-        @DisplayName("When a pdp id is null then reject it")
-        void whenPdpIdIsNullThenRejectIt() {
-            assertThat(AttributeApiSecurityProperties.isValidPdpId(null)).isFalse();
+        static Stream<Arguments> invalidPdpIds() {
+            return Stream.of(arguments("null pdp id", null), arguments("pdp id too long", "a".repeat(256)));
         }
 
         @ParameterizedTest(name = "apiKeyId={0}, apiKey={1}")
-        @CsvSource(nullValues = "null", value = { "null,         $argon2id$...", "' ',          $argon2id$...",
-                "cleartextKey, this-is-cleartext", "''          , $argon2id$...", "id1         , $2a$10$abc",
-                "id1         , argon2id$x" })
-        @DisplayName("An invalid api keys throws an exception and let the startup fail")
-        void whenApiKeyConfigurationIsInvalidThenStartupFails(String apiKeyId, String apiKey) {
-            var properties = new AttributeApiSecurityProperties();
+        @CsvSource(nullValues = "null", value = { "null,         $argon2id$...,      true",
+                "' ',          $argon2id$...,      true", "cleartextKey, this-is-cleartext, false",
+                "''          , $argon2id$...,      true", "id1         , $2a$10$abc,        false",
+                "id1         , argon2id$x,        false" })
+        @DisplayName("An invalid api key throws an exception and lets the startup fail")
+        void whenApiKeyConfigurationIsInvalidThenStartupFails(String apiKeyId, String apiKey, boolean apiKeyIdMissing) {
+            val properties = new AttributeApiSecurityProperties();
             properties.setUsers(List.of(userWith("user-1", apiKeyId, apiKey)));
+            val expectedMessage = apiKeyIdMissing ? ERROR_MISSING_API_KEY_ID : ERROR_KEY_IS_NOT_ENCODED;
 
             assertThatThrownBy(properties::afterPropertiesSet).isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("user-1");
+                    .hasMessage(expectedMessage.formatted("user-1"));
         }
     }
 }

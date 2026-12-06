@@ -28,6 +28,7 @@ import io.sapl.api.stream.Stream;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import lombok.val;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -76,10 +77,10 @@ public final class DelegatingBlockingPolicyDecisionPoint implements StreamingPol
     }
 
     private static <T> Stream<T> bridge(Flux<T> source) {
-        final var queue = new QueueStream<T>();
+        val queue = new QueueStream<T>();
         // onError is terminal here, firing at most once. Remote PDPs emit a
         // fail-closed INDETERMINATE before erroring, so we log the cause and end.
-        final var subscription = source.subscribe(queue::put, error -> {
+        val subscription = source.subscribe(queue::put, error -> {
             log.warn(WARN_DECISION_STREAM_FAILED, error.getMessage(), error);
             queue.complete();
         }, queue::complete);

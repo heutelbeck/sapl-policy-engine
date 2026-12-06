@@ -26,6 +26,7 @@ import java.util.UUID;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import lombok.val;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -162,7 +163,7 @@ class AttributeSecurityConfigurationTests {
     @Test
     @DisplayName("when API key auth is enab led with a configured user then no warning is logged")
     void whenApiKeyAuthEnabledWithConfiguredUserThenNoWarningIsLogged() {
-        var encodedApiKey = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(UUID.randomUUID().toString());
+        val encodedApiKey = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().encode(UUID.randomUUID().toString());
 
         contextRunner.withPropertyValues("io.sapl.attribute-api.enabled=true",
                 "io.sapl.attribute-api.allow-api-key-auth=true", "io.sapl.attribute-api.users[0].id=test-user",
@@ -178,7 +179,7 @@ class AttributeSecurityConfigurationTests {
         private static final String SECRET = "$argon2id$v=19$m=16384,t=2,p=1$TAKAbikXvm+RzKPUysWxog$Iv+pnfhWQst5SgL63Bu5VML6EruahgZxutrCBcntuAU";
 
         private UserDetailsService serviceFor(List<AttributeApiSecurityProperties.UserEntry> users) {
-            var properties = new AttributeApiSecurityProperties();
+            val properties = new AttributeApiSecurityProperties();
             properties.setUsers(users);
             return new AttributeSecurityConfiguration(properties,
                     Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()).userDetailsService();
@@ -187,30 +188,31 @@ class AttributeSecurityConfigurationTests {
         @Test
         @DisplayName("when a basic user is known then return matching user details")
         void whenUserExistsThenReturnUserDetails() {
-            var user = new AttributeApiSecurityProperties.UserEntry();
+            val user = new AttributeApiSecurityProperties.UserEntry();
             user.setPdpId("tenant-a");
             user.setUsername("alice");
             user.setSecret(SECRET);
 
-            var details = serviceFor(List.of(user)).loadUserByUsername("alice");
+            val details = serviceFor(List.of(user)).loadUserByUsername("alice");
 
-            assertThat(details.getUsername()).isEqualTo("alice");
-            assertThat(details.getPassword()).isEqualTo(SECRET);
+            assertThat(details).satisfies(d -> assertThat(d.getUsername()).isEqualTo("alice"),
+                    d -> assertThat(d.getPassword()).isEqualTo(SECRET));
         }
 
         @Test
         @DisplayName("when no user matches the config then throw exception")
         void whenNoUserMatchesThenThrows() {
-            var service = serviceFor(List.of());
+            val service = serviceFor(List.of());
 
             assertThatThrownBy(() -> service.loadUserByUsername("unknownUser"))
-                    .isInstanceOf(UsernameNotFoundException.class).hasMessageContaining("unknownUser");
+                    .isInstanceOf(UsernameNotFoundException.class)
+                    .hasMessage(AttributeSecurityConfiguration.ERROR_USER_NOT_FOUND.formatted("unknownUser"));
         }
 
         @Test
         @DisplayName("when the user is API key only and has no username then throw an exception")
         void whenUserHasNoBasicAuthThenNotMatched() {
-            var service = serviceFor(List.of(new AttributeApiSecurityProperties.UserEntry()));
+            val service = serviceFor(List.of(new AttributeApiSecurityProperties.UserEntry()));
 
             assertThatThrownBy(() -> service.loadUserByUsername("alice")).isInstanceOf(UsernameNotFoundException.class);
         }
@@ -240,7 +242,7 @@ class AttributeSecurityConfigurationTests {
         @Test
         @DisplayName("when a tenant is resolved then the the pdp id of the user is returned or an empty string")
         void whenTenantIsResolvedThenPdpIdOrEmptyStringIsReturned() {
-            var resolver = new AttributeSecurityConfiguration(new AttributeApiSecurityProperties(),
+            val resolver = new AttributeSecurityConfiguration(new AttributeApiSecurityProperties(),
                     Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()).attributeApiBlockingTenantResolver();
 
             // Empty the auth context

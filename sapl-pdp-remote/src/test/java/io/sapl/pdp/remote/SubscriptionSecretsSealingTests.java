@@ -156,8 +156,8 @@ class SubscriptionSecretsSealingTests {
         }
     }
 
-    @ParameterizedTest(name = "{0}")
     @MethodSource("unusableKeys")
+    @ParameterizedTest(name = "{0}")
     @DisplayName("A key that cannot seal for a PDP is rejected when the client is configured")
     void whenKeyUnusableThenRejected(String name, Consumer<@Nullable OctetKeyPair> sealSecretsWith,
             @Nullable OctetKeyPair key, String expectedMessage) {

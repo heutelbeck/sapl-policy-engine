@@ -43,6 +43,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
@@ -62,8 +63,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * tests. They are now locked here so any future regression in the
  * {@code switchOnConfig}-style wiring fails an in-engine unit test.
  */
-@DisplayName("decide() stays alive across configuration changes")
 @Timeout(value = 20, unit = TimeUnit.SECONDS)
+@DisplayName("decide() stays alive across configuration changes")
 class PdpHotReloadSemanticsTests {
 
     private static final CombiningAlgorithm DENY_UNLESS_PERMIT = new CombiningAlgorithm(
@@ -185,11 +186,13 @@ class PdpHotReloadSemanticsTests {
                 load(components, DENY_ALL);
 
                 StepVerifier.create(delegating(components).decideAll(twoSubs())).assertNext(initial -> {
-                    assertThat(initial.getDecision("alice-sub").decision()).isEqualTo(Decision.DENY);
-                    assertThat(initial.getDecision("bob-sub").decision()).isEqualTo(Decision.DENY);
+                    assertThatObject(initial).satisfies(
+                            actual -> assertThat(actual.getDecision("alice-sub").decision()).isEqualTo(Decision.DENY),
+                            actual -> assertThat(actual.getDecision("bob-sub").decision()).isEqualTo(Decision.DENY));
                 }).then(() -> load(components, PERMIT_ALL)).assertNext(reloaded -> {
-                    assertThat(reloaded.getDecision("alice-sub").decision()).isEqualTo(Decision.PERMIT);
-                    assertThat(reloaded.getDecision("bob-sub").decision()).isEqualTo(Decision.PERMIT);
+                    assertThatObject(reloaded).satisfies(
+                            actual -> assertThat(actual.getDecision("alice-sub").decision()).isEqualTo(Decision.PERMIT),
+                            actual -> assertThat(actual.getDecision("bob-sub").decision()).isEqualTo(Decision.PERMIT));
                 }).expectNoEvent(QUIET_WINDOW).thenCancel().verify(Duration.ofSeconds(5));
             }
         }
@@ -297,14 +300,16 @@ class PdpHotReloadSemanticsTests {
 
                 try (val stream = blocking.decideAll(twoSubs())) {
                     val initial = stream.awaitNext();
-                    assertThat(initial.getDecision("alice-sub").decision()).isEqualTo(Decision.DENY);
-                    assertThat(initial.getDecision("bob-sub").decision()).isEqualTo(Decision.DENY);
+                    assertThatObject(initial).satisfies(
+                            actual -> assertThat(actual.getDecision("alice-sub").decision()).isEqualTo(Decision.DENY),
+                            actual -> assertThat(actual.getDecision("bob-sub").decision()).isEqualTo(Decision.DENY));
 
                     load(components, PERMIT_ALL);
 
                     val reloaded = stream.awaitNext();
-                    assertThat(reloaded.getDecision("alice-sub").decision()).isEqualTo(Decision.PERMIT);
-                    assertThat(reloaded.getDecision("bob-sub").decision()).isEqualTo(Decision.PERMIT);
+                    assertThatObject(reloaded).satisfies(
+                            actual -> assertThat(actual.getDecision("alice-sub").decision()).isEqualTo(Decision.PERMIT),
+                            actual -> assertThat(actual.getDecision("bob-sub").decision()).isEqualTo(Decision.PERMIT));
 
                     assertThatExceptionOfType(TimeoutException.class).isThrownBy(() -> stream.awaitNext(QUIET_WINDOW));
                 }

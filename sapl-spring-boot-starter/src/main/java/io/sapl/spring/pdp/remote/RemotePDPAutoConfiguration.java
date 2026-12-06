@@ -45,11 +45,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.val;
 import lombok.extern.slf4j.Slf4j;
 
+/**
+ * Provides a remote PDP over HTTP or RSocket when {@code io.sapl.pdp.remote.enabled}
+ * is set. Refuses to send credentials over an unencrypted channel unless this is
+ * explicitly allowed.
+ */
 @Slf4j
 @Configuration
-@ConditionalOnProperty(prefix = "io.sapl.pdp.remote", name = "enabled", havingValue = "true")
 @RequiredArgsConstructor
 @EnableConfigurationProperties(RemotePDPProperties.class)
+@ConditionalOnProperty(prefix = "io.sapl.pdp.remote", name = "enabled", havingValue = "true")
 public class RemotePDPAutoConfiguration {
 
     static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT          = "Refusing to send remote PDP credentials over an unencrypted channel. Use https (or rsocket tls), or set io.sapl.pdp.remote.allow-insecure-http=true to permit this for local development only.";
@@ -59,7 +64,7 @@ public class RemotePDPAutoConfiguration {
             Add spring-boot-starter-oauth2-client to your dependencies and declare \
             the client registration via spring.security.oauth2.client.registration.%s.*""";
     static final String ERROR_SEAL_TO_UNREADABLE                     = "The key file %s in io.sapl.pdp.remote.seal-to cannot be read: %s";
-    static final String ERROR_UNSUPPORTED_REMOTE_PDP_CONNECTION_TYPE = "Unsupported remote PDP connection type: %s";
+    static final String ERROR_UNSUPPORTED_REMOTE_PDP_CONNECTION_TYPE = "Unsupported remote PDP connection type: %s.";
 
     static final String WARN_INSECURE_CREDENTIAL_TRANSPORT = "Sending remote PDP credentials over an unencrypted channel because 'allowInsecureHttp' is enabled. A network attacker on this hop can capture the credential and observe or forge authorization decisions. Do not use in production.";
 

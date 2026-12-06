@@ -83,8 +83,8 @@ import java.util.Set;
  * been inserted must roll back the
  * insert.
  */
-@SpringBootTest(classes = BlockingTransactionalEnforcementTests.LedgerTestApp.class)
 @WithMockUser(username = "armitage", roles = "FACULTY")
+@SpringBootTest(classes = BlockingTransactionalEnforcementTests.LedgerTestApp.class)
 class BlockingTransactionalEnforcementTests {
 
     private static final String LOAN_ENTRY_BODY = "loan: De Vermis Mysteriis to Wilmarth";
@@ -111,7 +111,7 @@ class BlockingTransactionalEnforcementTests {
     class PreEnforceTransactional {
 
         @Test
-        @DisplayName("PERMIT lets the loan be recorded; the row commits")
+        @DisplayName("PERMIT lets the loan be recorded. The row commits")
         void whenPermitThenRowIsCommitted() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.PERMIT);
 
@@ -121,7 +121,7 @@ class BlockingTransactionalEnforcementTests {
         }
 
         @Test
-        @DisplayName("DENY blocks the protected method entirely; no row is ever written")
+        @DisplayName("DENY blocks the protected method entirely. No row is ever written")
         void whenDenyThenMethodNeverInvokedAndNoRowWritten() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.DENY);
             val loanId = NEXT_LOAN_ID.getAndIncrement();
@@ -149,7 +149,7 @@ class BlockingTransactionalEnforcementTests {
                     .isThrownBy(() -> ledger.recordLoanWithPostEnforce(loanId, LOAN_ENTRY_BODY));
 
             assertThat(rowCount())
-                    .as("row count after handler failure (must be 0 - rollback applies to handler errors too)")
+                    .as("row count after handler failure (must be 0 because rollback applies to handler errors too)")
                     .isZero();
         }
 
@@ -176,7 +176,7 @@ class BlockingTransactionalEnforcementTests {
         }
 
         @Test
-        @DisplayName("DENY after the insert rolls the transaction back; the row is expunged")
+        @DisplayName("DENY after the insert rolls the transaction back. The row is expunged")
         void whenDenyAfterInsertThenTransactionRollsBack() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.DENY);
             val loanId = NEXT_LOAN_ID.getAndIncrement();
@@ -189,7 +189,7 @@ class BlockingTransactionalEnforcementTests {
     }
 
     private int rowCount() {
-        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM ledger_entry", Integer.class);
+        val count = jdbc.queryForObject("SELECT COUNT(*) FROM ledger_entry", Integer.class);
         return count == null ? 0 : count;
     }
 

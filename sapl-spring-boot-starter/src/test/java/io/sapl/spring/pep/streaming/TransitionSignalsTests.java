@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -64,9 +65,10 @@ class TransitionSignalsTests {
     class OnSuspendObserveOnly {
 
         @Test
+        @DisplayName("invokes observer per suspend and continues")
         void invokesObserverPerSuspendAndContinues() {
-            var captured = new ArrayList<String>();
-            var source   = pepLikeFlux("A", "SUSPEND", "B", "SUSPEND", "C");
+            val captured = new ArrayList<String>();
+            val source   = pepLikeFlux("A", "SUSPEND", "B", "SUSPEND", "C");
 
             StepVerifier.create(TransitionSignals.onSuspend(source, e -> captured.add(e.getMessage())))
                     .expectNext("A", "B", "C").verifyComplete();
@@ -75,9 +77,10 @@ class TransitionSignalsTests {
         }
 
         @Test
+        @DisplayName("does not invoke observer when no suspend signals")
         void doesNotInvokeObserverWhenNoSuspendSignals() {
-            var count  = new AtomicInteger();
-            var source = pepLikeFlux("A", "B", "C");
+            val count  = new AtomicInteger();
+            val source = pepLikeFlux("A", "B", "C");
 
             StepVerifier.create(TransitionSignals.onSuspend(source, e -> count.incrementAndGet()))
                     .expectNext("A", "B", "C").verifyComplete();
@@ -86,21 +89,24 @@ class TransitionSignalsTests {
         }
 
         @Test
+        @DisplayName("completes when source is empty")
         void completesWhenSourceIsEmpty() {
             StepVerifier.create(TransitionSignals.onSuspend(Flux.<String>empty(), e -> {})).verifyComplete();
         }
 
         @Test
+        @DisplayName("completes when all signals are suspend")
         void completesWhenAllSignalsAreSuspend() {
-            var source = pepLikeFlux("SUSPEND", "SUSPEND");
+            val source = pepLikeFlux("SUSPEND", "SUSPEND");
 
             StepVerifier.create(TransitionSignals.onSuspend(source, e -> {})).verifyComplete();
         }
 
         @Test
+        @DisplayName("propagates non boundary errors")
         void propagatesNonBoundaryErrors() {
-            var count  = new AtomicInteger();
-            var source = pepLikeFlux("A", "SUSPEND", "ERROR");
+            val count  = new AtomicInteger();
+            val source = pepLikeFlux("A", "SUSPEND", "ERROR");
 
             StepVerifier.create(TransitionSignals.onSuspend(source, e -> count.incrementAndGet())).expectNext("A")
                     .expectError(RuntimeException.class).verify();
@@ -109,9 +115,10 @@ class TransitionSignalsTests {
         }
 
         @Test
+        @DisplayName("ignores grant boundary")
         void ignoresGrantBoundary() {
-            var count  = new AtomicInteger();
-            var source = pepLikeFlux("A", "GRANT", "B");
+            val count  = new AtomicInteger();
+            val source = pepLikeFlux("A", "GRANT", "B");
 
             StepVerifier.create(TransitionSignals.onSuspend(source, e -> count.incrementAndGet())).expectNext("A", "B")
                     .verifyComplete();
@@ -125,17 +132,19 @@ class TransitionSignalsTests {
     class OnSuspendWithSubstitute {
 
         @Test
+        @DisplayName("emits substitute per suspend boundary")
         void emitsSubstitutePerSuspendBoundary() {
-            var source = pepLikeFlux("A", "SUSPEND", "B", "SUSPEND", "C");
+            val source = pepLikeFlux("A", "SUSPEND", "B", "SUSPEND", "C");
 
             StepVerifier.create(TransitionSignals.onSuspend(source, e -> {}, () -> "SUB"))
                     .expectNext("A", "SUB", "B", "SUB", "C").verifyComplete();
         }
 
         @Test
+        @DisplayName("invokes observer and emits substitute")
         void invokesObserverAndEmitsSubstitute() {
-            var captured = new ArrayList<String>();
-            var source   = pepLikeFlux("A", "SUSPEND", "B");
+            val captured = new ArrayList<String>();
+            val source   = pepLikeFlux("A", "SUSPEND", "B");
 
             StepVerifier.create(TransitionSignals.onSuspend(source, e -> captured.add(e.getMessage()), () -> "SUB"))
                     .expectNext("A", "SUB", "B").verifyComplete();
@@ -144,31 +153,35 @@ class TransitionSignalsTests {
         }
 
         @Test
+        @DisplayName("invokes supplier freshly per suspend boundary")
         void invokesSupplierFreshlyPerSuspendBoundary() {
-            var counter = new AtomicInteger();
-            var source  = pepLikeFlux("SUSPEND", "SUSPEND", "SUSPEND");
+            val counter = new AtomicInteger();
+            val source  = pepLikeFlux("SUSPEND", "SUSPEND", "SUSPEND");
 
             StepVerifier.create(TransitionSignals.onSuspend(source, e -> {}, () -> "R" + counter.incrementAndGet()))
                     .expectNext("R1", "R2", "R3").verifyComplete();
         }
 
         @Test
+        @DisplayName("preserves ordering across suspend boundaries")
         void preservesOrderingAcrossSuspendBoundaries() {
-            var source = pepLikeFlux("1", "SUSPEND", "2", "SUSPEND", "3");
+            val source = pepLikeFlux("1", "SUSPEND", "2", "SUSPEND", "3");
 
             StepVerifier.create(TransitionSignals.onSuspend(source, e -> {}, () -> "X"))
                     .expectNext("1", "X", "2", "X", "3").verifyComplete();
         }
 
         @Test
+        @DisplayName("propagates non boundary errors after emitting substitute")
         void propagatesNonBoundaryErrorsAfterEmittingSubstitute() {
-            var source = pepLikeFlux("A", "SUSPEND", "ERROR");
+            val source = pepLikeFlux("A", "SUSPEND", "ERROR");
 
             StepVerifier.create(TransitionSignals.onSuspend(source, e -> {}, () -> "SUB")).expectNext("A", "SUB")
                     .expectError(RuntimeException.class).verify();
         }
 
         @Test
+        @DisplayName("works with non string element type")
         void worksWithNonStringElementType() {
             Flux<Integer> source = Flux.just(1, 2, 3).flatMap(i -> {
                 if (i == 2) {
@@ -187,9 +200,10 @@ class TransitionSignalsTests {
     class OnGrantedObserveOnly {
 
         @Test
+        @DisplayName("invokes observer per grant and continues")
         void invokesObserverPerGrantAndContinues() {
-            var captured = new ArrayList<String>();
-            var source   = pepLikeFlux("A", "GRANT", "B", "GRANT", "C");
+            val captured = new ArrayList<String>();
+            val source   = pepLikeFlux("A", "GRANT", "B", "GRANT", "C");
 
             StepVerifier.create(TransitionSignals.onGranted(source, e -> captured.add(e.getMessage())))
                     .expectNext("A", "B", "C").verifyComplete();
@@ -198,9 +212,10 @@ class TransitionSignalsTests {
         }
 
         @Test
+        @DisplayName("ignores suspend boundary")
         void ignoresSuspendBoundary() {
-            var count  = new AtomicInteger();
-            var source = pepLikeFlux("A", "SUSPEND", "B");
+            val count  = new AtomicInteger();
+            val source = pepLikeFlux("A", "SUSPEND", "B");
 
             StepVerifier.create(TransitionSignals.onGranted(source, e -> count.incrementAndGet())).expectNext("A", "B")
                     .verifyComplete();
@@ -209,8 +224,9 @@ class TransitionSignalsTests {
         }
 
         @Test
+        @DisplayName("propagates non boundary errors")
         void propagatesNonBoundaryErrors() {
-            var source = pepLikeFlux("A", "GRANT", "ERROR");
+            val source = pepLikeFlux("A", "GRANT", "ERROR");
 
             StepVerifier.create(TransitionSignals.onGranted(source, e -> {})).expectNext("A")
                     .expectError(RuntimeException.class).verify();
@@ -222,17 +238,19 @@ class TransitionSignalsTests {
     class OnGrantedWithSubstitute {
 
         @Test
+        @DisplayName("emits substitute per grant boundary")
         void emitsSubstitutePerGrantBoundary() {
-            var source = pepLikeFlux("A", "GRANT", "B");
+            val source = pepLikeFlux("A", "GRANT", "B");
 
             StepVerifier.create(TransitionSignals.onGranted(source, e -> {}, () -> "RESUMED"))
                     .expectNext("A", "RESUMED", "B").verifyComplete();
         }
 
         @Test
+        @DisplayName("invokes observer and emits")
         void invokesObserverAndEmits() {
-            var captured = new AtomicInteger();
-            var source   = pepLikeFlux("A", "GRANT", "B");
+            val captured = new AtomicInteger();
+            val source   = pepLikeFlux("A", "GRANT", "B");
 
             StepVerifier.create(TransitionSignals.onGranted(source, e -> captured.incrementAndGet(), () -> "R"))
                     .expectNext("A", "R", "B").verifyComplete();
@@ -246,10 +264,11 @@ class TransitionSignalsTests {
     class OnTransitionsObserveOnly {
 
         @Test
+        @DisplayName("observes both boundaries")
         void observesBothBoundaries() {
-            var suspendCount = new AtomicInteger();
-            var grantCount   = new AtomicInteger();
-            var source       = pepLikeFlux("A", "SUSPEND", "B", "GRANT", "C", "SUSPEND", "D");
+            val suspendCount = new AtomicInteger();
+            val grantCount   = new AtomicInteger();
+            val source       = pepLikeFlux("A", "SUSPEND", "B", "GRANT", "C", "SUSPEND", "D");
 
             StepVerifier.create(TransitionSignals.onTransitions(source, s -> suspendCount.incrementAndGet(),
                     g -> grantCount.incrementAndGet())).expectNext("A", "B", "C", "D").verifyComplete();
@@ -259,14 +278,16 @@ class TransitionSignalsTests {
         }
 
         @Test
+        @DisplayName("propagates non boundary errors")
         void propagatesNonBoundaryErrors() {
-            var source = pepLikeFlux("A", "SUSPEND", "ERROR");
+            val source = pepLikeFlux("A", "SUSPEND", "ERROR");
 
             StepVerifier.create(TransitionSignals.onTransitions(source, s -> {}, g -> {})).expectNext("A")
                     .expectError(RuntimeException.class).verify();
         }
 
         @Test
+        @DisplayName("completes when source is empty")
         void completesWhenSourceIsEmpty() {
             StepVerifier.create(TransitionSignals.onTransitions(Flux.<String>empty(), s -> {}, g -> {}))
                     .verifyComplete();
@@ -280,7 +301,7 @@ class TransitionSignalsTests {
         @Test
         @DisplayName("items and boundary substitutes stay in strict source order under a demand-limited subscriber")
         void preservesOrderingUnderBoundedDownstreamDemand() {
-            var source = pepLikeFlux("A", "SUSPEND", "B", "SUSPEND", "C");
+            val source = pepLikeFlux("A", "SUSPEND", "B", "SUSPEND", "C");
 
             // Drawing one item at a time must never let a boundary substitute overtake the
             // data item it marks. Ordering is a correctness invariant, not a convenience.
@@ -295,10 +316,11 @@ class TransitionSignalsTests {
     class OnTransitionsWithSubstitute {
 
         @Test
+        @DisplayName("emits direction specific substitutes")
         void emitsDirectionSpecificSubstitutes() {
-            var suspendCount = new AtomicInteger();
-            var grantCount   = new AtomicInteger();
-            var source       = pepLikeFlux("A", "SUSPEND", "B", "GRANT", "C");
+            val suspendCount = new AtomicInteger();
+            val grantCount   = new AtomicInteger();
+            val source       = pepLikeFlux("A", "SUSPEND", "B", "GRANT", "C");
 
             StepVerifier
                     .create(TransitionSignals.onTransitions(source, s -> suspendCount.incrementAndGet(), () -> "S",
@@ -310,16 +332,18 @@ class TransitionSignalsTests {
         }
 
         @Test
+        @DisplayName("preserves ordering with interleaved boundaries")
         void preservesOrderingWithInterleavedBoundaries() {
-            var source = pepLikeFlux("SUSPEND", "1", "GRANT", "2", "SUSPEND");
+            val source = pepLikeFlux("SUSPEND", "1", "GRANT", "2", "SUSPEND");
 
             StepVerifier.create(TransitionSignals.onTransitions(source, s -> {}, () -> "S", g -> {}, () -> "G"))
                     .expectNext("S", "1", "G", "2", "S").verifyComplete();
         }
 
         @Test
+        @DisplayName("propagates non boundary errors")
         void propagatesNonBoundaryErrors() {
-            var source = pepLikeFlux("A", "SUSPEND", "ERROR");
+            val source = pepLikeFlux("A", "SUSPEND", "ERROR");
 
             StepVerifier.create(TransitionSignals.onTransitions(source, s -> {}, () -> "S", g -> {}, () -> "G"))
                     .expectNext("A", "S").expectError(RuntimeException.class).verify();

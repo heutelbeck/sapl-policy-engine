@@ -80,8 +80,8 @@ import reactor.test.StepVerifier;
  * alignment (Solinari, Lunitari, Nuitari) and a
  * forbidden tier. Robe-color users see only tomes their moon permits.
  */
-@SpringBootTest(classes = RelationalShimChainTests.PalanthasLibraryTestApp.class)
 @WithMockUser(username = "raistlin", roles = "BLACK_ROBE")
+@SpringBootTest(classes = RelationalShimChainTests.PalanthasLibraryTestApp.class)
 class RelationalShimChainTests {
 
     private static final String SOLINARI = "Solinari";
@@ -280,7 +280,7 @@ class RelationalShimChainTests {
     class FailClosed {
 
         @Test
-        @DisplayName("Obligation with unsupported operator is unresolved by the provider; planner injects failure")
+        @DisplayName("Obligation with unsupported operator is unresolved by the provider. Planner injects failure")
         void whenObligationOperatorUnsupportedThenAccessDenied() {
             val brokenCriterion = Value.ofObject(Map.of("column", Value.of("moon"), "op",
                     Value.of("is_secretly_equal_to_for_legal_reasons"), "value", Value.of(NUITARI)));

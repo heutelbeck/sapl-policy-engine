@@ -22,6 +22,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import lombok.val;
 import org.junit.jupiter.params.provider.Arguments;
 
 import io.sapl.api.pdp.AuthorizationDecision;
@@ -55,10 +56,10 @@ import lombok.experimental.UtilityClass;
  * Shared fixtures, subset providers, and translation helpers for the
  * MealyMachine test suites. Used by:
  * <ul>
- * <li>{@code MealyMachineCellTests}: content checks of one row of δ.</li>
+ * <li>{@code MealyMachineCellTests}: content checks of one row of delta.</li>
  * <li>{@code MealyMachineUniversalInvariantTests}: Lean theorems universally
- * quantified over a finite subset of S ×
- * Σ.</li>
+ * quantified over a finite subset of S x
+ * Sigma.</li>
  * <li>{@code MealyMachineSequenceInvariantTests}: Lean theorems and
  * supplementary properties over multi-step
  * traces.</li>
@@ -193,8 +194,8 @@ class MealyTestSupport {
 
     static Stream<Arguments> nonTerminatedStateAndLifecycleTerminator() {
         return nonTerminatedStates().flatMap(stateArgs -> {
-            var stateName  = stateArgs.get()[0];
-            var stateValue = stateArgs.get()[1];
+            val stateName  = stateArgs.get()[0];
+            val stateValue = stateArgs.get()[1];
             return lifecycleTerminators()
                     .map(eventArgs -> arguments(stateName, eventArgs.get()[0], stateValue, eventArgs.get()[1]));
         });

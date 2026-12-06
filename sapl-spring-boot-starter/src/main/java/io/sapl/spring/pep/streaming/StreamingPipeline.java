@@ -105,9 +105,9 @@ public final class StreamingPipeline {
     static final String ERROR_INPUT_REQUIRES_INVOCATION          = "Input handlers require a method invocation.";
     static final String ERROR_PDP_STREAM_COMPLETED               = "PDP decision stream completed unexpectedly. A streaming PDP must not complete.";
     static final String ERROR_STREAM_SUSPENDED                   = "Stream suspended: %s";
+    static final String ERROR_SUSPEND_OBLIGATION_FAILED          = "Access denied. A suspension obligation failed.";
     static final String WARN_AFTER_TERMINATION_OBLIGATION_FAILED = "After-termination obligation handler failed after the stream had already terminated. The completion cannot be retracted: {}";
     static final String WARN_CANCEL_OBLIGATION_FAILED            = "Cancel obligation handler failed after the subscriber had already cancelled: {}";
-    static final String ERROR_SUSPEND_OBLIGATION_FAILED          = "Access denied. A suspension obligation failed.";
 
     private final Flux<AuthorizationDecision>                            decisions;
     private final Function<AuthorizationDecision, EnforcementPlan>       planner;

@@ -27,6 +27,7 @@ import java.util.function.Function;
 
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.unix.DomainSocketAddress;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.util.InsecureTrustManagerFactory;
@@ -490,7 +491,7 @@ public class RSocketRemotePolicyDecisionPoint implements ReactivePolicyDecisionP
          * @return this builder
          */
         public Builder socketPath(String path) {
-            tcpClient = tcpClient.remoteAddress(() -> new io.netty.channel.unix.DomainSocketAddress(path));
+            tcpClient = tcpClient.remoteAddress(() -> new DomainSocketAddress(path));
             return this;
         }
 

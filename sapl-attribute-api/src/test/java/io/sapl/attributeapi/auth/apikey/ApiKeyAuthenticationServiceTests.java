@@ -19,6 +19,8 @@ package io.sapl.attributeapi.auth.apikey;
 
 import io.sapl.attributeapi.auth.AttributeApiSecurityProperties;
 import io.sapl.attributeapi.auth.AttributeApiSecurityProperties.UserEntry;
+import io.sapl.attributeapi.auth.AttributeApiUserDetails;
+import lombok.val;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -32,7 +34,11 @@ import org.junit.jupiter.api.Named;
 import org.junit.jupiter.params.provider.Arguments;
 import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 class ApiKeyAuthenticationServiceTests {
     private static final String RAW_KEY = "sapl_Gd405gc3Ri_e4lrobcCGJFVhfR81kZ7wh0GC9ch9DiD";
@@ -43,9 +49,9 @@ class ApiKeyAuthenticationServiceTests {
     @BeforeEach
     void setUp() {
         realEncoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
-        String encodedKey = realEncoder.encode(RAW_KEY);
+        val encodedKey = realEncoder.encode(RAW_KEY);
 
-        var user = new UserEntry();
+        val user = new UserEntry();
         user.setId("sapl-api-user-01");
         user.setPdpId("service-api-01");
         user.setApiKeyId("Gd405gc3Ri");
@@ -58,46 +64,45 @@ class ApiKeyAuthenticationServiceTests {
 
     @Nested
     class ApiKeyFinderTests {
-        @ParameterizedTest(name = "{0}")
         @MethodSource("invalidKeys")
+        @ParameterizedTest(name = "{0}")
         @DisplayName("An invalid key should return nothing")
         void whenKeyIsInvalidThenReturnEmpty(String key) throws Exception {
-            var service = new ApiKeyAuthenticationService(properties, realEncoder);
+            val service = new ApiKeyAuthenticationService(properties, realEncoder);
             assertThat(service.findByApiKey(key)).isEmpty();
         }
 
         private static Stream<Arguments> invalidKeys() {
-            return Stream.of(Arguments.of(Named.of("missing sapl_ prefix", "justAnApiKey_butWrong")),
-                    Arguments.of(Named.of("wrong secret for a known key id", "sapl_Gd405gc3Ri_wrongSecret")));
+            return Stream.of(arguments(Named.of("missing sapl_ prefix", "justAnApiKey_butWrong")),
+                    arguments(Named.of("wrong secret for a known key id", "sapl_Gd405gc3Ri_wrongSecret")));
         }
 
         @Test
         @DisplayName("When the key id is unknown then the dummy verification runs once")
         void whenKeyIdIsUnknownThenDummyVerificationRunsOnce() throws Exception {
-            // Spy wrapper to see what calls are made
-            var fakeEncoder = spy(realEncoder);
-            var service     = new ApiKeyAuthenticationService(properties, fakeEncoder);
+            val fakeEncoder = spy(realEncoder);
+            val service     = new ApiKeyAuthenticationService(properties, fakeEncoder);
 
             assertThat(service.findByApiKey("sapl_keyIsInvalid_InConfiguration")).isEmpty();
-            verify(fakeEncoder, times(1)).matches(any(), any()); // exactly one call happened
+            verify(fakeEncoder, times(1)).matches(any(), any());
         }
 
         @Test
         @DisplayName("A valid key returns a valid user")
         void whenKeyIsValidThenReturnTheUser() throws Exception {
-            var service = new ApiKeyAuthenticationService(properties, realEncoder);
-            var result  = service.findByApiKey(RAW_KEY);
+            val service = new ApiKeyAuthenticationService(properties, realEncoder);
+            val result  = service.findByApiKey(RAW_KEY);
 
-            assertThat(result).isPresent();
-            assertThat(result.get().getUsername()).isEqualTo("sapl-api-user-01");
-            assertThat(result.get().getPdpId()).isEqualTo("service-api-01");
+            assertThat(result).hasValueSatisfying(user -> assertThat(user)
+                    .extracting(AttributeApiUserDetails::getUsername, AttributeApiUserDetails::getPdpId)
+                    .containsExactly("sapl-api-user-01", "service-api-01"));
         }
 
         @Test
         @DisplayName("A cache hit avoids a second argon2 verify")
         void whenCacheHitThenSecondArgon2VerifyIsAvoided() throws Exception {
-            var fakeEncoder = spy(realEncoder);
-            var service     = new ApiKeyAuthenticationService(properties, fakeEncoder);
+            val fakeEncoder = spy(realEncoder);
+            val service     = new ApiKeyAuthenticationService(properties, fakeEncoder);
 
             service.findByApiKey(RAW_KEY);
             service.findByApiKey(RAW_KEY);

@@ -17,12 +17,16 @@
  */
 package io.sapl.attributeapi.auth;
 
+import static org.springframework.security.config.Customizer.withDefaults;
+
 import io.sapl.attributeapi.auth.apikey.ApiKeyAuthenticationFilter;
 import io.sapl.attributeapi.auth.apikey.ApiKeyAuthenticationProvider;
 import io.sapl.attributeapi.auth.apikey.ApiKeyAuthenticationService;
 import io.sapl.attributeapi.auth.oauth2.PdpIdJwtAuthenticationConverter;
+import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import lombok.val;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
@@ -33,11 +37,11 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -49,9 +53,6 @@ import org.springframework.security.oauth2.server.resource.web.DefaultBearerToke
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.config.http.SessionCreationPolicy;
-import io.sapl.reactive.api.tenant.BlockingTenantResolver;
-import static org.springframework.security.config.Customizer.withDefaults;
 
 /**
  * Provides the security configuration/filter for the Attribute API server. Effective when
@@ -60,20 +61,22 @@ import static org.springframework.security.config.Customizer.withDefaults;
 @Slf4j
 @Configuration
 @EnableWebSecurity
+@RequiredArgsConstructor
+@ConditionalOnMissingClass("io.sapl.node.SaplNodeApplication")
 @EnableConfigurationProperties(AttributeApiSecurityProperties.class)
 @ConditionalOnProperty(name = "io.sapl.attribute-api.enabled", havingValue = "true")
-@ConditionalOnMissingClass("io.sapl.node.SaplNodeApplication")
-@RequiredArgsConstructor
 public class AttributeSecurityConfiguration {
-    private static final String ERROR_NO_AUTH_METHOD_SET  = "No authentication method is set.";
-    private static final String WARN_NO_AUTH_CONFIGURED   = "Server has been configured to reply to requests without authentication.";
-    private static final String INFO_BASIC_AUTH_ACTIVATED = "Basic authentication activated.";
-    private static final String WARN_BASIC_NO_USERS       = "Basic authentication is enabled but no users with basic credentials are configured.";
+    static final String ERROR_MISSING_ISSUER_URI = "OAuth2 authentication is enabled but 'spring.security.oauth2.resourceserver.jwt.issuer-uri' is not set.";
+    static final String ERROR_NO_AUTH_METHOD_SET = "No authentication method is set.";
+    static final String ERROR_USER_NOT_FOUND     = "User '%s' not found.";
+    static final String WARN_API_KEY_NO_USERS    = "API key authentication is enabled but no api key is defined.";
+    static final String WARN_BASIC_AUTH_CSRF     = "Basic authentication is enabled. Browsers auto-attach Basic credentials, which exposes a CSRF surface that API key and OAuth2 JWT do not. Prefer Bearer auth for production. See https://sapl.io/docs/latest/7_6_Security.";
+    static final String WARN_BASIC_NO_USERS      = "Basic authentication is enabled but no users with basic credentials are configured.";
+    static final String WARN_NO_AUTH_CONFIGURED  = "Server has been configured to reply to requests without authentication.";
+
     private static final String INFO_API_KEY_ACTIVATED    = "API key authentication activated.";
-    private static final String WARN_API_KEY_NO_USERS     = "API key authentication is enabled but no api key is defined.";
+    private static final String INFO_BASIC_AUTH_ACTIVATED = "Basic authentication activated.";
     private static final String INFO_OAUTH2_ACTIVATED     = "OAuth2 authentication activated.";
-    private static final String ERROR_MISSING_ISSUER_URI  = "OAuth2 authentication is enabled but 'spring.security.oauth2.resourceserver.jwt.issuer-uri' is not set.";
-    private static final String WARN_BASIC_AUTH_CSRF      = "Basic authentication is enabled. Browsers auto-attach Basic credentials, which exposes a CSRF surface that API key and OAuth2 JWT do not. Prefer Bearer auth for production. See https://sapl.io/docs/latest/7_6_Security.";
 
     private final AttributeApiSecurityProperties properties;
     private final PasswordEncoder                encoder;
@@ -136,7 +139,7 @@ public class AttributeSecurityConfiguration {
     }
 
     private void apiKeyAllowed(HttpSecurity http) {
-        var authenticationEntryPoint = new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
+        val authenticationEntryPoint = new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
         http.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(authenticationEntryPoint));
 
         log.info(INFO_API_KEY_ACTIVATED);
@@ -145,7 +148,7 @@ public class AttributeSecurityConfiguration {
             log.warn(WARN_API_KEY_NO_USERS);
         }
 
-        AuthenticationManager apiKeyAuthenticationManager = new ProviderManager(
+        val apiKeyAuthenticationManager = new ProviderManager(
                 new ApiKeyAuthenticationProvider(new ApiKeyAuthenticationService(properties, encoder)));
         http.addFilterBefore(new ApiKeyAuthenticationFilter(apiKeyAuthenticationManager, authenticationEntryPoint),
                 UsernamePasswordAuthenticationFilter.class);
@@ -154,13 +157,13 @@ public class AttributeSecurityConfiguration {
     private void oauth2Allowed(HttpSecurity http) {
         log.info(INFO_OAUTH2_ACTIVATED);
 
-        var converter = new PdpIdJwtAuthenticationConverter(properties.getOauth2().getOidcPdpIdClaim());
-        var decoder   = jwtDecoder();
+        val converter = new PdpIdJwtAuthenticationConverter(properties.getOauth2().getOidcPdpIdClaim());
+        val decoder   = jwtDecoder();
 
         // Skip sapl_ API keys for the JWT decoder because it's used by the api. OAuth2
         // ignores it.
         http.oauth2ResourceServer(oauth2 -> oauth2.bearerTokenResolver(request -> {
-            String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+            val authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
             if (authHeader != null && authHeader.startsWith(ApiKeyAuthenticationFilter.API_KEY_PREFIX)) {
                 return null;
             }
@@ -178,7 +181,7 @@ public class AttributeSecurityConfiguration {
         return username -> properties.getUsers().stream().filter(user -> username.equals(user.getUsername()))
                 .findFirst()
                 .map(user -> new AttributeApiUserDetails(user.getUsername(), user.getSecret(), user.getPdpId()))
-                .orElseThrow(() -> new UsernameNotFoundException("User '" + username + "' not found"));
+                .orElseThrow(() -> new UsernameNotFoundException(ERROR_USER_NOT_FOUND.formatted(username)));
     }
 
     // static, so that spring can inject the encoder in the constructor if not
@@ -224,12 +227,12 @@ public class AttributeSecurityConfiguration {
     @ConditionalOnMissingBean(BlockingTenantResolver.class)
     BlockingTenantResolver attributeApiBlockingTenantResolver() {
         return () -> {
-            var authentication = SecurityContextHolder.getContext().getAuthentication();
+            val authentication = SecurityContextHolder.getContext().getAuthentication();
             if (authentication == null
                     || !(authentication.getPrincipal() instanceof AttributeApiUserDetails principal)) {
                 return "";
             }
-            var pdpId = principal.getPdpId();
+            val pdpId = principal.getPdpId();
             return pdpId != null ? pdpId : "";
         };
     }

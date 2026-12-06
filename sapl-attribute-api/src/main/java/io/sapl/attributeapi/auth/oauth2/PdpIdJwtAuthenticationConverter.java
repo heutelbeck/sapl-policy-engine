@@ -34,8 +34,8 @@ import io.sapl.attributeapi.auth.AttributeApiUserDetails;
  * to {@code pdp_id}.
  */
 public class PdpIdJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenticationToken> {
-    private static final String ERROR_INVALID_PDP_ID = "JWT token claim '%s' is missing or contains an invalid pdpId value.";
-    private final String        claimName;
+    static final String  ERROR_INVALID_PDP_ID = "JWT token claim '%s' is missing or contains an invalid pdpId value.";
+    private final String claimName;
 
     /**
      * Creates a converter that reads the pdp-id from the given claim.
@@ -55,7 +55,7 @@ public class PdpIdJwtAuthenticationConverter implements Converter<Jwt, AbstractA
             throw new InvalidBearerTokenException(ERROR_INVALID_PDP_ID.formatted(claimName));
         }
 
-        var principal = new AttributeApiUserDetails(subject, null, pdpIdClaim);
+        val principal = new AttributeApiUserDetails(subject, null, pdpIdClaim);
         return UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities());
     }
 }

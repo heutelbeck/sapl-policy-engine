@@ -77,8 +77,8 @@ import lombok.val;
  * redacts the resulting case file, and Death himself sometimes claims an
  * exception on its way out.
  */
-@SpringBootTest(classes = PreEnforcePolicyEnforcementPointTests.AnkhMorporkTestApp.class)
 @WithMockUser(username = "vimes", roles = "WATCH_COMMANDER")
+@SpringBootTest(classes = PreEnforcePolicyEnforcementPointTests.AnkhMorporkTestApp.class)
 class PreEnforcePolicyEnforcementPointTests {
 
     private static final String INNOCENT_SUSPECT_INITIALLY_NAMED = "Lord Vetinari";
@@ -173,7 +173,7 @@ class PreEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("Permit allows escorting Drumknott home; the rite returns nothing")
+        @DisplayName("Permit allows escorting Drumknott home. The rite returns nothing")
         void whenPermitAndVoidThenEscortCompletes() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.PERMIT);
 
@@ -229,7 +229,7 @@ class PreEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("DENY with a substitute resource still denies; substitution cannot save a denial")
+        @DisplayName("DENY with a substitute resource still denies. Substitution cannot save a denial")
         void whenDenyWithResourceThenStillAccessDenied() {
             val deny = new AuthorizationDecision(Decision.DENY, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                     Value.of(CASE_FILE_REDACTED));
@@ -240,7 +240,7 @@ class PreEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("SUSPEND with a substitute resource still denies; the Watch cannot pause, so substitution cannot save a suspension")
+        @DisplayName("SUSPEND with a substitute resource still denies. The Watch cannot pause, so substitution cannot save a suspension")
         void whenSuspendWithResourceThenStillAccessDenied() {
             val suspend = new AuthorizationDecision(Decision.SUSPEND, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                     Value.of(CASE_FILE_REDACTED));
@@ -286,7 +286,7 @@ class PreEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("SUSPEND raises AccessDeniedException; one-shot PEPs cannot suspend, so the warrant is refused outright")
+        @DisplayName("SUSPEND raises AccessDeniedException. One-shot PEPs cannot suspend, so the warrant is refused outright")
         void whenSuspendThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.SUSPEND);
 
@@ -421,7 +421,7 @@ class PreEnforcePolicyEnforcementPointTests {
     class PostInvocationObligationFailures {
 
         @Test
-        @DisplayName("OutputSignal Mapper failure: Carrot drops the evidence; access denied (post-invocation)")
+        @DisplayName("OutputSignal Mapper failure: Carrot drops the evidence. Access denied (post-invocation)")
         void whenOutputMapperObligationFailsThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString()))
                     .thenReturn(decisionWithObligation(Obligation.CARROT_DROPS_EVIDENCE_MAPPER));
@@ -430,7 +430,7 @@ class PreEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("OutputSignal Consumer failure: Rincewind panics mid-observation; access denied")
+        @DisplayName("OutputSignal Consumer failure: Rincewind panics mid-observation. Access denied")
         void whenOutputConsumerObligationFailsThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString()))
                     .thenReturn(decisionWithObligation(Obligation.RINCEWIND_PANICS_CONSUMER));
@@ -440,7 +440,7 @@ class PreEnforcePolicyEnforcementPointTests {
     }
 
     @Nested
-    @DisplayName("Advice handlers are noted but never bar action; a clerk's grumble is just a grumble")
+    @DisplayName("Advice handlers are noted but never bar action. A clerk's grumble is just a grumble")
     class AdviceHandlers {
 
         @Test
@@ -486,7 +486,7 @@ class PreEnforcePolicyEnforcementPointTests {
     class RapExceptions {
 
         @Test
-        @DisplayName("Provoking the Luggage throws; without an ErrorSignal Mapper the original exception escapes")
+        @DisplayName("Provoking the Luggage throws. Without an ErrorSignal Mapper the original exception escapes")
         void whenRapThrowsAndNoErrorMapperThenOriginalExceptionPropagates() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.PERMIT);
 
@@ -495,7 +495,7 @@ class PreEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("Provoking the Luggage throws; an ErrorSignal Mapper rewrites the exception on the way out")
+        @DisplayName("Provoking the Luggage throws. An ErrorSignal Mapper rewrites the exception on the way out")
         void whenRapThrowsAndErrorMapperPresentThenMappedExceptionPropagates() {
             when(pdp.decideOnce(any(), anyString()))
                     .thenReturn(decisionWithObligation(Obligation.DEATH_CLAIMS_EXCEPTION));

@@ -18,6 +18,7 @@
 package io.sapl.spring.subscriptions;
 
 import io.sapl.api.SaplVersion;
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
@@ -69,8 +70,10 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 import java.io.Serial;
 import java.time.Instant;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -154,7 +157,8 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
 
     @Test
     @SuppressWarnings("unchecked")
-    void when_noExpressionHandlerProvided_then_usesGrantedAuthorityDefaults() {
+    @DisplayName("when no expression handler provided then uses granted authority defaults")
+    void whenNoExpressionHandlerProvidedThenUsesGrantedAuthorityDefaults() {
         val mockContext        = mock(ApplicationContext.class);
         val mockMapperProvider = mock(ObjectProvider.class);
         when(mockMapperProvider.getIfAvailable(any())).thenReturn(mapper);
@@ -170,7 +174,8 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
     }
 
     @Test
-    void when_argRaisesJacksonException_then_argDroppedAndSubscriptionBuilt() {
+    @DisplayName("when arg raises jackson exception then arg dropped and subscription built")
+    void whenArgRaisesJacksonExceptionThenArgDroppedAndSubscriptionBuilt() {
         val throwingArgInvocation = MethodInvocationUtils.createFromClass(new TestClass(), TestClass.class,
                 "publicVoidThrowingArg", new Class<?>[] { ThrowsOnSerialize.class },
                 new Object[] { new ThrowsOnSerialize() });
@@ -178,12 +183,13 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
                 throwingArgInvocation, attribute(null, null, null, null));
 
         val action = toJson(subscription.action());
-        assertThat(action.get("java").has("arguments")).isFalse();
-        assertThat(action.get("java").get("name").asString()).isEqualTo("publicVoidThrowingArg");
+        assertThatObject(action).satisfies(actual -> assertThat(actual.get("java").has("arguments")).isFalse(),
+                actual -> assertThat(actual.get("java").get("name").asString()).isEqualTo("publicVoidThrowingArg"));
     }
 
     @Test
-    void when_expressionsAreProvided_then_SubscriptionContainsResult() {
+    @DisplayName("when expressions are provided then subscription contains result")
+    void whenExpressionsAreProvidedThenSubscriptionContainsResult() {
         val attribute    = attribute("'a subject'", "'an action'", "'a resource'", "'an environment'");
         val subscription = defaultWebBuilderUnderTest.constructAuthorizationSubscription(authentication, invocation,
                 attribute);
@@ -195,7 +201,8 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
 
     @Test
     @SuppressWarnings("unchecked")
-    void when_expressionResultCannotBeMarshalledToJson_then_FactoryThrows() {
+    @DisplayName("when expression result cannot be marshalled to json then factory throws")
+    void whenExpressionResultCannotBeMarshalledToJsonThenFactoryThrows() {
         val attribute  = attribute("'a subject'", "'an action'", "'a resource'", "'an environment'");
         val mockMapper = mock(ObjectMapper.class);
         when(mockMapper.valueToTree(any())).thenThrow(new EvaluationException("ERROR"));
@@ -216,30 +223,33 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
     }
 
     @Test
-    void when_nullParameters_then_FactoryConstructsFromContext() {
+    @DisplayName("when null parameters then factory constructs from context")
+    void whenNullParametersThenFactoryConstructsFromContext() {
         val user         = new AnonymousAuthenticationToken("anon", "anonymous",
                 AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS"));
         val attribute    = attribute(null, null, null, null);
         val subscription = defaultWebBuilderUnderTest.constructAuthorizationSubscription(user, invocation, attribute);
 
-        var subject = toJson(subscription.subject());
-        assertThat(subject.get("name").asString()).isEqualTo("anonymous");
-        assertThat(subject.has("credentials")).isFalse();
-        assertThat(subject.get("principal").asString()).isEqualTo("anonymous");
+        val subject = toJson(subscription.subject());
+        assertThatObject(subject).satisfies(actual -> assertThat(actual.get("name").asString()).isEqualTo("anonymous"),
+                actual -> assertThat(actual.has("credentials")).isFalse(),
+                actual -> assertThat(actual.get("principal").asString()).isEqualTo("anonymous"));
 
-        var action = toJson(subscription.action());
-        assertThat(action.get("java").get("name").asString()).isEqualTo("publicVoid");
-        assertThat(action.has("http")).isFalse();
+        val action = toJson(subscription.action());
+        assertThatObject(action).satisfies(
+                actual -> assertThat(actual.get("java").get("name").asString()).isEqualTo("publicVoid"),
+                actual -> assertThat(actual.has("http")).isFalse());
 
-        var resource = toJson(subscription.resource());
-        assertThat(resource.has("http")).isFalse();
-        assertThat(resource.get("java").get("instanceof")).isNotNull();
+        val resource = toJson(subscription.resource());
+        assertThatObject(resource).satisfies(actual -> assertThat(actual.has("http")).isFalse(),
+                actual -> assertThat(actual.get("java").get("instanceof")).isNotNull());
 
         assertThat(toJson(subscription.environment()).isNull()).isTrue();
     }
 
     @Test
-    void when_nullParametersAndHttpRequestInContext_then_FactoryConstructsFromContextIncludingRequest() {
+    @DisplayName("when null parameters and http request in context then factory constructs from context including request")
+    void whenNullParametersAndHttpRequestInContextThenFactoryConstructsFromContextIncludingRequest() {
         contextRunner.run(context -> {
             val configuredMapper = context.getBean(JsonMapper.class);
             val user             = new User("the username", "the password", true, true, true, true,
@@ -258,17 +268,18 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
                 val attribute    = attribute(null, null, null, null);
                 val subscription = sut.constructAuthorizationSubscription(auth, inv, attribute);
 
-                var subject = toJson(subscription.subject());
-                assertThat(subject.get("name").asString()).isEqualTo("the username");
-                assertThat(subject.has("credentials")).isFalse();
-                assertThat(subject.get("principal").has("password")).isFalse();
+                val subject = toJson(subscription.subject());
+                assertThatObject(subject).satisfies(
+                        actual -> assertThat(actual.get("name").asString()).isEqualTo("the username"),
+                        actual -> assertThat(actual.has("credentials")).isFalse(),
+                        actual -> assertThat(actual.get("principal").has("password")).isFalse());
 
-                var action = toJson(subscription.action());
+                val action = toJson(subscription.action());
                 assertThat(action.get("http")).isNotNull();
 
-                var resource = toJson(subscription.resource());
-                assertThat(resource.get("http")).isNotNull();
-                assertThat(resource.get("java").get("instanceof")).isNotNull();
+                val resource = toJson(subscription.resource());
+                assertThatObject(resource).satisfies(actual -> assertThat(actual.get("http")).isNotNull(),
+                        actual -> assertThat(actual.get("java").get("instanceof")).isNotNull());
 
                 assertThat(toJson(subscription.environment()).isNull()).isTrue();
             }
@@ -276,22 +287,24 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
     }
 
     @Test
-    void when_nullParametersInvocationHasArguments_then_FactoryConstructsFromContextIncludingArguments() {
+    @DisplayName("when null parameters invocation has arguments then factory constructs from context including arguments")
+    void whenNullParametersInvocationHasArgumentsThenFactoryConstructsFromContextIncludingArguments() {
         val attribute          = attribute(null, null, null, null);
         val invocationWithArgs = MethodInvocationUtils.create(new TestClass(), "publicVoidArgs", 1);
         val subscription       = defaultWebBuilderUnderTest.constructAuthorizationSubscription(authentication,
                 invocationWithArgs, attribute);
 
-        var subject = toJson(subscription.subject());
-        assertThat(subject.get("name").asString()).isEqualTo("the username");
-        assertThat(subject.has("credentials")).isFalse();
-        assertThat(subject.get("principal").has("password")).isFalse();
+        val subject = toJson(subscription.subject());
+        assertThatObject(subject).satisfies(
+                actual -> assertThat(actual.get("name").asString()).isEqualTo("the username"),
+                actual -> assertThat(actual.has("credentials")).isFalse(),
+                actual -> assertThat(actual.get("principal").has("password")).isFalse());
 
-        var action = toJson(subscription.action());
-        assertThat(action.get("java").get("arguments")).isNotNull();
-        assertThat(action.get("java").get("name").asString()).isEqualTo("publicVoidArgs");
+        val action = toJson(subscription.action());
+        assertThatObject(action).satisfies(actual -> assertThat(actual.get("java").get("arguments")).isNotNull(),
+                actual -> assertThat(actual.get("java").get("name").asString()).isEqualTo("publicVoidArgs"));
 
-        var resource = toJson(subscription.resource());
+        val resource = toJson(subscription.resource());
         assertThat(resource.get("java").get("instanceof")).isNotNull();
 
         assertThat(toJson(subscription.environment()).isNull()).isTrue();
@@ -308,13 +321,15 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
                 invocationWithArgs, attribute);
 
         val argument = toJson(subscription.action()).get("java").get("arguments").get(0);
-        assertThat(argument.get("tenantId").asString()).isEqualTo("tenant-1");
-        assertThat(argument.get("nested").has("accessToken")).isFalse();
+        assertThatObject(argument).satisfies(
+                actual -> assertThat(actual.get("tenantId").asString()).isEqualTo("tenant-1"),
+                actual -> assertThat(actual.get("nested").has("accessToken")).isFalse());
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void when_nullParametersInvocationHasArgumentsThatCannotBeMappedToJson_then_FactoryConstructsFromContextExcludingProblematicArguments() {
+    @DisplayName("when null parameters invocation has arguments that cannot be mapped to json then factory constructs from context excluding problematic arguments")
+    void whenNullParametersInvocationHasArgumentsThatCannotBeMappedToJsonThenFactoryConstructsFromContextExcludingProblematicArguments() {
         val failMapper = spy(ObjectMapper.class);
         when(failMapper.valueToTree(any())).thenAnswer((Answer<JsonNode>) anInvocation -> {
             Object arg = anInvocation.getArguments()[0];
@@ -340,16 +355,17 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
         val subscription          = sut.constructAuthorizationSubscription(authentication, invocationWithBadArgs,
                 attribute);
 
-        var subject = toJson(subscription.subject());
-        assertThat(subject.get("name").asString()).isEqualTo("the username");
-        assertThat(subject.has("credentials")).isFalse();
-        assertThat(subject.get("principal").has("password")).isFalse();
+        val subject = toJson(subscription.subject());
+        assertThatObject(subject).satisfies(
+                actual -> assertThat(actual.get("name").asString()).isEqualTo("the username"),
+                actual -> assertThat(actual.has("credentials")).isFalse(),
+                actual -> assertThat(actual.get("principal").has("password")).isFalse());
 
-        var action = toJson(subscription.action());
-        assertThat(action.get("java").has("arguments")).isFalse();
-        assertThat(action.get("java").get("name").asString()).isEqualTo("publicVoidProblemArg");
+        val action = toJson(subscription.action());
+        assertThatObject(action).satisfies(actual -> assertThat(actual.get("java").has("arguments")).isFalse(),
+                actual -> assertThat(actual.get("java").get("name").asString()).isEqualTo("publicVoidProblemArg"));
 
-        var resource = toJson(subscription.resource());
+        val resource = toJson(subscription.resource());
         assertThat(resource.get("java").get("instanceof")).isNotNull();
 
         assertThat(toJson(subscription.environment()).isNull()).isTrue();
@@ -377,11 +393,11 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
 
         @Test
         @DisplayName("when JwtAuthenticationToken, then tokenValue is stripped from subject.token and subject.principal")
-        void whenJwtAuthentication_thenTokenValueStrippedFromSubject() {
-            var jwt           = new org.springframework.security.oauth2.jwt.Jwt(
+        void whenJwtAuthenticationThenTokenValueStrippedFromSubject() {
+            val jwt           = new org.springframework.security.oauth2.jwt.Jwt(
                     "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sig", REFERENCE, REFERENCE.plusSeconds(3600),
-                    java.util.Map.of("alg", "RS256"), java.util.Map.of("sub", "user"));
-            var jwtAuth       = new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
+                    Map.of("alg", "RS256"), Map.of("sub", "user"));
+            val jwtAuth       = new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
                     jwt, AuthorityUtils.createAuthorityList("ROLE_USER"));
             val attribute     = attribute(null, null, null, null);
             val subscription  = defaultWebBuilderUnderTest.constructAuthorizationSubscription(jwtAuth, invocation,
@@ -391,20 +407,20 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             val principalNode = subject.get("principal");
 
             assertThat(subject.has("credentials")).isFalse();
-            assertThat(tokenNode).isNotNull();
-            assertThat(tokenNode.has("tokenValue")).isFalse();
-            assertThat(principalNode).isNotNull();
-            assertThat(principalNode.has("tokenValue")).isFalse();
-            assertThat(principalNode.has("claims")).isTrue();
+            assertThatObject(tokenNode).satisfies(actual -> assertThat(actual).isNotNull(),
+                    actual -> assertThat(actual.has("tokenValue")).isFalse());
+            assertThatObject(principalNode).satisfies(actual -> assertThat(actual).isNotNull(),
+                    actual -> assertThat(actual.has("tokenValue")).isFalse(),
+                    actual -> assertThat(actual.has("claims")).isTrue());
         }
 
         @Test
         @DisplayName("when JwtAuthenticationToken without injector then secrets are empty and token stripped")
         void whenJwtAuthWithoutInjectorThenSecretsEmptyAndTokenStripped() {
-            var jwt          = new org.springframework.security.oauth2.jwt.Jwt(
+            val jwt          = new org.springframework.security.oauth2.jwt.Jwt(
                     "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sig", REFERENCE, REFERENCE.plusSeconds(3600),
-                    java.util.Map.of("alg", "RS256"), java.util.Map.of("sub", "user"));
-            var jwtAuth      = new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
+                    Map.of("alg", "RS256"), Map.of("sub", "user"));
+            val jwtAuth      = new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
                     jwt, AuthorityUtils.createAuthorityList("ROLE_USER"));
             val attribute    = attribute(null, null, null, null);
             val subscription = defaultWebBuilderUnderTest.constructAuthorizationSubscription(jwtAuth, invocation,
@@ -412,15 +428,15 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             val subject      = toJson(subscription.subject());
 
             assertThat(subscription.secrets().expose()).isEqualTo(Value.EMPTY_OBJECT);
-            assertThat(subject.get("token").has("tokenValue")).isFalse();
-            assertThat(subject.get("principal").has("tokenValue")).isFalse();
+            assertThatObject(subject).satisfies(actual -> assertThat(actual.get("token").has("tokenValue")).isFalse(),
+                    actual -> assertThat(actual.get("principal").has("tokenValue")).isFalse());
         }
 
         @Test
         @DisplayName("when OIDC login principal, then the raw principal.idToken.tokenValue never reaches the subject")
         void whenOidcLoginThenNestedIdTokenValueStrippedFromSubject() {
             val idToken       = new OidcIdToken("eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sig", REFERENCE,
-                    REFERENCE.plusSeconds(3600), java.util.Map.of("sub", "user"));
+                    REFERENCE.plusSeconds(3600), Map.of("sub", "user"));
             val oidcUser      = new DefaultOidcUser(AuthorityUtils.createAuthorityList("ROLE_USER"), idToken);
             val oidcAuth      = new OAuth2AuthenticationToken(oidcUser, AuthorityUtils.createAuthorityList("ROLE_USER"),
                     "client-registration");
@@ -447,8 +463,9 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             val principalNode = subject.get("principal");
 
             assertThat(subject.has("credentials")).isFalse();
-            assertThat(principalNode.get("tenantId").asString()).isEqualTo("tenant-42");
-            assertThat(principalNode.get("nested").has("accessToken")).isFalse();
+            assertThatObject(principalNode).satisfies(
+                    actual -> assertThat(actual.get("tenantId").asString()).isEqualTo("tenant-42"),
+                    actual -> assertThat(actual.get("nested").has("accessToken")).isFalse());
         }
 
     }
@@ -466,8 +483,8 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
                     attribute);
             val subject      = toJson(subscription.subject());
 
-            assertThat(subject.isString()).isTrue();
-            assertThat(subject.asString()).isEqualTo("opaque-principal");
+            assertThatObject(subject).satisfies(actual -> assertThat(actual.isString()).isTrue(),
+                    actual -> assertThat(actual.asString()).isEqualTo("opaque-principal"));
         }
 
     }
@@ -476,9 +493,10 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
     @DisplayName("Secrets handling")
     class SecretsTests {
 
-        @ParameterizedTest(name = "when secrets expression is ''{0}'', then secrets default to empty object")
         @NullAndEmptySource
-        void whenSecretsNullOrEmpty_thenSecretsAreEmptyObject(String secretsExpr) {
+        @DisplayName("when secrets null or empty then secrets are empty object")
+        @ParameterizedTest(name = "when secrets expression is ''{0}'', then secrets default to empty object")
+        void whenSecretsNullOrEmptyThenSecretsAreEmptyObject(String secretsExpr) {
             val attribute    = attributeWithSecrets(null, null, null, null, secretsExpr);
             val subscription = defaultWebBuilderUnderTest.constructAuthorizationSubscription(authentication, invocation,
                     attribute);
@@ -487,7 +505,7 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
 
         @Test
         @DisplayName("when secrets expression evaluates to object, then secrets are passed correctly")
-        void whenSecretsProvidedAsObject_thenSecretsArePassedToSubscription() {
+        void whenSecretsProvidedAsObjectThenSecretsArePassedToSubscription() {
             val attribute    = attributeWithSecrets(null, null, null, null, "{apiKey: 'abc123', token: 'xyz'}");
             val subscription = defaultWebBuilderUnderTest.constructAuthorizationSubscription(authentication, invocation,
                     attribute);
@@ -497,7 +515,7 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
 
         @Test
         @DisplayName("when secrets expression evaluates to non-object, then exception is thrown")
-        void whenSecretsEvaluateToNonObject_thenThrowsException() {
+        void whenSecretsEvaluateToNonObjectThenThrowsException() {
             val attribute = attributeWithSecrets(null, null, null, null, "'not an object'");
             assertThatThrownBy(() -> defaultWebBuilderUnderTest.constructAuthorizationSubscription(authentication,
                     invocation, attribute)).isInstanceOf(IllegalArgumentException.class)
@@ -508,8 +526,8 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
         @Test
         @DisplayName("when injector wired then injector output appears in subscription secrets")
         void whenInjectorWiredThenSecretsContainInjectorOutput() {
-            SubscriptionSecretsInjector injector = ignored -> io.sapl.api.model.ObjectValue.builder()
-                    .put("jwt", Value.of("test-token")).build();
+            SubscriptionSecretsInjector injector = ignored -> ObjectValue.builder().put("jwt", Value.of("test-token"))
+                    .build();
             val                         sut      = new AuthorizationSubscriptionBuilderService(
                     new DefaultMethodSecurityExpressionHandler(), mapper, injector);
             val                         attr     = attribute(null, null, null, null);
@@ -521,8 +539,8 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
         @Test
         @DisplayName("when SpEL secrets expression set then takes precedence over injector")
         void whenSpelSecretsThenPrecedenceOverInjector() {
-            SubscriptionSecretsInjector injector = ignored -> io.sapl.api.model.ObjectValue.builder()
-                    .put("jwt", Value.of("injected")).build();
+            SubscriptionSecretsInjector injector = ignored -> ObjectValue.builder().put("jwt", Value.of("injected"))
+                    .build();
             val                         sut      = new AuthorizationSubscriptionBuilderService(
                     new DefaultMethodSecurityExpressionHandler(), mapper, injector);
             val                         attr     = attributeWithSecrets(null, null, null, null, "{jwt: 'spel-value'}");
@@ -595,8 +613,8 @@ class AuthorizationSubscriptionBuilderServiceServletTests {
             setAuthenticated(true);
         }
 
-        @JsonValue
         @Override
+        @JsonValue
         public Object getPrincipal() {
             return principal;
         }

@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import lombok.val;
 import org.springframework.core.ResolvableType;
 
 import io.sapl.api.model.ObjectValue;
@@ -124,9 +125,9 @@ public interface ConstraintHandlerProvider {
      * textual. Empty otherwise.
      */
     static Optional<Map<String, String>> requiredStringFields(Value constraint, String... fieldNames) {
-        var map = new LinkedHashMap<String, String>();
-        for (var name : fieldNames) {
-            var fieldOpt = stringField(constraint, name);
+        val map = new LinkedHashMap<String, String>();
+        for (val name : fieldNames) {
+            val fieldOpt = stringField(constraint, name);
             if (fieldOpt.isEmpty()) {
                 return Optional.empty();
             }
@@ -184,9 +185,9 @@ public interface ConstraintHandlerProvider {
         if (!constraintIsOfType(constraint, constraintType)) {
             return Optional.empty();
         }
-        var expected = generics.length == 0 ? ResolvableType.forClass(outerClass)
+        val expected = generics.length == 0 ? ResolvableType.forClass(outerClass)
                 : ResolvableType.forClassWithGenerics(outerClass, generics);
-        for (var s : supportedSignals) {
+        for (val s : supportedSignals) {
             if (s instanceof SignalType.ValueSignalType<?>(var type, var valueType) && OutputSignal.class.equals(type)
                     && resolvableTypesMatch(valueType, expected)) {
                 return Optional.of(s);
@@ -225,8 +226,8 @@ public interface ConstraintHandlerProvider {
         if (actual.toClass() != expected.toClass()) {
             return false;
         }
-        var actualGenerics   = actual.getGenerics();
-        var expectedGenerics = expected.getGenerics();
+        val actualGenerics   = actual.getGenerics();
+        val expectedGenerics = expected.getGenerics();
         if (actualGenerics.length != expectedGenerics.length) {
             return false;
         }

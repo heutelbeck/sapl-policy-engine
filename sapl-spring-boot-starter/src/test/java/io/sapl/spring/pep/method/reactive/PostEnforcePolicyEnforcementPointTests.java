@@ -78,8 +78,8 @@ import reactor.test.StepVerifier;
  * Mono&lt;Void&gt; coverage (mirrors
  * blocking void semantics), and a Mono.error variant of the RAP-exception case.
  */
-@SpringBootTest(classes = PostEnforcePolicyEnforcementPointTests.MiskatonicArchiveTestApp.class)
 @WithMockUser(username = "armitage", roles = "FACULTY")
+@SpringBootTest(classes = PostEnforcePolicyEnforcementPointTests.MiskatonicArchiveTestApp.class)
 class PostEnforcePolicyEnforcementPointTests {
 
     private static final String NECRONOMICON_PASSAGE                  = "Ph'nglui mglw'nafh Cthulhu R'lyeh wgah'nagl fhtagn";
@@ -181,7 +181,7 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("DENY with a substitute resource still denies; substitution cannot save a denial")
+        @DisplayName("DENY with a substitute resource still denies. Substitution cannot save a denial")
         void whenDenyWithResourceThenStillAccessDenied() {
             val deny = new AuthorizationDecision(Decision.DENY, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                     Value.of(REDACTED_BY_LIBRARIAN));
@@ -195,7 +195,7 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("SUSPEND with a substitute resource still denies; one-shot PEPs cannot pause, so substitution cannot save a suspension")
+        @DisplayName("SUSPEND with a substitute resource still denies. One-shot PEPs cannot pause, so substitution cannot save a suspension")
         void whenSuspendWithResourceThenStillAccessDenied() {
             val suspend = new AuthorizationDecision(Decision.SUSPEND, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                     Value.of(REDACTED_BY_LIBRARIAN));
@@ -250,7 +250,7 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("SUSPEND raises AccessDeniedException; reactive one-shot PEPs cannot suspend, so the wards stay shut")
+        @DisplayName("SUSPEND raises AccessDeniedException. Reactive one-shot PEPs cannot suspend, so the wards stay shut")
         void whenSuspendThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.SUSPEND));
 
@@ -307,7 +307,7 @@ class PostEnforcePolicyEnforcementPointTests {
     }
 
     @Nested
-    @DisplayName("Obligation-handler failures: the warding ritual collapses; access is denied")
+    @DisplayName("Obligation-handler failures: the warding ritual collapses. Access is denied")
     class ObligationFailures {
 
         @Test
@@ -345,11 +345,11 @@ class PostEnforcePolicyEnforcementPointTests {
     }
 
     @Nested
-    @DisplayName("Advice handlers are noted but never bar access; a faculty memo is just a memo")
+    @DisplayName("Advice handlers are noted but never bar access. A faculty memo is just a memo")
     class AdviceHandlers {
 
         @Test
-        @DisplayName("Failing advice does not deny access; the cultist's interference is dismissed")
+        @DisplayName("Failing advice does not deny access. The cultist's interference is dismissed")
         void whenAdviceFailsThenAccessStillPermitted() {
             when(pdp.decideOnce(any(), anyString()))
                     .thenReturn(Mono.just(decisionWithAdvice(Obligation.CULTIST_SABOTAGES_DECISION)));
@@ -473,7 +473,7 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("Mono<Void> with DENY raises AccessDeniedException; the side effect still runs because the RAP completed before enforcement")
+        @DisplayName("Mono<Void> with DENY raises AccessDeniedException. The side effect still runs because the RAP completed before enforcement")
         void whenMonoVoidDenyThenAccessDeniedAfterSideEffect() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.DENY));
 

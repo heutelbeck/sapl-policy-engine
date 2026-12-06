@@ -73,8 +73,8 @@ import lombok.val;
  * visitor may take home and what the archive
  * must do on the way out.
  */
-@SpringBootTest(classes = PostEnforcePolicyEnforcementPointTests.MiskatonicArchiveTestApp.class)
 @WithMockUser(username = "armitage", roles = "FACULTY")
+@SpringBootTest(classes = PostEnforcePolicyEnforcementPointTests.MiskatonicArchiveTestApp.class)
 class PostEnforcePolicyEnforcementPointTests {
 
     private static final String NECRONOMICON_PASSAGE                  = "Ph'nglui mglw'nafh Cthulhu R'lyeh wgah'nagl fhtagn";
@@ -152,7 +152,7 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("Permit allows closing the warded door; the rite runs and returns nothing")
+        @DisplayName("Permit allows closing the warded door. The rite runs and returns nothing")
         void whenPermitAndVoidThenRiteCompletes() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.PERMIT);
 
@@ -178,7 +178,7 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("Void method with DENY raises AccessDeniedException; side effect already ran (post-invocation gate)")
+        @DisplayName("Void method with DENY raises AccessDeniedException. Side effect already ran (post-invocation gate)")
         void whenVoidDenyThenAccessDeniedAfterSideEffect() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.DENY);
 
@@ -267,7 +267,7 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("DENY with a substitute resource still denies; substitution cannot save a denial")
+        @DisplayName("DENY with a substitute resource still denies. Substitution cannot save a denial")
         void whenDenyWithResourceThenStillAccessDenied() {
             val deny = new AuthorizationDecision(Decision.DENY, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                     Value.of(REDACTED_BY_LIBRARIAN));
@@ -279,7 +279,7 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("SUSPEND with a substitute resource still denies; one-shot PEPs cannot pause, so substitution cannot save a suspension")
+        @DisplayName("SUSPEND with a substitute resource still denies. One-shot PEPs cannot pause, so substitution cannot save a suspension")
         void whenSuspendWithResourceThenStillAccessDenied() {
             val suspend = new AuthorizationDecision(Decision.SUSPEND, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                     Value.of(REDACTED_BY_LIBRARIAN));
@@ -326,7 +326,7 @@ class PostEnforcePolicyEnforcementPointTests {
         }
 
         @Test
-        @DisplayName("SUSPEND raises AccessDeniedException; one-shot PEPs cannot suspend, so the wards stay shut")
+        @DisplayName("SUSPEND raises AccessDeniedException. One-shot PEPs cannot suspend, so the wards stay shut")
         void whenSuspendThenAccessDenied() {
             when(pdp.decideOnce(any(), anyString())).thenReturn(AuthorizationDecision.SUSPEND);
 
@@ -387,7 +387,7 @@ class PostEnforcePolicyEnforcementPointTests {
     }
 
     @Nested
-    @DisplayName("Obligation-handler failures: the warding ritual collapses; access is denied")
+    @DisplayName("Obligation-handler failures: the warding ritual collapses. Access is denied")
     class ObligationFailures {
 
         @Test
@@ -419,11 +419,11 @@ class PostEnforcePolicyEnforcementPointTests {
     }
 
     @Nested
-    @DisplayName("Advice handlers are noted but never bar access; a faculty memo is just a memo")
+    @DisplayName("Advice handlers are noted but never bar access. A faculty memo is just a memo")
     class AdviceHandlers {
 
         @Test
-        @DisplayName("Failing advice does not deny access; the cultist's interference is dismissed")
+        @DisplayName("Failing advice does not deny access. The cultist's interference is dismissed")
         void whenAdviceFailsThenAccessStillPermitted() {
             when(pdp.decideOnce(any(), anyString()))
                     .thenReturn(decisionWithAdvice(Obligation.CULTIST_SABOTAGES_DECISION));
@@ -465,7 +465,7 @@ class PostEnforcePolicyEnforcementPointTests {
     class RapExceptions {
 
         @Test
-        @DisplayName("Opening the Gate of Yog-Sothoth throws before the PDP is consulted; the exception escapes unmapped")
+        @DisplayName("Opening the Gate of Yog-Sothoth throws before the PDP is consulted. The exception escapes unmapped")
         void whenRapThrowsThenPropagatesUnmapped() {
             assertThatExceptionOfType(IllegalStateException.class).isThrownBy(archive::openTheGateOfYogSothoth);
         }

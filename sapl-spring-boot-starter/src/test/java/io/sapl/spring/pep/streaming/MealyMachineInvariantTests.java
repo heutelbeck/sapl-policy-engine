@@ -18,9 +18,12 @@
 package io.sapl.spring.pep.streaming;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 
 import java.util.stream.Stream;
 
+import lombok.val;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -43,7 +46,7 @@ import io.sapl.spring.pep.streaming.MealyMachine.TransitionReason.Granted;
  * Each test is the executable witness of a theorem proved on the formal model
  * in
  * {@code stream-pep-lean/StreamPepFsm/Properties.lean}. Test method names
- * mirror the Lean theorem names (snake_case →
+ * mirror the Lean theorem names (snake_case to
  * camelCase). The Javadoc carries the Lean statement. The test body discharges
  * it by computation, by enumeration over a
  * finite quantification domain, or by replaying a fixed event sequence,
@@ -59,47 +62,50 @@ class MealyMachineInvariantTests {
      * Lean theorem: {@code terminated_is_absorbing}
      *
      * <pre>
-     * ∀ (e : Event), step .Terminated e = ⟨.Terminated, []⟩
+     * forall (e : Event), step .Terminated e = (.Terminated, [])
      * </pre>
      */
-    @ParameterizedTest(name = "event = {0}")
     @MethodSource("allEvents")
+    @DisplayName("terminated is absorbing")
+    @ParameterizedTest(name = "event = {0}")
     void terminatedIsAbsorbing(String name, Event event) {
-        var step = MealyMachine.step(Terminated.INSTANCE, event);
+        val step = MealyMachine.step(Terminated.INSTANCE, event);
 
-        assertThat(step.newState()).isInstanceOf(Terminated.class);
-        assertThat(step.emissions()).isEmpty();
+        assertThatObject(step).satisfies(actual -> assertThat(actual.newState()).isInstanceOf(Terminated.class),
+                actual -> assertThat(actual.emissions()).isEmpty());
     }
 
     /**
      * Lean theorem: {@code deny_universally_terminates}
      *
      * <pre>
-     * ∀ (s : State), s ≠ .Terminated →
-     *   step s .PdpDeny = ⟨.Terminated, [.EmitError]⟩
+     * forall (s : State), s != .Terminated -&gt;
+     *   step s .PdpDeny = (.Terminated, [.EmitError])
      * </pre>
      */
-    @ParameterizedTest(name = "from {0}")
     @MethodSource("nonTerminatedStates")
+    @ParameterizedTest(name = "from {0}")
+    @DisplayName("deny universally terminates")
     void denyUniversallyTerminates(String name, State source) {
-        var step = MealyMachine.step(source, MealyTestSupport.pdpDeny());
+        val step = MealyMachine.step(source, MealyTestSupport.pdpDeny());
 
-        assertThat(step.newState()).isInstanceOf(Terminated.class);
-        assertThat(step.emissions()).singleElement().isInstanceOf(EmitError.class);
+        assertThatObject(step).satisfies(actual -> assertThat(actual.newState()).isInstanceOf(Terminated.class),
+                actual -> assertThat(actual.emissions()).singleElement().isInstanceOf(EmitError.class));
     }
 
     /**
      * Lean theorem: {@code permit_universally_reaches_permitting}
      *
      * <pre>
-     * ∀ (s : State), s ≠ .Terminated →
+     * forall (s : State), s != .Terminated -&gt;
      *   (step s .PdpPermit).newState = .Permitting
      * </pre>
      */
-    @ParameterizedTest(name = "from {0}")
     @MethodSource("nonTerminatedStates")
+    @ParameterizedTest(name = "from {0}")
+    @DisplayName("permit universally reaches permitting")
     void permitUniversallyReachesPermitting(String name, State source) {
-        var step = MealyMachine.step(source, MealyTestSupport.pdpPermit());
+        val step = MealyMachine.step(source, MealyTestSupport.pdpPermit());
 
         assertThat(step.newState()).isInstanceOf(Permitting.class);
     }
@@ -108,14 +114,15 @@ class MealyMachineInvariantTests {
      * Lean theorem: {@code suspend_universally_reaches_suspended}
      *
      * <pre>
-     * ∀ (s : State), s ≠ .Terminated →
+     * forall (s : State), s != .Terminated -&gt;
      *   (step s .PdpSuspend).newState = .Suspended
      * </pre>
      */
-    @ParameterizedTest(name = "from {0}")
     @MethodSource("nonTerminatedStates")
+    @ParameterizedTest(name = "from {0}")
+    @DisplayName("suspend universally reaches suspended")
     void suspendUniversallyReachesSuspended(String name, State source) {
-        var step = MealyMachine.step(source, MealyTestSupport.pdpSuspend());
+        val step = MealyMachine.step(source, MealyTestSupport.pdpSuspend());
 
         assertThat(step.newState()).isInstanceOf(Suspended.class);
     }
@@ -124,16 +131,17 @@ class MealyMachineInvariantTests {
      * Lean theorem: {@code lifecycle_terminators_reach_terminated}
      *
      * <pre>
-     * ∀ (s : State) (e : Event),
-     *   s ≠ .Terminated →
-     *   e = .Cancel ∨ e = .RapComplete ∨ e = .RapError ∨ e = .PdpError →
+     * forall (s : State) (e : Event),
+     *   s != .Terminated -&gt;
+     *   e = .Cancel \/ e = .RapComplete \/ e = .RapError \/ e = .PdpError -&gt;
      *   (step s e).newState = .Terminated
      * </pre>
      */
     @ParameterizedTest(name = "from {0}, event = {1}")
+    @DisplayName("lifecycle terminators reach terminated")
     @MethodSource("nonTerminatedStateAndLifecycleTerminator")
     void lifecycleTerminatorsReachTerminated(String sourceName, String eventName, State source, Event event) {
-        var step = MealyMachine.step(source, event);
+        val step = MealyMachine.step(source, event);
 
         assertThat(step.newState()).isInstanceOf(Terminated.class);
     }
@@ -142,14 +150,15 @@ class MealyMachineInvariantTests {
      * Lean theorem: {@code no_emit_in_suspended}
      *
      * <pre>
-     * ∀ (o : ItemOutcome),
-     *   .Emit ∉ (step .Suspended (.RapItem o)).emissions
+     * forall (o : ItemOutcome),
+     *   .Emit not in (step .Suspended (.RapItem o)).emissions
      * </pre>
      */
-    @ParameterizedTest(name = "outcome = {0}")
     @MethodSource("itemOutcomes")
+    @DisplayName("no emit in suspended")
+    @ParameterizedTest(name = "outcome = {0}")
     void noEmitInSuspended(String outcome, Event item) {
-        var step = MealyMachine.step(Suspended.INSTANCE, item);
+        val step = MealyMachine.step(Suspended.INSTANCE, item);
 
         assertThat(step.emissions()).noneMatch(Emit.class::isInstance);
     }
@@ -158,14 +167,15 @@ class MealyMachineInvariantTests {
      * Lean theorem: {@code no_emit_in_pending}
      *
      * <pre>
-     * ∀ (o : ItemOutcome),
-     *   .Emit ∉ (step .Pending (.RapItem o)).emissions
+     * forall (o : ItemOutcome),
+     *   .Emit not in (step .Pending (.RapItem o)).emissions
      * </pre>
      */
-    @ParameterizedTest(name = "outcome = {0}")
     @MethodSource("itemOutcomes")
+    @DisplayName("no emit in pending")
+    @ParameterizedTest(name = "outcome = {0}")
     void noEmitInPending(String outcome, Event item) {
-        var step = MealyMachine.step(Pending.INSTANCE, item);
+        val step = MealyMachine.step(Pending.INSTANCE, item);
 
         assertThat(step.emissions()).noneMatch(Emit.class::isInstance);
     }
@@ -174,21 +184,22 @@ class MealyMachineInvariantTests {
      * Lean theorem: {@code item_failure_universally_terminates}
      *
      * <pre>
-     * ∀ (s : State), s ≠ .Terminated →
-     *   step s (.RapItem .Failed) = ⟨.Terminated, [.EmitError]⟩
+     * forall (s : State), s != .Terminated -&gt;
+     *   step s (.RapItem .Failed) = (.Terminated, [.EmitError])
      * </pre>
      *
      * The strict-fail-closed reading of paper Invariant 5 ("Universal
      * fulfillment-failure termination"): a per-item
      * obligation failure terminates regardless of source state.
      */
-    @ParameterizedTest(name = "from {0}")
     @MethodSource("nonTerminatedStates")
+    @ParameterizedTest(name = "from {0}")
+    @DisplayName("item failure universally terminates")
     void itemFailureUniversallyTerminates(String name, State source) {
-        var step = MealyMachine.step(source, MealyTestSupport.rapItemFailed());
+        val step = MealyMachine.step(source, MealyTestSupport.rapItemFailed());
 
-        assertThat(step.newState()).isInstanceOf(Terminated.class);
-        assertThat(step.emissions()).singleElement().isInstanceOf(EmitError.class);
+        assertThatObject(step).satisfies(actual -> assertThat(actual.newState()).isInstanceOf(Terminated.class),
+                actual -> assertThat(actual.emissions()).singleElement().isInstanceOf(EmitError.class));
     }
 
     /**
@@ -199,8 +210,9 @@ class MealyMachineInvariantTests {
      * </pre>
      */
     @Test
+    @DisplayName("replan is silent")
     void replanIsSilent() {
-        var step = MealyMachine.step(MealyTestSupport.permitting(), MealyTestSupport.pdpPermit());
+        val step = MealyMachine.step(MealyTestSupport.permitting(), MealyTestSupport.pdpPermit());
 
         assertThat(step.emissions()).isEmpty();
     }
@@ -213,8 +225,9 @@ class MealyMachineInvariantTests {
      * </pre>
      */
     @Test
+    @DisplayName("re suspend is silent")
     void reSuspendIsSilent() {
-        var step = MealyMachine.step(Suspended.INSTANCE, MealyTestSupport.pdpSuspend());
+        val step = MealyMachine.step(Suspended.INSTANCE, MealyTestSupport.pdpSuspend());
 
         assertThat(step.emissions()).isEmpty();
     }
@@ -227,8 +240,9 @@ class MealyMachineInvariantTests {
      * </pre>
      */
     @Test
+    @DisplayName("initial permit emits boundary")
     void initialPermitEmitsBoundary() {
-        var step = MealyMachine.step(Pending.INSTANCE, MealyTestSupport.pdpPermit());
+        val step = MealyMachine.step(Pending.INSTANCE, MealyTestSupport.pdpPermit());
 
         assertThat(step.emissions()).singleElement().isInstanceOfSatisfying(EmitTransition.class,
                 emission -> assertThat(emission.reason()).isInstanceOf(Granted.class));
@@ -242,8 +256,9 @@ class MealyMachineInvariantTests {
      * </pre>
      */
     @Test
+    @DisplayName("resume permit emits boundary")
     void resumePermitEmitsBoundary() {
-        var step = MealyMachine.step(Suspended.INSTANCE, MealyTestSupport.pdpPermit());
+        val step = MealyMachine.step(Suspended.INSTANCE, MealyTestSupport.pdpPermit());
 
         assertThat(step.emissions()).singleElement().isInstanceOfSatisfying(EmitTransition.class,
                 emission -> assertThat(emission.reason()).isInstanceOf(Granted.class));
@@ -257,8 +272,9 @@ class MealyMachineInvariantTests {
      * </pre>
      */
     @Test
+    @DisplayName("pending to suspended emits boundary")
     void pendingToSuspendedEmitsBoundary() {
-        var step = MealyMachine.step(Pending.INSTANCE, MealyTestSupport.pdpSuspend());
+        val step = MealyMachine.step(Pending.INSTANCE, MealyTestSupport.pdpSuspend());
 
         assertThat(step.emissions()).singleElement().isInstanceOf(EmitTransition.class);
     }
@@ -271,8 +287,9 @@ class MealyMachineInvariantTests {
      * </pre>
      */
     @Test
+    @DisplayName("permitting to suspended emits boundary")
     void permittingToSuspendedEmitsBoundary() {
-        var step = MealyMachine.step(MealyTestSupport.permitting(), MealyTestSupport.pdpSuspend());
+        val step = MealyMachine.step(MealyTestSupport.permitting(), MealyTestSupport.pdpSuspend());
 
         assertThat(step.emissions()).singleElement().isInstanceOf(EmitTransition.class);
     }
@@ -285,9 +302,10 @@ class MealyMachineInvariantTests {
      * </pre>
      */
     @Test
+    @DisplayName("permit then failed item terminates")
     void permitThenFailedItemTerminates() {
-        var afterPermit = MealyMachine.step(Pending.INSTANCE, MealyTestSupport.pdpPermit());
-        var afterItem   = MealyMachine.step(afterPermit.newState(), MealyTestSupport.rapItemFailed());
+        val afterPermit = MealyMachine.step(Pending.INSTANCE, MealyTestSupport.pdpPermit());
+        val afterItem   = MealyMachine.step(afterPermit.newState(), MealyTestSupport.rapItemFailed());
 
         assertThat(afterItem.newState()).isInstanceOf(Terminated.class);
     }

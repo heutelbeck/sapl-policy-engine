@@ -18,6 +18,7 @@
 package io.sapl.attributeapi.auth.apikey;
 
 import io.sapl.attributeapi.auth.AttributeApiUserDetails;
+import lombok.val;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -32,7 +33,7 @@ import java.util.Optional;
  * yields an authenticated token with the user's pdp id.
  */
 public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
-    private static final String               ERROR_NO_API_KEY = "Invalid api key.";
+    static final String                       ERROR_NO_API_KEY = "Invalid api key.";
     private final ApiKeyAuthenticationService service;
 
     /**
@@ -47,21 +48,21 @@ public class ApiKeyAuthenticationProvider implements AuthenticationProvider {
 
     @Override
     public Authentication authenticate(Authentication authentication) throws AuthenticationException {
-        Object credentials = authentication.getCredentials();
+        val credentials = authentication.getCredentials();
 
         // Throw a BadCredentialsException instead of a NPE to filter it properly and
-        // response a 401
+        // respond with a 401.
         if (credentials == null) {
             throw new BadCredentialsException(ERROR_NO_API_KEY);
         }
 
-        String key = credentials.toString();
+        val key = credentials.toString();
 
         try {
-            Optional<AttributeApiUserDetails> user = service.findByApiKey(key);
+            val user = service.findByApiKey(key);
 
             if (user.isPresent()) {
-                AttributeApiUserDetails details = user.get();
+                val details = user.get();
                 return UsernamePasswordAuthenticationToken.authenticated(details, null, details.getAuthorities());
             } else {
                 throw new BadCredentialsException(ERROR_NO_API_KEY);

@@ -333,10 +333,18 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
         }
     }
 
+    /**
+     * Creates a builder for a remote PDP reached over HTTP.
+     *
+     * @return a new builder
+     */
     public static RemoteHttpPolicyDecisionPointBuilder builder() {
         return new RemoteHttpPolicyDecisionPointBuilder();
     }
 
+    /**
+     * Builds a {@link RemoteHttpReactivePolicyDecisionPoint}.
+     */
     @NoArgsConstructor
     public static class RemoteHttpPolicyDecisionPointBuilder {
         private String                          baseUrl                     = "https://localhost:8443";
@@ -360,27 +368,60 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             return this;
         }
 
+        /**
+         * Accepts any server certificate. Insecure, for development only. Logs a
+         * warning.
+         *
+         * @return this builder
+         * @throws SSLException if the SSL context cannot be built
+         */
         public RemoteHttpPolicyDecisionPointBuilder withUnsecureSSL() throws SSLException {
             RemotePdpRetry.logInsecureSslWarning();
             val sslContext = SslContextBuilder.forClient().trustManager(InsecureTrustManagerFactory.INSTANCE).build();
             return this.secure(sslContext);
         }
 
+        /**
+         * Uses the given SSL context for the connection to the PDP.
+         *
+         * @param sslContext the SSL context
+         * @return this builder
+         */
         public RemoteHttpPolicyDecisionPointBuilder secure(SslContext sslContext) {
             this.httpClient = httpClient.secure(spec -> spec.sslContext(sslContext));
             return this;
         }
 
+        /**
+         * Sets the base URL of the PDP.
+         *
+         * @param baseUrl the base URL of the PDP
+         * @return this builder
+         */
         public RemoteHttpPolicyDecisionPointBuilder baseUrl(String baseUrl) {
             this.baseUrl = baseUrl;
             return this;
         }
 
+        /**
+         * Replaces the HTTP client used to reach the PDP.
+         *
+         * @param httpClient the HTTP client
+         * @return this builder
+         */
         public RemoteHttpPolicyDecisionPointBuilder withHttpClient(HttpClient httpClient) {
             this.httpClient = httpClient;
             return this;
         }
 
+        /**
+         * Sets a channel option of the HTTP client.
+         *
+         * @param <O> the type of the option value
+         * @param key the channel option
+         * @param value the value of the option, or null to remove it
+         * @return this builder
+         */
         public <O> RemoteHttpPolicyDecisionPointBuilder option(ChannelOption<O> key, @Nullable O value) {
             this.httpClient = this.httpClient.option(key, value);
             return this;
@@ -394,12 +435,27 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             }
         }
 
+        /**
+         * Authenticates with HTTP Basic authentication.
+         *
+         * @param clientKey the client key
+         * @param clientSecret the client secret
+         * @return this builder
+         * @throws IllegalStateException if an authentication method is already set
+         */
         public RemoteHttpPolicyDecisionPointBuilder basicAuth(String clientKey, String clientSecret) {
             setApplyAuthenticationFunction(
                     builder -> builder.defaultHeaders(header -> header.setBasicAuth(clientKey, clientSecret)));
             return this;
         }
 
+        /**
+         * Authenticates with an API key sent as bearer token.
+         *
+         * @param apikey the API key
+         * @return this builder
+         * @throws IllegalStateException if an authentication method is already set
+         */
         public RemoteHttpPolicyDecisionPointBuilder apiKey(String apikey) {
             setApplyAuthenticationFunction(
                     builder -> builder.defaultHeaders(header -> header.add("Authorization", "Bearer " + apikey)));
@@ -427,6 +483,14 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             return this;
         }
 
+        /**
+         * Authenticates with OAuth2 client credentials.
+         *
+         * @param clientRegistrationRepository the repository of client registrations
+         * @param registrationId the id of the client registration to use
+         * @return this builder
+         * @throws IllegalStateException if an authentication method is already set
+         */
         public RemoteHttpPolicyDecisionPointBuilder oauth2(
                 ReactiveClientRegistrationRepository clientRegistrationRepository, String registrationId) {
             val clientService           = new InMemoryReactiveOAuth2AuthorizedClientService(
@@ -457,6 +521,13 @@ public final class RemoteHttpReactivePolicyDecisionPoint implements ReactivePoli
             return this;
         }
 
+        /**
+         * Builds the remote PDP.
+         *
+         * @return the remote PDP
+         * @throws IllegalStateException if credentials would be sent over plaintext
+         * http without {@link #allowInsecureTransport()}
+         */
         public RemoteHttpReactivePolicyDecisionPoint build() {
             enforceCredentialTransportSecurity();
             WebClient.Builder builder = WebClient.builder().exchangeStrategies(saplExchangeStrategies())

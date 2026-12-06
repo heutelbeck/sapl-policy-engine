@@ -18,6 +18,9 @@
 package io.sapl.spring.pep.method.transaction;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -78,8 +81,8 @@ import java.util.Set;
  * Uses the same Miskatonic loan-ledger scenario as the blocking twin, only on a
  * reactive stack with R2DBC + H2.
  */
-@SpringBootTest(classes = ReactiveTransactionalEnforcementTests.LedgerTestApp.class)
 @WithMockUser(username = "armitage", roles = "FACULTY")
+@SpringBootTest(classes = ReactiveTransactionalEnforcementTests.LedgerTestApp.class)
 class ReactiveTransactionalEnforcementTests {
 
     private static final String LOAN_ENTRY_BODY = "loan: De Vermis Mysteriis to Wilmarth";
@@ -113,11 +116,9 @@ class ReactiveTransactionalEnforcementTests {
     class PreEnforceTransactional {
 
         @Test
-        @DisplayName("PERMIT lets the loan be recorded; the row commits")
+        @DisplayName("PERMIT lets the loan be recorded. The row commits")
         void whenPermitThenRowIsCommitted() {
-            org.mockito.Mockito
-                    .when(pdp.decideOnce(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
-                    .thenReturn(Mono.just(AuthorizationDecision.PERMIT));
+            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.PERMIT));
 
             StepVerifier.create(ledger.recordLoanWithPreEnforce(NEXT_LOAN_ID.getAndIncrement(), LOAN_ENTRY_BODY))
                     .verifyComplete();
@@ -126,11 +127,9 @@ class ReactiveTransactionalEnforcementTests {
         }
 
         @Test
-        @DisplayName("DENY blocks the protected method entirely; no row is ever written")
+        @DisplayName("DENY blocks the protected method entirely. No row is ever written")
         void whenDenyThenMethodNeverInvokedAndNoRowWritten() {
-            org.mockito.Mockito
-                    .when(pdp.decideOnce(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
-                    .thenReturn(Mono.just(AuthorizationDecision.DENY));
+            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.DENY));
 
             StepVerifier.create(ledger.recordLoanWithPreEnforce(NEXT_LOAN_ID.getAndIncrement(), LOAN_ENTRY_BODY))
                     .expectError(AccessDeniedException.class).verify(STEP_TIMEOUT);
@@ -148,16 +147,14 @@ class ReactiveTransactionalEnforcementTests {
         @Test
         @DisplayName("OutputSignal Mapper failure rolls the insert back (post-invocation handler-throws path)")
         void whenOutputMapperObligationFailsAfterInsertThenRollback() {
-            org.mockito.Mockito
-                    .when(pdp.decideOnce(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
-                    .thenReturn(Mono.just(decisionWithObligation(GATE_REFUSES)));
+            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(decisionWithObligation(GATE_REFUSES)));
 
             StepVerifier.create(ledger.recordLoanWithPostEnforce(NEXT_LOAN_ID.getAndIncrement(), LOAN_ENTRY_BODY))
                     .expectErrorSatisfies(err -> assertThat(err).isInstanceOf(AccessDeniedException.class))
                     .verify(STEP_TIMEOUT);
 
             assertThat(rowCount())
-                    .as("row count after handler failure (must be 0 - rollback applies to handler errors too)")
+                    .as("row count after handler failure (must be 0 because rollback applies to handler errors too)")
                     .isZero();
         }
 
@@ -175,9 +172,7 @@ class ReactiveTransactionalEnforcementTests {
         @Test
         @DisplayName("PERMIT lets the side-effecting Mono<Void> rite commit")
         void whenPermitThenSideEffectCommits() {
-            org.mockito.Mockito
-                    .when(pdp.decideOnce(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
-                    .thenReturn(Mono.just(AuthorizationDecision.PERMIT));
+            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.PERMIT));
 
             StepVerifier
                     .create(ledger.performWardingRiteWithPreEnforce(NEXT_LOAN_ID.getAndIncrement(), LOAN_ENTRY_BODY))
@@ -187,11 +182,9 @@ class ReactiveTransactionalEnforcementTests {
         }
 
         @Test
-        @DisplayName("DENY blocks the rite entirely; no row is ever written")
+        @DisplayName("DENY blocks the rite entirely. No row is ever written")
         void whenDenyThenMethodNeverInvoked() {
-            org.mockito.Mockito
-                    .when(pdp.decideOnce(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
-                    .thenReturn(Mono.just(AuthorizationDecision.DENY));
+            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.DENY));
 
             StepVerifier
                     .create(ledger.performWardingRiteWithPreEnforce(NEXT_LOAN_ID.getAndIncrement(), LOAN_ENTRY_BODY))
@@ -208,9 +201,7 @@ class ReactiveTransactionalEnforcementTests {
         @Test
         @DisplayName("PERMIT after the insert lets the row commit")
         void whenPermitThenRowIsCommitted() {
-            org.mockito.Mockito
-                    .when(pdp.decideOnce(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
-                    .thenReturn(Mono.just(AuthorizationDecision.PERMIT));
+            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.PERMIT));
 
             StepVerifier.create(ledger.recordLoanWithPostEnforce(NEXT_LOAN_ID.getAndIncrement(), LOAN_ENTRY_BODY))
                     .expectNext(LOAN_ENTRY_BODY).verifyComplete();
@@ -219,11 +210,9 @@ class ReactiveTransactionalEnforcementTests {
         }
 
         @Test
-        @DisplayName("DENY after the insert rolls the transaction back; the row is expunged")
+        @DisplayName("DENY after the insert rolls the transaction back. The row is expunged")
         void whenDenyAfterInsertThenTransactionRollsBack() {
-            org.mockito.Mockito
-                    .when(pdp.decideOnce(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
-                    .thenReturn(Mono.just(AuthorizationDecision.DENY));
+            when(pdp.decideOnce(any(), anyString())).thenReturn(Mono.just(AuthorizationDecision.DENY));
 
             StepVerifier.create(ledger.recordLoanWithPostEnforce(NEXT_LOAN_ID.getAndIncrement(), LOAN_ENTRY_BODY))
                     .expectError(AccessDeniedException.class).verify(STEP_TIMEOUT);
@@ -274,8 +263,8 @@ class ReactiveTransactionalEnforcementTests {
     }
 
     @SaplPepTestApp
-    @EnableReactiveSaplMethodSecurity
     @EnableTransactionManagement
+    @EnableReactiveSaplMethodSecurity
     static class LedgerTestApp {
 
         @Bean

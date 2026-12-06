@@ -17,6 +17,7 @@
  */
 package io.sapl.spring.pep.constraints.providers;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -369,11 +370,11 @@ public class SqlQueryRewritingProvider implements ConstraintHandlerProvider {
 
     private static String renderValue(Value value, String op) {
         return switch (value) {
-        case TextValue(String text)              -> quote(text);
-        case NumberValue(java.math.BigDecimal n) -> n.toPlainString();
-        case BooleanValue(boolean b)             -> b ? "TRUE" : "FALSE";
-        case NullValue ignored                   -> "NULL";
-        default                                  -> throw new AccessDeniedException(
+        case TextValue(String text)    -> quote(text);
+        case NumberValue(BigDecimal n) -> n.toPlainString();
+        case BooleanValue(boolean b)   -> b ? "TRUE" : "FALSE";
+        case NullValue ignored         -> "NULL";
+        default                        -> throw new AccessDeniedException(
                 ERROR_VALUE_KIND_FOR_OPERATOR.formatted(value.getClass().getSimpleName(), op));
         };
     }

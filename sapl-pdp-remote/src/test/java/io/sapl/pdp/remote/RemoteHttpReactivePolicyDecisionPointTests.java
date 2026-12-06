@@ -56,6 +56,7 @@ import java.time.Duration;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("HTTP remote PDP")
@@ -289,8 +290,8 @@ class RemoteHttpReactivePolicyDecisionPointTests {
         pdpUnderTest.setTimeoutMillis(997);
         assertThat(pdpUnderTest).satisfies(p -> {
             assertThat(p.getFirstBackoffMillis()).isEqualTo(998);
-            assertThat(p.getMaxBackOffMillis()).isEqualTo(1001);
-            assertThat(p.getTimeoutMillis()).isEqualTo(997);
+            assertThatObject(p).satisfies(actual -> assertThat(actual.getMaxBackOffMillis()).isEqualTo(1001),
+                    actual -> assertThat(actual.getTimeoutMillis()).isEqualTo(997));
         });
     }
 

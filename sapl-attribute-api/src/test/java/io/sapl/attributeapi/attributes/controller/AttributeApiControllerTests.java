@@ -57,10 +57,10 @@ import io.sapl.reactive.api.tenant.BlockingTenantResolver;
 import lombok.val;
 import tools.jackson.databind.node.JsonNodeFactory;
 
+@DisplayName("AttributeApiController")
 @WebMvcTest(AttributeApiController.class)
 @AutoConfigureMockMvc(addFilters = false)
 @TestPropertySource(properties = "io.sapl.attribute-api.enabled=true")
-@DisplayName("AttributeApiController")
 class AttributeApiControllerTests {
 
     private static final String PDP_ID      = "tenant";
@@ -79,8 +79,8 @@ class AttributeApiControllerTests {
     @MockitoBean
     private BlockingTenantResolver tenantResolver;
 
-    @ParameterizedTest(name = "{0} answers {1} when the change is {0}")
     @MethodSource("outcomes")
+    @ParameterizedTest(name = "{0} answers {1} when the change is {0}")
     @DisplayName("a write and a delete answer 204 once they took effect and 202 while they wait for the database")
     void whenChangeThenStatusOfItsOutcome(Outcome outcome, int status) throws Exception {
         when(tenantResolver.resolve()).thenReturn(PDP_ID);
@@ -119,8 +119,8 @@ class AttributeApiControllerTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "read", "write", "delete", "list", "count" })
     @DisplayName("an invalid request answers 400 with the reason")
+    @ValueSource(strings = { "read", "write", "delete", "list", "count" })
     void whenRequestInvalidThenBadRequestWithReason(String operation) throws Exception {
         when(service.read(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));
         when(service.write(any(), eq(BODY))).thenThrow(new IllegalArgumentException(INVALID));

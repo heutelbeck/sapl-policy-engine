@@ -30,7 +30,10 @@ import io.sapl.secrets.SecretSealing;
 import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import tools.jackson.databind.json.JsonMapper;
@@ -47,19 +50,27 @@ import java.util.concurrent.TimeUnit;
 
 import static io.sapl.attributes.repository.PublishResult.Reason.QUEUE_FULL;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
+import static org.assertj.core.api.Assertions.assertThatObject;
 
+@ExtendWith(MockitoExtension.class)
 class PDPAutoConfigurationTests {
 
     @TempDir
     Path temporaryDirectory;
+
+    @Mock
+    private AttributeRepository providedAttributeRepository;
+
+    @Mock
+    private ReactivePolicyDecisionPoint providedPolicyDecisionPoint;
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withBean(JsonMapper.class, JsonMapper::new)
             .withConfiguration(AutoConfigurations.of(PDPAutoConfiguration.class));
 
     @Test
-    void whenContextLoads_thenPDPIsCreated() {
+    @DisplayName("when context loads then PDP is created")
+    void whenContextLoadsThenPDPIsCreated() {
         contextRunner
                 .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies", "io.sapl.pdp.embedded.enabled=true")
                 .run(context -> {
@@ -68,8 +79,9 @@ class PDPAutoConfigurationTests {
     }
 
     @Test
-    void whenAnotherPDPIsAlreadyPresent_thenDoNotLoadANewOne() {
-        contextRunner.withBean(ReactivePolicyDecisionPoint.class, () -> mock(ReactivePolicyDecisionPoint.class))
+    @DisplayName("when another PDP is already present then do not load a new one")
+    void whenAnotherPDPIsAlreadyPresentThenDoNotLoadANewOne() {
+        contextRunner.withBean(ReactivePolicyDecisionPoint.class, () -> providedPolicyDecisionPoint)
                 .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies", "io.sapl.pdp.embedded.enabled=true")
                 .run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(ReactivePolicyDecisionPoint.class)
@@ -78,7 +90,8 @@ class PDPAutoConfigurationTests {
     }
 
     @Test
-    void whenCatalogueKeyHasMalformedBase64_thenStartupFailureNamesTheOffendingKeyId() {
+    @DisplayName("when catalogue key has malformed base64 then startup failure names the offending key id")
+    void whenCatalogueKeyHasMalformedBase64ThenStartupFailureNamesTheOffendingKeyId() {
         contextRunner
                 .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies", "io.sapl.pdp.embedded.enabled=true",
                         "io.sapl.pdp.embedded.pdpConfigType=BUNDLES",
@@ -103,8 +116,10 @@ class PDPAutoConfigurationTests {
                 "io.sapl.pdp.embedded.secrets.private-key-paths[1]=" + previousPath).run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(SecretsKeyringConfiguration.class);
                     val configured = context.getBean(SecretsKeyringConfiguration.class);
-                    assertThat(configured.keyIds()).containsExactlyInAnyOrder("current", "previous");
-                    assertThat(configured.toString()).doesNotContain(current.toJSONString(), previous.toJSONString());
+                    assertThatObject(configured).satisfies(
+                            actual -> assertThat(actual.keyIds()).containsExactlyInAnyOrder("current", "previous"),
+                            actual -> assertThat(actual.toString()).doesNotContain(current.toJSONString(),
+                                    previous.toJSONString()));
                 });
     }
 
@@ -123,7 +138,7 @@ class PDPAutoConfigurationTests {
     void whenSecretsPropertiesRenderedThenInlinePrivateKeysAreExcluded() {
         val secret     = SecretSealing.generateRecipientKey("recipient").toJSONString();
         val properties = new EmbeddedPDPProperties.SecretsProperties();
-        properties.setPrivateKeys(java.util.List.of(secret));
+        properties.setPrivateKeys(List.of(secret));
 
         assertThat(properties.toString()).doesNotContain(secret);
     }
@@ -162,10 +177,9 @@ class PDPAutoConfigurationTests {
     @Test
     @DisplayName("an attribute repository of the application replaces the one in memory")
     void whenAttributeRepositoryProvidedThenItIsTheOnlyOne() {
-        val provided = mock(AttributeRepository.class);
-        contextRunner.withBean(AttributeRepository.class, () -> provided)
+        contextRunner.withBean(AttributeRepository.class, () -> providedAttributeRepository)
                 .withPropertyValues("io.sapl.pdp.embedded.policiesPath=/policies").run(context -> assertThat(context)
-                        .hasNotFailed().getBean(AttributeRepository.class).isSameAs(provided));
+                        .hasNotFailed().getBean(AttributeRepository.class).isSameAs(providedAttributeRepository));
     }
 
     @Test

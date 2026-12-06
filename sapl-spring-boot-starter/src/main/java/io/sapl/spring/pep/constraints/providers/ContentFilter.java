@@ -53,50 +53,55 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 
+/**
+ * Filters JSON content according to a constraint. A constraint can select
+ * content with conditions and blacken, replace or delete parts of it with
+ * actions.
+ */
 @UtilityClass
 public class ContentFilter {
 
+    static final String ERROR_ACTIONS_NOT_AN_ARRAY                    = "'actions' is not an array.";
+    static final String ERROR_ACTION_NOT_AN_OBJECT                    = "An action in 'actions' is not an object.";
     static final String ERROR_CONDITIONS_NOT_AN_ARRAY                 = "'conditions' not an array: %s.";
     static final String ERROR_CONSTRAINT_INVALID                      = "Not a valid constraint. Expected an object value.";
     static final String ERROR_CONSTRAINT_PATH_NOT_PRESENT             = "Error evaluating a constraint predicate. The path defined in the constraint is not present in the data.";
     static final String ERROR_CONSTRAINT_PATH_NOT_PRESENT_ENFORCEMENT = "Constraint enforcement failed. Error evaluating a constraint predicate. The path defined in the constraint is not present in the data.";
     static final String ERROR_CONVERTING_MODIFIED_OBJECT              = "Error converting modified object to original class type.";
+    static final String ERROR_LENGTH_NEGATIVE_S                       = "An action's '%s' must not be negative.";
+    static final String ERROR_LENGTH_NOT_NUMBER                       = "'length' of 'blacken' action is not numeric.";
+    static final String ERROR_LENGTH_TOO_LARGE                        = "'length' of 'blacken' action exceeds the maximum permitted blacken length.";
+    static final String ERROR_NO_REPLACEMENT_SPECIFIED                = "The constraint indicates a text node to be replaced. However, the action does not specify a 'replacement'.";
+    static final String ERROR_PATH_NOT_TEXTUAL                        = "The constraint indicates a text node to be blackened. However, the node identified by the path is not a text note.";
     static final String ERROR_PREDICATE_CONDITION_INVALID             = "Not a valid predicate condition: %s.";
     static final String ERROR_PREDICATE_REGEX_INVALID                 = "Invalid regular expression '%s' in a predicate condition: %s";
+    static final String ERROR_REPLACEMENT_NOT_TEXTUAL                 = "'replacement' of 'blacken' action is not textual.";
+    static final String ERROR_UNKNOWN_ACTION_S                        = "Unknown action type: '%s'.";
+    static final String ERROR_VALUE_NOT_INTEGER_S                     = "An action's '%s' is not an integer.";
+    static final String ERROR_VALUE_NOT_TEXTUAL_S                     = "An action's '%s' is not textual.";
 
-    private static final String     DISCLOSE_LEFT                  = "discloseLeft";
-    private static final String     DISCLOSE_RIGHT                 = "discloseRight";
-    private static final String     REPLACEMENT                    = "replacement";
-    private static final String     REPLACE                        = "replace";
-    private static final String     LENGTH                         = "length";
-    private static final String     BLACKEN                        = "blacken";
-    private static final String     DELETE                         = "delete";
-    private static final String     PATH                           = "path";
-    private static final String     ACTIONS                        = "actions";
-    private static final String     CONDITIONS                     = "conditions";
-    private static final String     VALUE                          = "value";
-    private static final String     EQUALS                         = "==";
-    private static final String     NEQ                            = "!=";
-    private static final String     GEQ                            = ">=";
-    private static final String     LEQ                            = "<=";
-    private static final String     GT                             = ">";
-    private static final String     LT                             = "<";
-    private static final String     REGEX                          = "=~";
-    private static final String     TYPE                           = "type";
-    private static final String     BLACK_SQUARE                   = "█";
-    static final String             ERROR_ACTIONS_NOT_AN_ARRAY     = "'actions' is not an array.";
-    static final String             ERROR_ACTION_NOT_AN_OBJECT     = "An action in 'actions' is not an object.";
-    static final String             ERROR_LENGTH_NEGATIVE_S        = "An action's '%s' must not be negative.";
-    static final String             ERROR_LENGTH_NOT_NUMBER        = "'length' of 'blacken' action is not numeric.";
-    static final String             ERROR_LENGTH_TOO_LARGE         = "'length' of 'blacken' action exceeds the maximum permitted blacken length.";
-    static final String             ERROR_NO_REPLACEMENT_SPECIFIED = "The constraint indicates a text node to be replaced. However, the action does not specify a 'replacement'.";
-    static final String             ERROR_PATH_NOT_TEXTUAL         = "The constraint indicates a text node to be blackened. However, the node identified by the path is not a text note.";
-    static final String             ERROR_REPLACEMENT_NOT_TEXTUAL  = "'replacement' of 'blacken' action is not textual.";
-    static final String             ERROR_UNKNOWN_ACTION_S         = "Unknown action type: '%s'.";
-    static final String             ERROR_VALUE_NOT_INTEGER_S      = "An action's '%s' is not an integer.";
-    static final String             ERROR_VALUE_NOT_TEXTUAL_S      = "An action's '%s' is not textual.";
-    private static final int        BLACKEN_LENGTH_INVALID_VALUE   = -1;
-    private static final BigDecimal MAX_BLACKEN                    = BigDecimal.valueOf(1_000_000);
+    private static final String     DISCLOSE_LEFT                = "discloseLeft";
+    private static final String     DISCLOSE_RIGHT               = "discloseRight";
+    private static final String     REPLACEMENT                  = "replacement";
+    private static final String     REPLACE                      = "replace";
+    private static final String     LENGTH                       = "length";
+    private static final String     BLACKEN                      = "blacken";
+    private static final String     DELETE                       = "delete";
+    private static final String     PATH                         = "path";
+    private static final String     ACTIONS                      = "actions";
+    private static final String     CONDITIONS                   = "conditions";
+    private static final String     VALUE                        = "value";
+    private static final String     EQUALS                       = "==";
+    private static final String     NEQ                          = "!=";
+    private static final String     GEQ                          = ">=";
+    private static final String     LEQ                          = "<=";
+    private static final String     GT                           = ">";
+    private static final String     LT                           = "<";
+    private static final String     REGEX                        = "=~";
+    private static final String     TYPE                         = "type";
+    private static final String     BLACK_SQUARE                 = "\u2588";
+    private static final int        BLACKEN_LENGTH_INVALID_VALUE = -1;
+    private static final BigDecimal MAX_BLACKEN                  = BigDecimal.valueOf(1_000_000);
 
     /**
      * Builds a typed mapper that filters JSON content of the payload according to
@@ -173,7 +178,7 @@ public class ContentFilter {
      * stage receives such a list. Collectors.toList() yields a mutable ArrayList
      * that Axon can handle.
      */
-    private static <T> List<T> mutableList(java.util.stream.Stream<T> stream) {
+    private static <T> List<T> mutableList(Stream<T> stream) {
         return stream.collect(Collectors.toList());
     }
 
@@ -191,7 +196,7 @@ public class ContentFilter {
     private static Object rebuildArray(Object[] template, List<?> contents) {
         val resultArray = Array.newInstance(template.getClass().getComponentType(), contents.size());
         var i           = 0;
-        for (var x : contents) {
+        for (val x : contents) {
             Array.set(resultArray, i++, x);
         }
         return resultArray;
@@ -215,7 +220,7 @@ public class ContentFilter {
             throw new AccessDeniedException(ERROR_CONDITIONS_NOT_AN_ARRAY.formatted(conditionsValue));
         }
         Predicate<Object> combined = anything -> true;
-        for (var condition : conditions) {
+        for (val condition : conditions) {
             val newPredicate      = conditionToPredicate(condition, objectMapper);
             val previousPredicate = combined;
             combined = x -> previousPredicate.test(x) && newPredicate.test(x);
@@ -355,7 +360,7 @@ public class ContentFilter {
             val originalAsNative = objectMapper.convertValue(original, Object.class);
             val jsonContext      = JsonPath.parse(originalAsNative);
 
-            for (var action : actions) {
+            for (val action : actions) {
                 applyAction(jsonContext, action, objectMapper);
             }
 

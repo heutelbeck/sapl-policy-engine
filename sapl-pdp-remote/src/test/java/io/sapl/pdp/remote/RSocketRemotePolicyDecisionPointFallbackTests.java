@@ -199,8 +199,8 @@ class RSocketRemotePolicyDecisionPointFallbackTests {
     }
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(value = Knows.class, names = { "PROTOBUF_CHECKING_SETUP", "PROTOBUF_IGNORING_SETUP" })
     @DisplayName("A pool warns once about the fallback and ends with every connection in protobuf")
+    @EnumSource(value = Knows.class, names = { "PROTOBUF_CHECKING_SETUP", "PROTOBUF_IGNORING_SETUP" })
     void whenPoolMeetsNodeWithoutTheBinaryFormatThenItWarnsOnceAndEveryConnectionEndsInProtobuf(Knows knows) {
         val connections = 3;
         val node        = start(knows);

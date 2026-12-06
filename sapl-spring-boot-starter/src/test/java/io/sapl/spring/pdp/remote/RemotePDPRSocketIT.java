@@ -51,8 +51,8 @@ import reactor.test.StepVerifier;
  * configured transport.
  */
 @Testcontainers
-@DisplayName("RemotePDP Starter RSocket Integration Tests")
 @Timeout(value = 3, unit = TimeUnit.MINUTES)
+@DisplayName("RemotePDP Starter RSocket Integration Tests")
 class RemotePDPRSocketIT {
 
     private static final int             RSOCKET_PORT      = 7000;
@@ -101,8 +101,7 @@ class RemotePDPRSocketIT {
 
     private void runWithPdp(String[] properties, AuthorizationDecision expected) {
         contextRunner.withPropertyValues(properties).run(context -> {
-            assertThat(context).hasNotFailed();
-            assertThat(context).hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
+            assertThat(context).hasNotFailed().hasSingleBean(RSocketRemotePolicyDecisionPoint.class);
             val pdp = context.getBean(ReactivePolicyDecisionPoint.class);
             StepVerifier.create(pdp.decide(PERMIT_SUBSCRIPTION)).expectNext(expected).thenCancel().verify(STEP_TIMEOUT);
         });

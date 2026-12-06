@@ -22,6 +22,7 @@ import static io.sapl.spring.tenant.DefaultReactiveTenantResolver.REACTOR_CONTEX
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.spring.tenant.DefaultReactiveTenantResolver;
 import io.sapl.reactive.api.tenant.ReactiveTenantResolver;
+import lombok.val;
 import org.jspecify.annotations.NonNull;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.web.server.ServerWebExchange;
@@ -56,7 +57,7 @@ public class PdpIdWebFilter implements WebFilter {
     @Override
     public @NonNull Mono<Void> filter(@NonNull ServerWebExchange exchange, @NonNull WebFilterChain chain) {
         return ReactiveSecurityContextHolder.getContext().flatMap(securityContext -> {
-            var authentication = securityContext.getAuthentication();
+            val authentication = securityContext.getAuthentication();
             if (authentication == null) {
                 return Mono.just(StreamingPolicyDecisionPoint.DEFAULT_PDP_ID);
             }

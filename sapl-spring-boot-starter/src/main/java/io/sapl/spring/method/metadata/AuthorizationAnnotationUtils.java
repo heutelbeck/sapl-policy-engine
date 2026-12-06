@@ -18,6 +18,7 @@
 package io.sapl.spring.method.metadata;
 
 import lombok.experimental.UtilityClass;
+import lombok.val;
 import org.springframework.core.annotation.AnnotationConfigurationException;
 import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.core.annotation.MergedAnnotation;
@@ -69,7 +70,7 @@ final class AuthorizationAnnotationUtils {
      */
     public static <A extends Annotation> A findAuthorizeAnnotationOnMethodOrDeclaringClass(Method method,
             Class<A> annotationType) {
-        final var preAuthorize = findUniqueAnnotation(method, annotationType);
+        val preAuthorize = findUniqueAnnotation(method, annotationType);
         return (preAuthorize != null) ? preAuthorize : findUniqueAnnotation(method.getDeclaringClass(), annotationType);
     }
 
@@ -93,8 +94,8 @@ final class AuthorizationAnnotationUtils {
      * if more than one instance of the annotation is found
      */
     static <A extends Annotation> A findUniqueAnnotation(Method method, Class<A> annotationType) {
-        MergedAnnotations mergedAnnotations = MergedAnnotations.from(method,
-                MergedAnnotations.SearchStrategy.TYPE_HIERARCHY, RepeatableContainers.none());
+        val mergedAnnotations = MergedAnnotations.from(method, MergedAnnotations.SearchStrategy.TYPE_HIERARCHY,
+                RepeatableContainers.none());
         if (hasDuplicate(mergedAnnotations, annotationType)) {
             throw new AnnotationConfigurationException(
                     ERROR_DUPLICATE_ANNOTATION_ON_METHOD.formatted(annotationType, method));
@@ -122,8 +123,8 @@ final class AuthorizationAnnotationUtils {
      * if more than one instance of the annotation is found
      */
     static <A extends Annotation> A findUniqueAnnotation(Class<?> type, Class<A> annotationType) {
-        MergedAnnotations mergedAnnotations = MergedAnnotations.from(type,
-                MergedAnnotations.SearchStrategy.TYPE_HIERARCHY, RepeatableContainers.none());
+        val mergedAnnotations = MergedAnnotations.from(type, MergedAnnotations.SearchStrategy.TYPE_HIERARCHY,
+                RepeatableContainers.none());
         if (hasDuplicate(mergedAnnotations, annotationType)) {
             throw new AnnotationConfigurationException(
                     ERROR_DUPLICATE_ANNOTATION_ON_TYPE.formatted(annotationType, type));

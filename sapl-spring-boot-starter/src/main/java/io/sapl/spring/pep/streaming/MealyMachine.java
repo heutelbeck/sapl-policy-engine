@@ -19,6 +19,7 @@ package io.sapl.spring.pep.streaming;
 
 import java.util.List;
 
+import lombok.val;
 import org.springframework.security.access.AccessDeniedException;
 
 import io.sapl.api.pdp.AuthorizationDecision;
@@ -47,7 +48,7 @@ import lombok.experimental.UtilityClass;
 /**
  * The streaming PEP's Mealy machine. Defines the alphabets and the combined
  * transition + output function
- * {@code S × Σ → S × Λ}, which is the defining property of a Mealy machine
+ * {@code S x Sigma -> S x Lambda}, which is the defining property of a Mealy machine
  * (output depends on {@code (state, event)},
  * as opposed to Moore where output depends only on state). Four sealed types
  * form one
@@ -417,7 +418,7 @@ public class MealyMachine {
     }
 
     private static Step onPermit(State state, PdpPermit permit) {
-        var next = new Permitting(permit.plan());
+        val next = new Permitting(permit.plan());
         // Plan replacement (Permitting -> Permitting) is silent. Initial
         // grant (Pending -> Permitting) and resume (Suspended -> Permitting)
         // emit the Granted boundary signal. The pipeline gates visibility.
@@ -438,7 +439,7 @@ public class MealyMachine {
     }
 
     private static Step onDeny(PdpDeny deny) {
-        var message = switch (deny.kind()) {
+        val message = switch (deny.kind()) {
         case INDETERMINATE          -> DENIED_INDETERMINATE;
         case NO_POLICY_APPLICABLE   -> DENIED_NO_POLICY_APPLICABLE;
         case PERMIT_NOT_ENFORCEABLE -> DENIED_PERMIT_NOT_ENFORCEABLE;

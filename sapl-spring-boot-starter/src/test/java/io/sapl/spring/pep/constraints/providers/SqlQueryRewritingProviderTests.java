@@ -18,6 +18,7 @@
 package io.sapl.spring.pep.constraints.providers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -105,8 +106,8 @@ class SqlQueryRewritingProviderTests {
                     """), Set.of(SQL_SIGNAL));
             assertThat(result).singleElement().satisfies(scoped -> assertThat(scoped).satisfies(s -> {
                 assertThat(s.signalType()).isEqualTo(SQL_SIGNAL);
-                assertThat(s.priority()).isEqualTo(30);
-                assertThat(s.handler()).isInstanceOf(Mapper.class);
+                assertThatObject(s).satisfies(actual -> assertThat(actual.priority()).isEqualTo(30),
+                        actual -> assertThat(actual.handler()).isInstanceOf(Mapper.class));
             }));
         }
     }
@@ -479,7 +480,7 @@ class SqlQueryRewritingProviderTests {
         }
 
         @Test
-        @DisplayName("Typed criteria + string conditions can coexist on one obligation; both contribute")
+        @DisplayName("Typed criteria + string conditions can coexist on one obligation. Both contribute")
         void whenTypedCriteriaAndStringConditionsCoexistThenBothApplied() {
             val mapper = mapperFor("""
                     {"type": "sql:queryRewriting",

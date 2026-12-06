@@ -87,8 +87,8 @@ class RSocketRemotePolicyDecisionPointPoolTests {
         return Stream.of(arguments(1, List.of(8)), arguments(2, List.of(4, 4)), arguments(4, List.of(2, 2, 2, 2)));
     }
 
-    @ParameterizedTest(name = "a pool of {0} connections carries {1} of 8 requests")
     @MethodSource("poolsAndSpread")
+    @ParameterizedTest(name = "a pool of {0} connections carries {1} of 8 requests")
     @DisplayName("Requests in flight together spread evenly over the connections of the pool")
     void whenRequestsAreInFlightTogetherThenTheySpreadEvenlyOverTheConnections(int size, List<Integer> expected)
             throws Exception {
@@ -200,8 +200,8 @@ class RSocketRemotePolicyDecisionPointPoolTests {
         assertThat(decided).succeedsWithin(PATIENCE).isEqualTo(AuthorizationDecision.INDETERMINATE);
     }
 
-    @ParameterizedTest(name = "a pool of {0} connections")
     @ValueSource(ints = { 1, 4 })
+    @ParameterizedTest(name = "a pool of {0} connections")
     @DisplayName("With every connection down requests are indeterminate, and once the node is back they decide at once and the pool fills again")
     void whenAllConnectionsAreDownThenRequestsAreIndeterminateAndDecideAtOnceWhenTheNodeIsBack(int size) {
         val node   = new FakeNode();
@@ -219,8 +219,8 @@ class RSocketRemotePolicyDecisionPointPoolTests {
                 AuthorizationDecision.INDETERMINATE, AuthorizationDecision.PERMIT);
     }
 
-    @ParameterizedTest(name = "{0} connections")
     @ValueSource(ints = { 0, -1 })
+    @ParameterizedTest(name = "{0} connections")
     @DisplayName("A pool without connections is refused when the client is built")
     void whenThePoolHasNoConnectionsThenBuildingFails(int connections) {
         val builder = RSocketRemotePolicyDecisionPoint.builder().host("localhost").port(7000);

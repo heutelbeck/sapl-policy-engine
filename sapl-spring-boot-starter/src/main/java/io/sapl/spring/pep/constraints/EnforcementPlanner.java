@@ -83,7 +83,8 @@ public class EnforcementPlanner {
 
     static final String ERROR_CANNOT_MAP_RESOURCE  = "Cannot map resource %s to %s.";
     static final String ERROR_UNHANDLED_OBLIGATION = "Unhandled obligation (%s): %s.";
-    static final String WARN_UNHANDLED_CONSTRAINT  = "Unhandled {} constraint ({}): {}";
+    static final String WARN_PROVIDER_FAILED       = "Constraint handler provider {} failed to resolve a handler. Treating as unresolved: {}";
+    static final String WARN_UNHANDLED_CONSTRAINT  = "Unhandled {} constraint ({}): {}.";
 
     private final List<ConstraintHandlerProvider> providers;
     private final ObjectMapper                    objectMapper;
@@ -247,15 +248,14 @@ public class EnforcementPlanner {
     }
 
     // A throwing provider is treated as no-claim, so a malformed constraint fails
-    // closed via the synthetic substitute
-    // instead of escaping plan() as a raw exception.
+    // closed via the synthetic substitute instead of escaping plan() as a raw
+    // exception.
     private static List<ScopedConstraintHandler> claimHandlers(ConstraintHandlerProvider provider, Value constraint,
             Set<SignalType> supportedSignals) {
         try {
             return provider.getConstraintHandlers(constraint, supportedSignals);
         } catch (RuntimeException e) {
-            log.warn("Constraint handler provider {} failed to resolve a handler; treating as unresolved: {}",
-                    provider.getClass().getSimpleName(), e.getMessage());
+            log.warn(WARN_PROVIDER_FAILED, provider.getClass().getSimpleName(), e.getMessage());
             return List.of();
         }
     }

@@ -45,6 +45,7 @@ import java.time.ZoneOffset;
 import static io.sapl.api.test.pdp.PdpTestHelper.configuration;
 import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 
 /**
  * Diagnostic tests for verifying that {@code distinctUntilChanged} in
@@ -132,10 +133,11 @@ class DeduplicationTests {
             val first = decisions.getFirst();
             assertThat(decisions).allSatisfy(d -> {
                 assertThat(d.decision()).as("decision").isEqualTo(first.decision());
-                assertThat(d.obligations()).as("obligations").isEqualTo(first.obligations());
-                assertThat(d.advice()).as("advice").isEqualTo(first.advice());
-                assertThat(d.resource()).as("resource").isEqualTo(first.resource());
-                assertThat(d).as("full equality").isEqualTo(first);
+                assertThatObject(d).satisfies(
+                        actual -> assertThat(actual.obligations()).as("obligations").isEqualTo(first.obligations()),
+                        actual -> assertThat(actual.advice()).as("advice").isEqualTo(first.advice()),
+                        actual -> assertThat(actual.resource()).as("resource").isEqualTo(first.resource()),
+                        actual -> assertThat(actual).as("full equality").isEqualTo(first));
             });
         }
     }

@@ -21,6 +21,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.val;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -61,7 +62,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+        val authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
 
         if (authHeader == null || !authHeader.startsWith(API_KEY_PREFIX)) {
             chain.doFilter(request, response);
@@ -69,10 +70,10 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         }
 
         // Strip the Bearer away to get the key
-        String key = authHeader.substring(BEARER_PREFIX.length());
+        val key = authHeader.substring(BEARER_PREFIX.length());
 
         try {
-            var authenticated = authenticationManager
+            val authenticated = authenticationManager
                     .authenticate(UsernamePasswordAuthenticationToken.unauthenticated(key, key));
             SecurityContextHolder.getContext().setAuthentication(authenticated);
             chain.doFilter(request, response);

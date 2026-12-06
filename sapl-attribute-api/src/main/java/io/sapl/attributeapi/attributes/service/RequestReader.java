@@ -57,8 +57,8 @@ final class RequestReader {
     static final String ERROR_ARGUMENT_POSITION      = "The argument position '%s' must be a whole number of at least zero.";
     static final String ERROR_BODY_NOT_JSON          = "The body of the request is no JSON: %s";
     static final String ERROR_ENTITY_AND_ENVIRONMENT = "A filter selects either an entity or the environment, not both.";
-    static final String ERROR_NAME_AND_LIBRARY       = "A filter selects either a name or a library, not both.";
     static final String ERROR_MISSING_MEMBER         = "The member '%s' is missing.";
+    static final String ERROR_NAME_AND_LIBRARY       = "A filter selects either a name or a library, not both.";
     static final String ERROR_NOT_AN_ARRAY           = "The member '%s' must be an array.";
     static final String ERROR_NOT_AN_OBJECT          = "The %s must be an object.";
     static final String ERROR_NOT_A_BOOLEAN          = "The member '%s' must be true or false.";
