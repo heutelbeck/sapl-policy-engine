@@ -35,6 +35,11 @@ spring:
       - ApiKeyCache
       - buckets
 
+# Startup banner, drawn by Blazon in the teal of SAPL. Version and commit come from git.properties.
+blazon:
+  text: SAPL Node
+  palette: SAPL
+
 # --- Server ---
 
 # Event loop threads. Default = availableProcessors() (includes HT).

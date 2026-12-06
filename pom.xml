@@ -100,6 +100,7 @@
 
 		<!-- Dependencies -->
 		<rustregex4j.version>0.1.0</rustregex4j.version>
+		<blazon.version>0.1.0</blazon.version>
 		<asm.version>9.11.1</asm.version>
 		<lsp4j.version>1.0.0</lsp4j.version>
 		<antlr.version>4.13.2</antlr.version>
@@ -320,6 +321,12 @@
 				<groupId>com.heutelbeck</groupId>
 				<artifactId>rustregex4j</artifactId>
 				<version>${rustregex4j.version}</version>
+			</dependency>
+			<!-- Blazon draws the startup banner of SAPL Node. MIT. -->
+			<dependency>
+				<groupId>com.heutelbeck</groupId>
+				<artifactId>blazon-spring</artifactId>
+				<version>${blazon.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.github.jsqlparser</groupId>

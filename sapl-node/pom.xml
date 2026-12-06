@@ -182,6 +182,11 @@
 			<groupId>org.bouncycastle</groupId>
 			<artifactId>bcpkix-jdk18on</artifactId>
 		</dependency>
+		<!-- Startup banner -->
+		<dependency>
+			<groupId>com.heutelbeck</groupId>
+			<artifactId>blazon-spring</artifactId>
+		</dependency>
 		<!-- Caching with Caffeine -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

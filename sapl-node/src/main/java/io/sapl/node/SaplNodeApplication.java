@@ -39,7 +39,6 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.ImportRuntimeHints;
 
-import io.sapl.node.boot.SaplBanner;
 import io.sapl.node.cli.SaplNodeCli;
 
 import lombok.val;
@@ -94,7 +93,6 @@ public class SaplNodeApplication {
                     : args;
             val springArgs = expandShortcuts(stripped);
             val app        = new SpringApplication(SaplNodeApplication.class);
-            app.setBanner(new SaplBanner());
             app.run(springArgs);
             return 0;
         }
@@ -216,8 +214,6 @@ public class SaplNodeApplication {
 
         @Override
         public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
-            hints.resources().registerPattern("banner-color.txt");
-            hints.resources().registerPattern("banner-plain.txt");
             hints.resources().registerPattern("saplversion.properties");
             hints.resources().registerPattern("META-INF/sapl-node-version.properties");
             hints.resources().registerPattern("git.properties");
