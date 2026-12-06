@@ -56,6 +56,7 @@ import reactor.netty.http.client.HttpClient;
         "2:The command line is invalid." })
 public abstract class BaseAttributeCommand implements Callable<Integer> {
 
+    static final String ERROR_LINE        = "Error: %s";
     static final String ERROR_NO_VALUE    = "The address has no value.";
     static final String ERROR_REJECTED    = "The Attribute API answered %d: %s";
     static final String ERROR_UNREACHABLE = "The node at %s cannot be reached. Run with -v for the cause.";
@@ -125,7 +126,7 @@ public abstract class BaseAttributeCommand implements Callable<Integer> {
             return 0;
         }
         spec.commandLine().getErr()
-                .println("Error: " + ERROR_REJECTED.formatted(response.getStatusCode().value(), body));
+                .println(ERROR_LINE.formatted(ERROR_REJECTED.formatted(response.getStatusCode().value(), body)));
         return 1;
     }
 

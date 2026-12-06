@@ -124,37 +124,39 @@ public class BundleCommand {
 
     private static final String CONFIGURATION_ID_DETAIL_LINE = "  Configuration ID: %s%n";
     private static final String CONFIGURATION_ID_LINE        = "Configuration ID: %s%n";
+    private static final long   MAX_BUNDLE_ENTRY_BYTES       = 256L * 1024 * 1024;
+    private static final long   MAX_BUNDLE_TOTAL_BYTES       = 256L * 1024 * 1024;
     private static final String PDP_JSON                     = "pdp.json";
     private static final String SAPL_EXTENSION               = ".sapl";
 
-    static final String         ERROR_ALREADY_SEALED             = "Error: The input folder is already sealed. Omit --seal-to to bundle it verbatim.";
-    public static final String  ERROR_BUNDLE_NOT_FOUND           = "Error: Bundle file not found: %s.";
-    static final String         ERROR_BUNDLE_NOT_SIGNED          = "Error: Bundle is not signed (no manifest found).";
-    static final String         ERROR_BUNDLE_TOO_LARGE           = "Bundle exceeds total size cap of %d bytes.";
-    static final String         ERROR_CREATING_BUNDLE            = "Error creating bundle: %s";
-    static final String         ERROR_ENTRY_TOO_LARGE            = "Bundle entry %s exceeds per-entry size cap of %d bytes.";
-    static final String         ERROR_FILE_ALREADY_EXISTS        = "Error: File already exists: %s.";
-    static final String         ERROR_GENERATING_KEYPAIR         = "Error generating keypair: %s";
-    static final String         ERROR_INSPECTING_BUNDLE          = "Error inspecting bundle: %s";
-    static final String         ERROR_KEY_NOT_FOUND              = "Error: Key file not found: %s.";
-    static final String         ERROR_MIXED_SEALING              = "Error: The input folder mixes sealed and plaintext secrets. Seal all secrets or none.";
-    static final String         ERROR_NOT_A_BUNDLE               = "Error: Not a valid SAPL bundle: %s.";
-    static final String         ERROR_NOT_A_DIRECTORY            = "Error: Input path is not a directory: %s.";
-    static final String         ERROR_NO_POLICIES_FOUND          = "Error: No .sapl files found in: %s.";
-    static final String         ERROR_PLAINTEXT_SECRETS_UNSEALED = "Error: The input folder has plaintext secrets. Provide --seal-to to seal them, or pre-seal the folder.";
-    static final String         ERROR_RESEALING_DIRECTORY        = "Error resealing directory: %s";
-    static final String         ERROR_RESEAL_PLAINTEXT_SECRETS   = "Error: The input folder has plaintext secrets. Reseal rekeys only sealed secrets. Seal the folder first.";
-    static final String         ERROR_RESEAL_UNSEALED_LEAVES     = "Error: The sealed secrets file %s contains unsealed cleartext leaves. Reseal rekeys only sealed leaves. Seal the folder first.";
-    static final String         ERROR_SEALING_DIRECTORY          = "Error sealing directory: %s";
-    static final String         ERROR_SIGNING_BUNDLE             = "Error signing bundle: %s";
-    static final String         ERROR_SIGN_PLAINTEXT_SECRETS     = "Error: The bundle contains plaintext secrets. Unpack, seal the directory, and re-create before signing.";
-    static final String         ERROR_TARGET_EXISTS              = "Target file already exists: %s.";
-    static final String         ERROR_UNPACKING_BUNDLE           = "Error unpacking bundle: %s";
-    static final String         ERROR_UNSAFE_ENTRY_NAME          = "Refusing to write unsafe bundle entry name: %s.";
-    static final String         ERROR_UNSEALING_DIRECTORY        = "Error unsealing directory: %s";
-    static final String         ERROR_VERIFICATION_FAILED        = "Verification FAILED: %s";
-    static final String         ERROR_VERIFYING_BUNDLE           = "Error verifying bundle: %s";
-    private static final String HINT_USE_FORCE                   = "Use --force to overwrite.";
+    static final String        ERROR_ALREADY_SEALED             = "Error: The input folder is already sealed. Omit --seal-to to bundle it verbatim.";
+    public static final String ERROR_BUNDLE_NOT_FOUND           = "Error: Bundle file not found: %s.";
+    static final String        ERROR_BUNDLE_NOT_SIGNED          = "Error: Bundle is not signed (no manifest found).";
+    static final String        ERROR_BUNDLE_TOO_LARGE           = "Bundle exceeds total size cap of %d bytes.";
+    static final String        ERROR_CREATING_BUNDLE            = "Error creating bundle: %s";
+    static final String        ERROR_ENTRY_TOO_LARGE            = "Bundle entry %s exceeds per-entry size cap of %d bytes.";
+    static final String        ERROR_FILE_ALREADY_EXISTS        = "Error: File already exists: %s.";
+    static final String        ERROR_GENERATING_KEYPAIR         = "Error generating keypair: %s";
+    static final String        ERROR_INSPECTING_BUNDLE          = "Error inspecting bundle: %s";
+    static final String        ERROR_KEY_NOT_FOUND              = "Error: Key file not found: %s.";
+    static final String        ERROR_MIXED_SEALING              = "Error: The input folder mixes sealed and plaintext secrets. Seal all secrets or none.";
+    static final String        ERROR_NOT_A_BUNDLE               = "Error: Not a valid SAPL bundle: %s.";
+    static final String        ERROR_NOT_A_DIRECTORY            = "Error: Input path is not a directory: %s.";
+    static final String        ERROR_NO_POLICIES_FOUND          = "Error: No .sapl files found in: %s.";
+    static final String        ERROR_PLAINTEXT_SECRETS_UNSEALED = "Error: The input folder has plaintext secrets. Provide --seal-to to seal them, or pre-seal the folder.";
+    static final String        ERROR_RESEALING_DIRECTORY        = "Error resealing directory: %s";
+    static final String        ERROR_RESEAL_PLAINTEXT_SECRETS   = "Error: The input folder has plaintext secrets. Reseal rekeys only sealed secrets. Seal the folder first.";
+    static final String        ERROR_RESEAL_UNSEALED_LEAVES     = "Error: The sealed secrets file %s contains unsealed cleartext leaves. Reseal rekeys only sealed leaves. Seal the folder first.";
+    static final String        ERROR_SEALING_DIRECTORY          = "Error sealing directory: %s";
+    static final String        ERROR_SIGNING_BUNDLE             = "Error signing bundle: %s";
+    static final String        ERROR_SIGN_PLAINTEXT_SECRETS     = "Error: The bundle contains plaintext secrets. Unpack, seal the directory, and re-create before signing.";
+    static final String        ERROR_TARGET_EXISTS              = "Target file already exists: %s.";
+    static final String        ERROR_UNPACKING_BUNDLE           = "Error unpacking bundle: %s";
+    static final String        ERROR_UNSAFE_ENTRY_NAME          = "Refusing to write unsafe bundle entry name: %s.";
+    static final String        ERROR_UNSEALING_DIRECTORY        = "Error unsealing directory: %s";
+    static final String        ERROR_VERIFICATION_FAILED        = "Verification FAILED: %s";
+    static final String        ERROR_VERIFYING_BUNDLE           = "Error verifying bundle: %s";
+    static final String        HINT_USE_FORCE                   = "Use --force to overwrite.";
 
     // @formatter:off
     @Command(
@@ -700,12 +702,12 @@ public class BundleCommand {
             secrets.sealed.json and each ext-<name>-secrets.sealed.json keeps
             its name, while their sealed leaves are decrypted with the source
             key and re-encrypted to the target key. The plaintext exists only
-            transiently in memory; no cleartext is ever written.
+            transiently in memory. No cleartext is ever written.
 
             A single source key rekeys a uniformly sealed folder: every sealed
             leaf must have been sealed to the source key's id. A folder whose
             leaves are sealed under mixed key ids is out of scope for this
-            command and fails closed. Plaintext secrets are rejected; seal the
+            command and fails closed. Plaintext secrets are rejected. Seal the
             folder first. A folder mixing sealed and plaintext secrets is
             rejected. A sealed secrets file that actually holds cleartext leaves
             is rejected rather than passed through as a false success.
@@ -830,7 +832,7 @@ public class BundleCommand {
 
             When the input bundle carries a manifest, its configurationId,
             attribution, and audience are carried over into the signed
-            bundle; the creation timestamp and engine version are re-minted
+            bundle. The creation timestamp and engine version are re-minted
             because re-signing is a build event.
 
             By default, the input bundle is overwritten with the signed
@@ -1428,9 +1430,6 @@ public class BundleCommand {
         }
 
     }
-
-    private static final long MAX_BUNDLE_ENTRY_BYTES = 256L * 1024 * 1024;
-    private static final long MAX_BUNDLE_TOTAL_BYTES = 256L * 1024 * 1024;
 
     private static Map<String, String> extractBundleContents(Path bundlePath) throws IOException {
         val  contents   = new HashMap<String, String>();

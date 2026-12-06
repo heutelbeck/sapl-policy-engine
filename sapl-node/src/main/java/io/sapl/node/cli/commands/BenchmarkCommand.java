@@ -92,6 +92,8 @@ public class BenchmarkCommand implements Callable<Integer> {
     static final String ERROR_RBAC_CONFLICT        = "Error: --rbac cannot be combined with --dir, --bundle, or subscription options.";
     static final String ERROR_SUBSCRIPTION_MISSING = "Error: Subscription is required. Use -s/-a/-r, -f, or --rbac.";
 
+    static final String WARN_SUBSCRIPTIONS_UNREADABLE = "Failed to read %s: %s. Falling back to a single hard-coded subscription.";
+
     @Spec
     CommandSpec spec;
 
@@ -169,8 +171,8 @@ public class BenchmarkCommand implements Callable<Integer> {
         if (resolved == null) {
             return null;
         }
-        val    policyPath = resolved.path().toString();
-        String subsJson   = loadSubscriptionsJson(policyPath);
+        val policyPath = resolved.path().toString();
+        val subsJson   = loadSubscriptionsJson(policyPath);
         return new BenchmarkContext(subJson, subsJson, policyPath, resolved.kind().name());
     }
 
@@ -199,8 +201,7 @@ public class BenchmarkCommand implements Callable<Integer> {
         try {
             return Files.readString(subscriptionsFile);
         } catch (IOException e) {
-            System.err.println("Failed to read " + subscriptionsFile + ": " + e.getMessage()
-                    + ". Falling back to a single hard-coded subscription.");
+            System.err.println(WARN_SUBSCRIPTIONS_UNREADABLE.formatted(subscriptionsFile, e.getMessage()));
             return null;
         }
     }

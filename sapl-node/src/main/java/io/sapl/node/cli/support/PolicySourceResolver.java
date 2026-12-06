@@ -37,6 +37,10 @@ import java.security.spec.X509EncodedKeySpec;
 
 import static io.sapl.pdp.configuration.source.PdpIdValidator.resolveHomeFolderIfPresent;
 
+/**
+ * Finds the policies of a local PDP for a CLI command and the key that
+ * verifies their bundles.
+ */
 @UtilityClass
 public class PolicySourceResolver {
 
@@ -63,8 +67,27 @@ public class PolicySourceResolver {
         BUNDLE_DIRECTORY
     }
 
+    /**
+     * The policy source of a local PDP.
+     *
+     * @param kind how the policies are sourced
+     * @param path the policy directory, bundle file or bundle directory
+     * @param publicKey the key that verifies the bundles, or null
+     * @param allowUnsigned whether bundles load without signature verification
+     */
     public record ResolvedPolicy(SourceKind kind, Path path, @Nullable PublicKey publicKey, boolean allowUnsigned) {}
 
+    /**
+     * Resolves the policy source from the options, or from {@code ~/.sapl}
+     * without them. Errors are printed to {@code err}.
+     *
+     * @param policySource the policy source options, or null
+     * @param bundleVerification the bundle verification options, or null
+     * @param saplHomeOverride the directory used instead of {@code ~/.sapl}, or
+     * null
+     * @param err writer for error messages
+     * @return the policy source, or null if it cannot be resolved
+     */
     public static ResolvedPolicy resolve(PolicySourceOptions policySource, BundleVerificationOptions bundleVerification,
             Path saplHomeOverride, PrintWriter err) {
         if (policySource != null && policySource.dir != null) {

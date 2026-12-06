@@ -84,17 +84,25 @@ class OpenApiSecuritySchemesCustomizer {
     private static final String SCHEME_API_KEY = "saplApiKey";
     private static final String SCHEME_OAUTH2  = "oauth2";
 
+    private static final String DESCRIPTION_OAUTH2_WITH_CLIENT    = "OAuth2 auth-code + PKCE against issuer %s. Client id '%s' is prefilled. The issuer must have this client registered with redirect URI %s.";
+    private static final String DESCRIPTION_OAUTH2_WITHOUT_CLIENT = "OAuth2 auth-code + PKCE against issuer %s. Enter the client id in the Authorize dialog. The issuer must have a client registered with redirect URI %s.";
+
+    static final String WARN_DISCOVERY_ENDPOINTS_MISSING = "OIDC discovery at {} did not yield authorization_endpoint or token_endpoint.";
+    static final String WARN_DISCOVERY_FAILED            = "OIDC discovery {} failed: {}";
+    static final String WARN_DISCOVERY_HTTP_STATUS       = "OIDC discovery {} returned HTTP {}.";
+    static final String WARN_DISCOVERY_INTERRUPTED       = "OIDC discovery {} interrupted.";
+
     private static final String     OIDC_DISCOVERY_PATH = "/.well-known/openid-configuration";
     private static final JsonMapper DISCOVERY_MAPPER    = JsonMapper.builder().build();
 
     private final SaplNodeProperties saplNodeProperties;
 
-    @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:#{null}}")
     @Nullable
+    @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:#{null}}")
     private String jwtIssuerUri;
 
-    @Value("${io.sapl.node.scalar.oauth-client-id:#{null}}")
     @Nullable
+    @Value("${io.sapl.node.scalar.oauth-client-id:#{null}}")
     private String scalarOauthClientId;
 
     @Value("${io.sapl.node.scalar.oauth-redirect-uri:/scalar}")
@@ -174,7 +182,7 @@ class OpenApiSecuritySchemesCustomizer {
         val authUrl  = discovery.path("authorization_endpoint").asString(null);
         val tokenUrl = discovery.path("token_endpoint").asString(null);
         if (authUrl == null || tokenUrl == null) {
-            log.warn("OIDC discovery at {} did not yield authorization_endpoint or token_endpoint", issuerUri);
+            log.warn(WARN_DISCOVERY_ENDPOINTS_MISSING, issuerUri);
             return null;
         }
 
@@ -185,13 +193,8 @@ class OpenApiSecuritySchemesCustomizer {
             flow.addExtension("x-scalar-client-id", clientId);
         }
 
-        val description = clientId == null
-                ? "OAuth2 auth-code + PKCE against issuer " + issuerUri
-                        + ". Enter the client id in the Authorize dialog. The issuer must have a client "
-                        + "registered with redirect URI " + redirectUri + "."
-                : "OAuth2 auth-code + PKCE against issuer " + issuerUri + ". Client id '" + clientId
-                        + "' is prefilled. The issuer must have this client registered with redirect URI " + redirectUri
-                        + ".";
+        val description = clientId == null ? DESCRIPTION_OAUTH2_WITHOUT_CLIENT.formatted(issuerUri, redirectUri)
+                : DESCRIPTION_OAUTH2_WITH_CLIENT.formatted(issuerUri, clientId, redirectUri);
         return new SecurityScheme().type(SecurityScheme.Type.OAUTH2).flows(new OAuthFlows().authorizationCode(flow))
                 .description(description);
     }
@@ -204,16 +207,16 @@ class OpenApiSecuritySchemesCustomizer {
             val request  = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5)).GET().build();
             val response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                log.warn("OIDC discovery {} returned HTTP {}", url, response.statusCode());
+                log.warn(WARN_DISCOVERY_HTTP_STATUS, url, response.statusCode());
                 return null;
             }
             return DISCOVERY_MAPPER.readTree(response.body());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            log.warn("OIDC discovery {} interrupted", url);
+            log.warn(WARN_DISCOVERY_INTERRUPTED, url);
             return null;
         } catch (IOException | JacksonException e) {
-            log.warn("OIDC discovery {} failed: {}", url, e.getMessage());
+            log.warn(WARN_DISCOVERY_FAILED, url, e.getMessage());
             return null;
         }
     }

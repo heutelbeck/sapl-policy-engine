@@ -66,6 +66,7 @@ public class RSocketLoadGenerator {
     private static final String ROUTE                 = "decide-once";
     private static final int    WARMUP_INTERVAL_SECS  = 3;
 
+    static final String ERROR_CONNECT_FAILED = "  ERROR: could not connect to %s. Is the server running and reachable?";
     static final String ERROR_FORMAT_REFUSED = "Error: The server refused the %s payload format. Choose the other format with %s.";
 
     private static final Duration FIRST_REQUEST_TIMEOUT = Duration.ofSeconds(5);
@@ -170,7 +171,7 @@ public class RSocketLoadGenerator {
         for (int i = 0; i < connections; i++) {
             val rsocket = connect(host, port, socketPath, client, dataMimeType);
             if (rsocket == null || rsocket.isDisposed()) {
-                out.println("  ERROR: could not connect to " + endpoint + ". Is the server running and reachable?");
+                out.println(ERROR_CONNECT_FAILED.formatted(endpoint));
                 sockets.forEach(RSocket::dispose);
                 return List.of();
             }

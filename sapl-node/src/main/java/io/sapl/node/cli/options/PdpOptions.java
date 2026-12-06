@@ -54,6 +54,9 @@ public class PdpOptions {
 
     public Path saplHomeOverride;
 
+    /**
+     * @param path the directory used instead of {@code ~/.sapl}
+     */
     public void setSaplHomeOverride(Path path) {
         this.saplHomeOverride = path;
     }

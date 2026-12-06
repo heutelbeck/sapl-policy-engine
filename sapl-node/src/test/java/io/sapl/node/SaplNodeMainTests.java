@@ -19,21 +19,28 @@ package io.sapl.node;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.parallel.Resources.SYSTEM_OUT;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.util.stream.Stream;
 
 import lombok.val;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.parallel.ResourceAccessMode;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.env.SimpleCommandLinePropertySource;
 
+@DisplayName("SAPL Node entry point")
 @ResourceLock(value = SYSTEM_OUT, mode = ResourceAccessMode.READ_WRITE)
 class SaplNodeMainTests {
 
@@ -42,7 +49,7 @@ class SaplNodeMainTests {
     @BeforeEach
     void suppressOutput() {
         originalOut = System.out;
-        System.setOut(new PrintStream(new ByteArrayOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8));
+        System.setOut(new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
     }
 
     @AfterEach
@@ -50,28 +57,26 @@ class SaplNodeMainTests {
         System.setOut(originalOut);
     }
 
-    @Test
-    void whenExecutingRunWithGenerateApiKeyCommandThenReturnsZero() {
-        int exitCode = SaplNodeApplication.run(new String[] { "generate", "apikey" });
+    @ParameterizedTest(name = "generate {0} exits with zero")
+    @ValueSource(strings = { "apikey", "basic" })
+    void whenGenerateCommandThenReturnsZero(String credentialType) {
+        val exitCode = SaplNodeApplication.run(new String[] { "generate", credentialType });
         assertThat(exitCode).isZero();
     }
 
-    @Test
-    void whenExecutingRunWithGenerateBasicCommandThenReturnsZero() {
-        int exitCode = SaplNodeApplication.run(new String[] { "generate", "basic" });
-        assertThat(exitCode).isZero();
+    static Stream<Arguments> serverModeCases() {
+        return Stream.of(arguments("no arguments", new String[] {}, true),
+                arguments("server", new String[] { "server" }, true),
+                arguments("property override", new String[] { "--server.port=9000" }, true),
+                arguments("mistyped subcommand", new String[] { "bundel", "create" }, false),
+                arguments("subcommand", new String[] { "generate" }, false),
+                arguments("help flag", new String[] { "--help" }, false));
     }
 
-    @Test
-    void whenMistypedSubcommandThenNotServerMode() {
-        assertThat(SaplNodeApplication.isServerMode(new String[] { "bundel", "create" })).isFalse();
-    }
-
-    @Test
-    void whenEmptyOrServerOrPropertyOverrideThenServerMode() {
-        assertThat(SaplNodeApplication.isServerMode(new String[] {})).isTrue();
-        assertThat(SaplNodeApplication.isServerMode(new String[] { "server" })).isTrue();
-        assertThat(SaplNodeApplication.isServerMode(new String[] { "--server.port=9000" })).isTrue();
+    @ParameterizedTest(name = "{0} gives server mode {2}")
+    @MethodSource("serverModeCases")
+    void whenArgumentsGivenThenServerModeIsDecided(String description, String[] arguments, boolean serverMode) {
+        assertThat(SaplNodeApplication.isServerMode(arguments)).isEqualTo(serverMode);
     }
 
     @ParameterizedTest(name = "{0} sets {1} to {2}")
@@ -84,12 +89,6 @@ class SaplNodeMainTests {
             assertThat(source.getProperty(property)).isEqualTo(value);
             assertThat(source.getProperty("server.port")).isEqualTo("9000");
         });
-    }
-
-    @Test
-    void whenSubcommandOrHelpFlagThenNotServerMode() {
-        assertThat(SaplNodeApplication.isServerMode(new String[] { "generate" })).isFalse();
-        assertThat(SaplNodeApplication.isServerMode(new String[] { "--help" })).isFalse();
     }
 
 }

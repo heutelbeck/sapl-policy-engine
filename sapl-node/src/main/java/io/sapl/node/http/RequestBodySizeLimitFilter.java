@@ -53,6 +53,12 @@ public final class RequestBodySizeLimitFilter extends OncePerRequestFilter {
 
     private final long maxRequestBodyBytes;
 
+    /**
+     * Creates the filter.
+     *
+     * @param maxRequestBodyBytes the largest accepted request body in bytes
+     * @throws IllegalArgumentException if the limit is not positive
+     */
     public RequestBodySizeLimitFilter(long maxRequestBodyBytes) {
         if (maxRequestBodyBytes <= 0L) {
             throw new IllegalArgumentException(

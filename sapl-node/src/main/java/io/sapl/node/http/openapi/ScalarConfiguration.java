@@ -60,6 +60,8 @@ import lombok.val;
 @RegisterReflectionForBinding(ScalarConfiguration.OpenApiServerVariable.class)
 class ScalarConfiguration {
 
+    static final String WARN_THEME_CSS_UNAVAILABLE = "Could not load Scalar theme CSS from classpath:{} ({}). Falling back to default Scalar theme.";
+
     private static final String SAPL_SCALAR_THEME_CSS = "static/css/sapl-scalar-theme.css";
 
     @Bean
@@ -118,8 +120,7 @@ class ScalarConfiguration {
         try (InputStream in = new ClassPathResource(SAPL_SCALAR_THEME_CSS).getInputStream()) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            log.warn("Could not load Scalar theme CSS from classpath:{} ({}); falling back to default Scalar theme.",
-                    SAPL_SCALAR_THEME_CSS, e.getMessage());
+            log.warn(WARN_THEME_CSS_UNAVAILABLE, SAPL_SCALAR_THEME_CSS, e.getMessage());
             return null;
         }
     }

@@ -56,6 +56,37 @@ public class ApiKeyService {
     private final UserLookupService userLookupService;
     private final CacheManager      cacheManager;
 
+    /**
+     * Extracts the API key token from the request if present.
+     *
+     * @param request the servlet request
+     * @return the API key if present, empty otherwise
+     */
+    public static Optional<String> getApiKeyToken(HttpServletRequest request) {
+        val authorization = request.getHeader(HEADER);
+        if (authorization != null && authorization.startsWith(HEADER_PREFIX + SAPL_TOKEN_PREFIX)) {
+            return Optional.of(authorization.substring(HEADER_PREFIX.length()));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Returns the authentication converter for API key authentication. The
+     * converter inspects the request, returns an authenticated token on a
+     * valid API key, or {@code null} when no SAPL API key is present.
+     *
+     * @return the servlet authentication converter
+     */
+    public AuthenticationConverter getHttpApiKeyAuthenticationConverter() {
+        return request -> {
+            val apiKeyToken = getApiKeyToken(request);
+            if (apiKeyToken.isEmpty()) {
+                return null;
+            }
+            return checkApiKey(apiKeyToken.get());
+        };
+    }
+
     private Authentication checkApiKey(String apiKey) {
         val cache    = cacheManager.getCache(API_KEY_CACHE);
         val cacheKey = cache != null ? sha256(apiKey) : null;
@@ -94,36 +125,5 @@ public class ApiKeyService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(ERROR_SHA_256_NOT_AVAILABLE, e);
         }
-    }
-
-    /**
-     * Extracts the API key token from the request if present.
-     *
-     * @param request the servlet request
-     * @return the API key if present, empty otherwise
-     */
-    public static Optional<String> getApiKeyToken(HttpServletRequest request) {
-        val authorization = request.getHeader(HEADER);
-        if (authorization != null && authorization.startsWith(HEADER_PREFIX + SAPL_TOKEN_PREFIX)) {
-            return Optional.of(authorization.substring(HEADER_PREFIX.length()));
-        }
-        return Optional.empty();
-    }
-
-    /**
-     * Returns the authentication converter for API key authentication. The
-     * converter inspects the request, returns an authenticated token on a
-     * valid API key, or {@code null} when no SAPL API key is present.
-     *
-     * @return the servlet authentication converter
-     */
-    public AuthenticationConverter getHttpApiKeyAuthenticationConverter() {
-        return request -> {
-            val apiKeyToken = getApiKeyToken(request);
-            if (apiKeyToken.isEmpty()) {
-                return null;
-            }
-            return checkApiKey(apiKeyToken.get());
-        };
     }
 }

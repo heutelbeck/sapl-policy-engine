@@ -81,6 +81,17 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
             Set sapl.pdp.rsocket.enabled=false to disable the RSocket transport
             entirely.""";
 
+    static final String WARN_CLOSE_TIMEOUT      = "RSocket server did not close within {}s: {}";
+    static final String WARN_NO_AUTHENTICATION  = "RSocket server has no authentication configured.";
+    static final String WARN_NO_TLS             = """
+            RSocket server bound on {}:{} without TLS. Connection-setup credentials \
+            (basic auth, API key, JWT) and decision payloads traverse the network in cleartext. \
+            Configure sapl.pdp.rsocket.ssl.bundle, or terminate TLS at an upstream load balancer.""";
+    static final String WARN_SOCKET_FILE_EXISTS = """
+            Unix socket file {} already exists. Removing it before binding. \
+            If another SAPL Node instance is bound to this path it will be displaced. \
+            Verify your deployment if this is unexpected.""";
+
     private final boolean                                  enabled;
     private final String                                   bindAddress;
     private final int                                      port;
@@ -121,7 +132,7 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
             if (authenticator != null) {
                 log.info("RSocket authentication enabled");
             } else {
-                log.warn("RSocket server has no authentication configured");
+                log.warn(WARN_NO_AUTHENTICATION);
             }
             log.debug("RSocket max inbound payload size: {} bytes", maxInboundPayloadSize);
             SocketAcceptor acceptor = new RSocketPdpAcceptor(blockingPdp, pdp, secretsUnsealing, authenticator,
@@ -139,10 +150,7 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
                 log.debug("RSocket PDP server started on {}:{} ({})", bindAddress, port, scheme);
             }
             if (sslContext == null && socketPath == null) {
-                log.warn("RSocket server bound on {}:{} without TLS. Connection-setup credentials "
-                        + "(basic auth, API key, JWT) and decision payloads traverse the network in cleartext. "
-                        + "Configure sapl.pdp.rsocket.ssl.bundle, or terminate TLS at an upstream load balancer.",
-                        bindAddress, port);
+                log.warn(WARN_NO_TLS, bindAddress, port);
             }
         } finally {
             lifecycleLock.unlock();
@@ -162,8 +170,7 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
                 try {
                     current.onClose().block(SHUTDOWN_TIMEOUT);
                 } catch (RuntimeException e) {
-                    log.warn("RSocket server did not close within {}s: {}", SHUTDOWN_TIMEOUT.toSeconds(),
-                            e.getMessage());
+                    log.warn(WARN_CLOSE_TIMEOUT, SHUTDOWN_TIMEOUT.toSeconds(), e.getMessage());
                 }
                 server = null;
             }
@@ -233,9 +240,7 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
         TcpServer tcpServer;
         if (socketPath != null) {
             if (Files.exists(Path.of(socketPath))) {
-                log.warn("Unix socket file {} already exists. Removing it before binding. "
-                        + "If another SAPL Node instance is bound to this path it will be displaced; "
-                        + "verify your deployment if this is unexpected.", socketPath);
+                log.warn(WARN_SOCKET_FILE_EXISTS, socketPath);
             }
             deleteSocketFile(socketPath);
             val path = socketPath;

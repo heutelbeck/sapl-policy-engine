@@ -17,7 +17,7 @@
  */
 package io.sapl.node.cli.commands;
 
-import picocli.CommandLine;
+import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 import picocli.CommandLine.Model.CommandSpec;
 import java.io.IOException;
@@ -35,7 +35,7 @@ public class FileMixin implements AutoCloseable {
     @Spec
     CommandSpec spec;
 
-    @CommandLine.Option(names = "--output", paramLabel = "<file>", description = "Writes the answer to this file instead of the console.")
+    @Option(names = "--output", paramLabel = "<file>", description = "Writes the answer to this file instead of the console.")
     Path file;
 
     private PrintWriter writer;

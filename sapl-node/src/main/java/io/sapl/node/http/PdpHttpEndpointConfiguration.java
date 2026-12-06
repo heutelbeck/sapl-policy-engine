@@ -61,6 +61,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration
 class PdpHttpEndpointConfiguration {
 
+    private static final String LIMIT_REQUESTS = "unary HTTP requests limited to %d per second";
+    private static final String LIMIT_STREAMS  = "concurrent SSE decision streams limited to %d";
+
     @Bean
     SseExecutors sseExecutors(@Value("${io.sapl.node.http.sse.keep-alive-pool-size:0}") int keepAlivePoolSize) {
         return new SseExecutors(keepAlivePoolSize);
@@ -87,15 +90,15 @@ class PdpHttpEndpointConfiguration {
             @Value("${io.sapl.node.limits.http.sse.max-concurrent-streams:0}") int maxConcurrentStreams,
             ObjectProvider<MeterRegistry> meterRegistry) {
         // Non-positive means unbounded. The no-op initializer registers no
-        // filter, so an unlimited node runs the identical request path as
-        // before. A runtime check instead of @Conditional keeps this correct in
+        // filter, so an unlimited node runs the request path without any
+        // admission check. A runtime check instead of @Conditional keeps this correct in
         // GraalVM native images, and the servlet bootstrap collects these beans
         // by type, so returning null is not an option here.
         if (maxConcurrentStreams <= 0) {
             return servletContext -> {};
         }
-        val reporter     = new RejectionReporter("http-sse-streams",
-                "concurrent SSE decision streams limited to " + maxConcurrentStreams, meterRegistry.getIfAvailable());
+        val reporter     = new RejectionReporter("http-sse-streams", LIMIT_STREAMS.formatted(maxConcurrentStreams),
+                meterRegistry.getIfAvailable());
         val registration = new FilterRegistrationBean<>(
                 new SseStreamLimitFilter(new ConcurrencyLimit(maxConcurrentStreams), reporter));
         registration.addUrlPatterns("/api/pdp/decide", "/api/pdp/multi-decide", "/api/pdp/multi-decide-all");
@@ -111,8 +114,8 @@ class PdpHttpEndpointConfiguration {
         if (requestsPerSecond <= 0) {
             return servletContext -> {};
         }
-        val reporter     = new RejectionReporter("http-requests",
-                "unary HTTP requests limited to " + requestsPerSecond + " per second", meterRegistry.getIfAvailable());
+        val reporter     = new RejectionReporter("http-requests", LIMIT_REQUESTS.formatted(requestsPerSecond),
+                meterRegistry.getIfAvailable());
         val registration = new FilterRegistrationBean<>(
                 new RequestRateLimitFilter(new RateLimit(requestsPerSecond), reporter));
         registration.addUrlPatterns("/api/pdp/decide-once", "/api/pdp/multi-decide-all-once");

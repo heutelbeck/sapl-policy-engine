@@ -55,6 +55,9 @@ import static io.sapl.node.cli.support.ShellQuoting.powerShell;
 // @formatter:on
 public class GenerateCredentialsCommand {
 
+    static final String ERROR_API_KEY_GENERATION     = "Error: Failed to generate API key: %s";
+    static final String ERROR_CREDENTIALS_GENERATION = "Error: Failed to generate credentials: %s";
+
     // @formatter:off
     @Command(
         name = "basic",
@@ -145,12 +148,12 @@ public class GenerateCredentialsCommand {
                           -d %s%n\
                         %n\
                         IMPORTANT: Store the password securely. Use the encoded value in%n\
-                        server configuration; use the plaintext password in clients.%n\
+                        server configuration. Use the plaintext password in clients.%n\
                         """, id, pdpId, username, secret, id, pdpId, username, encodedSecret, posix(credential),
                         posix(bodyJson), powerShell(credential), powerShell(bodyJson));
                 return 0;
             } catch (RuntimeException e) {
-                spec.commandLine().getErr().println("Error: Failed to generate credentials: " + e.getMessage());
+                spec.commandLine().getErr().println(ERROR_CREDENTIALS_GENERATION.formatted(e.getMessage()));
                 return 1;
             }
         }
@@ -230,7 +233,7 @@ public class GenerateCredentialsCommand {
                         %n\
                         The 'apiKeyId' field is the public middle segment of the key%n\
                         (between the 'sapl_' prefix and the secret). The server uses it%n\
-                        for O(1) routing on incoming requests; without it, requests fall%n\
+                        for O(1) routing on incoming requests. Without it, requests fall%n\
                         back to a slow scan across all configured users. Both 'apiKeyId'%n\
                         and 'apiKey' come from the same generator run -- pair them or%n\
                         rotate together.%n\
@@ -247,7 +250,7 @@ public class GenerateCredentialsCommand {
                         """, id, pdpId, apiKey, apiKeyId, id, pdpId, apiKeyId, encodedKey, apiKey);
                 return 0;
             } catch (RuntimeException e) {
-                spec.commandLine().getErr().println("Error: Failed to generate API key: " + e.getMessage());
+                spec.commandLine().getErr().println(ERROR_API_KEY_GENERATION.formatted(e.getMessage()));
                 return 1;
             }
         }

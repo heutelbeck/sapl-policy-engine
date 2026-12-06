@@ -17,6 +17,10 @@
  */
 package io.sapl.node.cli.commands;
 
+import static io.sapl.node.cli.commands.TestCommand.ERROR_INVALID_THRESHOLD;
+import static io.sapl.node.cli.commands.TestCommand.ERROR_NO_POLICIES_FOUND;
+import static io.sapl.node.cli.commands.TestCommand.ERROR_NO_TESTS_FOUND;
+import static io.sapl.node.cli.commands.TestCommand.ERROR_QUALITY_GATE_FAILED;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.PrintWriter;
@@ -100,7 +104,7 @@ class TestCommandTests {
             val exitCode = cmd.execute("--dir", tempDir.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("No .sapl files found");
+            assertThat(err.toString()).contains(ERROR_NO_POLICIES_FOUND.formatted(tempDir));
         }
 
         @Test
@@ -114,7 +118,7 @@ class TestCommandTests {
             val exitCode = cmd.execute("--dir", tempDir.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("No .sapltest files found");
+            assertThat(err.toString()).contains(ERROR_NO_TESTS_FOUND.formatted(tempDir));
         }
 
         @Test
@@ -226,7 +230,7 @@ class TestCommandTests {
             val exitCode = cmd.execute("--dir", policyDir.toString(), "--testdir", testDir.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("No .sapltest files found");
+            assertThat(err.toString()).contains(ERROR_NO_TESTS_FOUND.formatted(testDir));
         }
 
     }
@@ -265,7 +269,7 @@ class TestCommandTests {
                     "--no-html", "--branch-coverage-ratio", "100");
 
             assertThat(exitCode).isEqualTo(4);
-            assertThat(err.toString()).contains("Quality gate not met");
+            assertThat(err.toString()).contains(ERROR_QUALITY_GATE_FAILED);
         }
 
         @Test
@@ -300,7 +304,7 @@ class TestCommandTests {
             val exitCode = cmd.execute("--dir", tempDir.toString(), "--policy-hit-ratio", "101");
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("must be between 0 and 100");
+            assertThat(err.toString()).contains(ERROR_INVALID_THRESHOLD.formatted("--policy-hit-ratio", 101.0f));
         }
 
     }

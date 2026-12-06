@@ -75,6 +75,7 @@ public class HttpLoadGenerator {
      * @param warmupSeconds warmup duration in seconds
      * @param measureSeconds measurement duration in seconds
      * @param targetRate target requests per second (0 = saturation)
+     * @param insecure whether to skip TLS certificate verification
      * @param out writer for progress output
      * @return the benchmark result with throughput and latency distribution
      */
@@ -156,9 +157,8 @@ public class HttpLoadGenerator {
             int targetRate, AtomicLong ops, AtomicLong failures, LatencyCollector latency) {
         val workerCount = Math.min(concurrency, Runtime.getRuntime().availableProcessors());
         // Round up so the aggregate rate covers the target. Plain integer division
-        // silently caps
-        // below the requested rate (e.g. target=100 / 8 workers => 12 each => 96
-        // total).
+        // silently caps below the requested rate (e.g. target=100 / 8 workers => 12
+        // each => 96 total).
         val ratePerWorker    = Math.max(1, Math.ceilDiv(targetRate, workerCount));
         val workerIntervalNs = 1_000_000_000L / ratePerWorker;
         val ticksPerWorker   = (long) ratePerWorker * seconds;

@@ -72,6 +72,7 @@ public class RSocketSecurityConfiguration {
     static final String ERROR_MISSING_PDP_CLAIM = "JWT missing required claim: %s.";
     static final String ERROR_NO_CREDENTIALS    = "No authentication credentials in setup frame.";
 
+    static final String WARN_ANONYMOUS_CONNECTIONS  = "RSocket endpoint accepts unauthenticated connections.";
     static final String WARN_JWT_NO_EXPIRY_ACCEPTED = "Accepting a JWT without an 'exp' claim because io.sapl.node.oauth.allow-jwt-without-expiry=true. This grants a non-expiring connection to the PDP.";
     static final String WARN_JWT_NO_EXPIRY_REJECTED = "Rejected a JWT without an 'exp' claim. It would grant a non-expiring connection. Set io.sapl.node.oauth.allow-jwt-without-expiry=true to accept it (insecure).";
 
@@ -88,7 +89,7 @@ public class RSocketSecurityConfiguration {
         }
         val allowNoAuth = properties.isAllowNoAuth();
         if (allowNoAuth) {
-            log.warn("RSocket endpoint accepts unauthenticated connections");
+            log.warn(WARN_ANONYMOUS_CONNECTIONS);
         }
         return setup -> Mono.defer(() -> authenticateSetup(setup, allowNoAuth));
     }

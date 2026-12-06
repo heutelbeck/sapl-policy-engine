@@ -61,6 +61,9 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
 
     static final String ERROR_MALFORMED_SUBSCRIPTION = "Malformed subscription.";
 
+    static final String WARN_EXPIRY_SCHEDULING_REJECTED = "SSE token-expiry scheduling rejected, closing connection now: {}";
+    static final String WARN_PUMP_REJECTED              = "SSE pump rejected by executor for pdpId={}: {}";
+
     // Keep-alive is tunable but not disableable. A non-positive interval falls back
     // to the default, a positive one is floored.
     private static final Duration DEFAULT_KEEP_ALIVE = Duration.ofSeconds(15);
@@ -73,6 +76,17 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
     private final ExecutorService          pumpExecutor;
     private final SseConnectionRegistry    connectionRegistry;
 
+    /**
+     * Creates the servlet base.
+     *
+     * @param authHandler the HTTP authentication handler
+     * @param mapper the JSON mapper
+     * @param keepAliveInterval the SSE keep-alive interval, normalized by
+     * {@link #effectiveKeepAliveInterval(Duration)}
+     * @param keepAliveScheduler scheduler for keep-alive frames and token expiry
+     * @param pumpExecutor executor for stream pumps
+     * @param connectionRegistry registry for active SSE connections
+     */
     protected SseStreamServlet(HttpAuthHandler authHandler,
             JsonMapper mapper,
             Duration keepAliveInterval,
@@ -210,7 +224,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
         try {
             pumpExecutor.submit(() -> pump(connection, unsealed, pdpId));
         } catch (RejectedExecutionException e) {
-            log.warn("SSE pump rejected by executor for pdpId={}: {}", pdpId, e.getMessage());
+            log.warn(WARN_PUMP_REJECTED, pdpId, e.getMessage());
             connectionRegistry.unregister(connection);
             connection.complete();
         }
@@ -237,7 +251,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
                     TimeUnit.MILLISECONDS);
             connection.setExpiryTask(expiryTask);
         } catch (RejectedExecutionException e) {
-            log.warn("SSE token-expiry scheduling rejected, closing connection now: {}", e.getMessage());
+            log.warn(WARN_EXPIRY_SCHEDULING_REJECTED, e.getMessage());
             closeExpired(connection);
         }
     }
@@ -270,7 +284,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
             keepAliveTask = scheduleKeepAlive(connection, stream);
             try {
                 while (!Thread.currentThread().isInterrupted() && processNextEvent(stream, connection, pdpId)) {
-                    // loop body intentionally empty. ProcessNextEvent drives one iteration
+                    // The loop body is intentionally empty. processNextEvent drives one iteration.
                 }
             } catch (Exception e) {
                 log.debug("SSE stream terminated for pdpId={}: {}", pdpId, e.getMessage());
@@ -342,8 +356,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
 
     private void dispatchKeepAlive(SseConnection connection, Stream<D> stream) {
         // Skip the tick while a prior keep-alive is still parked in a slow flush, so a
-        // stalled client cannot pile up
-        // virtual threads on the write monitor.
+        // stalled client cannot pile up virtual threads on the write monitor.
         if (!connection.tryBeginKeepAlive()) {
             return;
         }
@@ -357,7 +370,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
             });
         } catch (RejectedExecutionException e) {
             connection.endKeepAlive();
-            log.debug("Keep-alive dispatch rejected; pump executor is shutting down: {}", e.getMessage());
+            log.debug("Keep-alive dispatch rejected. The pump executor is shutting down: {}", e.getMessage());
         }
     }
 

@@ -75,7 +75,9 @@ class RSocketLoadGeneratorTests {
 
         assertThat(outcome.result()).isNull();
         assertThat(outcome.failures()).isZero();
-        assertThat(sw.toString()).contains("could not connect").doesNotContain("Exception");
+        assertThat(sw.toString())
+                .contains(RSocketLoadGenerator.ERROR_CONNECT_FAILED.formatted("rsocket://127.0.0.1:" + port))
+                .doesNotContain("Exception");
     }
 
     @Test

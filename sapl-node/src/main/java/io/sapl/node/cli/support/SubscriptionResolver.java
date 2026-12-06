@@ -30,6 +30,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+/**
+ * Reads the authorization subscription of a CLI command from its options, a
+ * file or standard input.
+ */
 @UtilityClass
 public class SubscriptionResolver {
 
@@ -41,6 +45,14 @@ public class SubscriptionResolver {
     static final String ERROR_SUBSCRIPTION_INVALID_JSON   = "Error: Invalid JSON in subscription: %s";
     static final String ERROR_SUBSCRIPTION_REQUIRED       = "Error: No subscription provided. Use -s/-a/-r flags or -f <file> (-f - for stdin).";
 
+    /**
+     * @param subscriptionInput the subscription options, or null if none were
+     * given
+     * @param mapper the mapper for JSON of subscriptions
+     * @return the subscription
+     * @throws IllegalArgumentException if no subscription was given or it cannot
+     * be read
+     */
     public static AuthorizationSubscription resolve(SubscriptionInputOptions subscriptionInput, JsonMapper mapper) {
         if (subscriptionInput != null) {
             return buildSubscription(subscriptionInput, mapper);

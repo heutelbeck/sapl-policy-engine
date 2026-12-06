@@ -34,10 +34,17 @@ public class HttpAuthenticationException extends RuntimeException {
 
     public static final String ERROR_AUTHENTICATION_FAILED = "Authentication failed.";
 
+    /**
+     * @param message why the authentication failed
+     */
     public HttpAuthenticationException(String message) {
         super(message);
     }
 
+    /**
+     * @param message why the authentication failed
+     * @param cause the failure that made the authentication fail
+     */
     public HttpAuthenticationException(String message, Throwable cause) {
         super(message, cause);
     }

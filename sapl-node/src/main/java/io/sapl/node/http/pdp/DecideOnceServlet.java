@@ -51,7 +51,9 @@ public class DecideOnceServlet extends AbstractBypassServlet {
 
     private static final String CONTENT_TYPE_JSON = "application/json";
 
-    static final String ERROR_MALFORMED_SUBSCRIPTION = "Malformed authorization subscription.";
+    static final String ERROR_DECISION_EVALUATION_FAILED = "Decision evaluation failed for decide-once. Returning INDETERMINATE.";
+    static final String ERROR_DECISION_SERIALIZATION     = "Failed to serialize decision for decide-once. Returning INDETERMINATE.";
+    static final String ERROR_MALFORMED_SUBSCRIPTION     = "Malformed authorization subscription.";
 
     private final MultiplexingBlockingPolicyDecisionPoint pdp;
     private final HttpAuthHandler                         authHandler;
@@ -99,7 +101,7 @@ public class DecideOnceServlet extends AbstractBypassServlet {
         } catch (Exception e) {
             // Fail closed: no raw 500 (stack leak). Return INDETERMINATE like the streaming
             // servlet.
-            log.error("Decision evaluation failed for decide-once; returning INDETERMINATE.", e);
+            log.error(ERROR_DECISION_EVALUATION_FAILED, e);
             decision = AuthorizationDecision.INDETERMINATE;
         }
         // Serialize first so the status code reflects the actual outcome.
@@ -109,7 +111,7 @@ public class DecideOnceServlet extends AbstractBypassServlet {
         try {
             body = mapper.writeValueAsBytes(decision);
         } catch (Exception e) {
-            log.error("Failed to serialize decision for decide-once; returning INDETERMINATE.", e);
+            log.error(ERROR_DECISION_SERIALIZATION, e);
             body = mapper.writeValueAsBytes(AuthorizationDecision.INDETERMINATE);
         }
         response.setStatus(HttpServletResponse.SC_OK);

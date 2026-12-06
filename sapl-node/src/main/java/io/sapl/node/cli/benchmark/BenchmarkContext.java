@@ -46,6 +46,8 @@ import tools.jackson.databind.json.JsonMapper;
  * benchmark runner.
  *
  * @param subscriptionJson the authorization subscription as a JSON string
+ * @param subscriptionsJson a JSON array of subscriptions the benchmark cycles
+ * through, or null for the single subscription
  * @param policiesPath absolute path to the policy directory or bundle (null
  * for built-in RBAC preset)
  * @param configType DIRECTORY, BUNDLES, or RBAC
@@ -72,8 +74,9 @@ public record BenchmarkContext(
                 { "type" : resource.type, "action": action } in permissions[(subject.role)];
             """;
 
-    static final String RBAC_SUBSCRIPTION = "{\"subject\":{\"username\":\"bob\",\"role\":\"test\"},\"action\":\"write\",\"resource\":{\"type\":\""
-            + RBAC_RESOURCE + "\"}}";
+    static final String RBAC_SUBSCRIPTION = """
+            {"subject":{"username":"bob","role":"test"},"action":"write","resource":{"type":"%s"}}"""
+            .formatted(RBAC_RESOURCE);
 
     /**
      * Creates a context for the built-in RBAC benchmark preset. User "bob"
@@ -131,10 +134,17 @@ public record BenchmarkContext(
         return PolicyDecisionPointBuilder.withDefaults().withConfiguration(config).build();
     }
 
+    /**
+     * @return this context as JSON, for passing it to the benchmark runner
+     */
     public String toJson() {
         return MAPPER.writeValueAsString(this);
     }
 
+    /**
+     * @param json a context as {@link #toJson()} writes it
+     * @return the context
+     */
     public static BenchmarkContext fromJson(String json) {
         return MAPPER.readValue(json, BenchmarkContext.class);
     }

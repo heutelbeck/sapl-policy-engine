@@ -49,8 +49,10 @@ import io.rsocket.exceptions.RejectedSetupException;
 import io.rsocket.exceptions.UnsupportedSetupException;
 import io.rsocket.util.DefaultPayload;
 import io.sapl.api.pdp.AuthorizationDecision;
+import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
 import io.sapl.node.SubscriptionSecretsException;
 import io.sapl.node.SubscriptionSecretsUnsealing;
@@ -88,7 +90,7 @@ import reactor.core.scheduler.Schedulers;
  * <p>
  * Bad input (an unreadable payload, unknown route) is reported to the client
  * with the RSocket {@code INVALID} error code (0x204), which the spec defines
- * as "request invalid; client should not retry". Genuine policy
+ * as a request that is invalid and that the client should not retry. Genuine policy
  * indeterminacy still surfaces as a normal {@code AuthorizationDecision}
  * with the {@code INDETERMINATE} verb.
  */
@@ -108,7 +110,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
     private static final ByteBuf ROUTE_MULTI_DECIDE_ALL_ONCE_BUF = preEncode(ROUTE_MULTI_DECIDE_ALL_ONCE);
 
     static final String ERROR_AUTH_FAILED                         = "Authentication failed.";
-    static final String ERROR_BAD_REQUEST                         = "Bad request";
+    static final String ERROR_BAD_REQUEST                         = "Bad request.";
     static final String ERROR_ENCODE_DECISION_FAILED              = "Failed to encode decision: {}";
     static final String ERROR_ENCODE_IDENTIFIABLE_DECISION_FAILED = "Failed to encode identifiable decision: {}";
     static final String ERROR_ENCODE_MULTI_DECISION_FAILED        = "Failed to encode multi-decision: {}";
@@ -302,14 +304,14 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
         }
 
         private Payload handleDecideOnceBlocking(byte[] data) throws RSocketErrorException {
-            final var subscription = parseSubscriptionOrThrow(data);
-            val       decision     = blockingPdp.decideOnce(subscription, pdpId);
+            val subscription = parseSubscriptionOrThrow(data);
+            val decision     = blockingPdp.decideOnce(subscription, pdpId);
             return encodeDecision(decision);
         }
 
         private Payload handleMultiDecideAllOnceBlocking(byte[] data)
                 throws RSocketErrorException, InterruptedException {
-            final var subscription = parseMultiSubscriptionOrThrow(data);
+            val subscription = parseMultiSubscriptionOrThrow(data);
             try (Stream<MultiAuthorizationDecision> stream = blockingPdp.decideAll(subscription, pdpId)) {
                 val decision = stream.awaitNext();
                 if (decision == null) {
@@ -321,7 +323,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
         }
 
         private Flux<Payload> handleDecide(byte[] data) {
-            final io.sapl.api.pdp.AuthorizationSubscription subscription;
+            final AuthorizationSubscription subscription;
             try {
                 subscription = parseSubscriptionOrThrow(data);
             } catch (RSocketErrorException e) {
@@ -334,7 +336,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
         }
 
         private Flux<Payload> handleMultiDecide(byte[] data) {
-            final io.sapl.api.pdp.MultiAuthorizationSubscription subscription;
+            final MultiAuthorizationSubscription subscription;
             try {
                 subscription = parseMultiSubscriptionOrThrow(data);
             } catch (RSocketErrorException e) {
@@ -348,7 +350,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
         }
 
         private Flux<Payload> handleMultiDecideAll(byte[] data) {
-            final io.sapl.api.pdp.MultiAuthorizationSubscription subscription;
+            final MultiAuthorizationSubscription subscription;
             try {
                 subscription = parseMultiSubscriptionOrThrow(data);
             } catch (RSocketErrorException e) {
@@ -361,8 +363,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
             }).map(this::encodeMultiDecision);
         }
 
-        private io.sapl.api.pdp.AuthorizationSubscription parseSubscriptionOrThrow(byte[] data)
-                throws RSocketErrorException {
+        private AuthorizationSubscription parseSubscriptionOrThrow(byte[] data) throws RSocketErrorException {
             try {
                 return secretsUnsealing.unseal(format.readSubscription(data));
             } catch (IOException e) {
@@ -374,8 +375,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
             }
         }
 
-        private io.sapl.api.pdp.MultiAuthorizationSubscription parseMultiSubscriptionOrThrow(byte[] data)
-                throws RSocketErrorException {
+        private MultiAuthorizationSubscription parseMultiSubscriptionOrThrow(byte[] data) throws RSocketErrorException {
             try {
                 return secretsUnsealing.unseal(format.readMultiSubscription(data, maxMultiSubscriptionCount));
             } catch (IOException e) {

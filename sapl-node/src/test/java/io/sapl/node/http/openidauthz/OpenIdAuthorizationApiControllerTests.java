@@ -99,6 +99,7 @@ class OpenIdAuthorizationApiControllerTests {
     class VerbMapping {
 
         @Test
+        @DisplayName("PERMIT answers decision true with the SAPL marker")
         void permitReturnsDecisionTrueWithSaplMarker() throws Exception {
             stubPdp(AuthorizationDecision.PERMIT);
             postValidRequest().andExpect(status().isOk()).andExpect(jsonPath("$.decision").value(true))
@@ -106,6 +107,7 @@ class OpenIdAuthorizationApiControllerTests {
         }
 
         @Test
+        @DisplayName("DENY answers decision false with a user reason and the SAPL marker")
         void denyReturnsDecisionFalseWithReasonUserAndSaplMarker() throws Exception {
             stubPdp(AuthorizationDecision.DENY);
             postValidRequest().andExpect(status().isOk()).andExpect(jsonPath("$.decision").value(false))
@@ -114,6 +116,7 @@ class OpenIdAuthorizationApiControllerTests {
         }
 
         @Test
+        @DisplayName("NOT_APPLICABLE answers decision false with a user reason and the SAPL marker")
         void notApplicableReturnsDecisionFalseWithReasonUserAndSaplMarker() throws Exception {
             stubPdp(AuthorizationDecision.NOT_APPLICABLE);
             postValidRequest().andExpect(status().isOk()).andExpect(jsonPath("$.decision").value(false))
@@ -122,6 +125,7 @@ class OpenIdAuthorizationApiControllerTests {
         }
 
         @Test
+        @DisplayName("INDETERMINATE answers decision false with an admin reason")
         void indeterminateReturnsDecisionFalseWithReasonAdmin() throws Exception {
             stubPdp(AuthorizationDecision.INDETERMINATE);
             postValidRequest().andExpect(status().isOk()).andExpect(jsonPath("$.decision").value(false))
@@ -129,6 +133,7 @@ class OpenIdAuthorizationApiControllerTests {
         }
 
         @Test
+        @DisplayName("SUSPEND answers decision false with a user reason and the SAPL marker")
         void suspendReturnsDecisionFalseWithReasonUserAndSaplMarker() throws Exception {
             stubPdp(AuthorizationDecision.SUSPEND);
             postValidRequest().andExpect(status().isOk()).andExpect(jsonPath("$.decision").value(false))
@@ -142,6 +147,7 @@ class OpenIdAuthorizationApiControllerTests {
     class SaplExtensions {
 
         @Test
+        @DisplayName("PERMIT with obligations answers false and carries the obligations in the context")
         void permitWithObligationsMapsToFalseAndCarriesObligationsInContext() throws Exception {
             stubPdp(new AuthorizationDecision(Decision.PERMIT, Value.ofArray(Value.of("notify-admin")),
                     Value.EMPTY_ARRAY, Value.UNDEFINED));
@@ -152,6 +158,7 @@ class OpenIdAuthorizationApiControllerTests {
         }
 
         @Test
+        @DisplayName("PERMIT with a resource transformation answers false and carries the resource in the context")
         void permitWithResourceTransformationMapsToFalseAndCarriesResourceInContext() throws Exception {
             stubPdp(new AuthorizationDecision(Decision.PERMIT, Value.EMPTY_ARRAY, Value.EMPTY_ARRAY,
                     Value.of("redacted")));
@@ -167,6 +174,7 @@ class OpenIdAuthorizationApiControllerTests {
     class RequestIdEcho {
 
         @Test
+        @DisplayName("the X-Request-ID header is echoed in the response")
         void requestIdHeaderEchoedInResponse() throws Exception {
             stubPdp(AuthorizationDecision.PERMIT);
             mockMvc.perform(post(EVALUATION_PATH).contentType(MediaType.APPLICATION_JSON)
@@ -175,6 +183,7 @@ class OpenIdAuthorizationApiControllerTests {
         }
 
         @Test
+        @DisplayName("without an X-Request-ID header no header is echoed")
         void noRequestIdHeaderMeansNoEchoHeader() throws Exception {
             stubPdp(AuthorizationDecision.PERMIT);
             postValidRequest().andExpect(status().isOk()).andExpect(header().doesNotExist("X-Request-ID"));
@@ -283,8 +292,9 @@ class OpenIdAuthorizationApiControllerTests {
     @DisplayName("validation 400s")
     class Validation {
 
-        @ParameterizedTest(name = "{0}")
         @MethodSource("invalidBodies")
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("an invalid body is a bad request")
         void invalidBodyReturnsBadRequest(String description, String body) throws Exception {
             postBody(body).andExpect(status().isBadRequest());
         }
@@ -314,6 +324,7 @@ class OpenIdAuthorizationApiControllerTests {
     class ErrorHandling {
 
         @Test
+        @DisplayName("a PDP error answers as INDETERMINATE")
         void pdpErrorReturnsIndeterminate() throws Exception {
             when(pdp.decideOnce(any(AuthorizationSubscription.class), eq(StreamingPolicyDecisionPoint.DEFAULT_PDP_ID)))
                     .thenThrow(new RuntimeException("boom"));

@@ -57,6 +57,8 @@ import tools.jackson.databind.ObjectMapper;
 @Tag(name = "OpenID Authorization API", description = "OpenID Authorization API 1.0 binding for the SAPL PDP. Returns a single boolean decision per request.")
 public class OpenIdAuthorizationApiController {
 
+    static final String ERROR_EVALUATION_FAILED = "Error during OpenID access evaluation: {}";
+
     private static final String X_REQUEST_ID = "X-Request-ID";
 
     private final MultiplexingBlockingPolicyDecisionPoint pdp;
@@ -101,7 +103,7 @@ public class OpenIdAuthorizationApiController {
             val pdpId = tenantResolver.resolve();
             decision = pdp.decideOnce(subscription, pdpId);
         } catch (Exception error) {
-            log.error("Error during OpenID access evaluation: {}", error.getMessage(), error);
+            log.error(ERROR_EVALUATION_FAILED, error.getMessage(), error);
             decision = AuthorizationDecision.INDETERMINATE;
         }
         val body = DecisionMapper.map(decision, objectMapper);

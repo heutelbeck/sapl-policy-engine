@@ -39,14 +39,6 @@ public class BenchmarkReportWriter {
     private static final String HEADER_METHOD  = "Method";
     private static final String HEADER_THREADS = "Threads";
 
-    private static void appendEnvironment(StringBuilder sb) {
-        sb.append("| JVM            | %-22s |".formatted(System.getProperty("java.version", "unknown"))).append('\n');
-        sb.append("| OS             | %-22s |"
-                .formatted(System.getProperty("os.name", "unknown") + " " + System.getProperty("os.arch", "")))
-                .append('\n');
-        sb.append("| CPUs           | %-22s |".formatted(Runtime.getRuntime().availableProcessors())).append('\n');
-    }
-
     static final String WARN_REPORT_WRITE_FAILED = "Warning: Failed to write report: %s";
 
     /**
@@ -193,6 +185,14 @@ public class BenchmarkReportWriter {
                     l != null ? l.p999() : 0, l != null ? l.max() : 0)).append('\n');
         }
         return sb.toString();
+    }
+
+    private static void appendEnvironment(StringBuilder sb) {
+        sb.append("| JVM            | %-22s |".formatted(System.getProperty("java.version", "unknown"))).append('\n');
+        sb.append("| OS             | %-22s |"
+                .formatted(System.getProperty("os.name", "unknown") + " " + System.getProperty("os.arch", "")))
+                .append('\n');
+        sb.append("| CPUs           | %-22s |".formatted(Runtime.getRuntime().availableProcessors())).append('\n');
     }
 
     private static void appendMethodology(StringBuilder sb, BenchmarkContext ctx, BenchmarkRunConfig cfg,

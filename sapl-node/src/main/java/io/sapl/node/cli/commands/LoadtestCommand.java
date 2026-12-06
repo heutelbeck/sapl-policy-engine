@@ -104,14 +104,14 @@ public class LoadtestCommand implements Callable<Integer> {
     static final String ERROR_OUTPUT_DIR_CREATION  = "Error: Could not create output directory: %s";
     static final String ERROR_SUBSCRIPTION_MISSING = "Error: Subscription is required. Use -s/-a/-r or -f.";
 
+    static final String DEFAULT_URL          = "http://localhost:8080";
+    static final String DEFAULT_RSOCKET_HOST = "localhost";
+    static final int    DEFAULT_RSOCKET_PORT = 7000;
+
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
     @Spec
     CommandSpec spec;
-
-    static final String DEFAULT_URL          = "http://localhost:8080";
-    static final String DEFAULT_RSOCKET_HOST = "localhost";
-    static final int    DEFAULT_RSOCKET_PORT = 7000;
 
     @Option(names = "--url", description = "HTTP server URL (default: http://localhost:8080). Not with --rsocket, --protobuf or --binary")
     String url;

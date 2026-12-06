@@ -78,6 +78,17 @@ public final class CachingHttpAuthHandler implements HttpAuthHandler {
     private final HttpAuthResult         defaultPdpResult;
     private final Cache<String, Outcome> cache;
 
+    /**
+     * Creates the handler.
+     *
+     * @param properties the node configuration with the allowed mechanisms
+     * @param userLookupService finds the users of basic and API key credentials
+     * @param jwtDecoder the JWT decoder, or null when OAuth2 is off
+     * @param positiveTtl how long a successful authentication stays cached
+     * @param negativeTtl how long a failed authentication stays cached
+     * @param maxSize the largest number of cached authentications
+     * @throws IllegalArgumentException if the maximum size is not positive
+     */
     public CachingHttpAuthHandler(SaplNodeProperties properties,
             UserLookupService userLookupService,
             @Nullable JwtDecoder jwtDecoder,

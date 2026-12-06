@@ -56,12 +56,21 @@ import tools.jackson.databind.json.JsonMapper;
 @UtilityClass
 public class EmbeddedBenchmarkRunner {
 
-    static final String ERROR_BENCHMARK_FAILED = "Error: Benchmark failed: %s";
-    static final String WARN_BENCHMARK_THREADS = "Benchmark threads did not complete within timeout.";
-    static final String WARN_JSON_WRITE_FAILED = "Warning: Failed to write JSON results: %s";
+    static final String ERROR_BENCHMARK_FAILED    = "Error: Benchmark failed: %s";
+    static final String WARN_BENCHMARK_THREADS    = "Benchmark threads did not complete within timeout.";
+    static final String WARN_JSON_WRITE_FAILED    = "Warning: Failed to write JSON results: %s";
+    static final String WARN_WARMUP_NOT_CONVERGED = "WARNING: Warmup may not have converged (last two iterations differ by %.1f%%). Consider increasing warmup iterations.";
+
+    static final double WARMUP_CV_THRESHOLD = 10.0;
 
     private static final PrintWriter SILENT_OUT = new PrintWriter(OutputStream.nullOutputStream(), false,
             StandardCharsets.UTF_8);
+
+    /**
+     * Sink for benchmark return values. Storing to a volatile field prevents
+     * the compiler from eliminating the benchmark call as dead code.
+     */
+    private static volatile Object sink;
 
     record BenchmarkMethod(Supplier<Object> method, int opsPerInvocation) {}
 
@@ -246,8 +255,7 @@ public class EmbeddedBenchmarkRunner {
 
     private static AuthorizationSubscription[] loadSubscriptions(BenchmarkContext ctx, JsonMapper mapper) {
         if (ctx.subscriptionsJson() != null) {
-            AuthorizationSubscription[] list = mapper.readValue(ctx.subscriptionsJson(),
-                    AuthorizationSubscription[].class);
+            val list = mapper.readValue(ctx.subscriptionsJson(), AuthorizationSubscription[].class);
             if (list.length > 0) {
                 return list;
             }
@@ -302,13 +310,6 @@ public class EmbeddedBenchmarkRunner {
         }
         return collect ? results : List.of();
     }
-
-    /**
-     * Sink for benchmark return values. Storing to a volatile field prevents
-     * the compiler from eliminating the benchmark call as dead code.
-     */
-    @SuppressWarnings("unused")
-    private static volatile Object sink;
 
     private static long runThroughputIteration(int seconds, int threadCount, Supplier<Object> method) {
         val totalOps       = new AtomicLong(0);
@@ -410,8 +411,6 @@ public class EmbeddedBenchmarkRunner {
                 histogram.getValueAtPercentile(99.9), histogram.getMinValue(), histogram.getMaxValue());
     }
 
-    static final double WARMUP_CV_THRESHOLD = 10.0;
-
     private static void checkWarmupConvergence(List<Double> warmupData, PrintWriter out) {
         if (warmupData.size() < 2) {
             return;
@@ -425,8 +424,7 @@ public class EmbeddedBenchmarkRunner {
         val diff = Math.abs(last - previous);
         val cv   = (diff / mean) * 100.0;
         if (cv > WARMUP_CV_THRESHOLD) {
-            out.println("WARNING: Warmup may not have converged (last two iterations differ by %.1f%%). ".formatted(cv)
-                    + "Consider increasing warmup iterations.");
+            out.println(WARN_WARMUP_NOT_CONVERGED.formatted(cv));
         }
     }
 

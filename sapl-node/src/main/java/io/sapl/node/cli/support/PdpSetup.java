@@ -136,6 +136,9 @@ public record PdpSetup(
         }
     }
 
+    /**
+     * Releases the held resources. Failures are left to the resources to log.
+     */
     public void shutdown() {
         if (closeable != null) {
             try {

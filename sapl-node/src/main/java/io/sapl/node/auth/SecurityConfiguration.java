@@ -98,6 +98,38 @@ public class SecurityConfiguration {
     private static final String CLAIM_SCP               = "scp";
     private static final String JWT_ISSUER_URI_PROPERTY = "spring.security.oauth2.resourceserver.jwt.issuer-uri";
 
+    static final String ERROR_BAD_REQUEST = "Bad request.";
+
+    static final String         ERROR_BLANK_REQUIRED_SCOPE  = "SAPL Node refused to start. io.sapl.node.oauth.required-scopes contains a blank entry.";
+    private static final String ACTION_BLANK_REQUIRED_SCOPE = """
+            Every entry in io.sapl.node.oauth.required-scopes must be a
+            non-blank scope value, for example:
+
+              io.sapl.node.oauth.required-scopes=sapl:pdp
+
+            Remove the blank entry, or remove the property entirely to
+            disable the scope gate.""";
+
+    static final String ERROR_INSUFFICIENT_SCOPE = "The token carries none of the scopes required for PDP access.";
+
+    static final String         ERROR_INVALID_PDP_ID_CLAIM  = "SAPL Node refused to start. io.sapl.node.oauth.pdp-id-claim is not a valid claim name or claim path.";
+    private static final String ACTION_INVALID_PDP_ID_CLAIM = """
+            The value must be a non-blank claim name or a dot-separated path
+            into nested claims without empty segments, for example:
+
+              io.sapl.node.oauth.pdp-id-claim=sapl_pdp_id
+              io.sapl.node.oauth.pdp-id-claim=resource_access.sapl.tenant""";
+
+    static final String         ERROR_JWT_ISSUER_REQUIRED  = "SAPL Node refused to start. OAuth2 is enabled but no JWT issuer URI is configured.";
+    private static final String ACTION_JWT_ISSUER_REQUIRED = """
+            Configure the JWT issuer URI for your identity provider:
+
+              spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example.org/realms/sapl
+
+            The issuer URI is the value the IdP advertises as iss in the
+            tokens it signs. SAPL Node fetches the JWKS from this issuer on
+            the first decision call, then caches it.""";
+
     static final String         ERROR_NO_AUTH_MECHANISM  = "SAPL Node refused to start. No authentication mechanism is configured.";
     private static final String ACTION_NO_AUTH_MECHANISM = """
             This fail closed default protects production from accepting
@@ -134,39 +166,12 @@ public class SecurityConfiguration {
 
               sapl generate basic --id alice""";
 
-    static final String         ERROR_BLANK_REQUIRED_SCOPE  = "SAPL Node refused to start. io.sapl.node.oauth.required-scopes contains a blank entry.";
-    private static final String ACTION_BLANK_REQUIRED_SCOPE = """
-            Every entry in io.sapl.node.oauth.required-scopes must be a
-            non-blank scope value, for example:
-
-              io.sapl.node.oauth.required-scopes=sapl:pdp
-
-            Remove the blank entry, or remove the property entirely to
-            disable the scope gate.""";
-
-    static final String         ERROR_INVALID_PDP_ID_CLAIM  = "SAPL Node refused to start. io.sapl.node.oauth.pdp-id-claim is not a valid claim name or claim path.";
-    private static final String ACTION_INVALID_PDP_ID_CLAIM = """
-            The value must be a non-blank claim name or a dot-separated path
-            into nested claims without empty segments, for example:
-
-              io.sapl.node.oauth.pdp-id-claim=sapl_pdp_id
-              io.sapl.node.oauth.pdp-id-claim=resource_access.sapl.tenant""";
-
-    static final String         ERROR_JWT_ISSUER_REQUIRED  = "SAPL Node refused to start. OAuth2 is enabled but no JWT issuer URI is configured.";
-    private static final String ACTION_JWT_ISSUER_REQUIRED = """
-            Configure the JWT issuer URI for your identity provider:
-
-              spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.example.org/realms/sapl
-
-            The issuer URI is the value the IdP advertises as iss in the
-            tokens it signs. SAPL Node fetches the JWKS from this issuer on
-            the first decision call, then caches it.""";
-
-    static final String ERROR_BAD_REQUEST             = "Bad request.";
     static final String ERROR_OIDC_ISSUER_UNAVAILABLE = "OIDC issuer unavailable: %s";
 
-    static final String WARN_BASIC_AUTH_CSRF = "Basic authentication is enabled. Browsers auto-attach Basic credentials, which exposes a CSRF surface that API key and OAuth2 JWT do not. Prefer Bearer auth for production. See https://sapl.io/docs/latest/7_6_Security.";
-    static final String WARN_NO_API_KEYS     = "API key authentication is enabled but no users with API keys are configured. Add users under io.sapl.node.users with an apiKey field.";
+    static final String WARN_ANONYMOUS_ACCESS      = "Server has been configured to reply to requests without authentication.";
+    static final String WARN_BASIC_AUTH_CSRF       = "Basic authentication is enabled. Browsers auto-attach Basic credentials, which exposes a CSRF surface that API key and OAuth2 JWT do not. Prefer Bearer auth for production. See https://sapl.io/docs/latest/7_6_Security.";
+    static final String WARN_NO_API_KEYS           = "API key authentication is enabled but no users with API keys are configured. Add users under io.sapl.node.users with an apiKey field.";
+    static final String WARN_OIDC_DISCOVERY_FAILED = "OIDC discovery against issuer {} failed: {}. OAuth2 token validation will retry on the next request.";
 
     private final ApiKeyService      apiKeyService;
     private final SaplNodeProperties pdpProperties;
@@ -259,13 +264,13 @@ public class SecurityConfiguration {
 
         if (pdpProperties.isAllowNoAuth() && !pdpProperties.isAllowBasicAuth() && !pdpProperties.isAllowApiKeyAuth()
                 && !pdpProperties.isAllowOauth2Auth()) {
-            log.warn("Server has been configured to reply to requests without authentication.");
+            log.warn(WARN_ANONYMOUS_ACCESS);
             return http.httpBasic(AbstractHttpConfigurer::disable).requestCache(cache -> cache.disable())
                     .authorizeHttpRequests(requests -> requests.anyRequest().permitAll()).build();
         }
 
         if (pdpProperties.isAllowNoAuth()) {
-            log.warn("Server has been configured to reply to requests without authentication.");
+            log.warn(WARN_ANONYMOUS_ACCESS);
             http.authorizeHttpRequests(requests -> requests.requestMatchers("/**").permitAll());
         } else {
             http.authorizeHttpRequests(
@@ -359,8 +364,7 @@ public class SecurityConfiguration {
                         oauth.isAllowJwtWithoutExpiry()));
                 return decoder;
             } catch (Exception e) {
-                log.warn("OIDC discovery against issuer {} failed: {}; OAuth2 token validation will retry on the next "
-                        + "request", jwtIssuerURI, e.getMessage());
+                log.warn(WARN_OIDC_DISCOVERY_FAILED, jwtIssuerURI, e.getMessage());
                 throw new JwtException(ERROR_OIDC_ISSUER_UNAVAILABLE.formatted(e.getMessage()), e);
             }
         });
@@ -417,8 +421,7 @@ public class SecurityConfiguration {
     }
 
     private static OAuth2TokenValidator<Jwt> requiredScopesValidator(List<String> requiredScopes) {
-        val insufficientScope = new OAuth2Error(OAuth2ErrorCodes.INSUFFICIENT_SCOPE,
-                "The token carries none of the scopes required for PDP access.", null);
+        val insufficientScope = new OAuth2Error(OAuth2ErrorCodes.INSUFFICIENT_SCOPE, ERROR_INSUFFICIENT_SCOPE, null);
         return jwt -> Collections.disjoint(tokenScopes(jwt), requiredScopes)
                 ? OAuth2TokenValidatorResult.failure(insufficientScope)
                 : OAuth2TokenValidatorResult.success();

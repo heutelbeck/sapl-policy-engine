@@ -39,6 +39,18 @@ public final class DecideStreamServlet extends SseStreamServlet<AuthorizationSub
     private final MultiplexingBlockingPolicyDecisionPoint pdp;
     private final SubscriptionSecretsUnsealing            secretsUnsealing;
 
+    /**
+     * Creates the servlet.
+     *
+     * @param pdp the blocking PDP
+     * @param authHandler the HTTP authentication handler
+     * @param mapper the JSON mapper
+     * @param secretsUnsealing unseals the secrets of arriving subscriptions
+     * @param keepAliveInterval the SSE keep-alive interval
+     * @param keepAliveScheduler scheduler for keep-alive frames
+     * @param pumpExecutor executor for stream pumps
+     * @param connectionRegistry registry for active SSE connections
+     */
     public DecideStreamServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
             JsonMapper mapper,

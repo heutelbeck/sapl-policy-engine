@@ -126,6 +126,10 @@ public class CheckCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * @param decision the decision
+     * @return the exit code that encodes the decision
+     */
     public static int toExitCode(AuthorizationDecision decision) {
         return switch (decision.decision()) {
         case PERMIT         -> isSimplePermit(decision) ? 0 : 5;

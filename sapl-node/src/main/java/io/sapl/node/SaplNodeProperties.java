@@ -77,6 +77,10 @@ public class SaplNodeProperties implements InitializingBean {
             See the multi-tenant configuration reference at
             https://sapl.io/docs/latest/7_2_Configuration for details.""";
 
+    static final String WARN_API_KEY_NOT_ENCODED = "User '{}' has an apiKey that does not look encoded. "
+            + "The matcher requires the encoded form. Configure the "
+            + "{{argon2id}}... or $argon2id$... value from the generator output, not the plaintext key.";
+
     // Authentication methods
     private boolean allowNoAuth     = false;
     private boolean allowBasicAuth  = false;
@@ -158,10 +162,7 @@ public class SaplNodeProperties implements InitializingBean {
         // line, and the matcher will silently fail at every request.
         val key = user.getApiKey();
         if (!looksEncoded(key)) {
-            log.warn("User '{}' has an apiKey that does not look encoded. "
-                    + "The matcher requires the encoded form; configure the "
-                    + "{{argon2id}}... or $argon2id$... value from the generator " + "output, not the plaintext key.",
-                    user.getId());
+            log.warn(WARN_API_KEY_NOT_ENCODED, user.getId());
         }
     }
 
@@ -239,7 +240,7 @@ public class SaplNodeProperties implements InitializingBean {
         private String       pdpIdClaim = "sapl_pdp_id";
         private List<String> audiences  = new ArrayList<>();
         // Empty means no scope gate: any token passing signature, issuer,
-        // timestamp, and audience validation is accepted, as before.
+        // timestamp, and audience validation is accepted.
         private List<String> requiredScopes = new ArrayList<>();
         // Secure by default: a JWT without an exp claim is rejected. It would grant
         // non-expiring access.

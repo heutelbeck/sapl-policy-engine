@@ -48,9 +48,13 @@ import reactor.core.publisher.Mono;
  */
 final class RSocketLimiter {
 
-    static final String ERROR_CONNECTION_LIMIT = "Connection limit reached";
-    static final String ERROR_RATE_LIMIT       = "Request rate limit reached";
-    static final String ERROR_STREAM_LIMIT     = "Stream limit reached";
+    static final String ERROR_CONNECTION_LIMIT = "Connection limit reached.";
+    static final String ERROR_RATE_LIMIT       = "Request rate limit reached.";
+    static final String ERROR_STREAM_LIMIT     = "Stream limit reached.";
+
+    private static final String LIMIT_CONNECTIONS = "concurrent RSocket connections limited to %d";
+    private static final String LIMIT_REQUESTS    = "unary RSocket requests limited to %d per second";
+    private static final String LIMIT_STREAMS     = "concurrent decision streams per RSocket connection limited to %d";
 
     private record ConnectionGuard(ConcurrencyLimit limit, RejectionReporter reporter) {}
 
@@ -90,14 +94,13 @@ final class RSocketLimiter {
         }
         val connectionGuard = maxConnections <= 0 ? null
                 : new ConnectionGuard(new ConcurrencyLimit(maxConnections), new RejectionReporter("rsocket-connections",
-                        "concurrent RSocket connections limited to " + maxConnections, meterRegistry));
+                        LIMIT_CONNECTIONS.formatted(maxConnections), meterRegistry));
         val streamGuard     = maxStreamsPerConnection <= 0 ? null
                 : new StreamGuard(maxStreamsPerConnection, new RejectionReporter("rsocket-streams",
-                        "concurrent decision streams per RSocket connection limited to " + maxStreamsPerConnection,
-                        meterRegistry));
+                        LIMIT_STREAMS.formatted(maxStreamsPerConnection), meterRegistry));
         val rateGuard       = requestsPerSecond <= 0 ? null
                 : new RateGuard(new RateLimit(requestsPerSecond), new RejectionReporter("rsocket-requests",
-                        "unary RSocket requests limited to " + requestsPerSecond + " per second", meterRegistry));
+                        LIMIT_REQUESTS.formatted(requestsPerSecond), meterRegistry));
         return new RSocketLimiter(connectionGuard, streamGuard, rateGuard);
     }
 

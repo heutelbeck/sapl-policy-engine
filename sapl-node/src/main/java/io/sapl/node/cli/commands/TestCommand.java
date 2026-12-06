@@ -117,9 +117,8 @@ public class TestCommand implements Callable<Integer> {
     static final String WARN_COVERAGE_WRITE_FAILED = "Warning: Failed to write coverage data: %s";
 
     // Auto-disable colour codes when stdout is not a TTY (e.g. piped to a file or
-    // CI logs).
-    // System.console() returns null in those cases, so the codes collapse to empty
-    // strings.
+    // CI logs). System.console() returns null in those cases, so the codes
+    // collapse to empty strings.
     private static final boolean ANSI_ON         = System.console() != null;
     private static final String  ANSI_BOLD       = ANSI_ON ? "\u001B[1m" : "";
     private static final String  ANSI_BOLD_GREEN = ANSI_ON ? "\u001B[1;32m" : "";

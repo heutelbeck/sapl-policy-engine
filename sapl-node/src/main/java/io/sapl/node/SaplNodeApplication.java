@@ -65,6 +65,8 @@ import tools.jackson.databind.json.JsonMapper;
         "org.springframework.boot.persistence.autoconfigure.PersistenceExceptionTranslationAutoConfiguration" })
 public class SaplNodeApplication {
 
+    static final String ERROR_COMMAND_FAILED = "Error: %s";
+
     private static final String SERVER_COMMAND = "server";
 
     /** Flags of the server command and the properties they stand for. */
@@ -74,6 +76,12 @@ public class SaplNodeApplication {
 
     private static final Set<String> HELP_FLAGS = Set.of("--help", "-h", "--version", "-V");
 
+    /**
+     * Starts the server, or runs the CLI command named in the arguments and
+     * exits with its exit code.
+     *
+     * @param args the command line arguments
+     */
     public static void main(String[] args) {
         // Numbers in messages and reports look the same on every host.
         Locale.setDefault(Locale.Category.FORMAT, Locale.ROOT);
@@ -118,7 +126,7 @@ public class SaplNodeApplication {
     static CommandLine.IExecutionExceptionHandler cleanErrorHandler(SaplNodeCli cli) {
         return (ex, cmdLine, parseResult) -> {
             val message = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-            cmdLine.getErr().println("Error: " + message);
+            cmdLine.getErr().println(ERROR_COMMAND_FAILED.formatted(message));
             if (cli.isVerbose()) {
                 ex.printStackTrace(cmdLine.getErr());
             }

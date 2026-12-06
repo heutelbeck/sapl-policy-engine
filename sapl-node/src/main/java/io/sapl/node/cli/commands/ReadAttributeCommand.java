@@ -43,7 +43,7 @@ public class ReadAttributeCommand extends BaseAttributeCommand {
         return output.run(() -> {
             val response = send("read", address.toObject().build());
             if (response.getStatusCode().value() == HttpURLConnection.HTTP_NOT_FOUND) {
-                spec.commandLine().getErr().println("Error: " + ERROR_NO_VALUE);
+                spec.commandLine().getErr().println(ERROR_LINE.formatted(ERROR_NO_VALUE));
                 return 1;
             }
             return outcome(response, value -> print(output, value));

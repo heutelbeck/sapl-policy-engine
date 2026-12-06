@@ -53,12 +53,8 @@ class SaplNodeCliTests {
             val exitCode = cmd.execute("--version");
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).satisfies(output -> {
-                assertThat(output).contains("SAPL Node");
-                assertThat(output).contains("Commit:").doesNotContain("Built:");
-                assertThat(output).contains("Java:");
-                assertThat(output).contains("OS:");
-            });
+            assertThat(out.toString()).contains("SAPL Node").contains("Commit:").doesNotContain("Built:")
+                    .contains("Java:").contains("OS:");
         }
 
         @Test
@@ -67,13 +63,8 @@ class SaplNodeCliTests {
             val exitCode = cmd.execute("--help");
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).satisfies(output -> {
-                assertThat(output).contains("bundle");
-                assertThat(output).contains("check");
-                assertThat(output).contains("decide ");
-                assertThat(output).contains("decide-once");
-                assertThat(output).contains("generate");
-            });
+            assertThat(out.toString()).contains("bundle").contains("check").contains("decide ").contains("decide-once")
+                    .contains("generate");
         }
 
     }
@@ -88,16 +79,9 @@ class SaplNodeCliTests {
             val exitCode = cmd.execute("generate", "basic");
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).satisfies(output -> {
-                assertThat(output).contains("Basic Auth Credentials");
-                assertThat(output).contains("Username:");
-                assertThat(output).contains("Password:");
-                assertThat(output).contains("io.sapl.node:");
-                assertThat(output).contains("allowBasicAuth: true");
-                assertThat(output).contains("$argon2id$");
-                assertThat(output).contains("curl -u");
-                assertThat(output).contains("/api/pdp/decide-once");
-            });
+            assertThat(out.toString()).contains("Basic Auth Credentials").contains("Username:").contains("Password:")
+                    .contains("io.sapl.node:").contains("allowBasicAuth: true").contains("$argon2id$")
+                    .contains("curl -u").contains("/api/pdp/decide-once");
         }
 
         @Test
@@ -106,16 +90,9 @@ class SaplNodeCliTests {
             val exitCode = cmd.execute("generate", "apikey");
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).satisfies(output -> {
-                assertThat(output).contains("API Key");
-                assertThat(output).contains("sapl_");
-                assertThat(output).contains("io.sapl.node:");
-                assertThat(output).contains("allowApiKeyAuth: true");
-                assertThat(output).contains("users:");
-                assertThat(output).contains("$argon2id$");
-                assertThat(output).contains("Authorization: Bearer");
-                assertThat(output).contains("/api/pdp/decide-once");
-            });
+            assertThat(out.toString()).contains("API Key").contains("sapl_").contains("io.sapl.node:")
+                    .contains("allowApiKeyAuth: true").contains("users:").contains("$argon2id$")
+                    .contains("Authorization: Bearer").contains("/api/pdp/decide-once");
         }
 
     }

@@ -18,6 +18,19 @@
 package io.sapl.node.cli.commands;
 
 import static io.sapl.node.SaplNodeBuildInfo.version;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_BUNDLE_NOT_FOUND;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_CREATING_BUNDLE;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_FILE_ALREADY_EXISTS;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_KEY_NOT_FOUND;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_MIXED_SEALING;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_NOT_A_BUNDLE;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_NOT_A_DIRECTORY;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_NO_POLICIES_FOUND;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_RESEALING_DIRECTORY;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_RESEAL_PLAINTEXT_SECRETS;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_RESEAL_UNSEALED_LEAVES;
+import static io.sapl.node.cli.commands.BundleCommand.ERROR_VERIFICATION_FAILED;
+import static io.sapl.node.cli.commands.BundleCommand.HINT_USE_FORCE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -135,7 +148,7 @@ class BundleCommandTests {
 
             val exitCode = cmd.execute("bundle", "create", "-i", inputDir.toString(), "-o", outputFile.toString());
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("already exists").contains("--force");
+            assertThat(err.toString()).contains(ERROR_FILE_ALREADY_EXISTS.formatted(outputFile), HINT_USE_FORCE);
 
             val forcedExit = cmd.execute("bundle", "create", "-i", inputDir.toString(), "-o", outputFile.toString(),
                     "--force");
@@ -151,7 +164,7 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "create", "-i", inputDir.toString(), "-o", outputFile.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("Error").contains("not a directory");
+            assertThat(err.toString()).contains(ERROR_NOT_A_DIRECTORY.formatted(inputDir));
         }
 
         @Test
@@ -166,7 +179,7 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "create", "-i", inputDir.toString(), "-o", outputFile.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("No .sapl files found");
+            assertThat(err.toString()).contains(ERROR_NO_POLICIES_FOUND.formatted(inputDir));
         }
 
         @Test
@@ -220,7 +233,7 @@ class BundleCommandTests {
                     keyFile.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("Key file not found");
+            assertThat(err.toString()).contains(ERROR_KEY_NOT_FOUND.formatted(keyFile));
         }
 
     }
@@ -237,13 +250,8 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "inspect", "-b", bundleFile.toString());
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).satisfies(output -> {
-                assertThat(output).contains("Bundle:");
-                assertThat(output).contains("UNSIGNED");
-                assertThat(output).contains("Configuration");
-                assertThat(output).contains("Policies:");
-                assertThat(output).contains("test.sapl");
-            });
+            assertThat(out.toString()).contains("Bundle:").contains("UNSIGNED").contains("Configuration")
+                    .contains("Policies:").contains("test.sapl");
         }
 
         @Test
@@ -254,13 +262,8 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "inspect", "-b", bundleFile.toString());
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).satisfies(output -> {
-                assertThat(output).contains("SIGNED");
-                assertThat(output).contains("Ed25519");
-                assertThat(output).contains("Key ID:");
-                assertThat(output).contains("Created:");
-                assertThat(output).contains("Integrity: NOT CHECKED (no key provided)");
-            });
+            assertThat(out.toString()).contains("SIGNED").contains("Ed25519").contains("Key ID:").contains("Created:")
+                    .contains("Integrity: NOT CHECKED (no key provided)");
         }
 
         @Test
@@ -327,12 +330,9 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "inspect", "-b", bundleFile.toString());
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).satisfies(output -> {
-                assertThat(output).contains("Secrets:").contains("secrets.sealed.json (sealed");
-                assertThat(output).contains("Extensions:").contains("upstreams [required]").contains("config (")
-                        .contains("sealed secrets (");
-                assertThat(output).doesNotContain("TOP-SECRET-VALUE");
-            });
+            assertThat(out.toString()).contains("Secrets:").contains("secrets.sealed.json (sealed")
+                    .contains("Extensions:").contains("upstreams [required]").contains("config (")
+                    .contains("sealed secrets (").doesNotContain("TOP-SECRET-VALUE");
         }
 
         @Test
@@ -343,9 +343,7 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "inspect", "-b", bundleFile.toString());
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).satisfies(output -> {
-                assertThat(output).contains("Secrets:").contains("Extensions:").contains("(none)");
-            });
+            assertThat(out.toString()).contains("Secrets:").contains("Extensions:").contains("(none)");
         }
 
         @Test
@@ -356,7 +354,7 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "inspect", "-b", bundleFile.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("Bundle file not found");
+            assertThat(err.toString()).contains(ERROR_BUNDLE_NOT_FOUND.formatted(bundleFile));
         }
 
         @Test
@@ -368,7 +366,7 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "inspect", "-b", notABundle.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("Not a valid SAPL bundle");
+            assertThat(err.toString()).contains(ERROR_NOT_A_BUNDLE.formatted(notABundle));
         }
 
     }
@@ -404,7 +402,7 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "sign", "-b", bundleFile.toString(), "-k", keyFile.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("Key file not found");
+            assertThat(err.toString()).contains(ERROR_KEY_NOT_FOUND.formatted(keyFile));
         }
 
     }
@@ -747,7 +745,7 @@ class BundleCommandTests {
                     tempDir.resolve("recipientB.pub.jwk").toString(), "--force");
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("resealing directory");
+            assertThat(err.toString()).contains(ERROR_RESEALING_DIRECTORY.formatted(""));
         }
 
         @Test
@@ -762,7 +760,7 @@ class BundleCommandTests {
                     tempDir.resolve("recipientB.pub.jwk").toString(), "--force");
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("resealing directory");
+            assertThat(err.toString()).contains(ERROR_RESEALING_DIRECTORY.formatted(""));
 
             val unsealExit = cmd.execute("bundle", "unseal", "-i", dir.toString(), "--unseal-with",
                     tempDir.resolve("recipientA.jwk").toString());
@@ -816,7 +814,7 @@ class BundleCommandTests {
                     tempDir.resolve("recipientB.pub.jwk").toString(), "--force");
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("plaintext");
+            assertThat(err.toString()).contains(ERROR_RESEAL_PLAINTEXT_SECRETS);
         }
 
         @Test
@@ -832,7 +830,7 @@ class BundleCommandTests {
                     tempDir.resolve("recipientB.pub.jwk").toString(), "--force");
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("mixes sealed and plaintext");
+            assertThat(err.toString()).contains(ERROR_MIXED_SEALING);
         }
 
         @Test
@@ -851,7 +849,7 @@ class BundleCommandTests {
                     tempDir.resolve("recipientB.pub.jwk").toString(), "--force");
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("unsealed cleartext leaves");
+            assertThat(err.toString()).contains(ERROR_RESEAL_UNSEALED_LEAVES.formatted(forged));
             assertThat(Files.readString(forged)).isEqualTo(cleartext);
         }
 
@@ -892,7 +890,7 @@ class BundleCommandTests {
                     tempDir.resolve("recipientB.pub.jwk").toString(), "--force");
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("not a directory");
+            assertThat(err.toString()).contains(ERROR_NOT_A_DIRECTORY.formatted(tempDir.resolve("nonexistent")));
         }
 
         @ParameterizedTest(name = "missing {0} key file fails")
@@ -909,7 +907,8 @@ class BundleCommandTests {
                     "--seal-to", sealTo.toString(), "--force");
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("Key file not found");
+            assertThat(err.toString()).contains(
+                    ERROR_KEY_NOT_FOUND.formatted("--unseal-with".equals(missingOption) ? unsealWith : sealTo));
         }
 
         @Test
@@ -957,11 +956,8 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "keygen", "-o", outputPrefix.toString());
 
             assertThat(exitCode).isZero();
-            assertThat(out.toString()).satisfies(output -> {
-                assertThat(output).contains("Generated Ed25519 keypair");
-                assertThat(output).contains("Private key:");
-                assertThat(output).contains("Public key:");
-            });
+            assertThat(out.toString()).contains("Generated Ed25519 keypair").contains("Private key:")
+                    .contains("Public key:");
             assertThat(tempDir.resolve("test-key.pem")).exists();
             assertThat(tempDir.resolve("test-key.pub")).exists();
         }
@@ -1010,7 +1006,8 @@ class BundleCommandTests {
             val exitCode = cmd.execute("bundle", "keygen", "-o", outputPrefix.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("File already exists").contains("--force");
+            assertThat(err.toString()).contains(ERROR_FILE_ALREADY_EXISTS.formatted(tempDir.resolve("existing.pem")),
+                    HINT_USE_FORCE);
         }
 
         @Test
@@ -1060,7 +1057,7 @@ class BundleCommandTests {
                     wrongPublicKey.toString());
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("Verification FAILED");
+            assertThat(err.toString()).contains(ERROR_VERIFICATION_FAILED.formatted(""));
         }
 
         @Test
@@ -1124,7 +1121,7 @@ class BundleCommandTests {
                     "--configuration-id", invalidConfigurationId);
 
             assertThat(exitCode).isEqualTo(1);
-            assertThat(err.toString()).contains("Error creating bundle").contains("invalid");
+            assertThat(err.toString()).contains(ERROR_CREATING_BUNDLE.formatted("")).contains("invalid");
         }
 
         static Stream<String> invalidConfigurationIds() {
