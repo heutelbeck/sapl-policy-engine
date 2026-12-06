@@ -57,7 +57,11 @@ class RedisAttributeRepositoryProviderTests extends AttributeRepositoryProviderC
                 arguments("with password and database",
                         Map.of("password", Value.of("secret"), "database", Value.of(3))),
                 arguments("with a blank password", Map.of("password", Value.of("  "))),
-                arguments("with a key prefix", Map.of("keyPrefix", Value.of("my_attributes"))));
+                arguments("with a key prefix", Map.of("keyPrefix", Value.of("my_attributes"))),
+                arguments("for a Redis Cluster", Map.of("cluster", Value.TRUE)),
+                arguments("for a Redis Cluster with the database 0",
+                        Map.of("cluster", Value.TRUE, "database", Value.of(0))),
+                arguments("for one Redis", Map.of("cluster", Value.FALSE)));
     }
 
     @Override
@@ -71,6 +75,9 @@ class RedisAttributeRepositoryProviderTests extends AttributeRepositoryProviderC
                 arguments("a negative database", Map.of("database", Value.of(-1))),
                 arguments("a key prefix given as a number", Map.of("keyPrefix", Value.of(1))),
                 arguments("an invalid key prefix", Map.of("keyPrefix", Value.of("a-b"))),
-                arguments("a password given as a number", Map.of("password", Value.of(1))));
+                arguments("a password given as a number", Map.of("password", Value.of(1))),
+                arguments("a cluster flag given as text", Map.of("cluster", Value.of("true"))),
+                arguments("a Redis Cluster with a database other than 0",
+                        Map.of("cluster", Value.TRUE, "database", Value.of(1))));
     }
 }

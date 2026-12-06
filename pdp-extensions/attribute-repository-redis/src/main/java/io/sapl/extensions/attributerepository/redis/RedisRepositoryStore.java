@@ -34,7 +34,9 @@ import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisException;
 import io.lettuce.core.RedisNoScriptException;
 import io.lettuce.core.ScriptOutputType;
-import io.lettuce.core.api.StatefulRedisConnection;
+import io.lettuce.core.api.StatefulConnection;
+import io.lettuce.core.api.sync.RedisScriptingCommands;
+import io.lettuce.core.cluster.RedisClusterClient;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import io.sapl.attributes.repository.AttributeAddress;
@@ -108,7 +110,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
     private final Map<String, String> loadedScripts         = new HashMap<>();
 
     /** Used by the worker of the repository only. */
-    private @Nullable StatefulRedisConnection<String, String> connection;
+    private @Nullable CommandConnection connection;
 
     private volatile boolean                                                 closed;
     private volatile @Nullable StatefulRedisPubSubConnection<String, String> subscribed;
@@ -167,8 +169,39 @@ public final class RedisRepositoryStore implements RepositoryStore {
     public static Connections connectionsOf(@NonNull RedisClient client) {
         return new Connections() {
             @Override
-            public StatefulRedisConnection<String, String> connect() {
-                return client.connect();
+            public CommandConnection connect() {
+                val connection = client.connect();
+                return new CommandConnection(connection, connection.sync());
+            }
+
+            @Override
+            public StatefulRedisPubSubConnection<String, String> connectPubSub() {
+                return client.connectPubSub();
+            }
+
+            @Override
+            public void close() {
+                client.shutdown();
+            }
+        };
+    }
+
+    /**
+     * Connections to a Redis Cluster. The keys of a PDP id share one hash tag,
+     * so every script of a PDP id runs on the master that holds its slot. A
+     * record is announced by {@code PUBLISH}, which the cluster delivers to the
+     * subscribers on every node.
+     *
+     * @param client a client whose connections do not reconnect by themselves.
+     * Closing the store shuts it down
+     * @return connections opened by the client
+     */
+    public static Connections connectionsOf(@NonNull RedisClusterClient client) {
+        return new Connections() {
+            @Override
+            public CommandConnection connect() {
+                val connection = client.connect();
+                return new CommandConnection(connection, connection.sync());
             }
 
             @Override
@@ -425,7 +458,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
      */
     private Object run(String script, ScriptOutputType type, String[] keys, String... arguments) {
         try {
-            val commands = connection().sync();
+            val commands = connection().commands();
             var sha      = loadedScripts.get(script);
             if (sha == null) {
                 sha = commands.scriptLoad(script);
@@ -444,9 +477,9 @@ public final class RedisRepositoryStore implements RepositoryStore {
         }
     }
 
-    private StatefulRedisConnection<String, String> connection() {
+    private CommandConnection connection() {
         val current = connection;
-        if (current != null && current.isOpen()) {
+        if (current != null && current.connection().isOpen()) {
             return current;
         }
         closeQuietly(current);
@@ -542,7 +575,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
         /**
          * @return a connection for commands
          */
-        StatefulRedisConnection<String, String> connect();
+        CommandConnection connect();
 
         /**
          * @return a connection for subscriptions
@@ -553,6 +586,24 @@ public final class RedisRepositoryStore implements RepositoryStore {
         @Override
         default void close() {
             // Nothing to release unless an implementation says otherwise.
+        }
+    }
+
+    /**
+     * A connection for commands, to one Redis or to a Redis Cluster, with the
+     * scripting commands the store runs on it.
+     *
+     * @param connection the connection
+     * @param commands its scripting commands
+     */
+    public record CommandConnection(
+            StatefulConnection<String, String> connection,
+            RedisScriptingCommands<String, String> commands) implements AutoCloseable {
+
+        /** Closes the connection. */
+        @Override
+        public void close() {
+            connection.close();
         }
     }
 

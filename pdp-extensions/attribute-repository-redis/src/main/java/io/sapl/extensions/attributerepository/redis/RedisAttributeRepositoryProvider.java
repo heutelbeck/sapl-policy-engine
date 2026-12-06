@@ -25,8 +25,13 @@ import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.SocketOptions;
 import io.lettuce.core.TimeoutOptions;
+import io.lettuce.core.cluster.ClusterClientOptions;
+import io.lettuce.core.cluster.ClusterTopologyRefreshOptions;
+import io.lettuce.core.cluster.RedisClusterClient;
+import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.extensions.attributerepository.AttributeRepositoryProvider;
+import io.sapl.extensions.attributerepository.InvalidSettingsException;
 import io.sapl.extensions.attributerepository.RepositoryStore;
 import lombok.val;
 
@@ -49,25 +54,33 @@ import static io.sapl.extensions.attributerepository.ProviderFields.wholeNumber;
  * database index and defaults to {@code 0}, {@code keyPrefix} is the prefix of
  * every key and defaults to {@code sapl_attributes}, {@code receiptRetention}
  * says as an ISO-8601 duration how long Redis recognizes a repeated
- * transaction and defaults to {@code P7D}.
+ * transaction and defaults to {@code P7D}. With {@code cluster} set to
+ * {@code true}, {@code host} and {@code port} name one node of a Redis Cluster,
+ * from which the repository learns the others. A cluster has only the
+ * database {@code 0}.
  *
  * @since 5.0.0
  */
 public class RedisAttributeRepositoryProvider implements AttributeRepositoryProvider {
 
-    private static final String   TYPE            = "redis";
-    private static final String   DEFAULT_PREFIX  = "sapl_attributes";
-    private static final String   CLIENT_NAME     = "sapl-attribute-repository";
-    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
-    private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(30);
-    private static final String   HOST_FIELD      = "host";
-    private static final String   PORT_FIELD      = "port";
-    private static final String   DATABASE_FIELD  = "database";
-    private static final String   PASSWORD_FIELD  = "password";
-    private static final String   PREFIX_FIELD    = "keyPrefix";
-    private static final String   RECEIPT_FIELD   = "receiptRetention";
-    private static final int      MAX_PORT        = 65_535;
-    private static final int      MAX_DATABASE    = 1_000_000;
+    static final String ERROR_CLUSTER_NOT_BOOLEAN = "The setting 'cluster' must be true or false.";
+    static final String ERROR_DATABASE_IN_CLUSTER = "A Redis Cluster has only the database 0.";
+
+    private static final String   TYPE             = "redis";
+    private static final String   DEFAULT_PREFIX   = "sapl_attributes";
+    private static final String   CLIENT_NAME      = "sapl-attribute-repository";
+    private static final Duration CONNECT_TIMEOUT  = Duration.ofSeconds(10);
+    private static final Duration COMMAND_TIMEOUT  = Duration.ofSeconds(30);
+    private static final Duration TOPOLOGY_REFRESH = Duration.ofSeconds(60);
+    private static final String   HOST_FIELD       = "host";
+    private static final String   PORT_FIELD       = "port";
+    private static final String   DATABASE_FIELD   = "database";
+    private static final String   PASSWORD_FIELD   = "password";
+    private static final String   PREFIX_FIELD     = "keyPrefix";
+    private static final String   RECEIPT_FIELD    = "receiptRetention";
+    private static final String   CLUSTER_FIELD    = "cluster";
+    private static final int      MAX_PORT         = 65_535;
+    private static final int      MAX_DATABASE     = 1_000_000;
 
     @Override
     public String type() {
@@ -83,9 +96,9 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
      * @return the access to the Redis database
      * @throws NullPointerException if a required setting is missing. The message names the setting.
      * @throws IllegalArgumentException if {@code port} or {@code database} is not a whole number in its range,
-     * a text field is not a text, {@code receiptRetention} is not a valid retention or {@code keyPrefix} is not
-     * a valid prefix. Nothing is connected or started
-     * then.
+     * a text field is not a text, {@code receiptRetention} is not a valid retention, {@code keyPrefix} is not
+     * a valid prefix, {@code cluster} is not true or false, or a cluster has a database other than 0. Nothing is
+     * connected or started then.
      */
     @Override
     public RepositoryStore createStore(ObjectValue settings) {
@@ -95,16 +108,46 @@ public class RedisAttributeRepositoryProvider implements AttributeRepositoryProv
         val database         = Objects.requireNonNullElse(wholeNumber(settings, DATABASE_FIELD, 0, MAX_DATABASE), 0);
         val prefix           = Objects.requireNonNullElse(text(settings, PREFIX_FIELD), DEFAULT_PREFIX);
         val receiptRetention = retention(settings, RECEIPT_FIELD, RedisRepositoryStore.DEFAULT_RECEIPT_RETENTION);
+        val cluster          = cluster(settings);
         RedisRepositoryStore.requireValidPrefix(prefix);
+        if (cluster && database != 0) {
+            throw new InvalidSettingsException(ERROR_DATABASE_IN_CLUSTER);
+        }
         val uri = RedisURI.Builder.redis(host, port).withDatabase(database).withClientName(CLIENT_NAME)
                 .withTimeout(COMMAND_TIMEOUT);
         if (password != null && !password.isBlank()) {
             uri.withPassword(password.toCharArray());
         }
-        val client = RedisClient.create(uri.build());
-        client.setOptions(clientOptions());
-        return new RedisRepositoryStore(RedisRepositoryStore.connectionsOf(client), prefix,
+        return new RedisRepositoryStore(cluster ? clusterConnections(uri.build()) : connections(uri.build()), prefix,
                 RedisRepositoryStore.DEFAULT_RETENTION, receiptRetention);
+    }
+
+    private static RedisRepositoryStore.Connections connections(RedisURI uri) {
+        val client = RedisClient.create(uri);
+        client.setOptions(clientOptions());
+        return RedisRepositoryStore.connectionsOf(client);
+    }
+
+    /**
+     * Connections to a Redis Cluster that learn its nodes from the given one and
+     * follow the cluster when its slots move: on a redirect, which the client
+     * follows by default, and at a fixed period.
+     */
+    private static RedisRepositoryStore.Connections clusterConnections(RedisURI seed) {
+        val client = RedisClusterClient.create(seed);
+        client.setOptions(ClusterClientOptions.builder(clientOptions())
+                .topologyRefreshOptions(
+                        ClusterTopologyRefreshOptions.builder().enablePeriodicRefresh(TOPOLOGY_REFRESH).build())
+                .build());
+        return RedisRepositoryStore.connectionsOf(client);
+    }
+
+    private static boolean cluster(ObjectValue settings) {
+        return switch (settings.get(CLUSTER_FIELD)) {
+        case null                      -> false;
+        case BooleanValue(var cluster) -> cluster;
+        default                        -> throw new InvalidSettingsException(ERROR_CLUSTER_NOT_BOOLEAN);
+        };
     }
 
     /**

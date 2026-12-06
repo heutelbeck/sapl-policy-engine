@@ -1,0 +1,218 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.extensions.attributerepository.redis;
+
+import static io.sapl.attributes.repository.AttributeValue.ABSENT;
+import static io.sapl.attributes.repository.PublishResult.APPLIED;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.utility.DockerImageName;
+
+import io.lettuce.core.cluster.SlotHash;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
+import io.sapl.attributes.repository.AttributeAddress;
+import io.sapl.attributes.repository.AttributeFilter;
+import io.sapl.attributes.repository.AttributeOperation.Put;
+import io.sapl.attributes.repository.AttributeValue.Present;
+import io.sapl.attributes.repository.PublishResult;
+import io.sapl.attributes.repository.TimeToLive;
+import io.sapl.attributes.repository.Transaction;
+import io.sapl.extensions.attributerepository.PersistentAttributeRepository;
+import io.sapl.extensions.attributerepository.Recorder;
+import lombok.val;
+
+/**
+ * The repository on a Redis Cluster of three masters. The PDP ids are chosen
+ * so that their keys lie on every master, so a client that does not follow
+ * the cluster fails. The masters listen on the loopback interface only, so
+ * their cluster bus needs no TLS.
+ */
+@DisplayName("Persistent attribute repository on a Redis Cluster")
+class RedisClusterRepositoryTests {
+
+    private static final int           MASTERS   = 3;
+    private static final int           SLOTS     = 16_384;
+    private static final Duration      WAIT      = Duration.ofSeconds(20);
+    private static final AtomicInteger INSTANCES = new AtomicInteger();
+
+    private static GenericContainer<?> cluster;
+    private static int                 seedPort;
+
+    private final String                              prefix       = "cluster_" + INSTANCES.incrementAndGet();
+    private final List<PersistentAttributeRepository> repositories = new ArrayList<>();
+
+    @BeforeAll
+    static void startCluster() throws Exception {
+        val ports = freePorts();
+        seedPort = ports.getFirst();
+        val servers = ports.stream().map(
+                port -> "redis-server --port %d --cluster-enabled yes --cluster-config-file nodes-%d.conf --bind 127.0.0.1 --cluster-bus-port-protected-mode no --appendonly no --save '' --daemonize yes"
+                        .formatted(port, port))
+                .collect(Collectors.joining(" && "));
+        cluster = new GenericContainer<>(DockerImageName.parse("redis:8")).withNetworkMode("host").withCommand("sh",
+                "-c", servers + " && sleep infinity");
+        cluster.start();
+        for (val port : ports) {
+            await().atMost(WAIT).until(() -> cluster.execInContainer("redis-cli", "-p", String.valueOf(port), "ping")
+                    .getStdout().contains("PONG"));
+        }
+        val create = new ArrayList<>(List.of("redis-cli", "--cluster", "create"));
+        ports.forEach(port -> create.add("127.0.0.1:" + port));
+        create.add("--cluster-yes");
+        cluster.execInContainer(create.toArray(String[]::new));
+        await().atMost(WAIT).until(() -> ports.stream().allMatch(port -> {
+            try {
+                return cluster.execInContainer("redis-cli", "-p", String.valueOf(port), "cluster", "info").getStdout()
+                        .contains("cluster_state:ok");
+            } catch (Exception e) {
+                return false;
+            }
+        }));
+    }
+
+    @AfterAll
+    static void stopCluster() {
+        if (cluster != null) {
+            cluster.stop();
+        }
+    }
+
+    @AfterEach
+    void closeRepositories() {
+        repositories.forEach(PersistentAttributeRepository::close);
+    }
+
+    @Test
+    @DisplayName("values of PDP ids on every master are written, read, listed and counted")
+    void whenPdpIdsOnEveryMasterThenWrittenAndRead() {
+        val repository = repository();
+
+        for (val pdpId : pdpIdsOnEveryMaster()) {
+            val address = address(pdpId);
+            assertThat(publish(repository, new Put(address, Value.of(pdpId)))).isEqualTo(APPLIED);
+
+            assertThat(repository.get(address)).isEqualTo(new Present(Value.of(pdpId)));
+            assertThat(repository.list(pdpId, AttributeFilter.ALL.withName("user.role"), 0, 10)).hasSize(1);
+            assertThat(repository.count(pdpId, AttributeFilter.ALL.withLibrary("user"))).isOne();
+        }
+    }
+
+    @Test
+    @DisplayName("another application notices a change of a PDP id on any master")
+    void whenChangedThenAnotherApplicationNotices() {
+        val writer   = repository();
+        val reader   = repository();
+        val recorder = Recorder.recording();
+        reader.registerListener(recorder);
+        val pdpIds = pdpIdsOnEveryMaster();
+        for (val pdpId : pdpIds) {
+            reader.subscribe(Set.of(address(pdpId)), recorder.answer());
+        }
+        await().atMost(WAIT).until(
+                () -> recorder.told().stream().filter(Recorder.Answer.class::isInstance).count() == pdpIds.size());
+
+        for (val pdpId : pdpIds) {
+            assertThat(publish(writer, new Put(address(pdpId), Value.of(1)))).isEqualTo(APPLIED);
+        }
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(pdpIds).allSatisfy(
+                pdpId -> assertThat(recorder.changesOf(address(pdpId))).contains(new Present(Value.of(1)))));
+    }
+
+    @Test
+    @DisplayName("a time to live ends on every master")
+    void whenTimeToLivePassesThenValueEnds() {
+        val repository = repository();
+        val pdpIds     = pdpIdsOnEveryMaster();
+        for (val pdpId : pdpIds) {
+            assertThat(publish(repository,
+                    new Put(address(pdpId), Value.of(1), new TimeToLive.Limited(Duration.ofSeconds(1)))))
+                    .isEqualTo(APPLIED);
+        }
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(pdpIds)
+                .allSatisfy(pdpId -> assertThat(repository.get(address(pdpId))).isEqualTo(ABSENT)));
+    }
+
+    private PersistentAttributeRepository repository() {
+        val settings   = ObjectValue.builder().put("type", Value.of("redis")).put("host", Value.of("127.0.0.1"))
+                .put("port", Value.of(seedPort)).put("cluster", Value.TRUE).put("keyPrefix", Value.of(prefix)).build();
+        val repository = new PersistentAttributeRepository(
+                new RedisAttributeRepositoryProvider().createStore(settings));
+        repositories.add(repository);
+        return repository;
+    }
+
+    /** One PDP id per master, whose keys lie in the slots that master holds. */
+    private List<String> pdpIdsOnEveryMaster() {
+        val pdpIds = new ArrayList<String>();
+        for (var master = 0; master < MASTERS; master++) {
+            val first = master * SLOTS / MASTERS;
+            val last  = (master + 1) * SLOTS / MASTERS - 1;
+            pdpIds.add(IntStream.iterate(0, i -> i + 1).mapToObj(i -> "tenant" + i).filter(pdpId -> {
+                val slot = SlotHash.getSlot(prefix + ":" + pdpId);
+                return slot >= first + 1 && slot <= last - 1;
+            }).findFirst().orElseThrow());
+        }
+        return pdpIds;
+    }
+
+    private static AttributeAddress address(String pdpId) {
+        return new AttributeAddress(Value.of("alice"), "user.role", List.of(), pdpId);
+    }
+
+    private static PublishResult publish(PersistentAttributeRepository repository, Put put) {
+        val result = new CompletableFuture<PublishResult>();
+        repository.publish(Transaction.of(put), result::complete);
+        return result.orTimeout(WAIT.toSeconds(), TimeUnit.SECONDS).join();
+    }
+
+    /** Ports whose cluster bus ports, ten thousand above, are valid as well. */
+    private static List<Integer> freePorts() throws IOException {
+        val ports = new ArrayList<Integer>();
+        while (ports.size() < MASTERS) {
+            try (val socket = new ServerSocket(0)) {
+                val port = socket.getLocalPort();
+                if (port + 10_000 <= 65_535 && !ports.contains(port)) {
+                    ports.add(port);
+                }
+            }
+        }
+        return ports;
+    }
+}

@@ -34,6 +34,10 @@ Values under keys of an earlier version of this extension are not taken over.
    appendfsync everysec
    ```
 
+### Redis Cluster
+
+With `"cluster": true` the repository works on a Redis Cluster. Every key of a PDP id carries the hash tag `{<prefix>:<pdpId>}`, so all of them lie in one slot and every script of a PDP id runs on the master that holds it. The PDP ids spread over the masters. A change is announced by `PUBLISH`, which the cluster delivers to the subscribers on every node. The repository follows the cluster when its slots move. Let the nodes of the cluster bus talk over TLS (`tls-cluster yes`) or over a network only trusted hosts can reach.
+
 ### Restoring a backup
 
 The repository of every application remembers per PDP id the last transaction it has seen. Restoring a backup or rolling the database back to an earlier point lets the database count transactions again from an earlier number, and an application can then miss changes. Restart the PDPs after restoring a backup or rolling the database back.
@@ -61,7 +65,8 @@ Before the repository of an application answers a subscription, it reports every
     | `host` | yes | | Hostname of the Redis server |
     | `port` | yes | | Port of the Redis server |
     | `password` | no | | Password, ignored if blank |
-    | `database` | no | `0` | Redis database index |
+    | `database` | no | `0` | Redis database index. A Redis Cluster has only the database `0` |
+    | `cluster` | no | `false` | `true` for a Redis Cluster. Then `host` and `port` name one of its nodes, from which the repository learns the others |
     | `keyPrefix` | no | `sapl_attributes` | Prefix of the keys, must match `[A-Za-z_][A-Za-z0-9_]{0,40}` |
     | `receiptRetention` | no | `P7D` | How long the database recognizes a repeated transaction, as an ISO-8601 duration such as `P7D` or `PT12H`. Longer than zero and at most ten years |
 

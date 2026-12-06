@@ -48,7 +48,6 @@ import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisConnectionException;
 import io.lettuce.core.RedisURI;
 import io.lettuce.core.ScriptOutputType;
-import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.protocol.CommandType;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
 import io.sapl.api.model.ObjectValue;
@@ -323,7 +322,7 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
         }
 
         @Override
-        public StatefulRedisConnection<String, String> connect() {
+        public RedisRepositoryStore.CommandConnection connect() {
             requireReachable();
             val connection = opened.connect();
             created.add(connection);
