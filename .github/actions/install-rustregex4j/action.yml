@@ -17,6 +17,6 @@ runs:
         echo "rustregex4j ${version} is not on Maven Central. Installing it from the snapshot release of rustregex4j."
         directory="${RUNNER_TEMP}/rustregex4j"
         mkdir -p "${directory}"
-        curl -fsSL -o "${directory}/rustregex4j.jar" "https://github.com/heutelbeck/rustregex4j/releases/download/snapshot/rustregex4j-${version}.jar"
-        curl -fsSL -o "${directory}/pom.xml" "https://raw.githubusercontent.com/heutelbeck/rustregex4j/snapshot/pom.xml"
+        curl --proto "=https" --tlsv1.2 -fsSL -o "${directory}/rustregex4j.jar" "https://github.com/heutelbeck/rustregex4j/releases/download/snapshot/rustregex4j-${version}.jar"
+        curl --proto "=https" --tlsv1.2 -fsSL -o "${directory}/pom.xml" "https://raw.githubusercontent.com/heutelbeck/rustregex4j/snapshot/pom.xml"
         mvn -B -q -N install:install-file -Dfile="${directory}/rustregex4j.jar" -DpomFile="${directory}/pom.xml"
