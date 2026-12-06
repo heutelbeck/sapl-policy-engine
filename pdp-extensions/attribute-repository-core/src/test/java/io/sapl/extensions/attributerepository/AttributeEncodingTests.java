@@ -29,7 +29,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeAddress;
@@ -46,10 +45,9 @@ class AttributeEncodingTests {
     private static final String PDP_ID = "alpha";
 
     static Stream<Value> values() {
-        return Stream.of(Value.of("u"), Value.of("e"), Value.of("'"), Value.of(""), Value.UNDEFINED, Value.error("u"),
-                Value.error(""), Value.NULL, Value.TRUE, Value.of(new BigDecimal("1E+1000")), Value.of(0),
-                Value.ofArray(), Value.ofArray(Value.of("u")), Value.ofArray(Value.UNDEFINED),
-                Value.ofArray(Value.error("u")), ObjectValue.builder().build(),
+        return Stream.of(Value.of("u"), Value.of("e"), Value.of("'"), Value.of(""), Value.UNDEFINED, Value.NULL,
+                Value.TRUE, Value.of(new BigDecimal("1E+1000")), Value.of(0), Value.ofArray(),
+                Value.ofArray(Value.of("u")), Value.ofArray(Value.UNDEFINED), ObjectValue.builder().build(),
                 ObjectValue.builder().put("'", Value.UNDEFINED).build(),
                 ObjectValue.builder().put("u", Value.of("u")).build(),
                 ObjectValue.builder().put("x", Value.ofArray(Value.NULL, Value.of("a\u0000b"))).build(),
@@ -57,8 +55,7 @@ class AttributeEncodingTests {
                 ObjectValue.builder().put("\uD800", Value.UNDEFINED).build(),
                 ObjectValue.builder().put("~d800", Value.of(1)).put("~", Value.of(2)).build(),
                 ObjectValue.builder().put("~".repeat(30_000), Value.of(1)).build(),
-                ObjectValue.builder().put("\uD800".repeat(12_000), Value.of(1)).build(),
-                new ErrorValue(null, null, null), Value.of("\"\\"));
+                ObjectValue.builder().put("\uD800".repeat(12_000), Value.of(1)).build(), Value.of("\"\\"));
     }
 
     @ParameterizedTest(name = "{0}")

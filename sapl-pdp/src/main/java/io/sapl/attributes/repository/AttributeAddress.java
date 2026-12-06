@@ -18,6 +18,9 @@
 package io.sapl.attributes.repository;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
 import lombok.NonNull;
 import lombok.val;
@@ -64,11 +67,15 @@ public record AttributeAddress(
         @NonNull List<Value> arguments,
         @NonNull String pdpId) {
 
+    static final String ERROR_ERROR_VALUE = "An error is no attribute value, so it can be neither the entity nor an argument of an address, nor be held in one.";
     static final String ERROR_INVALID_PDP_ID = "The PDP id of an address must have 1 to %d characters, each a letter, a digit, a dot, a hyphen or an underscore.";
     static final String ERROR_SEVERAL_PDP_IDS = "All addresses must belong to one PDP id.";
 
     public AttributeAddress {
         requireValidName(name);
+        if ((entity != null && holdsError(entity)) || arguments.stream().anyMatch(AttributeAddress::holdsError)) {
+            throw new IllegalArgumentException(ERROR_ERROR_VALUE);
+        }
         if (!isValidPdpId(pdpId)) {
             throw new IllegalArgumentException(ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
         }
@@ -96,6 +103,22 @@ public record AttributeAddress(
     public static AttributeAddress fromInvocation(@NonNull AttributeFinderInvocation invocation) {
         return new AttributeAddress(invocation.entity(), invocation.attributeName().full(), invocation.arguments(),
                 invocation.pdpId());
+    }
+
+    /**
+     * Whether a value is an error or holds one in an array or an object. An
+     * error is no attribute value, so it never reaches a repository.
+     *
+     * @param value the value
+     * @return true if the value is or holds an error
+     */
+    static boolean holdsError(Value value) {
+        return switch (value) {
+        case ErrorValue ignored -> true;
+        case ArrayValue array   -> array.stream().anyMatch(AttributeAddress::holdsError);
+        case ObjectValue object -> object.values().stream().anyMatch(AttributeAddress::holdsError);
+        default                 -> false;
+        };
     }
 
     /**

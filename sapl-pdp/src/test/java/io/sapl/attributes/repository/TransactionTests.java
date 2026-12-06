@@ -83,7 +83,7 @@ class TransactionTests {
 
     @ParameterizedTest(name = "an error as {0}")
     @MethodSource("putsWithError")
-    @DisplayName("an error is no attribute value, so a put with an error as or in its entity, an argument or its value is rejected")
+    @DisplayName("an error is no attribute value, so a put with an error as or in its value is rejected")
     void whenPutHoldsErrorThenRejected(String where, AttributeAddress address, Value value) {
         assertThatThrownBy(() -> new Put(address, value)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(Put.ERROR_ERROR_VALUE);
@@ -92,18 +92,6 @@ class TransactionTests {
     static Stream<Arguments> putsWithError() {
         val error = Value.error("failed");
         return Stream.of(arguments("value", A, error),
-                arguments("entity", new AttributeAddress(error, "test.a", List.of()), Value.of(1)),
-                arguments("argument", new AttributeAddress(null, "test.a", List.of(Value.of(1), error)), Value.of(1)),
-                arguments("member of the value", A, ObjectValue.builder().put("broken", error).build()),
-                arguments("element of an argument",
-                        new AttributeAddress(null, "test.a", List.of(Value.ofArray(Value.of(1), error))), Value.of(1)));
-    }
-
-    @Test
-    @DisplayName("a remove of an address with an error is allowed, there is just never a value to remove")
-    void whenRemoveAddressHoldsErrorThenAllowed() {
-        val address = new AttributeAddress(Value.error("failed"), "test.a", List.of());
-
-        assertThat(new Remove(address).address()).isEqualTo(address);
+                arguments("member of the value", A, ObjectValue.builder().put("broken", error).build()));
     }
 }

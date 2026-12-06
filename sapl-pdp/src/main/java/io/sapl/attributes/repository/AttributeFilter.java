@@ -17,7 +17,6 @@
  */
 package io.sapl.attributes.repository;
 
-import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import lombok.NonNull;
 import lombok.val;
@@ -79,11 +78,11 @@ public record AttributeFilter(
             if (argumentCount != null && argument.getKey() >= argumentCount) {
                 throw new IllegalArgumentException(ERROR_POSITION_BEYOND_COUNT);
             }
-            if (argument.getValue() instanceof ErrorValue) {
+            if (AttributeAddress.holdsError(argument.getValue())) {
                 throw new IllegalArgumentException(ERROR_ERROR_VALUE);
             }
         }
-        if (entity instanceof EntityCondition.EqualTo(var value) && value instanceof ErrorValue) {
+        if (entity instanceof EntityCondition.EqualTo(var value) && AttributeAddress.holdsError(value)) {
             throw new IllegalArgumentException(ERROR_ERROR_VALUE);
         }
         arguments = unmodifiableSortedMap(new TreeMap<>(arguments));

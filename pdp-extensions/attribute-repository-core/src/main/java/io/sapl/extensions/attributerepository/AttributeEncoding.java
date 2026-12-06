@@ -28,7 +28,6 @@ import org.jspecify.annotations.Nullable;
 
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.BooleanValue;
-import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NullValue;
 import io.sapl.api.model.NumberValue;
 import io.sapl.api.model.ObjectValue;
@@ -58,10 +57,9 @@ import tools.jackson.databind.json.JsonMapper;
  * A value JSON can express is written as {@code v} followed by its JSON. Any
  * other value is written as {@code t} followed by its tagged JSON: arrays,
  * objects, numbers, booleans and null as in JSON, every text as a JSON string
- * that starts with {@code '}, UNDEFINED as the string {@code u}, an error as a
- * string that starts with {@code e} followed by its message and an error
- * without message as the string {@code E}. An error keeps only its message.
- * Strings escape control characters and a surrogate without its partner. The
+ * that starts with {@code '} and UNDEFINED as the string {@code u}. An error
+ * is no attribute value and never reaches the database. Strings escape control characters and a surrogate without its
+ * partner. The
  * name of a member writes {@code ~} as {@code ~~} and a surrogate without its
  * partner as {@code ~} followed by its four hex digits.
  * <p>
@@ -85,8 +83,6 @@ public class AttributeEncoding {
     private static final char TAGGED             = 't';
     private static final char TEXT               = '\'';
     private static final char UNDEFINED          = 'u';
-    private static final char ERROR              = 'e';
-    private static final char NO_MESSAGE         = 'E';
     private static final char NAME_ESCAPE        = '~';
     private static final int  NAME_ESCAPE_GROWTH = 5;
 
@@ -313,21 +309,14 @@ public class AttributeEncoding {
             throw new MalformedText();
         }
         return switch (text.charAt(0)) {
-        case TEXT       -> Value.of(text.substring(1));
-        case UNDEFINED  -> {
+        case TEXT      -> Value.of(text.substring(1));
+        case UNDEFINED -> {
             if (text.length() != 1) {
                 throw new MalformedText();
             }
             yield Value.UNDEFINED;
         }
-        case ERROR      -> Value.error(text.substring(1));
-        case NO_MESSAGE -> {
-            if (text.length() != 1) {
-                throw new MalformedText();
-            }
-            yield new ErrorValue(null, null, null);
-        }
-        default         -> throw new MalformedText();
+        default        -> throw new MalformedText();
         };
     }
 
@@ -342,8 +331,6 @@ public class AttributeEncoding {
         case NumberValue(var number) -> text.append(canonical ? shortest(number) : number.toString());
         case TextValue(var string)   -> appendString(tagged ? TEXT + string : string, text);
         case UndefinedValue ignored  -> appendString(String.valueOf(UNDEFINED), text);
-        case ErrorValue error        ->
-            appendString(error.message() == null ? String.valueOf(NO_MESSAGE) : ERROR + error.message(), text);
         case BooleanValue bool       -> text.append(bool.value());
         case NullValue ignored       -> text.append("null");
         default                      -> throw new IllegalArgumentException(value.getClass().getName());

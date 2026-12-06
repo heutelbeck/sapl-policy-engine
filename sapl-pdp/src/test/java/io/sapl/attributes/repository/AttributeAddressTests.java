@@ -20,12 +20,16 @@ package io.sapl.attributes.repository;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.attributes.AttributeAccessContext;
@@ -38,6 +42,7 @@ import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 import static io.sapl.pdp.configuration.source.PdpIdValidator.MAX_PDP_ID_LENGTH;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("AttributeAddress")
 class AttributeAddressTests {
@@ -81,6 +86,23 @@ class AttributeAddressTests {
         assertThatThrownBy(() -> new AttributeAddress(null, "test.a", noArguments, pdpId))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(AttributeAddress.ERROR_INVALID_PDP_ID.formatted(MAX_PDP_ID_LENGTH));
+    }
+
+    static Stream<Arguments> errorsInAddresses() {
+        val error = Value.error("broken");
+        return Stream.of(arguments("an error as the entity", error, List.of()),
+                arguments("an error in an array as the entity", Value.ofArray(Value.of(1), error), List.of()),
+                arguments("an error in an object as the entity", Value.ofObject(Map.of("a", error)), List.of()),
+                arguments("an error as an argument", null, List.of(Value.of(1), error)),
+                arguments("an error in an array as an argument", null, List.of(Value.ofArray(error))));
+    }
+
+    @ParameterizedTest(name = "{0} is rejected")
+    @MethodSource("errorsInAddresses")
+    @DisplayName("an address holding an error is rejected, since an error never reaches a repository")
+    void whenAddressHoldsErrorThenRejected(String description, Value entity, List<Value> arguments) {
+        assertThatThrownBy(() -> new AttributeAddress(entity, "test.a", arguments))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(AttributeAddress.ERROR_ERROR_VALUE);
     }
 
     @Test
