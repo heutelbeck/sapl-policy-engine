@@ -17,7 +17,6 @@
  */
 package io.sapl.compiler.expressions;
 
-import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.EvaluationContext;
 import io.sapl.api.model.PureOperator;
@@ -34,8 +33,8 @@ import static io.sapl.util.SaplTesting.FUNCTION_BROKER;
 import static io.sapl.util.SaplTesting.compilationContext;
 import static io.sapl.util.SaplTesting.compileExpression;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
+@DisplayName("CompilationContext")
 class CompilationContextTests {
 
     private static final String         ERROR_MESSAGE   = "Division by zero.";
@@ -112,7 +111,7 @@ class CompilationContextTests {
     @Test
     @DisplayName("two equal errors from different source locations each keep their own location")
     void whenEqualErrorsFromDifferentLocationsAreDedupedThenEachKeepsItsLocation() {
-        val ctx     = new CompilationContext(mock(FunctionBroker.class));
+        val ctx     = new CompilationContext(FUNCTION_BROKER);
         val first   = Value.errorAt(FIRST_LOCATION, ERROR_MESSAGE);
         val second  = Value.errorAt(SECOND_LOCATION, ERROR_MESSAGE);
         val deduped = ctx.foldCacheDedupe(first);
@@ -123,7 +122,7 @@ class CompilationContextTests {
     @Test
     @DisplayName("two semantically equal operators that fail when folded each report their own location")
     void whenSemanticallyEqualOperatorsFailWhenFoldedThenEachReportsItsLocation() {
-        val ctx     = new CompilationContext(mock(FunctionBroker.class));
+        val ctx     = new CompilationContext(FUNCTION_BROKER);
         val folded1 = ctx.foldCacheDedupe(new FailingOperator(FIRST_LOCATION));
         val folded2 = ctx.foldCacheDedupe(new FailingOperator(SECOND_LOCATION));
         assertThat(folded1).isInstanceOfSatisfying(ErrorValue.class,
@@ -135,7 +134,7 @@ class CompilationContextTests {
     @Test
     @DisplayName("two foldable operators colliding on semanticHash but semantically distinct fold to their own constants")
     void whenTwoFoldableOperatorsCollideOnHashButAreSemanticallyDistinctThenEachFoldsToOwnConstant() {
-        val ctx     = new CompilationContext(mock(FunctionBroker.class));
+        val ctx     = new CompilationContext(FUNCTION_BROKER);
         val first   = new FixedHashOperator(42L, 100L);
         val second  = new FixedHashOperator(42L, 200L);
         val folded1 = ctx.foldCacheDedupe(first);
@@ -147,7 +146,7 @@ class CompilationContextTests {
     @Test
     @DisplayName("a foldable operator re-presented with identical semantics reuses the cached constant")
     void whenSameFoldableOperatorPresentedTwiceThenCachedConstantReused() {
-        val ctx     = new CompilationContext(mock(FunctionBroker.class));
+        val ctx     = new CompilationContext(FUNCTION_BROKER);
         val first   = new FixedHashOperator(7L, 55L);
         val second  = new FixedHashOperator(7L, 55L);
         val folded1 = ctx.foldCacheDedupe(first);

@@ -45,6 +45,7 @@ class IndexFactoryTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0} -> {1}")
+    @DisplayName("when strategy then correct implementation")
     void whenStrategyThenCorrectImplementation(String strategy, Class<?> expectedType) {
         val docs = List.of(stubDocument("p1"));
         val ctx  = SaplTesting.compilationContext();

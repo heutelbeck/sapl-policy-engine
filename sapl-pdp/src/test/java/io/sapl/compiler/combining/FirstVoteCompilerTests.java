@@ -590,6 +590,7 @@ class FirstVoteCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("pure test cases")
         void pureTestCases(PureTestCase testCase) {
             val compiled           = compilePolicySet(testCase.policySet());
             val ctx                = subscriptionContext(testCase.subscription());
@@ -612,8 +613,8 @@ class FirstVoteCompilerTests {
     class StreamEvaluation {
 
         @Test
-        @DisplayName("streaming policies with constant permit fallback - first policy matches")
-        void whenStreamingPoliciesWithConstantFallbackAndFirstMatches_thenFirstPolicyPermits()
+        @DisplayName("streaming policies with constant permit fallback: first policy matches")
+        void whenStreamingPoliciesWithConstantFallbackAndFirstMatchesThenFirstPolicyPermits()
                 throws InterruptedException {
             val compiled = compilePolicySet("""
                     set "time-based-access"
@@ -647,8 +648,8 @@ class FirstVoteCompilerTests {
         }
 
         @Test
-        @DisplayName("streaming policies with constant permit fallback - all streaming NOT_APPLICABLE falls through")
-        void whenStreamingPoliciesWithConstantFallbackAndAllNotApplicable_thenFallsThrough()
+        @DisplayName("streaming policies with constant permit fallback: all streaming NOT_APPLICABLE falls through")
+        void whenStreamingPoliciesWithConstantFallbackAndAllNotApplicableThenFallsThrough()
                 throws InterruptedException {
             val compiled = compilePolicySet("""
                     set "time-based-access"
@@ -683,7 +684,7 @@ class FirstVoteCompilerTests {
 
         @Test
         @DisplayName("classified documents pattern: pure target + streaming policies + constant fallback")
-        void whenPureTargetWithStreamingPoliciesAndConstantFallback_thenAttributeIsEvaluated()
+        void whenPureTargetWithStreamingPoliciesAndConstantFallbackThenAttributeIsEvaluated()
                 throws InterruptedException {
             // Mirrors classified_documents.sapl structure:
             // - Pure policy set target: action == "read"
@@ -721,7 +722,7 @@ class FirstVoteCompilerTests {
 
         @Test
         @DisplayName("classified documents pattern: time beyond first window falls to second")
-        void whenPureTargetWithStreamingPoliciesAndTimeBeyondFirstWindow_thenSecondPolicyMatches()
+        void whenPureTargetWithStreamingPoliciesAndTimeBeyondFirstWindowThenSecondPolicyMatches()
                 throws InterruptedException {
             val compiled = compilePolicySet("""
                     set "classified-documents"
@@ -755,7 +756,7 @@ class FirstVoteCompilerTests {
 
         @Test
         @DisplayName("classified documents pattern: time beyond all windows falls to constant")
-        void whenPureTargetWithStreamingPoliciesAndTimeBeyondAllWindows_thenFallbackMatches()
+        void whenPureTargetWithStreamingPoliciesAndTimeBeyondAllWindowsThenFallbackMatches()
                 throws InterruptedException {
             val compiled = compilePolicySet("""
                     set "classified-documents"
@@ -1004,6 +1005,7 @@ class FirstVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("stream test cases")
         @MethodSource
         void streamTestCases(StreamTestCase testCase) throws InterruptedException {
             val compiled = compilePolicySet(testCase.policySet());
@@ -1370,7 +1372,7 @@ class FirstVoteCompilerTests {
         }
 
         @Test
-        @DisplayName("NOT_APPLICABLE then SUSPEND - SUSPEND wins")
+        @DisplayName("NOT_APPLICABLE then SUSPEND: SUSPEND wins")
         void whenNotApplicableThenSuspendThenReturnsSuspend() {
             val compiled = compilePolicySet("""
                     set "test"
@@ -1393,7 +1395,7 @@ class FirstVoteCompilerTests {
         }
 
         @Test
-        @DisplayName("multiple NOT_APPLICABLE then SUSPEND - all skipped, SUSPEND wins")
+        @DisplayName("multiple NOT_APPLICABLE then SUSPEND: all skipped, SUSPEND wins")
         void whenMultipleNotApplicableThenSuspendThenReturnsSuspend() {
             val compiled = compilePolicySet("""
                     set "test"
@@ -1423,7 +1425,7 @@ class FirstVoteCompilerTests {
         }
 
         @Test
-        @DisplayName("SUSPEND with obligation - constraint preserved")
+        @DisplayName("SUSPEND with obligation: constraint preserved")
         void whenSuspendWithObligationThenObligationPreserved() {
             val compiled = compilePolicySet("""
                     set "test"
@@ -1437,12 +1439,13 @@ class FirstVoteCompilerTests {
             val ctx      = subscriptionContext(DEFAULT_SUBSCRIPTION);
             val result   = evaluatePolicySet(compiled, ctx);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
-            assertThat(result.authorizationDecision().obligations()).isNotEmpty();
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND),
+                    r -> assertThat(r.authorizationDecision().obligations()).isNotEmpty());
         }
 
         @Test
-        @DisplayName("SUSPEND with advice - constraint preserved")
+        @DisplayName("SUSPEND with advice: constraint preserved")
         void whenSuspendWithAdviceThenAdvicePreserved() {
             val compiled = compilePolicySet("""
                     set "test"
@@ -1456,12 +1459,13 @@ class FirstVoteCompilerTests {
             val ctx      = subscriptionContext(DEFAULT_SUBSCRIPTION);
             val result   = evaluatePolicySet(compiled, ctx);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
-            assertThat(result.authorizationDecision().advice()).isNotEmpty();
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND),
+                    r -> assertThat(r.authorizationDecision().advice()).isNotEmpty());
         }
 
         @Test
-        @DisplayName("SUSPEND with transform - resource transformed")
+        @DisplayName("SUSPEND with transform: resource transformed")
         void whenSuspendWithTransformThenResourceTransformed() {
             val compiled = compilePolicySet("""
                     set "test"
@@ -1475,8 +1479,9 @@ class FirstVoteCompilerTests {
             val ctx      = subscriptionContext(DEFAULT_SUBSCRIPTION);
             val result   = evaluatePolicySet(compiled, ctx);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
-            assertThat(result.authorizationDecision().resource()).isNotEqualTo(Value.UNDEFINED);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND),
+                    r -> assertThat(r.authorizationDecision().resource()).isNotEqualTo(Value.UNDEFINED));
         }
 
         @Test
@@ -1549,7 +1554,7 @@ class FirstVoteCompilerTests {
         }
 
         @Test
-        @DisplayName("streaming policy emits SUSPEND - returns SUSPEND")
+        @DisplayName("streaming policy emits SUSPEND: returns SUSPEND")
         void whenStreamingPolicyEmitsSuspendThenReturnsSuspend() throws InterruptedException {
             val compiled = compilePolicySet("""
                     set "test"

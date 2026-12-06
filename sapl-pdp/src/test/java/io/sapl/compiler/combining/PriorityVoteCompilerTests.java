@@ -379,6 +379,7 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("finalize vote vote handles all cases")
         @MethodSource("finalizeVoteVoteCases")
         void finalizeVoteVoteHandlesAllCases(String description, String algorithm, String whereClause,
                 Decision expected) {
@@ -488,6 +489,7 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("target evaluation")
         @MethodSource("targetCases")
         void targetEvaluation(String description, String targetClause, String subject, Decision expectedDecision,
                 int expectedPolicyCoverageCount, TargetHit expectedTargetHit) {
@@ -605,6 +607,7 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("production and coverage paths return same decision")
         @MethodSource("equivalenceCases")
         void productionAndCoveragePathsReturnSameDecision(String description, String policySetSource, String subject) {
             val compiled       = compilePolicySet(policySetSource);
@@ -656,6 +659,7 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("priority decision determines winner")
         @MethodSource("priorityDecisionCases")
         void priorityDecisionDeterminesWinner(String description, String algorithm, Decision expected) {
             val compiled = compilePolicySet("""
@@ -695,6 +699,7 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("default decision when all not applicable")
         @MethodSource("defaultDecisionCases")
         void defaultDecisionWhenAllNotApplicable(String description, String algorithm, String defaultDecision,
                 Decision expected) {
@@ -726,6 +731,7 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("error handling determines outcome")
         @MethodSource("errorHandlingCases")
         void errorHandlingDeterminesOutcome(String description, String algorithm, Decision expected) {
             val compiled = compilePolicySet("""
@@ -750,6 +756,7 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("priority decision wins over error")
         @MethodSource("priorityOverErrorCases")
         void priorityDecisionWinsOverError(String description, String algorithm, String winningEffect,
                 String errorEffect, Decision expected) {
@@ -826,6 +833,7 @@ class PriorityVoteCompilerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when priority suspend chain scenario then expected decision")
         @MethodSource("suspendChainCases")
         void whenPrioritySuspendChainScenarioThenExpectedDecision(String description, String policySet,
                 Decision expected) {
@@ -851,8 +859,9 @@ class PriorityVoteCompilerTests {
             val ctx      = subscriptionContext(DEFAULT_SUBSCRIPTION);
             val result   = evaluatePolicySet(compiled, ctx);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
-            assertThat(result.authorizationDecision().obligations()).isNotEmpty();
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND),
+                    r -> assertThat(r.authorizationDecision().obligations()).isNotEmpty());
         }
 
         @Test
@@ -868,8 +877,9 @@ class PriorityVoteCompilerTests {
             val ctx      = subscriptionContext(DEFAULT_SUBSCRIPTION);
             val result   = evaluatePolicySet(compiled, ctx);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
-            assertThat(result.authorizationDecision().obligations().size()).isEqualTo(2);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND),
+                    r -> assertThat(r.authorizationDecision().obligations().size()).isEqualTo(2));
         }
 
         @Test

@@ -110,9 +110,8 @@ class ErroringPolicySetCombinerTests {
                     val coverage = CoverageEvaluator.evaluate(pdp.coverageVoter(), baseCtx, broker)) {
                 val productionVote = production.awaitNext();
                 val coverageVote   = coverage.awaitNext().voteResult().vote();
-                assertThat(productionVote).isNotNull();
-                assertThat(productionVote.authorizationDecision().decision()).as("Production path decision")
-                        .isEqualTo(Decision.INDETERMINATE);
+                assertThat(productionVote).isNotNull().satisfies(p -> assertThat(p.authorizationDecision().decision())
+                        .as("Production path decision").isEqualTo(Decision.INDETERMINATE));
                 assertThat(coverageVote.authorizationDecision().decision()).as("Coverage path must match production")
                         .isEqualTo(Decision.INDETERMINATE);
             }

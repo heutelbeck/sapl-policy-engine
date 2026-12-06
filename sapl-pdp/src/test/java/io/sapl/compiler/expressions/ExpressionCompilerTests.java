@@ -37,6 +37,7 @@ import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+@DisplayName("ExpressionCompiler")
 class ExpressionCompilerTests {
 
     @Nested
@@ -45,6 +46,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when escaped string then parses correctly")
         void whenEscapedStringThenParsesCorrectly(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -102,6 +104,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when arithmetic expression then evaluates correctly")
         void whenArithmeticExpressionThenEvaluatesCorrectly(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -159,6 +162,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when arithmetic error then returns error")
         void whenArithmeticErrorThenReturnsError(String description, String expression) {
             val result = evaluateExpression(expression);
             assertThat(result).isInstanceOf(ErrorValue.class);
@@ -192,6 +196,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when short circuit prevents error then returns result")
         void whenShortCircuitPreventsErrorThenReturnsResult(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -210,6 +215,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when no short circuit then error propagates")
         void whenNoShortCircuitThenErrorPropagates(String description, String expression) {
             val result = evaluateExpression(expression);
             assertThat(result).isInstanceOf(ErrorValue.class);
@@ -222,6 +228,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when boolean with comparisons then evaluates correctly")
         void whenBooleanWithComparisonsThenEvaluatesCorrectly(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -240,6 +247,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when in operator then evaluates correctly")
         void whenInOperatorThenEvaluatesCorrectly(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -294,6 +302,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when regex match then evaluates correctly")
         void whenRegexMatchThenEvaluatesCorrectly(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -349,6 +358,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when filter by membership then filters correctly")
         void whenFilterByMembershipThenFiltersCorrectly(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -396,6 +406,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when temporal function then constant folds")
         void whenTemporalFunctionThenConstantFolds(String description, String expression, Value expected) {
             val compiled = compileExpression(expression);
             assertThat(compiled).isInstanceOf(Value.class).isEqualTo(expected);
@@ -518,6 +529,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when function call then evaluates correctly")
         void whenFunctionCallThenEvaluatesCorrectly(String description, String expression, Value expected) {
             val compiled = compileExpression(expression);
             assertThat(compiled).isEqualTo(expected);
@@ -571,7 +583,7 @@ class ExpressionCompilerTests {
     class NestedRelativeValues {
 
         @Test
-        @DisplayName("nested condition steps - outer @ shadows inner")
+        @DisplayName("nested condition steps: outer @ shadows inner")
         void whenNestedConditionStepsThenOuterShadowsInner() {
             val compiled   = compileExpression("[[1, 2], [3, 4]][?(@[0] > 1)]");
             val innerArray = Value.ofArray(Value.of(3), Value.of(4));
@@ -620,6 +632,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when eager operator then evaluates correctly")
         void whenEagerOperatorThenEvaluatesCorrectly(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -648,6 +661,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when key step on array then projects correctly")
         void whenKeyStepOnArrayThenProjectsCorrectly(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -677,6 +691,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when undefined comparison then evaluates correctly")
         void whenUndefinedComparisonThenEvaluatesCorrectly(String description, String expression, Value expected) {
             assertCompilesTo(expression, expected);
         }
@@ -700,6 +715,7 @@ class ExpressionCompilerTests {
 
         @MethodSource
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when condition non boolean then returns error")
         void whenConditionNonBooleanThenReturnsError(String description, String expression) {
             val result = evaluateExpression(expression);
             assertThat(result).isInstanceOf(ErrorValue.class);
@@ -715,6 +731,7 @@ class ExpressionCompilerTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when compile expression then returns expected value")
     void whenCompileExpressionThenReturnsExpectedValue(String description, String expression,
             CompiledExpression expected) {
         val actual = evaluateExpression(expression);
@@ -757,6 +774,7 @@ class ExpressionCompilerTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when compile subscription element then returns subscription value")
     void whenCompileSubscriptionElementThenReturnsSubscriptionValue(String description, String expression,
             CompiledExpression expected) {
         val ctx    = subscriptionContext();
@@ -773,6 +791,7 @@ class ExpressionCompilerTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when compile literal expression then returns result")
     void whenCompileLiteralExpressionThenReturnsResult(String description, String expression, Object expected) {
         val actual = evaluateExpression(expression);
         if (expected instanceof Class<?> c)
@@ -866,6 +885,7 @@ class ExpressionCompilerTests {
 
     @MethodSource("constantFoldingCases")
     @ParameterizedTest(name = "constant folding: {0}")
+    @DisplayName("when all literals then constant folds to value")
     void whenAllLiteralsThenConstantFoldsToValue(String description, String expression, Value expected) {
         val compiled = compileExpression(expression);
         assertThat(compiled).as("should constant-fold to Value, not PureOperator").isInstanceOf(Value.class)
@@ -911,6 +931,7 @@ class ExpressionCompilerTests {
 
     @MethodSource("pureOperatorCases")
     @ParameterizedTest(name = "pure operator: {0}")
+    @DisplayName("when contains variable reference then returns pure operator with correct value")
     void whenContainsVariableReferenceThenReturnsPureOperatorWithCorrectValue(String description, String expression,
             Value varValue, Value expected) {
         val ctx      = compilationContext();

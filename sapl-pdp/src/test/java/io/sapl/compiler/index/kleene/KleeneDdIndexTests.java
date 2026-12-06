@@ -143,8 +143,8 @@ class KleeneDdIndexTests {
                         visited.add(predicate);
                         return valuation.get(predicate);
                     })).as("valuation %s", valuation).isEqualTo(matches(expected));
-                    assertThat(visited).doesNotHaveDuplicates();
-                    assertThat(visited.stream().map(order::indexOf).toList()).isSorted();
+                    assertThat(visited).doesNotHaveDuplicates()
+                            .satisfies(v -> assertThat(v.stream().map(order::indexOf).toList()).isSorted());
                 }
             }
         }
@@ -185,8 +185,8 @@ class KleeneDdIndexTests {
         @DisplayName("an empty policy collection is one empty terminal")
         void whenCollectionEmptyThenOneNodeSuffices() {
             val index = KleeneDdIndex.build(List.of(), List.of(), 1);
-            assertThat(index.lookup(ignored -> TRUE)).isEqualTo(matches());
-            assertThat(index.statistics()).isEqualTo(new KleeneDdIndex.Statistics(0, 1, 1));
+            assertThat(index).satisfies(i -> assertThat(i.lookup(ignored -> TRUE)).isEqualTo(matches()),
+                    i -> assertThat(i.statistics()).isEqualTo(new KleeneDdIndex.Statistics(0, 1, 1)));
         }
 
         @Test
@@ -230,8 +230,8 @@ class KleeneDdIndexTests {
             val errorMatches = result.errorMatches();
             assertThatThrownBy(() -> trueMatches.add(3)).isInstanceOf(UnsupportedOperationException.class);
             assertThatThrownBy(() -> errorMatches.add(3)).isInstanceOf(UnsupportedOperationException.class);
-            assertThat(index.lookup(ignored -> FALSE)).isEqualTo(matches(FALSE, ERROR));
-            assertThat(index.lookup(ignored -> TRUE)).isEqualTo(matches(TRUE, ERROR));
+            assertThat(index).satisfies(i -> assertThat(i.lookup(ignored -> FALSE)).isEqualTo(matches(FALSE, ERROR)),
+                    i -> assertThat(i.lookup(ignored -> TRUE)).isEqualTo(matches(TRUE, ERROR)));
         }
 
         @ParameterizedTest(name = "null collection: documents={0}, order={1}")

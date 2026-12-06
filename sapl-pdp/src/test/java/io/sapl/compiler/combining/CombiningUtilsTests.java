@@ -40,8 +40,9 @@ class CombiningUtilsTests {
     class DecisionToOutcome {
 
         @ParameterizedTest(name = "Decision.{0} -> Outcome.{1}")
+        @DisplayName("when concrete decision then maps to corresponding outcome")
         @MethodSource("concreteDecisionCases")
-        void whenConcreteDecision_thenMapsToCorrespondingOutcome(Decision decision, Outcome expected) {
+        void whenConcreteDecisionThenMapsToCorrespondingOutcome(Decision decision, Outcome expected) {
             assertThat(CombiningUtils.decisionToOutcome(decision)).isEqualTo(expected);
         }
 
@@ -51,8 +52,9 @@ class CombiningUtilsTests {
         }
 
         @ParameterizedTest(name = "Decision.{0} throws")
+        @DisplayName("when non concrete decision then throws illegal argument exception")
         @MethodSource("nonConcreteDecisionCases")
-        void whenNonConcreteDecision_thenThrowsIllegalArgumentException(Decision decision) {
+        void whenNonConcreteDecisionThenThrowsIllegalArgumentException(Decision decision) {
             assertThatThrownBy(() -> CombiningUtils.decisionToOutcome(decision))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(CombiningUtils.ERROR_NON_CONCRETE_DECISION.formatted(decision));
@@ -69,25 +71,26 @@ class CombiningUtilsTests {
 
         @Test
         @DisplayName("null left returns right")
-        void whenLeftIsNull_thenReturnsRight() {
+        void whenLeftIsNullThenReturnsRight() {
             assertThat(CombiningUtils.combineOutcomes(null, Outcome.PERMIT)).isEqualTo(Outcome.PERMIT);
         }
 
         @Test
         @DisplayName("null right returns left")
-        void whenRightIsNull_thenReturnsLeft() {
+        void whenRightIsNullThenReturnsLeft() {
             assertThat(CombiningUtils.combineOutcomes(Outcome.DENY, null)).isEqualTo(Outcome.DENY);
         }
 
         @Test
         @DisplayName("both null returns null")
-        void whenBothNull_thenReturnsNull() {
+        void whenBothNullThenReturnsNull() {
             assertThat(CombiningUtils.combineOutcomes(null, null)).isNull();
         }
 
         @ParameterizedTest(name = "combineOutcomes({0}, {1}) = {2}")
+        @DisplayName("when both non null then returns union")
         @MethodSource("unionCases")
-        void whenBothNonNull_thenReturnsUnion(Outcome a, Outcome b, Outcome expected) {
+        void whenBothNonNullThenReturnsUnion(Outcome a, Outcome b, Outcome expected) {
             assertThat(CombiningUtils.combineOutcomes(a, b)).isEqualTo(expected);
         }
 

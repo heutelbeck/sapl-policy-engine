@@ -54,14 +54,15 @@ import static io.sapl.api.model.StreamOperator.mergeAttributeDependencies;
 @UtilityClass
 public class PolicyCompiler {
 
-    static final String ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s.";
-    static final String ERROR_CONSTRAINT_RELATIVE_ACCESSOR                = "%s contains @ or # outside of proper context.";
-    static final String ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "Streaming part of conditions must be TRUE or a StreamOperator, but was: %s. This indicates an implementation bug.";
-    static final String ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s.";
-    static final String ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "StreamVoter in pure applicability context.";
-    static final String ERROR_TRANSFORMATION_RELATIVE_ACCESSOR            = "Transformation contains @ or # outside of proper context.";
-    static final String ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s.";
-    static final String ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "Unexpected applicabilityCondition type. Indicates implementation bug.";
+    static final String        ERROR_ADVICE_STATIC                               = "Advice expression statically evaluates to an error: %s.";
+    public static final String ERROR_ATTEMPT_TO_REDEFINE_VARIABLE_S              = "Policy attempted to redefine variable '%s'.";
+    static final String        ERROR_CONSTRAINT_RELATIVE_ACCESSOR                = "%s contains @ or # outside of proper context.";
+    static final String        ERROR_MUST_BE_TRUE_OR_A_STREAM_OPERATOR_BUT_WAS_S = "Streaming part of conditions must be TRUE or a StreamOperator, but was: %s. This indicates an implementation bug.";
+    static final String        ERROR_OBLIGATIONS_STATIC                          = "Obligation expression statically evaluates to an error: %s.";
+    static final String        ERROR_STREAM_VOTER_IN_PURE_CONTEXT                = "StreamVoter in pure applicability context.";
+    static final String        ERROR_TRANSFORMATION_RELATIVE_ACCESSOR            = "Transformation contains @ or # outside of proper context.";
+    static final String        ERROR_TRANSFORMATION_STATIC                       = "Transformation expression statically evaluates to an error: %s.";
+    static final String        ERROR_UNEXPECTED_IS_APPLICABLE_TYPE               = "Unexpected applicabilityCondition type. Indicates implementation bug.";
 
     /**
      * Compiles a policy AST into an executable compiled policy.
@@ -344,7 +345,7 @@ public class PolicyCompiler {
         @Override
         public VoteResult evaluate(EvaluationContext ctx) {
             // Eval the pure section of the body
-            var applicabilityValue = applicability instanceof PureOperator pure ? pure.evaluate(ctx)
+            val applicabilityValue = applicability instanceof PureOperator pure ? pure.evaluate(ctx)
                     : (Value) applicability;
             if (applicabilityValue instanceof BooleanValue(var applicable) && !applicable) {
                 // If now known to be false -> short circuit to abstain
@@ -375,8 +376,6 @@ public class PolicyCompiler {
             return new VoteResult(constraintsResult.vote(), attributeDependencies);
         }
     }
-
-    public static final String ERROR_ATTEMPT_TO_REDEFINE_VARIABLE_S = "Policy attempted to redefine variable '%s'.";
 
     public record IndexedCompiledCondition(CompiledExpression expression, SourceLocation location, long statementId) {}
 

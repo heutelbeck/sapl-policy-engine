@@ -56,6 +56,7 @@ class IndexPredicateCollisionTests {
             """;
 
     @ParameterizedTest(name = "{0} index selects only the matching document")
+    @DisplayName("when colliding text targets then only the matching document applies")
     @ValueSource(strings = { "NAIVE", "CANONICAL", "SMTDD" })
     void whenCollidingTextTargetsThenOnlyTheMatchingDocumentApplies(String strategy) {
         val compileCtx = SaplTesting.compilationContext();

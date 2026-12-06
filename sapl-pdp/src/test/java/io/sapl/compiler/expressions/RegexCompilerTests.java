@@ -51,6 +51,7 @@ class RegexCompilerTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when literal regex expression then returns expected")
     void whenLiteralRegexExpressionThenReturnsExpected(String description, String expression, Value expected) {
         assertCompilesTo(expression, expected);
     }
@@ -70,12 +71,14 @@ class RegexCompilerTests {
     // @formatter:on
 
     @Test
+    @DisplayName("when invalid regex pattern then throws exception")
     void whenInvalidRegexPatternThenThrowsException() {
         assertThatThrownBy(() -> compileExpression("\"hello\" =~ \"[invalid\""))
                 .isInstanceOf(SaplCompilerException.class);
     }
 
     @Test
+    @DisplayName("when non text pattern then returns error")
     void whenNonTextPatternThenReturnsError() {
         assertCompilesToError("\"hello\" =~ 123");
     }
@@ -84,12 +87,13 @@ class RegexCompilerTests {
     @Timeout(15)
     @DisplayName("a pattern that a backtracking engine takes exponential time for answers in linear time")
     void whenPatternWouldBacktrackCatastrophicallyThenAnswersWithoutDelay() {
-        var input = "1,".repeat(30);
+        val input = "1,".repeat(30);
         assertCompilesTo("\"" + input + "\" =~ \"(.*,){30}P\"", Value.FALSE);
     }
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when regex expression then has expected stratum")
     void whenRegexExpressionThenHasExpectedStratum(String description, String expression, Stratum expected) {
         assertStratumOfCompiledExpression(expression, expected);
     }
@@ -110,6 +114,7 @@ class RegexCompilerTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when regex with variables then evaluates correctly")
     void whenRegexWithVariablesThenEvaluatesCorrectly(String description, String expression,
             Map<String, Value> variables, Value expected) {
         assertEvaluatesTo(expression, variables, expected);
@@ -245,34 +250,36 @@ class RegexCompilerTests {
     }
 
     @Test
+    @DisplayName("when pure regex with invalid subscription pattern then returns error")
     void whenPureRegexWithInvalidSubscriptionPatternThenReturnsError() {
         // Use subscription element so pattern is resolved at runtime
-        var subscription = AuthorizationSubscription.of(Value.NULL, Value.NULL, Value.NULL, Value.of("[invalid"));
-        var evalCtx      = evaluationContext(subscription);
-        var compiled     = compileExpression("\"hello\" =~ environment");
-        assertThat(compiled).isInstanceOf(PureOperator.class);
-        assertThat(((PureOperator) compiled).evaluate(evalCtx)).isInstanceOf(ErrorValue.class);
+        val subscription = AuthorizationSubscription.of(Value.NULL, Value.NULL, Value.NULL, Value.of("[invalid"));
+        val evalCtx      = evaluationContext(subscription);
+        val compiled     = compileExpression("\"hello\" =~ environment");
+        assertThat(compiled).isInstanceOf(PureOperator.class)
+                .satisfies(c -> assertThat(((PureOperator) c).evaluate(evalCtx)).isInstanceOf(ErrorValue.class));
     }
 
     @Test
     @DisplayName("Pure input + literal pattern selects RegexPrecompiledPure with captured matcher")
     void whenPureInputWithLiteralPatternThenProducesPrecompiledRecord() {
-        var compiled = compileExpression("subject =~ \"^a.*\"");
+        val compiled = compileExpression("subject =~ \"^a.*\"");
         assertThat(compiled).isInstanceOf(RegexCompiler.RegexPrecompiledPure.class);
-        var precompiled = (RegexCompiler.RegexPrecompiledPure) compiled;
+        val precompiled = (RegexCompiler.RegexPrecompiledPure) compiled;
         // Pattern is compiled at compile time. Same reference reused per evaluate call.
-        assertThat(precompiled.pattern()).isNotNull().isSameAs(precompiled.pattern())
-                .satisfies(p -> assertThat(p.isMatch("apple")).isEqualTo(new IsMatch(true)))
-                .satisfies(p -> assertThat(p.isMatch("banana")).isEqualTo(new IsMatch(false)));
-        assertThat(precompiled.patternSource()).isEqualTo("^a.*");
+        assertThat(precompiled).satisfies(
+                pre -> assertThat(pre.pattern()).isNotNull().isSameAs(pre.pattern())
+                        .satisfies(p -> assertThat(p.isMatch("apple")).isEqualTo(new IsMatch(true)))
+                        .satisfies(p -> assertThat(p.isMatch("banana")).isEqualTo(new IsMatch(false))),
+                pre -> assertThat(pre.patternSource()).isEqualTo("^a.*"));
     }
 
     @Test
     @DisplayName("Stream input + literal pattern selects RegexPrecompiledStream with captured matcher")
     void whenStreamInputWithLiteralPatternThenProducesPrecompiledRecord() {
-        var compiled = compileExpression("subject.<test.name> =~ \"^a.*\"");
+        val compiled = compileExpression("subject.<test.name> =~ \"^a.*\"");
         assertThat(compiled).isInstanceOf(RegexCompiler.RegexPrecompiledStream.class);
-        var precompiled = (RegexCompiler.RegexPrecompiledStream) compiled;
+        val precompiled = (RegexCompiler.RegexPrecompiledStream) compiled;
         assertThat(precompiled.pattern()).isNotNull().isSameAs(precompiled.pattern())
                 .satisfies(p -> assertThat(p.isMatch("apple")).isEqualTo(new IsMatch(true)))
                 .satisfies(p -> assertThat(p.isMatch("banana")).isEqualTo(new IsMatch(false)));

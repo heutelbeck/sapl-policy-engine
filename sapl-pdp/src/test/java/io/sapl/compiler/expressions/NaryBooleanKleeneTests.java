@@ -25,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.StreamResult;
 import io.sapl.api.model.Unbound;
 import io.sapl.api.model.Value;
@@ -64,7 +65,7 @@ class NaryBooleanKleeneTests {
         @Test
         @DisplayName("a constant error with no dominator yields the error")
         void whenErrorAndTrueThenError() {
-            assertThat(compileExpression(TYPE_ERROR + " && true")).isInstanceOf(io.sapl.api.model.ErrorValue.class);
+            assertThat(compileExpression(TYPE_ERROR + " && true")).isInstanceOf(ErrorValue.class);
         }
     }
 
@@ -83,7 +84,7 @@ class NaryBooleanKleeneTests {
         @Test
         @DisplayName("a pure error with no dominator yields the error")
         void whenPureErrorAndTrueThenError() {
-            assertThat(evaluate("subject && true").value()).isInstanceOf(io.sapl.api.model.ErrorValue.class);
+            assertThat(evaluate("subject && true").value()).isInstanceOf(ErrorValue.class);
         }
     }
 
@@ -92,7 +93,7 @@ class NaryBooleanKleeneTests {
     class StratifiedLazy {
 
         @Test
-        @DisplayName("a stream FALSE dominates a pure error in AND - the pure error must NOT skip the stream tier")
+        @DisplayName("a stream FALSE dominates a pure error in AND: the pure error must NOT skip the stream tier")
         void whenPureErrorAndStreamFalseThenFalse() {
             val value = evaluate("subject && <test.attr>").with("test.attr", Value.FALSE).value();
             assertThat(value).isEqualTo(Value.FALSE);
@@ -109,7 +110,7 @@ class NaryBooleanKleeneTests {
         @DisplayName("a pure error with a stream TRUE in AND yields the error (no dominator)")
         void whenPureErrorAndStreamTrueThenError() {
             val value = evaluate("subject && <test.attr>").with("test.attr", Value.TRUE).value();
-            assertThat(value).isInstanceOf(io.sapl.api.model.ErrorValue.class);
+            assertThat(value).isInstanceOf(ErrorValue.class);
         }
 
         @Test
@@ -148,7 +149,7 @@ class NaryBooleanKleeneTests {
         void whenStreamErrorAndStreamTrueThenError() {
             val value = evaluate("<test.left> & <test.right>").with("test.left", STRING).with("test.right", Value.TRUE)
                     .value();
-            assertThat(value).isInstanceOf(io.sapl.api.model.ErrorValue.class);
+            assertThat(value).isInstanceOf(ErrorValue.class);
         }
     }
 }

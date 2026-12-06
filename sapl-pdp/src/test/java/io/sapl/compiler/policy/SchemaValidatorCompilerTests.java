@@ -33,10 +33,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -45,7 +48,6 @@ import tools.jackson.databind.JsonNode;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.mock;
 import static io.sapl.compiler.policy.SchemaValidatorCompiler.compileValidator;
 import static io.sapl.util.SaplTesting.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +55,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SchemaValidatorCompiler")
+@ExtendWith(MockitoExtension.class)
 class SchemaValidatorCompilerTests {
 
     private static final ObjectValue STRING_SCHEMA  = stringSchema();
@@ -158,6 +161,7 @@ class SchemaValidatorCompilerTests {
         }
 
         @ParameterizedTest(name = "when schema is {0} then throws SaplCompilerException")
+        @DisplayName("when schema not object value then throws compiler exception")
         @MethodSource("nonObjectSchemas")
         void whenSchemaNotObjectValueThenThrowsCompilerException(String description, Value schema) {
             val schemas = List.of(enforcedSchema(SubscriptionElement.SUBJECT, schema));
@@ -209,6 +213,7 @@ class SchemaValidatorCompilerTests {
     class PrecompiledSchemaValidatorTests {
 
         @ParameterizedTest(name = "when element is {0} and matches schema then returns TRUE")
+        @DisplayName("when element matches schema then returns true")
         @EnumSource(SubscriptionElement.class)
         void whenElementMatchesSchemaThenReturnsTrue(SubscriptionElement element) {
             val schemas   = List.of(enforcedSchema(element, STRING_SCHEMA));
@@ -227,6 +232,7 @@ class SchemaValidatorCompilerTests {
         }
 
         @ParameterizedTest(name = "when element is {0} and does not match schema then returns FALSE")
+        @DisplayName("when element does not match schema then returns false")
         @EnumSource(SubscriptionElement.class)
         void whenElementDoesNotMatchSchemaThenReturnsFalse(SubscriptionElement element) {
             val schemas   = List.of(enforcedSchema(element, STRING_SCHEMA));
@@ -249,8 +255,7 @@ class SchemaValidatorCompilerTests {
         void isDependingOnSubscriptionReturnsTrue() {
             val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA));
             val validator = (PureOperator) compileValidator(schemas, compilationContext());
-            assertThat(validator).isNotNull();
-            assertThat(validator.isDependingOnSubscription()).isTrue();
+            assertThat(validator).isNotNull().satisfies(v -> assertThat(v.isDependingOnSubscription()).isTrue());
         }
 
         @Test
@@ -258,8 +263,7 @@ class SchemaValidatorCompilerTests {
         void locationReturnsConfiguredLocation() {
             val schemas   = List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA));
             val validator = (PureOperator) compileValidator(schemas, compilationContext());
-            assertThat(validator).isNotNull();
-            assertThat(validator.location()).isSameAs(TEST_LOCATION);
+            assertThat(validator).isNotNull().satisfies(v -> assertThat(v.location()).isSameAs(TEST_LOCATION));
         }
 
         @Test
@@ -305,6 +309,7 @@ class SchemaValidatorCompilerTests {
     class RefusedPatternTests {
 
         @ParameterizedTest(name = "when schema holds {0} then the document is refused at compile time")
+        @DisplayName("when schema holds pattern refused by the regex engine then throws compiler exception")
         @MethodSource
         void whenSchemaHoldsPatternRefusedByTheRegexEngineThenThrowsCompilerException(String description,
                 String schema) {
@@ -494,8 +499,7 @@ class SchemaValidatorCompilerTests {
             val schemas  = List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA),
                     enforcedSchema(SubscriptionElement.ACTION, STRING_SCHEMA));
             val combined = (PureOperator) compileValidator(schemas, compilationContext());
-            assertThat(combined).isNotNull();
-            assertThat(combined.location()).isSameAs(TEST_LOCATION);
+            assertThat(combined).isNotNull().satisfies(c -> assertThat(c.location()).isSameAs(TEST_LOCATION));
         }
 
         @Test
@@ -504,8 +508,7 @@ class SchemaValidatorCompilerTests {
             val schemas  = List.of(enforcedSchema(SubscriptionElement.SUBJECT, STRING_SCHEMA),
                     enforcedSchema(SubscriptionElement.ACTION, STRING_SCHEMA));
             val combined = (PureOperator) compileValidator(schemas, compilationContext());
-            assertThat(combined).isNotNull();
-            assertThat(combined.isDependingOnSubscription()).isTrue();
+            assertThat(combined).isNotNull().satisfies(c -> assertThat(c.isDependingOnSubscription()).isTrue());
         }
 
         @Test
@@ -621,6 +624,9 @@ class SchemaValidatorCompilerTests {
     @DisplayName("Pre-compilation benefits")
     class PreCompilationTests {
 
+        @Mock
+        private Schema throwingSchema;
+
         @Test
         @DisplayName("when valid schema then pre-compiles without runtime overhead")
         void whenValidSchemaThenPreCompilesWithoutRuntimeOverhead() {
@@ -686,7 +692,6 @@ class SchemaValidatorCompilerTests {
         void whenValidateThrowsAtEvalTimeThenReturnsErrorValue() {
             // A networknt throw on adversarial input must surface as an ErrorValue, not
             // crash the eval path.
-            val throwingSchema = mock(Schema.class);
             when(throwingSchema.validate(any(JsonNode.class)))
                     .thenThrow(new SchemaException(new IllegalStateException("boom")));
             val validator = new PrecompiledSchemaValidator(SubscriptionElement.SUBJECT, STRING_SCHEMA, throwingSchema,

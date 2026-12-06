@@ -379,10 +379,10 @@ class PolicyCompilerTests {
             val vote                  = pureVoter.vote(rincewindContext());
             val authorizationDecision = vote.authorizationDecision();
 
-            assertThat(authorizationDecision.decision()).isEqualTo(Decision.PERMIT);
-            assertThat(authorizationDecision.obligations()).isNotNull().isNotEmpty();
-            assertThat(authorizationDecision.advice()).isNotNull().isNotEmpty();
-            assertThat(authorizationDecision.resource()).isEqualTo(Value.of("classified"));
+            assertThat(authorizationDecision).satisfies(a -> assertThat(a.decision()).isEqualTo(Decision.PERMIT),
+                    a -> assertThat(a.obligations()).isNotNull().isNotEmpty(),
+                    a -> assertThat(a.advice()).isNotNull().isNotEmpty(),
+                    a -> assertThat(a.resource()).isEqualTo(Value.of("classified")));
         }
 
         @Test
@@ -413,8 +413,8 @@ class PolicyCompilerTests {
             val pureVoter             = (PureVoter) voter;
             val vote                  = pureVoter.vote(rincewindContext());
             val authorizationDecision = vote.authorizationDecision();
-            assertThat(authorizationDecision.decision()).isEqualTo(Decision.PERMIT);
-            assertThat(authorizationDecision.obligations()).hasSize(1);
+            assertThat(authorizationDecision).satisfies(a -> assertThat(a.decision()).isEqualTo(Decision.PERMIT),
+                    a -> assertThat(a.obligations()).hasSize(1));
         }
     }
 
@@ -469,9 +469,9 @@ class PolicyCompilerTests {
                 broker.register("patrol.active", Value.TRUE);
                 try (val stream = VoterEvaluator.evaluate(voter, ctx, broker)) {
                     val authz = stream.awaitNext().authorizationDecision();
-                    assertThat(authz.decision()).isEqualTo(Decision.PERMIT);
-                    assertThat(authz.obligations()).isNotNull().isNotEmpty();
-                    assertThat(authz.advice()).isNotNull().isNotEmpty();
+                    assertThat(authz).satisfies(a -> assertThat(a.decision()).isEqualTo(Decision.PERMIT),
+                            a -> assertThat(a.obligations()).isNotNull().isNotEmpty(),
+                            a -> assertThat(a.advice()).isNotNull().isNotEmpty());
                 }
             }
         }
@@ -495,8 +495,8 @@ class PolicyCompilerTests {
                 broker.register("duty.status", Value.of("on_duty"));
                 try (val stream = VoterEvaluator.evaluate(voter, ctx, broker)) {
                     val authz = stream.awaitNext().authorizationDecision();
-                    assertThat(authz.decision()).isEqualTo(Decision.PERMIT);
-                    assertThat(authz.obligations()).isNotNull().isNotEmpty();
+                    assertThat(authz).satisfies(a -> assertThat(a.decision()).isEqualTo(Decision.PERMIT),
+                            a -> assertThat(a.obligations()).isNotNull().isNotEmpty());
                 }
             }
         }
@@ -521,8 +521,8 @@ class PolicyCompilerTests {
                 broker.register("audit.guild", Value.of("logged"));
                 try (val stream = VoterEvaluator.evaluate(voter, ctx, broker)) {
                     val authz = stream.awaitNext().authorizationDecision();
-                    assertThat(authz.decision()).isEqualTo(Decision.PERMIT);
-                    assertThat(authz.obligations()).isNotNull().isNotEmpty();
+                    assertThat(authz).satisfies(a -> assertThat(a.decision()).isEqualTo(Decision.PERMIT),
+                            a -> assertThat(a.obligations()).isNotNull().isNotEmpty());
                 }
             }
         }
@@ -632,9 +632,8 @@ class PolicyCompilerTests {
             val pureVoter             = (PureVoter) voter;
             val vote                  = pureVoter.vote(ctx);
             val authorizationDecision = vote.authorizationDecision();
-            assertThat(authorizationDecision.decision()).isEqualTo(Decision.PERMIT);
-            assertThat(authorizationDecision.obligations()).isNotEmpty();
-            assertThat(authorizationDecision.advice()).isNotEmpty();
+            assertThat(authorizationDecision).satisfies(a -> assertThat(a.decision()).isEqualTo(Decision.PERMIT),
+                    a -> assertThat(a.obligations()).isNotEmpty(), a -> assertThat(a.advice()).isNotEmpty());
         }
 
         @Test
@@ -742,8 +741,8 @@ class PolicyCompilerTests {
             val pureVoter             = (PureVoter) voter;
             val vote                  = pureVoter.vote(ctx);
             val authorizationDecision = vote.authorizationDecision();
-            assertThat(authorizationDecision.decision()).isEqualTo(Decision.PERMIT);
-            assertThat(authorizationDecision.resource()).isNotNull().isNotInstanceOf(UndefinedValue.class);
+            assertThat(authorizationDecision).satisfies(a -> assertThat(a.decision()).isEqualTo(Decision.PERMIT),
+                    a -> assertThat(a.resource()).isNotNull().isNotInstanceOf(UndefinedValue.class));
         }
     }
 
@@ -799,8 +798,8 @@ class PolicyCompilerTests {
 
             val vote                  = (Vote) voter;
             val authorizationDecision = vote.authorizationDecision();
-            assertThat(authorizationDecision.decision()).isEqualTo(Decision.PERMIT);
-            assertThat(authorizationDecision.obligations()).isNotEmpty();
+            assertThat(authorizationDecision).satisfies(a -> assertThat(a.decision()).isEqualTo(Decision.PERMIT),
+                    a -> assertThat(a.obligations()).isNotEmpty());
         }
 
         @Test
@@ -927,8 +926,8 @@ class PolicyCompilerTests {
                 broker.register("coven.audit", Value.of("recorded"));
                 try (val stream = VoterEvaluator.evaluate(voter, ctx, broker)) {
                     val authz = stream.awaitNext().authorizationDecision();
-                    assertThat(authz.decision()).isEqualTo(Decision.PERMIT);
-                    assertThat(authz.advice()).contains(Value.of(99));
+                    assertThat(authz).satisfies(a -> assertThat(a.decision()).isEqualTo(Decision.PERMIT),
+                            a -> assertThat(a.advice()).contains(Value.of(99)));
                 }
             }
         }

@@ -37,6 +37,7 @@ class ComparisonOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when equals then returns expected")
     void whenEqualsThenReturnsExpected(String description, Value a, Value b, Value expected) {
         val actual = ComparisonOperators.equals(a, b);
         assertThat(actual).isEqualTo(expected);
@@ -80,6 +81,7 @@ class ComparisonOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when not equals then returns expected")
     void whenNotEqualsThenReturnsExpected(String description, Value a, Value b, Value expected) {
         val actual = ComparisonOperators.notEquals(a, b);
         assertThat(actual).isEqualTo(expected);
@@ -104,6 +106,7 @@ class ComparisonOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when is contained in then returns expected")
     void whenIsContainedInThenReturnsExpected(String description, Value needle, Value haystack, Value expected) {
         val actual = ComparisonOperators.isContainedIn(needle, haystack, null);
         assertThat(actual).isEqualTo(expected);
@@ -148,6 +151,7 @@ class ComparisonOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when is contained in with invalid types then returns error")
     void whenIsContainedInWithInvalidTypesThenReturnsError(String description, Value needle, Value haystack) {
         val actual = ComparisonOperators.isContainedIn(needle, haystack, null);
         assertThat(actual).isInstanceOf(ErrorValue.class);

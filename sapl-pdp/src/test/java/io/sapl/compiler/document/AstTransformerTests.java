@@ -192,8 +192,8 @@ class AstTransformerTests {
                 String expectedMessage) {
             val document = DocumentCompiler.parseDocument(definition);
 
-            assertThat(document.isInvalid()).isTrue();
-            assertThat(document.errorMessage()).contains(expectedMessage);
+            assertThat(document).satisfies(d -> assertThat(d.isInvalid()).isTrue(),
+                    d -> assertThat(d.errorMessage()).contains(expectedMessage));
         }
 
         static Stream<Arguments> refusedUseSites() {

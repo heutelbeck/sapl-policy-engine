@@ -110,7 +110,7 @@ public class SemanticVariableOrder {
         val groupsByOperandHash          = new HashMap<Long, EqualityGroup>();
         val ungroupablePredicateFormulas = new HashMap<IndexPredicate, List<Integer>>();
 
-        // Phase 1: classify each predicate into its equality group or ungroupable
+        // Classify each predicate into its equality group or as ungroupable.
         for (var formulaIndex = 0; formulaIndex < formulaPredicates.size(); formulaIndex++) {
             for (val predicate : formulaPredicates.get(formulaIndex)) {
                 if (nonGroupablePredicates.contains(predicate)
@@ -120,7 +120,8 @@ public class SemanticVariableOrder {
             }
         }
 
-        // Phase 2: keep groups with 2+ distinct constants, push small groups back
+        // Keep groups with at least two distinct constants. Push smaller groups back
+        // to the ungroupable predicates.
         val equalityGroups = pruneSmallGroups(groupsByOperandHash, formulaPredicates, ungroupablePredicateFormulas);
         equalityGroups.sort(Comparator.comparingInt(EqualityGroup::constantCount).reversed());
 

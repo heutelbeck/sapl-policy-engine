@@ -36,7 +36,7 @@ import static io.sapl.compiler.index.smtdd.SmtddTestFixtures.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@DisplayName("SmtddBuilder - diagram construction")
+@DisplayName("SmtddBuilder: diagram construction")
 class SmtddBuilderTests {
 
     @Nested
@@ -171,8 +171,8 @@ class SmtddBuilderTests {
             val expressions = List.<BooleanExpression>of(new Constant(true));
 
             val root = buildSmtdd(expressions);
-            assertThat(root).isInstanceOf(Terminal.class);
-            assertThat(((Terminal) root).matched().get(0)).isTrue();
+            assertThat(root).isInstanceOf(Terminal.class)
+                    .satisfies(r -> assertThat(((Terminal) r).matched().get(0)).isTrue());
         }
 
         @Test

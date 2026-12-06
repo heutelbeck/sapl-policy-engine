@@ -19,6 +19,7 @@ package io.sapl.compiler.document;
 
 import io.sapl.api.model.SourceLocation;
 import io.sapl.ast.*;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,9 +42,10 @@ class BooleanOperatorAstTransformationTests {
     class BinaryOperands {
 
         @ParameterizedTest(name = "{0} -> {1}")
+        @DisplayName("when two operands then binary operator with correct type")
         @MethodSource
         void whenTwoOperandsThenBinaryOperatorWithCorrectType(String expr, BinaryOperatorType expectedType) {
-            var ast = parseExpression(expr);
+            val ast = parseExpression(expr);
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class,
                     bin -> assertThat(bin.op()).isEqualTo(expectedType));
         }
@@ -63,7 +65,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a && b && c -> Conjunction(isEager=false)")
         void whenThreeLazyAndThenLazyConjunction() {
-            var ast = parseExpression("true && false && true");
+            val ast = parseExpression("true && false && true");
             assertThat(ast).isInstanceOfSatisfying(Conjunction.class, c -> {
                 assertThat(c.operands()).hasSize(3);
                 assertThat(c.isEager()).isFalse();
@@ -73,7 +75,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a & b & c -> Conjunction(isEager=true)")
         void whenThreeEagerAndThenEagerConjunction() {
-            var ast = parseExpression("true & false & true");
+            val ast = parseExpression("true & false & true");
             assertThat(ast).isInstanceOfSatisfying(Conjunction.class, c -> {
                 assertThat(c.operands()).hasSize(3);
                 assertThat(c.isEager()).isTrue();
@@ -83,7 +85,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a || b || c -> Disjunction(isEager=false)")
         void whenThreeLazyOrThenLazyDisjunction() {
-            var ast = parseExpression("true || false || true");
+            val ast = parseExpression("true || false || true");
             assertThat(ast).isInstanceOfSatisfying(Disjunction.class, d -> {
                 assertThat(d.operands()).hasSize(3);
                 assertThat(d.isEager()).isFalse();
@@ -93,7 +95,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a | b | c -> Disjunction(isEager=true)")
         void whenThreeEagerOrThenEagerDisjunction() {
-            var ast = parseExpression("true | false | true");
+            val ast = parseExpression("true | false | true");
             assertThat(ast).isInstanceOfSatisfying(Disjunction.class, d -> {
                 assertThat(d.operands()).hasSize(3);
                 assertThat(d.isEager()).isTrue();
@@ -106,9 +108,10 @@ class BooleanOperatorAstTransformationTests {
     class VaryingLengths {
 
         @ParameterizedTest(name = "&&: {0} operands")
+        @DisplayName("when multiple lazy and then lazy conjunction with correct size")
         @MethodSource
         void whenMultipleLazyAndThenLazyConjunctionWithCorrectSize(String expr, int expectedSize) {
-            var ast = parseExpression(expr);
+            val ast = parseExpression(expr);
             assertThat(ast).isInstanceOfSatisfying(Conjunction.class, c -> {
                 assertThat(c.operands()).hasSize(expectedSize);
                 assertThat(c.isEager()).isFalse();
@@ -121,9 +124,10 @@ class BooleanOperatorAstTransformationTests {
         }
 
         @ParameterizedTest(name = "&: {0} operands")
+        @DisplayName("when multiple eager and then eager conjunction with correct size")
         @MethodSource
         void whenMultipleEagerAndThenEagerConjunctionWithCorrectSize(String expr, int expectedSize) {
-            var ast = parseExpression(expr);
+            val ast = parseExpression(expr);
             assertThat(ast).isInstanceOfSatisfying(Conjunction.class, c -> {
                 assertThat(c.operands()).hasSize(expectedSize);
                 assertThat(c.isEager()).isTrue();
@@ -136,9 +140,10 @@ class BooleanOperatorAstTransformationTests {
         }
 
         @ParameterizedTest(name = "||: {0} operands")
+        @DisplayName("when multiple lazy or then lazy disjunction with correct size")
         @MethodSource
         void whenMultipleLazyOrThenLazyDisjunctionWithCorrectSize(String expr, int expectedSize) {
-            var ast = parseExpression(expr);
+            val ast = parseExpression(expr);
             assertThat(ast).isInstanceOfSatisfying(Disjunction.class, d -> {
                 assertThat(d.operands()).hasSize(expectedSize);
                 assertThat(d.isEager()).isFalse();
@@ -151,9 +156,10 @@ class BooleanOperatorAstTransformationTests {
         }
 
         @ParameterizedTest(name = "|: {0} operands")
+        @DisplayName("when multiple eager or then eager disjunction with correct size")
         @MethodSource
         void whenMultipleEagerOrThenEagerDisjunctionWithCorrectSize(String expr, int expectedSize) {
-            var ast = parseExpression(expr);
+            val ast = parseExpression(expr);
             assertThat(ast).isInstanceOfSatisfying(Disjunction.class, d -> {
                 assertThat(d.operands()).hasSize(expectedSize);
                 assertThat(d.isEager()).isTrue();
@@ -171,9 +177,9 @@ class BooleanOperatorAstTransformationTests {
     class PrecedenceWithoutParens {
 
         @Test
-        @DisplayName("a & b && c & d -> LAZY_AND(EAGER_AND, EAGER_AND) - & binds tighter than &&")
+        @DisplayName("a & b && c & d -> LAZY_AND(EAGER_AND, EAGER_AND): & binds tighter than &&")
         void whenEagerAndWithinLazyAndThenCorrectPrecedence() {
-            var ast = parseExpression("true & false && true & false");
+            val ast = parseExpression("true & false && true & false");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, bin -> {
                 assertThat(bin.op()).isEqualTo(BinaryOperatorType.LAZY_AND);
                 assertThat(bin.left()).isInstanceOfSatisfying(BinaryOperator.class,
@@ -184,9 +190,9 @@ class BooleanOperatorAstTransformationTests {
         }
 
         @Test
-        @DisplayName("a | b || c | d -> LAZY_OR(EAGER_OR, EAGER_OR) - | binds tighter than ||")
+        @DisplayName("a | b || c | d -> LAZY_OR(EAGER_OR, EAGER_OR): | binds tighter than ||")
         void whenEagerOrWithinLazyOrThenCorrectPrecedence() {
-            var ast = parseExpression("true | false || true | false");
+            val ast = parseExpression("true | false || true | false");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, bin -> {
                 assertThat(bin.op()).isEqualTo(BinaryOperatorType.LAZY_OR);
                 assertThat(bin.left()).isInstanceOfSatisfying(BinaryOperator.class,
@@ -197,9 +203,9 @@ class BooleanOperatorAstTransformationTests {
         }
 
         @Test
-        @DisplayName("a && b || c && d -> LAZY_OR(LAZY_AND, LAZY_AND) - && binds tighter than ||")
+        @DisplayName("a && b || c && d -> LAZY_OR(LAZY_AND, LAZY_AND): && binds tighter than ||")
         void whenLazyAndWithinLazyOrThenCorrectPrecedence() {
-            var ast = parseExpression("true && false || true && false");
+            val ast = parseExpression("true && false || true && false");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, bin -> {
                 assertThat(bin.op()).isEqualTo(BinaryOperatorType.LAZY_OR);
                 assertThat(bin.left()).isInstanceOfSatisfying(BinaryOperator.class,
@@ -210,9 +216,9 @@ class BooleanOperatorAstTransformationTests {
         }
 
         @Test
-        @DisplayName("a & b | c & d -> EAGER_OR(EAGER_AND, EAGER_AND) - & binds tighter than |")
+        @DisplayName("a & b | c & d -> EAGER_OR(EAGER_AND, EAGER_AND): & binds tighter than |")
         void whenEagerAndWithinEagerOrThenCorrectPrecedence() {
-            var ast = parseExpression("true & false | true & false");
+            val ast = parseExpression("true & false | true & false");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, bin -> {
                 assertThat(bin.op()).isEqualTo(BinaryOperatorType.EAGER_OR);
                 assertThat(bin.left()).isInstanceOfSatisfying(BinaryOperator.class,
@@ -229,7 +235,7 @@ class BooleanOperatorAstTransformationTests {
             // && next: each || operand is a single | expression (no && here)
             // | next: each side splits into two | operands
             // & highest: each | operand is an & expression
-            var ast = parseExpression("true & false | true & false || true & false | true & false");
+            val ast = parseExpression("true & false | true & false || true & false | true & false");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, lazyOr -> {
                 assertThat(lazyOr.op()).isEqualTo(BinaryOperatorType.LAZY_OR);
                 assertThat(lazyOr.left()).isInstanceOfSatisfying(BinaryOperator.class, leftEagerOr -> {
@@ -252,7 +258,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a & b & c && d & e & f -> LAZY_AND(Conjunction(eager,3), Conjunction(eager,3))")
         void whenNaryEagerAndWithinLazyAndThenCorrectPrecedence() {
-            var ast = parseExpression("true & false & true && true & false & true");
+            val ast = parseExpression("true & false & true && true & false & true");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, bin -> {
                 assertThat(bin.op()).isEqualTo(BinaryOperatorType.LAZY_AND);
                 assertThat(bin.left()).isInstanceOfSatisfying(Conjunction.class, left -> {
@@ -269,7 +275,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a | b | c || d | e | f -> LAZY_OR(Disjunction(eager,3), Disjunction(eager,3))")
         void whenNaryEagerOrWithinLazyOrThenCorrectPrecedence() {
-            var ast = parseExpression("true | false | true || true | false | true");
+            val ast = parseExpression("true | false | true || true | false | true");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, bin -> {
                 assertThat(bin.op()).isEqualTo(BinaryOperatorType.LAZY_OR);
                 assertThat(bin.left()).isInstanceOfSatisfying(Disjunction.class, left -> {
@@ -286,7 +292,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a & b & c | d & e & f -> EAGER_OR(Conjunction(eager,3), Conjunction(eager,3))")
         void whenNaryEagerAndWithinEagerOrThenCorrectPrecedence() {
-            var ast = parseExpression("true & false & true | true & false & true");
+            val ast = parseExpression("true & false & true | true & false & true");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, bin -> {
                 assertThat(bin.op()).isEqualTo(BinaryOperatorType.EAGER_OR);
                 assertThat(bin.left()).isInstanceOfSatisfying(Conjunction.class, left -> {
@@ -303,7 +309,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a && b && c || d && e && f -> LAZY_OR(Conjunction(lazy,3), Conjunction(lazy,3))")
         void whenNaryLazyAndWithinLazyOrThenCorrectPrecedence() {
-            var ast = parseExpression("true && false && true || true && false && true");
+            val ast = parseExpression("true && false && true || true && false && true");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, bin -> {
                 assertThat(bin.op()).isEqualTo(BinaryOperatorType.LAZY_OR);
                 assertThat(bin.left()).isInstanceOfSatisfying(Conjunction.class, left -> {
@@ -325,15 +331,15 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("(a & b) produces EAGER_AND directly without wrapper")
         void whenParenthesizedEagerAndThenNoWrapper() {
-            var ast = parseExpression("(true & false)");
+            val ast = parseExpression("(true & false)");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class,
                     bin -> assertThat(bin.op()).isEqualTo(BinaryOperatorType.EAGER_AND));
         }
 
         @Test
-        @DisplayName("(a & b) & c -> EAGER_AND(EAGER_AND, c) - parens prevent 3-way flattening")
+        @DisplayName("(a & b) & c -> EAGER_AND(EAGER_AND, c): parens prevent 3-way flattening")
         void whenParensPreventFlatteningThenBinaryNotConjunction() {
-            var ast = parseExpression("(true & false) & true");
+            val ast = parseExpression("(true & false) & true");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, bin -> {
                 assertThat(bin.op()).isEqualTo(BinaryOperatorType.EAGER_AND);
                 assertThat(bin.left()).isInstanceOfSatisfying(BinaryOperator.class,
@@ -342,9 +348,9 @@ class BooleanOperatorAstTransformationTests {
         }
 
         @Test
-        @DisplayName("(a || b) & (c || d) -> EAGER_AND of two LAZY_OR - parens override precedence")
+        @DisplayName("(a || b) & (c || d) -> EAGER_AND of two LAZY_OR: parens override precedence")
         void whenParensOverridePrecedenceThenCorrectNesting() {
-            var ast = parseExpression("(true || false) & (true || false)");
+            val ast = parseExpression("(true || false) & (true || false)");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class, bin -> {
                 assertThat(bin.op()).isEqualTo(BinaryOperatorType.EAGER_AND);
                 assertThat(bin.left()).isInstanceOfSatisfying(BinaryOperator.class,
@@ -362,7 +368,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("Single operand is not wrapped in boolean node")
         void whenSingleOperandThenNoWrapping() {
-            var ast = parseExpression("true");
+            val ast = parseExpression("true");
             assertThat(ast).isNotInstanceOf(BinaryOperator.class).isNotInstanceOf(Conjunction.class)
                     .isNotInstanceOf(Disjunction.class);
         }
@@ -375,7 +381,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a & b && c & d && e & f -> Conjunction(lazy, 3) where each operand is EAGER_AND")
         void whenNaryLazyAndOfBinaryEagerAndThenCorrectStructure() {
-            var ast = parseExpression("true & false && true & false && true & false");
+            val ast = parseExpression("true & false && true & false && true & false");
             assertThat(ast).isInstanceOfSatisfying(Conjunction.class, c -> {
                 assertThat(c.operands()).hasSize(3);
                 assertThat(c.isEager()).isFalse();
@@ -388,7 +394,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a | b || c | d || e | f -> Disjunction(lazy, 3) where each operand is EAGER_OR")
         void whenNaryLazyOrOfBinaryEagerOrThenCorrectStructure() {
-            var ast = parseExpression("true | false || true | false || true | false");
+            val ast = parseExpression("true | false || true | false || true | false");
             assertThat(ast).isInstanceOfSatisfying(Disjunction.class, d -> {
                 assertThat(d.operands()).hasSize(3);
                 assertThat(d.isEager()).isFalse();
@@ -401,7 +407,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a & b & c | d & e & f | g & h & i -> Disjunction(eager, 3) with Conjunction(eager, 3) children")
         void whenNaryEagerOrOfNaryEagerAndThenCorrectStructure() {
-            var ast = parseExpression("true & false & true | true & false & true | true & false & true");
+            val ast = parseExpression("true & false & true | true & false & true | true & false & true");
             assertThat(ast).isInstanceOfSatisfying(Disjunction.class, d -> {
                 assertThat(d.operands()).hasSize(3);
                 assertThat(d.isEager()).isTrue();
@@ -416,7 +422,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a && b && c || d && e && f || g && h && i -> Disjunction(lazy, 3) with Conjunction(lazy, 3) children")
         void whenNaryLazyOrOfNaryLazyAndThenCorrectStructure() {
-            var ast = parseExpression("true && false && true || true && false && true || true && false && true");
+            val ast = parseExpression("true && false && true || true && false && true || true && false && true");
             assertThat(ast).isInstanceOfSatisfying(Disjunction.class, d -> {
                 assertThat(d.operands()).hasSize(3);
                 assertThat(d.isEager()).isFalse();
@@ -431,7 +437,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a & b & c && d & e & f && g & h & i -> Conjunction(lazy, 3) with Conjunction(eager, 3) children")
         void whenNaryLazyAndOfNaryEagerAndThenCorrectStructure() {
-            var ast = parseExpression("true & false & true && true & false & true && true & false & true");
+            val ast = parseExpression("true & false & true && true & false & true && true & false & true");
             assertThat(ast).isInstanceOfSatisfying(Conjunction.class, c -> {
                 assertThat(c.operands()).hasSize(3);
                 assertThat(c.isEager()).isFalse();
@@ -446,7 +452,7 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("a | b | c || d | e | f || g | h | i -> Disjunction(lazy, 3) with Disjunction(eager, 3) children")
         void whenNaryLazyOrOfNaryEagerOrThenCorrectStructure() {
-            var ast = parseExpression("true | false | true || true | false | true || true | false | true");
+            val ast = parseExpression("true | false | true || true | false | true || true | false | true");
             assertThat(ast).isInstanceOfSatisfying(Disjunction.class, d -> {
                 assertThat(d.operands()).hasSize(3);
                 assertThat(d.isEager()).isFalse();
@@ -464,9 +470,10 @@ class BooleanOperatorAstTransformationTests {
     class NegationNormalization {
 
         @ParameterizedTest(name = "!({0}) normalizes to {1}")
+        @DisplayName("when negated comparison then flipped")
         @MethodSource
         void whenNegatedComparisonThenFlipped(String inner, BinaryOperatorType expectedOp) {
-            var ast = parseExpression("!(" + inner + ")");
+            val ast = parseExpression("!(" + inner + ")");
             assertThat(ast).isInstanceOfSatisfying(BinaryOperator.class,
                     bin -> assertThat(bin.op()).isEqualTo(expectedOp));
         }
@@ -496,15 +503,16 @@ class BooleanOperatorAstTransformationTests {
         @Test
         @DisplayName("!!!a normalizes to !a")
         void whenTripleNegationThenSingleNot() {
-            var ast = parseExpression("!!!a");
+            val ast = parseExpression("!!!a");
             assertThat(ast).isInstanceOfSatisfying(UnaryOperator.class,
                     u -> assertThat(u.op()).isEqualTo(UnaryOperatorType.NOT));
         }
 
         @ParameterizedTest(name = "!({0}) is unchanged")
+        @DisplayName("when negated non negatable then unchanged")
         @ValueSource(strings = { "a + b", "a in b" })
         void whenNegatedNonNegatableThenUnchanged(String inner) {
-            var ast = parseExpression("!(" + inner + ")");
+            val ast = parseExpression("!(" + inner + ")");
             assertThat(ast).isInstanceOfSatisfying(UnaryOperator.class,
                     u -> assertThat(u.op()).isEqualTo(UnaryOperatorType.NOT));
         }

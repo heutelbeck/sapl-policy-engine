@@ -78,7 +78,7 @@ class UnanimousVoteCombinerTests {
 
     static Vote permitVoteWithObligations(String name, Value... obligations) {
         val obligationsArray = ArrayValue.builder();
-        for (var o : obligations) {
+        for (val o : obligations) {
             obligationsArray.add(o);
         }
         return Vote.of(Decision.PERMIT, obligationsArray.build(), Value.EMPTY_ARRAY, Value.UNDEFINED,
@@ -87,7 +87,7 @@ class UnanimousVoteCombinerTests {
 
     static Vote permitVoteWithAdvice(String name, Value... advice) {
         val adviceArray = ArrayValue.builder();
-        for (var a : advice) {
+        for (val a : advice) {
             adviceArray.add(a);
         }
         return Vote.of(Decision.PERMIT, Value.EMPTY_ARRAY, adviceArray.build(), Value.UNDEFINED,
@@ -106,7 +106,7 @@ class UnanimousVoteCombinerTests {
 
     static Vote denyVoteWithObligations(String name, Value... obligations) {
         val obligationsArray = ArrayValue.builder();
-        for (var o : obligations) {
+        for (val o : obligations) {
             obligationsArray.add(o);
         }
         return Vote.of(Decision.DENY, obligationsArray.build(), Value.EMPTY_ARRAY, Value.UNDEFINED,
@@ -120,7 +120,7 @@ class UnanimousVoteCombinerTests {
 
     static Vote suspendVoteWithObligations(String name, Value... obligations) {
         val obligationsArray = ArrayValue.builder();
-        for (var o : obligations) {
+        for (val o : obligations) {
             obligationsArray.add(o);
         }
         return Vote.of(Decision.SUSPEND, obligationsArray.build(), Value.EMPTY_ARRAY, Value.UNDEFINED,
@@ -144,11 +144,10 @@ class UnanimousVoteCombinerTests {
         void preservesStateAndWrapsAsContributingVote() {
             val vote        = permitVote("policy-1");
             val accumulator = UnanimousVoteCombiner.accumulatorVoteFrom(vote, TEST_METADATA);
-            assertThat(accumulator).satisfies(acc -> {
-                assertThat(acc.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
-                assertThat(acc.outcome()).isEqualTo(Outcome.PERMIT);
-                assertThat(acc.contributingVotes()).hasSize(1).first().isSameAs(vote);
-            });
+            assertThat(accumulator).satisfies(
+                    a -> assertThat(a.authorizationDecision().decision()).isEqualTo(Decision.PERMIT),
+                    a -> assertThat(a.outcome()).isEqualTo(Outcome.PERMIT),
+                    a -> assertThat(a.contributingVotes()).hasSize(1).first().isSameAs(vote));
         }
 
         @Test
@@ -162,7 +161,7 @@ class UnanimousVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineVotes pairwise - normal mode")
+    @DisplayName("combineVotes pairwise: normal mode")
     class CombineVotesPairwiseNormalModeTests {
 
         static Stream<Arguments> pairwiseCombinationDecisionTable() {
@@ -239,7 +238,7 @@ class UnanimousVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineVotes - constraint merging (normal mode)")
+    @DisplayName("combineVotes: constraint merging (normal mode)")
     class CombineVotesConstraintMergingTests {
 
         @Test
@@ -250,8 +249,9 @@ class UnanimousVoteCombinerTests {
             val acc    = UnanimousVoteCombiner.accumulatorVoteFrom(permitVoteWithObligations("p1", ob1), TEST_METADATA);
             val result = UnanimousVoteCombiner.combineVotes(acc, permitVoteWithObligations("p2", ob2), TEST_METADATA,
                     false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
-            assertThat(result.authorizationDecision().obligations().size()).isEqualTo(2);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.PERMIT),
+                    r -> assertThat(r.authorizationDecision().obligations().size()).isEqualTo(2));
         }
 
         @Test
@@ -262,8 +262,9 @@ class UnanimousVoteCombinerTests {
             val acc    = UnanimousVoteCombiner.accumulatorVoteFrom(permitVoteWithAdvice("p1", adv1), TEST_METADATA);
             val result = UnanimousVoteCombiner.combineVotes(acc, permitVoteWithAdvice("p2", adv2), TEST_METADATA,
                     false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
-            assertThat(result.authorizationDecision().advice().size()).isEqualTo(2);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.PERMIT),
+                    r -> assertThat(r.authorizationDecision().advice().size()).isEqualTo(2));
         }
 
         @Test
@@ -295,9 +296,10 @@ class UnanimousVoteCombinerTests {
                     TEST_METADATA);
             val result    = UnanimousVoteCombiner.combineVotes(acc, permitVoteWithResource("p2", resource2),
                     TEST_METADATA, false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-            assertThat(result.errors()).hasSize(1).first().satisfies(
-                    e -> assertThat(e.message()).isEqualTo(UnanimousVoteCombiner.ERROR_TRANSFORMATION_UNCERTAINTY));
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    r -> assertThat(r.errors()).hasSize(1).first().satisfies(e -> assertThat(e.message())
+                            .isEqualTo(UnanimousVoteCombiner.ERROR_TRANSFORMATION_UNCERTAINTY)));
         }
 
         @Test
@@ -320,13 +322,14 @@ class UnanimousVoteCombinerTests {
                     TEST_METADATA);
             val result   = UnanimousVoteCombiner.combineVotes(acc, permitVoteWithResource("p2", resource),
                     TEST_METADATA, false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
-            assertThat(result.authorizationDecision().resource()).isEqualTo(resource);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.PERMIT),
+                    r -> assertThat(r.authorizationDecision().resource()).isEqualTo(resource));
         }
     }
 
     @Nested
-    @DisplayName("combineVotes - strict mode")
+    @DisplayName("combineVotes: strict mode")
     class CombineVotesStrictModeTests {
 
         @Test
@@ -342,8 +345,9 @@ class UnanimousVoteCombinerTests {
         void differentDecisionsReturnIndeterminate() {
             val acc    = UnanimousVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = UnanimousVoteCombiner.combineVotes(acc, denyVote("p2"), TEST_METADATA, true);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-            assertThat(result.outcome()).isEqualTo(Outcome.PERMIT_OR_DENY);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    r -> assertThat(r.outcome()).isEqualTo(Outcome.PERMIT_OR_DENY));
         }
 
         @Test
@@ -354,8 +358,9 @@ class UnanimousVoteCombinerTests {
             val acc    = UnanimousVoteCombiner.accumulatorVoteFrom(permitVoteWithObligations("p1", ob1), TEST_METADATA);
             val result = UnanimousVoteCombiner.combineVotes(acc, permitVoteWithObligations("p2", ob2), TEST_METADATA,
                     true);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-            assertThat(result.outcome()).isEqualTo(Outcome.PERMIT);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    r -> assertThat(r.outcome()).isEqualTo(Outcome.PERMIT));
         }
 
         @Test
@@ -400,21 +405,23 @@ class UnanimousVoteCombinerTests {
             val vote2    = Vote.of(Decision.PERMIT, ob, adv, resource, testMetadata("p2", Outcome.PERMIT));
             val acc      = UnanimousVoteCombiner.accumulatorVoteFrom(vote1, TEST_METADATA);
             val result   = UnanimousVoteCombiner.combineVotes(acc, vote2, TEST_METADATA, true);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
-            assertThat(result.authorizationDecision().obligations()).isEqualTo(ob);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.PERMIT),
+                    r -> assertThat(r.authorizationDecision().obligations()).isEqualTo(ob));
         }
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - basic scenarios")
+    @DisplayName("combineMultipleVotes: basic scenarios")
     class CombineMultipleBasicTests {
 
         @Test
         @DisplayName("empty list returns NOT_APPLICABLE")
         void whenEmptyListThenReturnsNotApplicable() {
             val result = UnanimousVoteCombiner.combineMultipleVotes(List.of(), TEST_METADATA, false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.NOT_APPLICABLE);
-            assertThat(result.contributingVotes()).isEmpty();
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.NOT_APPLICABLE),
+                    r -> assertThat(r.contributingVotes()).isEmpty());
         }
 
         @Test
@@ -434,7 +441,7 @@ class UnanimousVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - agreement scenarios (normal mode)")
+    @DisplayName("combineMultipleVotes: agreement scenarios (normal mode)")
     class CombineMultipleAgreementTests {
 
         @Test
@@ -444,8 +451,9 @@ class UnanimousVoteCombinerTests {
             val ob2    = Value.of("{\"action\":\"notify\"}");
             val votes  = List.of(permitVoteWithObligations("p1", ob1), permitVoteWithObligations("p2", ob2));
             val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
-            assertThat(result.authorizationDecision().obligations().size()).isEqualTo(2);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.PERMIT),
+                    r -> assertThat(r.authorizationDecision().obligations().size()).isEqualTo(2));
         }
 
         @Test
@@ -455,8 +463,8 @@ class UnanimousVoteCombinerTests {
             val ob2    = Value.of("{\"action\":\"notify\"}");
             val votes  = List.of(denyVoteWithObligations("p1", ob1), denyVoteWithObligations("p2", ob2));
             val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.DENY);
-            assertThat(result.authorizationDecision().obligations().size()).isEqualTo(2);
+            assertThat(result).satisfies(r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.DENY),
+                    r -> assertThat(r.authorizationDecision().obligations().size()).isEqualTo(2));
         }
 
         @Test
@@ -469,7 +477,7 @@ class UnanimousVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - disagreement scenarios")
+    @DisplayName("combineMultipleVotes: disagreement scenarios")
     class CombineMultipleDisagreementTests {
 
         @Test
@@ -477,8 +485,9 @@ class UnanimousVoteCombinerTests {
         void whenPermitAndDenyThenReturnsIndeterminate() {
             val votes  = List.of(permitVote("p1"), denyVote("p2"));
             val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, false);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-            assertThat(result.outcome()).isEqualTo(Outcome.PERMIT_OR_DENY);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    r -> assertThat(r.outcome()).isEqualTo(Outcome.PERMIT_OR_DENY));
         }
 
         @Test
@@ -501,7 +510,7 @@ class UnanimousVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - strict mode")
+    @DisplayName("combineMultipleVotes: strict mode")
     class CombineMultipleStrictModeTests {
 
         @Test
@@ -528,13 +537,14 @@ class UnanimousVoteCombinerTests {
             val ob     = Value.of("{\"action\":\"log\"}");
             val votes  = List.of(permitVote("p1"), permitVoteWithObligations("p2", ob), permitVote("p3"));
             val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, true);
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-            assertThat(result.contributingVotes()).hasSize(2);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    r -> assertThat(r.contributingVotes()).hasSize(2));
         }
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - INDETERMINATE handling")
+    @DisplayName("combineMultipleVotes: INDETERMINATE handling")
     class CombineMultipleIndeterminateTests {
 
         @Test
@@ -555,7 +565,7 @@ class UnanimousVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - contributing votes")
+    @DisplayName("combineMultipleVotes: contributing votes")
     class CombineMultipleContributingVotesTests {
 
         @Test
@@ -719,11 +729,10 @@ class UnanimousVoteCombinerTests {
 
             val result = UnanimousVoteCombiner.combineMultipleVotes(votes, TEST_METADATA, false);
 
-            assertThat(result).satisfies(r -> {
-                assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
-                assertThat(r.outcome()).isEqualTo(Outcome.SUSPEND);
-                assertThat(r.authorizationDecision().obligations().size()).isEqualTo(3);
-            });
+            assertThat(result).satisfies(
+                    actual -> assertThat(actual.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND),
+                    actual -> assertThat(actual.outcome()).isEqualTo(Outcome.SUSPEND),
+                    actual -> assertThat(actual.authorizationDecision().obligations().size()).isEqualTo(3));
         }
 
         @Test

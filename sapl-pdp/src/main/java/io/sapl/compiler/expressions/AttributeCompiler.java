@@ -144,7 +144,7 @@ public class AttributeCompiler {
     public static AttributeOptions compileOptions(Expression optionsExpression, CompilationContext ctx) {
         val location    = optionsExpression == null ? null : optionsExpression.location();
         var settings    = DEFAULT_SETTINGS;
-        var pdpSettings = ctx.data.variables().get(OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS);
+        val pdpSettings = ctx.data.variables().get(OPTION_FIELD_ATTRIBUTE_FINDER_OPTIONS);
         if (pdpSettings != null) {
             if (!(pdpSettings instanceof ObjectValue pdpSettingsObjectValue)) {
                 throw new SaplCompilerException(

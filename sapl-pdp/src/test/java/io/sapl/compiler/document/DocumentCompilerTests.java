@@ -26,10 +26,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -42,16 +45,18 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
-import static org.mockito.Mockito.mock;
 
 @DisplayName("DocumentCompiler")
+@ExtendWith(MockitoExtension.class)
 class DocumentCompilerTests {
+
+    @Mock
+    private FunctionBroker functionBroker;
 
     private CompilationContext ctx;
 
     @BeforeEach
     void setUp() {
-        val functionBroker = mock(FunctionBroker.class);
         ctx = new CompilationContext(functionBroker);
     }
 
@@ -64,8 +69,8 @@ class DocumentCompilerTests {
         void whenValidPolicyThenDocumentIsValid() {
             val document = DocumentCompiler.parseDocument("policy \"test\" permit");
 
-            assertThat(document.isInvalid()).isFalse();
-            assertThat(document.errorMessage()).isEqualTo("OK");
+            assertThat(document).satisfies(d -> assertThat(d.isInvalid()).isFalse(),
+                    d -> assertThat(d.errorMessage()).isEqualTo("OK"));
         }
 
         @Test
@@ -81,8 +86,8 @@ class DocumentCompilerTests {
         void whenSinglePolicyThenTypeIsPolicy() {
             val document = DocumentCompiler.parseDocument("policy \"single-policy\" deny");
 
-            assertThat(document.isInvalid()).isFalse();
-            assertThat(document.type()).isEqualTo(DocumentType.POLICY);
+            assertThat(document).satisfies(d -> assertThat(d.isInvalid()).isFalse(),
+                    d -> assertThat(d.type()).isEqualTo(DocumentType.POLICY));
         }
 
         @Test
@@ -95,8 +100,8 @@ class DocumentCompilerTests {
                     """;
             val document            = DocumentCompiler.parseDocument(policySetDefinition);
 
-            assertThat(document.isInvalid()).isFalse();
-            assertThat(document.type()).isEqualTo(DocumentType.POLICY_SET);
+            assertThat(document).satisfies(d -> assertThat(d.isInvalid()).isFalse(),
+                    d -> assertThat(d.type()).isEqualTo(DocumentType.POLICY_SET));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -164,8 +169,7 @@ class DocumentCompilerTests {
         void whenValidPolicyThenReturnsCompiledDocument() {
             val compiled = DocumentCompiler.compileDocument("policy \"test\" permit", ctx);
 
-            assertThat(compiled).isNotNull();
-            assertThat(compiled.metadata()).isNotNull();
+            assertThat(compiled).isNotNull().satisfies(c -> assertThat(c.metadata()).isNotNull());
         }
 
         @Test
@@ -369,9 +373,11 @@ class DocumentCompilerTests {
 
             val tooDeep = ExpressionDepth.ERROR_EXPRESSION_TOO_DEEP.formatted(ExpressionDepth.MAX_EXPRESSION_DEPTH);
             assertThat(failures).isEmpty();
-            assertThat(documents).hasSize(60).allSatisfy(document -> assertThat(document.errorMessage())
-                    .containsAnyOf("OK", DocumentCompiler.ERROR_NESTING_TOO_DEEP, tooDeep));
-            assertThat(documents.getFirst().isInvalid()).isFalse();
+            assertThat(documents).satisfies(
+                    d -> assertThat(d).hasSize(60)
+                            .allSatisfy(document -> assertThat(document.errorMessage()).containsAnyOf("OK",
+                                    DocumentCompiler.ERROR_NESTING_TOO_DEEP, tooDeep)),
+                    d -> assertThat(d.getFirst().isInvalid()).isFalse());
         }
 
         static Stream<Arguments> nestingsAtTheLimit() {

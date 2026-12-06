@@ -38,6 +38,8 @@ import java.util.List;
 @UtilityClass
 public class CombiningUtils {
 
+    static final String ERROR_NON_CONCRETE_DECISION = "Cannot map non-concrete decision %s to an outcome.";
+
     /**
      * Appends an element to a list, returning a new immutable list.
      *
@@ -112,8 +114,6 @@ public class CombiningUtils {
     public static <T> List<T> asTypedList(Object[] array) {
         return (List<T>) (List<?>) Arrays.asList(array);
     }
-
-    static final String ERROR_NON_CONCRETE_DECISION = "Cannot map non-concrete decision %s to an outcome.";
 
     /**
      * Converts a concrete decision (PERMIT, DENY, or SUSPEND) to its corresponding

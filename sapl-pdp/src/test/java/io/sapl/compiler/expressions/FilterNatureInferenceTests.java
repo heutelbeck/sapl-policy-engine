@@ -44,10 +44,11 @@ class FilterNatureInferenceTests {
     class SimpleFilterTests {
 
         @ParameterizedTest(name = "base={0}, arg={2} -> {4}")
+        @DisplayName("simple filter strata matrix")
         @MethodSource("simpleFilterCombinations")
         void simpleFilterStrataMatrix(String baseExpr, Stratum baseStratum, String argExpr, Stratum argStratum,
                 Stratum expectedStratum) {
-            var expression = argStratum == Stratum.VALUE ? baseExpr + " |- simple.doubleValue"
+            val expression = argStratum == Stratum.VALUE ? baseExpr + " |- simple.doubleValue"
                     : baseExpr + " |- simple.addValue(" + argExpr + ")";
             assertStratumOfCompiledExpression(expression, expectedStratum);
         }
@@ -77,6 +78,7 @@ class FilterNatureInferenceTests {
     class ExtendedFilterTests {
 
         @ParameterizedTest(name = "base={0}, pathExpr={2}, funcArg={4} -> {6}")
+        @DisplayName("extended filter strata matrix")
         @MethodSource("extendedFilterCombinations")
         void extendedFilterStrataMatrix(String baseExpr, Stratum baseStratum, String pathExprExpr,
                 Stratum pathExprStratum, String funcArgExpr, Stratum funcArgStratum, Stratum expectedStratum) {
@@ -147,8 +149,8 @@ class FilterNatureInferenceTests {
         @DisplayName("Path subscription dependency correctly checked in isDependingOnSubscription()")
         void pathSubscriptionDependencyCorrectlyChecked() {
             val compiled = compileExpression("[1, 2, 3] |- { @[(subject.index)] : simple.addValue(1) }");
-            assertThat(compiled).isInstanceOf(PureOperator.class);
-            assertThat(((PureOperator) compiled).isDependingOnSubscription()).isTrue();
+            assertThat(compiled).isInstanceOf(PureOperator.class)
+                    .satisfies(c -> assertThat(((PureOperator) c).isDependingOnSubscription()).isTrue());
         }
     }
 
@@ -157,10 +159,11 @@ class FilterNatureInferenceTests {
     class EachFilterTests {
 
         @ParameterizedTest(name = "base={0}, arg={2} -> {4}")
+        @DisplayName("each filter strata matrix")
         @MethodSource("eachFilterCombinations")
         void eachFilterStrataMatrix(String baseExpr, Stratum baseStratum, String argExpr, Stratum argStratum,
                 Stratum expectedStratum) {
-            var expression = argStratum == Stratum.VALUE ? baseExpr + " |- each simple.doubleValue"
+            val expression = argStratum == Stratum.VALUE ? baseExpr + " |- each simple.doubleValue"
                     : baseExpr + " |- each simple.addValue(" + argExpr + ")";
             assertStratumOfCompiledExpression(expression, expectedStratum);
         }
@@ -185,6 +188,7 @@ class FilterNatureInferenceTests {
     class StrataVerificationTests {
 
         @ParameterizedTest(name = "{0} -> {2}")
+        @DisplayName("expression has expected stratum")
         @MethodSource("strataVerificationCases")
         void expressionHasExpectedStratum(String description, String expression, Stratum expectedStratum) {
             assertStratumOfCompiledExpression(expression, expectedStratum);

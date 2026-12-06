@@ -66,11 +66,10 @@ class AttributeCompilerTests {
             Value entity) {
         val eval = evaluate(source).withSubject(Value.of("alice")).with(attributeName, Value.of("result"));
 
-        assertThat(eval.value()).isEqualTo(Value.of("result"));
-        assertThat(eval.onlyInvocation()).satisfies(invocation -> {
-            assertThat(invocation.attributeName().full()).isEqualTo(attributeName);
-            assertThat(invocation.entity()).isEqualTo(entity);
-        });
+        assertThat(eval).satisfies(e -> assertThat(e.value()).isEqualTo(Value.of("result")),
+                e -> assertThat(e.onlyInvocation()).satisfies(
+                        invocation -> assertThat(invocation.attributeName().full()).isEqualTo(attributeName),
+                        invocation -> assertThat(invocation.entity()).isEqualTo(entity)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -110,31 +109,35 @@ class AttributeCompilerTests {
     }
 
     @Test
+    @DisplayName("when environment attribute with broker then returns result value")
     void whenEnvironmentAttributeWithBrokerThenReturnsResultValue() {
-        var eval = evaluate("<test.attr>").with("test.attr", Value.of("result"));
+        val eval = evaluate("<test.attr>").with("test.attr", Value.of("result"));
 
-        assertThat(eval.value()).isEqualTo(Value.of("result"));
-        assertThat(eval.onlyInvocation().attributeName().full()).isEqualTo("test.attr");
+        assertThat(eval).satisfies(e -> assertThat(e.value()).isEqualTo(Value.of("result")),
+                e -> assertThat(e.onlyInvocation().attributeName().full()).isEqualTo("test.attr"));
     }
 
     @Test
+    @DisplayName("when environment attribute without binding then result is null")
     void whenEnvironmentAttributeWithoutBindingThenResultIsNull() {
         // No binding means the attribute has no snapshot value. Evaluate returns null
         // (incomplete) and the attribute dependency is recorded in the result.
-        var eval = evaluate("<test.attr>");
+        val eval = evaluate("<test.attr>");
 
-        assertThat(eval.value()).isEqualTo(Unbound.INSTANCE);
-        assertThat(eval.onlyInvocation().attributeName().full()).isEqualTo("test.attr");
+        assertThat(eval).satisfies(e -> assertThat(e.value()).isEqualTo(Unbound.INSTANCE),
+                e -> assertThat(e.onlyInvocation().attributeName().full()).isEqualTo("test.attr"));
     }
 
     @Test
+    @DisplayName("when environment attribute with arguments then passes arguments")
     void whenEnvironmentAttributeWithArgumentsThenPassesArguments() {
-        var invocation = evaluate("<test.attr(1, \"arg\")>").with("test.attr", Value.of("ok")).onlyInvocation();
+        val invocation = evaluate("<test.attr(1, \"arg\")>").with("test.attr", Value.of("ok")).onlyInvocation();
 
         assertThat(invocation.arguments()).containsExactly(Value.of(1), Value.of("arg"));
     }
 
     @Test
+    @DisplayName("when a head attribute finder is evaluated for different relative values then each evaluation holds its own first value")
     void whenAHeadAttributeFinderIsEvaluatedForDifferentRelativeValuesThenEachEvaluationHoldsItsOwnFirstValue() {
         // An each filter evaluates one head attribute finder once per element.
         val head     = (StreamOperator) compileExpression("|<test.attr(@)>");
@@ -159,17 +162,19 @@ class AttributeCompilerTests {
     }
 
     @Test
+    @DisplayName("when head environment attribute then bound value returned and reported as head dependency")
     void whenHeadEnvironmentAttributeThenBoundValueReturnedAndReportedAsHeadDependency() {
-        var eval = evaluate("|<test.attr>").with("test.attr", Value.of(1));
+        val eval = evaluate("|<test.attr>").with("test.attr", Value.of(1));
 
-        assertThat(eval.value()).isEqualTo(Value.of(1));
-        assertThat(eval.result().attributeDependencies().headDependencies().values())
-                .containsExactly(eval.onlySubscriptionKey());
+        assertThat(eval).satisfies(e -> assertThat(e.value()).isEqualTo(Value.of(1)),
+                e -> assertThat(e.result().attributeDependencies().headDependencies().values())
+                        .containsExactly(e.onlySubscriptionKey()));
     }
 
     @Test
+    @DisplayName("when environment attribute with options then passes options")
     void whenEnvironmentAttributeWithOptionsThenPassesOptions() {
-        var invocation = evaluate("<test.attr[{initialTimeOutMs: 5000, fresh: true}]>")
+        val invocation = evaluate("<test.attr[{initialTimeOutMs: 5000, fresh: true}]>")
                 .with("test.attr", Value.of("ok")).onlyInvocation();
 
         assertThat(invocation.options())
@@ -178,72 +183,75 @@ class AttributeCompilerTests {
     }
 
     @Test
+    @DisplayName("when environment attribute with stream argument then inner invocations carry arg values across rounds")
     void whenEnvironmentAttributeWithStreamArgumentThenInnerInvocationsCarryArgValuesAcrossRounds() {
         // Drives <outer.attr(<inner.attr>)> through three rounds. Verifies that
         // the inner attribute value flows into the outer attribute's argument
         // list each round, and that both keys appear in the attribute dependency map
         // every round (the outer's invocation key changes when inner changes).
-        var driver = evaluate("<outer.attr(<inner.attr>)>");
+        val driver = evaluate("<outer.attr(<inner.attr>)>");
 
         // Round 1: empty snapshot. Inner discovered. Outer cannot be invoked yet.
-        var r1 = driver.step();
+        val r1 = driver.step();
         assertThat(r1.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
                 .containsExactly("inner.attr");
 
         // Round 2: bind inner=arg1. Outer now discoverable with arg1 in its arguments.
         driver.with("inner.attr", Value.of("arg1"));
-        var r2 = driver.step();
+        val r2 = driver.step();
         assertThat(r2.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
                 .containsExactlyInAnyOrder("inner.attr", "outer.attr");
-        var r2Outer = r2.attributeDependencies().invocations().stream()
+        val r2Outer = r2.attributeDependencies().invocations().stream()
                 .filter(k -> "outer.attr".equals(k.attributeName().full())).findFirst().orElseThrow();
         assertThat(r2Outer.arguments()).containsExactly(Value.of("arg1"));
 
         // Round 3: bind outer's per-arg1 instance to a result, plus update inner=arg2.
         driver.with("outer.attr", Value.of("result-arg1")).with("inner.attr", Value.of("arg2"));
-        var r3 = driver.step();
+        val r3 = driver.step();
         // Outer's invocation key now carries arg2. The previous arg1-keyed binding
         // does not match, so result is null until the new outer key is bound.
-        var r3Outer = r3.attributeDependencies().invocations().stream()
+        val r3Outer = r3.attributeDependencies().invocations().stream()
                 .filter(k -> "outer.attr".equals(k.attributeName().full())).findFirst().orElseThrow();
         assertThat(r3Outer.arguments()).containsExactly(Value.of("arg2"));
     }
 
     @Test
+    @DisplayName("when environment attribute with mixed arguments then stream arg flows into outer invocation")
     void whenEnvironmentAttributeWithMixedArgumentsThenStreamArgFlowsIntoOuterInvocation() {
         // Drives <test.attr("fixed", <stream.attr>)> through two rounds. Verifies
         // that pure literal "fixed" and the stream value compose into the outer
         // invocation's argument list as the stream value evolves.
-        var driver = evaluate("<test.attr(\"fixed\", <stream.attr>)>");
+        val driver = evaluate("<test.attr(\"fixed\", <stream.attr>)>");
 
         // Round 1: stream.attr discovered. Test.attr cannot resolve yet.
-        var r1 = driver.step();
+        val r1 = driver.step();
         assertThat(r1.attributeDependencies().invocations()).extracting(k -> k.attributeName().full())
                 .containsExactly("stream.attr");
 
         // Round 2: bind stream=10. Outer test.attr discoverable with arguments [fixed,
         // 10].
         driver.with("stream.attr", Value.of(10));
-        var r2          = driver.step();
-        var outerWith10 = r2.attributeDependencies().invocations().stream()
+        val r2          = driver.step();
+        val outerWith10 = r2.attributeDependencies().invocations().stream()
                 .filter(k -> "test.attr".equals(k.attributeName().full())).findFirst().orElseThrow();
         assertThat(outerWith10.arguments()).containsExactly(Value.of("fixed"), Value.of(10));
 
         // Round 3: change stream value to 20. Outer's invocation key now carries 20.
         driver.with("stream.attr", Value.of(20));
-        var r3          = driver.step();
-        var outerWith20 = r3.attributeDependencies().invocations().stream()
+        val r3          = driver.step();
+        val outerWith20 = r3.attributeDependencies().invocations().stream()
                 .filter(k -> "test.attr".equals(k.attributeName().full())).findFirst().orElseThrow();
         assertThat(outerWith20.arguments()).containsExactly(Value.of("fixed"), Value.of(20));
     }
 
     @Test
+    @DisplayName("when attribute step with entity then passes entity")
     void whenAttributeStepWithEntityThenPassesEntity() {
-        var invocation = evaluate("subject.<user.role>").withSubject(Value.of("alice"))
+        val invocation = evaluate("subject.<user.role>").withSubject(Value.of("alice"))
                 .with("user.role", Value.of("role")).onlyInvocation();
 
-        assertThat(invocation.entity()).isEqualTo(Value.of("alice"));
-        assertThat(invocation.attributeName().full()).isEqualTo("user.role");
+        assertThat(invocation).satisfies(i -> assertThat(i.entity()).isEqualTo(Value.of("alice")),
+                i -> assertThat(i.attributeName().full()).isEqualTo("user.role"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -254,17 +262,17 @@ class AttributeCompilerTests {
         val eval = evaluate(source).withSubject(Value.ofObject(Map.of("n", Value.of(1))))
                 .with("user.role", Value.of("admin")).with("failing.attribute", Value.error("The attribute failed."));
 
-        assertThat(eval.value()).isInstanceOf(ErrorValue.class);
-        assertThat(eval.invocations()).extracting(invocation -> invocation.attributeName().full())
-                .doesNotContain("user.role");
+        assertThat(eval).satisfies(e -> assertThat(e.value()).isInstanceOf(ErrorValue.class),
+                e -> assertThat(e.invocations()).extracting(invocation -> invocation.attributeName().full())
+                        .doesNotContain("user.role"));
     }
 
     @Test
+    @DisplayName("when attribute step with undefined entity then returns error")
     void whenAttributeStepWithUndefinedEntityThenReturnsError() {
-        var value = evaluate("undefined.<user.role>").with("user.role", Value.of("admin")).value();
+        val value = evaluate("undefined.<user.role>").with("user.role", Value.of("admin")).value();
 
-        assertThat(value).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) value).message())
-                .isEqualTo(AttributeCompiler.ERROR_UNDEFINED_ENTITY_IN_ATTRIBUTE_ACCESS);
+        assertThat(value).isInstanceOf(ErrorValue.class).satisfies(v -> assertThat(((ErrorValue) v).message())
+                .isEqualTo(AttributeCompiler.ERROR_UNDEFINED_ENTITY_IN_ATTRIBUTE_ACCESS));
     }
 }

@@ -25,6 +25,7 @@ import lombok.experimental.UtilityClass;
 
 import java.util.ArrayList;
 import java.util.List;
+import lombok.val;
 
 /**
  * Converts a {@link BooleanExpression} tree into Disjunctive Normal Form
@@ -96,8 +97,8 @@ public class DnfNormalizer {
 
     private static DisjunctiveFormula disjoinToDnf(List<? extends BooleanExpression> operands, int maxClauses) {
         var result = DisjunctiveFormula.FALSE;
-        for (var operand : operands) {
-            var dnf = toDnf(operand, maxClauses);
+        for (val operand : operands) {
+            val dnf = toDnf(operand, maxClauses);
             result = disjoin(result, dnf, maxClauses);
         }
         return result;
@@ -105,19 +106,19 @@ public class DnfNormalizer {
 
     private static DisjunctiveFormula conjoinToDnf(List<? extends BooleanExpression> operands, int maxClauses) {
         var result = DisjunctiveFormula.TRUE;
-        for (var operand : operands) {
-            var dnf = toDnf(operand, maxClauses);
+        for (val operand : operands) {
+            val dnf = toDnf(operand, maxClauses);
             result = distribute(result, dnf, maxClauses);
         }
         return result;
     }
 
     private static DisjunctiveFormula disjoin(DisjunctiveFormula left, DisjunctiveFormula right, int maxClauses) {
-        var total = left.clauses().size() + right.clauses().size();
+        val total = left.clauses().size() + right.clauses().size();
         if (total > maxClauses) {
             throw new IndexSizeLimitExceededException(total, maxClauses);
         }
-        var clauses = new ArrayList<ConjunctiveClause>(total);
+        val clauses = new ArrayList<ConjunctiveClause>(total);
         clauses.addAll(left.clauses());
         clauses.addAll(right.clauses());
         return new DisjunctiveFormula(clauses);
@@ -130,13 +131,13 @@ public class DnfNormalizer {
      * so the product is bounded before it is built.
      */
     private static DisjunctiveFormula distribute(DisjunctiveFormula left, DisjunctiveFormula right, int maxClauses) {
-        var product = (long) left.clauses().size() * right.clauses().size();
+        val product = (long) left.clauses().size() * right.clauses().size();
         if (product > maxClauses) {
             throw new IndexSizeLimitExceededException((int) Math.min(product, Integer.MAX_VALUE), maxClauses);
         }
-        var clauses = new ArrayList<ConjunctiveClause>((int) product);
-        for (var leftClause : left.clauses()) {
-            for (var rightClause : right.clauses()) {
+        val clauses = new ArrayList<ConjunctiveClause>((int) product);
+        for (val leftClause : left.clauses()) {
+            for (val rightClause : right.clauses()) {
                 clauses.add(mergeClause(leftClause, rightClause));
             }
         }
@@ -144,7 +145,7 @@ public class DnfNormalizer {
     }
 
     private static ConjunctiveClause mergeClause(ConjunctiveClause a, ConjunctiveClause b) {
-        var literals = new ArrayList<Literal>(a.size() + b.size());
+        val literals = new ArrayList<Literal>(a.size() + b.size());
         literals.addAll(a.literals());
         literals.addAll(b.literals());
         return new ConjunctiveClause(literals);

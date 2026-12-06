@@ -99,7 +99,7 @@ public class NaryBooleanCompiler {
         val   pures        = new ArrayList<PureOperator>();
         val   streams      = new ArrayList<StreamOperator>();
         Value pendingError = null;
-        for (var op : operands) {
+        for (val op : operands) {
             switch (op) {
             case BooleanValue b when shortCircuitValue.equals(b) -> {
                 return shortCircuitValue;
@@ -167,7 +167,7 @@ public class NaryBooleanCompiler {
         @Override
         public Value evaluate(EvaluationContext ctx) {
             Value firstError = pendingError;
-            for (var op : operands) {
+            for (val op : operands) {
                 val v = op.evaluate(ctx);
                 if (shortCircuitValue.equals(v)) {
                     return shortCircuitValue;

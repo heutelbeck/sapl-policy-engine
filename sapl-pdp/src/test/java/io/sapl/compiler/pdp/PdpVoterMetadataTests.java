@@ -50,6 +50,7 @@ class PdpVoterMetadataTests {
     }
 
     @ParameterizedTest(name = "blank configurationId \"{0}\" is rejected")
+    @DisplayName("when configuration id blank then construction rejected")
     @ValueSource(strings = { "", " ", "\t", "  \n" })
     void whenConfigurationIdBlankThenConstructionRejected(String blankConfigurationId) {
         assertThatThrownBy(() -> metadataWithConfigurationId(blankConfigurationId))

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import lombok.val;
 
 /**
  * A formula in Disjunctive Normal Form (DNF): an OR of conjunctive clauses.
@@ -89,15 +90,15 @@ public record DisjunctiveFormula(List<ConjunctiveClause> clauses) {
      * @return reduced formula
      */
     public DisjunctiveFormula reduce() {
-        var unique  = new ArrayList<>(new HashSet<>(clauses));
-        var reduced = new ArrayList<ConjunctiveClause>(unique.size());
+        val unique  = new ArrayList<>(new HashSet<>(clauses));
+        val reduced = new ArrayList<ConjunctiveClause>(unique.size());
         unique.stream().filter(candidate -> !candidate.isUnsatisfiable() && !isSubsumed(candidate, unique))
                 .forEach(reduced::add);
         return new DisjunctiveFormula(reduced);
     }
 
     private static boolean isSubsumed(ConjunctiveClause candidate, List<ConjunctiveClause> allClauses) {
-        for (var other : allClauses) {
+        for (val other : allClauses) {
             if (other != candidate && candidate.size() > other.size() && other.isSubsetOf(candidate)) {
                 return true;
             }

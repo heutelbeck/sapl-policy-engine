@@ -53,29 +53,32 @@ import lombok.val;
 class FunctionCallCompilerTests {
 
     @Test
+    @DisplayName("when function call with all literal args then constant folds at compile time")
     void whenFunctionCallWithAllLiteralArgsThenConstantFoldsAtCompileTime() {
-        var broker = functionBroker("test.fn", args -> Value.of(args.size()));
-        var ctx    = compilationContext(broker);
-        var result = compileExpression("test.fn(1, 2, 3)", ctx);
+        val broker = functionBroker("test.fn", args -> Value.of(args.size()));
+        val ctx    = compilationContext(broker);
+        val result = compileExpression("test.fn(1, 2, 3)", ctx);
 
         // Should be constant folded to a Value at compile time
         assertThat(result).isInstanceOf(Value.class).isEqualTo(Value.of(3));
     }
 
     @Test
+    @DisplayName("when function call with no args then constant folds")
     void whenFunctionCallWithNoArgsThenConstantFolds() {
-        var broker = functionBroker("test.fn", args -> Value.of("no-args"));
-        var ctx    = compilationContext(broker);
-        var result = compileExpression("test.fn()", ctx);
+        val broker = functionBroker("test.fn", args -> Value.of("no-args"));
+        val ctx    = compilationContext(broker);
+        val result = compileExpression("test.fn()", ctx);
 
         assertThat(result).isInstanceOf(Value.class).isEqualTo(Value.of("no-args"));
     }
 
     @Test
+    @DisplayName("when function call with literal args then passes arguments correctly")
     void whenFunctionCallWithLiteralArgsThenPassesArgumentsCorrectly() {
-        var captured = new FunctionInvocation[1];
-        var broker   = capturingFunctionBroker(captured, Value.of("ok"));
-        var ctx      = compilationContext(broker);
+        val captured = new FunctionInvocation[1];
+        val broker   = capturingFunctionBroker(captured, Value.of("ok"));
+        val ctx      = compilationContext(broker);
         compileExpression("test.fn(\"hello\", 42, true)", ctx);
 
         assertThat(captured[0]).isNotNull().satisfies(invocation -> {
@@ -85,21 +88,23 @@ class FunctionCallCompilerTests {
     }
 
     @Test
+    @DisplayName("when function call with pure arg then returns pure operator")
     void whenFunctionCallWithPureArgThenReturnsPureOperator() {
-        var broker = functionBroker("test.fn", args -> args.getFirst());
-        var ctx    = testContext(broker, Map.of("x", Value.of(100)));
-        var result = evaluateExpression("test.fn(x)", ctx);
+        val broker = functionBroker("test.fn", args -> args.getFirst());
+        val ctx    = testContext(broker, Map.of("x", Value.of(100)));
+        val result = evaluateExpression("test.fn(x)", ctx);
 
         // Expression depends on variable, should be PureOperator evaluated at runtime
         assertThat(result).isEqualTo(Value.of(100));
     }
 
     @Test
+    @DisplayName("when function call with mixed value and pure then returns pure operator")
     void whenFunctionCallWithMixedValueAndPureThenReturnsPureOperator() {
-        var captured = new ArrayList<FunctionInvocation>();
-        var broker   = capturingFunctionBroker(captured, args -> Value.of("result"));
-        var ctx      = testContext(broker, Map.of("x", Value.of("dynamic")));
-        var result   = evaluateExpression("test.fn(\"static\", x, 42)", ctx);
+        val captured = new ArrayList<FunctionInvocation>();
+        val broker   = capturingFunctionBroker(captured, args -> Value.of("result"));
+        val ctx      = testContext(broker, Map.of("x", Value.of("dynamic")));
+        val result   = evaluateExpression("test.fn(\"static\", x, 42)", ctx);
 
         assertThat(result).isEqualTo(Value.of("result"));
         assertThat(captured).hasSize(1).first().extracting(FunctionInvocation::arguments)
@@ -107,33 +112,36 @@ class FunctionCallCompilerTests {
     }
 
     @Test
+    @DisplayName("when function call with pure arg and error from pure then propagates error")
     void whenFunctionCallWithPureArgAndErrorFromPureThenPropagatesError() {
-        var broker = functionBroker("test.fn", args -> Value.of("should not reach"));
-        var ctx    = testContext(broker, Map.of("x", Value.error("pure errors")));
-        var result = evaluateExpression("test.fn(x)", ctx);
+        val broker = functionBroker("test.fn", args -> Value.of("should not reach"));
+        val ctx    = testContext(broker, Map.of("x", Value.error("pure errors")));
+        val result = evaluateExpression("test.fn(x)", ctx);
 
         assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
                 .contains("pure errors");
     }
 
     @Test
+    @DisplayName("when function call returns error then propagates error")
     void whenFunctionCallReturnsErrorThenPropagatesError() {
-        var broker = functionBroker("test.fn", args -> Value.error("function errors"));
-        var ctx    = testContext(broker, Map.of());
-        var result = evaluateExpression("test.fn()", ctx);
+        val broker = functionBroker("test.fn", args -> Value.error("function errors"));
+        val ctx    = testContext(broker, Map.of());
+        val result = evaluateExpression("test.fn()", ctx);
 
         assertThat(result).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
                 .contains("function errors");
     }
 
     @Test
+    @DisplayName("when function call with stream arg then computes per stream value across rounds")
     void whenFunctionCallWithStreamArgThenComputesPerStreamValueAcrossRounds() {
         // Drives test.fn(<stream.attr>) where the function multiplies its arg by 10.
         // Each round binds a new value for stream.attr. The function is invoked
         // synchronously and the new value flows out per round.
-        var fnBroker = functionBroker("test.fn",
+        val fnBroker = functionBroker("test.fn",
                 args -> Value.of(((NumberValue) args.getFirst()).value().intValue() * 10));
-        var driver   = evaluate("test.fn(<stream.attr>)").withFunctionBroker(fnBroker);
+        val driver   = evaluate("test.fn(<stream.attr>)").withFunctionBroker(fnBroker);
 
         // Round 1: discovery only.
         driver.step();
@@ -149,13 +157,14 @@ class FunctionCallCompilerTests {
     }
 
     @Test
+    @DisplayName("when function call with mixed static and stream args then stream value flows into arguments")
     void whenFunctionCallWithMixedStaticAndStreamArgsThenStreamValueFlowsIntoArguments() {
         // Drives test.fn("prefix", <num.attr>, "suffix"). A captured-args function
         // broker records each invocation. Verifies that as num.attr's bound value
         // changes, the function receives the new arg list each round.
-        var captured = new ArrayList<FunctionInvocation>();
-        var fnBroker = capturingFunctionBroker(captured, args -> Value.of("ok"));
-        var driver   = evaluate("test.fn(\"prefix\", <num.attr>, \"suffix\")").withFunctionBroker(fnBroker);
+        val captured = new ArrayList<FunctionInvocation>();
+        val fnBroker = capturingFunctionBroker(captured, args -> Value.of("ok"));
+        val driver   = evaluate("test.fn(\"prefix\", <num.attr>, \"suffix\")").withFunctionBroker(fnBroker);
 
         // Round 1: discovery only.
         driver.step();
@@ -171,9 +180,10 @@ class FunctionCallCompilerTests {
     }
 
     @Test
+    @DisplayName("when function call with stream arg error then propagates error")
     void whenFunctionCallWithStreamArgErrorThenPropagatesError() {
-        var fnBroker = functionBroker("test.fn", args -> Value.of("should not reach"));
-        var value    = evaluate("test.fn(<err.attr>)").withFunctionBroker(fnBroker)
+        val fnBroker = functionBroker("test.fn", args -> Value.of("should not reach"));
+        val value    = evaluate("test.fn(<err.attr>)").withFunctionBroker(fnBroker)
                 .with("err.attr", Value.error("stream errors")).value();
 
         assertThat(value).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
@@ -181,22 +191,24 @@ class FunctionCallCompilerTests {
     }
 
     @Test
+    @DisplayName("when function call with multiple stream args then combines latest")
     void whenFunctionCallWithMultipleStreamArgsThenCombinesLatest() {
-        var fnBroker = functionBroker("test.fn", args -> {
-                         var a = ((TextValue) args.get(0)).value();
-                         var b = ((TextValue) args.get(1)).value();
+        val fnBroker = functionBroker("test.fn", args -> {
+                         val a = ((TextValue) args.get(0)).value();
+                         val b = ((TextValue) args.get(1)).value();
                          return Value.of(a + "-" + b);
                      });
-        var value    = evaluate("test.fn(<a.attr>, <b.attr>)").withFunctionBroker(fnBroker)
+        val value    = evaluate("test.fn(<a.attr>, <b.attr>)").withFunctionBroker(fnBroker)
                 .with("a.attr", Value.of("A1")).with("b.attr", Value.of("B1")).value();
 
         assertThat(value).isEqualTo(Value.of("A1-B1"));
     }
 
     @Test
+    @DisplayName("when function call with multiple streams and one error then propagates error")
     void whenFunctionCallWithMultipleStreamsAndOneErrorThenPropagatesError() {
-        var fnBroker = functionBroker("test.fn", args -> Value.of("should not reach"));
-        var value    = evaluate("test.fn(<ok.attr>, <err.attr>)").withFunctionBroker(fnBroker)
+        val fnBroker = functionBroker("test.fn", args -> Value.of("should not reach"));
+        val value    = evaluate("test.fn(<ok.attr>, <err.attr>)").withFunctionBroker(fnBroker)
                 .with("ok.attr", Value.of("ok")).with("err.attr", Value.error("bad stream")).value();
 
         assertThat(value).isInstanceOf(ErrorValue.class).extracting(v -> ((ErrorValue) v).message()).asString()
@@ -204,11 +216,12 @@ class FunctionCallCompilerTests {
     }
 
     @Test
+    @DisplayName("when function call with undefined arg then passes all args through")
     void whenFunctionCallWithUndefinedArgThenPassesAllArgsThrough() {
-        var captured = new ArrayList<FunctionInvocation>();
-        var broker   = capturingFunctionBroker(captured, args -> Value.of(args.size()));
-        var ctx      = testContext(broker, Map.of("x", Value.UNDEFINED));
-        var result   = evaluateExpression("test.fn(1, x, 3)", ctx);
+        val captured = new ArrayList<FunctionInvocation>();
+        val broker   = capturingFunctionBroker(captured, args -> Value.of(args.size()));
+        val ctx      = testContext(broker, Map.of("x", Value.UNDEFINED));
+        val result   = evaluateExpression("test.fn(1, x, 3)", ctx);
 
         // Compiler no longer drops undefined args. Function library is
         // responsible for handling undefined inputs (matching attribute
@@ -219,10 +232,11 @@ class FunctionCallCompilerTests {
     }
 
     @Test
+    @DisplayName("when all pure function with subscription arg then depends on subscription")
     void whenAllPureFunctionWithSubscriptionArgThenDependsOnSubscription() {
-        var broker = functionBroker("test.fn", args -> Value.of("ok"));
-        var ctx    = compilationContext(broker);
-        var result = compileExpression("test.fn(subject)", ctx);
+        val broker = functionBroker("test.fn", args -> Value.of("ok"));
+        val ctx    = compilationContext(broker);
+        val result = compileExpression("test.fn(subject)", ctx);
 
         // Subscription element reference means depends on subscription
         assertThat(result).isInstanceOf(PureOperator.class)
@@ -230,29 +244,31 @@ class FunctionCallCompilerTests {
     }
 
     @Test
+    @DisplayName("when no args function then not depending on subscription")
     void whenNoArgsFunctionThenNotDependingOnSubscription() {
         // No-args function with broker gets constant-folded to a Value, so we need
         // to test without a broker to get a NoArgsFunction. But that returns
         // ErrorValue.
         // So we test AllPureFunction with only literal args indirectly via the constant
         // folding.
-        var broker = functionBroker("test.fn", args -> Value.of("result"));
-        var ctx    = compilationContext(broker);
-        var result = compileExpression("test.fn()", ctx);
+        val broker = functionBroker("test.fn", args -> Value.of("result"));
+        val ctx    = compilationContext(broker);
+        val result = compileExpression("test.fn()", ctx);
 
         // Constant folded to Value at compile time
         assertThat(result).isInstanceOf(Value.class).isEqualTo(Value.of("result"));
     }
 
     @Test
+    @DisplayName("when function call with multiple streams then merges all dependencies")
     void whenFunctionCallWithMultipleStreamsThenMergesAllDependencies() {
-        var fnBroker = functionBroker("test.fn", args -> Value.of("result"));
-        var eval     = evaluate("test.fn(<a.attr>, <b.attr>)").withFunctionBroker(fnBroker)
+        val fnBroker = functionBroker("test.fn", args -> Value.of("result"));
+        val eval     = evaluate("test.fn(<a.attr>, <b.attr>)").withFunctionBroker(fnBroker)
                 .with("a.attr", Value.of("A")).with("b.attr", Value.of("B"));
 
-        assertThat(eval.value()).isEqualTo(Value.of("result"));
-        assertThat(eval.invocations()).extracting(invocation -> invocation.attributeName().full())
-                .containsExactlyInAnyOrder("a.attr", "b.attr");
+        assertThat(eval).satisfies(e -> assertThat(e.value()).isEqualTo(Value.of("result")),
+                e -> assertThat(e.invocations()).extracting(invocation -> invocation.attributeName().full())
+                        .containsExactlyInAnyOrder("a.attr", "b.attr"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -279,13 +295,14 @@ class FunctionCallCompilerTests {
     }
 
     @Test
+    @DisplayName("when function call with single stream then preserves dependency")
     void whenFunctionCallWithSingleStreamThenPreservesDependency() {
-        var fnBroker = functionBroker("test.fn", args -> Value.of("result"));
-        var eval     = evaluate("test.fn(<test.attr>)").withFunctionBroker(fnBroker).with("test.attr",
+        val fnBroker = functionBroker("test.fn", args -> Value.of("result"));
+        val eval     = evaluate("test.fn(<test.attr>)").withFunctionBroker(fnBroker).with("test.attr",
                 Value.of("value"));
 
-        assertThat(eval.value()).isEqualTo(Value.of("result"));
-        assertThat(eval.onlyInvocation().attributeName().full()).isEqualTo("test.attr");
+        assertThat(eval).satisfies(e -> assertThat(e.value()).isEqualTo(Value.of("result")),
+                e -> assertThat(e.onlyInvocation().attributeName().full()).isEqualTo("test.attr"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -303,8 +320,8 @@ class FunctionCallCompilerTests {
         assertThat(atStart).isInstanceOfSatisfying(ErrorValue.class,
                 first -> assertThat(shifted).isInstanceOfSatisfying(ErrorValue.class, second -> {
                     assertThat(first.location()).isNotNull();
-                    assertThat(second.location()).isNotNull();
-                    assertThat(second.location().start()).isEqualTo(first.location().start() + 4);
+                    assertThat(second).satisfies(s -> assertThat(s.location()).isNotNull(),
+                            s -> assertThat(s.location().start()).isEqualTo(first.location().start() + 4));
                     assertThat(first.message()).isEqualTo(shared.message());
                 }));
     }

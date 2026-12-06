@@ -69,7 +69,7 @@ class StepCompilerTests {
         @MethodSource
         @DisplayName("array projection")
         void arrayProjection(String description, String expr, Value expected) {
-            var result = compileExpression(expr);
+            val result = compileExpression(expr);
             assertThat(result).isEqualTo(expected);
         }
 
@@ -90,29 +90,34 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable key compiles to pure")
             void variableKeyCompilesToPure() {
                 assertCompilesTo("subject.name", PureOperator.class);
             }
 
             @Test
+            @DisplayName("variable key evaluates correctly")
             void variableKeyEvaluatesCorrectly() {
-                var subjectData = obj("name", Value.of("alice"), "age", Value.of(30));
+                val subjectData = obj("name", Value.of("alice"), "age", Value.of(30));
                 assertPureEvaluatesToWithSubject("subject.name", subjectData, Value.of("alice"));
             }
 
             @Test
+            @DisplayName("chained keys work at runtime")
             void chainedKeysWorkAtRuntime() {
-                var subjectData = obj("address", obj("city", Value.of("Berlin")));
+                val subjectData = obj("address", obj("city", Value.of("Berlin")));
                 assertPureEvaluatesToWithSubject("subject.address.city", subjectData, Value.of("Berlin"));
             }
 
             @Test
+            @DisplayName("missing key returns undefined")
             void missingKeyReturnsUndefined() {
-                var subjectData = obj("name", Value.of("alice"));
+                val subjectData = obj("name", Value.of("alice"));
                 assertPureEvaluatesToWithSubject("subject.missing", subjectData, Value.UNDEFINED);
             }
 
             @Test
+            @DisplayName("preserves is depending on subscription")
             void preservesIsDependingOnSubscription() {
                 assertPureDependsOnSubscription("subject.name", true);
             }
@@ -125,7 +130,7 @@ class StepCompilerTests {
 
         @ParameterizedTest(name = "{0} = {1}")
         @MethodSource
-        @DisplayName("on Value - valid indices")
+        @DisplayName("on Value: valid indices")
         void onValueValid(String expr, Value expected) {
             assertCompilesTo(expr, expected);
         }
@@ -158,29 +163,34 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable index compiles to pure")
             void variableIndexCompilesToPure() {
                 assertCompilesTo("resource[0]", PureOperator.class);
             }
 
             @Test
+            @DisplayName("variable index evaluates correctly")
             void variableIndexEvaluatesCorrectly() {
-                var resourceData = array(Value.of("a"), Value.of("b"), Value.of("c"));
+                val resourceData = array(Value.of("a"), Value.of("b"), Value.of("c"));
                 assertPureEvaluatesToWithResource("resource[1]", resourceData, Value.of("b"));
             }
 
             @Test
+            @DisplayName("negative index evaluates correctly")
             void negativeIndexEvaluatesCorrectly() {
-                var resourceData = array(Value.of("x"), Value.of("y"), Value.of("z"));
+                val resourceData = array(Value.of("x"), Value.of("y"), Value.of("z"));
                 assertPureEvaluatesToWithResource("resource[-1]", resourceData, Value.of("z"));
             }
 
             @Test
+            @DisplayName("out of bounds returns error")
             void outOfBoundsReturnsError() {
-                var resourceData = array(Value.of(1), Value.of(2));
+                val resourceData = array(Value.of(1), Value.of(2));
                 assertPureEvaluatesToErrorWithResource("resource[5]", resourceData);
             }
 
             @Test
+            @DisplayName("preserves is depending on subscription")
             void preservesIsDependingOnSubscription() {
                 assertPureDependsOnSubscription("resource[0]", true);
             }
@@ -209,7 +219,7 @@ class StepCompilerTests {
         @MethodSource
         @DisplayName("on Value")
         void onValue(String description, String expr, Value expected) {
-            var result = compileExpression(expr);
+            val result = compileExpression(expr);
             if (expected instanceof ArrayValue arr && result instanceof ArrayValue resArr) {
                 assertThat(resArr).containsExactlyInAnyOrderElementsOf(arr);
             } else {
@@ -231,7 +241,7 @@ class StepCompilerTests {
         @ValueSource(strings = { "42.*", "\"hello\".*", "true.*", "null.*" })
         @DisplayName("wildcard on non-collection returns errors")
         void nonCollectionReturnsError(String expr) {
-            var result = compileExpression(expr);
+            val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
@@ -240,20 +250,23 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable wildcard compiles to pure")
             void variableWildcardCompilesToPure() {
                 assertCompilesTo("resource.*", PureOperator.class);
             }
 
             @Test
+            @DisplayName("array variable evaluates correctly")
             void arrayVariableEvaluatesCorrectly() {
-                var resourceData = array(Value.of("x"), Value.of("y"));
+                val resourceData = array(Value.of("x"), Value.of("y"));
                 assertPureEvaluatesToWithResource("resource.*", resourceData, resourceData);
             }
 
             @Test
+            @DisplayName("object variable evaluates correctly")
             void objectVariableEvaluatesCorrectly() {
-                var resourceData = obj("a", Value.of(1), "b", Value.of(2));
-                var result       = evaluateWithResource("resource.*", resourceData);
+                val resourceData = obj("a", Value.of(1), "b", Value.of(2));
+                val result       = evaluateWithResource("resource.*", resourceData);
                 assertThat(result).isInstanceOf(ArrayValue.class);
                 assertThat((ArrayValue) result).containsExactlyInAnyOrder(Value.of(1), Value.of(2));
             }
@@ -286,7 +299,7 @@ class StepCompilerTests {
         @ValueSource(strings = { "{\"a\": 1}[0, 1]", "42[0, 1]", "\"hello\"[0, 1]", "true[0, 1]", "null[0, 1]" })
         @DisplayName("index union on non-array returns errors")
         void nonArrayReturnsError(String expr) {
-            var result = compileExpression(expr);
+            val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
@@ -295,19 +308,22 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable index union compiles to pure")
             void variableIndexUnionCompilesToPure() {
                 assertCompilesTo("resource[0, 2]", PureOperator.class);
             }
 
             @Test
+            @DisplayName("variable index union evaluates correctly")
             void variableIndexUnionEvaluatesCorrectly() {
-                var resourceData = array(Value.of("a"), Value.of("b"), Value.of("c"), Value.of("d"));
+                val resourceData = array(Value.of("a"), Value.of("b"), Value.of("c"), Value.of("d"));
                 assertPureEvaluatesToWithResource("resource[0, 2]", resourceData, array(Value.of("a"), Value.of("c")));
             }
 
             @Test
+            @DisplayName("out of bounds is ignored")
             void outOfBoundsIsIgnored() {
-                var resourceData = array(Value.of(1), Value.of(2));
+                val resourceData = array(Value.of(1), Value.of(2));
                 assertPureEvaluatesToWithResource("resource[0, 100]", resourceData, array(Value.of(1)));
             }
         }
@@ -340,7 +356,7 @@ class StepCompilerTests {
                 "true[\"a\", \"b\"]", "null[\"a\", \"b\"]" })
         @DisplayName("attribute union on non-object returns errors")
         void nonObjectReturnsError(String expr) {
-            var result = compileExpression(expr);
+            val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
@@ -349,20 +365,23 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable attribute union compiles to pure")
             void variableAttributeUnionCompilesToPure() {
                 assertCompilesTo("resource[\"a\", \"b\"]", PureOperator.class);
             }
 
             @Test
+            @DisplayName("variable attribute union evaluates correctly")
             void variableAttributeUnionEvaluatesCorrectly() {
-                var resourceData = obj("a", Value.of(1), "b", Value.of(2), "c", Value.of(3));
+                val resourceData = obj("a", Value.of(1), "b", Value.of(2), "c", Value.of(3));
                 assertPureEvaluatesToWithResource("resource[\"a\", \"c\"]", resourceData,
                         array(Value.of(1), Value.of(3)));
             }
 
             @Test
+            @DisplayName("missing keys are ignored")
             void missingKeysAreIgnored() {
-                var resourceData = obj("a", Value.of(1));
+                val resourceData = obj("a", Value.of(1));
                 assertPureEvaluatesToWithResource("resource[\"a\", \"missing\"]", resourceData, array(Value.of(1)));
             }
         }
@@ -374,7 +393,7 @@ class StepCompilerTests {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource
-        @DisplayName("on Value - valid slices")
+        @DisplayName("on Value: valid slices")
         void onValueValid(String description, String expr, Value expected) {
             assertCompilesTo(expr, expected);
         }
@@ -431,7 +450,7 @@ class StepCompilerTests {
         @Test
         @DisplayName("step zero returns errors")
         void stepZeroReturnsError() {
-            var result = compileExpression("[1, 2, 3][::0]");
+            val result = compileExpression("[1, 2, 3][::0]");
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
@@ -439,7 +458,7 @@ class StepCompilerTests {
         @ValueSource(strings = { "{\"a\": 1}[1:3]", "42[1:3]", "\"hello\"[1:3]", "true[1:3]", "null[1:3]" })
         @DisplayName("slice on non-array returns errors")
         void nonArrayReturnsError(String expr) {
-            var result = compileExpression(expr);
+            val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
@@ -448,13 +467,15 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable slice compiles to pure")
             void variableSliceCompilesToPure() {
                 assertCompilesTo("resource[1:3]", PureOperator.class);
             }
 
             @Test
+            @DisplayName("variable slice evaluates correctly")
             void variableSliceEvaluatesCorrectly() {
-                var resourceData = array(Value.of(10), Value.of(20), Value.of(30), Value.of(40));
+                val resourceData = array(Value.of(10), Value.of(20), Value.of(30), Value.of(40));
                 assertPureEvaluatesToWithResource("resource[1:3]", resourceData, array(Value.of(20), Value.of(30)));
             }
         }
@@ -485,7 +506,7 @@ class StepCompilerTests {
         @Test
         @DisplayName("invalid type returns errors")
         void invalidTypeReturnsError() {
-            var result = compileExpression("[1, 2, 3][(true)]");
+            val result = compileExpression("[1, 2, 3][(true)]");
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
@@ -494,13 +515,15 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable expression step compiles to pure")
             void variableExpressionStepCompilesToPure() {
                 assertCompilesTo("resource[(0)]", PureOperator.class);
             }
 
             @Test
+            @DisplayName("variable expression step evaluates correctly")
             void variableExpressionStepEvaluatesCorrectly() {
-                var resourceData = array(Value.of("a"), Value.of("b"), Value.of("c"));
+                val resourceData = array(Value.of("a"), Value.of("b"), Value.of("c"));
                 assertPureEvaluatesToWithResource("resource[(1)]", resourceData, Value.of("b"));
             }
         }
@@ -512,9 +535,9 @@ class StepCompilerTests {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource
-        @DisplayName("on Value - constant folds")
+        @DisplayName("on Value: constant folds")
         void onValue(String description, String expr, Value expected) {
-            var result = compileExpression(expr);
+            val result = compileExpression(expr);
             if (expected instanceof ArrayValue arr && result instanceof ArrayValue resArr) {
                 assertThat(resArr).containsExactlyInAnyOrderElementsOf(arr);
             } else {
@@ -541,7 +564,7 @@ class StepCompilerTests {
         @Test
         @DisplayName("condition on scalar returns errors")
         void onScalarReturnsError() {
-            var result = compileExpression("42[?(@ > 0)]");
+            val result = compileExpression("42[?(@ > 0)]");
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
@@ -550,13 +573,15 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable condition compiles to pure")
             void variableConditionCompilesToPure() {
                 assertCompilesTo("resource[?(@ > 0)]", PureOperator.class);
             }
 
             @Test
+            @DisplayName("variable condition evaluates correctly")
             void variableConditionEvaluatesCorrectly() {
-                var resourceData = array(Value.of(1), Value.of(2), Value.of(3), Value.of(4));
+                val resourceData = array(Value.of(1), Value.of(2), Value.of(3), Value.of(4));
                 assertPureEvaluatesToWithResource("resource[?(@ > 2)]", resourceData, array(Value.of(3), Value.of(4)));
             }
         }
@@ -570,7 +595,7 @@ class StepCompilerTests {
         @MethodSource
         @DisplayName("on Value")
         void onValue(String description, String expr, int expectedSize) {
-            var result = compileExpression(expr);
+            val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ArrayValue.class);
             assertThat((ArrayValue) result).hasSize(expectedSize);
         }
@@ -593,13 +618,15 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable recursive key compiles to pure")
             void variableRecursiveKeyCompilesToPure() {
                 assertCompilesTo("resource..name", PureOperator.class);
             }
 
             @Test
+            @DisplayName("variable recursive key evaluates correctly")
             void variableRecursiveKeyEvaluatesCorrectly() {
-                var resourceData = obj("items", array(obj("name", Value.of("a")), obj("name", Value.of("b"))));
+                val resourceData = obj("items", array(obj("name", Value.of("a")), obj("name", Value.of("b"))));
                 assertPureEvaluatesToWithResource("resource..name", resourceData, array(Value.of("a"), Value.of("b")));
             }
         }
@@ -613,7 +640,7 @@ class StepCompilerTests {
         @MethodSource
         @DisplayName("on Value")
         void onValue(String description, String expr, int expectedSize) {
-            var result = compileExpression(expr);
+            val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ArrayValue.class);
             assertThat((ArrayValue) result).hasSize(expectedSize);
         }
@@ -624,22 +651,17 @@ class StepCompilerTests {
                     arguments("object with arrays", "{\"a\": [1, 2], \"b\": [3, 4]}..[0]", 2));
         }
 
-        @Test
-        @DisplayName("negative index works")
-        void negativeIndex() {
-            assertCompilesTo("[10, 20, 30]..[-1]", array(Value.of(30)));
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("compiles to the expected value")
+        @MethodSource("whenCompiledThenFoldsToExpectedValueCases")
+        void whenCompiledThenFoldsToExpectedValue(String description, String source, Value expected) {
+            assertCompilesTo(source, expected);
         }
 
-        @Test
-        @DisplayName("empty array returns empty")
-        void emptyArray() {
-            assertCompilesTo("[]..[0]", Value.EMPTY_ARRAY);
-        }
-
-        @Test
-        @DisplayName("out of bounds returns empty")
-        void outOfBounds() {
-            assertCompilesTo("[1, 2]..[5]", Value.EMPTY_ARRAY);
+        static Stream<Arguments> whenCompiledThenFoldsToExpectedValueCases() {
+            return Stream.of(arguments("negative index works", "[10, 20, 30]..[-1]", array(Value.of(30))),
+                    arguments("empty array returns empty", "[]..[0]", Value.EMPTY_ARRAY),
+                    arguments("out of bounds returns empty", "[1, 2]..[5]", Value.EMPTY_ARRAY));
         }
 
         @Nested
@@ -647,13 +669,15 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable recursive index compiles to pure")
             void variableRecursiveIndexCompilesToPure() {
                 assertCompilesTo("resource..[0]", PureOperator.class);
             }
 
             @Test
+            @DisplayName("variable recursive index evaluates correctly")
             void variableRecursiveIndexEvaluatesCorrectly() {
-                var resourceData = array(Value.of(10), Value.of(20));
+                val resourceData = array(Value.of(10), Value.of(20));
                 assertPureEvaluatesToWithResource("resource..[0]", resourceData, array(Value.of(10)));
             }
         }
@@ -667,7 +691,7 @@ class StepCompilerTests {
         @MethodSource
         @DisplayName("on Value")
         void onValue(String description, String expr, int expectedSize) {
-            var result = compileExpression(expr);
+            val result = compileExpression(expr);
             assertThat(result).isInstanceOf(ArrayValue.class);
             assertThat((ArrayValue) result).hasSize(expectedSize);
         }
@@ -677,16 +701,16 @@ class StepCompilerTests {
                     arguments("nested structure", "{\"a\": 1, \"b\": {\"c\": 2}}..*", 3));
         }
 
-        @Test
-        @DisplayName("empty object returns empty")
-        void emptyObject() {
-            assertCompilesTo("{}..*", Value.EMPTY_ARRAY);
+        @ParameterizedTest(name = "{0}")
+        @DisplayName("compiles to the expected value")
+        @MethodSource("whenCompiledThenFoldsToExpectedValueCases")
+        void whenCompiledThenFoldsToExpectedValue(String description, String source, Value expected) {
+            assertCompilesTo(source, expected);
         }
 
-        @Test
-        @DisplayName("empty array returns empty")
-        void emptyArray() {
-            assertCompilesTo("[]..*", Value.EMPTY_ARRAY);
+        static Stream<Arguments> whenCompiledThenFoldsToExpectedValueCases() {
+            return Stream.of(arguments("empty object returns empty", "{}..*", Value.EMPTY_ARRAY),
+                    arguments("empty array returns empty", "[]..*", Value.EMPTY_ARRAY));
         }
 
         @Nested
@@ -694,13 +718,15 @@ class StepCompilerTests {
         class OnPure {
 
             @Test
+            @DisplayName("variable recursive wildcard compiles to pure")
             void variableRecursiveWildcardCompilesToPure() {
                 assertCompilesTo("resource..*", PureOperator.class);
             }
 
             @Test
+            @DisplayName("variable recursive wildcard evaluates correctly")
             void variableRecursiveWildcardEvaluatesCorrectly() {
-                var resourceData = array(Value.of(1), Value.of(2));
+                val resourceData = array(Value.of(1), Value.of(2));
                 assertPureEvaluatesToWithResource("resource..*", resourceData, array(Value.of(1), Value.of(2)));
             }
         }

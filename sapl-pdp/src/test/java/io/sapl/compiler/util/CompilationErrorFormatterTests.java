@@ -19,6 +19,7 @@ package io.sapl.compiler.util;
 
 import io.sapl.api.model.SourceLocation;
 import io.sapl.compiler.expressions.SaplCompilerException;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,9 +42,9 @@ class CompilationErrorFormatterTests {
         @Test
         @DisplayName("when exception without location then shows message only")
         void whenExceptionWithoutLocationThenShowsMessageOnly() {
-            var exception = new SaplCompilerException("Something went wrong");
+            val exception = new SaplCompilerException("Something went wrong");
 
-            var expected = """
+            val expected = """
                     SAPL Compilation Error
                     Error: Something went wrong
                     """;
@@ -54,16 +55,16 @@ class CompilationErrorFormatterTests {
         @Test
         @DisplayName("when exception with location then shows code snippet")
         void whenExceptionWithLocationThenShowsCodeSnippet() {
-            var source = """
+            val source = """
                     policy "test"
                     permit
                         subject == "admin"
                     """;
 
-            var location  = new SourceLocation("test.sapl", source, 20, 30, 3, 5, 3, 15);
-            var exception = new SaplCompilerException("Invalid expression", location);
+            val location  = new SourceLocation("test.sapl", source, 20, 30, 3, 5, 3, 15);
+            val exception = new SaplCompilerException("Invalid expression", location);
 
-            var expected = """
+            val expected = """
                     SAPL Compilation Error
                     Document: test.sapl
                     Error: Invalid expression
@@ -82,16 +83,16 @@ class CompilationErrorFormatterTests {
         @Test
         @DisplayName("when error at first line then shows limited context")
         void whenErrorAtFirstLineThenShowsLimitedContext() {
-            var source = """
+            val source = """
                     polcy "typo in keyword"
                     permit
                         true
                     """;
 
-            var location  = new SourceLocation("typo.sapl", source, 0, 5, 1, 1, 1, 5);
-            var exception = new SaplCompilerException("Unexpected token 'polcy'", location);
+            val location  = new SourceLocation("typo.sapl", source, 0, 5, 1, 1, 1, 5);
+            val exception = new SaplCompilerException("Unexpected token 'polcy'", location);
 
-            var expected = """
+            val expected = """
                     SAPL Compilation Error
                     Document: typo.sapl
                     Error: Unexpected token 'polcy'
@@ -109,17 +110,17 @@ class CompilationErrorFormatterTests {
         @Test
         @DisplayName("when error at last line then shows limited context")
         void whenErrorAtLastLineThenShowsLimitedContext() {
-            var source = """
+            val source = """
                     policy "test"
                     permit
                         true
                     oblgation
                     """;
 
-            var location  = new SourceLocation("last-line.sapl", source, 40, 49, 4, 1, 4, 9);
-            var exception = new SaplCompilerException("Unexpected token 'oblgation'", location);
+            val location  = new SourceLocation("last-line.sapl", source, 40, 49, 4, 1, 4, 9);
+            val exception = new SaplCompilerException("Unexpected token 'oblgation'", location);
 
-            var expected = """
+            val expected = """
                     SAPL Compilation Error
                     Document: last-line.sapl
                     Error: Unexpected token 'oblgation'
@@ -138,7 +139,7 @@ class CompilationErrorFormatterTests {
         @Test
         @DisplayName("when multiline policy error then shows context around error line")
         void whenMultilinePolicyErrorThenShowsContextAroundErrorLine() {
-            var source = """
+            val source = """
                     /*
                      * A complex policy with multiple conditions
                      */
@@ -152,10 +153,10 @@ class CompilationErrorFormatterTests {
                         { "type": "log", "message": "Access granted" }
                     """;
 
-            var location  = new SourceLocation("admin-policy.sapl", source, 150, 170, 9, 13, 9, 31);
-            var exception = new SaplCompilerException("Unknown function: undefined_function", location);
+            val location  = new SourceLocation("admin-policy.sapl", source, 150, 170, 9, 13, 9, 31);
+            val exception = new SaplCompilerException("Unknown function: undefined_function", location);
 
-            var expected = """
+            val expected = """
                     SAPL Compilation Error
                     Document: admin-policy.sapl
                     Error: Unknown function: undefined_function
@@ -175,10 +176,10 @@ class CompilationErrorFormatterTests {
         @Test
         @DisplayName("when no document source then shows message without snippet")
         void whenNoDocumentSourceThenShowsMessageWithoutSnippet() {
-            var location  = new SourceLocation("unknown.sapl", null, 0, 0, 5, 10, 5, 15);
-            var exception = new SaplCompilerException("Some error", location);
+            val location  = new SourceLocation("unknown.sapl", null, 0, 0, 5, 10, 5, 15);
+            val exception = new SaplCompilerException("Some error", location);
 
-            var expected = """
+            val expected = """
                     SAPL Compilation Error
                     Document: unknown.sapl
                     Error: Some error
@@ -204,15 +205,15 @@ class CompilationErrorFormatterTests {
         @Test
         @DisplayName("when exception with location then produces valid HTML")
         void whenExceptionWithLocationThenProducesValidHtml() {
-            var source = """
+            val source = """
                     policy "test"
                     permit
                         invalid syntax here
                     """;
 
-            var location  = new SourceLocation("test.sapl", source, 25, 35, 3, 5, 3, 20);
-            var exception = new SaplCompilerException("Parse error", location);
-            var result    = CompilationErrorFormatter.formatHtml(exception);
+            val location  = new SourceLocation("test.sapl", source, 25, 35, 3, 5, 3, 20);
+            val exception = new SaplCompilerException("Parse error", location);
+            val result    = CompilationErrorFormatter.formatHtml(exception);
 
             assertThat(result).startsWith("<div class=\"sapl-compilation-error\">").endsWith("</div>")
                     .contains("<code>test.sapl</code>", "Parse error", "<span class=\"line-number\">");
@@ -221,15 +222,15 @@ class CompilationErrorFormatterTests {
         @Test
         @DisplayName("when message contains special characters then escapes them")
         void whenMessageContainsSpecialCharactersThenEscapesThem() {
-            var source = """
+            val source = """
                     policy "test"
                     permit
                         subject < "admin" & resource > "file"
                     """;
 
-            var location  = new SourceLocation("escape-test.sapl", source, 25, 50, 3, 5, 3, 40);
-            var exception = new SaplCompilerException("Error with <special> & \"chars\"", location);
-            var result    = CompilationErrorFormatter.formatHtml(exception);
+            val location  = new SourceLocation("escape-test.sapl", source, 25, 50, 3, 5, 3, 40);
+            val exception = new SaplCompilerException("Error with <special> & \"chars\"", location);
+            val result    = CompilationErrorFormatter.formatHtml(exception);
 
             assertThat(result).contains("&lt;special&gt;", "&amp;", "&quot;chars&quot;").doesNotContain("<special>");
         }

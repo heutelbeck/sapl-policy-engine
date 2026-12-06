@@ -64,17 +64,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @UtilityClass
 public class SemanticHashing {
 
-    /**
-     * Generates a stable kind constant from a class. Used to distinguish
-     * different operator types in the hash.
-     *
-     * @param clazz the operator record class
-     * @return a hash constant unique per class name
-     */
-    public static long kindHash(Class<?> clazz) {
-        return fmix64(clazz.getName().hashCode());
-    }
-
     private static final long TEXT_KIND         = kindHash(TextValue.class);
     private static final long NUMBER_KIND       = kindHash(NumberValue.class);
     private static final long BOOLEAN_KIND      = kindHash(BooleanValue.class);
@@ -91,6 +80,17 @@ public class SemanticHashing {
     private static final int                                        HASH_CACHE_LIMIT = 1 << 20;
     private static final ConcurrentHashMap<String, Long>            TEXT_HASH_CACHE  = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<ValueIdentity.Key, Long> VALUE_HASH_CACHE = new ConcurrentHashMap<>();
+
+    /**
+     * Generates a stable kind constant from a class. Used to distinguish
+     * different operator types in the hash.
+     *
+     * @param clazz the operator record class
+     * @return a hash constant unique per class name
+     */
+    public static long kindHash(Class<?> clazz) {
+        return fmix64(clazz.getName().hashCode());
+    }
 
     /**
      * Computes a full 64-bit content hash of a constant value, consistent with

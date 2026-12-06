@@ -236,7 +236,7 @@ public class SchemaValidatorCompiler {
         @Override
         public long semanticHash() {
             long hash = KIND;
-            for (var v : validators) {
+            for (val v : validators) {
                 hash = SemanticHashing.ordered(hash, v.semanticHash());
             }
             return hash;
@@ -273,7 +273,7 @@ public class SchemaValidatorCompiler {
         @Override
         public long semanticHash() {
             long hash = KIND;
-            for (var v : elementValidators) {
+            for (val v : elementValidators) {
                 hash = SemanticHashing.ordered(hash, v.semanticHash());
             }
             return hash;

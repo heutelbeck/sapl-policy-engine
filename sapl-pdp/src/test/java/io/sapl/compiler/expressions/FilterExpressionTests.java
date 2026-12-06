@@ -52,6 +52,7 @@ class FilterExpressionTests {
     class BasicFilterOperations {
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when basic filter applied then produces expected result")
         @MethodSource
         void whenBasicFilterAppliedThenProducesExpectedResult(String description, String expression, Value expected) {
             assertEvaluatesTo(expression, expected);
@@ -95,6 +96,7 @@ class FilterExpressionTests {
     class EachFilterOperations {
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when each filter applied then produces expected result")
         @MethodSource
         void whenEachFilterAppliedThenProducesExpectedResult(String description, String expression, Value expected) {
             assertEvaluatesTo(expression, expected);
@@ -118,6 +120,7 @@ class FilterExpressionTests {
     class ExtendedFilterOperations {
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when extended filter applied then produces expected result")
         @MethodSource
         void whenExtendedFilterAppliedThenProducesExpectedResult(String description, String expression,
                 Value expected) {
@@ -175,6 +178,7 @@ class FilterExpressionTests {
     class WildcardFilters {
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when wildcard filter applied then produces expected result")
         @MethodSource
         void whenWildcardFilterAppliedThenProducesExpectedResult(String description, String expression,
                 Value expected) {
@@ -203,6 +207,7 @@ class FilterExpressionTests {
     class ConditionStepFilters {
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when condition step filter applied then produces expected result")
         @MethodSource
         void whenConditionStepFilterAppliedThenProducesExpectedResult(String description, String expression,
                 Value expected) {
@@ -278,7 +283,8 @@ class FilterExpressionTests {
     @DisplayName("Filter Error Cases")
     class FilterErrorCases {
 
-        @ParameterizedTest(name = "{0} - {1}")
+        @ParameterizedTest(name = "{0}, {1}")
+        @DisplayName("when error condition then produces error")
         @MethodSource
         void whenErrorConditionThenProducesError(String description, String expression) {
             val result = evaluate(expression);
@@ -292,6 +298,7 @@ class FilterExpressionTests {
 
         // Blacklist semantics: path type mismatches return unchanged, not errors
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when path type mismatch then returns unchanged")
         @MethodSource
         void whenPathTypeMismatchThenReturnsUnchanged(String description, String expression, String expected) {
             val result = evaluate(expression);
@@ -333,8 +340,8 @@ class FilterExpressionTests {
             val result = evaluate("""
                     [1, 2, "string", 4] |- each simple.doubleValue
                     """);
-            assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("number");
+            assertThat(result).isInstanceOf(ErrorValue.class)
+                    .satisfies(r -> assertThat(((ErrorValue) r).message()).contains("number"));
         }
 
         @Test
@@ -344,8 +351,8 @@ class FilterExpressionTests {
             val result = evaluate("""
                     ["bad", 2, 3, 4] |- each simple.doubleValue
                     """);
-            assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("number");
+            assertThat(result).isInstanceOf(ErrorValue.class)
+                    .satisfies(r -> assertThat(((ErrorValue) r).message()).contains("number"));
         }
 
         @Test
@@ -366,8 +373,8 @@ class FilterExpressionTests {
         void whenNegateFilterEncountersNonBooleanThenShortCircuits() {
             // negate requires boolean, number causes errors
             val result = evaluate("[true, false, 42, true] |- each simple.negate");
-            assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("boolean");
+            assertThat(result).isInstanceOf(ErrorValue.class)
+                    .satisfies(r -> assertThat(((ErrorValue) r).message()).contains("boolean"));
         }
 
         @Test
@@ -375,8 +382,8 @@ class FilterExpressionTests {
         void whenLengthFilterEncountersInvalidTypeThenShortCircuits() {
             // length requires text or array, number causes errors
             val result = evaluate("[[1,2], \"hello\", 42, [3,4]] |- each simple.length");
-            assertThat(result).isInstanceOf(ErrorValue.class);
-            assertThat(((ErrorValue) result).message()).contains("text or array");
+            assertThat(result).isInstanceOf(ErrorValue.class)
+                    .satisfies(r -> assertThat(((ErrorValue) r).message()).contains("text or array"));
         }
     }
 
@@ -404,6 +411,7 @@ class FilterExpressionTests {
     class SubtemplateOperations {
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when subtemplate applied then produces expected result")
         @MethodSource
         void whenSubtemplateAppliedThenProducesExpectedResult(String description, String expression, Value expected) {
             assertEvaluatesTo(expression, expected);
@@ -495,6 +503,7 @@ class FilterExpressionTests {
     class SubtemplateErrorCases {
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("when subtemplate with error then produces error")
         @MethodSource
         void whenSubtemplateWithErrorThenProducesError(String description, String expression) {
             val result = evaluate(expression);

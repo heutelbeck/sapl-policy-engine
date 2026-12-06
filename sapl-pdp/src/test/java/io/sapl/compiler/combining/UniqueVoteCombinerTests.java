@@ -115,11 +115,10 @@ class UniqueVoteCombinerTests {
         void preservesStateAndWrapsAsContributingVote() {
             val vote        = permitVote("policy-1");
             val accumulator = UniqueVoteCombiner.accumulatorVoteFrom(vote, TEST_METADATA);
-            assertThat(accumulator).satisfies(acc -> {
-                assertThat(acc.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
-                assertThat(acc.outcome()).isEqualTo(Outcome.PERMIT);
-                assertThat(acc.contributingVotes()).hasSize(1).first().isSameAs(vote);
-            });
+            assertThat(accumulator).satisfies(
+                    a -> assertThat(a.authorizationDecision().decision()).isEqualTo(Decision.PERMIT),
+                    a -> assertThat(a.outcome()).isEqualTo(Outcome.PERMIT),
+                    a -> assertThat(a.contributingVotes()).hasSize(1).first().isSameAs(vote));
         }
 
         @Test
@@ -196,12 +195,11 @@ class UniqueVoteCombinerTests {
         void indeterminatePreservesOutcomeAndErrors() {
             val acc    = UniqueVoteCombiner.accumulatorVoteFrom(indeterminateVote("p1", Outcome.PERMIT), TEST_METADATA);
             val result = UniqueVoteCombiner.combineVotes(acc, permitVote("p2"), TEST_METADATA);
-            assertThat(result).satisfies(r -> {
-                assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-                assertThat(r.outcome()).isEqualTo(Outcome.PERMIT);
-                assertThat(r.errors()).hasSize(1).first()
-                        .satisfies(e -> assertThat(e.message()).isEqualTo("test error"));
-            });
+            assertThat(result).satisfies(
+                    actual -> assertThat(actual.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    actual -> assertThat(actual.outcome()).isEqualTo(Outcome.PERMIT),
+                    actual -> assertThat(actual.errors()).hasSize(1).first()
+                            .satisfies(e -> assertThat(e.message()).isEqualTo("test error")));
         }
 
         @Test
@@ -225,7 +223,7 @@ class UniqueVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - zero applicable")
+    @DisplayName("combineMultipleVotes: zero applicable")
     class CombineMultipleZeroApplicableTests {
 
         @Test
@@ -252,7 +250,7 @@ class UniqueVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - one applicable")
+    @DisplayName("combineMultipleVotes: one applicable")
     class CombineMultipleOneApplicableTests {
 
         static Stream<Arguments> singleApplicableVotes() {
@@ -277,11 +275,10 @@ class UniqueVoteCombinerTests {
         void whenSinglePermitAmongNotApplicableThenReturnsPermitWithAllContributingVotes() {
             val votes  = List.of(notApplicableVote("policy-1"), permitVote("policy-2"), notApplicableVote("policy-3"));
             val result = UniqueVoteCombiner.combineMultipleVotes(votes, TEST_METADATA);
-            assertThat(result).satisfies(r -> {
-                assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
-                assertThat(r.outcome()).isEqualTo(Outcome.PERMIT);
-                assertThat(r.contributingVotes()).hasSize(3);
-            });
+            assertThat(result).satisfies(
+                    actual -> assertThat(actual.authorizationDecision().decision()).isEqualTo(Decision.PERMIT),
+                    actual -> assertThat(actual.outcome()).isEqualTo(Outcome.PERMIT),
+                    actual -> assertThat(actual.contributingVotes()).hasSize(3));
         }
 
         @Test
@@ -294,7 +291,7 @@ class UniqueVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - multiple applicable (collision)")
+    @DisplayName("combineMultipleVotes: multiple applicable (collision)")
     class CombineMultipleCollisionTests {
 
         static Stream<Arguments> collisionScenarios() {
@@ -345,7 +342,7 @@ class UniqueVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - INDETERMINATE handling")
+    @DisplayName("combineMultipleVotes: INDETERMINATE handling")
     class CombineMultipleIndeterminateTests {
 
         @Test
@@ -408,7 +405,7 @@ class UniqueVoteCombinerTests {
     }
 
     @Nested
-    @DisplayName("combineMultipleVotes - contributing votes")
+    @DisplayName("combineMultipleVotes: contributing votes")
     class CombineMultipleContributingVotesTests {
 
         @Test

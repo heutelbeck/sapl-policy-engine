@@ -36,6 +36,7 @@ class SubtemplateCompilerTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when subtemplate expression then returns expected")
     void whenSubtemplateExpressionThenReturnsExpected(String description, String expression, Value expected) {
         val result = evaluateExpression(expression);
         assertThat(result).isEqualTo(expected);
@@ -78,22 +79,26 @@ class SubtemplateCompilerTests {
     // @formatter:on
 
     @Test
+    @DisplayName("when undefined parent then propagates undefined")
     void whenUndefinedParentThenPropagatesUndefined() {
         assertCompilesTo("undefined :: 1", Value.UNDEFINED);
     }
 
-    @Test
-    void whenErrorParentThenPropagatesError() {
-        assertCompilesToError("(1/0) :: 1");
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("compiles to an error")
+    @MethodSource("whenCompiledThenYieldsErrorCases")
+    void whenCompiledThenYieldsError(String description, String source) {
+        assertCompilesToError(source);
     }
 
-    @Test
-    void whenErrorTemplateThenPropagatesError() {
-        assertCompilesToError("5 :: (1/0)");
+    static Stream<Arguments> whenCompiledThenYieldsErrorCases() {
+        return Stream.of(arguments("when error parent then propagates error", "(1/0) :: 1"),
+                arguments("when error template then propagates error", "5 :: (1/0)"));
     }
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when apply pure template then returns expected")
     void whenApplyPureTemplateThenReturnsExpected(String description, Value parent, TestPureOperator template,
             Value expected) {
         val result = SubtemplateCompiler.applyPureTemplate(parent, template, evaluationContext());
@@ -126,6 +131,7 @@ class SubtemplateCompilerTests {
     }
 
     @Test
+    @DisplayName("when apply pure template with object then sets key correctly")
     void whenApplyPureTemplateWithObjectThenSetsKeyCorrectly() {
         val obj      = obj("alpha", Value.of(1), "beta", Value.of(2));
         val template = new TestPureOperator(EvaluationContext::relativeLocation);
@@ -136,6 +142,7 @@ class SubtemplateCompilerTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when apply constant template then returns expected")
     void whenApplyConstantTemplateThenReturnsExpected(String description, Value parent, Value template,
             Value expected) {
         val result = SubtemplateCompiler.applyConstantTemplate(parent, template);
@@ -165,6 +172,7 @@ class SubtemplateCompilerTests {
     }
 
     @Test
+    @DisplayName("when subtemplate value pure is depending on subscription then delegates to template")
     void whenSubtemplateValuePureIsDependingOnSubscriptionThenDelegatesToTemplate() {
         val parent   = Value.of(5);
         val template = new TestPureOperator(EvaluationContext::relativeValue, true);
@@ -174,6 +182,7 @@ class SubtemplateCompilerTests {
     }
 
     @Test
+    @DisplayName("when subtemplate pure value is depending on subscription then delegates to parent")
     void whenSubtemplatePureValueIsDependingOnSubscriptionThenDelegatesToParent() {
         val parent = new TestPureOperator(ctx -> Value.of(5), true);
 
@@ -183,6 +192,7 @@ class SubtemplateCompilerTests {
 
     @MethodSource
     @ParameterizedTest(name = "parent={0}, template={1} -> {2}")
+    @DisplayName("when subtemplate pure pure is depending on subscription then combines parent and template")
     void whenSubtemplatePurePureIsDependingOnSubscriptionThenCombinesParentAndTemplate(boolean parentDepends,
             boolean templateDepends, boolean expected) {
         val parent   = new TestPureOperator(ctx -> Value.of(5), parentDepends);
@@ -200,6 +210,7 @@ class SubtemplateCompilerTests {
     }
 
     @Test
+    @DisplayName("when subtemplate value pure evaluate then applies template with context")
     void whenSubtemplateValuePureEvaluateThenAppliesTemplateWithContext() {
         val parent   = Value.ofArray(Value.of(10), Value.of(20));
         val template = new TestPureOperator(ctx -> {
@@ -215,6 +226,7 @@ class SubtemplateCompilerTests {
     }
 
     @Test
+    @DisplayName("when subtemplate pure value evaluate then applies constant template")
     void whenSubtemplatePureValueEvaluateThenAppliesConstantTemplate() {
         val arrayValue = Value.ofArray(Value.of(1), Value.of(2), Value.of(3));
         val parent     = new TestPureOperator(ctx -> arrayValue);
@@ -226,6 +238,7 @@ class SubtemplateCompilerTests {
     }
 
     @Test
+    @DisplayName("when subtemplate pure pure evaluate then applies template with context")
     void whenSubtemplatePurePureEvaluateThenAppliesTemplateWithContext() {
         val arrayValue = Value.ofArray(Value.of(5), Value.of(10));
         val parent     = new TestPureOperator(ctx -> arrayValue);

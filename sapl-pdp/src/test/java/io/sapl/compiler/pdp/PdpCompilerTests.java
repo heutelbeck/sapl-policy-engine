@@ -140,6 +140,7 @@ class PdpCompilerTests {
         }
 
         @ParameterizedTest(name = "empty policy set with {0} default returns {1}")
+        @DisplayName("when no policies then returns default decision")
         @MethodSource("defaultDecisionCases")
         void whenNoPoliciesThenReturnsDefaultDecision(DefaultDecision defaultDecision, Decision expected) {
             val algorithm = new CombiningAlgorithm(VotingMode.PRIORITY_DENY, defaultDecision, ErrorHandling.PROPAGATE);
@@ -160,6 +161,7 @@ class PdpCompilerTests {
         }
 
         @ParameterizedTest(name = "{0} with conflicting policies returns {1}")
+        @DisplayName("when priority algorithm with conflict then priority wins")
         @MethodSource("priorityAlgorithmCases")
         void whenPriorityAlgorithmWithConflictThenPriorityWins(CombiningAlgorithm algorithm, Decision expected) {
             val config = new PDPConfiguration("test-pdp", "config-1", algorithm, List.of(POLICY_A, POLICY_B),
@@ -215,6 +217,7 @@ class PdpCompilerTests {
         }
 
         @ParameterizedTest(name = "default {0} with documents {1} yields {2}")
+        @DisplayName("when compiling pdp then metadata outcome is union of document outcomes and default")
         @MethodSource("pdpOutcomeCases")
         void whenCompilingPdpThenMetadataOutcomeIsUnionOfDocumentOutcomesAndDefault(DefaultDecision defaultDecision,
                 List<String> documents, Outcome expected) {

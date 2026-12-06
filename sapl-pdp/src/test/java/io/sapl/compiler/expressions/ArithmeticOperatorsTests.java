@@ -66,6 +66,7 @@ class ArithmeticOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when binary op then returns expected")
     void whenBinaryOpThenReturnsExpected(String description, BiFunction<Value, Value, Value> op, Value a, Value b,
             Value expected) {
         assertThat(op.apply(a, b)).isEqualTo(expected);
@@ -95,6 +96,7 @@ class ArithmeticOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when binary op with invalid input then returns error")
     void whenBinaryOpWithInvalidInputThenReturnsError(String description, BiFunction<Value, Value, Value> op, Value a,
             Value b) {
         assertThat(op.apply(a, b)).isInstanceOf(ErrorValue.class);
@@ -119,6 +121,7 @@ class ArithmeticOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when unary op then returns expected")
     void whenUnaryOpThenReturnsExpected(String description, UnaryOperator<Value> op, Value input, Value expected) {
         assertThat(op.apply(input)).isEqualTo(expected);
     }
@@ -144,6 +147,7 @@ class ArithmeticOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when unary op with invalid input then returns error")
     void whenUnaryOpWithInvalidInputThenReturnsError(String description, UnaryOperator<Value> op, Value input) {
         assertThat(op.apply(input)).isInstanceOf(ErrorValue.class);
     }
@@ -159,6 +163,7 @@ class ArithmeticOperatorsTests {
     // @formatter:on
 
     @Test
+    @DisplayName("when divide non terminating then uses decimal128 precision")
     void whenDivideNonTerminatingThenUsesDecimal128Precision() {
         val result = DIV.apply(Value.of(1), Value.of(3));
         assertThat(result).isInstanceOfSatisfying(NumberValue.class,
@@ -167,6 +172,7 @@ class ArithmeticOperatorsTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when bounded arithmetic then result precision is bounded")
     void whenBoundedArithmeticThenResultPrecisionIsBounded(String description, BiFunction<Value, Value, Value> op,
             Value a, Value b) {
         assertThat(op.apply(a, b)).isInstanceOfSatisfying(NumberValue.class,
@@ -184,6 +190,7 @@ class ArithmeticOperatorsTests {
     // @formatter:on
 
     @ParameterizedTest(name = "{0} is {1}")
+    @DisplayName("when number is appended to text then it is written in its text form")
     @CsvSource(delimiter = '|', textBlock = """
             "n=" + 5.0            | n=5
             "n=" + 1E+3           | n=1000

@@ -49,8 +49,8 @@ class SemanticVariableOrderTests {
                     new Atom(eqPredicate(operand, Value.of("b"))));
 
             val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).hasSize(1);
-            assertThat(result.equalityGroups().getFirst().getEqualsFormulas()).hasSize(2);
+            assertThat(result).satisfies(r -> assertThat(r.equalityGroups()).hasSize(1),
+                    r -> assertThat(r.equalityGroups().getFirst().getEqualsFormulas()).hasSize(2));
         }
 
         @Test
@@ -76,8 +76,8 @@ class SemanticVariableOrderTests {
                     new Atom(configurablePredicate(1L)));
 
             val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).isEmpty();
-            assertThat(result.remainingPredicates()).isNotEmpty();
+            assertThat(result).satisfies(r -> assertThat(r.equalityGroups()).isEmpty(),
+                    r -> assertThat(r.remainingPredicates()).isNotEmpty());
         }
 
         @Test
@@ -97,10 +97,12 @@ class SemanticVariableOrderTests {
 
             val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
 
-            assertThat(result.equalityGroups())
-                    .allSatisfy(group -> assertThat(group.getSharedOperand().semanticEquals(operandB)).isFalse())
-                    .noneMatch(group -> group.getTentativePredicates().contains(collidingPredicate));
-            assertThat(result.remainingPredicates()).contains(collidingPredicate);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.equalityGroups())
+                            .allSatisfy(
+                                    group -> assertThat(group.getSharedOperand().semanticEquals(operandB)).isFalse())
+                            .noneMatch(group -> group.getTentativePredicates().contains(collidingPredicate)),
+                    r -> assertThat(r.remainingPredicates()).contains(collidingPredicate));
         }
 
         @Test
@@ -110,8 +112,8 @@ class SemanticVariableOrderTests {
                     new Atom(configurablePredicate(2L)));
 
             val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).isEmpty();
-            assertThat(result.remainingPredicates()).hasSize(2);
+            assertThat(result).satisfies(r -> assertThat(r.equalityGroups()).isEmpty(),
+                    r -> assertThat(r.remainingPredicates()).hasSize(2));
         }
     }
 
@@ -130,8 +132,8 @@ class SemanticVariableOrderTests {
             val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
             assertThat(result.equalityGroups()).hasSize(1);
             val group = result.equalityGroups().getFirst();
-            assertThat(group.getEqualsFormulas()).hasSize(1);
-            assertThat(group.getExcludeFormulas()).hasSize(1);
+            assertThat(group).satisfies(g -> assertThat(g.getEqualsFormulas()).hasSize(1),
+                    g -> assertThat(g.getExcludeFormulas()).hasSize(1));
         }
 
         @Test
@@ -190,9 +192,9 @@ class SemanticVariableOrderTests {
                     new Atom(emptyPredicate));
 
             val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.remainingPredicates()).contains(emptyPredicate);
-            assertThat(result.equalityGroups())
-                    .noneMatch(group -> group.getTentativePredicates().contains(emptyPredicate));
+            assertThat(result).satisfies(r -> assertThat(r.remainingPredicates()).contains(emptyPredicate),
+                    r -> assertThat(r.equalityGroups())
+                            .noneMatch(group -> group.getTentativePredicates().contains(emptyPredicate)));
         }
 
         @Test
@@ -203,8 +205,8 @@ class SemanticVariableOrderTests {
                     new Atom(configurablePredicate(1L)));
 
             val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).isEmpty();
-            assertThat(result.remainingPredicates()).hasSize(2);
+            assertThat(result).satisfies(r -> assertThat(r.equalityGroups()).isEmpty(),
+                    r -> assertThat(r.remainingPredicates()).hasSize(2));
         }
     }
 
@@ -239,9 +241,9 @@ class SemanticVariableOrderTests {
                     new Atom(emptyPredicate));
 
             val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.remainingPredicates()).contains(emptyPredicate);
-            assertThat(result.equalityGroups())
-                    .noneMatch(group -> group.getTentativePredicates().contains(emptyPredicate));
+            assertThat(result).satisfies(r -> assertThat(r.remainingPredicates()).contains(emptyPredicate),
+                    r -> assertThat(r.equalityGroups())
+                            .noneMatch(group -> group.getTentativePredicates().contains(emptyPredicate)));
         }
 
         @Test
@@ -253,8 +255,8 @@ class SemanticVariableOrderTests {
                     new Atom(configurablePredicate(1L)));
 
             val result = SemanticVariableOrder.analyze(extractPredicates(expressions));
-            assertThat(result.equalityGroups()).isEmpty();
-            assertThat(result.remainingPredicates()).hasSize(2);
+            assertThat(result).satisfies(r -> assertThat(r.equalityGroups()).isEmpty(),
+                    r -> assertThat(r.remainingPredicates()).hasSize(2));
         }
     }
 

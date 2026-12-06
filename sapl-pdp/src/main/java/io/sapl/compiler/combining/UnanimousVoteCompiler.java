@@ -164,7 +164,7 @@ public class UnanimousVoteCompiler {
 
         private static Vote combinePureVoters(Vote accumulatorVote, PolicyIndex index, VoterMetadata voterMetadata,
                 boolean strictMode, EvaluationContext ctx) {
-            var holder = new Vote[] { accumulatorVote };
+            val holder = new Vote[] { accumulatorVote };
             index.matchKleeneWhile(ctx, stepResult -> {
                 for (val errorMatch : stepResult.errorMatches()) {
                     // A pure-path candidate has no streaming section, so an applicability

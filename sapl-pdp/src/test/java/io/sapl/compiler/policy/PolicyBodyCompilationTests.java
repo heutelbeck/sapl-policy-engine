@@ -203,9 +203,10 @@ class PolicyBodyCompilationTests {
                 assertThat(streamValue).as("streaming section value").isEqualTo(tc.expectedStreamValue());
 
                 val bodyCoverage = ((Coverage.PolicyCoverage) coverage.awaitNext().coverage()).bodyCoverage();
-                assertThat(bodyCoverage.numberOfConditions()).as("condition count")
-                        .isEqualTo(tc.expectedConditionCount());
-                assertThat(bodyCoverage.hits()).as("hit count").hasSize(tc.expectedHitCount());
+                assertThat(bodyCoverage).satisfies(
+                        b -> assertThat(b.numberOfConditions()).as("condition count")
+                                .isEqualTo(tc.expectedConditionCount()),
+                        b -> assertThat(b.hits()).as("hit count").hasSize(tc.expectedHitCount()));
                 if (!tc.expectedHitIndices().isEmpty()) {
                     assertThat(bodyCoverage.hits().stream().map(Coverage.ConditionHit::statementId).toList())
                             .as("hit indices").isEqualTo(tc.expectedHitIndices());
@@ -313,8 +314,7 @@ class PolicyBodyCompilationTests {
 
                     val cov  = coverage.awaitNext();
                     val vote = cov.voteResult().vote();
-                    assertThat(vote).isNotNull();
-                    assertThat(vote.errors()).isNotEmpty();
+                    assertThat(vote).isNotNull().satisfies(v -> assertThat(v.errors()).isNotEmpty());
                     val bodyCoverage = ((Coverage.PolicyCoverage) cov.coverage()).bodyCoverage();
                     assertThat(bodyCoverage.hits()).hasSize(tc.expectedHitCount());
                 }

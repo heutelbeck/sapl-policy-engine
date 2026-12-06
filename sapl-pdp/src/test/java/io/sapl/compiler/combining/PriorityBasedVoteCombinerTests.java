@@ -95,7 +95,7 @@ class PriorityBasedVoteCombinerTests {
 
     static Vote permitWithObligations(String name, Value... obligations) {
         val obligationsArray = ArrayValue.builder();
-        for (var o : obligations) {
+        for (val o : obligations) {
             obligationsArray.add(o);
         }
         return Vote.of(Decision.PERMIT, obligationsArray.build(), Value.EMPTY_ARRAY, Value.UNDEFINED,
@@ -109,7 +109,7 @@ class PriorityBasedVoteCombinerTests {
 
     static Vote suspendWithObligations(String name, Value... obligations) {
         val obligationsArray = ArrayValue.builder();
-        for (var o : obligations) {
+        for (val o : obligations) {
             obligationsArray.add(o);
         }
         return Vote.of(Decision.SUSPEND, obligationsArray.build(), Value.EMPTY_ARRAY, Value.UNDEFINED,
@@ -118,7 +118,7 @@ class PriorityBasedVoteCombinerTests {
 
     static Vote permitWithAdvice(String name, Value... advice) {
         val adviceArray = ArrayValue.builder();
-        for (var a : advice) {
+        for (val a : advice) {
             adviceArray.add(a);
         }
         return Vote.of(Decision.PERMIT, Value.EMPTY_ARRAY, adviceArray.build(), Value.UNDEFINED,
@@ -156,8 +156,9 @@ class PriorityBasedVoteCombinerTests {
 
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(votes, Decision.PERMIT, TEST_METADATA);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE);
-            assertThat(result.errors()).isNotEmpty();
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.INDETERMINATE),
+                    r -> assertThat(r.errors()).isNotEmpty());
         }
 
         @Test
@@ -167,9 +168,10 @@ class PriorityBasedVoteCombinerTests {
             val votes  = new ArrayList<>(List.of(vote));
             val result = PriorityBasedVoteCombiner.combineMultipleVotes(votes, Decision.PERMIT, TEST_METADATA);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.PERMIT);
-            assertThat(result.contributingVotes()).hasSize(1).first()
-                    .satisfies(v -> assertThat(v.voter().name()).isEqualTo("policy-1"));
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.PERMIT),
+                    r -> assertThat(r.contributingVotes()).hasSize(1).first()
+                            .satisfies(v -> assertThat(v.voter().name()).isEqualTo("policy-1")));
         }
 
         @Test
@@ -228,7 +230,7 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("does not short-circuit on priority - collects constraints")
+        @DisplayName("does not short-circuit on priority: collects constraints")
         void whenPriorityThenContinuesToCollectConstraints() {
             val obligation1 = Value.of("obligation-1");
             val obligation2 = Value.of("obligation-2");
@@ -385,6 +387,7 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @ParameterizedTest(name = "{0}")
+        @DisplayName("transformation cases")
         @MethodSource("transformationCases")
         void transformationCases(TransformationCase testCase) {
             val vote1       = permitWithResource("policy-1", testCase.vote1Resource());
@@ -785,7 +788,7 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("priority suspend: SUSPEND vs DENY - SUSPEND wins as priority")
+        @DisplayName("priority suspend: SUSPEND vs DENY: SUSPEND wins as priority")
         void whenPrioritySuspendAndSuspendVsDenyThenSuspendWins() {
             val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, suspendVote("p2"), Decision.SUSPEND,
@@ -800,9 +803,10 @@ class PriorityBasedVoteCombinerTests {
             val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, suspendVote("p2"), Decision.DENY, TEST_METADATA);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
-            assertThat(result.outcome()).isEqualTo(Outcome.SUSPEND);
-            assertThat(result.contributingVotes()).hasSize(2);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND),
+                    r -> assertThat(r.outcome()).isEqualTo(Outcome.SUSPEND),
+                    r -> assertThat(r.contributingVotes()).hasSize(2));
         }
 
         @Test
@@ -811,8 +815,9 @@ class PriorityBasedVoteCombinerTests {
             val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, permitVote("p2"), Decision.DENY, TEST_METADATA);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
-            assertThat(result.outcome()).isEqualTo(Outcome.SUSPEND);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND),
+                    r -> assertThat(r.outcome()).isEqualTo(Outcome.SUSPEND));
         }
 
         @Test
@@ -821,8 +826,9 @@ class PriorityBasedVoteCombinerTests {
             val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, suspendVote("p2"), Decision.PERMIT, TEST_METADATA);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
-            assertThat(result.outcome()).isEqualTo(Outcome.SUSPEND);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND),
+                    r -> assertThat(r.outcome()).isEqualTo(Outcome.SUSPEND));
         }
 
         @Test
@@ -831,8 +837,9 @@ class PriorityBasedVoteCombinerTests {
             val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, denyVote("p2"), Decision.PERMIT, TEST_METADATA);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND);
-            assertThat(result.outcome()).isEqualTo(Outcome.SUSPEND);
+            assertThat(result).satisfies(
+                    r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.SUSPEND),
+                    r -> assertThat(r.outcome()).isEqualTo(Outcome.SUSPEND));
         }
 
         @Test
@@ -841,8 +848,8 @@ class PriorityBasedVoteCombinerTests {
             val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(permitVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, denyVote("p2"), Decision.SUSPEND, TEST_METADATA);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.DENY);
-            assertThat(result.outcome()).isEqualTo(Outcome.DENY);
+            assertThat(result).satisfies(r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.DENY),
+                    r -> assertThat(r.outcome()).isEqualTo(Outcome.DENY));
         }
 
         @Test
@@ -851,12 +858,12 @@ class PriorityBasedVoteCombinerTests {
             val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, permitVote("p2"), Decision.SUSPEND, TEST_METADATA);
 
-            assertThat(result.authorizationDecision().decision()).isEqualTo(Decision.DENY);
-            assertThat(result.outcome()).isEqualTo(Outcome.DENY);
+            assertThat(result).satisfies(r -> assertThat(r.authorizationDecision().decision()).isEqualTo(Decision.DENY),
+                    r -> assertThat(r.outcome()).isEqualTo(Outcome.DENY));
         }
 
         @Test
-        @DisplayName("priority deny: priority via accumulator beats SUSPEND non-priority - winner-only")
+        @DisplayName("priority deny: priority via accumulator beats SUSPEND non-priority: winner-only")
         void whenPriorityDenyArrivesViaAccVsSuspendThenAccDenyWins() {
             val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(denyVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, suspendVote("p2"), Decision.DENY, TEST_METADATA);
@@ -865,7 +872,7 @@ class PriorityBasedVoteCombinerTests {
         }
 
         @Test
-        @DisplayName("priority suspend: priority via accumulator beats DENY non-priority - winner-only")
+        @DisplayName("priority suspend: priority via accumulator beats DENY non-priority: winner-only")
         void whenPrioritySuspendArrivesViaAccVsDenyThenAccSuspendWins() {
             val acc    = PriorityBasedVoteCombiner.accumulatorVoteFrom(suspendVote("p1"), TEST_METADATA);
             val result = PriorityBasedVoteCombiner.combineVotes(acc, denyVote("p2"), Decision.SUSPEND, TEST_METADATA);

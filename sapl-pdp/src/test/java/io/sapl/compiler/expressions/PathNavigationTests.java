@@ -19,6 +19,7 @@ package io.sapl.compiler.expressions;
 
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
+import lombok.val;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -40,8 +41,9 @@ class PathNavigationTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when path navigation then returns expected")
     void whenPathNavigationThenReturnsExpected(String description, String expression, Value expected) {
-        var result = evaluateExpression(expression);
+        val result = evaluateExpression(expression);
         assertThat(result).isEqualTo(expected);
     }
 
@@ -873,8 +875,9 @@ class PathNavigationTests {
 
     @MethodSource
     @ParameterizedTest(name = "{0}")
+    @DisplayName("when path navigation with error then returns error")
     void whenPathNavigationWithErrorThenReturnsError(String description, String expression) {
-        var result = evaluateExpression(expression);
+        val result = evaluateExpression(expression);
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 

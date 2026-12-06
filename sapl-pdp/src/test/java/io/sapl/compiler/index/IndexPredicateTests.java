@@ -56,8 +56,8 @@ class IndexPredicateTests {
         void whenSameStructureDifferentLocationThenEqual() {
             val first  = compile("subject.role == \"admin\"");
             val second = compile("      subject.role == \"admin\"");
-            assertThat(first.semanticHash()).isEqualTo(second.semanticHash());
-            assertThat(first.semanticEquals(second)).isTrue();
+            assertThat(first).satisfies(f -> assertThat(f.semanticHash()).isEqualTo(second.semanticHash()),
+                    f -> assertThat(f.semanticEquals(second)).isTrue());
         }
 
         @Test
@@ -76,7 +76,7 @@ class IndexPredicateTests {
             assertThat(first.semanticEquals(second)).isFalse();
         }
 
-        @ParameterizedTest(name = "{0} ; {1}")
+        @ParameterizedTest(name = "{0}, {1}")
         @CsvSource(delimiter = ';', textBlock = """
                 subject == action ; action == subject
                 subject != action ; action != subject
@@ -104,7 +104,7 @@ class IndexPredicateTests {
             assertSamePredicate(first, second);
         }
 
-        @ParameterizedTest(name = "{0} ; {1}")
+        @ParameterizedTest(name = "{0}, {1}")
         @CsvSource(delimiter = ';', textBlock = """
                 (subject && action) && resource ; subject && action && resource
                 (subject && action) && resource ; subject && (action && resource)
@@ -122,7 +122,7 @@ class IndexPredicateTests {
             assertSamePredicate(first, second);
         }
 
-        @ParameterizedTest(name = "{0} ; {1}")
+        @ParameterizedTest(name = "{0}, {1}")
         @CsvSource(delimiter = ';', textBlock = """
                 subject + 1E2 ; subject + 100
                 subject + 100.0 ; subject + 100
@@ -133,7 +133,7 @@ class IndexPredicateTests {
             assertSamePredicate(first, second);
         }
 
-        @ParameterizedTest(name = "{0} ; {1}")
+        @ParameterizedTest(name = "{0}, {1}")
         @CsvSource(delimiter = ';', textBlock = """
                 subject + action ; action + subject
                 subject - action ; action - subject

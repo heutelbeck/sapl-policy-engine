@@ -107,6 +107,7 @@ class PolicySetCompilerTests {
         }
 
         @ParameterizedTest(name = "{0} with member effects {1} yields {2}")
+        @DisplayName("when compiling set then outcome is union of member effects and default decision")
         @MethodSource("outcomeUnionCases")
         void whenCompilingSetThenOutcomeIsUnionOfMemberEffectsAndDefaultDecision(String algorithm, List<String> effects,
                 Outcome expected) {
