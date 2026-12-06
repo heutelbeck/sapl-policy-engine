@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Collections;
 import java.util.stream.Stream;
 
 import static io.sapl.api.model.ValueJsonMarshaller.json;
@@ -42,59 +43,60 @@ class TraccarFunctionLibraryTests {
     private static final int EXCESSIVE_WKT_NESTING_DEPTH = 130;
 
     static Stream<Arguments> traccarPositionConversionCases() {
-        return Stream.of(arguments("""
+        return Stream.of(arguments("with altitude", """
                 { "latitude": 37.7749, "longitude": -122.4194, "altitude": 100.0 }
                 """, """
                 {"type":"Point","coordinates":[-122.4194,37.7749,100]}
-                """), arguments("""
+                """), arguments("without altitude", """
                 { "latitude": 37.7749, "longitude": -122.4194 }
                 """, """
                 {"type":"Point","coordinates":[-122.4194,37.7749]}
-                """), arguments("""
+                """), arguments("with an altitude that is no number", """
                 { "latitude": 37.7749, "longitude": -122.4194, "altitude": "not-a-number" }
                 """, """
                 {"type":"Point","coordinates":[-122.4194,37.7749]}
                 """));
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{0}")
     @MethodSource("traccarPositionConversionCases")
-    void whenTraccarPositionConvertedThenReturnsExpectedGeoJson(String positionJson, String expectedJson) {
+    @DisplayName("a Traccar position becomes a GeoJSON point")
+    void whenTraccarPositionConvertedThenReturnsExpectedGeoJson(String description, String positionJson,
+            String expectedJson) {
         val position = (ObjectValue) json(positionJson);
         val expected = json(expectedJson);
         assertThat(traccarPositionToGeoJSON(position)).isEqualTo(expected);
     }
 
-    @Test
-    void whenTraccarPositionMissesLongitudeThenReturnsError() {
-        val noLong = (ObjectValue) json("{}");
-        val result = traccarPositionToGeoJSON(noLong);
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains(ERROR_NO_VALID_LONGITUDE_FIELD);
-    }
-
-    @Test
-    void whenTraccarPositionMissesLatitudeThenReturnsError() {
-        val noLat  = (ObjectValue) json("""
+    static Stream<Arguments> incompletePositionCases() {
+        return Stream.of(arguments("no longitude", "{}", ERROR_NO_VALID_LONGITUDE_FIELD), arguments("no latitude", """
                 {
                     "longitude": 12.12
                 }
-                """);
-        val result = traccarPositionToGeoJSON(noLat);
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains(ERROR_NO_VALID_LATITUDE_FIELD);
+                """, ERROR_NO_VALID_LATITUDE_FIELD));
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("incompletePositionCases")
+    @DisplayName("a Traccar position without a valid coordinate is an error")
+    void whenTraccarPositionMissesCoordinateThenReturnsError(String description, String positionJson,
+            String expectedError) {
+        val position = (ObjectValue) json(positionJson);
+        assertThat(traccarPositionToGeoJSON(position)).isEqualTo(Value.error(expectedError));
+    }
+
+    @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { """
             { "latitude": 91, "longitude": 1 }""", """
             { "latitude": 1, "longitude": -180.1 }""" })
+    @DisplayName("a Traccar position out of range is an error")
     void whenTraccarPositionIsOutOfRangeThenReturnsError(String positionJson) {
         val position = (ObjectValue) json(positionJson);
         assertThat(traccarPositionToGeoJSON(position)).isEqualTo(Value.error(ERROR_POSITION_OUT_OF_RANGE));
     }
 
     @Test
+    @DisplayName("a Traccar object with a field that is no JSON value is an error")
     void whenTraccarFieldIsNoJsonThenReturnsError() {
         val position = ObjectValue.builder().put("latitude", Value.of(1)).put("longitude", Value.of(2))
                 .put("area", Value.of("POINT (1 2)")).put("speed", Value.error("Sensor failed.")).build();
@@ -103,6 +105,7 @@ class TraccarFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("a Traccar geofence with a valid polygon becomes a GeoJSON polygon")
     void whenTraccarGeofenceHasValidPolygonThenReturnsGeoJsonPolygon() {
         val geofence = (ObjectValue) json("""
                 {
@@ -119,6 +122,7 @@ class TraccarFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("a Traccar circle becomes a polygon with the radius in meters")
     void whenTraccarGeofenceIsACircleThenReturnsPolygonWithTheRadiusInMeters() {
         val circle  = (ObjectValue) traccarGeofenceToGeoJson((ObjectValue) json("""
                 { "area": "CIRCLE (51.36 7.48, 500)" }
@@ -129,11 +133,12 @@ class TraccarFunctionLibraryTests {
         val outside = (ObjectValue) json("""
                 { "type": "Point", "coordinates": [7.4873, 51.36] }
                 """);
-        assertThat(GeographicFunctionLibrary.covers(circle, inside)).isEqualTo(Value.TRUE);
-        assertThat(GeographicFunctionLibrary.covers(circle, outside)).isEqualTo(Value.FALSE);
+        assertThat(new Value[] { GeographicFunctionLibrary.covers(circle, inside),
+                GeographicFunctionLibrary.covers(circle, outside) }).containsExactly(Value.TRUE, Value.FALSE);
     }
 
     @Test
+    @DisplayName("a malformed Traccar circle is an error")
     void whenTraccarCircleIsMalformedThenReturnsError() {
         val circle = (ObjectValue) json("""
                 { "area": "CIRCLE (51 7)" }
@@ -143,6 +148,7 @@ class TraccarFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("a Traccar geofence that is no line has no distance")
     void whenTraccarGeofenceIsNoLineThenItHasNoDistance() {
         val area = (ObjectValue) json("""
                 { "area": "POINT (51 7)" }
@@ -151,6 +157,7 @@ class TraccarFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("a Traccar geofence distance that is no number is an error")
     void whenTraccarGeofenceDistanceIsNoNumberThenReturnsError() {
         val route = (ObjectValue) json("""
                 { "area": "LINESTRING (51 7, 52 7)", "attributes": { "polylineDistance": "far" } }
@@ -158,94 +165,38 @@ class TraccarFunctionLibraryTests {
         assertThat(traccarGeofenceDistance(route)).isEqualTo(Value.error(ERROR_INVALID_DISTANCE));
     }
 
-    @Test
-    void whenTraccarGeofenceWktIsInvalidThenReturnsError() {
-        val geofence = (ObjectValue) json("""
-                {
-                  "area" : "invalid WKT"
-                }
-                """);
-        val result   = traccarGeofenceToGeoJson(geofence);
-        assertThat(result).isInstanceOf(ErrorValue.class);
+    static Stream<Arguments> invalidAreaCases() {
+        return Stream.of(arguments("invalid WKT", "invalid WKT"),
+                arguments("degenerate polygon", "POLYGON ((30 10, 40 40))"),
+                arguments("WKT exceeding the input limit", "POINT (1 1)".repeat(420_000)),
+                arguments("WKT nested too deep", nestedGeometryCollection(EXCESSIVE_WKT_NESTING_DEPTH)),
+                arguments("WKT with too many geometries", multiPointOf(50_001)));
     }
 
-    @Test
-    void whenTraccarGeofencePolygonIsDegenerateThenReturnsError() {
-        val geofence = (ObjectValue) json("""
-                {
-                  "area" : "POLYGON ((30 10, 40 40))"
-                }
-                """);
-        val result   = traccarGeofenceToGeoJson(geofence);
-        assertThat(result).isInstanceOf(ErrorValue.class);
-    }
-
-    @Test
-    void whenTraccarGeofenceAreaIsNotTextThenReturnsError() {
-        val geofence = (ObjectValue) json("""
-                {
-                  "area" : 12345
-                }
-                """);
-        val result   = traccarGeofenceToGeoJson(geofence);
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains(ERROR_GEOFENCE_MISSING_AREA);
-    }
-
-    @Test
-    void whenTraccarGeofenceAreaIsMissingThenReturnsError() {
-        val geofence = (ObjectValue) json("""
-                {
-                  "invalid" : "data"
-                }
-                """);
-        val result   = traccarGeofenceToGeoJson(geofence);
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).contains(ERROR_GEOFENCE_MISSING_AREA);
-    }
-
-    @Test
-    void whenTraccarGeofenceWktExceedsInputLimitThenReturnsError() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidAreaCases")
+    @DisplayName("a Traccar geofence with an area that is no valid geometry is an error")
+    void whenTraccarGeofenceAreaIsInvalidThenReturnsError(String description, String area) {
         val geofence = (ObjectValue) json("""
                 {
                   "area" : "%s"
                 }
-                """.formatted("POINT (1 1)".repeat(420_000)));
-        val result   = traccarGeofenceToGeoJson(geofence);
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
+                """.formatted(area));
+        assertThat(traccarGeofenceToGeoJson(geofence)).isInstanceOf(ErrorValue.class);
     }
 
-    @Test
-    void whenTraccarGeofenceWktNestingExceedsMaximumThenReturnsError() {
-        val geofence = (ObjectValue) json("""
-                {
-                  "area" : "%s"
-                }
-                """.formatted(nestedGeometryCollection(EXCESSIVE_WKT_NESTING_DEPTH)));
-        val result   = traccarGeofenceToGeoJson(geofence);
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = { """
+            { "area" : 12345 }""", """
+            { "invalid" : "data" }""" })
+    @DisplayName("a Traccar geofence without a textual area is an error")
+    void whenTraccarGeofenceAreaIsNotTextOrMissingThenReturnsError(String geofenceJson) {
+        val geofence = (ObjectValue) json(geofenceJson);
+        assertThat(traccarGeofenceToGeoJson(geofence)).isEqualTo(Value.error(ERROR_GEOFENCE_MISSING_AREA));
     }
 
-    @Test
-    void whenTraccarGeofenceWktHasTooManyGeometriesThenReturnsError() {
-        val builder = new StringBuilder("MULTIPOINT (");
-        for (int i = 0; i < 50_001; i++) {
-            if (i > 0) {
-                builder.append(", ");
-            }
-            builder.append("(1 1)");
-        }
-        builder.append(')');
-        val geofence = (ObjectValue) json("""
-                {
-                  "area" : "%s"
-                }
-                """.formatted(builder));
-        val result   = traccarGeofenceToGeoJson(geofence);
-
-        assertThat(result).isInstanceOf(ErrorValue.class);
+    private static String multiPointOf(int points) {
+        return "MULTIPOINT (" + String.join(", ", Collections.nCopies(points, "(1 1)")) + ")";
     }
 
     private static String nestedGeometryCollection(int depth) {

@@ -321,7 +321,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
                 case Present(var present)    -> page.put(address, present);
                 case Unavailable(var reason) -> page.put(address, reason);
                 case Absent ignored          -> {
-                    // a store lists only addresses that hold a value
+                    // A store lists only addresses that hold a value.
                 }
                 }
             });
@@ -399,7 +399,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private void performContained(Runnable action) {
         try {
             action.run();
-        } catch (Throwable e) { // the worker must outlive every failure, an Error included
+        } catch (Throwable e) { // The worker must outlive every failure, an Error included.
             callbacks.logContained(jobFailureLog, ERROR_JOB_FAILED, e);
         }
     }
@@ -448,7 +448,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
             final long sequenceNumber;
             try {
                 sequenceNumber = commitHead();
-            } catch (Throwable e) { // every failure of the store is an outage, an Error included
+            } catch (Throwable e) { // Every failure of the store is an outage, an Error included.
                 becomeUnreachable(e);
                 return;
             }
@@ -457,7 +457,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
                 if (!catchUpThrough(pdpId, sequenceNumber)) {
                     readAgainAfterMissingRecords(pdpId);
                 }
-            } catch (Throwable e) { // every failure of the store is an outage, an Error included
+            } catch (Throwable e) { // Every failure of the store is an outage, an Error included.
                 becomeUnreachable(e);
             }
         } else {
@@ -561,7 +561,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
             read.putAll(result.values());
             readAt.put(pdpId, startedAt);
             return true;
-        } catch (Throwable e) { // every failure of the store is an outage, an Error included
+        } catch (Throwable e) { // Every failure of the store is an outage, an Error included.
             becomeUnreachable(e);
             return false;
         }
@@ -578,7 +578,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         }
         try {
             read.answer();
-        } catch (Throwable e) { // every failure of the store is an outage, an Error included
+        } catch (Throwable e) { // Every failure of the store is an outage, an Error included.
             becomeUnreachable(e);
             read.fail(ERROR_DATABASE_UNREACHABLE);
         }
@@ -644,7 +644,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
                 more           = recorded.more();
                 sequenceNumber = sequenceNumbers.get(pdpId);
             }
-        } catch (Throwable e) { // every failure of the store is an outage, an Error included
+        } catch (Throwable e) { // Every failure of the store is an outage, an Error included.
             becomeUnreachable(e);
         }
     }
@@ -686,7 +686,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
     private void endDue(String pdpId) {
         try {
             store.endDue(pdpId);
-        } catch (Throwable e) { // every failure of the store is an outage, an Error included
+        } catch (Throwable e) { // Every failure of the store is an outage, an Error included.
             becomeUnreachable(e);
         }
     }
@@ -760,7 +760,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         try {
             databaseFailureLog.error(ERROR_DATABASE_FAILED, NANOSECONDS.toMillis(retryDelay),
                     failure.getClass().getName());
-        } catch (Throwable unloggable) { // a failing log backend must not stop the worker
+        } catch (Throwable unloggable) { // A failing log backend must not stop the worker.
             callbacks.logWithoutFailure(ERROR_DATABASE_UNREACHABLE);
         }
     }
@@ -788,7 +788,7 @@ public final class PersistentAttributeRepository implements AttributeRepository,
                 takeOver(groupRead.read().values(), changes);
             }
             callbacks.report(Map.copyOf(changes));
-        } catch (Throwable e) { // every failure of the store is an outage, an Error included
+        } catch (Throwable e) { // Every failure of the store is an outage, an Error included.
             becomeUnreachable(e);
         } finally {
             committed.forEach(apply -> answer(apply, APPLIED));
@@ -888,13 +888,13 @@ public final class PersistentAttributeRepository implements AttributeRepository,
         val committed = new ArrayList<Apply>();
         try {
             commitHeld(committed);
-        } catch (Throwable e) { // every held transaction must be answered, also after an Error
+        } catch (Throwable e) { // Every held transaction must be answered, also after an Error.
             logDatabaseFailure(e);
         }
         committed.forEach(apply -> answer(apply, APPLIED));
         try {
             store.close();
-        } catch (Throwable e) { // a failing store must not keep the worker from closing down
+        } catch (Throwable e) { // A failing store must not keep the worker from closing down.
             callbacks.logContained(jobFailureLog, ERROR_STORE_CLOSE_FAILED, e);
         }
         while (!held.isEmpty()) {

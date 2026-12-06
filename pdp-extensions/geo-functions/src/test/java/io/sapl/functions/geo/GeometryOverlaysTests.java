@@ -63,6 +63,7 @@ class GeometryOverlaysTests {
     }
 
     private static ObjectValue polygon(String ring) {
-        return (ObjectValue) json("{\"type\":\"Polygon\",\"coordinates\":[[%s]]}".formatted(ring));
+        return (ObjectValue) json("""
+                {"type":"Polygon","coordinates":[[%s]]}""".formatted(ring));
     }
 }

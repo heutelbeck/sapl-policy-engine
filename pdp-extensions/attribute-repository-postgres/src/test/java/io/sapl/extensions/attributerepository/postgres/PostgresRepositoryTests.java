@@ -53,6 +53,8 @@ import io.sapl.api.model.Value;
 import io.sapl.attributes.repository.AttributeOperation;
 import io.sapl.attributes.repository.AttributeOperation.Put;
 import io.sapl.attributes.repository.AttributeOperation.Remove;
+import io.sapl.attributes.repository.AttributeValue.Present;
+import io.sapl.attributes.repository.TimeToLive.Limited;
 import io.sapl.extensions.attributerepository.AttributeEncoding;
 import io.sapl.extensions.attributerepository.AttributeRepositoryContractTests;
 import io.sapl.extensions.attributerepository.RecordEncoding;
@@ -165,18 +167,15 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
                                 {"level": 3}""")))).build()));
         execute("SELECT {p}_commit('" + PDP_ID + "', NULL, '" + operations + "')");
         await().atMost(WAIT).until(() -> !reader.recorder().changesOf(A).isEmpty());
-        assertThat(reader.recorder().changesOf(A))
-                .containsExactly(new io.sapl.attributes.repository.AttributeValue.Present(Value.ofJson("""
-                        {"level": 3}""")));
+        assertThat(reader.recorder().changesOf(A)).containsExactly(new Present(Value.ofJson("""
+                {"level": 3}""")));
     }
 
     @Test
     @DisplayName("A job without any application ends due values with a record, as pg_cron would")
     void whenDueValuesEndedWithoutApplicationThenRowsGoneAndRecorded() {
         val writer = application(Recorder.recording());
-        writer.publish(
-                new Put(A, Value.of(1), new io.sapl.attributes.repository.TimeToLive.Limited(Duration.ofMillis(200))),
-                new Put(B, Value.of(2)));
+        writer.publish(new Put(A, Value.of(1), new Limited(Duration.ofMillis(200))), new Put(B, Value.of(2)));
         writer.repository().close();
         await().pollDelay(Duration.ofMillis(400)).atMost(WAIT).until(() -> true);
         execute("SELECT {p}_end_due_everywhere()");
@@ -253,8 +252,8 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
     void whenTwoSweepsAtOnceThenOneRecord() throws SQLException {
         val writer = newStore();
         try {
-            writer.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(1),
-                    new io.sapl.attributes.repository.TimeToLive.Limited(Duration.ofMillis(1)))));
+            writer.commit(UUID.randomUUID(), PDP_ID,
+                    List.of(new Put(A, Value.of(1), new Limited(Duration.ofMillis(1)))));
         } finally {
             writer.close();
         }
@@ -462,7 +461,7 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
             store.watch(new RepositoryStore.Events() {
                 @Override
                 public void recorded(String pdpId) {
-                    // hints are not looked at here
+                    // Hints are not looked at here.
                 }
 
                 @Override
@@ -507,9 +506,8 @@ class PostgresRepositoryTests extends AttributeRepositoryContractTests {
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(99))));
             execute("UPDATE {p}_transactions SET changes = '\"x\"' WHERE sequence_number = 2");
             val recorded = store.transactionsAfter(PDP_ID, 0, 1);
-            assertThat(recorded.complete()).isTrue();
-            assertThat(recorded.transactions()).extracting(RepositoryStore.RecordedTransaction::sequenceNumber)
-                    .containsExactly(1L);
+            assertThat(recorded).satisfies(r -> assertThat(r.complete()).isTrue(), r -> assertThat(r.transactions())
+                    .extracting(RepositoryStore.RecordedTransaction::sequenceNumber).containsExactly(1L));
         } finally {
             store.close();
         }

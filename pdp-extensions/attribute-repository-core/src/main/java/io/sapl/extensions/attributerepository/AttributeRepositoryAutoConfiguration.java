@@ -54,8 +54,8 @@ public class AttributeRepositoryAutoConfiguration {
      * @return the extensions processor that builds the repository of each PDP id
      */
     @Bean
-    @ConditionalOnBean(MultiplexingAttributeRepository.class)
     @ConditionalOnMissingBean(ExtensionsProcessor.class)
+    @ConditionalOnBean(MultiplexingAttributeRepository.class)
     ExtensionsProcessor attributeRepositoryExtensionsProcessor(MultiplexingAttributeRepository repositories) {
         return new AttributeRepositoryExtensionsProcessor(repositories, PersistentAttributeRepository.DEFAULT_CAPACITY);
     }

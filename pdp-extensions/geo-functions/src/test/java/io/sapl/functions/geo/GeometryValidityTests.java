@@ -96,7 +96,8 @@ class GeometryValidityTests {
     }
 
     private static String polygon(String rings) {
-        return "{\"type\":\"Polygon\",\"coordinates\":[%s]}".formatted(rings);
+        return """
+                {"type":"Polygon","coordinates":[%s]}""".formatted(rings);
     }
 
     private static String circle(int corners) {

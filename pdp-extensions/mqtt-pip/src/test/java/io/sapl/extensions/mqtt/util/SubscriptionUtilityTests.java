@@ -33,8 +33,7 @@ class SubscriptionUtilityTests {
     void whenSingleTextTopicThenOneFilter() {
         val filters = SubscriptionUtility.topicFilters(Value.of("home/livingroom/temperature"));
 
-        assertThat(filters).hasSize(1);
-        assertThat(filters.getFirst().toString()).isEqualTo("home/livingroom/temperature");
+        assertThat(filters).extracting(Object::toString).containsExactly("home/livingroom/temperature");
     }
 
     @Test
@@ -43,9 +42,7 @@ class SubscriptionUtilityTests {
         val filters = SubscriptionUtility
                 .topicFilters(Value.ofArray(Value.of("sensors/temperature"), Value.of("sensors/humidity")));
 
-        assertThat(filters).hasSize(2);
-        assertThat(filters.get(0).toString()).isEqualTo("sensors/temperature");
-        assertThat(filters.get(1).toString()).isEqualTo("sensors/humidity");
+        assertThat(filters).extracting(Object::toString).containsExactly("sensors/temperature", "sensors/humidity");
     }
 
     @Test
@@ -86,8 +83,7 @@ class SubscriptionUtilityTests {
     void whenWildcardTopicThenWildcardPreserved() {
         val filters = SubscriptionUtility.topicFilters(Value.of("building/+/temperature"));
 
-        assertThat(filters).hasSize(1);
-        assertThat(filters.getFirst().toString()).isEqualTo("building/+/temperature");
+        assertThat(filters).extracting(Object::toString).containsExactly("building/+/temperature");
     }
 
     @Test

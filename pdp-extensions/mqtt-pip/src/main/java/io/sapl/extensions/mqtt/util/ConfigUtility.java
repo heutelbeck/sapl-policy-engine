@@ -19,7 +19,6 @@ package io.sapl.extensions.mqtt.util;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
-import com.hivemq.client.mqtt.datatypes.MqttClientIdentifier;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.mqtt5.Mqtt5AsyncClient;
 import io.sapl.api.model.NumberValue;
@@ -30,7 +29,6 @@ import lombok.experimental.UtilityClass;
 import lombok.val;
 
 import java.util.NoSuchElementException;
-import java.util.Optional;
 
 /**
  * This utility class provides functions to look up configurations from json
@@ -72,7 +70,7 @@ public class ConfigUtility {
      */
     public static JsonNode getConfigValueOrDefault(JsonNode clientConfig, String key, JsonNode defaultConfig) {
         JsonNode config;
-        JsonNode configValue = getConfigValue(clientConfig, key);
+        val      configValue = getConfigValue(clientConfig, key);
         if (configValue != null) {
             config = configValue;
         } else {
@@ -94,8 +92,8 @@ public class ConfigUtility {
      * object
      */
     public static String getConfigValueOrDefault(JsonNode clientConfig, String key, String defaultConfig) {
-        String   config;
-        JsonNode configValue = getConfigValue(clientConfig, key);
+        String config;
+        val    configValue = getConfigValue(clientConfig, key);
         if (configValue != null) {
             config = configValue.asString(defaultConfig);
         } else {
@@ -117,8 +115,8 @@ public class ConfigUtility {
      * object
      */
     public static int getConfigValueOrDefault(JsonNode clientConfig, String key, int defaultConfig) {
-        int      config;
-        JsonNode configValue = getConfigValue(clientConfig, key);
+        int config;
+        val configValue = getConfigValue(clientConfig, key);
         if (configValue != null) {
             config = configValue.asInt(defaultConfig);
         } else {
@@ -140,8 +138,8 @@ public class ConfigUtility {
      * object
      */
     public static long getConfigValueOrDefault(JsonNode clientConfig, String key, long defaultConfig) {
-        long     config;
-        JsonNode configValue = getConfigValue(clientConfig, key);
+        long config;
+        val  configValue = getConfigValue(clientConfig, key);
         if (configValue != null) {
             config = configValue.asLong(defaultConfig);
         } else {
@@ -163,8 +161,8 @@ public class ConfigUtility {
      * object
      */
     public static boolean getConfigValueOrDefault(JsonNode clientConfig, String key, boolean defaultConfig) {
-        boolean  config;
-        JsonNode configValue = getConfigValue(clientConfig, key);
+        boolean config;
+        val     configValue = getConfigValue(clientConfig, key);
         if (configValue != null) {
             config = configValue.asBoolean(defaultConfig);
         } else {
@@ -192,7 +190,7 @@ public class ConfigUtility {
     /**
      * Resolves the mqtt broker configuration to use. The policy-supplied attribute
      * finder parameter may only select a broker by name (a
-     * {@link io.sapl.api.model.TextValue}) or be absent for the default. Inline
+     * {@link TextValue}) or be absent for the default. Inline
      * broker configuration objects from a policy are rejected earlier, at the
      * attribute boundary, so they never reach this method.
      *
@@ -214,7 +212,7 @@ public class ConfigUtility {
 
     private static ObjectNode getBrokerConfigFromPdpConfig(JsonNode pipMqttClientConfig, ObjectNode mqttPipBrokerConfig,
             Value pipMqttClientConfigVal) {
-        JsonNode brokerConfig = getConfigValue(pipMqttClientConfig, ENVIRONMENT_BROKER_CONFIG);
+        val brokerConfig = getConfigValue(pipMqttClientConfig, ENVIRONMENT_BROKER_CONFIG);
         if (brokerConfig != null) {
             if (pipMqttClientConfigVal instanceof UndefinedValue) {
                 mqttPipBrokerConfig = getBrokerConfigIfNoConfigInAttributeFinder(mqttPipBrokerConfig,
@@ -239,7 +237,7 @@ public class ConfigUtility {
 
     private static ObjectNode getBrokerConfigViaReference(ObjectNode mqttPipBrokerConfig, Value pipMqttClientConfigVal,
             JsonNode brokerConfig) {
-        var configName = ((TextValue) pipMqttClientConfigVal).value();
+        val configName = ((TextValue) pipMqttClientConfigVal).value();
         if (brokerConfig.isArray()) {
             mqttPipBrokerConfig = getBrokerConfig(mqttPipBrokerConfig, brokerConfig, configName);
         } else if (brokerConfig.isObject()) {
@@ -251,7 +249,7 @@ public class ConfigUtility {
 
     private static ObjectNode getBrokerConfigIfAttributeFinderReferenceMatches(ObjectNode mqttPipBrokerConfig,
             String configName, JsonNode brokerConfig) {
-        JsonNode configDescription = brokerConfig.get(ENVIRONMENT_BROKER_CONFIG_NAME);
+        val configDescription = brokerConfig.get(ENVIRONMENT_BROKER_CONFIG_NAME);
         if (configDescription != null) {
             val configDescriptionValue = configDescription.asString();
             if (configDescriptionValue.equals(configName)) {
@@ -263,7 +261,7 @@ public class ConfigUtility {
 
     private static ObjectNode getDefaultBroker(ObjectNode mqttPipBrokerConfig, JsonNode pipMqttClientConfig,
             JsonNode brokerConfig) {
-        String brokerConfigName = getConfigValueOrDefault(pipMqttClientConfig, ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME,
+        val brokerConfigName = getConfigValueOrDefault(pipMqttClientConfig, ENVIRONMENT_DEFAULT_BROKER_CONFIG_NAME,
                 DEFAULT_BROKER_CONFIG_NAME);
         mqttPipBrokerConfig = getBrokerConfig(mqttPipBrokerConfig, brokerConfig, brokerConfigName);
         return mqttPipBrokerConfig;
@@ -271,8 +269,8 @@ public class ConfigUtility {
 
     private static ObjectNode getBrokerConfig(ObjectNode mqttPipClientConfig, JsonNode brokerConfig,
             String brokerConfigName) {
-        for (JsonNode brokerConfigs : brokerConfig) {
-            JsonNode configDescription = brokerConfigs.get(ENVIRONMENT_BROKER_CONFIG_NAME);
+        for (val brokerConfigs : brokerConfig) {
+            val configDescription = brokerConfigs.get(ENVIRONMENT_BROKER_CONFIG_NAME);
             if (configDescription != null) {
                 val configDescriptionValue = configDescription.asString();
                 if (configDescriptionValue.equals(brokerConfigName)) {
@@ -291,7 +289,7 @@ public class ConfigUtility {
      * @return returns the mqtt client id or null
      */
     public static String getClientId(Mqtt5AsyncClient mqttClient) {
-        Optional<MqttClientIdentifier> mqttClientConfigOptional = mqttClient.getConfig().getClientIdentifier();
+        val mqttClientConfigOptional = mqttClient.getConfig().getClientIdentifier();
         return mqttClientConfigOptional.map(Object::toString).orElse(null);
     }
 

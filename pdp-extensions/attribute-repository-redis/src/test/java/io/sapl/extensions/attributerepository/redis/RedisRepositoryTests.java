@@ -198,9 +198,8 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
             await().pollDelay(Duration.ofMillis(900)).atMost(WAIT).until(() -> true);
             store.commit(UUID.randomUUID(), PDP_ID, List.of(new Put(A, Value.of(102))));
             val recorded = store.transactionsAfter(PDP_ID, kept - 1, Long.MAX_VALUE);
-            assertThat(recorded.complete()).isTrue();
-            assertThat(recorded.transactions()).extracting(RecordedTransaction::sequenceNumber).containsExactly(kept,
-                    kept + 1);
+            assertThat(recorded).satisfies(r -> assertThat(r.complete()).isTrue(), r -> assertThat(r.transactions())
+                    .extracting(RecordedTransaction::sequenceNumber).containsExactly(kept, kept + 1));
         } finally {
             store.close();
         }
@@ -336,7 +335,7 @@ class RedisRepositoryTests extends AttributeRepositoryContractTests {
             case Error error                -> throw error;
             case RuntimeException exception -> throw exception;
             case null, default              -> {
-                // no failure to inject
+                // No failure to inject.
             }
             }
             val connection = opened.connectPubSub();

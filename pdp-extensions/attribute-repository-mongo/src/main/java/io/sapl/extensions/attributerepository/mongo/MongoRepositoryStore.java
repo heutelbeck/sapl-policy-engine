@@ -411,7 +411,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
         conditions.add(Filters.eq(ID_PDP_ID, pdpId));
         switch (filter.name()) {
         case NameCondition.Any ignored            -> {
-            // every name
+            // Every name.
         }
         case NameCondition.Exactly(var name)      -> conditions.add(Filters.eq(NAME, name));
         case NameCondition.InLibrary(var library) -> {
@@ -423,7 +423,7 @@ public final class MongoRepositoryStore implements RepositoryStore {
         }
         switch (filter.entity()) {
         case EntityCondition.Any ignored         -> {
-            // every entity and none
+            // Every entity and none.
         }
         case EntityCondition.Environment ignored -> conditions.add(Filters.exists(ENTITY, false));
         case EntityCondition.EqualTo(var entity) ->

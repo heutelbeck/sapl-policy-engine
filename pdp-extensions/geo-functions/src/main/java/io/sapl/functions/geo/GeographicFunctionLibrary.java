@@ -1526,7 +1526,7 @@ public class GeographicFunctionLibrary {
         }
         try {
             return operation.apply(parsed.geometry());
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             return Value.error(ERROR_OPERATION_FAILED);
         }
     }
@@ -1563,7 +1563,7 @@ public class GeographicFunctionLibrary {
         }
         try {
             return operation.apply(geometries);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             return Value.error(ERROR_OPERATION_FAILED);
         }
     }

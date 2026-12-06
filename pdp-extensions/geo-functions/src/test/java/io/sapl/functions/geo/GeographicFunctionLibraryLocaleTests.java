@@ -58,7 +58,9 @@ class GeographicFunctionLibraryLocaleTests {
     @Test
     @DisplayName("limits are reported in ASCII digits")
     void whenLimitIsExceededThenItsNumberHasAsciiDigits() {
-        val point    = (ObjectValue) json("{ \"type\": \"Point\", \"coordinates\": [1, 2] }");
+        val point    = (ObjectValue) json("""
+                { "type": "Point", "coordinates": [1, 2] }
+                """);
         val wide     = GeographicFunctionLibrary.buffer(point, (NumberValue) Value.of(GeometryBuffer.MAX_WIDTH + 1));
         val narrow   = GeographicFunctionLibrary.buffer(point, (NumberValue) json("1e-9"));
         val large    = GeographicFunctionLibrary.wktToGeoJSON(Value.of(" ".repeat(GeoJson.MAX_GEO_INPUT_BYTES + 1)));
@@ -67,12 +69,16 @@ class GeographicFunctionLibraryLocaleTests {
                 Stream.generate(() -> Value.EMPTY_ARRAY).limit(GeoJson.MAX_GEOMETRY_COUNT + 1).toArray(Value[]::new));
         val many     = GeographicFunctionLibrary
                 .length(ObjectValue.builder().put("type", Value.of("MultiPoint")).put("coordinates", members).build());
-        val expected = List.of(Value.error("The width of a buffer must be between -360 and 360 degrees."), Value.error(
-                "The width of a buffer must be 0, or at least 0.0000001 degrees and the 1000000th part of the extent of the geometry."),
-                Value.error("Geographic input exceeds the maximum size of 4194304 bytes."),
-                Value.error("Geometry nesting exceeds the maximum of 128 levels."),
-                Value.error("Geometry exceeds the maximum of 100000 vertices or 50000 members."));
+        val expected = List.of(ascii(GeometryBuffer.ERROR_BUFFER_WIDTH_OUT_OF_RANGE, GeometryBuffer.MAX_WIDTH),
+                ascii(GeometryBuffer.ERROR_BUFFER_WIDTH_TOO_SMALL, GeometryBuffer.MAX_EXTENT_IN_WIDTHS),
+                ascii(GeoJson.ERROR_GEOMETRY_INPUT_TOO_LARGE, GeoJson.MAX_GEO_INPUT_BYTES),
+                ascii(GeoJson.ERROR_NESTING_TOO_DEEP, GeoJson.MAX_NESTING_DEPTH),
+                ascii(GeoJson.ERROR_GEOMETRY_TOO_COMPLEX, GeoJson.MAX_GEOMETRY_VERTICES, GeoJson.MAX_GEOMETRY_COUNT));
         assertThat(List.of(wide, narrow, large, deep, many)).hasOnlyElementsOfType(ErrorValue.class)
                 .isEqualTo(expected);
+    }
+
+    private static Value ascii(String template, Object... limits) {
+        return Value.error(String.format(Locale.ROOT, template, limits));
     }
 }

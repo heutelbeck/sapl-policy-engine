@@ -21,7 +21,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
-import com.hivemq.client.mqtt.datatypes.MqttUtf8String;
 import com.hivemq.client.mqtt.mqtt5.message.publish.Mqtt5Publish;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
@@ -30,9 +29,7 @@ import lombok.val;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CharsetDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Optional;
 
 /**
  * This utility class provides functions to evaluate the format and to convert
@@ -70,7 +67,7 @@ public class PayloadFormatUtility {
      * specified
      */
     public static String getContentType(Mqtt5Publish publishMessage) {
-        Optional<MqttUtf8String> contentTypeOptional = publishMessage.getContentType();
+        val contentTypeOptional = publishMessage.getContentType();
         return contentTypeOptional.map(Object::toString).orElse(null);
     }
 
@@ -82,7 +79,7 @@ public class PayloadFormatUtility {
      * otherwise false
      */
     public static boolean isValidUtf8String(byte[] bytes) {
-        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder();
+        val decoder = StandardCharsets.UTF_8.newDecoder();
         try {
             decoder.decode(ByteBuffer.wrap(bytes));
         } catch (CharacterCodingException ex) {

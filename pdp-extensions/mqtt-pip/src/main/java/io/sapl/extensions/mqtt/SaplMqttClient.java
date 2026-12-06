@@ -139,15 +139,17 @@ public class SaplMqttClient implements Closeable {
     private static final Duration UNSUBSCRIBE_TIMEOUT = Duration.ofSeconds(5L);
     private static final Duration DISCONNECT_TIMEOUT  = Duration.ofSeconds(5L);
 
-    static final String ERROR_BINARY_PAYLOAD_UNSUPPORTED       = "MQTT binary payloads are not supported. Publish UTF-8 text, JSON, or encode binary data before publishing.";
-    static final String ERROR_INLINE_BROKER_CONFIG_NOT_ALLOWED = "A policy may only select an mqtt broker by name or use the default. Supplying an inline broker configuration object is not permitted.";
-    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT    = "Refusing to send MQTT broker credentials over a plaintext connection. Enable tls, or explicitly accept the risk with allowInsecureTransport.";
-    static final String ERROR_INVALID_QOS                      = "Invalid MQTT QoS: must be 0, 1, or 2.";
-    static final String ERROR_INVALID_UTF8_PAYLOAD             = "MQTT message declared UTF-8 payload but contains malformed UTF-8.";
-    static final String ERROR_MQTT_CONNECT_FAILED              = "Failed to connect or subscribe to MQTT broker: %s";
-    static final String ERROR_NO_TOPICS                        = "MQTT subscription requires at least one topic.";
-    static final String ERROR_PAYLOAD_TOO_LARGE                = "MQTT message exceeded the configured limit of %d bytes.";
-    static final String WARN_INSECURE_CREDENTIAL_TRANSPORT     = "Sending MQTT broker credentials over a plaintext connection because allowInsecureTransport is set. A network attacker can capture the credential. Do not use in production.";
+    static final String ERROR_BINARY_PAYLOAD_UNSUPPORTED         = "MQTT binary payloads are not supported. Publish UTF-8 text, JSON, or encode binary data before publishing.";
+    static final String ERROR_CREDENTIAL_FINGERPRINT_UNAVAILABLE = "SHA-256 is required to fingerprint MQTT credentials.";
+    static final String ERROR_INLINE_BROKER_CONFIG_NOT_ALLOWED   = "A policy may only select an mqtt broker by name or use the default. Supplying an inline broker configuration object is not permitted.";
+    static final String ERROR_INSECURE_CREDENTIAL_TRANSPORT      = "Refusing to send MQTT broker credentials over a plaintext connection. Enable tls, or explicitly accept the risk with allowInsecureTransport.";
+    static final String ERROR_INVALID_QOS                        = "Invalid MQTT QoS: must be 0, 1, or 2.";
+    static final String ERROR_INVALID_UTF8_PAYLOAD               = "MQTT message declared UTF-8 payload but contains malformed UTF-8.";
+    static final String ERROR_MQTT_CONNECT_FAILED                = "Failed to connect or subscribe to MQTT broker: %s";
+    static final String ERROR_NO_TOPICS                          = "MQTT subscription requires at least one topic.";
+    static final String ERROR_PAYLOAD_TOO_LARGE                  = "MQTT message exceeded the configured limit of %d bytes.";
+    static final String ERROR_TRUST_STORE_LOAD_FAILED            = "Failed to load MQTT TLS trust store from %s.";
+    static final String WARN_INSECURE_CREDENTIAL_TRANSPORT       = "Sending MQTT broker credentials over a plaintext connection because allowInsecureTransport is set. A network attacker can capture the credential. Do not use in production.";
 
     private static final String CACHE_KEY_CREDENTIAL_FINGERPRINT = "__credentialFingerprint";
 
@@ -269,8 +271,8 @@ public class SaplMqttClient implements Closeable {
         try {
             establishConnection(ctx, owner);
             if (owner && ctx.closed.get()) {
-                // teardown already evicted the shared client, so the owner must disconnect what
-                // it just re-established
+                // Teardown already evicted the shared client, so the owner must disconnect what
+                // it just re-established.
                 disconnectQuietly(ctx.cached, ctx.client);
                 return;
             }
@@ -389,7 +391,7 @@ public class SaplMqttClient implements Closeable {
             digest.update(password.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is required to fingerprint MQTT credentials", e);
+            throw new IllegalStateException(ERROR_CREDENTIAL_FINGERPRINT_UNAVAILABLE, e);
         }
     }
 
@@ -567,7 +569,7 @@ public class SaplMqttClient implements Closeable {
             factory.init(trustStore);
             return factory;
         } catch (GeneralSecurityException | IOException e) {
-            throw new IllegalStateException("Failed to load MQTT TLS trust store from " + trustStorePath, e);
+            throw new IllegalStateException(ERROR_TRUST_STORE_LOAD_FAILED.formatted(trustStorePath), e);
         }
     }
 

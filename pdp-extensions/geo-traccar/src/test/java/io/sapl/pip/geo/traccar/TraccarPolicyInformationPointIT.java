@@ -56,6 +56,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
+@DisplayName("Traccar policy information point against a Traccar server")
 class TraccarPolicyInformationPointIT {
     private static final JsonMapper                    MAPPER      = JsonMapper.builder().build();
     private static final BlockingWebClient             CLIENT      = new BlockingWebClient(MAPPER,
@@ -132,7 +133,7 @@ class TraccarPolicyInformationPointIT {
     @DisplayName("server endpoint")
     class ServerTests {
 
-        static java.util.stream.Stream<Arguments> serverSettingsVariations() {
+        static Stream<Arguments> serverSettingsVariations() {
             return Stream.of(arguments("default config", """
                     {
                         "baseUrl": "http://%s:%d",
@@ -239,7 +240,7 @@ class TraccarPolicyInformationPointIT {
     @DisplayName("single-resource endpoints with deviceId")
     class DeviceResourceTests {
 
-        static java.util.stream.Stream<Arguments> deviceEndpoints() {
+        static Stream<Arguments> deviceEndpoints() {
             BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> device          = (id, cfg) -> TRACCAR_PIP
                     .device((TextValue) id, cfg, secrets);
             BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> traccarPosition = (id, cfg) -> TRACCAR_PIP
@@ -300,7 +301,7 @@ class TraccarPolicyInformationPointIT {
     @DisplayName("single-resource endpoints with geofenceId")
     class GeofenceResourceTests {
 
-        static java.util.stream.Stream<Arguments> geofenceEndpoints() {
+        static Stream<Arguments> geofenceEndpoints() {
             BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> traccarGeofence  = (id, cfg) -> TRACCAR_PIP
                     .traccarGeofence((TextValue) id, cfg, secrets);
             BiFunction<Value, ObjectValue, io.sapl.api.stream.Stream<Value>> geofenceGeometry = (id, cfg) -> TRACCAR_PIP

@@ -150,7 +150,8 @@ public abstract class AttributeRepositoryProviderContractTests {
     }
 
     private void assertStoreCreated(ObjectValue settings) {
-        assertThatCode(() -> provider().createStore(settings).close()).doesNotThrowAnyException();
+        val provider = provider();
+        assertThatCode(() -> provider.createStore(settings).close()).doesNotThrowAnyException();
     }
 
     private ObjectValue withRequired(Map<String, Value> settings) {

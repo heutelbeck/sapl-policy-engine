@@ -289,9 +289,8 @@ class MongoRepositoryTests extends AttributeRepositoryContractTests {
                         new Document("$set", new Document("changes", 5)));
             }
             val recorded = store.transactionsAfter(PDP_ID, 0, 1);
-            assertThat(recorded.complete()).isTrue();
-            assertThat(recorded.transactions()).extracting(RepositoryStore.RecordedTransaction::sequenceNumber)
-                    .containsExactly(1L);
+            assertThat(recorded).satisfies(r -> assertThat(r.complete()).isTrue(), r -> assertThat(r.transactions())
+                    .extracting(RepositoryStore.RecordedTransaction::sequenceNumber).containsExactly(1L));
         } finally {
             store.close();
         }

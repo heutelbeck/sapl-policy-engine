@@ -148,7 +148,7 @@ class MqttPolicyInformationPointIT {
         final int closedPort;
         try (val probe = new ServerSocket(0)) {
             closedPort = probe.getLocalPort();
-        } // closed here: the port is now free, so a connect attempt is refused
+        } // Closed here. The port is now free, so a connect attempt is refused.
 
         val before   = saplMqttClient.cache().size();
         val sawError = new AtomicBoolean(false);
@@ -218,7 +218,8 @@ class MqttPolicyInformationPointIT {
         @DisplayName("JSON content-type: payload becomes parsed Value")
         void whenJsonContentTypeThenPayloadParsed() {
             val topic   = "test/payload/json";
-            val message = jsonPublish(topic, "{\"temperature\":22.5,\"unit\":\"C\"}");
+            val message = jsonPublish(topic, """
+                    {"temperature":22.5,"unit":"C"}""");
 
             try (val stream = pip.messages(Value.of(topic), freshCtx())) {
                 publishLater(message, 500L);

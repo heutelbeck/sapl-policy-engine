@@ -40,13 +40,12 @@ public class DefaultResponseUtility {
      */
     public static final String  ENVIRONMENT_DEFAULT_RESPONSE         = "defaultResponse";
     /**
-     * The reference for the default response timeout in configurations.
+     * The reference for the default response timeout in configurations. The
+     * initial value is published after this timeout.
      */
-    public static final String  ENVIRONMENT_DEFAULT_RESPONSE_TIMEOUT = "defaultResponseTimeout"; // initial value
-                                                                                                 // will be published
-                                                                                                 // after timeout
+    public static final String  ENVIRONMENT_DEFAULT_RESPONSE_TIMEOUT = "defaultResponseTimeout";
     private static final String DEFAULT_RESPONSE_TYPE                = "undefined";
-    private static final long   DEFAULT_RESPONSE_TIMEOUT             = 2000;              // in milliseconds
+    private static final long   DEFAULT_RESPONSE_TIMEOUT             = 2000;              // In milliseconds.
 
     static final String ERROR_NO_MQTT_MESSAGE_RECEIVED_YET = "The sapl mqtt pip has not received any mqtt message yet.";
 

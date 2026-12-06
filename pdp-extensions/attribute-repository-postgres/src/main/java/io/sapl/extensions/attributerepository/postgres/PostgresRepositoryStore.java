@@ -718,7 +718,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             val parameters = new ArrayList<Object>();
             switch (filter.name()) {
             case NameCondition.Any ignored            -> {
-                // every name
+                // Every name.
             }
             case NameCondition.Exactly(var name)      -> {
                 conditions.add(FilterCondition.NAME_IS);
@@ -734,7 +734,7 @@ public final class PostgresRepositoryStore implements RepositoryStore {
             }
             switch (filter.entity()) {
             case EntityCondition.Any ignored         -> {
-                // every entity and none
+                // Every entity and none.
             }
             case EntityCondition.Environment ignored -> conditions.add(FilterCondition.NO_ENTITY);
             case EntityCondition.EqualTo(var entity) -> {

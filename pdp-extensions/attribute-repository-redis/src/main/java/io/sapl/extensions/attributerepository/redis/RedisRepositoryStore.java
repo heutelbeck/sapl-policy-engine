@@ -504,7 +504,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
                 events.mayHaveMissed();
                 delay = FIRST_RETRY;
                 watchConnection(pubSub);
-            } catch (Throwable e) { // the subscriber survives every failure, an Error included
+            } catch (Throwable e) { // The subscriber survives every failure, an Error included.
                 if (closed) {
                     return;
                 }
@@ -572,7 +572,7 @@ public final class RedisRepositoryStore implements RepositoryStore {
         }
         try {
             closeable.close();
-        } catch (Exception ignored) { // the connection is given up either way
+        } catch (Exception ignored) { // The connection is given up either way.
             // Deliberately empty.
         }
     }

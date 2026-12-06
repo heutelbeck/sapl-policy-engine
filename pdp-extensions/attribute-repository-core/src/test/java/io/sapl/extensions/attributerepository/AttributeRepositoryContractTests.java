@@ -265,8 +265,9 @@ public abstract class AttributeRepositoryContractTests {
         writer.publish(put(A, ONE));
         reader.recorder().release();
         await().atMost(WAIT).until(() -> reader.recorder().changesOf(A).size() >= 3);
-        assertThat(reader.recorder().changesOf(A)).containsExactly(ONE, TWO, ONE);
-        assertThat(reader.recorder().overlapped()).isFalse();
+        assertThat(reader.recorder()).satisfies(
+                recorder -> assertThat(recorder.changesOf(A)).containsExactly(ONE, TWO, ONE),
+                recorder -> assertThat(recorder.overlapped()).isFalse());
     }
 
     @Test
@@ -429,10 +430,11 @@ public abstract class AttributeRepositoryContractTests {
         setReachable(application.store(), true);
         assertThat(result).succeedsWithin(WAIT).isEqualTo(APPLIED);
         await().atMost(WAIT).until(() -> application.recorder().changesOf(A).size() == 2);
-        assertThat(application.recorder().changesOf(A)).satisfiesExactly(
-                first -> assertThat(first).isInstanceOf(Unavailable.class),
-                second -> assertThat(second).isEqualTo(ONE));
-        assertThat(application.recorder().changesOf(B)).containsExactly(ABSENT);
+        assertThat(application.recorder()).satisfies(
+                recorder -> assertThat(recorder.changesOf(A)).satisfiesExactly(
+                        first -> assertThat(first).isInstanceOf(Unavailable.class),
+                        second -> assertThat(second).isEqualTo(ONE)),
+                recorder -> assertThat(recorder.changesOf(B)).containsExactly(ABSENT));
     }
 
     @Test

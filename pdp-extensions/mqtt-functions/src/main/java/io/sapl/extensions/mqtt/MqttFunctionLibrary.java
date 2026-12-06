@@ -196,7 +196,7 @@ public class MqttFunctionLibrary {
         if (limitError.isPresent()) {
             return limitError.get();
         }
-        for (Value topicValue : topics) {
+        for (val topicValue : topics) {
             val topic = (TextValue) topicValue;
             if (MqttTopicFilter.of(topic.value()).containsWildcards()) {
                 return Value.error(ERROR_TOPIC_CONTAINS_WILDCARD);
@@ -214,7 +214,7 @@ public class MqttFunctionLibrary {
         if (limitError.isPresent()) {
             return limitError.get();
         }
-        for (Value topicValue : topics) {
+        for (val topicValue : topics) {
             val topic = (TextValue) topicValue;
             if (MqttTopicFilter.of(topic.value()).containsWildcards()) {
                 return Value.error(ERROR_TOPIC_CONTAINS_WILDCARD);
@@ -233,7 +233,7 @@ public class MqttFunctionLibrary {
                     .of(Value.error(ERROR_TOPIC_FILTER_LIMIT_EXCEEDED.formatted(topics.size(), MAX_TOPIC_FILTERS)));
         }
         long totalBytes = 0L;
-        for (Value topicValue : topics) {
+        for (val topicValue : topics) {
             if (!(topicValue instanceof TextValue topic)) {
                 return Optional.of(Value.error(ERROR_ALL_TOPICS_MUST_BE_TEXT));
             }

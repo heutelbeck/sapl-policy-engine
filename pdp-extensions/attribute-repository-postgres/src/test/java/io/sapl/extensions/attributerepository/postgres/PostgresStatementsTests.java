@@ -23,7 +23,6 @@ import static io.sapl.extensions.attributerepository.postgres.PostgresStatements
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -74,13 +73,13 @@ class PostgresStatementsTests {
 
     static Stream<String> statements() throws ReflectiveOperationException {
         val statements = new ArrayList<String>();
-        for (RecordComponent component : PostgresStatements.class.getRecordComponents()) {
+        for (val component : PostgresStatements.class.getRecordComponents()) {
             statements.add((String) component.getAccessor().invoke(STATEMENTS));
         }
         return statements.stream();
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "statement {index}")
     @MethodSource("statements")
     @DisplayName("fills in every placeholder of the schema except the place for filter conditions")
     void whenBuiltThenNoPlaceholderOfThePrefixRemains(String statement) {

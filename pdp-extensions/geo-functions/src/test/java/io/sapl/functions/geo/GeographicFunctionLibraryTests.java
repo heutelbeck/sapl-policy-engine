@@ -22,6 +22,7 @@ import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Value;
 import io.sapl.functions.DefaultFunctionBroker;
 import lombok.val;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,24 +42,27 @@ import static io.sapl.functions.geo.GeographicFunctionLibrary.kmlToGeoJSON;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+@DisplayName("GeographicFunctionLibrary")
 class GeographicFunctionLibraryTests {
-
-    @Test
-    void libraryLoadsWithoutErrors() {
-        var functionBroker = new DefaultFunctionBroker();
-        assertThatCode(() -> functionBroker.load(new GeographicFunctionLibrary())).doesNotThrowAnyException();
-    }
 
     @TempDir
     Path tempDir;
+
+    @Test
+    @DisplayName("the library loads into a function broker without errors")
+    void libraryLoadsWithoutErrors() {
+        val functionBroker = new DefaultFunctionBroker();
+        assertThatCode(() -> functionBroker.load(new GeographicFunctionLibrary())).doesNotThrowAnyException();
+    }
 
     private enum XxeCase {
         KML,
         GML
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{0}")
     @EnumSource(XxeCase.class)
+    @DisplayName("an external entity in a document is not resolved")
     void whenDocumentReferencesExternalEntityThenContentIsNotResolved(XxeCase xxeCase) throws IOException {
         val payloadFile = tempDir.resolve("xxe-payload.txt");
         // The entity is referenced inside the coordinates, so a parser that
@@ -94,8 +98,9 @@ class GeographicFunctionLibraryTests {
         assertThat(result.toString()).doesNotContain(injectedLon);
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{0}")
     @EnumSource(XxeCase.class)
+    @DisplayName("an external entity with the address of a schema causes no outbound request")
     void whenDocumentReferencesRemoteSchemaWithXsdSuffixThenNoOutboundRequestIsIssued(XxeCase xxeCase)
             throws IOException {
         val requestCount = new AtomicInteger();
@@ -142,8 +147,9 @@ class GeographicFunctionLibraryTests {
         }
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{0}")
     @EnumSource(XxeCase.class)
+    @DisplayName("a schema location in a document causes no outbound request")
     void whenDocumentReferencesRemoteSchemaViaSchemaLocationThenNoOutboundRequestIsIssued(XxeCase xxeCase)
             throws IOException {
         val requestCount = new AtomicInteger();
@@ -191,6 +197,7 @@ class GeographicFunctionLibraryTests {
     }
 
     @Test
+    @DisplayName("KML conversion gives the same result under concurrent calls")
     void kmlToGeoJSONIsThreadSafeUnderConcurrentCalls() {
         val kml      = Value.of("""
                 <?xml version="1.0" encoding="UTF-8"?>
