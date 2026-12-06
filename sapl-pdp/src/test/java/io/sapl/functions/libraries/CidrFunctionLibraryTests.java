@@ -122,9 +122,11 @@ class CidrFunctionLibraryTests {
         assertThat(matches).hasSize(expectedMatches.length);
 
         for (int i = 0; i < expectedMatches.length; i++) {
-            val tuple = (ArrayValue) matches.get(i);
-            assertThat(((NumberValue) tuple.get(0)).value().intValue()).isEqualTo(expectedMatches[i][0]);
-            assertThat(((NumberValue) tuple.get(1)).value().intValue()).isEqualTo(expectedMatches[i][1]);
+            val tuple    = (ArrayValue) matches.get(i);
+            val expected = expectedMatches[i];
+            assertThat(tuple).satisfies(
+                    actual -> assertThat(((NumberValue) actual.get(0)).value().intValue()).isEqualTo(expected[0]),
+                    actual -> assertThat(((NumberValue) actual.get(1)).value().intValue()).isEqualTo(expected[1]));
         }
     }
 
@@ -634,7 +636,7 @@ class CidrFunctionLibraryTests {
             "2001:db8::1::2", "256.1.2.3", "[::1]", "::/0128", "1.2.3.4/000", "::ffff:1.2.3.004" })
     void whenAddressUsesAnUnsupportedFormThenOperationsReturnAnError(String address) {
         assertThat(CidrFunctionLibrary.getNetworkAddress(Value.of(address)))
-                .isEqualTo(Value.error("Invalid CIDR: %s.", address));
+                .isEqualTo(Value.error(CidrFunctionLibrary.ERROR_INVALID_CIDR, address));
     }
 
     @DisplayName("RFC address text")

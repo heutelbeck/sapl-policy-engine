@@ -27,6 +27,7 @@ import io.sapl.api.pdp.Decision;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.ast.Expression;
 import io.sapl.ast.Policy;
+import io.sapl.ast.PolicySet;
 import io.sapl.ast.SaplDocument;
 import io.sapl.ast.Statement;
 import io.sapl.attributes.broker.api.TestAttributeBroker;
@@ -385,7 +386,7 @@ public class SaplTesting {
             throw new IllegalArgumentException("Validation error(s) in policy set: " + errors);
         }
         val document = parsed.saplDocument();
-        if (!(document instanceof io.sapl.ast.PolicySet policySet)) {
+        if (!(document instanceof PolicySet policySet)) {
             throw new IllegalArgumentException("Expected a policy set document, got: "
                     + (document == null ? "null" : document.getClass().getSimpleName()) + " | type: " + parsed.type()
                     + " | errorMessage: " + parsed.errorMessage());
@@ -445,12 +446,12 @@ public class SaplTesting {
                     val cov = CoverageEvaluator.evaluate(compiled.coverageVoter(), ctx, broker)) {
                 val productionVote = stream.awaitNext();
                 val coverageVote   = cov.awaitNext().voteResult().vote();
-                assertThat(productionVote).isNotNull();
-                assertThat(productionVote.authorizationDecision().decision()).as("Production path decision")
-                        .isEqualTo(expectedDecision);
-                assertThat(productionVote.authorizationDecision().decision())
-                        .as("Production and coverage paths must produce same decision")
-                        .isEqualTo(coverageVote.authorizationDecision().decision());
+                assertThat(productionVote).isNotNull().satisfies(
+                        actual -> assertThat(actual.authorizationDecision().decision()).as("Production path decision")
+                                .isEqualTo(expectedDecision),
+                        actual -> assertThat(actual.authorizationDecision().decision())
+                                .as("Production and coverage paths must produce same decision")
+                                .isEqualTo(coverageVote.authorizationDecision().decision()));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -571,24 +572,24 @@ public class SaplTesting {
         val subscription = AuthorizationSubscription.of(subject, Value.NULL, Value.NULL, Value.NULL);
         val evalCtx      = evaluationContext(subscription);
         val compiled     = compileExpression(source);
-        assertThat(compiled).isInstanceOf(PureOperator.class);
-        assertThat(((PureOperator) compiled).evaluate(evalCtx)).isEqualTo(expected);
+        assertThat(compiled).isInstanceOf(PureOperator.class)
+                .satisfies(actual -> assertThat(((PureOperator) actual).evaluate(evalCtx)).isEqualTo(expected));
     }
 
     public static void assertPureEvaluatesToWithResource(String source, Value resource, Value expected) {
         val subscription = AuthorizationSubscription.of(Value.NULL, Value.NULL, resource, Value.NULL);
         val evalCtx      = evaluationContext(subscription);
         val compiled     = compileExpression(source);
-        assertThat(compiled).isInstanceOf(PureOperator.class);
-        assertThat(((PureOperator) compiled).evaluate(evalCtx)).isEqualTo(expected);
+        assertThat(compiled).isInstanceOf(PureOperator.class)
+                .satisfies(actual -> assertThat(((PureOperator) actual).evaluate(evalCtx)).isEqualTo(expected));
     }
 
     public static void assertPureEvaluatesToErrorWithResource(String source, Value resource) {
         val subscription = AuthorizationSubscription.of(Value.NULL, Value.NULL, resource, Value.NULL);
         val evalCtx      = evaluationContext(subscription);
         val compiled     = compileExpression(source);
-        assertThat(compiled).isInstanceOf(PureOperator.class);
-        assertThat(((PureOperator) compiled).evaluate(evalCtx)).isInstanceOf(ErrorValue.class);
+        assertThat(compiled).isInstanceOf(PureOperator.class).satisfies(
+                actual -> assertThat(((PureOperator) actual).evaluate(evalCtx)).isInstanceOf(ErrorValue.class));
     }
 
     public static CompiledExpression evaluateWithResource(String source, Value resource) {
@@ -600,8 +601,8 @@ public class SaplTesting {
 
     public static void assertPureDependsOnSubscription(String source, boolean expected) {
         val compiled = compileExpression(source);
-        assertThat(compiled).isInstanceOf(PureOperator.class);
-        assertThat(((PureOperator) compiled).isDependingOnSubscription()).isEqualTo(expected);
+        assertThat(compiled).isInstanceOf(PureOperator.class).satisfies(
+                actual -> assertThat(((PureOperator) actual).isDependingOnSubscription()).isEqualTo(expected));
     }
 
     public static void assertStratumOfCompiledExpression(String expression, Stratum expected) {
@@ -616,12 +617,12 @@ public class SaplTesting {
         switch (expected) {
         case VALUE        -> assertThat(compiled).isInstanceOf(Value.class);
         case PURE_NON_SUB -> {
-            assertThat(compiled).isInstanceOf(PureOperator.class);
-            assertThat(((PureOperator) compiled).isDependingOnSubscription()).isFalse();
+            assertThat(compiled).isInstanceOf(PureOperator.class)
+                    .satisfies(actual -> assertThat(((PureOperator) actual).isDependingOnSubscription()).isFalse());
         }
         case PURE_SUB     -> {
-            assertThat(compiled).isInstanceOf(PureOperator.class);
-            assertThat(((PureOperator) compiled).isDependingOnSubscription()).isTrue();
+            assertThat(compiled).isInstanceOf(PureOperator.class)
+                    .satisfies(actual -> assertThat(((PureOperator) actual).isDependingOnSubscription()).isTrue());
         }
         case STREAM       -> assertThat(compiled).isInstanceOf(StreamOperator.class);
         }
@@ -857,8 +858,7 @@ public class SaplTesting {
 
         /** All attribute invocations the evaluation observed (insertion order). */
         public List<AttributeFinderInvocation> invocations() {
-            return result().attributeDependencies().invocations().stream().map(java.util.function.Function.identity())
-                    .toList();
+            return result().attributeDependencies().invocations().stream().map(Function.identity()).toList();
         }
     }
 }

@@ -23,6 +23,8 @@ import io.sapl.api.attributes.EnvironmentAttribute;
 import io.sapl.api.attributes.PolicyInformationPoint;
 import io.sapl.api.documentation.EntryDocumentation;
 import io.sapl.api.documentation.EntryType;
+import io.sapl.api.documentation.LibraryDocumentation;
+import io.sapl.api.documentation.ParameterDocumentation;
 import io.sapl.api.documentation.LibraryType;
 import io.sapl.api.functions.Function;
 import io.sapl.api.functions.FunctionLibrary;
@@ -35,10 +37,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("LibraryDocumentationExtractor")
@@ -48,9 +52,9 @@ class LibraryDocumentationExtractorTests {
     void whenExtractingFunctionLibraryThenLibraryMetadataIsExtracted() {
         val documentation = LibraryDocumentationExtractor.extractFunctionLibrary(FilterFunctionLibrary.class);
 
-        assertThat(documentation.type()).isEqualTo(LibraryType.FUNCTION_LIBRARY);
-        assertThat(documentation.name()).isEqualTo("filter");
-        assertThat(documentation.description()).isEqualTo(FilterFunctionLibrary.DESCRIPTION);
+        assertThat(documentation)
+                .extracting(LibraryDocumentation::type, LibraryDocumentation::name, LibraryDocumentation::description)
+                .containsExactly(LibraryType.FUNCTION_LIBRARY, "filter", FilterFunctionLibrary.DESCRIPTION);
     }
 
     @Test
@@ -60,9 +64,8 @@ class LibraryDocumentationExtractorTests {
         assertThat(documentation.entries()).isNotEmpty();
 
         val blackenEntry = documentation.findEntry("blacken");
-        assertThat(blackenEntry).isNotNull();
-        assertThat(blackenEntry.type()).isEqualTo(EntryType.FUNCTION);
-        assertThat(blackenEntry.documentation()).startsWith("Blacken text");
+        assertThat(blackenEntry).isNotNull().satisfies(entry -> assertThat(entry.type()).isEqualTo(EntryType.FUNCTION))
+                .satisfies(entry -> assertThat(entry.documentation()).startsWith("Blacken text"));
     }
 
     @Test
@@ -87,9 +90,9 @@ class LibraryDocumentationExtractorTests {
         val documentation = LibraryDocumentationExtractor.extractFunctionLibrary(TestFunctionLibrary.class);
         val entry         = documentation.findEntry(functionName);
 
-        assertThat(entry).isNotNull();
-        assertThat(entry.parameters()).hasSize(1);
-        assertThat(entry.parameters().getFirst().allowedTypes()).containsExactly(expectedType);
+        assertThat(entry).isNotNull().extracting(EntryDocumentation::parameters)
+                .asInstanceOf(list(ParameterDocumentation.class)).singleElement()
+                .extracting(ParameterDocumentation::allowedTypes).isEqualTo(List.of(expectedType));
     }
 
     static Stream<Arguments> parameterTypeDerivationCases() {
@@ -111,11 +114,9 @@ class LibraryDocumentationExtractorTests {
         val documentation = LibraryDocumentationExtractor.extractFunctionLibrary(TestFunctionLibrary.class);
         val entry         = documentation.findEntry("mixedFunction");
 
-        assertThat(entry).isNotNull();
-        assertThat(entry.parameters()).hasSize(3);
-        assertThat(entry.parameters().get(0).allowedTypes()).containsExactly("Text");
-        assertThat(entry.parameters().get(1).allowedTypes()).containsExactly("Number");
-        assertThat(entry.parameters().get(2).allowedTypes()).containsExactly("Bool");
+        assertThat(entry).isNotNull().extracting(EntryDocumentation::parameters)
+                .asInstanceOf(list(ParameterDocumentation.class)).extracting(ParameterDocumentation::allowedTypes)
+                .containsExactly(List.of("Text"), List.of("Number"), List.of("Bool"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -125,10 +126,10 @@ class LibraryDocumentationExtractorTests {
         val documentation = LibraryDocumentationExtractor.extractFunctionLibrary(TestFunctionLibrary.class);
         val entry         = documentation.findEntry(functionName);
 
-        assertThat(entry).isNotNull();
-        assertThat(entry.parameters()).hasSize(1);
-        assertThat(entry.parameters().getFirst().varArgs()).isTrue();
-        assertThat(entry.parameters().getFirst().allowedTypes()).containsExactly(expectedType);
+        assertThat(entry).isNotNull().extracting(EntryDocumentation::parameters)
+                .asInstanceOf(list(ParameterDocumentation.class)).singleElement()
+                .extracting(ParameterDocumentation::varArgs, ParameterDocumentation::allowedTypes)
+                .containsExactly(true, List.of(expectedType));
     }
 
     static Stream<Arguments> varArgsCases() {
@@ -139,9 +140,10 @@ class LibraryDocumentationExtractorTests {
     void whenExtractingPolicyInformationPointThenPipMetadataIsExtracted() {
         val documentation = LibraryDocumentationExtractor.extractPolicyInformationPoint(TestPip.class);
 
-        assertThat(documentation.type()).isEqualTo(LibraryType.POLICY_INFORMATION_POINT);
-        assertThat(documentation.name()).isEqualTo("cultist");
-        assertThat(documentation.description()).isEqualTo("Provides cultist-related attributes");
+        assertThat(documentation)
+                .extracting(LibraryDocumentation::type, LibraryDocumentation::name, LibraryDocumentation::description)
+                .containsExactly(LibraryType.POLICY_INFORMATION_POINT, "cultist",
+                        "Provides cultist-related attributes");
     }
 
     @Test
@@ -149,9 +151,8 @@ class LibraryDocumentationExtractorTests {
         val documentation = LibraryDocumentationExtractor.extractPolicyInformationPoint(TestPip.class);
         val entry         = documentation.findEntry("moonPhase");
 
-        assertThat(entry).isNotNull();
-        assertThat(entry.type()).isEqualTo(EntryType.ENVIRONMENT_ATTRIBUTE);
-        assertThat(entry.documentation()).isEqualTo("Current phase of the moon");
+        assertThat(entry).isNotNull().extracting(EntryDocumentation::type, EntryDocumentation::documentation)
+                .containsExactly(EntryType.ENVIRONMENT_ATTRIBUTE, "Current phase of the moon");
     }
 
     @Test
@@ -159,9 +160,8 @@ class LibraryDocumentationExtractorTests {
         val documentation = LibraryDocumentationExtractor.extractPolicyInformationPoint(TestPip.class);
         val entry         = documentation.findEntry("madnessLevel");
 
-        assertThat(entry).isNotNull();
-        assertThat(entry.type()).isEqualTo(EntryType.ATTRIBUTE);
-        assertThat(entry.documentation()).isEqualTo("Retrieves the madness level of an entity");
+        assertThat(entry).isNotNull().extracting(EntryDocumentation::type, EntryDocumentation::documentation)
+                .containsExactly(EntryType.ATTRIBUTE, "Retrieves the madness level of an entity");
     }
 
     @Test
@@ -169,10 +169,10 @@ class LibraryDocumentationExtractorTests {
         val documentation = LibraryDocumentationExtractor.extractPolicyInformationPoint(TestPip.class);
         val entry         = documentation.findEntry("forbiddenName");
 
-        assertThat(entry).isNotNull();
-        assertThat(entry.parameters()).hasSize(1);
-        assertThat(entry.parameters().getFirst().name()).isEqualTo("realm");
-        assertThat(entry.parameters().getFirst().allowedTypes()).containsExactly("Text");
+        assertThat(entry).isNotNull().extracting(EntryDocumentation::parameters)
+                .asInstanceOf(list(ParameterDocumentation.class)).singleElement()
+                .extracting(ParameterDocumentation::name, ParameterDocumentation::allowedTypes)
+                .containsExactly("realm", List.of("Text"));
     }
 
     @Test
@@ -180,10 +180,10 @@ class LibraryDocumentationExtractorTests {
         val documentation = LibraryDocumentationExtractor.extractPolicyInformationPoint(TestPip.class);
         val entry         = documentation.findEntry("eldritchHour");
 
-        assertThat(entry).isNotNull();
-        assertThat(entry.parameters()).hasSize(1);
-        assertThat(entry.parameters().getFirst().name()).isEqualTo("timezone");
-        assertThat(entry.parameters().getFirst().allowedTypes()).containsExactly("Number");
+        assertThat(entry).isNotNull().extracting(EntryDocumentation::parameters)
+                .asInstanceOf(list(ParameterDocumentation.class)).singleElement()
+                .extracting(ParameterDocumentation::name, ParameterDocumentation::allowedTypes)
+                .containsExactly("timezone", List.of("Number"));
     }
 
     @Test
@@ -245,8 +245,8 @@ class LibraryDocumentationExtractorTests {
         val documentation = LibraryDocumentationExtractor.extractFunctionLibrary(TestFunctionLibrary.class);
         val entry         = documentation.findEntry("schemaFunction");
 
-        assertThat(entry).isNotNull();
-        assertThat(entry.schema()).isEqualTo("{\"type\":\"string\"}");
+        assertThat(entry).isNotNull().extracting(EntryDocumentation::schema).isEqualTo("""
+                {"type":"string"}""");
     }
 
     // Test fixtures
@@ -304,7 +304,8 @@ class LibraryDocumentationExtractorTests {
             throw new UnsupportedOperationException();
         }
 
-        @Function(docs = "Function with schema", schema = "{\"type\":\"string\"}")
+        @Function(docs = "Function with schema", schema = """
+                {"type":"string"}""")
         public static Value schemaFunction() {
             throw new UnsupportedOperationException();
         }

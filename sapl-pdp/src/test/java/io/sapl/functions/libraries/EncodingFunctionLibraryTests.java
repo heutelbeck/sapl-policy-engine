@@ -56,13 +56,13 @@ class EncodingFunctionLibraryTests {
             "'',                ''" // empty string
     })
     void base64EncodeWhenVariousInputsEncodesCorrectly(String input, String expected) {
-        TextValue result = (TextValue) EncodingFunctionLibrary.base64Encode(Value.of(input));
+        val result = (TextValue) EncodingFunctionLibrary.base64Encode(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
     @Test
     void base64EncodeWhenSpecialCharactersEncodesCorrectly() {
-        TextValue result = (TextValue) EncodingFunctionLibrary.base64Encode(Value.of("Yog-Sothoth!@#$%"));
+        val result = (TextValue) EncodingFunctionLibrary.base64Encode(Value.of("Yog-Sothoth!@#$%"));
         assertThat(result.value()).isASCII();
     }
 
@@ -71,15 +71,15 @@ class EncodingFunctionLibraryTests {
             "R'lyeh?data,  UidseWVoP2RhdGE=" // "R'lyeh?data"
     })
     void base64UrlEncodeWhenVariousInputsEncodesCorrectly(String input, String expected) {
-        TextValue result = (TextValue) EncodingFunctionLibrary.base64UrlEncode(Value.of(input));
+        val result = (TextValue) EncodingFunctionLibrary.base64UrlEncode(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
     @Test
     void base64UrlEncodeWhenSpecialCharactersEncodesWithUrlSafeAlphabet() {
-        TextValue result = (TextValue) EncodingFunctionLibrary.base64UrlEncode(Value.of("Nyarlathotep?query"));
-        assertThat(result.value()).isASCII();
-        assertThat(result.value()).doesNotContain("+", "/");
+        val result = (TextValue) EncodingFunctionLibrary.base64UrlEncode(Value.of("Nyarlathotep?query"));
+        assertThat(result).satisfies(actual -> assertThat(actual.value()).isASCII(),
+                actual -> assertThat(actual.value()).doesNotContain("+", "/"));
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
@@ -88,13 +88,13 @@ class EncodingFunctionLibraryTests {
             "'',               ''" // empty string
     })
     void hexEncodeWhenVariousInputsEncodesCorrectly(String input, String expected) {
-        TextValue result = (TextValue) EncodingFunctionLibrary.hexEncode(Value.of(input));
+        val result = (TextValue) EncodingFunctionLibrary.hexEncode(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
     @Test
     void hexEncodeWhenSpecialCharactersEncodesCorrectly() {
-        TextValue result = (TextValue) EncodingFunctionLibrary.hexEncode(Value.of("Ia! Ia!"));
+        val result = (TextValue) EncodingFunctionLibrary.hexEncode(Value.of("Ia! Ia!"));
         assertThat(result.value()).isASCII();
     }
 
@@ -106,13 +106,13 @@ class EncodingFunctionLibraryTests {
             "Q3RodWxodQ,           Cthulhu" // "Cthulhu" lenient accepts missing padding
     })
     void base64DecodeWhenValidInputDecodesCorrectly(String input, String expected) {
-        TextValue result = (TextValue) EncodingFunctionLibrary.base64Decode(Value.of(input));
+        val result = (TextValue) EncodingFunctionLibrary.base64Decode(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
     @Test
     void base64DecodeWhenInvalidBase64ReturnsError() {
-        var result = EncodingFunctionLibrary.base64Decode(Value.of("Hastur!@#"));
+        val result = EncodingFunctionLibrary.base64Decode(Value.of("Hastur!@#"));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -121,13 +121,13 @@ class EncodingFunctionLibraryTests {
             "QXphdGhvdGg,   Azathoth" // "Azathoth" lenient accepts missing padding
     })
     void base64UrlDecodeWhenValidInputDecodesCorrectly(String input, String expected) {
-        TextValue result = (TextValue) EncodingFunctionLibrary.base64UrlDecode(Value.of(input));
+        val result = (TextValue) EncodingFunctionLibrary.base64UrlDecode(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
     @Test
     void base64UrlDecodeWhenInvalidBase64UrlReturnsError() {
-        var result = EncodingFunctionLibrary.base64UrlDecode(Value.of("Dagon!@#"));
+        val result = EncodingFunctionLibrary.base64UrlDecode(Value.of("Dagon!@#"));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -138,14 +138,14 @@ class EncodingFunctionLibraryTests {
             "4E7963726172,         Nycrar" // "Nycrar" uppercase
     })
     void hexDecodeWhenValidInputDecodesCorrectly(String input, String expected) {
-        TextValue result = (TextValue) EncodingFunctionLibrary.hexDecode(Value.of(input));
+        val result = (TextValue) EncodingFunctionLibrary.hexDecode(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "Kadath", "123" })
     void hexDecodeWhenInvalidInputReturnsError(String input) {
-        var result = EncodingFunctionLibrary.hexDecode(Value.of(input));
+        val result = EncodingFunctionLibrary.hexDecode(Value.of(input));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -153,27 +153,27 @@ class EncodingFunctionLibraryTests {
 
     @Test
     void base64DecodeStrictWhenProperlyPaddedDecodesCorrectly() {
-        TextValue result = (TextValue) EncodingFunctionLibrary.base64DecodeStrict(Value.of("Q3RodWxodQ=="));
+        val result = (TextValue) EncodingFunctionLibrary.base64DecodeStrict(Value.of("Q3RodWxodQ=="));
         assertThat(result.value()).isEqualTo("Cthulhu");
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "Q3RodWxodQ", "Shoggoth!@#", "abc" })
     void base64DecodeStrictWhenInvalidInputReturnsError(String input) {
-        var result = EncodingFunctionLibrary.base64DecodeStrict(Value.of(input));
+        val result = EncodingFunctionLibrary.base64DecodeStrict(Value.of(input));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     @Test
     void base64UrlDecodeStrictWhenProperlyPaddedDecodesCorrectly() {
-        TextValue result = (TextValue) EncodingFunctionLibrary.base64UrlDecodeStrict(Value.of("QXphdGhvdGg="));
+        val result = (TextValue) EncodingFunctionLibrary.base64UrlDecodeStrict(Value.of("QXphdGhvdGg="));
         assertThat(result.value()).isEqualTo("Azathoth");
     }
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = { "QXphdGhvdGg", "Elder!@#", "abc" })
     void base64UrlDecodeStrictWhenInvalidInputReturnsError(String input) {
-        var result = EncodingFunctionLibrary.base64UrlDecodeStrict(Value.of(input));
+        val result = EncodingFunctionLibrary.base64UrlDecodeStrict(Value.of(input));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -185,7 +185,7 @@ class EncodingFunctionLibraryTests {
             "Miskatonic!@#,   false" // invalid characters
     })
     void isValidBase64WhenVariousInputsReturnsExpectedResult(String input, boolean expected) {
-        BooleanValue result = (BooleanValue) EncodingFunctionLibrary.isValidBase64(Value.of(input));
+        val result = (BooleanValue) EncodingFunctionLibrary.isValidBase64(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
@@ -195,7 +195,7 @@ class EncodingFunctionLibraryTests {
             "Elder+/==,       false" // wrong alphabet (+ and /)
     })
     void isValidBase64UrlWhenVariousInputsReturnsExpectedResult(String input, boolean expected) {
-        BooleanValue result = (BooleanValue) EncodingFunctionLibrary.isValidBase64Url(Value.of(input));
+        val result = (BooleanValue) EncodingFunctionLibrary.isValidBase64Url(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
@@ -208,7 +208,7 @@ class EncodingFunctionLibraryTests {
             "'',                   false" // empty string
     })
     void isValidHexWhenVariousInputsReturnsExpectedResult(String input, boolean expected) {
-        BooleanValue result = (BooleanValue) EncodingFunctionLibrary.isValidHex(Value.of(input));
+        val result = (BooleanValue) EncodingFunctionLibrary.isValidHex(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
@@ -222,7 +222,7 @@ class EncodingFunctionLibraryTests {
             "Q3=RodWxodQ=,    false" // padding in middle
     })
     void isValidBase64StrictWhenVariousInputsReturnsExpectedResult(String input, boolean expected) {
-        BooleanValue result = (BooleanValue) EncodingFunctionLibrary.isValidBase64Strict(Value.of(input));
+        val result = (BooleanValue) EncodingFunctionLibrary.isValidBase64Strict(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
@@ -235,7 +235,7 @@ class EncodingFunctionLibraryTests {
             "QX=pdGhvdGg=,    false" // padding in middle
     })
     void isValidBase64UrlStrictWhenVariousInputsReturnsExpectedResult(String input, boolean expected) {
-        BooleanValue result = (BooleanValue) EncodingFunctionLibrary.isValidBase64UrlStrict(Value.of(input));
+        val result = (BooleanValue) EncodingFunctionLibrary.isValidBase64UrlStrict(Value.of(input));
         assertThat(result.value()).isEqualTo(expected);
     }
 
@@ -266,8 +266,8 @@ class EncodingFunctionLibraryTests {
             "RGFnb24" // "Dagon" unpadded
     })
     void lenientAcceptsUnpaddedButStrictRejects(String unpaddedInput) {
-        var lenientResult = (BooleanValue) EncodingFunctionLibrary.isValidBase64(Value.of(unpaddedInput));
-        var strictResult  = (BooleanValue) EncodingFunctionLibrary.isValidBase64Strict(Value.of(unpaddedInput));
+        val lenientResult = (BooleanValue) EncodingFunctionLibrary.isValidBase64(Value.of(unpaddedInput));
+        val strictResult  = (BooleanValue) EncodingFunctionLibrary.isValidBase64Strict(Value.of(unpaddedInput));
 
         assertThat(lenientResult.value()).isTrue();
         assertThat(strictResult.value()).isFalse();
@@ -279,8 +279,8 @@ class EncodingFunctionLibraryTests {
             "U2hvZ2dvdGg" // "Shoggoth" unpadded
     })
     void lenientAcceptsUnpaddedUrlButStrictRejects(String unpaddedInput) {
-        var lenientResult = (BooleanValue) EncodingFunctionLibrary.isValidBase64Url(Value.of(unpaddedInput));
-        var strictResult  = (BooleanValue) EncodingFunctionLibrary.isValidBase64UrlStrict(Value.of(unpaddedInput));
+        val lenientResult = (BooleanValue) EncodingFunctionLibrary.isValidBase64Url(Value.of(unpaddedInput));
+        val strictResult  = (BooleanValue) EncodingFunctionLibrary.isValidBase64UrlStrict(Value.of(unpaddedInput));
 
         assertThat(lenientResult.value()).isTrue();
         assertThat(strictResult.value()).isFalse();
@@ -291,14 +291,14 @@ class EncodingFunctionLibraryTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideEncodingDecodingPairs")
     void roundTripWhenEncodingAndDecodingRecoversOriginal(EncoderDecoder pair, String testData) {
-        var original = Value.of(testData);
-        var encoded  = (TextValue) pair.encoder().apply(original);
-        var decoded  = (TextValue) pair.decoder().apply((TextValue) encoded);
+        val original = Value.of(testData);
+        val encoded  = (TextValue) pair.encoder().apply(original);
+        val decoded  = (TextValue) pair.decoder().apply((TextValue) encoded);
         assertThat(decoded.value()).isEqualTo(original.value());
     }
 
     private static Stream<Arguments> provideEncodingDecodingPairs() {
-        var testData = "The Elder Things dwell in the Mountains of Madness: !@#$%^&*()";
+        val testData = "The Elder Things dwell in the Mountains of Madness: !@#$%^&*()";
 
         return Stream.of(
                 arguments(
@@ -320,9 +320,9 @@ class EncodingFunctionLibraryTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("provideUnicodeEncodingDecodingPairs")
     void roundTripWhenUnicodeCharactersHandlesCorrectly(EncoderDecoder pair) {
-        var original = Value.of("Ph'nglui mglw'nafh Cthulhu R'lyeh wgah'nagl fhtagn 世界 🌍");
-        var encoded  = (TextValue) pair.encoder().apply(original);
-        var decoded  = (TextValue) pair.decoder().apply(encoded);
+        val original = Value.of("Ph'nglui mglw'nafh Cthulhu R'lyeh wgah'nagl fhtagn 世界 🌍");
+        val encoded  = (TextValue) pair.encoder().apply(original);
+        val decoded  = (TextValue) pair.decoder().apply(encoded);
         assertThat(decoded.value()).isEqualTo(original.value());
     }
 
@@ -337,74 +337,74 @@ class EncodingFunctionLibraryTests {
 
     @Test
     void base64EncodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
-        var result     = EncodingFunctionLibrary.base64Encode(Value.of(largeInput));
+        val largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        val result     = EncodingFunctionLibrary.base64Encode(Value.of(largeInput));
         assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
                 .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void base64DecodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
-        var result     = EncodingFunctionLibrary.base64Decode(Value.of(largeInput));
+        val largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        val result     = EncodingFunctionLibrary.base64Decode(Value.of(largeInput));
         assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
                 .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void base64UrlEncodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
-        var result     = EncodingFunctionLibrary.base64UrlEncode(Value.of(largeInput));
+        val largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        val result     = EncodingFunctionLibrary.base64UrlEncode(Value.of(largeInput));
         assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
                 .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void base64UrlDecodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
-        var result     = EncodingFunctionLibrary.base64UrlDecode(Value.of(largeInput));
+        val largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        val result     = EncodingFunctionLibrary.base64UrlDecode(Value.of(largeInput));
         assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
                 .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void hexEncodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
-        var result     = EncodingFunctionLibrary.hexEncode(Value.of(largeInput));
+        val largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        val result     = EncodingFunctionLibrary.hexEncode(Value.of(largeInput));
         assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
                 .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void hexDecodeWhenInputExceedsMaxLengthReturnsError() {
-        var largeInput = "4".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
-        var result     = EncodingFunctionLibrary.hexDecode(Value.of(largeInput));
+        val largeInput = "4".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        val result     = EncodingFunctionLibrary.hexDecode(Value.of(largeInput));
         assertThat(result).isEqualTo(Value.error(EncodingFunctionLibrary.ERROR_INPUT_EXCEEDS_MAX_LENGTH
                 .formatted(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1, EncodingFunctionLibrary.MAX_INPUT_LENGTH)));
     }
 
     @Test
     void isValidBase64WhenInputExceedsMaxLengthReturnsFalse() {
-        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
-        var result     = EncodingFunctionLibrary.isValidBase64(Value.of(largeInput));
-        assertThat(result).isInstanceOf(BooleanValue.class);
-        assertThat(((BooleanValue) result).value()).isFalse();
+        val largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        val result     = EncodingFunctionLibrary.isValidBase64(Value.of(largeInput));
+        assertThat(result).isInstanceOf(BooleanValue.class)
+                .satisfies(actual -> assertThat(((BooleanValue) actual).value()).isFalse());
     }
 
     @Test
     void isValidBase64UrlWhenInputExceedsMaxLengthReturnsFalse() {
-        var largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
-        var result     = EncodingFunctionLibrary.isValidBase64Url(Value.of(largeInput));
-        assertThat(result).isInstanceOf(BooleanValue.class);
-        assertThat(((BooleanValue) result).value()).isFalse();
+        val largeInput = "A".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        val result     = EncodingFunctionLibrary.isValidBase64Url(Value.of(largeInput));
+        assertThat(result).isInstanceOf(BooleanValue.class)
+                .satisfies(actual -> assertThat(((BooleanValue) actual).value()).isFalse());
     }
 
     @Test
     void isValidHexWhenInputExceedsMaxLengthReturnsFalse() {
-        var largeInput = "4".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
-        var result     = EncodingFunctionLibrary.isValidHex(Value.of(largeInput));
-        assertThat(result).isInstanceOf(BooleanValue.class);
-        assertThat(((BooleanValue) result).value()).isFalse();
+        val largeInput = "4".repeat(EncodingFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        val result     = EncodingFunctionLibrary.isValidHex(Value.of(largeInput));
+        assertThat(result).isInstanceOf(BooleanValue.class)
+                .satisfies(actual -> assertThat(((BooleanValue) actual).value()).isFalse());
     }
 
     /* Security Tests: Invalid UTF-8 Handling */
@@ -412,23 +412,23 @@ class EncodingFunctionLibraryTests {
     @Test
     void base64DecodeWhenDecodedBytesAreInvalidUtf8ReturnsError() {
         // 0xFF 0xFE is not valid UTF-8
-        var invalidUtf8Base64 = Base64.getEncoder().encodeToString(new byte[] { (byte) 0xFF, (byte) 0xFE });
-        var result            = EncodingFunctionLibrary.base64Decode(Value.of(invalidUtf8Base64));
+        val invalidUtf8Base64 = Base64.getEncoder().encodeToString(new byte[] { (byte) 0xFF, (byte) 0xFE });
+        val result            = EncodingFunctionLibrary.base64Decode(Value.of(invalidUtf8Base64));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     @Test
     void base64UrlDecodeWhenDecodedBytesAreInvalidUtf8ReturnsError() {
         // 0xFF 0xFE is not valid UTF-8
-        var invalidUtf8Base64 = Base64.getUrlEncoder().encodeToString(new byte[] { (byte) 0xFF, (byte) 0xFE });
-        var result            = EncodingFunctionLibrary.base64UrlDecode(Value.of(invalidUtf8Base64));
+        val invalidUtf8Base64 = Base64.getUrlEncoder().encodeToString(new byte[] { (byte) 0xFF, (byte) 0xFE });
+        val result            = EncodingFunctionLibrary.base64UrlDecode(Value.of(invalidUtf8Base64));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
     @Test
     void hexDecodeWhenDecodedBytesAreInvalidUtf8ReturnsError() {
         // fffe is not valid UTF-8
-        var result = EncodingFunctionLibrary.hexDecode(Value.of("fffe"));
+        val result = EncodingFunctionLibrary.hexDecode(Value.of("fffe"));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -436,17 +436,17 @@ class EncodingFunctionLibraryTests {
 
     @Test
     void base64WhenControlCharactersHandlesCorrectly() {
-        var controlChars = "The\u0000Deep\u0001Ones\u001Fawait";
-        var encoded      = (TextValue) EncodingFunctionLibrary.base64Encode(Value.of(controlChars));
-        var decoded      = (TextValue) EncodingFunctionLibrary.base64Decode(encoded);
+        val controlChars = "The\u0000Deep\u0001Ones\u001Fawait";
+        val encoded      = (TextValue) EncodingFunctionLibrary.base64Encode(Value.of(controlChars));
+        val decoded      = (TextValue) EncodingFunctionLibrary.base64Decode(encoded);
         assertThat(decoded.value()).isEqualTo(controlChars);
     }
 
     @Test
     void hexWhenControlCharactersHandlesCorrectly() {
-        var controlChars = "Nyarlathotep\u0000\u0001\u0002";
-        var encoded      = (TextValue) EncodingFunctionLibrary.hexEncode(Value.of(controlChars));
-        var decoded      = (TextValue) EncodingFunctionLibrary.hexDecode(encoded);
+        val controlChars = "Nyarlathotep\u0000\u0001\u0002";
+        val encoded      = (TextValue) EncodingFunctionLibrary.hexEncode(Value.of(controlChars));
+        val decoded      = (TextValue) EncodingFunctionLibrary.hexDecode(encoded);
         assertThat(decoded.value()).isEqualTo(controlChars);
     }
 
@@ -454,20 +454,20 @@ class EncodingFunctionLibraryTests {
 
     @Test
     void base64WhenNullBytesInMiddlePreservesNullBytes() {
-        var withNullBytes = "Shub\u0000Niggurath";
-        var encoded       = (TextValue) EncodingFunctionLibrary.base64Encode(Value.of(withNullBytes));
-        var decoded       = (TextValue) EncodingFunctionLibrary.base64Decode(encoded);
-        assertThat(decoded.value()).isEqualTo(withNullBytes);
-        assertThat(decoded.value()).contains("\u0000");
+        val withNullBytes = "Shub\u0000Niggurath";
+        val encoded       = (TextValue) EncodingFunctionLibrary.base64Encode(Value.of(withNullBytes));
+        val decoded       = (TextValue) EncodingFunctionLibrary.base64Decode(encoded);
+        assertThat(decoded).satisfies(actual -> assertThat(actual.value()).isEqualTo(withNullBytes),
+                actual -> assertThat(actual.value()).contains("\u0000"));
     }
 
     @Test
     void hexWhenNullBytesInMiddlePreservesNullBytes() {
-        var withNullBytes = "Elder\u0000Things";
-        var encoded       = (TextValue) EncodingFunctionLibrary.hexEncode(Value.of(withNullBytes));
-        var decoded       = (TextValue) EncodingFunctionLibrary.hexDecode(encoded);
-        assertThat(decoded.value()).isEqualTo(withNullBytes);
-        assertThat(decoded.value()).contains("\u0000");
+        val withNullBytes = "Elder\u0000Things";
+        val encoded       = (TextValue) EncodingFunctionLibrary.hexEncode(Value.of(withNullBytes));
+        val decoded       = (TextValue) EncodingFunctionLibrary.hexDecode(encoded);
+        assertThat(decoded).satisfies(actual -> assertThat(actual.value()).isEqualTo(withNullBytes),
+                actual -> assertThat(actual.value()).contains("\u0000"));
     }
 
     /* Security Tests: Early Rejection */
@@ -475,14 +475,14 @@ class EncodingFunctionLibraryTests {
     @Test
     void isValidBase64StrictWhenObviouslyInvalidCharacterRejectsQuickly() {
         // Test early rejection with character outside Base64 range
-        var result = (BooleanValue) EncodingFunctionLibrary.isValidBase64Strict(Value.of("AAA\u007FAAA="));
+        val result = (BooleanValue) EncodingFunctionLibrary.isValidBase64Strict(Value.of("AAA\u007FAAA="));
         assertThat(result.value()).isFalse();
     }
 
     @Test
     void isValidBase64StrictWhenCharacterBelowRangeRejectsQuickly() {
         // Test early rejection with character below valid range
-        var result = (BooleanValue) EncodingFunctionLibrary.isValidBase64Strict(Value.of("AAA\u0020AAA="));
+        val result = (BooleanValue) EncodingFunctionLibrary.isValidBase64Strict(Value.of("AAA\u0020AAA="));
         assertThat(result.value()).isFalse();
     }
 

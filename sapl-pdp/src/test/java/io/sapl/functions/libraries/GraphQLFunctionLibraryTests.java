@@ -48,6 +48,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -162,8 +163,9 @@ class GraphQLFunctionLibraryTests {
         assertThat(parsed.get("valid").asBoolean()).isEqualTo(expectedValid);
 
         if (expectedValid) {
-            assertThat(parsed.get("operation").asString()).isEqualTo(expectedOperation);
-            assertThat(parsed.get("fields").size()).isGreaterThanOrEqualTo(minFieldCount);
+            assertThatObject(parsed).satisfies(
+                    actual -> assertThat(actual.get("operation").asString()).isEqualTo(expectedOperation),
+                    actual -> assertThat(actual.get("fields").size()).isGreaterThanOrEqualTo(minFieldCount));
         } else {
             assertThat(parsed.get("errors").size()).isGreaterThan(0);
         }
@@ -178,8 +180,8 @@ class GraphQLFunctionLibraryTests {
                 : GraphQLFunctionLibrary.analyzeQuery(Value.of(oversizedQuery));
         val parsed         = ValueJsonMarshaller.toJsonNode(result);
 
-        assertThat(parsed.get("valid").asBoolean()).as(scenario).isFalse();
-        assertThat(parsed.get("errors").size()).isGreaterThan(0);
+        assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).as(scenario).isFalse(),
+                actual -> assertThat(actual.get("errors").size()).isGreaterThan(0));
     }
 
     static Stream<Arguments> provideBasicParsingTestCases() {
@@ -274,11 +276,13 @@ class GraphQLFunctionLibraryTests {
                         "fragment Details on Investigator { name }\nfragment Info on Tome { title }\nquery { investigator(id: \"1\") { ...Details } }",
                         "ast.fragmentCount", 2, "fragment count"),
                 arguments(
-                        "query { investigator(id: \"1\") { name @include(if: true) forbiddenKnowledge @skip(if: false) sanity @deprecated(reason: \"test\") } }",
+                        """
+                                query { investigator(id: "1") { name @include(if: true) forbiddenKnowledge @skip(if: false) sanity @deprecated(reason: "test") } }""",
                         "security.directiveCount", 3, "directive count"),
                 arguments("query { investigator(id: \"1\") { name } }", "security.aliasCount", 0, "no aliases"),
                 arguments(
-                        "query { first: investigator(id: \"1\") { name } second: investigator(id: \"2\") { name } third: investigator(id: \"3\") { name } }",
+                        """
+                                query { first: investigator(id: "1") { name } second: investigator(id: "2") { name } third: investigator(id: "3") { name } }""",
                         "security.aliasCount", 3, "multiple aliases"));
     }
 
@@ -444,8 +448,8 @@ class GraphQLFunctionLibraryTests {
                 .fromJsonNode(JsonMapper.builder().build().readTree(weightsJson));
         val complexity = GraphQLFunctionLibrary.complexity(parsed, weights);
 
-        assertThat(complexity).isNotNull();
-        assertThat(((NumberValue) complexity).value().intValue()).isGreaterThanOrEqualTo(minExpectedComplexity);
+        assertThat(complexity).isNotNull().satisfies(actual -> assertThat(((NumberValue) actual).value().intValue())
+                .isGreaterThanOrEqualTo(minExpectedComplexity));
     }
 
     static Stream<Arguments> provideComplexityTestCases() {
@@ -489,9 +493,11 @@ class GraphQLFunctionLibraryTests {
     }
 
     static Stream<Arguments> provideComplexityEdgeCases() {
-        return Stream.of(arguments("{\"fields\": [], \"depth\": 0}", "{}", 0), arguments("{}", "{}", 0),
-                arguments("{\"fields\": \"not-an-array\"}", "{}", 0), arguments("{\"fields\": [\"name\"]}", "{}", 3),
-                arguments("{\"fields\": [\"name\", 42, \"sanity\", null], \"depth\": 2}", "{}", 6));
+        return Stream.of(arguments("""
+                {"fields": [], "depth": 0}""", "{}", 0), arguments("{}", "{}", 0), arguments("""
+                {"fields": "not-an-array"}""", "{}", 0), arguments("""
+                {"fields": ["name"]}""", "{}", 3), arguments("""
+                {"fields": ["name", 42, "sanity", null], "depth": 2}""", "{}", 6));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -502,8 +508,10 @@ class GraphQLFunctionLibraryTests {
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("security").get("aliasCount").asInt()).isEqualTo(expectedAliasCount);
-        assertThat(parsed.get("security").get("batchingScore").asInt()).isEqualTo(expectedBatchingScore);
+        assertThatObject(parsed).satisfies(
+                actual -> assertThat(actual.get("security").get("aliasCount").asInt()).isEqualTo(expectedAliasCount),
+                actual -> assertThat(actual.get("security").get("batchingScore").asInt())
+                        .isEqualTo(expectedBatchingScore));
     }
 
     static Stream<Arguments> provideAliasBatchingTestCases() {
@@ -539,8 +547,8 @@ class GraphQLFunctionLibraryTests {
 
         assertThat(result).isNotNull();
         val args = parsed.get("ast").get("arguments");
-        assertThat(args.has("investigator")).isTrue();
-        assertThat(args.get("investigator").get("id").asString()).contains("cthulhu-cultist-42");
+        assertThatObject(args).satisfies(actual -> assertThat(actual.has("investigator")).isTrue(),
+                actual -> assertThat(actual.get("investigator").get("id").asString()).contains("cthulhu-cultist-42"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -604,12 +612,12 @@ class GraphQLFunctionLibraryTests {
         assertThat(args).isNotNull();
 
         val filters = args.get("filters");
-        assertThat(filters.isObject()).isTrue();
-        assertThat(filters.get("sanityMin").asInt()).isEqualTo(50);
-        assertThat(filters.get("hasKnowledge").asBoolean()).isTrue();
-        assertThat(filters.get("names").isArray()).isTrue();
-        assertThat(filters.get("names")).hasSize(3);
-        assertThat(filters.get("names").get(0).asString()).isEqualTo("Carter");
+        assertThatObject(filters).satisfies(actual -> assertThat(actual.isObject()).isTrue(),
+                actual -> assertThat(actual.get("sanityMin").asInt()).isEqualTo(50),
+                actual -> assertThat(actual.get("hasKnowledge").asBoolean()).isTrue(),
+                actual -> assertThat(actual.get("names").isArray()).isTrue(),
+                actual -> assertThat(actual.get("names")).hasSize(3),
+                actual -> assertThat(actual.get("names").get(0).asString()).isEqualTo("Carter"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -710,9 +718,10 @@ class GraphQLFunctionLibraryTests {
 
         assertThat(result).isNotNull();
         val fragments = parsed.get("ast").get("fragments");
-        assertThat(fragments.has("InvestigatorDetails")).isTrue();
-        assertThat(fragments.get("InvestigatorDetails").get("typeName").asString()).isEqualTo("Investigator");
-        assertThat(fragments.get("InvestigatorDetails").get("fields")).hasSize(2);
+        assertThatObject(fragments).satisfies(actual -> assertThat(actual.has("InvestigatorDetails")).isTrue(),
+                actual -> assertThat(actual.get("InvestigatorDetails").get("typeName").asString())
+                        .isEqualTo("Investigator"),
+                actual -> assertThat(actual.get("InvestigatorDetails").get("fields")).hasSize(2));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -723,8 +732,10 @@ class GraphQLFunctionLibraryTests {
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("security").get("directiveCount").asInt()).isEqualTo(expectedCount);
-        assertThat(parsed.get("security").get("directivesPerField").asDouble()).isGreaterThanOrEqualTo(minRatio);
+        assertThatObject(parsed).satisfies(
+                actual -> assertThat(actual.get("security").get("directiveCount").asInt()).isEqualTo(expectedCount),
+                actual -> assertThat(actual.get("security").get("directivesPerField").asDouble())
+                        .isGreaterThanOrEqualTo(minRatio));
     }
 
     static Stream<Arguments> provideDirectiveTestCases() {
@@ -796,7 +807,8 @@ class GraphQLFunctionLibraryTests {
 
                 // Mixed types
                 arguments(
-                        "query($intVar: Int = 42, $strVar: String = \"test\", $boolVar: Boolean = true, $floatVar: Float = 2.5) { investigator(id: \"1\") { name } }",
+                        """
+                                query($intVar: Int = 42, $strVar: String = "test", $boolVar: Boolean = true, $floatVar: Float = 2.5) { investigator(id: "1") { name } }""",
                         Map.of("intVar", 42, "strVar", "test", "boolVar", true, "floatVar", 2.5), "mixed types"),
 
                 // Partial defaults
@@ -852,11 +864,11 @@ class GraphQLFunctionLibraryTests {
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("valid").asBoolean()).isTrue();
-        assertThat(parsed.get("operation").asString()).isEqualTo("query");
-        assertThat(parsed.get("depth").asInt()).isLessThanOrEqualTo(5);
-        assertThat(parsed.get("security").get("maxPaginationLimit").asInt()).isEqualTo(10);
-        assertThat(parsed.get("security").get("isIntrospection").asBoolean()).isFalse();
+        assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isTrue(),
+                actual -> assertThat(actual.get("operation").asString()).isEqualTo("query"),
+                actual -> assertThat(actual.get("depth").asInt()).isLessThanOrEqualTo(5),
+                actual -> assertThat(actual.get("security").get("maxPaginationLimit").asInt()).isEqualTo(10),
+                actual -> assertThat(actual.get("security").get("isIntrospection").asBoolean()).isFalse());
     }
 
     @Test
@@ -902,8 +914,8 @@ class GraphQLFunctionLibraryTests {
 
         val complexity = GraphQLFunctionLibrary.complexity(parsed, weights);
 
-        assertThat(complexity).isNotNull();
-        assertThat(((NumberValue) complexity).value().intValue()).isGreaterThan(50);
+        assertThat(complexity).isNotNull()
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().intValue()).isGreaterThan(50));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -988,10 +1000,10 @@ class GraphQLFunctionLibraryTests {
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("depth").asInt()).isGreaterThan(4);
-        assertThat(parsed.get("security").get("aliasCount").asInt()).isGreaterThan(0);
-        assertThat(parsed.get("security").get("directiveCount").asInt()).isGreaterThan(0);
-        assertThat(parsed.get("security").get("maxPaginationLimit").asInt()).isGreaterThan(800000);
+        assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("depth").asInt()).isGreaterThan(4),
+                actual -> assertThat(actual.get("security").get("aliasCount").asInt()).isGreaterThan(0),
+                actual -> assertThat(actual.get("security").get("directiveCount").asInt()).isGreaterThan(0),
+                actual -> assertThat(actual.get("security").get("maxPaginationLimit").asInt()).isGreaterThan(800000));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -1056,8 +1068,8 @@ class GraphQLFunctionLibraryTests {
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("valid").asBoolean()).isTrue();
-        assertThat(parsed.get("ast")).isNotNull();
+        assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isTrue(),
+                actual -> assertThat(actual.get("ast")).isNotNull());
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
@@ -1067,8 +1079,8 @@ class GraphQLFunctionLibraryTests {
         val parsed = ValueJsonMarshaller.toJsonNode(result);
 
         assertThat(result).isNotNull();
-        assertThat(parsed.get("valid").asBoolean()).isFalse();
-        assertThat(parsed.get("errors").size()).isGreaterThan(0);
+        assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isFalse(),
+                actual -> assertThat(actual.get("errors").size()).isGreaterThan(0));
     }
 
     @Test
@@ -1078,8 +1090,8 @@ class GraphQLFunctionLibraryTests {
 
         assertThat(result).isNotNull();
         val ast = parsed.get("ast");
-        assertThat(ast.has("types")).isTrue();
-        assertThat(ast.get("types").size()).isGreaterThan(0);
+        assertThatObject(ast).satisfies(actual -> assertThat(actual.has("types")).isTrue(),
+                actual -> assertThat(actual.get("types").size()).isGreaterThan(0));
     }
 
     @Test
@@ -1135,8 +1147,8 @@ class GraphQLFunctionLibraryTests {
         val parsed          = ValueJsonMarshaller.toJsonNode(result);
 
         assertThat(oversizedSchema.length()).isGreaterThan(512 * 1024);
-        assertThat(parsed.get("valid").asBoolean()).isFalse();
-        assertThat(parsed.get("errors").size()).isGreaterThan(0);
+        assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isFalse(),
+                actual -> assertThat(actual.get("errors").size()).isGreaterThan(0));
     }
 
     @Test
@@ -1349,8 +1361,8 @@ class GraphQLFunctionLibraryTests {
                 throw new AssertionError("Analysis failed unexpectedly.", execution.getCause());
             }
             val parsed = ValueJsonMarshaller.toJsonNode(result);
-            assertThat(parsed.get("valid").asBoolean()).isTrue();
-            assertThat(parsed.get("security").get("hasCircularFragments").asBoolean()).isFalse();
+            assertThatObject(parsed).satisfies(actual -> assertThat(actual.get("valid").asBoolean()).isTrue(),
+                    actual -> assertThat(actual.get("security").get("hasCircularFragments").asBoolean()).isFalse());
         } finally {
             executor.shutdownNow();
         }

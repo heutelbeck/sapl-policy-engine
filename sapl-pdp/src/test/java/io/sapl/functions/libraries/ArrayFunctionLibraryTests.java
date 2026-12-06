@@ -64,8 +64,8 @@ class ArrayFunctionLibraryTests {
     @Test
     void whenConcatenateNoParametersThenReturnsEmptyArray() {
         val result = ArrayFunctionLibrary.concatenate();
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).isEmpty();
+        assertThat(result).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).isEmpty());
     }
 
     @Test
@@ -77,22 +77,22 @@ class ArrayFunctionLibraryTests {
     @Test
     void whenIntersectNoParametersThenReturnsEmptyArray() {
         val result = ArrayFunctionLibrary.intersect();
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).isEmpty();
+        assertThat(result).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).isEmpty());
     }
 
     @Test
     void whenIntersectThenReturnsIntersection() {
         val result = ArrayFunctionLibrary.intersect(array(1, 2, 3, 4), array(3, 4), array(4, 1, 3));
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).hasSize(2).containsExactlyInAnyOrder(values(4, 3));
+        assertThat(result).isInstanceOf(ArrayValue.class).satisfies(
+                actual -> assertThat((ArrayValue) actual).hasSize(2).containsExactlyInAnyOrder(values(4, 3)));
     }
 
     @Test
     void whenIntersectWithOneEmptySetThenReturnsEmptyArray() {
         val result = ArrayFunctionLibrary.intersect(array(1, 2, 3, 4), Value.EMPTY_ARRAY, array(3, 4), array(4, 1, 3));
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).isEmpty();
+        assertThat(result).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).isEmpty());
     }
 
     @Test
@@ -101,43 +101,42 @@ class ArrayFunctionLibraryTests {
                 array(4, 5, 6, 7, 8), array(5, 6, 7, 8, 9));
         assertThat(result).isInstanceOf(ArrayValue.class);
         val resultArray = (ArrayValue) result;
-        assertThat(resultArray).hasSize(1);
-        assertThat(resultArray.getFirst()).isEqualTo(Value.of(5));
+        assertThat(resultArray).hasSize(1).satisfies(actual -> assertThat(actual.getFirst()).isEqualTo(Value.of(5)));
     }
 
     @Test
     void whenIntersectWithNoCommonElementsThenReturnsEmpty() {
         val result = ArrayFunctionLibrary.intersect(array(1, 2, 3), array(4, 5, 6), array(7, 8, 9));
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).isEmpty();
+        assertThat(result).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).isEmpty());
     }
 
     @Test
     void whenUnionNoParametersThenReturnsEmptyArray() {
         val result = ArrayFunctionLibrary.union();
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).isEmpty();
+        assertThat(result).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).isEmpty());
     }
 
     @Test
     void whenUnionThenReturnsUnion() {
         val result = ArrayFunctionLibrary.union(array(1, 2, 3), Value.EMPTY_ARRAY, array(3, 4), array(4, 1, 3));
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).hasSize(4).containsExactlyInAnyOrder(values(4, 3, 1, 2));
+        assertThat(result).isInstanceOf(ArrayValue.class).satisfies(
+                actual -> assertThat((ArrayValue) actual).hasSize(4).containsExactlyInAnyOrder(values(4, 3, 1, 2)));
     }
 
     @Test
     void whenUnionWithManyArraysThenPerformsCorrectly() {
         val result = ArrayFunctionLibrary.union(array(1, 2), array(2, 3), array(3, 4), array(4, 5));
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).hasSize(5).containsExactlyInAnyOrder(values(1, 2, 3, 4, 5));
+        assertThat(result).isInstanceOf(ArrayValue.class).satisfies(
+                actual -> assertThat((ArrayValue) actual).hasSize(5).containsExactlyInAnyOrder(values(1, 2, 3, 4, 5)));
     }
 
     @Test
     void whenToSetThenReturnsSet() {
         val result = ArrayFunctionLibrary.toSet(array(1, 2, 3, 2, 1, 1, 1, 5, 8, 10, 8, 10, 3));
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).hasSize(6).containsExactlyInAnyOrder(values(1, 2, 3, 5, 8, 10));
+        assertThat(result).isInstanceOf(ArrayValue.class).satisfies(actual -> assertThat((ArrayValue) actual).hasSize(6)
+                .containsExactlyInAnyOrder(values(1, 2, 3, 5, 8, 10)));
     }
 
     // Performance tests continue with builder pattern
@@ -157,8 +156,8 @@ class ArrayFunctionLibraryTests {
         val result    = ArrayFunctionLibrary.union(array1.build(), array2.build());
         val endTime   = System.currentTimeMillis();
 
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).hasSize(15000);
+        assertThat(result).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).hasSize(15000));
         assertThat(endTime - startTime).isLessThan(1000);
     }
 

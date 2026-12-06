@@ -282,8 +282,8 @@ class UnitsFunctionLibraryTests {
     void parseBytesWhenExtremeValuesThenHandlesCorrectly(String input, double expectedMinimum, String description) {
         val result = UnitsFunctionLibrary.parseBytes(Value.of(input));
 
-        assertThat(result).isInstanceOf(NumberValue.class);
-        assertThat(((NumberValue) result).value().doubleValue()).isGreaterThan(expectedMinimum);
+        assertThat(result).isInstanceOf(NumberValue.class).satisfies(
+                actual -> assertThat(((NumberValue) actual).value().doubleValue()).isGreaterThan(expectedMinimum));
     }
 
     private static Stream<Arguments> extremeValueCases() {
@@ -332,8 +332,8 @@ class UnitsFunctionLibraryTests {
     void parseWhenVeryLargeExponentThenHandlesCorrectly() {
         val result = UnitsFunctionLibrary.parse(Value.of("1e15K"));
 
-        assertThat(result).isInstanceOf(NumberValue.class);
-        assertThat(((NumberValue) result).value().doubleValue()).isGreaterThan(1e17);
+        assertThat(result).isInstanceOf(NumberValue.class)
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().doubleValue()).isGreaterThan(1e17));
     }
 
     @ParameterizedTest(name = "{1}")

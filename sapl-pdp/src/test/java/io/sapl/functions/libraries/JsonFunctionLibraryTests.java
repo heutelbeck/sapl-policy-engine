@@ -91,12 +91,11 @@ class JsonFunctionLibraryTests {
         assertThat(result).isInstanceOf(ObjectValue.class);
         val obj       = (ObjectValue) result;
         val artifacts = (ArrayValue) obj.get("artifacts");
-        assertThat(artifacts).hasSize(3);
-        assertThat(artifacts.getFirst()).isEqualTo(Value.of("Necronomicon"));
+        assertThat(artifacts).hasSize(3)
+                .satisfies(actual -> assertThat(actual.getFirst()).isEqualTo(Value.of("Necronomicon")));
 
         val threatLevels = (ArrayValue) obj.get("threatLevels");
-        assertThat(threatLevels).hasSize(5);
-        assertThat(threatLevels.getFirst()).isEqualTo(Value.of(1));
+        assertThat(threatLevels).hasSize(5).satisfies(actual -> assertThat(actual.getFirst()).isEqualTo(Value.of(1)));
     }
 
     @Test
@@ -108,9 +107,9 @@ class JsonFunctionLibraryTests {
 
         assertThat(result).isInstanceOf(ObjectValue.class);
         val investigators = (ArrayValue) ((ObjectValue) result).get("investigators");
-        assertThat(investigators).hasSize(2);
-        assertThat((ObjectValue) investigators.getFirst()).containsEntry("name", Value.of("Carter"));
-        assertThat((ObjectValue) investigators.get(1)).containsEntry("name", Value.of("Pickman"));
+        assertThat(investigators).hasSize(2).satisfies(
+                actual -> assertThat((ObjectValue) actual.getFirst()).containsEntry("name", Value.of("Carter")),
+                actual -> assertThat((ObjectValue) actual.get(1)).containsEntry("name", Value.of("Pickman")));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -129,24 +128,24 @@ class JsonFunctionLibraryTests {
         val json   = "{\"value\": null}";
         val result = JsonFunctionLibrary.jsonToVal(Value.of(json));
 
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        assertThat((ObjectValue) result).containsEntry("value", Value.NULL);
+        assertThat(result).isInstanceOf(ObjectValue.class)
+                .satisfies(actual -> assertThat((ObjectValue) actual).containsEntry("value", Value.NULL));
     }
 
     @Test
     void whenEmptyObjectThenReturnsEmptyObject() {
         val result = JsonFunctionLibrary.jsonToVal(Value.of("{}"));
 
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        assertThat((ObjectValue) result).isEmpty();
+        assertThat(result).isInstanceOf(ObjectValue.class)
+                .satisfies(actual -> assertThat((ObjectValue) actual).isEmpty());
     }
 
     @Test
     void whenEmptyArrayThenReturnsEmptyArray() {
         val result = JsonFunctionLibrary.jsonToVal(Value.of("[]"));
 
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).isEmpty();
+        assertThat(result).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).isEmpty());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -212,8 +211,8 @@ class JsonFunctionLibraryTests {
 
         assertThat(reparsed).isInstanceOf(ObjectValue.class);
         val investigator = (ObjectValue) ((ObjectValue) reparsed).get("investigator");
-        assertThat(investigator).containsEntry("name", Value.of("Carter")).containsEntry("sanity", Value.of(77));
-        assertThat((ArrayValue) investigator.get("artifacts")).hasSize(2);
+        assertThat(investigator).containsEntry("name", Value.of("Carter")).containsEntry("sanity", Value.of(77))
+                .satisfies(actual -> assertThat((ArrayValue) actual.get("artifacts")).hasSize(2));
     }
 
     @Test

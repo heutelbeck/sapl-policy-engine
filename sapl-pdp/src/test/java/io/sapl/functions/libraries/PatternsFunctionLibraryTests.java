@@ -321,8 +321,8 @@ class PatternsFunctionLibraryTests {
     @Test
     void whenFindMatchesLimitedThenRespectsLimit() {
         val result = PatternsFunctionLibrary.findMatchesLimited(Value.of("\\d+"), Value.of("123 456 789"), Value.of(2));
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).hasSize(2);
+        assertThat(result).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).hasSize(2));
     }
 
     @Test
@@ -333,11 +333,11 @@ class PatternsFunctionLibraryTests {
         val firstMatch  = (ArrayValue) array.get(0);
         val secondMatch = (ArrayValue) array.get(1);
 
-        assertThat(firstMatch.get(0)).isEqualTo(Value.of("123-456"));
-        assertThat(firstMatch.get(1)).isEqualTo(Value.of("123"));
-        assertThat(firstMatch.get(2)).isEqualTo(Value.of("456"));
-        assertThat(secondMatch.get(1)).isEqualTo(Value.of("789"));
-        assertThat(secondMatch.get(2)).isEqualTo(Value.of("012"));
+        assertThat(firstMatch).satisfies(actual -> assertThat(actual.get(0)).isEqualTo(Value.of("123-456")),
+                actual -> assertThat(actual.get(1)).isEqualTo(Value.of("123")),
+                actual -> assertThat(actual.get(2)).isEqualTo(Value.of("456")));
+        assertThat(secondMatch).satisfies(actual -> assertThat(actual.get(1)).isEqualTo(Value.of("789")),
+                actual -> assertThat(actual.get(2)).isEqualTo(Value.of("012")));
     }
 
     @Test
@@ -614,16 +614,16 @@ class PatternsFunctionLibraryTests {
 
         val emails = PatternsFunctionLibrary.findMatches(Value.of("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"),
                 Value.of("user@example.com"));
-        assertThat(emails).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) emails).hasSize(1);
+        assertThat(emails).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).hasSize(1));
 
         val arn = PatternsFunctionLibrary.findAllSubmatch(Value.of("arn:aws:([^:]+):([^:]+):([^:]+):(.+)"),
                 Value.of("arn:aws:s3:us-east-1:123456789012:bucket/key"));
         assertThat(arn).isInstanceOf(ArrayValue.class);
         val arnArray = (ArrayValue) arn;
         val match    = (ArrayValue) arnArray.getFirst();
-        assertThat(match.get(1)).isEqualTo(Value.of("s3"));
-        assertThat(match.get(4)).isEqualTo(Value.of("bucket/key"));
+        assertThat(match).satisfies(actual -> assertThat(actual.get(1)).isEqualTo(Value.of("s3")),
+                actual -> assertThat(actual.get(4)).isEqualTo(Value.of("bucket/key")));
 
         val userInput = "project-*-staging";
         val escaped   = PatternsFunctionLibrary.escapeGlob(Value.of(userInput));

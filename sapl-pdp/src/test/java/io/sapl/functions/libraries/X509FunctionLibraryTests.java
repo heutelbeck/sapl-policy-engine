@@ -93,7 +93,7 @@ class X509FunctionLibraryTests {
 
     @BeforeAll
     static void setup() throws NoSuchAlgorithmException, OperatorCreationException, CertificateException, IOException {
-        var keyPairGenerator = KeyPairGenerator.getInstance("RSA");
+        val keyPairGenerator = KeyPairGenerator.getInstance("RSA");
         keyPairGenerator.initialize(2048);
         keyPair = keyPairGenerator.generateKeyPair();
 
@@ -115,17 +115,21 @@ class X509FunctionLibraryTests {
         assertThat(result).as("%s: should parse successfully", description).isNotInstanceOf(ErrorValue.class);
 
         val jsonNode = (ObjectValue) result;
-        assertThat(jsonNode.containsKey("subject")).as("%s: should have subject", description).isTrue();
-        assertThat(jsonNode.containsKey("issuer")).as("%s: should have issuer", description).isTrue();
-        assertThat(jsonNode.containsKey("serialNumber")).as("%s: should have serialNumber", description).isTrue();
-        assertThat(jsonNode.containsKey("notBefore")).as("%s: should have notBefore", description).isTrue();
-        assertThat(jsonNode.containsKey("notAfter")).as("%s: should have notAfter", description).isTrue();
+        assertThat(jsonNode).satisfies(
+                actual -> assertThat(actual.containsKey("subject")).as("%s: should have subject", description).isTrue(),
+                actual -> assertThat(actual.containsKey("issuer")).as("%s: should have issuer", description).isTrue(),
+                actual -> assertThat(actual.containsKey("serialNumber")).as("%s: should have serialNumber", description)
+                        .isTrue(),
+                actual -> assertThat(actual.containsKey("notBefore")).as("%s: should have notBefore", description)
+                        .isTrue(),
+                actual -> assertThat(actual.containsKey("notAfter")).as("%s: should have notAfter", description)
+                        .isTrue());
         assertThat(getTextValue(jsonNode)).as("%s: subject should contain expected content", description)
                 .contains(expectedFragment);
     }
 
     private static String getTextValue(ObjectValue obj) {
-        var subject = obj.get("subject");
+        val subject = obj.get("subject");
         assertThat(subject).as("subject field should not be null").isNotNull().isInstanceOf(TextValue.class);
         return ((TextValue) subject).value();
     }
@@ -207,8 +211,8 @@ class X509FunctionLibraryTests {
             String description) {
         val result = extractor.apply(Value.of(cthulhuCertPem));
 
-        assertThat(result).as(description).isNotInstanceOf(ErrorValue.class);
-        assertThat(((TextValue) result).value()).endsWith("Z").contains("T");
+        assertThat(result).as(description).isNotInstanceOf(ErrorValue.class)
+                .satisfies(actual -> assertThat(((TextValue) actual).value()).endsWith("Z").contains("T"));
     }
 
     static Stream<Arguments> validityDateExtractors() {
@@ -221,8 +225,8 @@ class X509FunctionLibraryTests {
     void whenExtractFingerprintWithValidAlgorithmThenComputesCorrectLength(String algorithm, int expectedLength) {
         val result = X509FunctionLibrary.extractFingerprint(Value.of(cthulhuCertPem), Value.of(algorithm));
 
-        assertThat(result).isNotInstanceOf(ErrorValue.class);
-        assertThat(((TextValue) result).value()).hasSize(expectedLength);
+        assertThat(result).isNotInstanceOf(ErrorValue.class)
+                .satisfies(actual -> assertThat(((TextValue) actual).value()).hasSize(expectedLength));
     }
 
     @Test
@@ -281,12 +285,12 @@ class X509FunctionLibraryTests {
     void whenExtractSubjectAltNamesWithSansThenReturnsSanList() {
         val result = X509FunctionLibrary.extractSubjectAltNames(Value.of(certWithSansPem));
 
-        assertThat(result).isNotInstanceOf(ErrorValue.class).isInstanceOf(ArrayValue.class);
-        assertThat(((ArrayValue) result)).isNotEmpty();
+        assertThat(result).isNotInstanceOf(ErrorValue.class).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat(((ArrayValue) actual)).isNotEmpty());
 
         val firstSan = (ObjectValue) ((ArrayValue) result).getFirst();
-        assertThat(firstSan.containsKey("type")).isTrue();
-        assertThat(firstSan.containsKey("value")).isTrue();
+        assertThat(firstSan).satisfies(actual -> assertThat(actual.containsKey("type")).isTrue(),
+                actual -> assertThat(actual.containsKey("value")).isTrue());
     }
 
     @Test

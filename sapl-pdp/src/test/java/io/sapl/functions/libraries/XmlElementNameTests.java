@@ -30,8 +30,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class XmlElementNameTests {
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = { "{\"a b\": 1}", "{\"<y>\": 2}", "{\"r\": {\"1x\": 1}}", "{\"r\": [{\"a/b\": 1}]}",
-            "{\"\": 1}", "{\"r\": {\"a>b\": 1}}", "{\"-a\": 1}", "{\"a:b\": 1}" })
+    @ValueSource(strings = { "{\"a b\": 1}", "{\"<y>\": 2}", """
+            {"r": {"1x": 1}}""", """
+            {"r": [{"a/b": 1}]}""", "{\"\": 1}", """
+            {"r": {"a>b": 1}}""", "{\"-a\": 1}", "{\"a:b\": 1}" })
     @DisplayName("A field name that is not an element name is an error")
     void whenFieldNameIsNotAnElementNameThenError(String json) {
         assertThat(XmlFunctionLibrary.valToXml(ValueJsonMarshaller.json(json)))
@@ -41,7 +43,7 @@ class XmlElementNameTests {
     @Test
     @DisplayName("Letters, digits, hyphens, dots and underscores form element names")
     void whenFieldNamesAreElementNamesThenTheyAreWritten() {
-        assertThat(XmlFunctionLibrary.valToXml(ValueJsonMarshaller.json("{\"item\": {\"_a-1.b\": 1}}")))
-                .isEqualTo(Value.of("<item><_a-1.b>1</_a-1.b></item>"));
+        assertThat(XmlFunctionLibrary.valToXml(ValueJsonMarshaller.json("""
+                {"item": {"_a-1.b": 1}}"""))).isEqualTo(Value.of("<item><_a-1.b>1</_a-1.b></item>"));
     }
 }

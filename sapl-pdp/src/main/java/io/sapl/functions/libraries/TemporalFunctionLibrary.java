@@ -58,7 +58,7 @@ public class TemporalFunctionLibrary {
             DIN 1355 uses DD.MM.YYYY for dates (e.g., "28.10.2017").
 
             RFC3339 is a strict profile of ISO 8601 requiring timezone information:
-            YYYY-MM-DDTHH:MM:SS[.fraction](Z|±HH:MM)
+            YYYY-MM-DDTHH:MM:SS[.fraction](Z|+HH:MM|-HH:MM)
 
             A timestamp has a date, T, hours from 00 to 23, minutes and seconds. An optional fraction has one to
             nine digits. The offset is Z or a signed HH:MM up to 18:00. The letters T and Z accept either case.

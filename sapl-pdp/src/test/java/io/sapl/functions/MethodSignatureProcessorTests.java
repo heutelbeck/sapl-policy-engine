@@ -48,8 +48,8 @@ class MethodSignatureProcessorTests {
 
         if (shouldSucceed) {
             val spec = MethodSignatureProcessor.functionSpecification(instance, "chaos", method);
-            assertThat(spec).isNotNull();
-            assertThat(spec.functionName()).isEqualTo("chaos." + expectedNameSuffix);
+            assertThat(spec).isNotNull()
+                    .satisfies(actual -> assertThat(actual.functionName()).isEqualTo("chaos." + expectedNameSuffix));
         } else {
             assertThatThrownBy(() -> MethodSignatureProcessor.functionSpecification(instance, "chaos", method))
                     .isInstanceOf(IllegalStateException.class);
@@ -96,8 +96,8 @@ class MethodSignatureProcessorTests {
 
         val spec = MethodSignatureProcessor.functionSpecification(null, "chaos", method);
 
-        assertThat(spec).isNotNull();
-        assertThat(spec.functionName()).isEqualTo(expectedFunctionName);
+        assertThat(spec).isNotNull()
+                .satisfies(actual -> assertThat(actual.functionName()).isEqualTo(expectedFunctionName));
     }
 
     static Stream<Arguments> functionNameResolutionCases() {
@@ -125,9 +125,9 @@ class MethodSignatureProcessorTests {
 
         val spec = MethodSignatureProcessor.functionSpecification(null, libraryName, method);
 
-        assertThat(spec).isNotNull();
-        assertThat(spec.numberOfArguments()).isEqualTo(expectedArgCount);
-        assertThat(spec.hasVariableNumberOfArguments()).isEqualTo(hasVarArgs);
+        assertThat(spec).isNotNull().satisfies(
+                actual -> assertThat(actual.numberOfArguments()).isEqualTo(expectedArgCount),
+                actual -> assertThat(actual.hasVariableNumberOfArguments()).isEqualTo(hasVarArgs));
     }
 
     static Stream<Arguments> validSignatureCases() {
@@ -174,8 +174,8 @@ class MethodSignatureProcessorTests {
 
         val result = spec.function().apply(invocation(spec.functionName(), arguments));
 
-        assertThat(result).isInstanceOf(TextValue.class);
-        assertThat(((TextValue) result).value()).contains(expectedResultContains);
+        assertThat(result).isInstanceOf(TextValue.class)
+                .satisfies(actual -> assertThat(((TextValue) actual).value()).contains(expectedResultContains));
     }
 
     static Stream<Arguments> methodExecutionCases() {

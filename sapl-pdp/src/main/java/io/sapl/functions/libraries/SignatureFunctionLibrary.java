@@ -146,7 +146,7 @@ public class SignatureFunctionLibrary {
     static final String ERROR_FAILED_TO_VERIFY         = "Failed to verify signature: %s";
     static final String ERROR_INVALID_PUBLIC_KEY       = "Invalid public key: %s";
     static final String ERROR_NOT_EC_KEY               = "Public key is not an elliptic curve key.";
-    static final String ERROR_SIGNATURE_FORMAT_INVALID = "Signature must be in hexadecimal or Base64 format. Hex parsing failed: %s. Base64 parsing failed: %s.";
+    static final String ERROR_SIGNATURE_FORMAT_INVALID = "Signature must be in hexadecimal or Base64 format. Hex parsing failed: %s. Base64 parsing failed: %s";
     static final String ERROR_VERIFICATION_FAILED      = "Signature verification failed: %s";
 
     @Function(docs = """

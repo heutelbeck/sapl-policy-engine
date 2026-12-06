@@ -89,14 +89,14 @@ class SemVerFunctionLibraryTests {
 
         assertThat(result).isInstanceOf(ObjectValue.class);
         val parsed = (ObjectValue) result;
-        assertThat(parsed.get("version")).isEqualTo(Value.of("2.3.5"));
-        assertThat(parsed.get("major")).isEqualTo(Value.of(2));
-        assertThat(parsed.get("minor")).isEqualTo(Value.of(3));
-        assertThat(parsed.get("patch")).isEqualTo(Value.of(5));
-        assertThat(parsed.get("isStable")).isEqualTo(Value.TRUE);
-        assertThat(parsed.get("isPreRelease")).isEqualTo(Value.FALSE);
-        assertThat((ArrayValue) parsed.get("preRelease")).isEmpty();
-        assertThat((ArrayValue) parsed.get("buildMetadata")).isEmpty();
+        assertThat(parsed).satisfies(actual -> assertThat(actual.get("version")).isEqualTo(Value.of("2.3.5")),
+                actual -> assertThat(actual.get("major")).isEqualTo(Value.of(2)),
+                actual -> assertThat(actual.get("minor")).isEqualTo(Value.of(3)),
+                actual -> assertThat(actual.get("patch")).isEqualTo(Value.of(5)),
+                actual -> assertThat(actual.get("isStable")).isEqualTo(Value.TRUE),
+                actual -> assertThat(actual.get("isPreRelease")).isEqualTo(Value.FALSE),
+                actual -> assertThat((ArrayValue) actual.get("preRelease")).isEmpty(),
+                actual -> assertThat((ArrayValue) actual.get("buildMetadata")).isEmpty());
     }
 
     @Test
@@ -105,14 +105,14 @@ class SemVerFunctionLibraryTests {
 
         assertThat(result).isInstanceOf(ObjectValue.class);
         val parsed = (ObjectValue) result;
-        assertThat(parsed.get("isStable")).isEqualTo(Value.FALSE);
-        assertThat(parsed.get("isPreRelease")).isEqualTo(Value.TRUE);
+        assertThat(parsed).satisfies(actual -> assertThat(actual.get("isStable")).isEqualTo(Value.FALSE),
+                actual -> assertThat(actual.get("isPreRelease")).isEqualTo(Value.TRUE));
 
         val preReleaseArray = (ArrayValue) parsed.get("preRelease");
-        assertThat(preReleaseArray).hasSize(3);
-        assertThat(preReleaseArray.get(0)).isEqualTo(Value.of("alpha"));
-        assertThat(preReleaseArray.get(1)).isEqualTo(Value.of("beta"));
-        assertThat(preReleaseArray.get(2)).isEqualTo(Value.of("1"));
+        assertThat(preReleaseArray).hasSize(3).satisfies(
+                actual -> assertThat(actual.get(0)).isEqualTo(Value.of("alpha")),
+                actual -> assertThat(actual.get(1)).isEqualTo(Value.of("beta")),
+                actual -> assertThat(actual.get(2)).isEqualTo(Value.of("1")));
     }
 
     @Test
@@ -123,11 +123,11 @@ class SemVerFunctionLibraryTests {
         val parsed = (ObjectValue) result;
 
         val buildMetadataArray = (ArrayValue) parsed.get("buildMetadata");
-        assertThat(buildMetadataArray).hasSize(4);
-        assertThat(buildMetadataArray.get(0)).isEqualTo(Value.of("build"));
-        assertThat(buildMetadataArray.get(1)).isEqualTo(Value.of("123"));
-        assertThat(buildMetadataArray.get(2)).isEqualTo(Value.of("sha"));
-        assertThat(buildMetadataArray.get(3)).isEqualTo(Value.of("5114f85"));
+        assertThat(buildMetadataArray).hasSize(4).satisfies(
+                actual -> assertThat(actual.get(0)).isEqualTo(Value.of("build")),
+                actual -> assertThat(actual.get(1)).isEqualTo(Value.of("123")),
+                actual -> assertThat(actual.get(2)).isEqualTo(Value.of("sha")),
+                actual -> assertThat(actual.get(3)).isEqualTo(Value.of("5114f85")));
     }
 
     @Test
@@ -136,22 +136,21 @@ class SemVerFunctionLibraryTests {
 
         assertThat(result).isInstanceOf(ObjectValue.class);
         val parsed = (ObjectValue) result;
-        assertThat(parsed.get("version")).isEqualTo(Value.of("1.2.3-rc.1+build.456"));
-        assertThat(parsed.get("major")).isEqualTo(Value.of(1));
-        assertThat(parsed.get("minor")).isEqualTo(Value.of(2));
-        assertThat(parsed.get("patch")).isEqualTo(Value.of(3));
-        assertThat(parsed.get("isStable")).isEqualTo(Value.FALSE);
-        assertThat(parsed.get("isPreRelease")).isEqualTo(Value.TRUE);
+        assertThat(parsed).satisfies(
+                actual -> assertThat(actual.get("version")).isEqualTo(Value.of("1.2.3-rc.1+build.456")),
+                actual -> assertThat(actual.get("major")).isEqualTo(Value.of(1)),
+                actual -> assertThat(actual.get("minor")).isEqualTo(Value.of(2)),
+                actual -> assertThat(actual.get("patch")).isEqualTo(Value.of(3)),
+                actual -> assertThat(actual.get("isStable")).isEqualTo(Value.FALSE),
+                actual -> assertThat(actual.get("isPreRelease")).isEqualTo(Value.TRUE));
 
         val preRelease = (ArrayValue) parsed.get("preRelease");
-        assertThat(preRelease).hasSize(2);
-        assertThat(preRelease.get(0)).isEqualTo(Value.of("rc"));
-        assertThat(preRelease.get(1)).isEqualTo(Value.of("1"));
+        assertThat(preRelease).hasSize(2).satisfies(actual -> assertThat(actual.get(0)).isEqualTo(Value.of("rc")),
+                actual -> assertThat(actual.get(1)).isEqualTo(Value.of("1")));
 
         val buildMetadata = (ArrayValue) parsed.get("buildMetadata");
-        assertThat(buildMetadata).hasSize(2);
-        assertThat(buildMetadata.get(0)).isEqualTo(Value.of("build"));
-        assertThat(buildMetadata.get(1)).isEqualTo(Value.of("456"));
+        assertThat(buildMetadata).hasSize(2).satisfies(actual -> assertThat(actual.get(0)).isEqualTo(Value.of("build")),
+                actual -> assertThat(actual.get(1)).isEqualTo(Value.of("456")));
     }
 
     @Test
@@ -160,8 +159,8 @@ class SemVerFunctionLibraryTests {
 
         assertThat(result).isInstanceOf(ObjectValue.class);
         val parsed = (ObjectValue) result;
-        assertThat(parsed.get("version")).isEqualTo(Value.of("2.5.8"));
-        assertThat(parsed.get("major")).isEqualTo(Value.of(2));
+        assertThat(parsed).satisfies(actual -> assertThat(actual.get("version")).isEqualTo(Value.of("2.5.8")),
+                actual -> assertThat(actual.get("major")).isEqualTo(Value.of(2)));
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
@@ -180,8 +179,8 @@ class SemVerFunctionLibraryTests {
     void compareWhenValidVersionsThenReturnsCorrectResult(String version1, String version2, int expected) {
         val result = SemVerFunctionLibrary.compare(Value.of(version1), Value.of(version2));
 
-        assertThat(result).isNotInstanceOf(ErrorValue.class);
-        assertThat(((NumberValue) result).value().intValue()).isEqualTo(expected);
+        assertThat(result).isNotInstanceOf(ErrorValue.class)
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().intValue()).isEqualTo(expected));
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
@@ -521,8 +520,8 @@ class SemVerFunctionLibraryTests {
         assertThat(SemVerFunctionLibrary.equals(version1, version3)).isEqualTo(Value.TRUE);
 
         val compareResult = SemVerFunctionLibrary.compare(version1, version2);
-        assertThat(compareResult).isNotInstanceOf(ErrorValue.class);
-        assertThat(((NumberValue) compareResult).value().intValue()).isZero();
+        assertThat(compareResult).isNotInstanceOf(ErrorValue.class)
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().intValue()).isZero());
     }
 
     @Test
@@ -538,8 +537,8 @@ class SemVerFunctionLibraryTests {
         assertThat(SemVerFunctionLibrary.equals(Value.of("v1.2.3"), Value.of("1.2.3"))).isEqualTo(Value.TRUE);
 
         val compareResult = SemVerFunctionLibrary.compare(Value.of("v1.2.3"), Value.of("1.2.3"));
-        assertThat(compareResult).isNotInstanceOf(ErrorValue.class);
-        assertThat(((NumberValue) compareResult).value().intValue()).isZero();
+        assertThat(compareResult).isNotInstanceOf(ErrorValue.class)
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().intValue()).isZero());
     }
 
     @Test

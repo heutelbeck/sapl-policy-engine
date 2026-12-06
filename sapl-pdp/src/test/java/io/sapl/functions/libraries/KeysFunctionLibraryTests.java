@@ -75,33 +75,33 @@ class KeysFunctionLibraryTests {
     @BeforeAll
     static void setup() throws Exception {
         // Generate Necronomicon RSA keys with varying strengths
-        var rsaGenerator = KeyPairGenerator.getInstance("RSA");
+        val rsaGenerator = KeyPairGenerator.getInstance("RSA");
         rsaGenerator.initialize(2048);
-        KeyPair rsa2048KeyPair = rsaGenerator.generateKeyPair();
+        val rsa2048KeyPair = rsaGenerator.generateKeyPair();
         rsa2048PublicKeyPem = toPem(rsa2048KeyPair.getPublic());
 
         rsaGenerator.initialize(4096);
-        KeyPair rsa4096KeyPair = rsaGenerator.generateKeyPair();
+        val rsa4096KeyPair = rsaGenerator.generateKeyPair();
         rsa4096PublicKeyPem = toPem(rsa4096KeyPair.getPublic());
 
         // Generate eldritch EC keys across different curves
-        var ecGenerator = KeyPairGenerator.getInstance("EC");
+        val ecGenerator = KeyPairGenerator.getInstance("EC");
 
         ecGenerator.initialize(256);
-        KeyPair ecP256KeyPair = ecGenerator.generateKeyPair();
+        val ecP256KeyPair = ecGenerator.generateKeyPair();
         ecP256PublicKeyPem = toPem(ecP256KeyPair.getPublic());
 
         ecGenerator.initialize(384);
-        KeyPair ecP384KeyPair = ecGenerator.generateKeyPair();
+        val ecP384KeyPair = ecGenerator.generateKeyPair();
         ecP384PublicKeyPem = toPem(ecP384KeyPair.getPublic());
 
         ecGenerator.initialize(521);
-        KeyPair ecP521KeyPair = ecGenerator.generateKeyPair();
+        val ecP521KeyPair = ecGenerator.generateKeyPair();
         ecP521PublicKeyPem = toPem(ecP521KeyPair.getPublic());
 
         // Generate Ed25519 key used by the cult of Azathoth
-        var edGenerator = KeyPairGenerator.getInstance("Ed25519");
-        var edKeyPair   = edGenerator.generateKeyPair();
+        val edGenerator = KeyPairGenerator.getInstance("Ed25519");
+        val edKeyPair   = edGenerator.generateKeyPair();
         ed25519PublicKeyPem = toPem(edKeyPair.getPublic());
 
         // Generate certificates for the Miskatonic University researchers
@@ -320,8 +320,8 @@ class KeysFunctionLibraryTests {
         val originalJwk = KEYS.jwkFromPublicKey(Value.of(rsa2048PublicKeyPem));
         val result      = (TextValue) KEYS.publicKeyFromJwk((ObjectValue) originalJwk);
 
-        assertThat(result).isNotInstanceOf(ErrorValue.class);
-        assertThat(result.value()).contains("BEGIN PUBLIC KEY").contains("END PUBLIC KEY");
+        assertThat(result).isNotInstanceOf(ErrorValue.class).satisfies(
+                actual -> assertThat(actual.value()).contains("BEGIN PUBLIC KEY").contains("END PUBLIC KEY"));
 
         // Verify the key can be parsed
         val parsedKey = (ObjectValue) KEYS.publicKeyFromPem(result);
@@ -334,8 +334,8 @@ class KeysFunctionLibraryTests {
         val originalJwk = KEYS.jwkFromPublicKey(Value.of(keyPem));
         val result      = (TextValue) KEYS.publicKeyFromJwk((ObjectValue) originalJwk);
 
-        assertThat(result).isNotInstanceOf(ErrorValue.class);
-        assertThat(result.value()).contains("BEGIN PUBLIC KEY").contains("END PUBLIC KEY");
+        assertThat(result).isNotInstanceOf(ErrorValue.class).satisfies(
+                actual -> assertThat(actual.value()).contains("BEGIN PUBLIC KEY").contains("END PUBLIC KEY"));
 
         // Verify the key can be parsed and has correct curve
         val parsedKey = (ObjectValue) KEYS.publicKeyFromPem(result);
@@ -347,8 +347,8 @@ class KeysFunctionLibraryTests {
         val originalJwk = KEYS.jwkFromPublicKey(Value.of(ed25519PublicKeyPem));
         val result      = (TextValue) KEYS.publicKeyFromJwk((ObjectValue) originalJwk);
 
-        assertThat(result).isNotInstanceOf(ErrorValue.class);
-        assertThat(result.value()).contains("BEGIN PUBLIC KEY").contains("END PUBLIC KEY");
+        assertThat(result).isNotInstanceOf(ErrorValue.class).satisfies(
+                actual -> assertThat(actual.value()).contains("BEGIN PUBLIC KEY").contains("END PUBLIC KEY"));
 
         // Verify the key can be parsed
         val parsedKey = (ObjectValue) KEYS.publicKeyFromPem(result);
@@ -440,8 +440,8 @@ class KeysFunctionLibraryTests {
         val originalJwk = (ObjectValue) KEYS.jwkFromPublicKey(Value.of(rsa2048PublicKeyPem));
 
         assertThat(finalJwk).satisfies(jwk -> {
-            assertThat(jwk.get("n")).isEqualTo(originalJwk.get("n"));
-            assertThat(jwk.get("e")).isEqualTo(originalJwk.get("e"));
+            assertThat(jwk).satisfies(actual -> assertThat(actual.get("n")).isEqualTo(originalJwk.get("n")),
+                    actual -> assertThat(actual.get("e")).isEqualTo(originalJwk.get("e")));
         });
     }
 

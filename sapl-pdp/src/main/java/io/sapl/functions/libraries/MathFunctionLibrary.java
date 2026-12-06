@@ -336,12 +336,12 @@ public class MathFunctionLibrary {
     }
 
     /**
-     * Returns the mathematical constant π (pi).
+     * Returns the mathematical constant pi.
      *
      * @return the value of pi
      */
     @Function(docs = """
-            ```pi()```: Returns the mathematical constant π (pi), the ratio of a circle's circumference to its diameter.
+            ```pi()```: Returns the mathematical constant pi, the ratio of a circle's circumference to its diameter.
             Value is approximately 3.141592653589793.
 
             **Example:**

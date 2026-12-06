@@ -88,9 +88,10 @@ class UuidFunctionLibraryTests {
 
         assertThat(result).isInstanceOf(ObjectValue.class);
         val obj = (ObjectValue) result;
-        assertThat(((NumberValue) obj.get("leastSignificantBits")).value().longValue())
-                .isEqualTo(uuid.getLeastSignificantBits());
-        assertThat(((NumberValue) obj.get("mostSignificantBits")).value().longValue())
-                .isEqualTo(uuid.getMostSignificantBits());
+        assertThat(obj).satisfies(
+                actual -> assertThat(((NumberValue) actual.get("leastSignificantBits")).value().longValue())
+                        .isEqualTo(uuid.getLeastSignificantBits()),
+                actual -> assertThat(((NumberValue) actual.get("mostSignificantBits")).value().longValue())
+                        .isEqualTo(uuid.getMostSignificantBits()));
     }
 }

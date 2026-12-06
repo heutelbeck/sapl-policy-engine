@@ -78,8 +78,8 @@ class XmlFunctionLibraryTests {
         val xml    = "<sealed>" + boolValue + "</sealed>";
         val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
 
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        assertThat((ObjectValue) result).containsEntry("", Value.of(boolValue));
+        assertThat(result).isInstanceOf(ObjectValue.class)
+                .satisfies(actual -> assertThat((ObjectValue) actual).containsEntry("", Value.of(boolValue)));
     }
 
     @Test
@@ -87,8 +87,8 @@ class XmlFunctionLibraryTests {
         val xml    = "<empty></empty>";
         val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
 
-        assertThat(result).isInstanceOf(ObjectValue.class);
-        assertThat((ObjectValue) result).isEmpty();
+        assertThat(result).isInstanceOf(ObjectValue.class)
+                .satisfies(actual -> assertThat((ObjectValue) actual).isEmpty());
     }
 
     @Test
@@ -151,8 +151,8 @@ class XmlFunctionLibraryTests {
 
         val result = XmlFunctionLibrary.xmlToVal(Value.of(xml));
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).doesNotContain("root:");
+        assertThat(result).isInstanceOf(ErrorValue.class)
+                .satisfies(actual -> assertThat(((ErrorValue) actual).message()).doesNotContain("root:"));
     }
 
     @Test

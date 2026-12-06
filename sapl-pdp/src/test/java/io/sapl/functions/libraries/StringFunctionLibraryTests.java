@@ -273,7 +273,7 @@ class StringFunctionLibraryTests {
             text     | 10  | 5
             """)
     void substringRangeReturnsErrorForInvalidIndices(String text, int start, int end) {
-        Value result = StringFunctionLibrary.substringRange((TextValue) Value.of(text), Value.of(start), Value.of(end));
+        val result = StringFunctionLibrary.substringRange((TextValue) Value.of(text), Value.of(start), Value.of(end));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -335,7 +335,7 @@ class StringFunctionLibraryTests {
         val builder = ArrayValue.builder();
         builder.add(Value.of("text"));
         builder.add(Value.of(42));
-        Value result = StringFunctionLibrary.join(builder.build(), (TextValue) Value.of(","));
+        val result = StringFunctionLibrary.join(builder.build(), (TextValue) Value.of(","));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -344,7 +344,7 @@ class StringFunctionLibraryTests {
         val builder = ArrayValue.builder();
         builder.add(Value.of(42));
         builder.add(Value.of("text"));
-        Value result = StringFunctionLibrary.join(builder.build(), (TextValue) Value.of(","));
+        val result = StringFunctionLibrary.join(builder.build(), (TextValue) Value.of(","));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -353,7 +353,7 @@ class StringFunctionLibraryTests {
         val builder = ArrayValue.builder();
         builder.add(Value.of(true));
         builder.add(Value.of(false));
-        Value result = StringFunctionLibrary.join(builder.build(), (TextValue) Value.of(","));
+        val result = StringFunctionLibrary.join(builder.build(), (TextValue) Value.of(","));
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -382,8 +382,8 @@ class StringFunctionLibraryTests {
             'a,b,c,d,e'                                          | abcde
             """)
     void concatCombinesMultipleStrings(String parts, String expected) {
-        String[]    partsArray = parts.split(",");
-        TextValue[] values     = new TextValue[partsArray.length];
+        val partsArray = parts.split(",");
+        val values     = new TextValue[partsArray.length];
         for (int i = 0; i < partsArray.length; i++) {
             values[i] = (TextValue) Value.of(partsArray[i]);
         }
@@ -642,8 +642,8 @@ class StringFunctionLibraryTests {
         void whenRepeatOutputWithinLimitThenSucceeds() {
             val unit   = (TextValue) Value.of("x".repeat(1_000));
             val result = StringFunctionLibrary.repeat(unit, Value.of(9_000));
-            assertThat(result).isInstanceOf(TextValue.class);
-            assertThat(((TextValue) result).value()).hasSize(9_000_000);
+            assertThat(result).isInstanceOf(TextValue.class)
+                    .satisfies(actual -> assertThat(((TextValue) actual).value()).hasSize(9_000_000));
         }
     }
 }

@@ -412,7 +412,7 @@ public class X509FunctionLibrary {
                 val subjectAltNames      = CertificateUtils.extractSubjectAlternativeNames(certificate);
                 val subjectAltNamesArray = JSON.arrayNode();
 
-                for (var subjectAltName : subjectAltNames) {
+                for (val subjectAltName : subjectAltNames) {
                     val sanObject = JSON.objectNode();
                     sanObject.put("type", getSanTypeName(subjectAltName.type()));
                     sanObject.put("value", subjectAltName.value());
@@ -447,7 +447,7 @@ public class X509FunctionLibrary {
 
             try {
                 val subjectAltNames = CertificateUtils.extractSubjectAlternativeNames(certificate);
-                for (var san : subjectAltNames) {
+                for (val san : subjectAltNames) {
                     if (san.type() == SAN_TYPE_DNS_NAME && matchesDnsName(san.value(), targetDnsName)) {
                         return Value.of(true);
                     }
@@ -501,7 +501,7 @@ public class X509FunctionLibrary {
         if (targetAddress == null) {
             return false;
         }
-        for (var san : subjectAltNames) {
+        for (val san : subjectAltNames) {
             if (san.type() != SAN_TYPE_IP_ADDRESS) {
                 continue;
             }
@@ -687,7 +687,7 @@ public class X509FunctionLibrary {
     private static String extractCnFromDn(String dn) {
         try {
             val ldapName = new LdapName(dn);
-            for (var rdn : ldapName.getRdns().reversed()) {
+            for (val rdn : ldapName.getRdns().reversed()) {
                 val commonName = rdn.toAttributes().get("CN");
                 if (commonName != null) {
                     return commonName.get().toString();

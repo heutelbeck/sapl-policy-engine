@@ -41,6 +41,8 @@ import static org.assertj.core.api.InstanceOfAssertFactories.type;
 @DisplayName("Text format limits under a locale with non-ASCII digits")
 class TextLimitsLocaleTests {
 
+    private static final String ASCII_ONLY = "\\p{ASCII}+";
+
     private Locale previous;
 
     @BeforeEach
@@ -59,7 +61,9 @@ class TextLimitsLocaleTests {
     void whenInputExceedsLimitThenMessageNamesTheLimitInAsciiDigits() {
         val oversized = Value.of("A".repeat(TextParseLimits.MAX_INPUT_CHARS + 1));
         assertThat(JsonFunctionLibrary.jsonToVal(oversized)).asInstanceOf(type(ErrorValue.class))
-                .extracting(ErrorValue::message).isEqualTo("Input exceeds the maximum length of 1048576 characters.");
+                .extracting(ErrorValue::message).asString()
+                .isEqualTo(TextParseLimits.ERROR_INPUT_TOO_LARGE.formatted(TextParseLimits.MAX_INPUT_CHARS))
+                .matches(ASCII_ONLY);
     }
 
     @Test
@@ -68,6 +72,7 @@ class TextLimitsLocaleTests {
         val                oversized = "A".repeat(TextOutputLimits.MAX_OUTPUT_CHARS + 1);
         final WriterAction action    = writer -> writer.write(oversized);
         assertThatThrownBy(() -> TextOutputLimits.write(action)).isInstanceOf(OutputLimitExceededException.class)
-                .hasMessage("Output exceeds the maximum length of 10000000 characters.");
+                .hasMessage(TextOutputLimits.ERROR_OUTPUT_TOO_LARGE.formatted(TextOutputLimits.MAX_OUTPUT_CHARS))
+                .message().matches(ASCII_ONLY);
     }
 }

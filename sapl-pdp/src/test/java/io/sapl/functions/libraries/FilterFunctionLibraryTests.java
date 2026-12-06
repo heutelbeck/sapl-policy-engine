@@ -60,7 +60,7 @@ class FilterFunctionLibraryTests {
 
     @Test
     void blackenTooManyArgumentsReturnsError() {
-        var params = new Value[] { Value.of("test"), Value.of(2), Value.of(2), Value.of("*"), Value.of(2),
+        val params = new Value[] { Value.of("test"), Value.of(2), Value.of(2), Value.of("*"), Value.of(2),
                 Value.of(2) };
         assertThat(FilterFunctionLibrary.blacken(params))
                 .isEqualTo(Value.error(FilterFunctionLibrary.ERROR_ILLEGAL_PARAMETERS_COUNT));
@@ -261,10 +261,10 @@ class FilterFunctionLibraryTests {
 
         assertThat(result).isInstanceOf(TextValue.class);
         val resultText = ((TextValue) result).value();
-        assertThat(resultText.length()).isEqualTo(longIncantation.length());
-        assertThat(resultText.substring(0, 10)).isEqualTo(longIncantation.substring(0, 10));
-        assertThat(resultText.substring(resultText.length() - 10))
-                .isEqualTo(longIncantation.substring(longIncantation.length() - 10));
+        assertThat(resultText).satisfies(actual -> assertThat(actual.length()).isEqualTo(longIncantation.length()),
+                actual -> assertThat(actual.substring(0, 10)).isEqualTo(longIncantation.substring(0, 10)),
+                actual -> assertThat(actual.substring(actual.length() - 10))
+                        .isEqualTo(longIncantation.substring(longIncantation.length() - 10)));
     }
 
     @ParameterizedTest(name = "blacken: {0} with replacement={1}, left={2}, right={3}, length={4}")

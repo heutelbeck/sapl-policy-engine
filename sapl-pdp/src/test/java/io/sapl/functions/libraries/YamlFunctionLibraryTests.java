@@ -49,32 +49,32 @@ class YamlFunctionLibraryTests {
     }
 
     static Stream<Arguments> documents() {
-        return Stream.of(
-                arguments("objects, lists and text", "a: [1, two, {k: v}]", "{\"a\":[1,\"two\",{\"k\":\"v\"}]}"),
-                arguments("the explicit empty document is null", "---", "null"),
-                arguments("null spellings", "a: null\nb: Null\nc: NULL\nd: ~\ne:",
-                        "{\"a\":null,\"b\":null,\"c\":null,\"d\":null,\"e\":null}"),
-                arguments("boolean spellings", "a: true\nb: True\nc: TRUE\nd: false\ne: False\nf: FALSE",
-                        "{\"a\":true,\"b\":true,\"c\":true,\"d\":false,\"e\":false,\"f\":false}"),
-                arguments("decimal, octal and hexadecimal integers", "a: -12\nb: +12\nc: 0o17\nd: 0x1F\ne: 017",
-                        "{\"a\":-12,\"b\":12,\"c\":15,\"d\":31,\"e\":17}"),
+        return Stream.of(arguments("objects, lists and text", "a: [1, two, {k: v}]", """
+                {"a":[1,"two",{"k":"v"}]}"""), arguments("the explicit empty document is null", "---", "null"),
+                arguments("null spellings", "a: null\nb: Null\nc: NULL\nd: ~\ne:", """
+                        {"a":null,"b":null,"c":null,"d":null,"e":null}"""),
+                arguments("boolean spellings", "a: true\nb: True\nc: TRUE\nd: false\ne: False\nf: FALSE", """
+                        {"a":true,"b":true,"c":true,"d":false,"e":false,"f":false}"""),
+                arguments("decimal, octal and hexadecimal integers", "a: -12\nb: +12\nc: 0o17\nd: 0x1F\ne: 017", """
+                        {"a":-12,"b":12,"c":15,"d":31,"e":17}"""),
                 arguments("integers of any size", "a: 123456789012345678901234567890",
                         "{\"a\":123456789012345678901234567890}"),
-                arguments("decimals keep their digits", "a: 12345678901234567890.123\nb: .5\nc: 1e3",
-                        "{\"a\":12345678901234567890.123,\"b\":0.5,\"c\":1E+3}"),
-                arguments("decimals at the limits of the value model", "a: 1E-1000\nb: 1E1000",
-                        "{\"a\":1E-1000,\"b\":1E+1000}"),
+                arguments("decimals keep their digits", "a: 12345678901234567890.123\nb: .5\nc: 1e3", """
+                        {"a":12345678901234567890.123,"b":0.5,"c":1E+3}"""),
+                arguments("decimals at the limits of the value model", "a: 1E-1000\nb: 1E1000", """
+                        {"a":1E-1000,"b":1E+1000}"""),
                 arguments("other plain scalars and quoted scalars are text",
-                        "a: yes\nb: on\nc: 1_000\nd: 2001-12-14\ne: \"12\"\nf: 'true'",
-                        "{\"a\":\"yes\",\"b\":\"on\",\"c\":\"1_000\",\"d\":\"2001-12-14\",\"e\":\"12\",\"f\":\"true\"}"),
-                arguments("tags choose the kind", "a: !!str 12\nb: !!int \"12\"\nc: !!seq [1]",
-                        "{\"a\":\"12\",\"b\":12,\"c\":[1]}"),
-                arguments("aliases resolve to scalars and collections", "a: &x 5\nb: *x\nc: &l [1]\nd: *l",
-                        "{\"a\":5,\"b\":5,\"c\":[1],\"d\":[1]}"),
-                arguments("keys are text as read", "1: one\ntrue: two\n~: three",
-                        "{\"1\":\"one\",\"true\":\"two\",\"~\":\"three\"}"),
+                        "a: yes\nb: on\nc: 1_000\nd: 2001-12-14\ne: \"12\"\nf: 'true'", """
+                                {"a":"yes","b":"on","c":"1_000","d":"2001-12-14","e":"12","f":"true"}"""),
+                arguments("tags choose the kind", "a: !!str 12\nb: !!int \"12\"\nc: !!seq [1]", """
+                        {"a":"12","b":12,"c":[1]}"""),
+                arguments("aliases resolve to scalars and collections", "a: &x 5\nb: *x\nc: &l [1]\nd: *l", """
+                        {"a":5,"b":5,"c":[1],"d":[1]}"""),
+                arguments("keys are text as read", "1: one\ntrue: two\n~: three", """
+                        {"1":"one","true":"two","~":"three"}"""),
                 arguments("a duplicate key keeps the last value", "a: 1\na: 2", "{\"a\":2}"),
-                arguments("the merge key is an ordinary key", "<<: {x: 1}\ny: 2", "{\"<<\":{\"x\":1},\"y\":2}"));
+                arguments("the merge key is an ordinary key", "<<: {x: 1}\ny: 2", """
+                        {"<<":{"x":1},"y":2}"""));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -118,7 +118,7 @@ class YamlFunctionLibraryTests {
         assertThat(YamlFunctionLibrary.yamlToVal(yaml)).isNotInstanceOf(ErrorValue.class);
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{0}")
     @MethodSource("values")
     @DisplayName("Written YAML reads back to the value it was written from")
     void whenValueIsWrittenThenItReadsBack(String json) {
@@ -129,12 +129,13 @@ class YamlFunctionLibraryTests {
     }
 
     static Stream<String> values() {
-        return Stream.of("null", "42", "\"text\"", "[]", "{}",
-                "{\"a\":1,\"b\":\"text\",\"c\":true,\"d\":1.5,\"e\":null}",
-                "{\"t\":{\"x\":1,\"u\":{\"y\":\"z\"}},\"l\":[1,2],\"lo\":[{\"k\":1},{\"k\":2}],\"e\":{},\"ea\":[]}",
-                "{\"yes\":\"yes\",\"n\":\"no\",\"t\":\"true\",\"num\":\"12\",\"nul\":\"null\",\"tilde\":\"~\",\"hex\":\"0x1F\"}",
+        return Stream.of("null", "42", "\"text\"", "[]", "{}", """
+                {"a":1,"b":"text","c":true,"d":1.5,"e":null}""", """
+                {"t":{"x":1,"u":{"y":"z"}},"l":[1,2],"lo":[{"k":1},{"k":2}],"e":{},"ea":[]}""", """
+                {"yes":"yes","n":"no","t":"true","num":"12","nul":"null","tilde":"~","hex":"0x1F"}""",
                 "{\"key with space\":1,\"q\":\"it's\",\"dq\":\"say \\\"hi\\\"\",\"nl\":\"l1\\nl2\",\"colon\":\"a: b\",\"hash\":\"# c\"}",
-                "{\"big\":123456789012345678901234567890,\"dec\":12345678901234567890.123}");
+                """
+                        {"big":123456789012345678901234567890,"dec":12345678901234567890.123}""");
     }
 
     @Test

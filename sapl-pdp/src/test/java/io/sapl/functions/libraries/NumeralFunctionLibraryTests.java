@@ -353,20 +353,20 @@ class NumeralFunctionLibraryTests {
         val hexString = NumeralFunctionLibrary.toHex(Value.of(originalValue));
         assertThat(hexString).isInstanceOf(TextValue.class);
         val parsedFromHex = NumeralFunctionLibrary.fromHex((TextValue) hexString);
-        assertThat(parsedFromHex).isInstanceOf(NumberValue.class);
-        assertThat(((NumberValue) parsedFromHex).value().longValue()).isEqualTo(originalValue);
+        assertThat(parsedFromHex).isInstanceOf(NumberValue.class)
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().longValue()).isEqualTo(originalValue));
 
         val binaryString = NumeralFunctionLibrary.toBinary(Value.of(originalValue));
         assertThat(binaryString).isInstanceOf(TextValue.class);
         val parsedFromBinary = NumeralFunctionLibrary.fromBinary((TextValue) binaryString);
-        assertThat(parsedFromBinary).isInstanceOf(NumberValue.class);
-        assertThat(((NumberValue) parsedFromBinary).value().longValue()).isEqualTo(originalValue);
+        assertThat(parsedFromBinary).isInstanceOf(NumberValue.class)
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().longValue()).isEqualTo(originalValue));
 
         val octalString = NumeralFunctionLibrary.toOctal(Value.of(originalValue));
         assertThat(octalString).isInstanceOf(TextValue.class);
         val parsedFromOctal = NumeralFunctionLibrary.fromOctal((TextValue) octalString);
-        assertThat(parsedFromOctal).isInstanceOf(NumberValue.class);
-        assertThat(((NumberValue) parsedFromOctal).value().longValue()).isEqualTo(originalValue);
+        assertThat(parsedFromOctal).isInstanceOf(NumberValue.class)
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().longValue()).isEqualTo(originalValue));
     }
 
     private static Stream<Long> provideRoundTripValues() {
@@ -379,12 +379,12 @@ class NumeralFunctionLibraryTests {
     @Test
     void whenParseMaxAndMinValuesThenReturnsCorrectResults() {
         val maxHex = NumeralFunctionLibrary.fromHex(Value.of("7FFFFFFFFFFFFFFF"));
-        assertThat(maxHex).isInstanceOf(NumberValue.class);
-        assertThat(((NumberValue) maxHex).value().longValue()).isEqualTo(Long.MAX_VALUE);
+        assertThat(maxHex).isInstanceOf(NumberValue.class)
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().longValue()).isEqualTo(Long.MAX_VALUE));
 
         val minHex = NumeralFunctionLibrary.fromHex(Value.of("8000000000000000"));
-        assertThat(minHex).isInstanceOf(NumberValue.class);
-        assertThat(((NumberValue) minHex).value().longValue()).isEqualTo(Long.MIN_VALUE);
+        assertThat(minHex).isInstanceOf(NumberValue.class)
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().longValue()).isEqualTo(Long.MIN_VALUE));
     }
 
     @Test
@@ -408,15 +408,15 @@ class NumeralFunctionLibraryTests {
         val result = NumeralFunctionLibrary.toHex(Value.of(0xDEADBEEFL));
         assertThat(result).isInstanceOf(TextValue.class);
         val text = (TextValue) result;
-        assertThat(text.value()).isEqualTo("DEADBEEF");
-        assertThat(text.value()).doesNotContain("a", "b", "c", "d", "e", "f");
+        assertThat(text).satisfies(actual -> assertThat(actual.value()).isEqualTo("DEADBEEF"),
+                actual -> assertThat(actual.value()).doesNotContain("a", "b", "c", "d", "e", "f"));
     }
 
     @Test
     void whenParseWithMultipleUnderscoresThenIgnoresAllUnderscores() {
         val result = NumeralFunctionLibrary.fromHex(Value.of("F_F_F_F"));
-        assertThat(result).isInstanceOf(NumberValue.class);
-        assertThat(((NumberValue) result).value().longValue()).isEqualTo(0xFFFFL);
+        assertThat(result).isInstanceOf(NumberValue.class)
+                .satisfies(actual -> assertThat(((NumberValue) actual).value().longValue()).isEqualTo(0xFFFFL));
     }
 
 }

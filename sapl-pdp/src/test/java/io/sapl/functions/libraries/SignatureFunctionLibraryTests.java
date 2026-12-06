@@ -90,11 +90,11 @@ class SignatureFunctionLibraryTests {
 
     @BeforeAll
     static void setupKeys() throws Exception {
-        var rsaGenerator = KeyPairGenerator.getInstance("RSA");
+        val rsaGenerator = KeyPairGenerator.getInstance("RSA");
         rsaGenerator.initialize(2048);
         rsaKeyPair = rsaGenerator.generateKeyPair();
 
-        var ecGenerator = KeyPairGenerator.getInstance("EC");
+        val ecGenerator = KeyPairGenerator.getInstance("EC");
         ecGenerator.initialize(256);
         ecP256KeyPair = ecGenerator.generateKeyPair();
 
@@ -104,7 +104,7 @@ class SignatureFunctionLibraryTests {
         ecGenerator.initialize(521);
         ecP521KeyPair = ecGenerator.generateKeyPair();
 
-        var edGenerator = KeyPairGenerator.getInstance("Ed25519");
+        val edGenerator = KeyPairGenerator.getInstance("Ed25519");
         ed25519KeyPair = edGenerator.generateKeyPair();
     }
 
@@ -112,11 +112,11 @@ class SignatureFunctionLibraryTests {
     @MethodSource("validSignatureScenarios")
     void isValidWhenValidSignatureReturnsTrue(String algorithmName, Function<SignatureParams, Value> verifyFunction,
             KeyPair keyPair, String javaAlgorithm, String testMessage) throws Exception {
-        var signature    = createSignature(keyPair.getPrivate(), javaAlgorithm, testMessage);
-        var publicKeyPem = toPem(keyPair.getPublic());
-        var signatureHex = HexFormat.of().formatHex(signature);
+        val signature    = createSignature(keyPair.getPrivate(), javaAlgorithm, testMessage);
+        val publicKeyPem = toPem(keyPair.getPublic());
+        val signatureHex = HexFormat.of().formatHex(signature);
 
-        var result = verifyFunction.apply(new SignatureParams(testMessage, signatureHex, publicKeyPem));
+        val result = verifyFunction.apply(new SignatureParams(testMessage, signatureHex, publicKeyPem));
 
         assertThat(result).as("Signature verification should succeed for %s", algorithmName).isEqualTo(Value.TRUE);
     }
@@ -145,13 +145,13 @@ class SignatureFunctionLibraryTests {
         if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
             Security.addProvider(new BouncyCastleProvider());
         }
-        var generator = KeyPairGenerator.getInstance("EC", BouncyCastleProvider.PROVIDER_NAME);
+        val generator = KeyPairGenerator.getInstance("EC", BouncyCastleProvider.PROVIDER_NAME);
         generator.initialize(new ECGenParameterSpec("secp256k1"));
-        var publicKeyPem = toPem(generator.generateKeyPair().getPublic());
+        val publicKeyPem = toPem(generator.generateKeyPair().getPublic());
 
         // The curve check runs before signature verification, so a dummy signature
         // suffices.
-        var result = wrapVerify(SignatureFunctionLibrary::isValidEcdsaP256)
+        val result = wrapVerify(SignatureFunctionLibrary::isValidEcdsaP256)
                 .apply(new SignatureParams(RITUAL_INCANTATION, "abcdef", publicKeyPem));
 
         assertThat(result).isInstanceOf(ErrorValue.class);
@@ -161,11 +161,11 @@ class SignatureFunctionLibraryTests {
     @MethodSource("invalidSignatureScenarios")
     void isValidWhenTamperedMessageReturnsFalse(String algorithmName, Function<SignatureParams, Value> verifyFunction,
             KeyPair keyPair, String javaAlgorithm, String originalMessage, String tamperedMessage) throws Exception {
-        var signature    = createSignature(keyPair.getPrivate(), javaAlgorithm, originalMessage);
-        var publicKeyPem = toPem(keyPair.getPublic());
-        var signatureHex = HexFormat.of().formatHex(signature);
+        val signature    = createSignature(keyPair.getPrivate(), javaAlgorithm, originalMessage);
+        val publicKeyPem = toPem(keyPair.getPublic());
+        val signatureHex = HexFormat.of().formatHex(signature);
 
-        var result = verifyFunction.apply(new SignatureParams(tamperedMessage, signatureHex, publicKeyPem));
+        val result = verifyFunction.apply(new SignatureParams(tamperedMessage, signatureHex, publicKeyPem));
 
         assertThat(result).as("Signature verification should fail for tampered message in %s", algorithmName)
                 .isEqualTo(Value.FALSE);
@@ -193,11 +193,11 @@ class SignatureFunctionLibraryTests {
     @MethodSource("wrongKeyScenarios")
     void isValidWhenWrongPublicKeyReturnsFalse(String algorithmName, Function<SignatureParams, Value> verifyFunction,
             KeyPair correctKeyPair, KeyPair wrongKeyPair, String javaAlgorithm) throws Exception {
-        var signature      = createSignature(correctKeyPair.getPrivate(), javaAlgorithm, NYARLATHOTEP_RIDDLE);
-        var wrongPublicKey = toPem(wrongKeyPair.getPublic());
-        var signatureHex   = HexFormat.of().formatHex(signature);
+        val signature      = createSignature(correctKeyPair.getPrivate(), javaAlgorithm, NYARLATHOTEP_RIDDLE);
+        val wrongPublicKey = toPem(wrongKeyPair.getPublic());
+        val signatureHex   = HexFormat.of().formatHex(signature);
 
-        var result = verifyFunction.apply(new SignatureParams(NYARLATHOTEP_RIDDLE, signatureHex, wrongPublicKey));
+        val result = verifyFunction.apply(new SignatureParams(NYARLATHOTEP_RIDDLE, signatureHex, wrongPublicKey));
 
         assertThat(result).as("Signature verification should fail with wrong public key for %s", algorithmName)
                 .isEqualTo(Value.FALSE);
@@ -205,11 +205,11 @@ class SignatureFunctionLibraryTests {
 
     static Stream<Arguments> wrongKeyScenarios() throws Exception {
         // Generate fresh wrong keys for each algorithm
-        var wrongRsaKeyPair = generateKeyPair("RSA", 2048);
-        var wrongEcP256     = generateKeyPair("EC", 256);
-        var wrongEcP384     = generateKeyPair("EC", 384);
-        var wrongEcP521     = generateKeyPair("EC", 521);
-        var wrongEd25519    = generateKeyPair("Ed25519", null);
+        val wrongRsaKeyPair = generateKeyPair("RSA", 2048);
+        val wrongEcP256     = generateKeyPair("EC", 256);
+        val wrongEcP384     = generateKeyPair("EC", 384);
+        val wrongEcP521     = generateKeyPair("EC", 521);
+        val wrongEd25519    = generateKeyPair("Ed25519", null);
 
         return Stream.of(
                 arguments("RSA-SHA256", wrapVerify(SignatureFunctionLibrary::isValidRsaSha256), rsaKeyPair,
@@ -228,12 +228,12 @@ class SignatureFunctionLibraryTests {
     @MethodSource("signatureFormatScenarios")
     void verifyWithDifferentEncodingsSucceeds(String algorithmName, String encodingType,
             Function<SignatureParams, Value> verifyFunction, KeyPair keyPair, String javaAlgorithm,
-            java.util.function.Function<byte[], String> encoder) throws Exception {
-        var signature        = createSignature(keyPair.getPrivate(), javaAlgorithm, MISKATONIC_RECORDS);
-        var publicKeyPem     = toPem(keyPair.getPublic());
-        var encodedSignature = encoder.apply(signature);
+            Function<byte[], String> encoder) throws Exception {
+        val signature        = createSignature(keyPair.getPrivate(), javaAlgorithm, MISKATONIC_RECORDS);
+        val publicKeyPem     = toPem(keyPair.getPublic());
+        val encodedSignature = encoder.apply(signature);
 
-        var result = verifyFunction.apply(new SignatureParams(MISKATONIC_RECORDS, encodedSignature, publicKeyPem));
+        val result = verifyFunction.apply(new SignatureParams(MISKATONIC_RECORDS, encodedSignature, publicKeyPem));
 
         assertThat(result).as("%s with %s encoding should verify successfully", algorithmName, encodingType)
                 .isEqualTo(Value.TRUE);
@@ -242,14 +242,13 @@ class SignatureFunctionLibraryTests {
     static Stream<Arguments> signatureFormatScenarios() {
         return Stream.of(
                 arguments("RSA-SHA256", "Hex", wrapVerify(SignatureFunctionLibrary::isValidRsaSha256), rsaKeyPair,
-                        "SHA256withRSA", (java.util.function.Function<byte[], String>) HexFormat.of()::formatHex),
+                        "SHA256withRSA", (Function<byte[], String>) HexFormat.of()::formatHex),
                 arguments("RSA-SHA256", "Base64", wrapVerify(SignatureFunctionLibrary::isValidRsaSha256), rsaKeyPair,
-                        "SHA256withRSA",
-                        (java.util.function.Function<byte[], String>) Base64.getEncoder()::encodeToString),
+                        "SHA256withRSA", (Function<byte[], String>) Base64.getEncoder()::encodeToString),
                 arguments("Ed25519", "Hex", wrapVerify(SignatureFunctionLibrary::isValidEd25519), ed25519KeyPair,
-                        "Ed25519", (java.util.function.Function<byte[], String>) HexFormat.of()::formatHex),
+                        "Ed25519", (Function<byte[], String>) HexFormat.of()::formatHex),
                 arguments("Ed25519", "Base64", wrapVerify(SignatureFunctionLibrary::isValidEd25519), ed25519KeyPair,
-                        "Ed25519", (java.util.function.Function<byte[], String>) Base64.getEncoder()::encodeToString));
+                        "Ed25519", (Function<byte[], String>) Base64.getEncoder()::encodeToString));
     }
 
     @ParameterizedTest(name = "[{index}] Message: {0}")
@@ -263,14 +262,14 @@ class SignatureFunctionLibraryTests {
             CYRILLIC_DREAMLANDS, // Cyrillic script
             "\n\t  " + SHOGGOTH_WARNING + " \r\n", // Whitespace padded
             "   ", // Only whitespace
-            "\uD83D\uDC19 The King in Yellow \uD83D\uDC51", // Emojis (🐙 octopus, 👑 crown)
+            "\uD83D\uDC19 The King in Yellow \uD83D\uDC51", // Emojis (octopus, crown)
     })
     void verifyWithVariousMessageFormatsHandlesCorrectly(String message) throws Exception {
-        var signature    = createSignature(rsaKeyPair.getPrivate(), "SHA256withRSA", message);
-        var publicKeyPem = toPem(rsaKeyPair.getPublic());
-        var signatureHex = HexFormat.of().formatHex(signature);
+        val signature    = createSignature(rsaKeyPair.getPrivate(), "SHA256withRSA", message);
+        val publicKeyPem = toPem(rsaKeyPair.getPublic());
+        val signatureHex = HexFormat.of().formatHex(signature);
 
-        var result = SignatureFunctionLibrary.isValidRsaSha256((TextValue) Value.of(message),
+        val result = SignatureFunctionLibrary.isValidRsaSha256((TextValue) Value.of(message),
                 (TextValue) Value.of(signatureHex), (TextValue) Value.of(publicKeyPem));
 
         assertThat(result).as("Should handle message: '%s'", message).isEqualTo(Value.TRUE);
@@ -278,12 +277,12 @@ class SignatureFunctionLibraryTests {
 
     @Test
     void verifyWithVeryLongMessageHandlesCorrectly() throws Exception {
-        var longMessage  = FORBIDDEN_KNOWLEDGE.repeat(10000); // ~700KB message
-        var signature    = createSignature(rsaKeyPair.getPrivate(), "SHA256withRSA", longMessage);
-        var publicKeyPem = toPem(rsaKeyPair.getPublic());
-        var signatureHex = HexFormat.of().formatHex(signature);
+        val longMessage  = FORBIDDEN_KNOWLEDGE.repeat(10000); // ~700KB message
+        val signature    = createSignature(rsaKeyPair.getPrivate(), "SHA256withRSA", longMessage);
+        val publicKeyPem = toPem(rsaKeyPair.getPublic());
+        val signatureHex = HexFormat.of().formatHex(signature);
 
-        var result = SignatureFunctionLibrary.isValidRsaSha256((TextValue) Value.of(longMessage),
+        val result = SignatureFunctionLibrary.isValidRsaSha256((TextValue) Value.of(longMessage),
                 (TextValue) Value.of(signatureHex), (TextValue) Value.of(publicKeyPem));
 
         assertThat(result).isEqualTo(Value.TRUE);
@@ -291,14 +290,14 @@ class SignatureFunctionLibraryTests {
 
     @Test
     void verifyWithLeadingAndTrailingWhitespaceStripsAndSucceeds() throws Exception {
-        var signature    = createSignature(rsaKeyPair.getPrivate(), "SHA256withRSA", RITUAL_INCANTATION);
-        var publicKeyPem = toPem(rsaKeyPair.getPublic());
-        var signatureHex = HexFormat.of().formatHex(signature);
+        val signature    = createSignature(rsaKeyPair.getPrivate(), "SHA256withRSA", RITUAL_INCANTATION);
+        val publicKeyPem = toPem(rsaKeyPair.getPublic());
+        val signatureHex = HexFormat.of().formatHex(signature);
 
         // Test with leading and trailing whitespace
-        var signatureWithWhitespace = "  \t\n  " + signatureHex + "  \r\n  ";
+        val signatureWithWhitespace = "  \t\n  " + signatureHex + "  \r\n  ";
 
-        var result = SignatureFunctionLibrary.isValidRsaSha256((TextValue) Value.of(RITUAL_INCANTATION),
+        val result = SignatureFunctionLibrary.isValidRsaSha256((TextValue) Value.of(RITUAL_INCANTATION),
                 (TextValue) Value.of(signatureWithWhitespace), (TextValue) Value.of(publicKeyPem));
 
         assertThat(result).as("Signature with leading/trailing whitespace should verify after stripping")
@@ -307,14 +306,14 @@ class SignatureFunctionLibraryTests {
 
     @Test
     void verifyWithWhitespaceInMiddleReturnsError() throws Exception {
-        var signature    = createSignature(rsaKeyPair.getPrivate(), "SHA256withRSA", RITUAL_INCANTATION);
-        var publicKeyPem = toPem(rsaKeyPair.getPublic());
-        var signatureHex = HexFormat.of().formatHex(signature);
+        val signature    = createSignature(rsaKeyPair.getPrivate(), "SHA256withRSA", RITUAL_INCANTATION);
+        val publicKeyPem = toPem(rsaKeyPair.getPublic());
+        val signatureHex = HexFormat.of().formatHex(signature);
 
         // Insert whitespace in the middle. It should fail parsing.
-        var invalidSignature = signatureHex.substring(0, 10) + "   " + signatureHex.substring(10);
+        val invalidSignature = signatureHex.substring(0, 10) + "   " + signatureHex.substring(10);
 
-        var result = SignatureFunctionLibrary.isValidRsaSha256((TextValue) Value.of(RITUAL_INCANTATION),
+        val result = SignatureFunctionLibrary.isValidRsaSha256((TextValue) Value.of(RITUAL_INCANTATION),
                 (TextValue) Value.of(invalidSignature), (TextValue) Value.of(publicKeyPem));
 
         assertThat(result).as("Signature with whitespace in middle should return error").isInstanceOf(ErrorValue.class);
@@ -324,13 +323,13 @@ class SignatureFunctionLibraryTests {
     @MethodSource("errorScenarios")
     void verifyWithInvalidInputReturnsError(String scenarioName, Function<SignatureParams, Value> verifyFunction,
             String message, String signature, String publicKey) {
-        var result = verifyFunction.apply(new SignatureParams(message, signature, publicKey));
+        val result = verifyFunction.apply(new SignatureParams(message, signature, publicKey));
 
         assertThat(result).as("%s should return error", scenarioName).isInstanceOf(ErrorValue.class);
     }
 
     static Stream<Arguments> errorScenarios() {
-        var validKeyPem = toPem(rsaKeyPair.getPublic());
+        val validKeyPem = toPem(rsaKeyPair.getPublic());
 
         return Stream.of(
                 arguments("Invalid PEM format", wrapVerify(SignatureFunctionLibrary::isValidRsaSha256),
@@ -349,11 +348,11 @@ class SignatureFunctionLibraryTests {
     @Test
     void verifyWithRfc8032Ed25519TestVector1Succeeds() {
         // RFC 8032 Test Vector 1 for Ed25519
-        var message   = "";
-        var publicKey = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----";
-        var signature = "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
+        val message   = "";
+        val publicKey = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----";
+        val signature = "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
 
-        var result = SignatureFunctionLibrary.isValidEd25519((TextValue) Value.of(message),
+        val result = SignatureFunctionLibrary.isValidEd25519((TextValue) Value.of(message),
                 (TextValue) Value.of(signature), (TextValue) Value.of(publicKey));
 
         assertThat(result).as("RFC 8032 test vector 1 should verify").isEqualTo(Value.TRUE);
@@ -362,11 +361,11 @@ class SignatureFunctionLibraryTests {
     @Test
     void verifyWithRfc8032Ed25519TestVectorModifiedFails() {
         // RFC 8032 Test Vector 1 with tampered message
-        var tamperedMessage = "tampered";
-        var publicKey       = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----";
-        var signature       = "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
+        val tamperedMessage = "tampered";
+        val publicKey       = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=\n-----END PUBLIC KEY-----";
+        val signature       = "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
 
-        var result = SignatureFunctionLibrary.isValidEd25519((TextValue) Value.of(tamperedMessage),
+        val result = SignatureFunctionLibrary.isValidEd25519((TextValue) Value.of(tamperedMessage),
                 (TextValue) Value.of(signature), (TextValue) Value.of(publicKey));
 
         assertThat(result).as("RFC test vector with tampered message should fail").isEqualTo(Value.FALSE);
@@ -374,11 +373,11 @@ class SignatureFunctionLibraryTests {
 
     @RepeatedTest(100)
     void isValidRsaSha256WhenInvokedRepeatedlyRemainsConsistent() throws Exception {
-        var signature    = createSignature(rsaKeyPair.getPrivate(), "SHA256withRSA", AZATHOTH_PROPHECY);
-        var publicKeyPem = toPem(rsaKeyPair.getPublic());
-        var signatureHex = HexFormat.of().formatHex(signature);
+        val signature    = createSignature(rsaKeyPair.getPrivate(), "SHA256withRSA", AZATHOTH_PROPHECY);
+        val publicKeyPem = toPem(rsaKeyPair.getPublic());
+        val signatureHex = HexFormat.of().formatHex(signature);
 
-        var result = SignatureFunctionLibrary.isValidRsaSha256((TextValue) Value.of(AZATHOTH_PROPHECY),
+        val result = SignatureFunctionLibrary.isValidRsaSha256((TextValue) Value.of(AZATHOTH_PROPHECY),
                 (TextValue) Value.of(signatureHex), (TextValue) Value.of(publicKeyPem));
 
         assertThat(result).isEqualTo(Value.TRUE);
@@ -394,11 +393,11 @@ class SignatureFunctionLibraryTests {
         void isValidEcdsaWhenKeyOnDifferentNistCurveReturnsError(String scenarioName,
                 Function<SignatureParams, Value> verifyFunction, KeyPair wrongCurveKeyPair, String javaAlgorithm)
                 throws Exception {
-            var signature    = createSignature(wrongCurveKeyPair.getPrivate(), javaAlgorithm, RITUAL_INCANTATION);
-            var publicKeyPem = toPem(wrongCurveKeyPair.getPublic());
-            var signatureHex = HexFormat.of().formatHex(signature);
+            val signature    = createSignature(wrongCurveKeyPair.getPrivate(), javaAlgorithm, RITUAL_INCANTATION);
+            val publicKeyPem = toPem(wrongCurveKeyPair.getPublic());
+            val signatureHex = HexFormat.of().formatHex(signature);
 
-            var result = verifyFunction.apply(new SignatureParams(RITUAL_INCANTATION, signatureHex, publicKeyPem));
+            val result = verifyFunction.apply(new SignatureParams(RITUAL_INCANTATION, signatureHex, publicKeyPem));
 
             assertThat(result).as("%s must not accept a key from another NIST curve", scenarioName)
                     .isInstanceOf(ErrorValue.class);
@@ -422,19 +421,19 @@ class SignatureFunctionLibraryTests {
     }
 
     private static byte[] createSignature(PrivateKey privateKey, String algorithm, String message) throws Exception {
-        var signature = Signature.getInstance(algorithm);
+        val signature = Signature.getInstance(algorithm);
         signature.initSign(privateKey);
         signature.update(message.getBytes(StandardCharsets.UTF_8));
         return signature.sign();
     }
 
     private static String toPem(PublicKey publicKey) {
-        var encoded = Base64.getEncoder().encodeToString(publicKey.getEncoded());
+        val encoded = Base64.getEncoder().encodeToString(publicKey.getEncoded());
         return "-----BEGIN PUBLIC KEY-----\n" + encoded + "\n-----END PUBLIC KEY-----";
     }
 
     private static KeyPair generateKeyPair(String algorithm, Integer keySize) throws Exception {
-        var generator = KeyPairGenerator.getInstance(algorithm);
+        val generator = KeyPairGenerator.getInstance(algorithm);
         if (keySize != null) {
             generator.initialize(keySize);
         }

@@ -61,8 +61,9 @@ class SanitizationFunctionLibraryTests {
 
         val result = SanitizationFunctionLibrary.assertNoSqlInjection(inputVal);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).isEqualTo(ERROR_POTENTIAL_SQL_INJECTION_DETECTED);
+        assertThat(result).isInstanceOf(ErrorValue.class)
+                .satisfies(actual -> assertThat(((ErrorValue) actual).message())
+                        .isEqualTo(ERROR_POTENTIAL_SQL_INJECTION_DETECTED));
     }
 
     @Test
@@ -110,8 +111,9 @@ class SanitizationFunctionLibraryTests {
 
         val result = SanitizationFunctionLibrary.assertNoSqlInjectionStrict(inputVal);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).isEqualTo(ERROR_POTENTIAL_SQL_INJECTION_DETECTED);
+        assertThat(result).isInstanceOf(ErrorValue.class)
+                .satisfies(actual -> assertThat(((ErrorValue) actual).message())
+                        .isEqualTo(ERROR_POTENTIAL_SQL_INJECTION_DETECTED));
     }
 
     @Test
@@ -283,8 +285,9 @@ class SanitizationFunctionLibraryTests {
 
         val result = SanitizationFunctionLibrary.assertNoSqlInjectionStrict(inputVal);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).isEqualTo(ERROR_POTENTIAL_SQL_INJECTION_DETECTED);
+        assertThat(result).isInstanceOf(ErrorValue.class)
+                .satisfies(actual -> assertThat(((ErrorValue) actual).message())
+                        .isEqualTo(ERROR_POTENTIAL_SQL_INJECTION_DETECTED));
     }
 
     private static Stream<Arguments> zeroWidthObfuscatedKeywords() {
@@ -302,8 +305,9 @@ class SanitizationFunctionLibraryTests {
 
         val result = SanitizationFunctionLibrary.assertNoSqlInjection(inputVal);
 
-        assertThat(result).isInstanceOf(ErrorValue.class);
-        assertThat(((ErrorValue) result).message()).isEqualTo(ERROR_POTENTIAL_SQL_INJECTION_DETECTED);
+        assertThat(result).isInstanceOf(ErrorValue.class)
+                .satisfies(actual -> assertThat(((ErrorValue) actual).message())
+                        .isEqualTo(ERROR_POTENTIAL_SQL_INJECTION_DETECTED));
     }
 
     private static Stream<Arguments> zeroWidthObfuscatedInjections() {

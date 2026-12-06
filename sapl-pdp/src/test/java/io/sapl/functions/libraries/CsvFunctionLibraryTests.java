@@ -54,18 +54,19 @@ class CsvFunctionLibraryTests {
 
     static Stream<Arguments> documents() {
         return Stream.of(arguments("a header without records", "a,b", "[]"),
-                arguments("records that end with LF", "a,b\n1,2\n3,4\n",
-                        "[{\"a\":\"1\",\"b\":\"2\"},{\"a\":\"3\",\"b\":\"4\"}]"),
-                arguments("records that end with CRLF", "a,b\r\n1,2\r\n", "[{\"a\":\"1\",\"b\":\"2\"}]"),
-                arguments("no line end after the last record", "a,b\n1,2", "[{\"a\":\"1\",\"b\":\"2\"}]"),
-                arguments("spaces belong to fields and names", "a, b\n 1 , 2 \n", "[{\"a\":\" 1 \",\" b\":\" 2 \"}]"),
-                arguments("a short record omits the missing names", "a,b\n1\n", "[{\"a\":\"1\"}]"),
-                arguments("empty fields are empty text", "a,b\n,\n", "[{\"a\":\"\",\"b\":\"\"}]"),
-                arguments("empty lines are skipped", "a,b\n\n1,2\n\n3,4\n",
-                        "[{\"a\":\"1\",\"b\":\"2\"},{\"a\":\"3\",\"b\":\"4\"}]"),
-                arguments("a byte order mark is removed", "\uFEFFa,b\n1,2\n", "[{\"a\":\"1\",\"b\":\"2\"}]"),
-                arguments("quoted fields hold commas, quotes and line breaks", "a,b\n\"x, y\",\"q\"\"q\nr\"\n",
-                        "[{\"a\":\"x, y\",\"b\":\"q\\\"q\\nr\"}]"));
+                arguments("records that end with LF", "a,b\n1,2\n3,4\n", """
+                        [{"a":"1","b":"2"},{"a":"3","b":"4"}]"""),
+                arguments("records that end with CRLF", "a,b\r\n1,2\r\n", """
+                        [{"a":"1","b":"2"}]"""), arguments("no line end after the last record", "a,b\n1,2", """
+                        [{"a":"1","b":"2"}]"""), arguments("spaces belong to fields and names", "a, b\n 1 , 2 \n", """
+                        [{"a":" 1 "," b":" 2 "}]"""),
+                arguments("a short record omits the missing names", "a,b\n1\n", """
+                        [{"a":"1"}]"""), arguments("empty fields are empty text", "a,b\n,\n", """
+                        [{"a":"","b":""}]"""), arguments("empty lines are skipped", "a,b\n\n1,2\n\n3,4\n", """
+                        [{"a":"1","b":"2"},{"a":"3","b":"4"}]"""),
+                arguments("a byte order mark is removed", "\uFEFFa,b\n1,2\n", """
+                        [{"a":"1","b":"2"}]"""), arguments("quoted fields hold commas, quotes and line breaks",
+                        "a,b\n\"x, y\",\"q\"\"q\nr\"\n", "[{\"a\":\"x, y\",\"b\":\"q\\\"q\\nr\"}]"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -85,7 +86,8 @@ class CsvFunctionLibraryTests {
     @Test
     @DisplayName("Records are written under the names of the first object and end with CRLF")
     void whenRowsAreWrittenThenHeaderAndRecordsEndWithCrLf() {
-        assertThat(written("[{\"a\":\"x\",\"b\":\"y\"}]")).isEqualTo(Value.of("a,b\r\nx,y\r\n"));
+        assertThat(written("""
+                [{"a":"x","b":"y"}]""")).isEqualTo(Value.of("a,b\r\nx,y\r\n"));
     }
 
     @Test
@@ -106,15 +108,17 @@ class CsvFunctionLibraryTests {
                 arguments("commas, quotes and line breaks survive",
                         "[{\"a\":\"x, y\",\"b\":\"q\\\"q\",\"c\":\"l\\nb\"}]",
                         "[{\"a\":\"x, y\",\"b\":\"q\\\"q\",\"c\":\"l\\nb\"}]"),
-                arguments("numbers and booleans become text, null is empty", "[{\"a\":1.5,\"b\":true,\"c\":null}]",
-                        "[{\"a\":\"1.5\",\"b\":\"true\",\"c\":\"\"}]"),
-                arguments("a missing name writes an empty field", "[{\"a\":\"1\",\"b\":\"2\"},{\"b\":\"3\"}]",
-                        "[{\"a\":\"1\",\"b\":\"2\"},{\"a\":\"\",\"b\":\"3\"}]"),
-                arguments("cells that start a formula get an apostrophe",
-                        "[{\"a\":\"=1+1\",\"b\":\"+1\",\"c\":\"-1\",\"d\":\"@x\",\"e\":\"safe\"}]",
-                        "[{\"a\":\"'=1+1\",\"b\":\"'+1\",\"c\":\"'-1\",\"d\":\"'@x\",\"e\":\"safe\"}]"),
-                arguments("header names that start a formula get an apostrophe", "[{\"=a\":\"1\"}]",
-                        "[{\"'=a\":\"1\"}]"));
+                arguments("numbers and booleans become text, null is empty", """
+                        [{"a":1.5,"b":true,"c":null}]""", """
+                        [{"a":"1.5","b":"true","c":""}]"""), arguments("a missing name writes an empty field", """
+                        [{"a":"1","b":"2"},{"b":"3"}]""", """
+                        [{"a":"1","b":"2"},{"a":"","b":"3"}]"""),
+                arguments("cells that start a formula get an apostrophe", """
+                        [{"a":"=1+1","b":"+1","c":"-1","d":"@x","e":"safe"}]""", """
+                        [{"a":"'=1+1","b":"'+1","c":"'-1","d":"'@x","e":"safe"}]"""),
+                arguments("header names that start a formula get an apostrophe", """
+                        [{"=a":"1"}]""", """
+                        [{"'=a":"1"}]"""));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -125,11 +129,13 @@ class CsvFunctionLibraryTests {
     }
 
     static Stream<Arguments> unwritableRows() {
-        return Stream.of(arguments("an element that is not an object", "[{\"a\":\"1\"},7]"),
-                arguments("a first element that is not an object", "[7]"),
-                arguments("a name that is not in the header", "[{\"a\":\"1\"},{\"a\":\"2\",\"z\":\"3\"}]"),
-                arguments("an array as cell", "[{\"a\":[1]}]"), arguments("an object as cell", "[{\"a\":{\"k\":1}}]"),
-                arguments("names that collide after escaping", "[{\"=a\":\"1\",\"'=a\":\"2\"}]"));
+        return Stream.of(arguments("an element that is not an object", """
+                [{"a":"1"},7]"""), arguments("a first element that is not an object", "[7]"),
+                arguments("a name that is not in the header", """
+                        [{"a":"1"},{"a":"2","z":"3"}]"""), arguments("an array as cell", "[{\"a\":[1]}]"),
+                arguments("an object as cell", """
+                        [{"a":{"k":1}}]"""), arguments("names that collide after escaping", """
+                        [{"=a":"1","'=a":"2"}]"""));
     }
 
     @Test

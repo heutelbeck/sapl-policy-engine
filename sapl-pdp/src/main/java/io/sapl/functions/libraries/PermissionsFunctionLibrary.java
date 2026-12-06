@@ -946,7 +946,7 @@ public class PermissionsFunctionLibrary {
      */
     private static Value combineWithOr(ArrayValue masks) {
         var result = 0L;
-        for (var element : masks) {
+        for (val element : masks) {
             if (!(element instanceof NumberValue numberValue)) {
                 return Value.error(ERROR_MASKS_MUST_BE_NUMBERS);
             }
@@ -977,7 +977,7 @@ public class PermissionsFunctionLibrary {
         }
 
         var result = -1L;
-        for (var element : masks) {
+        for (val element : masks) {
             if (!(element instanceof NumberValue numberValue)) {
                 return Value.error(ERROR_MASKS_MUST_BE_NUMBERS);
             }

@@ -121,7 +121,7 @@ public class MethodSignatureProcessor {
             val isLastParameter = i == parameters.length - 1;
 
             if (Value.class.isAssignableFrom(parameterType)) {
-                parameterTypes.add(asValueClass(parameterType));
+                parameterTypes.add(parameterType.asSubclass(Value.class));
             } else if (isLastParameter && parameterType.isArray()) {
                 varArgsParameterType = extractVarArgsType(parameterType);
             } else {
@@ -139,12 +139,7 @@ public class MethodSignatureProcessor {
             throw new IllegalStateException(ERROR_BAD_VARARGS_PARAMETER_TYPE.formatted(componentType.getSimpleName()));
         }
 
-        return asValueClass(componentType);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Class<? extends Value> asValueClass(Class<?> clazz) {
-        return (Class<? extends Value>) clazz;
+        return componentType.asSubclass(Value.class);
     }
 
     static java.util.function.Function<FunctionInvocation, Value> createFunctionForMethod(Object libraryInstance,

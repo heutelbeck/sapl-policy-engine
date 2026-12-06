@@ -53,10 +53,10 @@ class SaplFunctionLibraryTests {
     void whenInfoIsRequestedThenCommitTimeOfTheEngineSourceIsReported() {
         val info = (ObjectValue) SaplFunctionLibrary.info();
 
-        assertThat(info).doesNotContainKey("gitBuildTime").containsKey("gitCommitTime");
-        assertThat(info.get("gitCommitTime")).isInstanceOfSatisfying(TextValue.class,
-                commitTime -> assertThat(OffsetDateTime.parse(commitTime.value()).toInstant())
-                        .isNotEqualTo(REPRODUCIBLE_BUILD_TIMESTAMP));
+        assertThat(info).doesNotContainKey("gitBuildTime").containsKey("gitCommitTime")
+                .satisfies(actual -> assertThat(actual.get("gitCommitTime")).isInstanceOfSatisfying(TextValue.class,
+                        commitTime -> assertThat(OffsetDateTime.parse(commitTime.value()).toInstant())
+                                .isNotEqualTo(REPRODUCIBLE_BUILD_TIMESTAMP)));
     }
 
     @Test
@@ -71,7 +71,7 @@ class SaplFunctionLibraryTests {
 
         assertThat(result).isInstanceOf(ObjectValue.class);
 
-        ObjectValue infoObject = (ObjectValue) result;
+        val infoObject = (ObjectValue) result;
         assertThat(infoObject).containsKey("saplVersion").containsKey("gitCommitId").containsKey("gitBranch")
                 .containsKey("gitCommitTime").containsKey("jdkVersion").containsKey("javaVersion")
                 .containsKey("javaVendor").containsKey("osName").containsKey("osVersion").containsKey("osArch");
@@ -82,7 +82,7 @@ class SaplFunctionLibraryTests {
         val result = SaplFunctionLibrary.info();
 
         assertThat(result).isInstanceOf(ObjectValue.class);
-        ObjectValue infoObject = (ObjectValue) result;
+        val infoObject = (ObjectValue) result;
 
         val jdkVersion = infoObject.get("jdkVersion");
         assertThat(jdkVersion).isInstanceOf(TextValue.class).isNotNull().isNotEqualTo("").isNotEqualTo("unknown");
@@ -93,7 +93,7 @@ class SaplFunctionLibraryTests {
         val result = SaplFunctionLibrary.info();
 
         assertThat(result).isInstanceOf(ObjectValue.class);
-        ObjectValue infoObject = (ObjectValue) result;
+        val infoObject = (ObjectValue) result;
 
         val javaVersion = infoObject.get("javaVersion");
         assertThat(javaVersion).isInstanceOf(TextValue.class).isNotNull().isNotEqualTo("").isNotEqualTo("unknown");
@@ -104,7 +104,7 @@ class SaplFunctionLibraryTests {
         val result = SaplFunctionLibrary.info();
 
         assertThat(result).isInstanceOf(ObjectValue.class);
-        ObjectValue infoObject = (ObjectValue) result;
+        val infoObject = (ObjectValue) result;
 
         val javaVendor = infoObject.get("javaVendor");
         assertThat(javaVendor).isInstanceOf(TextValue.class).isNotNull().isNotEqualTo("").isNotEqualTo("unknown");
@@ -115,7 +115,7 @@ class SaplFunctionLibraryTests {
         val result = SaplFunctionLibrary.info();
 
         assertThat(result).isInstanceOf(ObjectValue.class);
-        ObjectValue infoObject = (ObjectValue) result;
+        val infoObject = (ObjectValue) result;
 
         val osName = infoObject.get("osName");
         assertThat(osName).isInstanceOf(TextValue.class).isNotNull().isNotEqualTo("").isNotEqualTo("unknown");
@@ -126,7 +126,7 @@ class SaplFunctionLibraryTests {
         val result = SaplFunctionLibrary.info();
 
         assertThat(result).isInstanceOf(ObjectValue.class);
-        ObjectValue infoObject = (ObjectValue) result;
+        val infoObject = (ObjectValue) result;
 
         val osVersion = infoObject.get("osVersion");
         assertThat(osVersion).isInstanceOf(TextValue.class).isNotNull().isNotEqualTo("").isNotEqualTo("unknown");
@@ -137,7 +137,7 @@ class SaplFunctionLibraryTests {
         val result = SaplFunctionLibrary.info();
 
         assertThat(result).isInstanceOf(ObjectValue.class);
-        ObjectValue infoObject = (ObjectValue) result;
+        val infoObject = (ObjectValue) result;
 
         val osArch = infoObject.get("osArch");
         assertThat(osArch).isInstanceOf(TextValue.class).isNotNull().isNotEqualTo("").isNotEqualTo("unknown");
@@ -148,7 +148,7 @@ class SaplFunctionLibraryTests {
         val result = SaplFunctionLibrary.info();
 
         assertThat(result).isInstanceOf(ObjectValue.class);
-        ObjectValue infoObject = (ObjectValue) result;
+        val infoObject = (ObjectValue) result;
 
         val saplArch = infoObject.get("saplVersion");
         assertThat(saplArch).isInstanceOf(TextValue.class).isNotNull().isNotEqualTo("").isNotEqualTo("unknown");
@@ -159,7 +159,7 @@ class SaplFunctionLibraryTests {
         val result = SaplFunctionLibrary.info();
 
         assertThat(result).isInstanceOf(ObjectValue.class);
-        ObjectValue infoObject = (ObjectValue) result;
+        val infoObject = (ObjectValue) result;
 
         val gitCommitId = infoObject.get("gitCommitId");
         assertThat(gitCommitId).isInstanceOf(TextValue.class).isNotNull().isNotEqualTo("").isNotEqualTo("unknown");
@@ -173,8 +173,8 @@ class SaplFunctionLibraryTests {
 
         assertThat(result1).isInstanceOf(ObjectValue.class);
         assertThat(result2).isInstanceOf(ObjectValue.class);
-        ObjectValue infoObject1 = (ObjectValue) result1;
-        ObjectValue infoObject2 = (ObjectValue) result2;
+        val infoObject1 = (ObjectValue) result1;
+        val infoObject2 = (ObjectValue) result2;
 
         assertThat(infoObject1.get("javaVersion")).isNotNull().isInstanceOf(TextValue.class).isNotEqualTo(Value.of(""))
                 .isNotEqualTo(Value.of("unknown"));

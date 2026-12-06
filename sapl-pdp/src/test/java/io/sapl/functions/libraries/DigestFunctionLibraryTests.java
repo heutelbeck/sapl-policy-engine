@@ -91,8 +91,8 @@ class DigestFunctionLibraryTests {
     @ParameterizedTest(name = "{0}(\"{1}\") should produce correct hash")
     @MethodSource("hashCorrectnessTestCases")
     void digestFunctionWhenGivenInputComputesCorrectHash(String algorithm, String input, String expectedHash) {
-        var digestFunction = getDigestFunction(algorithm);
-        var result         = digestFunction.apply(Value.of(input));
+        val digestFunction = getDigestFunction(algorithm);
+        val result         = digestFunction.apply(Value.of(input));
 
         assertThat(result).isEqualTo(Value.of(expectedHash));
     }
@@ -105,8 +105,8 @@ class DigestFunctionLibraryTests {
     @CsvSource({ "sha256, 64", "sha384, 96", "sha512, 128", "sha3_256, 64", "sha3_384, 96", "sha3_512, 128", "md5, 32",
             "sha1, 40" })
     void digestFunctionReturnsLowercaseHexOfCorrectLength(String algorithm, int expectedLength) {
-        var digestFunction = getDigestFunction(algorithm);
-        var result         = digestFunction.apply(Value.of("test"));
+        val digestFunction = getDigestFunction(algorithm);
+        val result         = digestFunction.apply(Value.of("test"));
 
         assertThat(result).isNotInstanceOf(ErrorValue.class).isInstanceOf(TextValue.class)
                 .extracting(v -> ((TextValue) v).value())
@@ -115,7 +115,7 @@ class DigestFunctionLibraryTests {
 
     @Test
     void allDigestsWhenSameInputProduceConsistentHashes() {
-        var input = Value.of("consistency test");
+        val input = Value.of("consistency test");
 
         assertThat(DigestFunctionLibrary.sha256(input)).isEqualTo(DigestFunctionLibrary.sha256(input));
         assertThat(DigestFunctionLibrary.sha384(input)).isEqualTo(DigestFunctionLibrary.sha384(input));
@@ -127,8 +127,8 @@ class DigestFunctionLibraryTests {
 
     @Test
     void allDigestsWhenDifferentInputProduceDifferentHashes() {
-        var input1 = Value.of("test");
-        var input2 = Value.of("test2");
+        val input1 = Value.of("test");
+        val input2 = Value.of("test2");
 
         assertThat(DigestFunctionLibrary.sha256(input1)).isNotEqualTo(DigestFunctionLibrary.sha256(input2));
         assertThat(DigestFunctionLibrary.sha384(input1)).isNotEqualTo(DigestFunctionLibrary.sha384(input2));
@@ -137,12 +137,12 @@ class DigestFunctionLibraryTests {
 
     @Test
     void differentAlgorithmsWhenSameInputProduceDifferentHashes() {
-        var input  = Value.of("test");
-        var sha256 = DigestFunctionLibrary.sha256(input);
-        var sha512 = DigestFunctionLibrary.sha512(input);
-        var sha3   = DigestFunctionLibrary.sha3256(input);
-        var md5    = DigestFunctionLibrary.md5(input);
-        var sha1   = DigestFunctionLibrary.sha1(input);
+        val input  = Value.of("test");
+        val sha256 = DigestFunctionLibrary.sha256(input);
+        val sha512 = DigestFunctionLibrary.sha512(input);
+        val sha3   = DigestFunctionLibrary.sha3256(input);
+        val md5    = DigestFunctionLibrary.md5(input);
+        val sha1   = DigestFunctionLibrary.sha1(input);
 
         assertThat(sha256).isNotEqualTo(sha512).isNotEqualTo(sha3).isNotEqualTo(md5).isNotEqualTo(sha1)
                 .isNotEqualTo(sha3);
@@ -150,7 +150,7 @@ class DigestFunctionLibraryTests {
 
     @Test
     void sha2AndSha3FamiliesProduceDifferentHashesForSameInput() {
-        var input = Value.of("hello");
+        val input = Value.of("hello");
 
         assertThat(DigestFunctionLibrary.sha256(input)).isNotEqualTo(DigestFunctionLibrary.sha3256(input));
     }
@@ -170,7 +170,7 @@ class DigestFunctionLibraryTests {
     @ParameterizedTest(name = "All algorithms should handle: {0}")
     @MethodSource("specialInputTestCases")
     void allDigestsHandleSpecialInputsCorrectly(String description, String input) {
-        var value = Value.of(input);
+        val value = Value.of(input);
 
         assertThat(DigestFunctionLibrary.sha256(value)).isNotInstanceOf(ErrorValue.class);
         assertThat(DigestFunctionLibrary.sha384(value)).isNotInstanceOf(ErrorValue.class);
@@ -190,14 +190,14 @@ class DigestFunctionLibraryTests {
     @Test
     void allDigestsWhenUnicodeInputUseUtf8Encoding() {
         // "Hello 世界 🌍" encoded as UTF-8 and hashed with SHA-256
-        var unicodeInput = Value.of("Hello 世界 🌍");
-        var result       = DigestFunctionLibrary.sha256(unicodeInput);
+        val unicodeInput = Value.of("Hello 世界 🌍");
+        val result       = DigestFunctionLibrary.sha256(unicodeInput);
 
         assertThat(result).isEqualTo(Value.of("a5b004d1b8d68d38117e37f2a83454dde19f1e8fd21ebc39f6c1e23df02dc116"));
 
         // Verify another Unicode example with SHA-512
-        var emojiInput  = Value.of("😀");
-        var emojiResult = DigestFunctionLibrary.sha512(emojiInput);
+        val emojiInput  = Value.of("😀");
+        val emojiResult = DigestFunctionLibrary.sha512(emojiInput);
 
         assertThat(emojiResult).isEqualTo(Value.of(
                 "9b1ce8b6649e678e1cb7bca85afeaae750add5cfb0668d25ebba5e7f0038f1b6bdcc4bacd909049e752be2a3a3c0158c0f2bb5a33d8101b2ed5d74a66ece2425"));
@@ -205,8 +205,8 @@ class DigestFunctionLibraryTests {
 
     @Test
     void whenDigestInputExceedsMaxLengthThenError() {
-        var oversized = "x".repeat(DigestFunctionLibrary.MAX_INPUT_LENGTH + 1);
-        var result    = DigestFunctionLibrary.sha256(Value.of(oversized));
+        val oversized = "x".repeat(DigestFunctionLibrary.MAX_INPUT_LENGTH + 1);
+        val result    = DigestFunctionLibrary.sha256(Value.of(oversized));
 
         assertThat(result).isEqualTo(Value
                 .error(DigestFunctionLibrary.ERROR_INPUT_TOO_LARGE.formatted(DigestFunctionLibrary.MAX_INPUT_LENGTH)));

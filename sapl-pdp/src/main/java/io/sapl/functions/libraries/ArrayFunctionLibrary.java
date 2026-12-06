@@ -181,7 +181,7 @@ public class ArrayFunctionLibrary {
             """, schema = RETURNS_ARRAY)
     public static Value concatenate(ArrayValue... arrays) {
         val builder = ArrayValue.builder();
-        for (var array : arrays) {
+        for (val array : arrays) {
             builder.addAll(array);
         }
         return builder.build();
@@ -261,7 +261,7 @@ public class ArrayFunctionLibrary {
             """, schema = RETURNS_ARRAY)
     public static Value union(ArrayValue... arrays) {
         val result = new LinkedHashSet<Value>();
-        for (var array : arrays) {
+        for (val array : arrays) {
             result.addAll(array);
         }
         return createArrayFromElements(result);

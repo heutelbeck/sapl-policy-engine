@@ -64,12 +64,12 @@ class KeysFunctionLibraryRoundtripTests {
     @BeforeAll
     static void setup() throws Exception {
         // Generate key pairs for signing operations
-        var rsaGenerator = KeyPairGenerator.getInstance("RSA");
+        val rsaGenerator = KeyPairGenerator.getInstance("RSA");
         rsaGenerator.initialize(2048);
         rsaKeyPair      = rsaGenerator.generateKeyPair();
         rsaPublicKeyPem = toPem(rsaKeyPair.getPublic());
 
-        var ecGenerator = KeyPairGenerator.getInstance("EC");
+        val ecGenerator = KeyPairGenerator.getInstance("EC");
         ecGenerator.initialize(new ECGenParameterSpec("secp256r1"));
         ecP256KeyPair      = ecGenerator.generateKeyPair();
         ecP256PublicKeyPem = toPem(ecP256KeyPair.getPublic());
@@ -78,7 +78,7 @@ class KeysFunctionLibraryRoundtripTests {
         ecP384KeyPair      = ecGenerator.generateKeyPair();
         ecP384PublicKeyPem = toPem(ecP384KeyPair.getPublic());
 
-        var edGenerator = KeyPairGenerator.getInstance("Ed25519");
+        val edGenerator = KeyPairGenerator.getInstance("Ed25519");
         ed25519KeyPair      = edGenerator.generateKeyPair();
         ed25519PublicKeyPem = toPem(ed25519KeyPair.getPublic());
     }
@@ -104,8 +104,9 @@ class KeysFunctionLibraryRoundtripTests {
         val originalRsa  = (RSAPublicKey) originalKey;
         val convertedRsa = (RSAPublicKey) convertedKey;
 
-        assertThat(convertedRsa.getModulus()).isEqualTo(originalRsa.getModulus());
-        assertThat(convertedRsa.getPublicExponent()).isEqualTo(originalRsa.getPublicExponent());
+        assertThat(convertedRsa).satisfies(
+                actual -> assertThat(actual.getModulus()).isEqualTo(originalRsa.getModulus()),
+                actual -> assertThat(actual.getPublicExponent()).isEqualTo(originalRsa.getPublicExponent()));
     }
 
     static Stream<Arguments> ecKeyTestCases() {
@@ -134,8 +135,9 @@ class KeysFunctionLibraryRoundtripTests {
         val originalEc  = (ECPublicKey) originalKey;
         val convertedEc = (ECPublicKey) convertedKey;
 
-        assertThat(convertedEc.getW().getAffineX()).isEqualTo(originalEc.getW().getAffineX());
-        assertThat(convertedEc.getW().getAffineY()).isEqualTo(originalEc.getW().getAffineY());
+        assertThat(convertedEc).satisfies(
+                actual -> assertThat(actual.getW().getAffineX()).isEqualTo(originalEc.getW().getAffineX()),
+                actual -> assertThat(actual.getW().getAffineY()).isEqualTo(originalEc.getW().getAffineY()));
     }
 
     @Test

@@ -97,8 +97,8 @@ public class YamlFunctionLibrary {
     static final String ERROR_FAILED_TO_PARSE   = "Failed to parse YAML: %s";
     static final String ERROR_KEY_NOT_SCALAR    = "YAML object keys must be scalars.";
     static final String ERROR_NESTED_TOO_DEEPLY = "YAML documents may nest at most %d levels.";
-    static final String ERROR_NO_DOCUMENT       = "The YAML text contains no document.";
     static final String ERROR_NOT_FINITE        = "YAML infinity and NaN are not numbers.";
+    static final String ERROR_NO_DOCUMENT       = "The YAML text contains no document.";
     static final String ERROR_NUMBER_TOO_LONG   = "YAML numbers may have at most %d characters.";
     static final String ERROR_SEVERAL_DOCUMENTS = "The YAML text must contain only one document.";
     static final String ERROR_TAG_MISMATCH      = "The YAML tag '%s' does not match its node.";

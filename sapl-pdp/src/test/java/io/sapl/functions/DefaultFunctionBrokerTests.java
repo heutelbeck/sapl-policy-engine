@@ -77,7 +77,6 @@ class DefaultFunctionBrokerTests {
     @Test
     void whenLoadLibraryWithoutAnnotationThenThrowsException() {
         class NotAnnotated {
-            @SuppressWarnings("unused")
             public Value someMethod() {
                 return Value.of("Nyarlathotep");
             }
@@ -129,8 +128,9 @@ class DefaultFunctionBrokerTests {
         val cthulhuInvocation  = new FunctionInvocation("cthulhu.summonEntity", List.of());
         val azathothInvocation = new FunctionInvocation("azathoth.chaos", List.of());
 
-        assertThat(broker.evaluateFunction(cthulhuInvocation)).isNotInstanceOf(ErrorValue.class);
-        assertThat(broker.evaluateFunction(azathothInvocation)).isNotInstanceOf(ErrorValue.class);
+        assertThat(broker).satisfies(
+                actual -> assertThat(actual.evaluateFunction(cthulhuInvocation)).isNotInstanceOf(ErrorValue.class),
+                actual -> assertThat(actual.evaluateFunction(azathothInvocation)).isNotInstanceOf(ErrorValue.class));
     }
 
     @Test
@@ -161,13 +161,13 @@ class DefaultFunctionBrokerTests {
         assertThatThrownBy(() -> broker.load(library))
                 .isInstanceOfAny(IllegalArgumentException.class, IllegalStateException.class)
                 .hasMessageContaining(offendingName);
-        assertThat(broker.getRegisteredLibraries()).isEqualTo(registeredBefore);
-        assertThat(broker.evaluateFunction(new FunctionInvocation("partial.f1", List.of())))
-                .isInstanceOf(ErrorValue.class);
-        assertThat(broker.evaluateFunction(new FunctionInvocation("partial.f2", List.of())))
-                .isInstanceOf(ErrorValue.class);
-        assertThat(broker.evaluateFunction(new FunctionInvocation("azathoth.chaos", List.of())))
-                .isEqualTo(Value.of("The daemon sultan stirs"));
+        assertThat(broker).satisfies(actual -> assertThat(actual.getRegisteredLibraries()).isEqualTo(registeredBefore),
+                actual -> assertThat(actual.evaluateFunction(new FunctionInvocation("partial.f1", List.of())))
+                        .isInstanceOf(ErrorValue.class),
+                actual -> assertThat(actual.evaluateFunction(new FunctionInvocation("partial.f2", List.of())))
+                        .isInstanceOf(ErrorValue.class),
+                actual -> assertThat(actual.evaluateFunction(new FunctionInvocation("azathoth.chaos", List.of())))
+                        .isEqualTo(Value.of("The daemon sultan stirs")));
     }
 
     @Test
@@ -452,9 +452,9 @@ class DefaultFunctionBrokerTests {
     @DisplayName("A library is refused as a whole if its name or the name of a function is a keyword of the language")
     void whenLibraryOrFunctionIsNamedLikeAKeywordThenNothingOfItIsRegistered(String description, Object library) {
         assertThatThrownBy(() -> broker.load(library)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(broker.getRegisteredLibraries()).isEmpty();
-        assertThat(broker.evaluateFunction(new FunctionInvocation("keywords.fine", List.of())))
-                .isInstanceOf(ErrorValue.class);
+        assertThat(broker).satisfies(actual -> assertThat(actual.getRegisteredLibraries()).isEmpty(),
+                actual -> assertThat(actual.evaluateFunction(new FunctionInvocation("keywords.fine", List.of())))
+                        .isInstanceOf(ErrorValue.class));
     }
 
     @FunctionLibrary(name = "all")
@@ -736,7 +736,7 @@ class DefaultFunctionBrokerTests {
         }
     }
 
-    @FunctionLibrary(name = "nyarlathotep", description = "The Crawling Chaos - mixed static and instance methods")
+    @FunctionLibrary(name = "nyarlathotep", description = "The Crawling Chaos with mixed static and instance methods.")
     public static class MixedMethodLibrary {
 
         private final String form;
@@ -745,17 +745,17 @@ class DefaultFunctionBrokerTests {
             this.form = "Haunter of the Dark";
         }
 
-        @Function(docs = "Static method - summons the messenger")
+        @Function(docs = "Static method that summons the messenger.")
         public static Value summonMessenger() {
             return Value.of("Nyarlathotep approaches");
         }
 
-        @Function(docs = "Instance method - reveals current form")
+        @Function(docs = "Instance method that reveals the current form.")
         public Value revealForm() {
             return Value.of(form);
         }
 
-        @Function(docs = "Instance method - transforms with given name")
+        @Function(docs = "Instance method that transforms with the given name.")
         public Value transmute(Value newForm) {
             if (newForm instanceof TextValue text) {
                 return Value.of("Transformed to " + text.value());

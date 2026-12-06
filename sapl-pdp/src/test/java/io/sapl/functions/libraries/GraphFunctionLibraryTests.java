@@ -127,8 +127,8 @@ class GraphFunctionLibraryTests {
             int expectedSize) {
         val result = GraphFunctionLibrary.reachable(graph, initial);
 
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).hasSize(expectedSize);
+        assertThat(result).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).hasSize(expectedSize));
     }
 
     private static Stream<Arguments> emptyInputCases() {
@@ -318,8 +318,8 @@ class GraphFunctionLibraryTests {
             int expectedPaths) {
         val result = GraphFunctionLibrary.reachablePaths(graph, initial);
 
-        assertThat(result).isInstanceOf(ArrayValue.class);
-        assertThat((ArrayValue) result).hasSize(expectedPaths);
+        assertThat(result).isInstanceOf(ArrayValue.class)
+                .satisfies(actual -> assertThat((ArrayValue) actual).hasSize(expectedPaths));
     }
 
     private static Stream<Arguments> emptyPathInputCases() {
@@ -342,11 +342,13 @@ class GraphFunctionLibraryTests {
 
         val closure = (ObjectValue) GraphFunctionLibrary.transitiveClosure(graph);
 
-        assertThat((ArrayValue) closure.get("elder-god")).containsExactlyInAnyOrder(Value.of("elder-god"),
-                Value.of("great-old-one"), Value.of("outer-god"));
-        assertThat((ArrayValue) closure.get("great-old-one")).containsExactlyInAnyOrder(Value.of("great-old-one"),
-                Value.of("outer-god"));
-        assertThat((ArrayValue) closure.get("outer-god")).containsExactlyInAnyOrder(Value.of("outer-god"));
+        assertThat(closure).satisfies(
+                actual -> assertThat((ArrayValue) actual.get("elder-god")).containsExactlyInAnyOrder(
+                        Value.of("elder-god"), Value.of("great-old-one"), Value.of("outer-god")),
+                actual -> assertThat((ArrayValue) actual.get("great-old-one"))
+                        .containsExactlyInAnyOrder(Value.of("great-old-one"), Value.of("outer-god")),
+                actual -> assertThat((ArrayValue) actual.get("outer-god"))
+                        .containsExactlyInAnyOrder(Value.of("outer-god")));
     }
 
     @Test
@@ -361,10 +363,11 @@ class GraphFunctionLibraryTests {
 
         val closure = (ObjectValue) GraphFunctionLibrary.transitiveClosure(graph);
 
-        assertThat((ArrayValue) closure.get("yog-sothoth")).containsExactlyInAnyOrder(Value.of("yog-sothoth"),
-                Value.of("azathoth"));
-        assertThat((ArrayValue) closure.get("azathoth")).containsExactlyInAnyOrder(Value.of("azathoth"),
-                Value.of("yog-sothoth"));
+        assertThat(closure).satisfies(
+                actual -> assertThat((ArrayValue) actual.get("yog-sothoth"))
+                        .containsExactlyInAnyOrder(Value.of("yog-sothoth"), Value.of("azathoth")),
+                actual -> assertThat((ArrayValue) actual.get("azathoth"))
+                        .containsExactlyInAnyOrder(Value.of("azathoth"), Value.of("yog-sothoth")));
     }
 
     @Test
@@ -387,8 +390,8 @@ class GraphFunctionLibraryTests {
         val closure    = (ObjectValue) GraphFunctionLibrary.transitiveClosure(hierarchy);
         val adminRoles = (ArrayValue) closure.get("admin");
 
-        assertThat(adminRoles).contains(Value.of("admin"), Value.of("manager"), Value.of("viewer"));
-        assertThat(adminRoles.contains(Value.of("viewer"))).isTrue();
+        assertThat(adminRoles).contains(Value.of("admin"), Value.of("manager"), Value.of("viewer"))
+                .satisfies(actual -> assertThat(actual.contains(Value.of("viewer"))).isTrue());
     }
 
     @Test
@@ -405,10 +408,10 @@ class GraphFunctionLibraryTests {
         val closure  = (ObjectValue) GraphFunctionLibrary.transitiveClosureSet(graph);
         val adminSet = (ObjectValue) closure.get("admin");
 
-        assertThat(adminSet.get("admin")).isEqualTo(Value.TRUE);
-        assertThat(adminSet.get("manager")).isEqualTo(Value.TRUE);
-        assertThat(adminSet.get("viewer")).isEqualTo(Value.TRUE);
-        assertThat(adminSet.get("nonexistent")).isNull();
+        assertThat(adminSet).satisfies(actual -> assertThat(actual.get("admin")).isEqualTo(Value.TRUE),
+                actual -> assertThat(actual.get("manager")).isEqualTo(Value.TRUE),
+                actual -> assertThat(actual.get("viewer")).isEqualTo(Value.TRUE),
+                actual -> assertThat(actual.get("nonexistent")).isNull());
     }
 
     @Test
@@ -437,9 +440,11 @@ class GraphFunctionLibraryTests {
     void transitiveClosureWithEdgeKeyWhenEntityGraphThenFollowsNamedEdges() {
         val closure = (ObjectValue) GraphFunctionLibrary.transitiveClosure(entityGraph(), Value.of("servants"));
 
-        assertThat((ArrayValue) closure.get("elder-thing")).containsExactlyInAnyOrder(Value.of("elder-thing"),
-                Value.of("shoggoth"));
-        assertThat((ArrayValue) closure.get("shoggoth")).containsExactlyInAnyOrder(Value.of("shoggoth"));
+        assertThat(closure).satisfies(
+                actual -> assertThat((ArrayValue) actual.get("elder-thing"))
+                        .containsExactlyInAnyOrder(Value.of("elder-thing"), Value.of("shoggoth")),
+                actual -> assertThat((ArrayValue) actual.get("shoggoth"))
+                        .containsExactlyInAnyOrder(Value.of("shoggoth")));
     }
 
     @Test
@@ -448,8 +453,8 @@ class GraphFunctionLibraryTests {
         val closure  = (ObjectValue) GraphFunctionLibrary.transitiveClosureSet(entityGraph(), Value.of("servants"));
         val elderSet = (ObjectValue) closure.get("elder-thing");
 
-        assertThat(elderSet.get("elder-thing")).isEqualTo(Value.TRUE);
-        assertThat(elderSet.get("shoggoth")).isEqualTo(Value.TRUE);
+        assertThat(elderSet).satisfies(actual -> assertThat(actual.get("elder-thing")).isEqualTo(Value.TRUE),
+                actual -> assertThat(actual.get("shoggoth")).isEqualTo(Value.TRUE));
     }
 
     @Test
@@ -458,9 +463,11 @@ class GraphFunctionLibraryTests {
         val projection = (ObjectValue) GraphFunctionLibrary.transitiveClosureProjection(entityGraph(),
                 Value.of("servants"), Value.of("powers"));
 
-        assertThat((ArrayValue) projection.get("elder-thing")).containsExactlyInAnyOrder(Value.of("telepathy"),
-                Value.of("architecture"), Value.of("shapeshifting"));
-        assertThat((ArrayValue) projection.get("shoggoth")).containsExactlyInAnyOrder(Value.of("shapeshifting"));
+        assertThat(projection).satisfies(
+                actual -> assertThat((ArrayValue) actual.get("elder-thing")).containsExactlyInAnyOrder(
+                        Value.of("telepathy"), Value.of("architecture"), Value.of("shapeshifting")),
+                actual -> assertThat((ArrayValue) actual.get("shoggoth"))
+                        .containsExactlyInAnyOrder(Value.of("shapeshifting")));
     }
 
     @Test
@@ -477,10 +484,12 @@ class GraphFunctionLibraryTests {
         val perms = (ObjectValue) GraphFunctionLibrary.transitiveClosureProjection(roles, Value.of("children"),
                 Value.of("permissions"));
 
-        assertThat((ArrayValue) perms.get("admin")).containsExactlyInAnyOrder(Value.of("approve"), Value.of("delete"),
-                Value.of("write"), Value.of("read"));
-        assertThat((ArrayValue) perms.get("manager")).containsExactlyInAnyOrder(Value.of("write"), Value.of("read"));
-        assertThat((ArrayValue) perms.get("viewer")).containsExactlyInAnyOrder(Value.of("read"));
+        assertThat(perms).satisfies(
+                actual -> assertThat((ArrayValue) actual.get("admin")).containsExactlyInAnyOrder(Value.of("approve"),
+                        Value.of("delete"), Value.of("write"), Value.of("read")),
+                actual -> assertThat((ArrayValue) actual.get("manager")).containsExactlyInAnyOrder(Value.of("write"),
+                        Value.of("read")),
+                actual -> assertThat((ArrayValue) actual.get("viewer")).containsExactlyInAnyOrder(Value.of("read")));
     }
 
     @Test

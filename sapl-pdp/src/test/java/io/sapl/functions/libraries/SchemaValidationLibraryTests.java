@@ -238,7 +238,8 @@ class SchemaValidationLibraryTests {
 
     static Stream<Arguments> whenSchemaReferencesAnythingElseThenError() throws IOException {
         val file = Files.createTempFile("only-integers", ".json");
-        Files.writeString(file, "{\"type\": \"integer\"}");
+        Files.writeString(file, """
+                {"type": "integer"}""");
         file.toFile().deleteOnExit();
         val references = List.of("classpath:schemas/only-integers.json", "resource:schemas/only-integers.json",
                 "classpath:draft/2020-12/schema", "CLASSPATH:schemas/only-integers.json", file.toUri().toString(),
@@ -343,8 +344,8 @@ class SchemaValidationLibraryTests {
 
         assertThat(result).isInstanceOf(ObjectValue.class);
         val resultObj = (ObjectValue) result;
-        assertThat(resultObj.get("valid")).isNotNull().isEqualTo(Value.FALSE);
-        assertThat((ArrayValue) resultObj.get("errors")).isEmpty();
+        assertThat(resultObj).satisfies(actual -> assertThat(actual.get("valid")).isNotNull().isEqualTo(Value.FALSE),
+                actual -> assertThat((ArrayValue) actual.get("errors")).isEmpty());
     }
 
     @Test
@@ -371,9 +372,9 @@ class SchemaValidationLibraryTests {
 
         assertThat(result).isInstanceOf(ObjectValue.class);
         val resultObj = (ObjectValue) result;
-        assertThat(resultObj).containsKey("valid").containsKey("errors");
-        assertThat(resultObj.get("valid")).isNotNull().isEqualTo(Value.TRUE);
-        assertThat((ArrayValue) resultObj.get("errors")).isEmpty();
+        assertThat(resultObj).containsKey("valid").containsKey("errors").satisfies(
+                actual -> assertThat(actual.get("valid")).isNotNull().isEqualTo(Value.TRUE),
+                actual -> assertThat((ArrayValue) actual.get("errors")).isEmpty());
     }
 
     @Test
@@ -398,10 +399,10 @@ class SchemaValidationLibraryTests {
         assertThat(errors).isNotEmpty();
 
         val firstError = (ObjectValue) errors.getFirst();
-        assertThat(firstError.containsKey("path")).isTrue();
-        assertThat(firstError.containsKey("message")).isTrue();
-        assertThat(firstError.containsKey("type")).isTrue();
-        assertThat(firstError.containsKey("schemaPath")).isTrue();
+        assertThat(firstError).satisfies(actual -> assertThat(actual.containsKey("path")).isTrue(),
+                actual -> assertThat(actual.containsKey("message")).isTrue(),
+                actual -> assertThat(actual.containsKey("type")).isTrue(),
+                actual -> assertThat(actual.containsKey("schemaPath")).isTrue());
     }
 
     @Test

@@ -50,19 +50,22 @@ class TomlFunctionLibraryTests {
 
     static Stream<Arguments> documents() {
         return Stream.of(arguments("the empty document is the empty object", "", "{}"),
-                arguments("text, booleans and numbers", "a = \"text\"\nb = 'literal'\nc = true\nd = 1",
-                        "{\"a\":\"text\",\"b\":\"literal\",\"c\":true,\"d\":1}"),
+                arguments("text, booleans and numbers", "a = \"text\"\nb = 'literal'\nc = true\nd = 1", """
+                        {"a":"text","b":"literal","c":true,"d":1}"""),
                 arguments("the largest integer", "a = 9223372036854775807", "{\"a\":9223372036854775807}"),
-                arguments("integer notations", "a = 1_000\nb = 0x1F\nc = 0o17\nd = 0b11",
-                        "{\"a\":1000,\"b\":31,\"c\":15,\"d\":3}"),
-                arguments("floats keep their digits", "a = 12345678901234567.123\nb = 1e3",
-                        "{\"a\":12345678901234567.123,\"b\":1E+3}"),
+                arguments("integer notations", "a = 1_000\nb = 0x1F\nc = 0o17\nd = 0b11", """
+                        {"a":1000,"b":31,"c":15,"d":3}"""),
+                arguments("floats keep their digits", "a = 12345678901234567.123\nb = 1e3", """
+                        {"a":12345678901234567.123,"b":1E+3}"""),
                 arguments("dates and times are text",
                         "a = 1979-05-27T07:32:00Z\nb = 1979-05-27 07:32:00z\nc = 1979-05-27\nd = 07:32:00",
-                        "{\"a\":\"1979-05-27T07:32:00Z\",\"b\":\"1979-05-27T07:32:00Z\",\"c\":\"1979-05-27\",\"d\":\"07:32:00\"}"),
-                arguments("tables", "[t]\nx = 1\n[t.u]\ny = \"z\"", "{\"t\":{\"x\":1,\"u\":{\"y\":\"z\"}}}"),
-                arguments("inline tables and arrays", "a = {b = 1, c = [1, 2]}", "{\"a\":{\"b\":1,\"c\":[1,2]}}"),
-                arguments("arrays of tables", "[[t]]\nx = 1\n[[t]]\nx = 2", "{\"t\":[{\"x\":1},{\"x\":2}]}"));
+                        """
+                                {"a":"1979-05-27T07:32:00Z","b":"1979-05-27T07:32:00Z","c":"1979-05-27","d":"07:32:00"}"""),
+                arguments("tables", "[t]\nx = 1\n[t.u]\ny = \"z\"", """
+                        {"t":{"x":1,"u":{"y":"z"}}}"""),
+                arguments("inline tables and arrays", "a = {b = 1, c = [1, 2]}", """
+                        {"a":{"b":1,"c":[1,2]}}"""), arguments("arrays of tables", "[[t]]\nx = 1\n[[t]]\nx = 2", """
+                        {"t":[{"x":1},{"x":2}]}"""));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -82,7 +85,7 @@ class TomlFunctionLibraryTests {
                 arguments("input beyond the limit", "a = '" + "x".repeat(TextParseLimits.MAX_INPUT_CHARS) + "'"));
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{0}")
     @MethodSource("values")
     @DisplayName("Written TOML reads back to the value it was written from")
     void whenValueIsWrittenThenItReadsBack(String json) {
@@ -93,8 +96,9 @@ class TomlFunctionLibraryTests {
     }
 
     static Stream<String> values() {
-        return Stream.of("{\"a\":1,\"b\":\"text\",\"c\":true,\"d\":1.5}",
-                "{\"t\":{\"x\":1,\"u\":{\"y\":\"z\"}},\"l\":[1,2],\"lo\":[{\"k\":1},{\"k\":2}],\"e\":{},\"ea\":[]}",
+        return Stream.of("""
+                {"a":1,"b":"text","c":true,"d":1.5}""", """
+                {"t":{"x":1,"u":{"y":"z"}},"l":[1,2],"lo":[{"k":1},{"k":2}],"e":{},"ea":[]}""",
                 "{\"a\":9223372036854775807}",
                 "{\"key with space\":1,\"q\":\"it's\",\"dq\":\"say \\\"hi\\\"\",\"nl\":\"l1\\nl2\"}");
     }
