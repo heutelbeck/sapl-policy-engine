@@ -29,7 +29,6 @@ import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
 import io.sapl.reactive.pdp.ReactivePolicyDecisionPointBuilder;
 import io.sapl.pdp.configuration.bundle.BundleSecurityPolicy;
-import io.sapl.pdp.configuration.source.DirectoryPDPConfigurationSource;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource;
 import lombok.val;
 import org.junit.jupiter.api.BeforeAll;
@@ -49,6 +48,7 @@ import static io.sapl.api.test.pdp.PdpTestHelper.subscription;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static java.util.Objects.requireNonNull;
 import static org.mockito.Mockito.mock;
 
 @DisplayName("PolicyDecisionPointBuilder")
@@ -184,8 +184,7 @@ class ReactivePolicyDecisionPointBuilderTests {
         val components = PolicyDecisionPointBuilder.withoutDefaults().withDirectorySource(policyDir, DEFAULT_PDP_ID)
                 .build();
 
-        val source = (DirectoryPDPConfigurationSource) components.source();
-        assertThat(source).isNotNull();
+        val source = requireNonNull(components.source());
         assertThat(source.isClosed()).isFalse();
 
         source.close();

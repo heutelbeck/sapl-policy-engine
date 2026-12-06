@@ -533,7 +533,7 @@ public class PolicyDecisionPointBuilder {
      * it). Bundles whose secrets were sealed to the matching public key via
      * {@code BundleBuilder.sealSecretsWith} are decrypted as they are ingested,
      * after the source has verified them. Sources are unaffected. When no key is
-     * configured, sealed secrets are left as {@code ENC[...]} tokens.
+     * configured, a configuration with sealed secrets is refused.
      *
      * @param recipientPrivateKey
      * the X25519 recipient private key
@@ -906,9 +906,9 @@ public class PolicyDecisionPointBuilder {
         val voterSource             = new PdpVoterSource(pluginsSource, clock, extensionsProcessor);
         // Wrap the configured source so secrets are unsealed at the source
         // boundary. Downstream, the compiler included, only ever sees cleartext.
-        val effectiveSource = secretsDecryptionKeyring != null && configurationSource != null
-                ? new SecretsUnsealingSource(configurationSource, secretsDecryptionKeyring, acceptUnencryptedSecrets)
-                : configurationSource;
+        val effectiveSource = configurationSource != null
+                ? new SecretsUnsealingSource(configurationSource, unsealingKeyring(), acceptsUnsealedSecrets())
+                : null;
         val blockingPdp     = new MultiplexingBlockingPolicyDecisionPoint(voterSource, attributeBroker,
                 resolveIdFactory(), resolvedTimestampSource);
 
@@ -991,8 +991,21 @@ public class PolicyDecisionPointBuilder {
     }
 
     private PDPConfiguration unsealSecrets(PDPConfiguration configuration) {
-        return secretsDecryptionKeyring == null ? configuration
-                : SecretsUnsealing.process(secretsDecryptionKeyring, acceptUnencryptedSecrets, configuration);
+        return SecretsUnsealing.process(unsealingKeyring(), acceptsUnsealedSecrets(), configuration);
+    }
+
+    /**
+     * Without a decryption key the keyring is empty, so a sealed secret cannot be
+     * unsealed and its configuration is refused instead of reaching a PIP
+     * sealed.
+     */
+    private Keyring unsealingKeyring() {
+        return secretsDecryptionKeyring != null ? secretsDecryptionKeyring : Keyring.of();
+    }
+
+    /** Secrets in clear text are accepted without a decryption key or with the opt-in. */
+    private boolean acceptsUnsealedSecrets() {
+        return secretsDecryptionKeyring == null || acceptUnencryptedSecrets;
     }
 
     private PluginsSource resolvePluginsSource() {

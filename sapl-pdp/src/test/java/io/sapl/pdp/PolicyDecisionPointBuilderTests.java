@@ -18,11 +18,16 @@
 package io.sapl.pdp;
 
 import static io.sapl.attributes.repository.PublishResult.Reason.CLOSED;
+import static io.sapl.api.pdp.StreamingPolicyDecisionPoint.DEFAULT_PDP_ID;
 import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -30,6 +35,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -41,6 +47,7 @@ import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator;
 
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
@@ -50,10 +57,14 @@ import io.sapl.attributes.repository.PublishResult;
 import io.sapl.attributes.repository.PublishResult.Rejected;
 import io.sapl.attributes.repository.Transaction;
 import io.sapl.pdp.configuration.PDPConfigurationException;
+import io.sapl.pdp.configuration.PdpState;
+import io.sapl.pdp.configuration.PdpStatus;
 import io.sapl.pdp.configuration.source.PDPConfigurationSource;
 import io.sapl.pdp.plugins.PluginsBundle;
 import io.sapl.pdp.plugins.PluginsSource;
 import io.sapl.secrets.SecretSealing;
+import io.sapl.secrets.SecretSealingException;
+import io.sapl.secrets.ValueSealer;
 
 import lombok.val;
 
@@ -239,6 +250,35 @@ class PolicyDecisionPointBuilderTests {
                 .withSecretsDecryptionKey(key).acceptUnencryptedSecrets().build();
         assertThat(components).isNotNull();
         components.close();
+    }
+
+    @Test
+    @DisplayName("without a decryption key a configuration with sealed secrets fails the build, so a PIP never gets a sealed value")
+    void whenNoKeyAndSealedSecretsThenBuildFails() {
+        val builder = PolicyDecisionPointBuilder.withDefaults().withConfiguration(configWithSecrets(sealedSecrets()));
+        assertThatThrownBy(builder::build).isInstanceOf(SecretSealingException.class);
+    }
+
+    @Test
+    @DisplayName("without a decryption key a directory with sealed secrets is not loaded")
+    void whenNoKeyAndDirectoryWithSealedSecretsThenNotLoaded(@TempDir Path directory) throws IOException {
+        Files.writeString(directory.resolve("secrets.sealed.json"), ValueJsonMarshaller.toJsonString(sealedSecrets()));
+        Files.writeString(directory.resolve("permit.sapl"), "policy \"permit\" permit");
+        try (val components = PolicyDecisionPointBuilder.withDefaults().withDirectorySource(directory).build()) {
+            await().atMost(5, SECONDS).untilAsserted(
+                    () -> assertThat(components.pdpVoterSource().getPdpStatus(DEFAULT_PDP_ID).map(PdpStatus::state))
+                            .hasValue(PdpState.ERROR));
+        }
+    }
+
+    private static ObjectValue sealedSecrets() {
+        return ValueSealer.seal(SecretSealing.generateRecipientKey().toPublicJWK(),
+                ObjectValue.builder().put("apiKey", Value.of("PLAINTEXT")).build());
+    }
+
+    private static PDPConfiguration configWithSecrets(ObjectValue secrets) {
+        return new PDPConfiguration("pdp", "config", CombiningAlgorithm.DEFAULT, List.of(),
+                new PdpData(Value.EMPTY_OBJECT, secrets));
     }
 
     private static PDPConfiguration configWithPlaintextSecret() {
