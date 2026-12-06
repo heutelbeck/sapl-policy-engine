@@ -7,6 +7,7 @@
 - `sapl attributes read`, `write`, `delete`, `list` and `count` call the Attribute API.
 - `sapl server --no-pdp-api` turns off the PDP APIs, so a node only administers attribute values.
 - Secrets in PDP configurations can be sealed as JWE tokens and are unsealed when the configuration loads.
+- The secrets of an authorization subscription can be sealed for SAPL Node with `sapl secrets seal`. The node unseals them before the PDP decides.
 - Signed realm indexes protect the bundles a consumer tracks against rollback and replay.
 - Bundles can carry extension data that is deployed with each configuration.
 - The SAPL binary format (`application/vnd.sapl.binary`) for RSocket and in `SaplBinaryCodec`, specified in the documentation.
@@ -73,6 +74,7 @@
 - The Docker image of SAPL Node has no Spring Cloud Bindings.
 - The FlatBuffers codec is removed.
 - `sapl --version` shows the commit time in a `Commit:` line instead of the build time in a `Built:` line.
+- SAPL Node refuses the secrets of a subscription in clear text, over HTTP with `400` and over RSocket with `REJECTED`, unless `io.sapl.node.allow-unsealed-subscription-secrets` is on. Partly sealed secrets and secrets the node cannot unseal are always refused.
 
 ### Java API
 
@@ -81,6 +83,7 @@
 - For decision interceptors, `TracedDecision.readSnapshot` is `readAttributeBindings` and `AttributeSnapshot` is `AttributeBinding`.
 - The module `sapl-api-proto` is `sapl-api-codecs`.
 - `Matchers.textMatching` and `text with regex` match the whole text.
+- `Secrets` prints the names of the secrets with every value as `REDACTED`, instead of `SECRETS REDACTED` or `NO SECRETS`.
 
 ## Fixes and improvements
 

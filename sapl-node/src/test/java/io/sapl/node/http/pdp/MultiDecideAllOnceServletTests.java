@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http.pdp;
 
+import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -64,7 +65,8 @@ class MultiDecideAllOnceServletTests {
         when(oversizedRequest.getInputStream()).thenReturn(new TooLargeInputStream());
         val response = new MockHttpServletResponse();
 
-        new MultiDecideAllOnceServlet(pdp, authHandler, mapper).handlePost(oversizedRequest, response);
+        new MultiDecideAllOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(oversizedRequest,
+                response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
         verifyNoInteractions(pdp);
@@ -78,7 +80,7 @@ class MultiDecideAllOnceServletTests {
         request.setContent("null".getBytes(UTF_8));
         val response = new MockHttpServletResponse();
 
-        new MultiDecideAllOnceServlet(pdp, authHandler, mapper).handlePost(request, response);
+        new MultiDecideAllOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(pdp);
@@ -97,7 +99,7 @@ class MultiDecideAllOnceServletTests {
                 """.getBytes(UTF_8));
         val response = new MockHttpServletResponse();
 
-        new MultiDecideAllOnceServlet(pdp, authHandler, mapper, 1).handlePost(request, response);
+        new MultiDecideAllOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS, 1).handlePost(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(pdp);
@@ -112,7 +114,7 @@ class MultiDecideAllOnceServletTests {
         request.setContent("{}".getBytes(UTF_8));
         val response = new MockHttpServletResponse();
 
-        new MultiDecideAllOnceServlet(pdp, authHandler, mapper).handlePost(request, response);
+        new MultiDecideAllOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         val decision = mapper.readValue(response.getContentAsByteArray(), MultiAuthorizationDecision.class);

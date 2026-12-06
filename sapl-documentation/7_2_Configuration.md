@@ -60,6 +60,7 @@ All properties live under the prefix `io.sapl.node`:
 | `allow-basic-auth` | `boolean` | `false` | Enables HTTP Basic authentication. |
 | `allow-api-key-auth` | `boolean` | `false` | Enables API key authentication via Bearer tokens. |
 | `allow-oauth2-auth` | `boolean` | `false` | Enables OAuth2/JWT authentication. |
+| `allow-unsealed-subscription-secrets` | `boolean` | `false` | Accepts the secrets of authorization subscriptions in clear text. By default the node accepts them only sealed for one of its keys (`io.sapl.pdp.embedded.secrets.private-key-paths`, see `sapl secrets seal`) and refuses others. When enabled, only TLS protects the secrets on the way to the node, and the node warns at start. Partly sealed secrets and secrets the node cannot unseal are refused either way. |
 | `reject-on-missing-pdp-id` | `boolean` | `false` | Rejects users at startup if their `pdp-id` is not set. When `false`, missing values default to `default-pdp-id`. |
 | `default-pdp-id` | `String` | `"default"` | Fallback PDP identifier for users without an explicit `pdp-id`. |
 | `users[].id` | `String` | | Client identifier for logging and diagnostics. |

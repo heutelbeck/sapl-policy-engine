@@ -83,6 +83,9 @@ public class SaplNodeProperties implements InitializingBean {
     private boolean allowApiKeyAuth = false;
     private boolean allowOauth2Auth = false;
 
+    // Secrets of subscriptions in clear text instead of sealed for the node.
+    private boolean allowUnsealedSubscriptionSecrets = false;
+
     // Global PDP ID settings (applies to all auth methods).
     // All boot-time validation runs in afterPropertiesSet() once Spring
     // has called every setter, so the binder's setter ordering does not

@@ -17,6 +17,7 @@
  */
 package io.sapl.node.rsocket.pdp;
 
+import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -90,8 +91,8 @@ class RSocketPdpServerConfigurationTests {
         @DisplayName("no bundle name configured leaves TLS off and the lifecycle starts in plain TCP mode")
         void whenNoBundleNameThenLifecycleBuiltWithoutSsl() {
             val lifecycle = sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, null, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
-                    meterRegistryProvider);
+                    MAX_MULTI_SUBSCRIPTIONS, null, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
+                    sslBundlesProvider, meterRegistryProvider);
 
             assertThat(lifecycle).isNotNull().satisfies(l -> assertThat(l.isAutoStartup()).isTrue());
         }
@@ -100,8 +101,8 @@ class RSocketPdpServerConfigurationTests {
         @DisplayName("blank bundle name is treated as not configured (operator-friendly default)")
         void whenBlankBundleNameThenLifecycleBuiltWithoutSsl() {
             val lifecycle = sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, "   ", 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
-                    meterRegistryProvider);
+                    MAX_MULTI_SUBSCRIPTIONS, "   ", 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
+                    sslBundlesProvider, meterRegistryProvider);
 
             assertThat(lifecycle).isNotNull();
         }
@@ -112,8 +113,8 @@ class RSocketPdpServerConfigurationTests {
             when(sslBundlesProvider.getIfAvailable()).thenReturn(null);
 
             assertThatThrownBy(() -> sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
-                    meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
+                    MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
+                    sslBundlesProvider, meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
                     .hasMessage(RSocketPdpServerConfiguration.ERROR_BUNDLE_NO_REGISTRY.formatted(BUNDLE_NAME));
         }
 
@@ -125,8 +126,8 @@ class RSocketPdpServerConfigurationTests {
                     .thenThrow(new NoSuchSslBundleException(BUNDLE_NAME, "not configured"));
 
             assertThatThrownBy(() -> sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
-                    meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
+                    MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
+                    sslBundlesProvider, meterRegistryProvider)).isInstanceOf(IllegalStateException.class)
                     .hasMessage(RSocketPdpServerConfiguration.ERROR_BUNDLE_NOT_FOUND.formatted(BUNDLE_NAME))
                     .hasCauseInstanceOf(NoSuchSslBundleException.class);
         }
@@ -145,8 +146,8 @@ class RSocketPdpServerConfigurationTests {
             lenient().when(managers.getKeyManagerFactory()).thenReturn(keyManagerFactory);
 
             assertThatCode(() -> sut.rsocketPdpServer(true, true, BIND_ADDRESS, PORT, null, PAYLOAD_SIZE,
-                    MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, authenticators, sslBundlesProvider,
-                    meterRegistryProvider)).doesNotThrowAnyException();
+                    MAX_MULTI_SUBSCRIPTIONS, BUNDLE_NAME, 0, 0, 0, blockingPdp, pdp, NODE_WITHOUT_KEYS, authenticators,
+                    sslBundlesProvider, meterRegistryProvider)).doesNotThrowAnyException();
         }
     }
 }

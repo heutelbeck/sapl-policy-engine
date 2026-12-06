@@ -30,6 +30,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import lombok.val;
+
 @DisplayName("Secrets")
 class SecretsTests {
 
@@ -41,23 +43,49 @@ class SecretsTests {
     }
 
     @Nested
-    @DisplayName("printed form")
-    class PrintedForm {
+    @DisplayName("redacted form for logs")
+    class RedactedForm {
 
-        static Stream<Arguments> printedForms() {
-            return Stream.of(arguments("no secrets", Secrets.NONE, "NO SECRETS", true),
-                    arguments("an empty secrets object", new Secrets(Value.EMPTY_OBJECT), "NO SECRETS", true),
-                    arguments("a named secret", new Secrets(namedSecret()), "SECRETS REDACTED", false));
+        private static final Value REDACTED = Value.of(Secrets.REDACTED);
+
+        static Stream<Arguments> redactedForms() {
+            val nested   = ObjectValue.builder()
+                    .put("http", ObjectValue.builder().put("weather", ObjectValue.builder()
+                            .put("headers", ObjectValue.builder().put("Authorization", Value.of("Bearer x")).build())
+                            .put("allowedBaseUrls",
+                                    ArrayValue.builder().add(Value.of("https://a.example"))
+                                            .add(Value.of("https://b.example")).build())
+                            .build()).build())
+                    .put("retries", Value.of(3)).put("enabled", Value.TRUE).put("unset", Value.NULL).build();
+            val redacted = ObjectValue.builder().put("http", ObjectValue.builder().put("weather",
+                    ObjectValue.builder().put("headers", ObjectValue.builder().put("Authorization", REDACTED).build())
+                            .put("allowedBaseUrls", ArrayValue.builder().add(REDACTED).add(REDACTED).build()).build())
+                    .build()).put("retries", REDACTED).put("enabled", REDACTED).put("unset", REDACTED).build();
+            return Stream.of(arguments("no secrets", Secrets.NONE, Value.EMPTY_OBJECT, true),
+                    arguments("a named secret", new Secrets(namedSecret()),
+                            ObjectValue.builder().put(SECRET_NAME, REDACTED).build(), false),
+                    arguments("nested secrets of every kind of value", new Secrets(nested), redacted, false));
         }
 
         @ParameterizedTest(name = "{0}")
-        @MethodSource("printedForms")
-        @DisplayName("tells only whether there are secrets, never a name or a value")
-        void whenPrintedThenOnlyTellsWhetherThereAreSecrets(String description, Secrets secrets, String expected,
-                boolean empty) {
-            assertThat(secrets).hasToString(expected).satisfies(
-                    printed -> assertThat(printed.toString()).doesNotContain(SECRET_NAME).doesNotContain(SECRET_VALUE))
+        @MethodSource("redactedForms")
+        @DisplayName("keeps the structure of the secrets and replaces every value by REDACTED, also in its printed form")
+        void whenRedactedThenTheStructureStaysAndEveryValueIsReplaced(String description, Secrets secrets,
+                ObjectValue expected, boolean empty) {
+            assertThat(secrets).satisfies(s -> assertThat(s.redacted()).isEqualTo(expected))
+                    .hasToString(expected.toString())
+                    .satisfies(s -> assertThat(s.toString()).doesNotContain(SECRET_VALUE).doesNotContain("Bearer x")
+                            .doesNotContain("https://a.example").doesNotContain("3"))
                     .satisfies(s -> assertThat(s.isEmpty()).isEqualTo(empty));
+        }
+
+        @Test
+        @DisplayName("prints a sealed value as REDACTED too, so that no ciphertext reaches a log")
+        void whenAValueIsSealedThenItIsRedactedLikeAnyOther() {
+            val sealed = new Secrets(
+                    ObjectValue.builder().put(SECRET_NAME, Value.of("ENC[eyJhbGciOiJFQ0RILUVTIn0]")).build());
+
+            assertThat(sealed.toString()).doesNotContain("ENC[").contains(SECRET_NAME).contains(Secrets.REDACTED);
         }
     }
 

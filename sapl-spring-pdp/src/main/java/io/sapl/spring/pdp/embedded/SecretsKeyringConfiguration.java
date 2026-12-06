@@ -23,14 +23,20 @@ import java.util.Set;
 import io.sapl.secrets.Keyring;
 
 /**
- * Validated bundle-recipient configuration shared by source verification and
- * unsealing. Its string representation never includes key material.
+ * Validated recipient keys of the PDP, shared by source verification, the
+ * unsealing of configuration secrets and the unsealing of the secrets of
+ * subscriptions in SAPL Node. Its string representation never includes key
+ * material.
+ *
+ * @param keyring the X25519 private keys of the PDP, possibly none
+ * @param acceptUnencrypted whether configurations with secrets in clear text
+ * are accepted
  */
-record SecretsKeyringConfiguration(Keyring keyring, boolean acceptUnencrypted) {
+public record SecretsKeyringConfiguration(Keyring keyring, boolean acceptUnencrypted) {
 
     static final String ERROR_KEYRING_NULL = "The keyring must not be null.";
 
-    SecretsKeyringConfiguration {
+    public SecretsKeyringConfiguration {
         Objects.requireNonNull(keyring, ERROR_KEYRING_NULL);
     }
 

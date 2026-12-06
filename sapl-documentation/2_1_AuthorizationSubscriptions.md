@@ -51,7 +51,7 @@ The PEP constructs this JSON object from the application context and sends it to
 Policy Information Points (PIPs) often need credentials to access external data sources during policy evaluation. For example, a PIP may need an API key to query a patient database, or a token to call an external risk-scoring service. These credentials are sensitive and must be handled with care:
 
 - They must **never appear in policies**. Hardcoding credentials in policy text is a security risk and makes credential rotation impossible.
-- They must **never appear in logs or decision output**. SAPL automatically redacts secrets from all serialization and logging.
+- They must **never appear in logs or decision output**. SAPL prints only the names of secrets, with every value as `REDACTED`, also a sealed one.
 - They must be **available to PIPs at evaluation time**. Without credentials, PIPs cannot fetch the attributes policies need.
 
 The `secrets` field solves this by providing a **secure side-channel** for passing credentials to PIPs without exposing them in policies, logs, or authorization decisions.
@@ -70,6 +70,24 @@ SAPL supports two complementary channels for providing secrets:
   }
 }
 ```
+
+SAPL Node accepts subscription-level secrets only sealed for its key, unless the operator allows them in clear text. Seal them with `sapl secrets seal` and the public key of the node:
+
+```shell
+sapl secrets seal --seal-to pdp.pub.jwk < secrets.json
+```
+
+Every value becomes an `ENC[...]` token, while the names and the nesting stay readable:
+
+```json
+{
+  "secrets": {
+    "oauth_token": "ENC[eyJhbGciOiJFQ0RILUVTIiwiZW5jIjoiQTI1NkdDTSIs...]"
+  }
+}
+```
+
+The node unseals the secrets before the PDP decides, so policy information points read the values in clear text. Secrets that are partly sealed, cannot be unsealed with the keys of the node, or are in clear text while the node does not allow it are refused, over HTTP with `400`. Sealing keeps the secrets from being read on the way to the node, also by someone who reads the traffic behind a proxy that ends TLS. It does not keep the decisions from being forged: that needs TLS up to the node. A policy information point should never send a secret to a destination taken from the subscription, since a client could pair a sealed secret it cannot read with a destination of its own.
 
 **PDP-level secrets** are configured centrally in the [PDP configuration](../2_2_PDPConfiguration/#secrets). This is the right choice for infrastructure credentials shared across all evaluations, such as database connection strings or API keys for external services. PDP-level secrets are configured once and automatically available to all PIPs during evaluation.
 

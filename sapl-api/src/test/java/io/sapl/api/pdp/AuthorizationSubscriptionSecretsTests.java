@@ -17,6 +17,7 @@
  */
 package io.sapl.api.pdp;
 
+import io.sapl.api.model.Secrets;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.jackson.SaplJacksonModule;
@@ -57,8 +58,7 @@ class AuthorizationSubscriptionSecretsTests {
 
             val result = subscription.toString();
 
-            assertThat(result).contains("SECRETS REDACTED").doesNotContain("super-secret-key-12345")
-                    .doesNotContain("apiKey");
+            assertThat(result).contains(Secrets.REDACTED).contains("apiKey").doesNotContain("super-secret-key-12345");
         }
 
         @Test
@@ -87,8 +87,8 @@ class AuthorizationSubscriptionSecretsTests {
 
             val result = multi.toString();
 
-            assertThat(result).contains("SECRETS REDACTED").contains("read-data").doesNotContain("eyJhbGciOi")
-                    .doesNotContain("jwt");
+            assertThat(result).contains(Secrets.REDACTED).contains("read-data").contains("jwt")
+                    .doesNotContain("eyJhbGciOi");
         }
 
         @Test
@@ -104,7 +104,7 @@ class AuthorizationSubscriptionSecretsTests {
 
             val result = multi.toString();
 
-            assertThat(result).contains("SECRETS REDACTED").contains("with-secrets").contains("without-secrets")
+            assertThat(result).contains(Secrets.REDACTED).contains("with-secrets").contains("without-secrets")
                     .doesNotContain("secret-token-value");
         }
     }

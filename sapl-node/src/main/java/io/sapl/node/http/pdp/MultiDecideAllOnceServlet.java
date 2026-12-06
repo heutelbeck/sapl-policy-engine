@@ -36,6 +36,8 @@ import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.sapl.node.SubscriptionSecretsException;
+import io.sapl.node.SubscriptionSecretsUnsealing;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import tools.jackson.core.JacksonException;
@@ -58,6 +60,7 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
     private final MultiplexingBlockingPolicyDecisionPoint pdp;
     private final HttpAuthHandler                         authHandler;
     private final JsonMapper                              mapper;
+    private final SubscriptionSecretsUnsealing            secretsUnsealing;
     private final int                                     maxMultiSubscriptionCount;
 
     /**
@@ -66,11 +69,13 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
      * @param pdp the blocking PDP
      * @param authHandler the HTTP authentication handler
      * @param mapper the JSON mapper
+     * @param secretsUnsealing unseals the secrets of arriving subscriptions
      */
     public MultiDecideAllOnceServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
-            JsonMapper mapper) {
-        this(pdp, authHandler, mapper, DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT);
+            JsonMapper mapper,
+            SubscriptionSecretsUnsealing secretsUnsealing) {
+        this(pdp, authHandler, mapper, secretsUnsealing, DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT);
     }
 
     /**
@@ -79,16 +84,19 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
      * @param pdp the blocking PDP
      * @param authHandler the HTTP authentication handler
      * @param mapper the JSON mapper
+     * @param secretsUnsealing unseals the secrets of arriving subscriptions
      * @param maxMultiSubscriptionCount maximum entries accepted per
      * multi-subscription
      */
     public MultiDecideAllOnceServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
             JsonMapper mapper,
+            SubscriptionSecretsUnsealing secretsUnsealing,
             int maxMultiSubscriptionCount) {
         this.pdp                       = pdp;
         this.authHandler               = authHandler;
         this.mapper                    = mapper;
+        this.secretsUnsealing          = secretsUnsealing;
         this.maxMultiSubscriptionCount = requirePositiveMax(maxMultiSubscriptionCount);
     }
 
@@ -128,6 +136,14 @@ public class MultiDecideAllOnceServlet extends AbstractBypassServlet {
                     maxMultiSubscriptionCount);
             response.sendError(HttpServletResponse.SC_BAD_REQUEST,
                     exceededMessage(subscription, maxMultiSubscriptionCount));
+            return;
+        }
+
+        try {
+            subscription = secretsUnsealing.unseal(subscription);
+        } catch (SubscriptionSecretsException e) {
+            log.debug("Refused the secrets of a subscription: {}", e.getMessage());
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
             return;
         }
 

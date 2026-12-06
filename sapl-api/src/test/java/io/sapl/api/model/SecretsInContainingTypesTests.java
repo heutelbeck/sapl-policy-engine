@@ -75,28 +75,28 @@ class SecretsInContainingTypesTests {
             return Stream.of(arguments("access context without secrets",
                     context(Value.EMPTY_OBJECT, Value.EMPTY_OBJECT),
                     """
-                            AttributeAccessContext[variables={"region"="arkham"}, pdpSecrets=NO SECRETS, subscriptionSecrets=NO SECRETS]"""),
+                            AttributeAccessContext[variables={"region"="arkham"}, pdpSecrets={}, subscriptionSecrets={}]"""),
                     arguments("access context with PDP secrets", context(namedSecret(), Value.EMPTY_OBJECT),
                             """
-                                    AttributeAccessContext[variables={"region"="arkham"}, pdpSecrets=SECRETS REDACTED, subscriptionSecrets=NO SECRETS]"""),
+                                    AttributeAccessContext[variables={"region"="arkham"}, pdpSecrets={"archiveKey"="REDACTED"}, subscriptionSecrets={}]"""),
                     arguments("access context with subscription secrets", context(Value.EMPTY_OBJECT, namedSecret()),
                             """
-                                    AttributeAccessContext[variables={"region"="arkham"}, pdpSecrets=NO SECRETS, subscriptionSecrets=SECRETS REDACTED]"""),
+                                    AttributeAccessContext[variables={"region"="arkham"}, pdpSecrets={}, subscriptionSecrets={"archiveKey"="REDACTED"}]"""),
                     arguments("PDP data without secrets", new PdpData(VARIABLES, Value.EMPTY_OBJECT), """
-                            PdpData[variables={"region"="arkham"}, secrets=NO SECRETS]"""),
+                            PdpData[variables={"region"="arkham"}, secrets={}]"""),
                     arguments("PDP data with secrets", new PdpData(VARIABLES, namedSecret()), """
-                            PdpData[variables={"region"="arkham"}, secrets=SECRETS REDACTED]"""),
+                            PdpData[variables={"region"="arkham"}, secrets={"archiveKey"="REDACTED"}]"""),
                     arguments("subscription without secrets", subscription(Value.EMPTY_OBJECT), """
                             {"subject"="librarian", "action"="read", "resource"="necronomicon"}"""),
                     arguments("subscription with secrets", subscription(namedSecret()),
                             """
-                                    {"subject"="librarian", "action"="read", "resource"="necronomicon", "secrets"="SECRETS REDACTED"}"""));
+                                    {"subject"="librarian", "action"="read", "resource"="necronomicon", "secrets"={"archiveKey"="REDACTED"}}"""));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("printedForms")
-        @DisplayName("tells only whether there are secrets")
-        void whenPrintedThenOnlyTellsWhetherThereAreSecrets(String description, Object carrier, String expected) {
+        @DisplayName("shows the names of the secrets and never a value")
+        void whenPrintedThenShowsTheNamesOfTheSecretsAndNoValue(String description, Object carrier, String expected) {
             assertThat(carrier).hasToString(expected);
         }
 
@@ -119,9 +119,9 @@ class SecretsInContainingTypesTests {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("carriersWithSecrets")
-        @DisplayName("never shows the name or the value of a secret")
-        void whenCarrierWithSecretsIsPrintedThenNoSecretNameOrValueAppears(String description, Object carrier) {
-            assertThat(carrier.toString()).contains("SECRETS REDACTED").doesNotContain(SECRET_NAME)
+        @DisplayName("never shows the value of a secret")
+        void whenCarrierWithSecretsIsPrintedThenNoSecretValueAppears(String description, Object carrier) {
+            assertThat(carrier.toString()).contains(Secrets.REDACTED).contains(SECRET_NAME)
                     .doesNotContain(SECRET_VALUE);
         }
     }

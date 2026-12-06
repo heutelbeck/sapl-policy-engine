@@ -75,7 +75,7 @@ A single authorization subscription is a JSON object with three required fields 
 - **action** (required): What operation is being attempted. Any JSON value.
 - **resource** (required): What is being accessed. Any JSON value.
 - **environment** (optional): Additional context such as time, location, or IP address. Any JSON value.
-- **secrets** (optional): Sensitive data for Policy Information Points (tokens, API keys, credentials). Any JSON value. Not included in logs or traces.
+- **secrets** (optional): Sensitive data for Policy Information Points (tokens, API keys, credentials). A JSON object, every value sealed for the key of the node with `sapl secrets seal`. Logs and traces show only the names, every value as `REDACTED`. The node answers `400` to secrets that are no object, are partly sealed, cannot be unsealed with its keys, or are in clear text while `allow-unsealed-subscription-secrets` is off. See [The Secrets Field](../2_1_AuthorizationSubscriptions/#the-secrets-field).
 
 For the full subscription format, see [Authorization Subscriptions](../2_1_AuthorizationSubscriptions/).
 
@@ -547,7 +547,7 @@ RSocket connections are persistent. Connection lifetime is bounded by credential
 
 ### Error Handling
 
-All operations return `INDETERMINATE` on unparseable requests, encoding failures, or unknown routes. This matches the HTTP API's fail-safe behavior.
+A request the server cannot read, or one to an unknown route, ends with an `INVALID` error. A subscription whose secrets the node refuses ends with a `REJECTED` error, for the same reasons the HTTP API answers `400`. A decision that fails to evaluate or to encode is `INDETERMINATE`.
 
 ### Comparison
 

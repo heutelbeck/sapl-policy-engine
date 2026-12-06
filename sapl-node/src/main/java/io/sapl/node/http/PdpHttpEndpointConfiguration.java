@@ -46,6 +46,7 @@ import io.sapl.node.http.pdp.MultiDecideAllServlet;
 import io.sapl.node.http.pdp.MultiDecideServlet;
 import io.sapl.node.http.pdp.SseConnectionRegistry;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
+import io.sapl.node.SubscriptionSecretsUnsealing;
 import lombok.val;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -130,50 +131,58 @@ class PdpHttpEndpointConfiguration {
 
     @Bean
     ServletRegistrationBean<DecideOnceServlet> decideOnceServletRegistration(
-            MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper) {
-        return register(new DecideOnceServlet(pdp, authHandler, mapper), "/api/pdp/decide-once",
+            MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper,
+            SubscriptionSecretsUnsealing secretsUnsealing) {
+        return register(new DecideOnceServlet(pdp, authHandler, mapper, secretsUnsealing), "/api/pdp/decide-once",
                 "saplDecideOnceServlet", false);
     }
 
     @Bean
     ServletRegistrationBean<MultiDecideAllOnceServlet> multiDecideAllOnceServletRegistration(
             MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper,
+            SubscriptionSecretsUnsealing secretsUnsealing,
             @Value("${io.sapl.node.max-multi-subscription-count:256}") int maxMultiSubscriptionCount) {
-        return register(new MultiDecideAllOnceServlet(pdp, authHandler, mapper, maxMultiSubscriptionCount),
+        return register(
+                new MultiDecideAllOnceServlet(pdp, authHandler, mapper, secretsUnsealing, maxMultiSubscriptionCount),
                 "/api/pdp/multi-decide-all-once", "saplMultiDecideAllOnceServlet", false);
     }
 
     @Bean
     ServletRegistrationBean<DecideStreamServlet> decideStreamServletRegistration(
             MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper,
-            SseExecutors sseExecutors, SseConnectionRegistry sseConnectionRegistry,
+            SubscriptionSecretsUnsealing secretsUnsealing, SseExecutors sseExecutors,
+            SseConnectionRegistry sseConnectionRegistry,
             @Value("${io.sapl.node.keep-alive:15}") long keepAliveSeconds) {
         return register(
-                new DecideStreamServlet(pdp, authHandler, mapper, Duration.ofSeconds(keepAliveSeconds),
-                        sseExecutors.keepAliveScheduler(), sseExecutors.streamPumpExecutor(), sseConnectionRegistry),
+                new DecideStreamServlet(pdp, authHandler, mapper, secretsUnsealing,
+                        Duration.ofSeconds(keepAliveSeconds), sseExecutors.keepAliveScheduler(),
+                        sseExecutors.streamPumpExecutor(), sseConnectionRegistry),
                 "/api/pdp/decide", "saplDecideStreamServlet", true);
     }
 
     @Bean
     ServletRegistrationBean<MultiDecideServlet> multiDecideServletRegistration(
             MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper,
-            SseExecutors sseExecutors, SseConnectionRegistry sseConnectionRegistry,
-            @Value("${io.sapl.node.keep-alive:15}") long keepAliveSeconds,
+            SubscriptionSecretsUnsealing secretsUnsealing, SseExecutors sseExecutors,
+            SseConnectionRegistry sseConnectionRegistry, @Value("${io.sapl.node.keep-alive:15}") long keepAliveSeconds,
             @Value("${io.sapl.node.max-multi-subscription-count:256}") int maxMultiSubscriptionCount) {
-        return register(new MultiDecideServlet(pdp, authHandler, mapper, Duration.ofSeconds(keepAliveSeconds),
-                sseExecutors.keepAliveScheduler(), sseExecutors.streamPumpExecutor(), sseConnectionRegistry,
-                maxMultiSubscriptionCount), "/api/pdp/multi-decide", "saplMultiDecideServlet", true);
+        return register(new MultiDecideServlet(pdp, authHandler, mapper, secretsUnsealing,
+                Duration.ofSeconds(keepAliveSeconds), sseExecutors.keepAliveScheduler(),
+                sseExecutors.streamPumpExecutor(), sseConnectionRegistry, maxMultiSubscriptionCount),
+                "/api/pdp/multi-decide", "saplMultiDecideServlet", true);
     }
 
     @Bean
     ServletRegistrationBean<MultiDecideAllServlet> multiDecideAllServletRegistration(
             MultiplexingBlockingPolicyDecisionPoint pdp, HttpAuthHandler authHandler, JsonMapper mapper,
-            SseExecutors sseExecutors, SseConnectionRegistry sseConnectionRegistry,
-            @Value("${io.sapl.node.keep-alive:15}") long keepAliveSeconds,
+            SubscriptionSecretsUnsealing secretsUnsealing, SseExecutors sseExecutors,
+            SseConnectionRegistry sseConnectionRegistry, @Value("${io.sapl.node.keep-alive:15}") long keepAliveSeconds,
             @Value("${io.sapl.node.max-multi-subscription-count:256}") int maxMultiSubscriptionCount) {
-        return register(new MultiDecideAllServlet(pdp, authHandler, mapper, Duration.ofSeconds(keepAliveSeconds),
-                sseExecutors.keepAliveScheduler(), sseExecutors.streamPumpExecutor(), sseConnectionRegistry,
-                maxMultiSubscriptionCount), "/api/pdp/multi-decide-all", "saplMultiDecideAllServlet", true);
+        return register(
+                new MultiDecideAllServlet(pdp, authHandler, mapper, secretsUnsealing,
+                        Duration.ofSeconds(keepAliveSeconds), sseExecutors.keepAliveScheduler(),
+                        sseExecutors.streamPumpExecutor(), sseConnectionRegistry, maxMultiSubscriptionCount),
+                "/api/pdp/multi-decide-all", "saplMultiDecideAllServlet", true);
     }
 
     private static <T extends Servlet> ServletRegistrationBean<T> register(T servlet, String urlPattern,

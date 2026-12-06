@@ -20,25 +20,31 @@ package io.sapl.api.model;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.val;
 
 /**
  * Named secrets for policy information points, such as credentials. Policies
  * never see them.
  * <p>
- * The printed form never shows a secret or its name. It only tells whether
- * there are any. The secrets are read with {@link #expose()}.
+ * The printed form shows the names and the nesting of the secrets and never a
+ * value: every value, also a sealed one, is {@value #REDACTED}. The secrets
+ * are read with {@link #expose()}.
  */
 @EqualsAndHashCode
 @RequiredArgsConstructor
 public final class Secrets {
 
-    private static final String NO_SECRETS       = "NO SECRETS";
-    private static final String SECRETS_REDACTED = "SECRETS REDACTED";
+    /**
+     * What stands for every value in the redacted form.
+     */
+    public static final String REDACTED = "REDACTED";
 
     /**
      * No secrets.
      */
     public static final Secrets NONE = new Secrets(Value.EMPTY_OBJECT);
+
+    private static final Value REDACTED_VALUE = Value.of(REDACTED);
 
     private final @NonNull ObjectValue secretsByName;
 
@@ -60,8 +66,36 @@ public final class Secrets {
         return secretsByName;
     }
 
+    /**
+     * The secrets for logs and audits: their names and nesting with every value
+     * replaced by {@value #REDACTED}.
+     *
+     * @return the redacted secrets
+     */
+    public ObjectValue redacted() {
+        return redactedObject(secretsByName);
+    }
+
     @Override
     public String toString() {
-        return isEmpty() ? NO_SECRETS : SECRETS_REDACTED;
+        return redacted().toString();
+    }
+
+    private static ObjectValue redactedObject(ObjectValue object) {
+        val redacted = ObjectValue.builder();
+        object.forEach((name, value) -> redacted.put(name, redactedValue(value)));
+        return redacted.build();
+    }
+
+    private static Value redactedValue(Value value) {
+        return switch (value) {
+        case ObjectValue object -> redactedObject(object);
+        case ArrayValue array   -> {
+            val redacted = ArrayValue.builder();
+            array.forEach(element -> redacted.add(redactedValue(element)));
+            yield redacted.build();
+        }
+        default                 -> REDACTED_VALUE;
+        };
     }
 }

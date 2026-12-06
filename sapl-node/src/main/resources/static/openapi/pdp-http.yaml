@@ -160,7 +160,9 @@ components:
 
   responses:
     MalformedSubscription:
-      description: Request body is not a valid subscription JSON document
+      description: |
+        The request body is no valid subscription, or the node refuses its
+        secrets.
     Unauthorized:
       description: Authentication required or invalid credentials
 
@@ -191,9 +193,16 @@ components:
           type: object
           description: |
             Optional object of named secrets, such as credentials, for the policy
-            information points. Policies cannot read them, and they never appear in
-            decisions or logs. They travel as plain JSON, so only TLS protects them in
-            transit. A value that is not an object is refused with `400`.
+            information points. Policies cannot read them. Seal them for the key of
+            the node with `sapl secrets seal`: every value becomes an `ENC[...]`
+            token, names and nesting stay readable. The node unseals them before
+            the PDP decides. Logs show only the names, every value as `REDACTED`.
+
+            The node refuses with `400` secrets that are not an object, are partly
+            sealed, cannot be unsealed with its keys, or are in clear text while
+            `allow-unsealed-subscription-secrets` is off. Sealing keeps the secrets
+            from being read on the way. Only TLS up to the node keeps the decisions
+            from being forged.
       example:
         subject: "alice"
         action: "read"

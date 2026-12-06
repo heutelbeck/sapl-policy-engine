@@ -32,6 +32,8 @@ import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.sapl.node.SubscriptionSecretsException;
+import io.sapl.node.SubscriptionSecretsUnsealing;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -54,6 +56,7 @@ public class DecideOnceServlet extends AbstractBypassServlet {
     private final MultiplexingBlockingPolicyDecisionPoint pdp;
     private final HttpAuthHandler                         authHandler;
     private final JsonMapper                              mapper;
+    private final SubscriptionSecretsUnsealing            secretsUnsealing;
 
     @Override
     protected void handlePost(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response)
@@ -79,6 +82,14 @@ public class DecideOnceServlet extends AbstractBypassServlet {
             }
             log.debug("Failed to parse authorization subscription: {}", e.getMessage());
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, ERROR_MALFORMED_SUBSCRIPTION);
+            return;
+        }
+
+        try {
+            subscription = secretsUnsealing.unseal(subscription);
+        } catch (SubscriptionSecretsException e) {
+            log.debug("Refused the secrets of a subscription: {}", e.getMessage());
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
             return;
         }
 

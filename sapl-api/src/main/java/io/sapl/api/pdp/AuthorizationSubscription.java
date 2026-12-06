@@ -170,7 +170,7 @@ public record AuthorizationSubscription(
             asObject.put(ENVIRONMENT, environment);
         }
         if (!secrets.isEmpty()) {
-            asObject.put(SECRETS_KEY, Value.of(secrets.toString()));
+            asObject.put(SECRETS_KEY, secrets.redacted());
         }
         return asObject.build().toString();
     }

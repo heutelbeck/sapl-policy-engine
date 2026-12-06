@@ -33,6 +33,7 @@ import io.netty.handler.ssl.SslContextBuilder;
 import io.sapl.node.boot.SaplStartupConfigurationException;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
+import io.sapl.node.SubscriptionSecretsUnsealing;
 import lombok.val;
 
 /**
@@ -114,14 +115,14 @@ public class RSocketPdpServerConfiguration {
             @Value("${io.sapl.node.limits.rsocket.max-streams-per-connection:0}") int maxStreamsPerConnection,
             @Value("${io.sapl.node.limits.rsocket.requests-per-second:0}") int requestsPerSecond,
             MultiplexingBlockingPolicyDecisionPoint blockingPdp, ReactivePolicyDecisionPoint pdp,
-            ObjectProvider<RSocketConnectionAuthenticator> authenticator, ObjectProvider<SslBundles> sslBundles,
-            ObjectProvider<MeterRegistry> meterRegistry) {
+            SubscriptionSecretsUnsealing secretsUnsealing, ObjectProvider<RSocketConnectionAuthenticator> authenticator,
+            ObjectProvider<SslBundles> sslBundles, ObjectProvider<MeterRegistry> meterRegistry) {
         val sslContext = resolveSslContext(sslBundleName, sslBundles.getIfAvailable());
         val limiter    = RSocketLimiter.of(maxConnections, maxStreamsPerConnection, requestsPerSecond,
                 meterRegistry.getIfAvailable());
         return new RSocketPdpServerLifecycle(enabled && pdpApiEnabled, bindAddress, port, socketPath,
-                maxInboundPayloadSize, maxMultiSubscriptionCount, blockingPdp, pdp, authenticator.getIfAvailable(),
-                limiter, sslContext);
+                maxInboundPayloadSize, maxMultiSubscriptionCount, blockingPdp, pdp, secretsUnsealing,
+                authenticator.getIfAvailable(), limiter, sslContext);
     }
 
     private static @Nullable SslContext resolveSslContext(@Nullable String bundleName,

@@ -17,6 +17,8 @@
  */
 package io.sapl.node.http.pdp;
 
+import io.sapl.node.SubscriptionSecretsException;
+import io.sapl.node.SubscriptionSecretsUnsealing;
 import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
@@ -35,21 +37,30 @@ import tools.jackson.databind.json.JsonMapper;
 public final class DecideStreamServlet extends SseStreamServlet<AuthorizationSubscription, AuthorizationDecision> {
 
     private final MultiplexingBlockingPolicyDecisionPoint pdp;
+    private final SubscriptionSecretsUnsealing            secretsUnsealing;
 
     public DecideStreamServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
             JsonMapper mapper,
+            SubscriptionSecretsUnsealing secretsUnsealing,
             Duration keepAliveInterval,
             ScheduledExecutorService keepAliveScheduler,
             ExecutorService pumpExecutor,
             SseConnectionRegistry connectionRegistry) {
         super(authHandler, mapper, keepAliveInterval, keepAliveScheduler, pumpExecutor, connectionRegistry);
-        this.pdp = pdp;
+        this.pdp              = pdp;
+        this.secretsUnsealing = secretsUnsealing;
     }
 
     @Override
     protected Class<AuthorizationSubscription> subscriptionType() {
         return AuthorizationSubscription.class;
+    }
+
+    @Override
+    protected AuthorizationSubscription unsealSecrets(AuthorizationSubscription subscription)
+            throws SubscriptionSecretsException {
+        return secretsUnsealing.unseal(subscription);
     }
 
     @Override

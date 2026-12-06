@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http.pdp;
 
+import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -64,7 +65,7 @@ class DecideOnceServletTests {
         request.setContent("{ \"subject\": ".getBytes(UTF_8));
         val response = new MockHttpServletResponse();
 
-        new DecideOnceServlet(pdp, authHandler, mapper).handlePost(request, response);
+        new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(pdp);
@@ -77,7 +78,7 @@ class DecideOnceServletTests {
         val request  = new MockHttpServletRequest();
         val response = new MockHttpServletResponse();
 
-        new DecideOnceServlet(pdp, authHandler, mapper).handlePost(request, response);
+        new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
         verifyNoInteractions(pdp);
@@ -90,7 +91,7 @@ class DecideOnceServletTests {
         when(oversizedRequest.getInputStream()).thenReturn(new TooLargeInputStream());
         val response = new MockHttpServletResponse();
 
-        new DecideOnceServlet(pdp, authHandler, mapper).handlePost(oversizedRequest, response);
+        new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(oversizedRequest, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
         verifyNoInteractions(pdp);
@@ -105,7 +106,7 @@ class DecideOnceServletTests {
         request.setContent("{\"subject\":\"alice\",\"action\":\"read\",\"resource\":\"doc\"}".getBytes(UTF_8));
         val response = new MockHttpServletResponse();
 
-        new DecideOnceServlet(pdp, authHandler, mapper).handlePost(request, response);
+        new DecideOnceServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS).handlePost(request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentAsString()).contains("INDETERMINATE");

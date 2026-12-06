@@ -37,6 +37,7 @@ import io.rsocket.transport.netty.server.TcpServerTransport;
 import io.sapl.node.boot.SaplStartupConfigurationException;
 import io.sapl.pdp.MultiplexingBlockingPolicyDecisionPoint;
 import io.sapl.reactive.api.pdp.ReactivePolicyDecisionPoint;
+import io.sapl.node.SubscriptionSecretsUnsealing;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -88,6 +89,7 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
     private final int                                      maxMultiSubscriptionCount;
     private final MultiplexingBlockingPolicyDecisionPoint  blockingPdp;
     private final ReactivePolicyDecisionPoint              pdp;
+    private final SubscriptionSecretsUnsealing             secretsUnsealing;
     private final @Nullable RSocketConnectionAuthenticator authenticator;
     // Optional admission limits. When set, the acceptor is wrapped with the
     // configured connection, stream, and rate checks. When null, the raw
@@ -122,7 +124,7 @@ public class RSocketPdpServerLifecycle implements SmartLifecycle {
                 log.warn("RSocket server has no authentication configured");
             }
             log.debug("RSocket max inbound payload size: {} bytes", maxInboundPayloadSize);
-            SocketAcceptor acceptor = new RSocketPdpAcceptor(blockingPdp, pdp, authenticator,
+            SocketAcceptor acceptor = new RSocketPdpAcceptor(blockingPdp, pdp, secretsUnsealing, authenticator,
                     requirePositiveMax(maxMultiSubscriptionCount));
             if (limiter != null) {
                 acceptor = limiter.wrap(acceptor);

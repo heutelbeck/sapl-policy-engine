@@ -41,8 +41,10 @@ import io.netty.buffer.Unpooled;
 import io.rsocket.ConnectionSetupPayload;
 import io.rsocket.Payload;
 import io.rsocket.RSocket;
+import io.rsocket.RSocketErrorException;
 import io.rsocket.SocketAcceptor;
 import io.rsocket.exceptions.InvalidException;
+import io.rsocket.exceptions.RejectedException;
 import io.rsocket.exceptions.RejectedSetupException;
 import io.rsocket.exceptions.UnsupportedSetupException;
 import io.rsocket.util.DefaultPayload;
@@ -50,6 +52,8 @@ import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.StreamingPolicyDecisionPoint;
+import io.sapl.node.SubscriptionSecretsException;
+import io.sapl.node.SubscriptionSecretsUnsealing;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import reactor.core.publisher.Flux;
@@ -111,6 +115,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
     static final String ERROR_IN_ROUTE                            = "Error in {}: {}";
     static final String ERROR_PARSE_MULTI_SUBSCRIPTION_FAILED     = "Failed to parse multi-subscription: {}";
     static final String ERROR_PARSE_SUBSCRIPTION_FAILED           = "Failed to parse subscription: {}";
+    static final String ERROR_SECRETS_REFUSED                     = "Refused the secrets of a subscription: {}";
     static final String ERROR_UNKNOWN_ROUTE                       = "Unknown RSocket route: {}";
     static final String ERROR_UNSUPPORTED_SETUP                   = "RSocket setup names an unsupported data MIME type: {}";
     static final String WARN_EXPIRY_SCHEDULE_REJECTED             = "Could not schedule connection expiry. Disposing the connection now.";
@@ -124,6 +129,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
 
     private final MultiplexingBlockingPolicyDecisionPoint  blockingPdp;
     private final ReactivePolicyDecisionPoint              pdp;
+    private final SubscriptionSecretsUnsealing             secretsUnsealing;
     private final @Nullable RSocketConnectionAuthenticator authenticator;
     private final int                                      maxMultiSubscriptionCount;
 
@@ -134,13 +140,15 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
      * (request-response) calls
      * @param pdp the reactive policy decision point used for streaming
      * (request-stream) calls
+     * @param secretsUnsealing unseals the secrets of arriving subscriptions
      * @param authenticator the connection authenticator, or null for
      * unauthenticated access
      */
     public RSocketPdpAcceptor(MultiplexingBlockingPolicyDecisionPoint blockingPdp,
             ReactivePolicyDecisionPoint pdp,
+            SubscriptionSecretsUnsealing secretsUnsealing,
             @Nullable RSocketConnectionAuthenticator authenticator) {
-        this(blockingPdp, pdp, authenticator, DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT);
+        this(blockingPdp, pdp, secretsUnsealing, authenticator, DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT);
     }
 
     /**
@@ -151,6 +159,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
      * (request-response) calls
      * @param pdp the reactive policy decision point used for streaming
      * (request-stream) calls
+     * @param secretsUnsealing unseals the secrets of arriving subscriptions
      * @param authenticator the connection authenticator, or null for
      * unauthenticated access
      * @param maxMultiSubscriptionCount maximum entries accepted per
@@ -158,10 +167,12 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
      */
     public RSocketPdpAcceptor(MultiplexingBlockingPolicyDecisionPoint blockingPdp,
             ReactivePolicyDecisionPoint pdp,
+            SubscriptionSecretsUnsealing secretsUnsealing,
             @Nullable RSocketConnectionAuthenticator authenticator,
             int maxMultiSubscriptionCount) {
         this.blockingPdp               = blockingPdp;
         this.pdp                       = pdp;
+        this.secretsUnsealing          = secretsUnsealing;
         this.authenticator             = authenticator;
         this.maxMultiSubscriptionCount = requirePositiveMax(maxMultiSubscriptionCount);
     }
@@ -171,9 +182,12 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
      *
      * @param blockingPdp the blocking policy decision point used for unary calls
      * @param pdp the reactive policy decision point used for streaming calls
+     * @param secretsUnsealing unseals the secrets of arriving subscriptions
      */
-    public RSocketPdpAcceptor(MultiplexingBlockingPolicyDecisionPoint blockingPdp, ReactivePolicyDecisionPoint pdp) {
-        this(blockingPdp, pdp, null);
+    public RSocketPdpAcceptor(MultiplexingBlockingPolicyDecisionPoint blockingPdp,
+            ReactivePolicyDecisionPoint pdp,
+            SubscriptionSecretsUnsealing secretsUnsealing) {
+        this(blockingPdp, pdp, secretsUnsealing, null);
     }
 
     @Override
@@ -184,8 +198,8 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
             return Mono.error(new UnsupportedSetupException(ERROR_UNSUPPORTED_DATA_MIME_TYPE));
         }
         if (authenticator == null) {
-            return Mono.just(new PdpRSocket(blockingPdp, pdp, StreamingPolicyDecisionPoint.DEFAULT_PDP_ID,
-                    maxMultiSubscriptionCount, format));
+            return Mono.just(new PdpRSocket(blockingPdp, pdp, secretsUnsealing,
+                    StreamingPolicyDecisionPoint.DEFAULT_PDP_ID, maxMultiSubscriptionCount, format));
         }
         // Offload setup authentication (Argon2 verification, JWT/JWKS decode) onto a
         // virtual thread so the blocking work never runs on the Netty event loop and
@@ -193,7 +207,8 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
         // the decision path's subscribeOn below.
         return authenticator.authenticate(setup).subscribeOn(VIRTUAL_THREAD_SCHEDULER).<RSocket>map(result -> {
             scheduleConnectionExpiry(sendingSocket, result.expiresAt());
-            return new PdpRSocket(blockingPdp, pdp, result.pdpId(), maxMultiSubscriptionCount, format);
+            return new PdpRSocket(blockingPdp, pdp, secretsUnsealing, result.pdpId(), maxMultiSubscriptionCount,
+                    format);
         }).onErrorMap(e -> {
             log.debug("RSocket setup authentication failed: {}", e.getMessage());
             return new RejectedSetupException(ERROR_AUTH_FAILED);
@@ -226,17 +241,20 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
 
         private final MultiplexingBlockingPolicyDecisionPoint blockingPdp;
         private final ReactivePolicyDecisionPoint             pdp;
+        private final SubscriptionSecretsUnsealing            secretsUnsealing;
         private final String                                  pdpId;
         private final int                                     maxMultiSubscriptionCount;
         private final WireFormat                              format;
 
         PdpRSocket(MultiplexingBlockingPolicyDecisionPoint blockingPdp,
                 ReactivePolicyDecisionPoint pdp,
+                SubscriptionSecretsUnsealing secretsUnsealing,
                 String pdpId,
                 int maxMultiSubscriptionCount,
                 WireFormat format) {
             this.blockingPdp               = blockingPdp;
             this.pdp                       = pdp;
+            this.secretsUnsealing          = secretsUnsealing;
             this.pdpId                     = pdpId;
             this.maxMultiSubscriptionCount = maxMultiSubscriptionCount;
             this.format                    = format;
@@ -283,13 +301,14 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
             }
         }
 
-        private Payload handleDecideOnceBlocking(byte[] data) throws InvalidException {
+        private Payload handleDecideOnceBlocking(byte[] data) throws RSocketErrorException {
             final var subscription = parseSubscriptionOrThrow(data);
             val       decision     = blockingPdp.decideOnce(subscription, pdpId);
             return encodeDecision(decision);
         }
 
-        private Payload handleMultiDecideAllOnceBlocking(byte[] data) throws InvalidException, InterruptedException {
+        private Payload handleMultiDecideAllOnceBlocking(byte[] data)
+                throws RSocketErrorException, InterruptedException {
             final var subscription = parseMultiSubscriptionOrThrow(data);
             try (Stream<MultiAuthorizationDecision> stream = blockingPdp.decideAll(subscription, pdpId)) {
                 val decision = stream.awaitNext();
@@ -304,10 +323,9 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
         private Flux<Payload> handleDecide(byte[] data) {
             final io.sapl.api.pdp.AuthorizationSubscription subscription;
             try {
-                subscription = format.readSubscription(data);
-            } catch (IOException e) {
-                log.debug(ERROR_PARSE_SUBSCRIPTION_FAILED, e.getMessage());
-                return Flux.error(new InvalidException(ERROR_BAD_REQUEST));
+                subscription = parseSubscriptionOrThrow(data);
+            } catch (RSocketErrorException e) {
+                return Flux.error(e);
             }
             return pdp.decide(subscription, pdpId).onErrorResume(error -> {
                 log.debug(ERROR_IN_ROUTE, ROUTE_DECIDE, error.getMessage());
@@ -319,7 +337,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
             final io.sapl.api.pdp.MultiAuthorizationSubscription subscription;
             try {
                 subscription = parseMultiSubscriptionOrThrow(data);
-            } catch (InvalidException e) {
+            } catch (RSocketErrorException e) {
                 log.debug(ERROR_PARSE_MULTI_SUBSCRIPTION_FAILED, e.getMessage());
                 return Flux.error(e);
             }
@@ -333,7 +351,7 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
             final io.sapl.api.pdp.MultiAuthorizationSubscription subscription;
             try {
                 subscription = parseMultiSubscriptionOrThrow(data);
-            } catch (InvalidException e) {
+            } catch (RSocketErrorException e) {
                 log.debug(ERROR_PARSE_MULTI_SUBSCRIPTION_FAILED, e.getMessage());
                 return Flux.error(e);
             }
@@ -344,22 +362,28 @@ public class RSocketPdpAcceptor implements SocketAcceptor {
         }
 
         private io.sapl.api.pdp.AuthorizationSubscription parseSubscriptionOrThrow(byte[] data)
-                throws InvalidException {
+                throws RSocketErrorException {
             try {
-                return format.readSubscription(data);
+                return secretsUnsealing.unseal(format.readSubscription(data));
             } catch (IOException e) {
                 log.debug(ERROR_PARSE_SUBSCRIPTION_FAILED, e.getMessage());
                 throw new InvalidException(ERROR_BAD_REQUEST, e);
+            } catch (SubscriptionSecretsException e) {
+                log.debug(ERROR_SECRETS_REFUSED, e.getMessage());
+                throw new RejectedException(e.getMessage(), e);
             }
         }
 
         private io.sapl.api.pdp.MultiAuthorizationSubscription parseMultiSubscriptionOrThrow(byte[] data)
-                throws InvalidException {
+                throws RSocketErrorException {
             try {
-                return format.readMultiSubscription(data, maxMultiSubscriptionCount);
+                return secretsUnsealing.unseal(format.readMultiSubscription(data, maxMultiSubscriptionCount));
             } catch (IOException e) {
                 log.debug(ERROR_PARSE_MULTI_SUBSCRIPTION_FAILED, e.getMessage());
                 throw new InvalidException(ERROR_BAD_REQUEST, e);
+            } catch (SubscriptionSecretsException e) {
+                log.debug(ERROR_SECRETS_REFUSED, e.getMessage());
+                throw new RejectedException(e.getMessage(), e);
             }
         }
 

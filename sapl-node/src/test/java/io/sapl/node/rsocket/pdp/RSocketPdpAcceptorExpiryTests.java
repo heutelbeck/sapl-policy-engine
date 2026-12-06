@@ -32,6 +32,7 @@ import reactor.core.publisher.Sinks;
 
 import java.time.Instant;
 
+import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static io.sapl.node.rsocket.pdp.SetupPayloads.protobufSetup;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.lenient;
@@ -54,7 +55,8 @@ class RSocketPdpAcceptorExpiryTests {
     private RSocket accept(Instant expiresAt) {
         RSocketConnectionAuthenticator authenticator = setup -> Mono
                 .just(new AuthenticationResult("tenant", expiresAt));
-        val                            acceptor      = new RSocketPdpAcceptor(blockingPdp, pdp, authenticator);
+        val                            acceptor      = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS,
+                authenticator);
         val                            sendingSocket = mock(RSocket.class);
         lenient().when(sendingSocket.onClose()).thenReturn(connectionClosed.asMono());
         acceptor.accept(protobufSetup(), sendingSocket).block();

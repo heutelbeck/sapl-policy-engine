@@ -17,6 +17,7 @@
  */
 package io.sapl.node.rsocket.pdp;
 
+import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static io.sapl.node.rsocket.pdp.SetupPayloads.protobufSetup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -102,7 +103,7 @@ class RSocketWireFormatInteroperabilityTests {
     void whenClientConnectsToTheNodeThenItGetsTheDecisionsOfTheNode(String format, UnaryOperator<Builder> configure) {
         stubDecisions();
         node = new RSocketPdpServerLifecycle(true, HOST, port, null, MAX_INBOUND_PAYLOAD, MAX_MULTI_SUBSCRIPTIONS,
-                blockingPdp, pdp, null, null, null);
+                blockingPdp, pdp, NODE_WITHOUT_KEYS, null, null, null);
         node.start();
         client = configure.apply(clientBuilder()).build();
 
@@ -116,7 +117,7 @@ class RSocketWireFormatInteroperabilityTests {
     void whenTheNodeReadsProtobufOnlyThenTheClientFallsBackAndGetsItsDecisions() {
         stubDecisions();
         val setups   = new CopyOnWriteArrayList<String>();
-        val acceptor = new RSocketPdpAcceptor(blockingPdp, pdp);
+        val acceptor = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS);
         protobufOnlyNode = RSocketServer.create((setup, sendingSocket) -> {
                              setups.add(setup.dataMimeType());
                              return acceptor.accept(protobufSetup(), sendingSocket);

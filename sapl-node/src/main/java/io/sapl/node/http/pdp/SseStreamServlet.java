@@ -37,6 +37,7 @@ import jakarta.servlet.AsyncContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.sapl.node.SubscriptionSecretsException;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import tools.jackson.core.JacksonException;
@@ -118,6 +119,15 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
     protected abstract Stream<D> openStream(S subscription, String pdpId);
 
     /**
+     * Unseals the secrets of the parsed subscription.
+     *
+     * @param subscription the parsed subscription
+     * @return the subscription with unsealed secrets
+     * @throws SubscriptionSecretsException if the node refuses the secrets
+     */
+    protected abstract S unsealSecrets(S subscription) throws SubscriptionSecretsException;
+
+    /**
      * Builds an indeterminate / fallback decision for upstream failures.
      *
      * @return the fallback decision value
@@ -173,6 +183,14 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
         if (!acceptSubscription(subscription, response)) {
             return;
         }
+        final S unsealed;
+        try {
+            unsealed = unsealSecrets(subscription);
+        } catch (SubscriptionSecretsException e) {
+            log.debug("Refused the secrets of a subscription: {}", e.getMessage());
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+            return;
+        }
 
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType(CONTENT_TYPE_SSE);
@@ -190,7 +208,7 @@ public abstract class SseStreamServlet<S, D> extends AbstractBypassServlet {
         scheduleConnectionExpiry(connection, tokenExpiresAt);
 
         try {
-            pumpExecutor.submit(() -> pump(connection, subscription, pdpId));
+            pumpExecutor.submit(() -> pump(connection, unsealed, pdpId));
         } catch (RejectedExecutionException e) {
             log.warn("SSE pump rejected by executor for pdpId={}: {}", pdpId, e.getMessage());
             connectionRegistry.unregister(connection);

@@ -1,0 +1,207 @@
+/*
+ * Copyright (C) 2017-2026 Dominic Heutelbeck (dominic@heutelbeck.com)
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.sapl.node;
+
+import static io.sapl.node.SubscriptionSecretsUnsealing.ERROR_SECRETS_NOT_SEALED;
+import static io.sapl.node.SubscriptionSecretsUnsealing.ERROR_SECRETS_NOT_UNSEALABLE;
+import static io.sapl.node.SubscriptionSecretsUnsealing.ERROR_SECRETS_PARTLY_SEALED;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.util.List;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.nimbusds.jose.jwk.OctetKeyPair;
+
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.TextValue;
+import io.sapl.api.model.Value;
+import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.MultiAuthorizationSubscription;
+import io.sapl.secrets.Keyring;
+import io.sapl.secrets.SecretSealing;
+import io.sapl.secrets.ValueSealer;
+import lombok.val;
+
+@DisplayName("Secrets of subscriptions arriving at the node")
+class SubscriptionSecretsUnsealingTests {
+
+    private static final String TOKEN = "Bearer weather-token";
+
+    private static final OctetKeyPair NODE_KEY  = SecretSealing.generateRecipientKey();
+    private static final OctetKeyPair OTHER_KEY = SecretSealing.generateRecipientKey();
+
+    private static final ObjectValue SECRETS = (ObjectValue) Value.ofJson("""
+            {
+              "http": {
+                "weather": {
+                  "headers": { "Authorization": "%s" },
+                  "allowedBaseUrls": [ "https://api.weather.example" ]
+                }
+              },
+              "retries": 3
+            }
+            """.formatted(TOKEN));
+
+    private static SubscriptionSecretsUnsealing node(boolean allowUnsealed) {
+        return new SubscriptionSecretsUnsealing(Keyring.of(NODE_KEY), allowUnsealed);
+    }
+
+    private static AuthorizationSubscription subscription(ObjectValue secrets) {
+        return new AuthorizationSubscription(Value.of("alice"), Value.of("read"), Value.of("forecast"), Value.UNDEFINED,
+                secrets);
+    }
+
+    private static ObjectValue sealedFor(OctetKeyPair key) {
+        return ValueSealer.seal(key.toPublicJWK(), SECRETS);
+    }
+
+    @Nested
+    @DisplayName("sealed secrets")
+    class Sealed {
+
+        @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
+        @ValueSource(booleans = { false, true })
+        @DisplayName("are unsealed for the policy information points, the rest of the subscription unchanged")
+        void whenAllValuesAreSealedForTheNodeThenTheyAreUnsealed(boolean allowUnsealed) throws Exception {
+            val arriving = subscription(sealedFor(NODE_KEY));
+
+            val unsealed = node(allowUnsealed).unseal(arriving);
+
+            assertThat(unsealed).isEqualTo(subscription(SECRETS));
+        }
+
+        static Stream<Arguments> secretsTheNodeCannotUnseal() {
+            val sealed   = sealedFor(NODE_KEY);
+            val tampered = ObjectValue.builder().putAll(sealed).put("retries", Value.of(tamperedToken(sealed))).build();
+            return Stream.of(arguments("sealed for another PDP", sealedFor(OTHER_KEY)),
+                    arguments("a token that was changed on the way", tampered),
+                    arguments("a value shaped like a token that is none",
+                            ObjectValue.builder().put("token", Value.of("ENC[not-a-token]")).build()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("secretsTheNodeCannotUnseal")
+        @DisplayName("that the node cannot unseal are refused, also when unsealed secrets are allowed")
+        void whenTheNodeCannotUnsealTheSecretsThenTheSubscriptionIsRefused(String description, ObjectValue secrets) {
+            val arriving = subscription(secrets);
+
+            assertThatThrownBy(() -> node(true).unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
+                    .hasMessage(ERROR_SECRETS_NOT_UNSEALABLE);
+        }
+
+        @Test
+        @DisplayName("are refused by a node without keys")
+        void whenTheNodeHasNoKeysThenSealedSecretsAreRefused() {
+            val withoutKeys = new SubscriptionSecretsUnsealing(Keyring.of(List.of()), false);
+            val arriving    = subscription(sealedFor(NODE_KEY));
+
+            assertThatThrownBy(() -> withoutKeys.unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
+                    .hasMessage(ERROR_SECRETS_NOT_UNSEALABLE);
+        }
+
+        /** Changes the first character of the ciphertext, the fourth part of the compact JWE. */
+        private static String tamperedToken(ObjectValue sealed) {
+            val token      = ((TextValue) sealed.get("retries")).value();
+            val ciphertext = token.indexOf('.', token.indexOf('.', token.indexOf('.') + 1) + 1) + 1;
+            val flip       = token.charAt(ciphertext) == 'A' ? 'B' : 'A';
+            return token.substring(0, ciphertext) + flip + token.substring(ciphertext + 1);
+        }
+    }
+
+    @Nested
+    @DisplayName("secrets in clear text")
+    class ClearText {
+
+        @Test
+        @DisplayName("are refused unless the node allows them")
+        void whenSecretsAreNotSealedThenTheSubscriptionIsRefused() {
+            val arriving = subscription(SECRETS);
+
+            assertThatThrownBy(() -> node(false).unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
+                    .hasMessage(ERROR_SECRETS_NOT_SEALED);
+        }
+
+        @Test
+        @DisplayName("pass unchanged when the node allows them")
+        void whenUnsealedSecretsAreAllowedThenTheyPassUnchanged() throws Exception {
+            val arriving = subscription(SECRETS);
+
+            assertThat(node(true).unseal(arriving)).isEqualTo(arriving);
+        }
+
+        @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
+        @ValueSource(booleans = { false, true })
+        @DisplayName("mixed with sealed values are always refused")
+        void whenSecretsArePartlySealedThenTheSubscriptionIsRefused(boolean allowUnsealed) {
+            val partly   = ObjectValue.builder().putAll(sealedFor(NODE_KEY)).put("retries", Value.of(3)).build();
+            val arriving = subscription(partly);
+
+            assertThatThrownBy(() -> node(allowUnsealed).unseal(arriving))
+                    .isInstanceOf(SubscriptionSecretsException.class).hasMessage(ERROR_SECRETS_PARTLY_SEALED);
+        }
+    }
+
+    @ParameterizedTest(name = "unsealed subscription secrets allowed: {0}")
+    @ValueSource(booleans = { false, true })
+    @DisplayName("a subscription without secrets passes unchanged")
+    void whenTheSubscriptionHasNoSecretsThenItPassesUnchanged(boolean allowUnsealed) throws Exception {
+        val arriving = subscription(Value.EMPTY_OBJECT);
+
+        assertThat(node(allowUnsealed).unseal(arriving)).isSameAs(arriving);
+    }
+
+    @Nested
+    @DisplayName("multi subscriptions")
+    class Multi {
+
+        @Test
+        @DisplayName("have the secrets of every subscription unsealed")
+        void whenEverySubscriptionIsSealedThenAllAreUnsealed() throws Exception {
+            val arriving = new MultiAuthorizationSubscription()
+                    .addSubscription("sealed", subscription(sealedFor(NODE_KEY)))
+                    .addSubscription("none", subscription(Value.EMPTY_OBJECT));
+
+            val unsealed = node(false).unseal(arriving);
+
+            assertThat(unsealed)
+                    .isEqualTo(new MultiAuthorizationSubscription().addSubscription("sealed", subscription(SECRETS))
+                            .addSubscription("none", subscription(Value.EMPTY_OBJECT)));
+        }
+
+        @Test
+        @DisplayName("are refused as a whole when the secrets of one subscription are refused")
+        void whenOneSubscriptionIsRefusedThenTheWholeMultiSubscriptionIsRefused() {
+            val arriving = new MultiAuthorizationSubscription()
+                    .addSubscription("sealed", subscription(sealedFor(NODE_KEY)))
+                    .addSubscription("clear", subscription(SECRETS));
+
+            assertThatThrownBy(() -> node(false).unseal(arriving)).isInstanceOf(SubscriptionSecretsException.class)
+                    .hasMessage(ERROR_SECRETS_NOT_SEALED);
+        }
+    }
+}

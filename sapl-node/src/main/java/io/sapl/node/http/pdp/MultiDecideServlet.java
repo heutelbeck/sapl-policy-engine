@@ -17,6 +17,8 @@
  */
 package io.sapl.node.http.pdp;
 
+import io.sapl.node.SubscriptionSecretsException;
+import io.sapl.node.SubscriptionSecretsUnsealing;
 import static io.sapl.node.MultiSubscriptionLimits.DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT;
 import static io.sapl.node.MultiSubscriptionLimits.exceededMessage;
 import static io.sapl.node.MultiSubscriptionLimits.exceedsMaxCount;
@@ -44,6 +46,7 @@ public final class MultiDecideServlet
         extends SseStreamServlet<MultiAuthorizationSubscription, IdentifiableAuthorizationDecision> {
 
     private final MultiplexingBlockingPolicyDecisionPoint pdp;
+    private final SubscriptionSecretsUnsealing            secretsUnsealing;
     private final int                                     maxMultiSubscriptionCount;
 
     /**
@@ -52,6 +55,7 @@ public final class MultiDecideServlet
      * @param pdp the blocking PDP
      * @param authHandler the HTTP authentication handler
      * @param mapper the JSON mapper
+     * @param secretsUnsealing unseals the secrets of arriving subscriptions
      * @param keepAliveInterval the SSE keep-alive interval
      * @param keepAliveScheduler scheduler for keep-alive frames
      * @param pumpExecutor executor for stream pumps
@@ -60,12 +64,13 @@ public final class MultiDecideServlet
     public MultiDecideServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
             JsonMapper mapper,
+            SubscriptionSecretsUnsealing secretsUnsealing,
             Duration keepAliveInterval,
             ScheduledExecutorService keepAliveScheduler,
             ExecutorService pumpExecutor,
             SseConnectionRegistry connectionRegistry) {
-        this(pdp, authHandler, mapper, keepAliveInterval, keepAliveScheduler, pumpExecutor, connectionRegistry,
-                DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT);
+        this(pdp, authHandler, mapper, secretsUnsealing, keepAliveInterval, keepAliveScheduler, pumpExecutor,
+                connectionRegistry, DEFAULT_MAX_MULTI_SUBSCRIPTION_COUNT);
     }
 
     /**
@@ -74,6 +79,7 @@ public final class MultiDecideServlet
      * @param pdp the blocking PDP
      * @param authHandler the HTTP authentication handler
      * @param mapper the JSON mapper
+     * @param secretsUnsealing unseals the secrets of arriving subscriptions
      * @param keepAliveInterval the SSE keep-alive interval
      * @param keepAliveScheduler scheduler for keep-alive frames
      * @param pumpExecutor executor for stream pumps
@@ -84,6 +90,7 @@ public final class MultiDecideServlet
     public MultiDecideServlet(MultiplexingBlockingPolicyDecisionPoint pdp,
             HttpAuthHandler authHandler,
             JsonMapper mapper,
+            SubscriptionSecretsUnsealing secretsUnsealing,
             Duration keepAliveInterval,
             ScheduledExecutorService keepAliveScheduler,
             ExecutorService pumpExecutor,
@@ -91,12 +98,19 @@ public final class MultiDecideServlet
             int maxMultiSubscriptionCount) {
         super(authHandler, mapper, keepAliveInterval, keepAliveScheduler, pumpExecutor, connectionRegistry);
         this.pdp                       = pdp;
+        this.secretsUnsealing          = secretsUnsealing;
         this.maxMultiSubscriptionCount = requirePositiveMax(maxMultiSubscriptionCount);
     }
 
     @Override
     protected Class<MultiAuthorizationSubscription> subscriptionType() {
         return MultiAuthorizationSubscription.class;
+    }
+
+    @Override
+    protected MultiAuthorizationSubscription unsealSecrets(MultiAuthorizationSubscription subscription)
+            throws SubscriptionSecretsException {
+        return secretsUnsealing.unseal(subscription);
     }
 
     @Override

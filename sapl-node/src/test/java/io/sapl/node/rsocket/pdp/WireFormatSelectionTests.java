@@ -17,6 +17,7 @@
  */
 package io.sapl.node.rsocket.pdp;
 
+import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -86,7 +87,7 @@ class WireFormatSelectionTests {
         lenient().when(blockingPdp.decideOnce(any(), any())).thenReturn(AuthorizationDecision.DENY);
         lenient().when(pdp.decide(any(AuthorizationSubscription.class), any()))
                 .thenReturn(Flux.just(AuthorizationDecision.PERMIT, AuthorizationDecision.DENY));
-        server = RSocketServer.create(new RSocketPdpAcceptor(blockingPdp, pdp))
+        server = RSocketServer.create(new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS))
                 .interceptors(registry -> registry.forConnection(new UnsupportedSetupInterceptor()))
                 .bindNow(TcpServerTransport.create(port));
     }

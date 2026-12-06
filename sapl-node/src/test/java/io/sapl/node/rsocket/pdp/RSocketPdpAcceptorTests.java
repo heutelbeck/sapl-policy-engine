@@ -17,6 +17,7 @@
  */
 package io.sapl.node.rsocket.pdp;
 
+import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static io.sapl.node.rsocket.pdp.SetupPayloads.protobufSetup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -76,7 +77,7 @@ class RSocketPdpAcceptorTests {
             when(blockingPdp.decideOnce(any(), any())).thenReturn(AuthorizationDecision.PERMIT);
             val pdp = mock(ReactivePolicyDecisionPoint.class);
 
-            val acceptor = new RSocketPdpAcceptor(blockingPdp, pdp, setup -> {
+            val acceptor = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS, setup -> {
                 val metadata = setup.metadata();
                 if (metadata.readableBytes() == 0) {
                     return Mono.error(new RuntimeException("No credentials"));
@@ -145,7 +146,7 @@ class RSocketPdpAcceptorTests {
         val blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
         val authThread  = new AtomicReference<Thread>();
-        val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, setup -> Mono.fromCallable(() -> {
+        val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS, setup -> Mono.fromCallable(() -> {
                             authThread.set(Thread.currentThread());
                             return new AuthenticationResult("tenant-1", null);
                         }));
@@ -187,7 +188,7 @@ class RSocketPdpAcceptorTests {
     void whenRequestStreamMultiSubscriptionCountExceedsLimitThenInvalidErrorAndPdpNotCalled() throws IOException {
         val blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
-        val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, null, 1);
+        val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS, null, 1);
         val rsocket     = acceptor.accept(protobufSetup(), mock(RSocket.class)).block();
         val payload     = createMultiDecidePayload();
 
@@ -213,7 +214,7 @@ class RSocketPdpAcceptorTests {
             when(pdp.decide(any(AuthorizationSubscription.class), any()))
                     .thenReturn(Flux.just(AuthorizationDecision.PERMIT, AuthorizationDecision.DENY));
 
-            val acceptor = new RSocketPdpAcceptor(blockingPdp, pdp);
+            val acceptor = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS);
             server = RSocketServer.create(acceptor).bindNow(TcpServerTransport.create(port));
         }
 
@@ -300,7 +301,7 @@ class RSocketPdpAcceptorTests {
     private static RSocket rsocketWithoutAuthenticator() {
         val blockingPdp = mock(MultiplexingBlockingPolicyDecisionPoint.class);
         val pdp         = mock(ReactivePolicyDecisionPoint.class);
-        val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp);
+        val acceptor    = new RSocketPdpAcceptor(blockingPdp, pdp, NODE_WITHOUT_KEYS);
         return acceptor.accept(protobufSetup(), mock(RSocket.class)).block();
     }
 

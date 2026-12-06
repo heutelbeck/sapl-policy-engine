@@ -17,6 +17,7 @@
  */
 package io.sapl.node.http.pdp;
 
+import static io.sapl.node.SubscriptionSecretsFixtures.NODE_WITHOUT_KEYS;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -111,6 +112,11 @@ class SseStreamServletTests {
             protected Stream<AuthorizationDecision> openStream(AuthorizationSubscription subscription, String pdpId) {
                 // never reached, the pump is rejected before it runs
                 return null;
+            }
+
+            @Override
+            protected AuthorizationSubscription unsealSecrets(AuthorizationSubscription subscription) {
+                return subscription;
             }
 
             @Override
@@ -214,6 +220,11 @@ class SseStreamServletTests {
                 }
 
                 @Override
+                protected AuthorizationSubscription unsealSecrets(AuthorizationSubscription subscription) {
+                    return subscription;
+                }
+
+                @Override
                 protected AuthorizationDecision indeterminate() {
                     return AuthorizationDecision.INDETERMINATE;
                 }
@@ -269,8 +280,8 @@ class SseStreamServletTests {
                 """.getBytes(UTF_8);
         when(request.getInputStream()).thenReturn(new DelegatingServletInputStream(new ByteArrayInputStream(body)));
         val response = new MockHttpServletResponse();
-        val servlet  = new MultiDecideServlet(pdp, authHandler, mapper, Duration.ofSeconds(15), keepAliveScheduler,
-                pumpExecutor, connectionRegistry, 1);
+        val servlet  = new MultiDecideServlet(pdp, authHandler, mapper, NODE_WITHOUT_KEYS, Duration.ofSeconds(15),
+                keepAliveScheduler, pumpExecutor, connectionRegistry, 1);
 
         servlet.handlePost(request, response);
 
@@ -341,6 +352,11 @@ class SseStreamServletTests {
                 protected Stream<AuthorizationDecision> openStream(AuthorizationSubscription subscription,
                         String pdpId) {
                     return stream;
+                }
+
+                @Override
+                protected AuthorizationSubscription unsealSecrets(AuthorizationSubscription subscription) {
+                    return subscription;
                 }
 
                 @Override
@@ -456,6 +472,11 @@ class SseStreamServletTests {
             }
 
             @Override
+            protected AuthorizationSubscription unsealSecrets(AuthorizationSubscription subscription) {
+                return subscription;
+            }
+
+            @Override
             protected AuthorizationDecision indeterminate() {
                 return AuthorizationDecision.INDETERMINATE;
             }
@@ -512,6 +533,11 @@ class SseStreamServletTests {
                 protected Stream<AuthorizationDecision> openStream(AuthorizationSubscription subscription,
                         String pdpId) {
                     return stream;
+                }
+
+                @Override
+                protected AuthorizationSubscription unsealSecrets(AuthorizationSubscription subscription) {
+                    return subscription;
                 }
 
                 @Override
