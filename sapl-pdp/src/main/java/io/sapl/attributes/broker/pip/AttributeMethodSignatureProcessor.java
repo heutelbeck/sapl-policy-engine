@@ -320,18 +320,18 @@ public class AttributeMethodSignatureProcessor {
 
         paramIndex = addContextParameters(methodParameters, paramIndex, config, invocation);
 
-        val fixedParamsResult = addFixedParameters(methodParameters, paramIndex, config,
+        val fixedParamsError = addFixedParameters(methodParameters, paramIndex, config,
                 invocation.attributeName().full(), arguments);
-        if (fixedParamsResult instanceof Value errorValue) {
-            return errorValue;
+        if (fixedParamsError != null) {
+            return fixedParamsError;
         }
-        paramIndex = (Integer) fixedParamsResult;
+        paramIndex += config.minArgCount;
 
         if (config.hasVarArgs) {
-            val varArgsResult = addVarArgsParameters(methodParameters, paramIndex, config,
+            val varArgsError = addVarArgsParameters(methodParameters, paramIndex, config,
                     invocation.attributeName().full(), arguments);
-            if (varArgsResult instanceof Value errorValue) {
-                return errorValue;
+            if (varArgsError != null) {
+                return varArgsError;
             }
         }
 
@@ -349,7 +349,7 @@ public class AttributeMethodSignatureProcessor {
         return paramIndex;
     }
 
-    private static Object addFixedParameters(Object[] methodParameters, int startIndex, InvocationConfig config,
+    private static Value addFixedParameters(Object[] methodParameters, int startIndex, InvocationConfig config,
             String attributeName, Value[] arguments) {
         int paramIndex = startIndex;
         for (int i = 0; i < config.minArgCount; i++) {
@@ -363,10 +363,10 @@ public class AttributeMethodSignatureProcessor {
 
             methodParameters[paramIndex++] = argument;
         }
-        return paramIndex;
+        return null;
     }
 
-    private static Object addVarArgsParameters(Object[] methodParameters, int paramIndex, InvocationConfig config,
+    private static Value addVarArgsParameters(Object[] methodParameters, int paramIndex, InvocationConfig config,
             String attributeName, Value[] arguments) {
         val varArgsCount = arguments.length - config.minArgCount;
         val varArgsArray = Array.newInstance(config.varArgsParameterType, varArgsCount);
@@ -382,7 +382,7 @@ public class AttributeMethodSignatureProcessor {
         }
 
         methodParameters[paramIndex] = varArgsArray;
-        return paramIndex;
+        return null;
     }
 
     @SuppressWarnings("unchecked")
