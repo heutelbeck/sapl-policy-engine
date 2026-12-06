@@ -17,17 +17,18 @@
  */
 package io.sapl.api.model;
 
-import io.sapl.api.SaplVersion;
-import lombok.NonNull;
-import lombok.experimental.Delegate;
-import lombok.val;
-import org.jetbrains.annotations.NotNull;
-
 import java.io.Serial;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
+
+import org.jetbrains.annotations.NotNull;
+
+import io.sapl.api.SaplVersion;
+import lombok.NonNull;
+import lombok.experimental.Delegate;
+import lombok.val;
 
 /**
  * Array value implementing List semantics. The underlying list is immutable.
@@ -73,10 +74,20 @@ public final class ArrayValue implements Value, List<Value> {
     // Lazily cached hashCode. Safe because the backing list is immutable. Mirrors String's cache pattern.
     private int hash;
 
+    /**
+     * Creates an array of the given elements. The list is copied.
+     *
+     * @param elements the elements
+     */
     public ArrayValue(@NonNull List<Value> elements) {
         this.value = List.copyOf(elements);
     }
 
+    /**
+     * Creates an array of the given elements. The array is copied.
+     *
+     * @param elements the elements
+     */
     public ArrayValue(@NonNull Value[] elements) {
         this(List.of(elements));
     }
@@ -191,10 +202,12 @@ public final class ArrayValue implements Value, List<Value> {
 
     @Override
     public boolean equals(Object that) {
-        if (this == that)
+        if (this == that) {
             return true;
-        if (!(that instanceof List<?> thatList))
+        }
+        if (!(that instanceof List<?> thatList)) {
             return false;
+        }
         return value.equals(thatList);
     }
 
@@ -291,10 +304,12 @@ public final class ArrayValue implements Value, List<Value> {
      * the other is empty
      */
     public ArrayValue append(ArrayValue other) {
-        if (this.isEmpty())
+        if (this.isEmpty()) {
             return other;
-        if (other.isEmpty())
+        }
+        if (other.isEmpty()) {
             return this;
+        }
         return builder().addAll(this).addAll(other).build();
     }
 

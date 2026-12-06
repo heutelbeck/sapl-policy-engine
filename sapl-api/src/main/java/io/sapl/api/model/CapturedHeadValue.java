@@ -18,7 +18,6 @@
 package io.sapl.api.model;
 
 import io.sapl.api.attributes.AttributeFinderInvocation;
-
 import lombok.NonNull;
 
 /**

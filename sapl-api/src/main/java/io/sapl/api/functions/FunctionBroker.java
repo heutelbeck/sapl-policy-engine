@@ -21,15 +21,27 @@ import java.util.List;
 
 import io.sapl.api.model.Value;
 
+/**
+ * Holds the function libraries of a PDP and evaluates the function calls of
+ * policies.
+ */
 public interface FunctionBroker {
 
     /**
      * Loads a function library from the supplied instance. The
      * instance's class must be annotated with {@link FunctionLibrary}.
      * All methods annotated as functions are registered.
+     *
+     * @param libraryInstance the instance of the function library
      */
     void load(Object libraryInstance);
 
+    /**
+     * Evaluates a function call.
+     *
+     * @param invocation the call of the function
+     * @return the result of the call
+     */
     Value evaluateFunction(FunctionInvocation invocation);
 
     /**
@@ -46,5 +58,10 @@ public interface FunctionBroker {
         return false;
     }
 
+    /**
+     * Lists the classes of the loaded function libraries.
+     *
+     * @return the classes of the loaded function libraries
+     */
     List<Class<?>> getRegisteredLibraries();
 }

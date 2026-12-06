@@ -17,18 +17,17 @@
  */
 package io.sapl.api.proto;
 
+import static com.google.protobuf.WireFormat.WIRETYPE_LENGTH_DELIMITED;
+import static com.google.protobuf.WireFormat.getTagFieldNumber;
+
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.Set;
 
-import static com.google.protobuf.WireFormat.WIRETYPE_LENGTH_DELIMITED;
-import static com.google.protobuf.WireFormat.getTagFieldNumber;
-
 import com.google.protobuf.CodedInputStream;
 import com.google.protobuf.CodedOutputStream;
 
-import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.BooleanValue;
 import io.sapl.api.model.ErrorValue;
@@ -39,6 +38,7 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
+import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import io.sapl.api.pdp.Decision;
@@ -129,6 +129,9 @@ public class SaplProtobufCodec {
 
     // MultiAuthorizationDecision field numbers
     private static final int MULTI_DEC_DECISIONS = 1;
+
+    private static final AuthorizationSubscription EMPTY_SUBSCRIPTION = new AuthorizationSubscription(Value.UNDEFINED,
+            Value.UNDEFINED, Value.UNDEFINED, Value.UNDEFINED, Value.EMPTY_OBJECT);
 
     /**
      * Serializes a Value to protobuf bytes.
@@ -306,17 +309,17 @@ public class SaplProtobufCodec {
 
     private static void writeValueFields(Value value, CodedOutputStream output) throws IOException {
         switch (value) {
-        case NullValue ignored         -> {
+        case NullValue ignored              -> {
             output.writeTag(VALUE_NULL, WIRETYPE_LENGTH_DELIMITED);
             output.writeUInt32NoTag(0); // empty message
         }
-        case BooleanValue(boolean b)   -> output.writeBool(VALUE_BOOL, b);
-        case NumberValue(BigDecimal n) -> output.writeString(VALUE_NUMBER, numberText(n));
-        case TextValue(String s)       -> output.writeString(VALUE_TEXT, s);
-        case ArrayValue arr            -> writeArrayValue(arr, output);
-        case ObjectValue obj           -> writeObjectValue(obj, output);
-        case UndefinedValue ignored    -> output.writeBool(VALUE_UNDEFINED, true);
-        case ErrorValue err            -> writeErrorValue(err, output);
+        case BooleanValue(boolean flag)     -> output.writeBool(VALUE_BOOL, flag);
+        case NumberValue(BigDecimal number) -> output.writeString(VALUE_NUMBER, numberText(number));
+        case TextValue(String text)         -> output.writeString(VALUE_TEXT, text);
+        case ArrayValue array               -> writeArrayValue(array, output);
+        case ObjectValue object             -> writeObjectValue(object, output);
+        case UndefinedValue ignored         -> output.writeBool(VALUE_UNDEFINED, true);
+        case ErrorValue error               -> writeErrorValue(error, output);
         }
     }
 
@@ -330,10 +333,10 @@ public class SaplProtobufCodec {
         writeArrayValueField(VALUE_ARRAY, array, output);
     }
 
-    private static void writeObjectValue(ObjectValue obj, CodedOutputStream output) throws IOException {
+    private static void writeObjectValue(ObjectValue object, CodedOutputStream output) throws IOException {
         output.writeTag(VALUE_OBJECT, WIRETYPE_LENGTH_DELIMITED);
-        output.writeUInt32NoTag(computeObjectValueContentSize(obj));
-        for (val entry : obj.entrySet()) {
+        output.writeUInt32NoTag(computeObjectValueContentSize(object));
+        for (val entry : object.entrySet()) {
             writeMapEntry(entry.getKey(), entry.getValue(), output);
         }
     }
@@ -359,25 +362,25 @@ public class SaplProtobufCodec {
 
     private static int computeValueSize(Value value) {
         return switch (value) {
-        case NullValue ignored         -> 1 + 1; // tag + 0 length
-        case BooleanValue ignored      -> 1 + 1; // tag + bool
-        case NumberValue(BigDecimal n) -> CodedOutputStream.computeStringSize(VALUE_NUMBER, numberText(n));
-        case TextValue(String s)       -> CodedOutputStream.computeStringSize(VALUE_TEXT, s);
-        case ArrayValue arr            -> {
+        case NullValue ignored              -> 1 + 1; // tag + 0 length
+        case BooleanValue ignored           -> 1 + 1; // tag + bool
+        case NumberValue(BigDecimal number) -> CodedOutputStream.computeStringSize(VALUE_NUMBER, numberText(number));
+        case TextValue(String text)         -> CodedOutputStream.computeStringSize(VALUE_TEXT, text);
+        case ArrayValue array               -> {
             // Compute the content size once. Sizing twice per level is exponential in the
             // value's depth.
-            val content = computeArrayValueContentSize(arr);
+            val content = computeArrayValueContentSize(array);
             yield 1 + CodedOutputStream.computeUInt32SizeNoTag(content) + content;
         }
-        case ObjectValue obj           -> {
-            val content = computeObjectValueContentSize(obj);
+        case ObjectValue object             -> {
+            val content = computeObjectValueContentSize(object);
             yield 1 + CodedOutputStream.computeUInt32SizeNoTag(content) + content;
         }
-        case UndefinedValue ignored    -> 1 + 1; // tag + bool
-        case ErrorValue err            -> 1
+        case UndefinedValue ignored         -> 1 + 1; // tag + bool
+        case ErrorValue error               -> 1
                 + CodedOutputStream
-                        .computeUInt32SizeNoTag(CodedOutputStream.computeStringSize(ERROR_MESSAGE, err.message()))
-                + CodedOutputStream.computeStringSize(ERROR_MESSAGE, err.message());
+                        .computeUInt32SizeNoTag(CodedOutputStream.computeStringSize(ERROR_MESSAGE, error.message()))
+                + CodedOutputStream.computeStringSize(ERROR_MESSAGE, error.message());
         };
     }
 
@@ -390,9 +393,9 @@ public class SaplProtobufCodec {
         return size;
     }
 
-    private static int computeObjectValueContentSize(ObjectValue obj) {
+    private static int computeObjectValueContentSize(ObjectValue object) {
         var size = 0;
-        for (val entry : obj.entrySet()) {
+        for (val entry : object.entrySet()) {
             val valueSize = computeValueSize(entry.getValue());
             val entrySize = CodedOutputStream.computeStringSizeNoTag(entry.getKey()) + 1
                     + CodedOutputStream.computeUInt32SizeNoTag(valueSize) + 1 + valueSize;
@@ -468,13 +471,13 @@ public class SaplProtobufCodec {
         return withEveryEntry(builder.build(), entries);
     }
 
-    private static void writeAuthorizationSubscriptionFields(AuthorizationSubscription sub, CodedOutputStream output)
-            throws IOException {
-        writeDefinedValueField(SUBSCRIPTION_SUBJECT, sub.subject(), output);
-        writeDefinedValueField(SUBSCRIPTION_ACTION, sub.action(), output);
-        writeDefinedValueField(SUBSCRIPTION_RESOURCE, sub.resource(), output);
-        writeDefinedValueField(SUBSCRIPTION_ENVIRONMENT, sub.environment(), output);
-        val secrets = sub.secrets().expose();
+    private static void writeAuthorizationSubscriptionFields(AuthorizationSubscription subscription,
+            CodedOutputStream output) throws IOException {
+        writeDefinedValueField(SUBSCRIPTION_SUBJECT, subscription.subject(), output);
+        writeDefinedValueField(SUBSCRIPTION_ACTION, subscription.action(), output);
+        writeDefinedValueField(SUBSCRIPTION_RESOURCE, subscription.resource(), output);
+        writeDefinedValueField(SUBSCRIPTION_ENVIRONMENT, subscription.environment(), output);
+        val secrets = subscription.secrets().expose();
         if (!secrets.isEmpty()) {
             output.writeTag(SUBSCRIPTION_SECRETS, WIRETYPE_LENGTH_DELIMITED);
             output.writeUInt32NoTag(computeObjectValueContentSize(secrets));
@@ -515,12 +518,12 @@ public class SaplProtobufCodec {
         writeValueFields(value, output);
     }
 
-    private static int computeAuthorizationSubscriptionSize(AuthorizationSubscription sub) {
-        return computeDefinedValueFieldSize(SUBSCRIPTION_SUBJECT, sub.subject())
-                + computeDefinedValueFieldSize(SUBSCRIPTION_ACTION, sub.action())
-                + computeDefinedValueFieldSize(SUBSCRIPTION_RESOURCE, sub.resource())
-                + computeDefinedValueFieldSize(SUBSCRIPTION_ENVIRONMENT, sub.environment())
-                + computeSecretsFieldSize(sub.secrets().expose());
+    private static int computeAuthorizationSubscriptionSize(AuthorizationSubscription subscription) {
+        return computeDefinedValueFieldSize(SUBSCRIPTION_SUBJECT, subscription.subject())
+                + computeDefinedValueFieldSize(SUBSCRIPTION_ACTION, subscription.action())
+                + computeDefinedValueFieldSize(SUBSCRIPTION_RESOURCE, subscription.resource())
+                + computeDefinedValueFieldSize(SUBSCRIPTION_ENVIRONMENT, subscription.environment())
+                + computeSecretsFieldSize(subscription.secrets().expose());
     }
 
     private static int computeValueFieldSize(int fieldNumber, Value value) {
@@ -587,18 +590,18 @@ public class SaplProtobufCodec {
         };
     }
 
-    private static void writeAuthorizationDecisionFields(AuthorizationDecision dec, CodedOutputStream output)
+    private static void writeAuthorizationDecisionFields(AuthorizationDecision decision, CodedOutputStream output)
             throws IOException {
-        if (dec.decision() != Decision.INDETERMINATE) {
-            output.writeEnum(DECISION_DECISION, toProtoDecision(dec.decision()));
+        if (decision.decision() != Decision.INDETERMINATE) {
+            output.writeEnum(DECISION_DECISION, toProtoDecision(decision.decision()));
         }
-        if (!dec.obligations().isEmpty()) {
-            writeArrayValueField(DECISION_OBLIGATIONS, dec.obligations(), output);
+        if (!decision.obligations().isEmpty()) {
+            writeArrayValueField(DECISION_OBLIGATIONS, decision.obligations(), output);
         }
-        if (!dec.advice().isEmpty()) {
-            writeArrayValueField(DECISION_ADVICE, dec.advice(), output);
+        if (!decision.advice().isEmpty()) {
+            writeArrayValueField(DECISION_ADVICE, decision.advice(), output);
         }
-        writeDefinedValueField(DECISION_RESOURCE, dec.resource(), output);
+        writeDefinedValueField(DECISION_RESOURCE, decision.resource(), output);
     }
 
     private static void writeArrayValueField(int fieldNumber, ArrayValue array, CodedOutputStream output)
@@ -622,16 +625,16 @@ public class SaplProtobufCodec {
         };
     }
 
-    private static int computeAuthorizationDecisionSize(AuthorizationDecision dec) {
-        var size = computeDefinedValueFieldSize(DECISION_RESOURCE, dec.resource());
-        if (dec.decision() != Decision.INDETERMINATE) {
-            size += CodedOutputStream.computeEnumSize(DECISION_DECISION, toProtoDecision(dec.decision()));
+    private static int computeAuthorizationDecisionSize(AuthorizationDecision decision) {
+        var size = computeDefinedValueFieldSize(DECISION_RESOURCE, decision.resource());
+        if (decision.decision() != Decision.INDETERMINATE) {
+            size += CodedOutputStream.computeEnumSize(DECISION_DECISION, toProtoDecision(decision.decision()));
         }
-        if (!dec.obligations().isEmpty()) {
-            size += computeArrayValueFieldSize(DECISION_OBLIGATIONS, dec.obligations());
+        if (!decision.obligations().isEmpty()) {
+            size += computeArrayValueFieldSize(DECISION_OBLIGATIONS, decision.obligations());
         }
-        if (!dec.advice().isEmpty()) {
-            size += computeArrayValueFieldSize(DECISION_ADVICE, dec.advice());
+        if (!decision.advice().isEmpty()) {
+            size += computeArrayValueFieldSize(DECISION_ADVICE, decision.advice());
         }
         return size;
     }
@@ -653,8 +656,8 @@ public class SaplProtobufCodec {
         val size   = computeMultiAuthorizationSubscriptionSize(multi);
         val buffer = new byte[size];
         val output = CodedOutputStream.newInstance(buffer);
-        for (val idSub : multi) {
-            writeIdentifiableSubscription(idSub, output);
+        for (val identifiableSubscription : multi) {
+            writeIdentifiableSubscription(identifiableSubscription, output);
         }
         output.checkNoSpaceLeft();
         return buffer;
@@ -696,9 +699,10 @@ public class SaplProtobufCodec {
                 if (count > maxSubscriptions) {
                     throw new IOException(ERROR_MULTI_SUBSCRIPTION_COUNT_EXCEEDED.formatted(maxSubscriptions));
                 }
-                val idSub = readIdentifiableSubscription(input);
+                val identifiableSubscription = readIdentifiableSubscription(input);
                 try {
-                    result.addSubscription(idSub.subscriptionId(), idSub.subscription());
+                    result.addSubscription(identifiableSubscription.subscriptionId(),
+                            identifiableSubscription.subscription());
                 } catch (IllegalArgumentException e) {
                     // Duplicate id on the wire. Surface as IOException so the
                     // transport's fail-closed decode handler applies.
@@ -711,27 +715,24 @@ public class SaplProtobufCodec {
         return result;
     }
 
-    private static final AuthorizationSubscription EMPTY_SUBSCRIPTION = new AuthorizationSubscription(Value.UNDEFINED,
-            Value.UNDEFINED, Value.UNDEFINED, Value.UNDEFINED, Value.EMPTY_OBJECT);
-
     private static IdentifiableAuthorizationSubscription readIdentifiableSubscription(CodedInputStream input)
             throws IOException {
-        val                       limit = input.pushLimit(input.readRawVarint32());
-        String                    id    = "";
-        AuthorizationSubscription sub   = EMPTY_SUBSCRIPTION;
-        var                       given = 0;
+        val                       limit        = input.pushLimit(input.readRawVarint32());
+        String                    id           = "";
+        AuthorizationSubscription subscription = EMPTY_SUBSCRIPTION;
+        var                       given        = 0;
         while (!input.isAtEnd()) {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
             given = once(given, fieldNumber, ID_SUB_SUBSCRIPTION);
             switch (fieldNumber) {
             case ID_SUB_ID           -> id = input.readStringRequireUtf8();
-            case ID_SUB_SUBSCRIPTION -> sub = readEmbeddedSubscription(input);
+            case ID_SUB_SUBSCRIPTION -> subscription = readEmbeddedSubscription(input);
             default                  -> input.skipField(tag);
             }
         }
         input.popLimit(limit);
-        return new IdentifiableAuthorizationSubscription(id, sub);
+        return new IdentifiableAuthorizationSubscription(id, subscription);
     }
 
     private static AuthorizationSubscription readEmbeddedSubscription(CodedInputStream input) throws IOException {
@@ -741,30 +742,30 @@ public class SaplProtobufCodec {
         return result;
     }
 
-    private static void writeIdentifiableSubscription(IdentifiableAuthorizationSubscription idSub,
+    private static void writeIdentifiableSubscription(IdentifiableAuthorizationSubscription identifiableSubscription,
             CodedOutputStream output) throws IOException {
         output.writeTag(MULTI_SUB_SUBSCRIPTIONS, WIRETYPE_LENGTH_DELIMITED);
-        val contentSize = CodedOutputStream.computeStringSize(ID_SUB_ID, idSub.subscriptionId())
-                + computeEmbeddedSubscriptionSize(idSub.subscription());
+        val contentSize = CodedOutputStream.computeStringSize(ID_SUB_ID, identifiableSubscription.subscriptionId())
+                + computeEmbeddedSubscriptionSize(identifiableSubscription.subscription());
         output.writeUInt32NoTag(contentSize);
-        output.writeString(ID_SUB_ID, idSub.subscriptionId());
+        output.writeString(ID_SUB_ID, identifiableSubscription.subscriptionId());
         output.writeTag(ID_SUB_SUBSCRIPTION, WIRETYPE_LENGTH_DELIMITED);
-        val subSize = computeAuthorizationSubscriptionSize(idSub.subscription());
-        output.writeUInt32NoTag(subSize);
-        writeAuthorizationSubscriptionFields(idSub.subscription(), output);
+        val subscriptionSize = computeAuthorizationSubscriptionSize(identifiableSubscription.subscription());
+        output.writeUInt32NoTag(subscriptionSize);
+        writeAuthorizationSubscriptionFields(identifiableSubscription.subscription(), output);
     }
 
-    private static int computeEmbeddedSubscriptionSize(AuthorizationSubscription sub) {
-        val subSize = computeAuthorizationSubscriptionSize(sub);
-        return CodedOutputStream.computeTagSize(ID_SUB_SUBSCRIPTION) + CodedOutputStream.computeUInt32SizeNoTag(subSize)
-                + subSize;
+    private static int computeEmbeddedSubscriptionSize(AuthorizationSubscription subscription) {
+        val subscriptionSize = computeAuthorizationSubscriptionSize(subscription);
+        return CodedOutputStream.computeTagSize(ID_SUB_SUBSCRIPTION)
+                + CodedOutputStream.computeUInt32SizeNoTag(subscriptionSize) + subscriptionSize;
     }
 
     private static int computeMultiAuthorizationSubscriptionSize(MultiAuthorizationSubscription multi) {
         var size = 0;
-        for (val idSub : multi) {
-            val contentSize = CodedOutputStream.computeStringSize(ID_SUB_ID, idSub.subscriptionId())
-                    + computeEmbeddedSubscriptionSize(idSub.subscription());
+        for (val identifiableSubscription : multi) {
+            val contentSize = CodedOutputStream.computeStringSize(ID_SUB_ID, identifiableSubscription.subscriptionId())
+                    + computeEmbeddedSubscriptionSize(identifiableSubscription.subscription());
             size += CodedOutputStream.computeTagSize(MULTI_SUB_SUBSCRIPTIONS)
                     + CodedOutputStream.computeUInt32SizeNoTag(contentSize) + contentSize;
         }
@@ -782,8 +783,8 @@ public class SaplProtobufCodec {
         val size   = computeMultiAuthorizationDecisionSize(multi);
         val buffer = new byte[size];
         val output = CodedOutputStream.newInstance(buffer);
-        for (val idDec : multi) {
-            writeDecisionMapEntry(idDec.subscriptionId(), idDec.decision(), output);
+        for (val identifiableDecision : multi) {
+            writeDecisionMapEntry(identifiableDecision.subscriptionId(), identifiableDecision.decision(), output);
         }
         output.checkNoSpaceLeft();
         return buffer;
@@ -813,31 +814,31 @@ public class SaplProtobufCodec {
 
     private static void readDecisionMapEntry(CodedInputStream input, MultiAuthorizationDecision result,
             Set<String> seenIds) throws IOException {
-        val limit = input.pushLimit(input.readRawVarint32());
-        val idDec = readIdAndDecisionFields(input);
+        val limit                = input.pushLimit(input.readRawVarint32());
+        val identifiableDecision = readIdAndDecisionFields(input);
         input.popLimit(limit);
-        if (!seenIds.add(idDec.subscriptionId())) {
-            throw new IOException(ERROR_DUPLICATE_DECISION_ID.formatted(idDec.subscriptionId()));
+        if (!seenIds.add(identifiableDecision.subscriptionId())) {
+            throw new IOException(ERROR_DUPLICATE_DECISION_ID.formatted(identifiableDecision.subscriptionId()));
         }
-        result.setDecision(idDec.subscriptionId(), idDec.decision());
+        result.setDecision(identifiableDecision.subscriptionId(), identifiableDecision.decision());
     }
 
     private static IdentifiableAuthorizationDecision readIdAndDecisionFields(CodedInputStream input)
             throws IOException {
-        String                id    = "";
-        AuthorizationDecision dec   = AuthorizationDecision.INDETERMINATE;
-        var                   given = 0;
+        String                id       = "";
+        AuthorizationDecision decision = AuthorizationDecision.INDETERMINATE;
+        var                   given    = 0;
         while (!input.isAtEnd()) {
             val tag         = input.readTag();
             val fieldNumber = getTagFieldNumber(tag);
             given = once(given, fieldNumber, ID_DEC_DECISION);
             switch (fieldNumber) {
             case ID_DEC_ID       -> id = input.readStringRequireUtf8();
-            case ID_DEC_DECISION -> dec = readEmbeddedDecision(input);
+            case ID_DEC_DECISION -> decision = readEmbeddedDecision(input);
             default              -> input.skipField(tag);
             }
         }
-        return new IdentifiableAuthorizationDecision(id, dec);
+        return new IdentifiableAuthorizationDecision(id, decision);
     }
 
     private static AuthorizationDecision readEmbeddedDecision(CodedInputStream input) throws IOException {
@@ -847,25 +848,25 @@ public class SaplProtobufCodec {
         return result;
     }
 
-    private static void writeDecisionMapEntry(String id, AuthorizationDecision dec, CodedOutputStream output)
+    private static void writeDecisionMapEntry(String id, AuthorizationDecision decision, CodedOutputStream output)
             throws IOException {
         output.writeTag(MULTI_DEC_DECISIONS, WIRETYPE_LENGTH_DELIMITED);
-        val decSize     = computeAuthorizationDecisionSize(dec);
-        val contentSize = CodedOutputStream.computeStringSizeNoTag(id) + 1
-                + CodedOutputStream.computeUInt32SizeNoTag(decSize) + 1 + decSize;
+        val decisionSize = computeAuthorizationDecisionSize(decision);
+        val contentSize  = CodedOutputStream.computeStringSizeNoTag(id) + 1
+                + CodedOutputStream.computeUInt32SizeNoTag(decisionSize) + 1 + decisionSize;
         output.writeUInt32NoTag(contentSize);
         output.writeString(MAP_ENTRY_KEY, id);
         output.writeTag(MAP_ENTRY_VALUE, WIRETYPE_LENGTH_DELIMITED);
-        output.writeUInt32NoTag(decSize);
-        writeAuthorizationDecisionFields(dec, output);
+        output.writeUInt32NoTag(decisionSize);
+        writeAuthorizationDecisionFields(decision, output);
     }
 
     private static int computeMultiAuthorizationDecisionSize(MultiAuthorizationDecision multi) {
         var size = 0;
-        for (val idDec : multi) {
-            val decSize     = computeAuthorizationDecisionSize(idDec.decision());
-            val contentSize = CodedOutputStream.computeStringSizeNoTag(idDec.subscriptionId()) + 1
-                    + CodedOutputStream.computeUInt32SizeNoTag(decSize) + 1 + decSize;
+        for (val identifiableDecision : multi) {
+            val decisionSize = computeAuthorizationDecisionSize(identifiableDecision.decision());
+            val contentSize  = CodedOutputStream.computeStringSizeNoTag(identifiableDecision.subscriptionId()) + 1
+                    + CodedOutputStream.computeUInt32SizeNoTag(decisionSize) + 1 + decisionSize;
             size += CodedOutputStream.computeTagSize(MULTI_DEC_DECISIONS)
                     + CodedOutputStream.computeUInt32SizeNoTag(contentSize) + contentSize;
         }
@@ -875,20 +876,20 @@ public class SaplProtobufCodec {
     /**
      * Serializes an IdentifiableAuthorizationDecision to protobuf bytes.
      *
-     * @param idDec the identifiable decision to serialize
+     * @param identifiableDecision the identifiable decision to serialize
      * @return protobuf-encoded bytes
      * @throws IOException if serialization fails
      */
-    public static byte[] writeIdentifiableAuthorizationDecision(IdentifiableAuthorizationDecision idDec)
+    public static byte[] writeIdentifiableAuthorizationDecision(IdentifiableAuthorizationDecision identifiableDecision)
             throws IOException {
-        val size   = computeIdentifiableAuthorizationDecisionSize(idDec);
+        val size   = computeIdentifiableAuthorizationDecisionSize(identifiableDecision);
         val buffer = new byte[size];
         val output = CodedOutputStream.newInstance(buffer);
-        output.writeString(ID_DEC_ID, idDec.subscriptionId());
+        output.writeString(ID_DEC_ID, identifiableDecision.subscriptionId());
         output.writeTag(ID_DEC_DECISION, WIRETYPE_LENGTH_DELIMITED);
-        val decSize = computeAuthorizationDecisionSize(idDec.decision());
-        output.writeUInt32NoTag(decSize);
-        writeAuthorizationDecisionFields(idDec.decision(), output);
+        val decisionSize = computeAuthorizationDecisionSize(identifiableDecision.decision());
+        output.writeUInt32NoTag(decisionSize);
+        writeAuthorizationDecisionFields(identifiableDecision.decision(), output);
         output.checkNoSpaceLeft();
         return buffer;
     }
@@ -905,10 +906,11 @@ public class SaplProtobufCodec {
         return readIdAndDecisionFields(CodedInputStream.newInstance(bytes));
     }
 
-    private static int computeIdentifiableAuthorizationDecisionSize(IdentifiableAuthorizationDecision idDec) {
-        val decSize = computeAuthorizationDecisionSize(idDec.decision());
-        return CodedOutputStream.computeStringSize(ID_DEC_ID, idDec.subscriptionId())
-                + CodedOutputStream.computeTagSize(ID_DEC_DECISION) + CodedOutputStream.computeUInt32SizeNoTag(decSize)
-                + decSize;
+    private static int computeIdentifiableAuthorizationDecisionSize(
+            IdentifiableAuthorizationDecision identifiableDecision) {
+        val decisionSize = computeAuthorizationDecisionSize(identifiableDecision.decision());
+        return CodedOutputStream.computeStringSize(ID_DEC_ID, identifiableDecision.subscriptionId())
+                + CodedOutputStream.computeTagSize(ID_DEC_DECISION)
+                + CodedOutputStream.computeUInt32SizeNoTag(decisionSize) + decisionSize;
     }
 }

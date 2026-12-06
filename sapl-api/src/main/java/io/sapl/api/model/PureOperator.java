@@ -17,17 +17,40 @@
  */
 package io.sapl.api.model;
 
-import lombok.val;
-import org.jspecify.annotations.Nullable;
-
 import java.lang.reflect.InaccessibleObjectException;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
+import lombok.val;
+
+/**
+ * A compiled expression that reads no attributes: its value follows from the
+ * evaluation context alone.
+ */
 public non-sealed interface PureOperator extends CompiledExpression {
+
+    /**
+     * Evaluates the expression against the evaluation context.
+     *
+     * @param ctx the evaluation context
+     * @return the value of the expression, or an {@link ErrorValue}
+     */
     Value evaluate(EvaluationContext ctx);
 
+    /**
+     * The place in the document the expression was compiled from.
+     *
+     * @return the source location of the expression
+     */
     SourceLocation location();
 
+    /**
+     * Tells whether the value depends on the authorization subscription, so
+     * that the expression cannot be evaluated at compile time.
+     *
+     * @return true if the expression depends on the authorization subscription
+     */
     boolean isDependingOnSubscription();
 
     /**

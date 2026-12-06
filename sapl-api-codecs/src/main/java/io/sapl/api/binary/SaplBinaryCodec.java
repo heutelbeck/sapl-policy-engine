@@ -19,11 +19,11 @@ package io.sapl.api.binary;
 
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.BLANK_SUBSCRIPTION_ID;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.DUPLICATE_SUBSCRIPTION_ID;
+import static io.sapl.api.binary.SaplBinaryFormatException.Reason.MALFORMED;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.TOO_MANY_SUBSCRIPTIONS;
 
 import java.util.HashSet;
 
-import io.sapl.api.binary.SaplBinaryFormatException.Reason;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.ValueJsonMarshaller;
 import io.sapl.api.pdp.AuthorizationDecision;
@@ -140,7 +140,7 @@ public class SaplBinaryCodec {
         }
         if ((payload[0] & PLAIN) != 0) {
             if (payload.length != 1) {
-                throw new SaplBinaryFormatException(Reason.MALFORMED);
+                throw new SaplBinaryFormatException(MALFORMED);
             }
             return plainDecision(payload[0]);
         }
@@ -148,29 +148,6 @@ public class SaplBinaryCodec {
         val decision = reader.longDecision();
         reader.end();
         return decision;
-    }
-
-    /** The decision a plain verdict byte stands for. A verdict the format does not know is indeterminate. */
-    static AuthorizationDecision plainDecision(int verdictByte) {
-        val verdict = verdictByte & ~PLAIN & 0xFF;
-        return verdict < PLAIN_DECISIONS.length ? PLAIN_DECISIONS[verdict] : AuthorizationDecision.INDETERMINATE;
-    }
-
-    /** Whether a decision is its verdict alone: no obligations, no advice and no resource. */
-    static boolean isPlain(AuthorizationDecision decision) {
-        return decision.obligations().isEmpty() && decision.advice().isEmpty()
-                && decision.resource() instanceof UndefinedValue;
-    }
-
-    /** The byte of a verdict. */
-    static int verdict(Decision decision) {
-        return switch (decision) {
-        case INDETERMINATE  -> 0;
-        case PERMIT         -> 1;
-        case DENY           -> 2;
-        case NOT_APPLICABLE -> 3;
-        case SUSPEND        -> 4;
-        };
     }
 
     /**
@@ -305,5 +282,28 @@ public class SaplBinaryCodec {
             writer.decision(decision.decision());
         }
         return writer.toBytes();
+    }
+
+    /** The decision a plain verdict byte stands for. A verdict the format does not know is indeterminate. */
+    static AuthorizationDecision plainDecision(int verdictByte) {
+        val verdict = verdictByte & ~PLAIN & 0xFF;
+        return verdict < PLAIN_DECISIONS.length ? PLAIN_DECISIONS[verdict] : AuthorizationDecision.INDETERMINATE;
+    }
+
+    /** Whether a decision is its verdict alone: no obligations, no advice and no resource. */
+    static boolean isPlain(AuthorizationDecision decision) {
+        return decision.obligations().isEmpty() && decision.advice().isEmpty()
+                && decision.resource() instanceof UndefinedValue;
+    }
+
+    /** The byte of a verdict. */
+    static int verdict(Decision decision) {
+        return switch (decision) {
+        case INDETERMINATE  -> 0;
+        case PERMIT         -> 1;
+        case DENY           -> 2;
+        case NOT_APPLICABLE -> 3;
+        case SUSPEND        -> 4;
+        };
     }
 }

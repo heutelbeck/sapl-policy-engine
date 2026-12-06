@@ -17,10 +17,10 @@
  */
 package io.sapl.api.shared;
 
-import lombok.experimental.UtilityClass;
-
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+
+import lombok.experimental.UtilityClass;
 
 /**
  * Validates fully qualified names of attributes and functions and the names of

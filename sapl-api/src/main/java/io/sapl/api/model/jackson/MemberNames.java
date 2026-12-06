@@ -17,12 +17,12 @@
  */
 package io.sapl.api.model.jackson;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import lombok.val;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
-
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Reads the names of the members of one JSON object. A name that appears a

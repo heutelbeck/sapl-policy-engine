@@ -17,13 +17,14 @@
  */
 package io.sapl.api.model;
 
+import java.io.Serial;
+import java.math.BigDecimal;
+
+import org.jetbrains.annotations.NotNull;
+
 import io.sapl.api.SaplVersion;
 import lombok.NonNull;
 import lombok.val;
-import org.jetbrains.annotations.NotNull;
-
-import java.io.Serial;
-import java.math.BigDecimal;
 
 /**
  * Numeric value implementation. Uses numerical equality (not BigDecimal
@@ -90,10 +91,12 @@ public record NumberValue(@NonNull BigDecimal value) implements Value {
 
     @Override
     public boolean equals(Object that) {
-        if (this == that)
+        if (this == that) {
             return true;
-        if (!(that instanceof NumberValue(BigDecimal thatValue)))
+        }
+        if (!(that instanceof NumberValue(BigDecimal thatValue))) {
             return false;
+        }
         // Uses numerical equality, not BigDecimal equality.
         // Makes Value.of(1.0).equals(Value.of(1.00)) return true.
         return value.compareTo(thatValue) == 0;
@@ -104,7 +107,7 @@ public record NumberValue(@NonNull BigDecimal value) implements Value {
         if (value.signum() == 0) {
             return BigDecimal.ZERO.hashCode();
         }
-        // Normalize for consistent hashing: 1.0 and 1.00 return same hash
+        // Normalize for consistent hashing: 1.0 and 1.00 return the same hash.
         return value.stripTrailingZeros().hashCode();
     }
 }

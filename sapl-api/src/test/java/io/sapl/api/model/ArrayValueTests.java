@@ -17,7 +17,14 @@
  */
 package io.sapl.api.model;
 
-import lombok.val;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -25,29 +32,23 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.stream.Stream;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
+import lombok.val;
 
 @DisplayName("ArrayValue Tests")
 class ArrayValueTests {
 
     @Test
     @DisplayName("Constructor with array creates immutable list")
-    void when_constructedWithArray_then_createsImmutableList() {
-        var values = new Value[] { Value.of(1), Value.of(2), Value.of(3) };
-        var array  = new ArrayValue(values);
+    void whenConstructedWithArrayThenCreatesImmutableList() {
+        val values = new Value[] { Value.of(1), Value.of(2), Value.of(3) };
+        val array  = new ArrayValue(values);
 
         assertThat(array).hasSize(3).containsExactly(Value.of(1), Value.of(2), Value.of(3));
     }
 
     @Test
     @DisplayName("Constructor with null throws NullPointerException")
-    void when_constructedWithNull_then_throwsNullPointerException() {
+    void whenConstructedWithNullThenThrowsNullPointerException() {
         assertThatThrownBy(() -> new ArrayValue((Value[]) null)).isInstanceOf(NullPointerException.class);
     }
 
@@ -57,8 +58,8 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("Empty builder returns EMPTY_ARRAY singleton")
-        void when_emptyBuilder_then_returnsEmptyArraySingleton() {
-            var result = ArrayValue.builder().build();
+        void whenEmptyBuilderThenReturnsEmptyArraySingleton() {
+            val result = ArrayValue.builder().build();
 
             assertThat(result).isSameAs(Value.EMPTY_ARRAY);
         }
@@ -66,7 +67,7 @@ class ArrayValueTests {
         @ParameterizedTest(name = "Builder {0}")
         @MethodSource("io.sapl.api.model.ArrayValueTests#provideBuilderCases")
         @DisplayName("Builder methods chain fluently")
-        void when_builderMethodsCalled_then_chainFluently(String description, Iterable<Value> expected) {
+        void whenBuilderMethodsCalledThenChainFluently(String description, Iterable<Value> expected) {
             ArrayValue result;
 
             switch (description) {
@@ -84,9 +85,9 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("Builder cannot be reused after build()")
-        void when_builderReused_then_throwsIllegalStateException() {
-            var builder = ArrayValue.builder();
-            var first   = builder.add(Value.of(1)).build();
+        void whenBuilderReusedThenThrowsIllegalStateException() {
+            val builder = ArrayValue.builder();
+            val first   = builder.add(Value.of(1)).build();
 
             assertThat(first).hasSize(1);
             val secondValue = Value.of(2);
@@ -96,8 +97,8 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("Builder throws on add after build()")
-        void when_addCalledAfterBuild_then_throwsIllegalStateException() {
-            var builder = ArrayValue.builder().add(Value.of("first"));
+        void whenAddCalledAfterBuildThenThrowsIllegalStateException() {
+            val builder = ArrayValue.builder().add(Value.of("first"));
             builder.build();
 
             val additionalValue = Value.of("second");
@@ -107,8 +108,8 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("Builder throws on addAll(varargs) after build()")
-        void when_addAllVarargsCalledAfterBuild_then_throwsIllegalStateException() {
-            var builder = ArrayValue.builder().add(Value.of("first"));
+        void whenAddAllVarargsCalledAfterBuildThenThrowsIllegalStateException() {
+            val builder = ArrayValue.builder().add(Value.of("first"));
             builder.build();
 
             val value1 = Value.of("second");
@@ -119,19 +120,19 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("Builder throws on addAll(collection) after build()")
-        void when_addAllCollectionCalledAfterBuild_then_throwsIllegalStateException() {
-            var builder = ArrayValue.builder().add(Value.of("first"));
+        void whenAddAllCollectionCalledAfterBuildThenThrowsIllegalStateException() {
+            val builder = ArrayValue.builder().add(Value.of("first"));
             builder.build();
 
-            var moreValues = List.of(Value.of("second"), Value.of("third"));
+            val moreValues = List.of(Value.of("second"), Value.of("third"));
             assertThatThrownBy(() -> builder.addAll(moreValues)).isInstanceOf(IllegalStateException.class)
                     .hasMessage(ArrayValue.ERROR_BUILDER_ALREADY_USED);
         }
 
         @Test
         @DisplayName("Builder throws on multiple build() calls")
-        void when_buildCalledMultipleTimes_then_throwsIllegalStateException() {
-            var builder = ArrayValue.builder().add(Value.of("element"));
+        void whenBuildCalledMultipleTimesThenThrowsIllegalStateException() {
+            val builder = ArrayValue.builder().add(Value.of("element"));
             builder.build();
 
             assertThatThrownBy(builder::build).isInstanceOf(IllegalStateException.class)
@@ -145,25 +146,25 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("get() out of bounds returns ErrorValue")
-        void when_getOutOfBounds_then_returnsErrorValue() {
-            var array  = ArrayValue.builder().add(Value.of(1)).build();
-            var result = array.get(10);
+        void whenGetOutOfBoundsThenReturnsErrorValue() {
+            val array  = ArrayValue.builder().add(Value.of(1)).build();
+            val result = array.get(10);
 
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Test
         @DisplayName("getFirst() on empty returns ErrorValue")
-        void when_getFirstOnEmpty_then_returnsErrorValue() {
-            var result = Value.EMPTY_ARRAY.getFirst();
+        void whenGetFirstOnEmptyThenReturnsErrorValue() {
+            val result = Value.EMPTY_ARRAY.getFirst();
 
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
 
         @Test
         @DisplayName("getLast() on empty returns ErrorValue")
-        void when_getLastOnEmpty_then_returnsErrorValue() {
-            var result = Value.EMPTY_ARRAY.getLast();
+        void whenGetLastOnEmptyThenReturnsErrorValue() {
+            val result = Value.EMPTY_ARRAY.getLast();
 
             assertThat(result).isInstanceOf(ErrorValue.class);
         }
@@ -175,9 +176,9 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("iterator().remove() throws UnsupportedOperationException")
-        void when_iteratorRemove_then_throwsUnsupportedOperationException() {
-            var array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
-            var iter  = array.iterator();
+        void whenIteratorRemoveThenThrowsUnsupportedOperationException() {
+            val array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+            val iter  = array.iterator();
             iter.next();
 
             assertThatThrownBy(iter::remove).isInstanceOf(UnsupportedOperationException.class);
@@ -185,32 +186,32 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("listIterator().set() throws UnsupportedOperationException")
-        void when_listIteratorSet_then_throwsUnsupportedOperationException() {
-            var array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
-            var iter  = array.listIterator();
+        void whenListIteratorSetThenThrowsUnsupportedOperationException() {
+            val array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+            val iter  = array.listIterator();
             iter.next();
 
-            var newValue = Value.of(99);
+            val newValue = Value.of(99);
             assertThatThrownBy(() -> iter.set(newValue)).isInstanceOf(UnsupportedOperationException.class);
         }
 
         @Test
         @DisplayName("listIterator().add() throws UnsupportedOperationException")
-        void when_listIteratorAdd_then_throwsUnsupportedOperationException() {
-            var array    = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
-            var iter     = array.listIterator();
-            var newValue = Value.of(99);
+        void whenListIteratorAddThenThrowsUnsupportedOperationException() {
+            val array    = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+            val iter     = array.listIterator();
+            val newValue = Value.of(99);
 
             assertThatThrownBy(() -> iter.add(newValue)).isInstanceOf(UnsupportedOperationException.class);
         }
 
         @Test
         @DisplayName("Mutating the caller's source list after construction does not change the ArrayValue")
-        void when_callerMutatesSourceListAfterConstruction_then_arrayValueIsUnaffected() {
-            var source = new ArrayList<Value>();
+        void whenCallerMutatesSourceListAfterConstructionThenArrayValueIsUnaffected() {
+            val source = new ArrayList<Value>();
             source.add(Value.of(1));
             source.add(Value.of(2));
-            var array = new ArrayValue(source);
+            val array = new ArrayValue(source);
 
             source.add(Value.of(3));
             source.set(0, Value.of(99));
@@ -226,8 +227,8 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("List interface methods work correctly")
-        void when_listInterfaceMethodsCalled_then_workCorrectly() {
-            var array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
+        void whenListInterfaceMethodsCalledThenWorkCorrectly() {
+            val array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
 
             assertThat(array).isNotEmpty().hasSize(3).contains(Value.of(2));
             assertThat(array.indexOf(Value.of(2))).isEqualTo(array.lastIndexOf(Value.of(2))).isEqualTo(1);
@@ -235,30 +236,36 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("subList returns ArrayValue")
-        void when_subListCalled_then_returnsArrayValue() {
-            var array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
+        void whenSubListCalledThenReturnsArrayValue() {
+            val array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).add(Value.of(3)).build();
 
-            var subList = array.subList(1, 3);
+            val subList = array.subList(1, 3);
 
             assertThat(subList).isInstanceOf(ArrayValue.class).containsExactly(Value.of(2), Value.of(3));
         }
 
         @Test
         @DisplayName("Iterators work correctly")
-        void when_iteratorsUsed_then_workCorrectly() {
-            var array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+        void whenIteratorsUsedThenWorkCorrectly() {
+            val array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
 
-            var iterator = array.iterator();
-            assertThat(iterator.hasNext()).isTrue();
-            assertThat(iterator.next()).isEqualTo(Value.of(1));
+            val iterator = array.iterator();
+            assertThat(iterator).satisfies(actual -> {
+                assertThat(actual.hasNext()).isTrue();
+                assertThat(actual.next()).isEqualTo(Value.of(1));
+            });
 
-            var listIterator = array.listIterator();
-            assertThat(listIterator.hasNext()).isTrue();
-            assertThat(listIterator.next()).isEqualTo(Value.of(1));
+            val listIterator = array.listIterator();
+            assertThat(listIterator).satisfies(actual -> {
+                assertThat(actual.hasNext()).isTrue();
+                assertThat(actual.next()).isEqualTo(Value.of(1));
+            });
 
-            var listIteratorAtIndex = array.listIterator(1);
-            assertThat(listIteratorAtIndex.hasNext()).isTrue();
-            assertThat(listIteratorAtIndex.next()).isEqualTo(Value.of(2));
+            val listIteratorAtIndex = array.listIterator(1);
+            assertThat(listIteratorAtIndex).satisfies(actual -> {
+                assertThat(actual.hasNext()).isTrue();
+                assertThat(actual.next()).isEqualTo(Value.of(2));
+            });
         }
     }
 
@@ -268,47 +275,47 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("equals() compares by List equality")
-        void when_equalsCalled_then_comparesByListEquality() {
-            var array1    = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
-            var array2    = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
-            var array3    = ArrayValue.builder().add(Value.of(1)).add(Value.of(3)).build();
-            var plainList = List.of(Value.of(1), Value.of(2));
+        void whenEqualsCalledThenComparesByListEquality() {
+            val array1    = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+            val array2    = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+            val array3    = ArrayValue.builder().add(Value.of(1)).add(Value.of(3)).build();
+            val plainList = List.of(Value.of(1), Value.of(2));
 
             assertThat(array1).isEqualTo(array2).isEqualTo(plainList).isNotEqualTo(array3).hasSameHashCodeAs(array2);
         }
 
         @Test
         @DisplayName("toString() for empty array shows []")
-        void when_toStringOnEmpty_then_showsBrackets() {
+        void whenToStringOnEmptyThenShowsBrackets() {
             assertThat(Value.EMPTY_ARRAY).hasToString("[]");
         }
 
         @Test
         @DisplayName("toString() shows elements")
-        void when_toString_then_showsElements() {
-            var array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+        void whenToStringThenShowsElements() {
+            val array = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
 
             assertThat(array.toString()).contains("1").contains("2");
         }
 
         @Test
         @DisplayName("toString() handles nested arrays")
-        void when_toStringWithNestedArrays_then_showsNested() {
-            var inner = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
-            var outer = ArrayValue.builder().add(inner).add(Value.of(3)).build();
+        void whenToStringWithNestedArraysThenShowsNested() {
+            val inner = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+            val outer = ArrayValue.builder().add(inner).add(Value.of(3)).build();
 
-            var result = outer.toString();
+            val result = outer.toString();
 
             assertThat(result).contains("[1, 2]").contains("3");
         }
 
         @Test
         @DisplayName("toString() handles mixed types")
-        void when_toStringWithMixedTypes_then_handlesThem() {
-            var array = ArrayValue.builder().add(Value.of(1)).add(Value.of("text")).add(Value.of(true)).add(Value.NULL)
+        void whenToStringWithMixedTypesThenHandlesThem() {
+            val array = ArrayValue.builder().add(Value.of(1)).add(Value.of("text")).add(Value.of(true)).add(Value.NULL)
                     .add(Value.UNDEFINED).add(Value.error("test")).build();
 
-            var result = array.toString();
+            val result = array.toString();
 
             assertThat(result).contains("1").contains("text").contains("true").contains("null").contains("undefined")
                     .contains("ERROR");
@@ -321,68 +328,68 @@ class ArrayValueTests {
 
         @Test
         @DisplayName("append() combines two non-empty arrays")
-        void when_appendTwoNonEmptyArrays_then_combinedInOrder() {
-            var first  = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
-            var second = ArrayValue.builder().add(Value.of(3)).add(Value.of(4)).build();
+        void whenAppendTwoNonEmptyArraysThenCombinedInOrder() {
+            val first  = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+            val second = ArrayValue.builder().add(Value.of(3)).add(Value.of(4)).build();
 
-            var result = first.append(second);
+            val result = first.append(second);
 
             assertThat(result).containsExactly(Value.of(1), Value.of(2), Value.of(3), Value.of(4));
         }
 
         @Test
         @DisplayName("append() to empty array returns the other array unchanged")
-        void when_appendToEmptyArray_then_returnsOtherArrayIdentity() {
-            var other = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+        void whenAppendToEmptyArrayThenReturnsOtherArrayIdentity() {
+            val other = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
 
-            var result = Value.EMPTY_ARRAY.append(other);
+            val result = Value.EMPTY_ARRAY.append(other);
 
             assertThat(result).isSameAs(other);
         }
 
         @Test
         @DisplayName("append() empty array returns this array unchanged")
-        void when_appendEmptyArray_then_returnsThisArrayIdentity() {
-            var first = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
+        void whenAppendEmptyArrayThenReturnsThisArrayIdentity() {
+            val first = ArrayValue.builder().add(Value.of(1)).add(Value.of(2)).build();
 
-            var result = first.append(Value.EMPTY_ARRAY);
+            val result = first.append(Value.EMPTY_ARRAY);
 
             assertThat(result).isSameAs(first);
         }
 
         @Test
         @DisplayName("append() two empty arrays returns empty array")
-        void when_appendTwoEmptyArrays_then_returnsEmptyArray() {
-            var result = Value.EMPTY_ARRAY.append(Value.EMPTY_ARRAY);
+        void whenAppendTwoEmptyArraysThenReturnsEmptyArray() {
+            val result = Value.EMPTY_ARRAY.append(Value.EMPTY_ARRAY);
 
             assertThat(result).isSameAs(Value.EMPTY_ARRAY);
         }
 
         @Test
         @DisplayName("append() preserves element order")
-        void when_append_then_preservesElementOrder() {
-            var first  = ArrayValue.builder().add(Value.of("a")).add(Value.of("b")).build();
-            var second = ArrayValue.builder().add(Value.of("c")).add(Value.of("d")).build();
+        void whenAppendThenPreservesElementOrder() {
+            val first  = ArrayValue.builder().add(Value.of("a")).add(Value.of("b")).build();
+            val second = ArrayValue.builder().add(Value.of("c")).add(Value.of("d")).build();
 
-            var result = first.append(second);
+            val result = first.append(second);
 
             assertThat(result).containsExactly(Value.of("a"), Value.of("b"), Value.of("c"), Value.of("d"));
         }
 
         @Test
         @DisplayName("append() with single element arrays")
-        void when_appendSingleElementArrays_then_combinesCorrectly() {
-            var first  = ArrayValue.builder().add(Value.of(1)).build();
-            var second = ArrayValue.builder().add(Value.of(2)).build();
+        void whenAppendSingleElementArraysThenCombinesCorrectly() {
+            val first  = ArrayValue.builder().add(Value.of(1)).build();
+            val second = ArrayValue.builder().add(Value.of(2)).build();
 
-            var result = first.append(second);
+            val result = first.append(second);
 
             assertThat(result).containsExactly(Value.of(1), Value.of(2));
         }
     }
 
     static Stream<Arguments> provideBuilderCases() {
-        var expected = List.of(Value.of(1), Value.of(2), Value.of(3));
+        val expected = List.of(Value.of(1), Value.of(2), Value.of(3));
         return Stream.of(arguments("add()", expected), arguments("addAll(varargs)", expected),
                 arguments("addAll(collection)", expected));
     }

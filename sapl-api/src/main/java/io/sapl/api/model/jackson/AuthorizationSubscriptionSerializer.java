@@ -17,11 +17,11 @@
  */
 package io.sapl.api.model.jackson;
 
+import io.sapl.api.model.UndefinedValue;
+import io.sapl.api.pdp.AuthorizationSubscription;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.ser.std.StdSerializer;
-import io.sapl.api.model.UndefinedValue;
-import io.sapl.api.pdp.AuthorizationSubscription;
 
 /**
  * Jackson serializer for AuthorizationSubscription.
@@ -36,6 +36,9 @@ public class AuthorizationSubscriptionSerializer extends StdSerializer<Authoriza
 
     private final ValueSerializer valueSerializer = new ValueSerializer();
 
+    /**
+     * Default constructor required by Jackson 3.
+     */
     public AuthorizationSubscriptionSerializer() {
         super(AuthorizationSubscription.class);
     }

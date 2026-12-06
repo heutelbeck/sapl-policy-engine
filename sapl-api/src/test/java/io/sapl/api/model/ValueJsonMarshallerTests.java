@@ -17,9 +17,13 @@
  */
 package io.sapl.api.model;
 
-import lombok.val;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.JsonNodeFactory;
+import static org.assertj.core.api.Assertions.*;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.math.BigDecimal;
+import java.util.Map;
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,12 +31,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.math.BigDecimal;
-import java.util.Map;
-import java.util.stream.Stream;
-
-import static org.assertj.core.api.Assertions.*;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
+import lombok.val;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 @DisplayName("ValueJsonMarshaller Tests")
 class ValueJsonMarshallerTests {
@@ -54,8 +55,8 @@ class ValueJsonMarshallerTests {
     @MethodSource("nullValues")
     @DisplayName("Round-trip null preserves value")
     void whenRoundTripNullThenPreservesValue(String description, Value value) {
-        var node   = ValueJsonMarshaller.toJsonNode(value);
-        var result = ValueJsonMarshaller.fromJsonNode(node);
+        val node   = ValueJsonMarshaller.toJsonNode(value);
+        val result = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(Value.NULL).isInstanceOf(NullValue.class);
     }
@@ -68,9 +69,9 @@ class ValueJsonMarshallerTests {
     @ValueSource(booleans = { true, false })
     @DisplayName("Round-trip boolean preserves value")
     void whenRoundTripBooleanThenPreservesValue(boolean value) {
-        var original = Value.of(value);
-        var node     = ValueJsonMarshaller.toJsonNode(original);
-        var result   = ValueJsonMarshaller.fromJsonNode(node);
+        val original = Value.of(value);
+        val node     = ValueJsonMarshaller.toJsonNode(original);
+        val result   = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original).isInstanceOf(BooleanValue.class);
         assertThat(node.isBoolean()).isTrue();
@@ -81,9 +82,9 @@ class ValueJsonMarshallerTests {
     @MethodSource("numberValues")
     @DisplayName("Round-trip number preserves value")
     void whenRoundTripNumberThenPreservesValue(BigDecimal value) {
-        var original = Value.of(value);
-        var node     = ValueJsonMarshaller.toJsonNode(original);
-        var result   = ValueJsonMarshaller.fromJsonNode(node);
+        val original = Value.of(value);
+        val node     = ValueJsonMarshaller.toJsonNode(original);
+        val result   = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original).isInstanceOf(NumberValue.class);
         assertThat(node.isNumber()).isTrue();
@@ -102,8 +103,8 @@ class ValueJsonMarshallerTests {
     @MethodSource
     @DisplayName("a number whose scale magnitude exceeds the bound is rejected as an error, not admitted")
     void whenNumberExceedsBoundThenError(String description, BigDecimal value) {
-        var node   = FACTORY.numberNode(value);
-        var result = ValueJsonMarshaller.fromJsonNode(node);
+        val node   = FACTORY.numberNode(value);
+        val result = ValueJsonMarshaller.fromJsonNode(node);
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -116,8 +117,8 @@ class ValueJsonMarshallerTests {
     @MethodSource
     @DisplayName("a non-finite number node (NaN/Infinity) becomes an error instead of throwing on the eval path")
     void whenNonFiniteNumberThenError(String description, double value) {
-        var node   = FACTORY.numberNode(value);
-        var result = ValueJsonMarshaller.fromJsonNode(node);
+        val node   = FACTORY.numberNode(value);
+        val result = ValueJsonMarshaller.fromJsonNode(node);
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
 
@@ -130,9 +131,9 @@ class ValueJsonMarshallerTests {
     @MethodSource("textValues")
     @DisplayName("Round-trip text preserves value")
     void whenRoundTripTextThenPreservesValue(String description, String value) {
-        var original = Value.of(value);
-        var node     = ValueJsonMarshaller.toJsonNode(original);
-        var result   = ValueJsonMarshaller.fromJsonNode(node);
+        val original = Value.of(value);
+        val node     = ValueJsonMarshaller.toJsonNode(original);
+        val result   = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original).isInstanceOf(TextValue.class);
         assertThat(node.isString()).isTrue();
@@ -160,9 +161,9 @@ class ValueJsonMarshallerTests {
     @MethodSource("doubleValues")
     @DisplayName("Round-trip double preserves value")
     void whenRoundTripDoubleThenPreservesValue(String description, double value) {
-        var original = Value.of(value);
-        var node     = ValueJsonMarshaller.toJsonNode(original);
-        var result   = ValueJsonMarshaller.fromJsonNode(node);
+        val original = Value.of(value);
+        val node     = ValueJsonMarshaller.toJsonNode(original);
+        val result   = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original);
     }
@@ -181,8 +182,8 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("pretty-printing an error with a null message does not throw")
     void whenPrettyPrintingErrorWithNullMessageThenRendersWithoutThrowing() {
-        var errorWithNullMessage = new ErrorValue(new RuntimeException());
-        var array                = Value.ofArray(errorWithNullMessage);
+        val errorWithNullMessage = new ErrorValue(new RuntimeException());
+        val array                = Value.ofArray(errorWithNullMessage);
 
         assertThat(ValueJsonMarshaller.toPrettyString(errorWithNullMessage)).contains("ERROR");
         assertThat(ValueJsonMarshaller.toPrettyString(array)).contains("ERROR");
@@ -194,8 +195,8 @@ class ValueJsonMarshallerTests {
     @MethodSource("emptyCollections")
     @DisplayName("Round-trip empty collection preserves value")
     void whenRoundTripEmptyCollectionThenPreservesValue(String description, Value original, Class<?> expectedType) {
-        var node   = ValueJsonMarshaller.toJsonNode(original);
-        var result = ValueJsonMarshaller.fromJsonNode(node);
+        val node   = ValueJsonMarshaller.toJsonNode(original);
+        val result = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original).isInstanceOf(expectedType);
         assertThat(node).isEmpty();
@@ -209,10 +210,10 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("Round-trip simple array preserves value")
     void whenRoundTripSimpleArrayThenPreservesValue() {
-        var original = Value.ofArray(Value.of(ENTITY_CTHULHU), Value.of(ENTITY_AZATHOTH),
+        val original = Value.ofArray(Value.of(ENTITY_CTHULHU), Value.of(ENTITY_AZATHOTH),
                 Value.of(ENTITY_NYARLATHOTEP));
-        var node     = ValueJsonMarshaller.toJsonNode(original);
-        var result   = ValueJsonMarshaller.fromJsonNode(node);
+        val node     = ValueJsonMarshaller.toJsonNode(original);
+        val result   = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original).isInstanceOf(ArrayValue.class);
         assertThat(node.isArray()).isTrue();
@@ -222,10 +223,10 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("Round-trip mixed type array preserves value")
     void whenRoundTripMixedTypeArrayThenPreservesValue() {
-        var original = Value.ofArray(Value.of(true), Value.of(SANITY_THRESHOLD), Value.of(LOCATION_RLYEH), Value.NULL,
+        val original = Value.ofArray(Value.of(true), Value.of(SANITY_THRESHOLD), Value.of(LOCATION_RLYEH), Value.NULL,
                 Value.ofArray(Value.of("nested")));
-        var node     = ValueJsonMarshaller.toJsonNode(original);
-        var result   = ValueJsonMarshaller.fromJsonNode(node);
+        val node     = ValueJsonMarshaller.toJsonNode(original);
+        val result   = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original);
         assertThat((ArrayValue) result).hasSize(5);
@@ -234,10 +235,10 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("Round-trip simple object preserves value")
     void whenRoundTripSimpleObjectThenPreservesValue() {
-        var original = Value.ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU), "location", Value.of(LOCATION_RLYEH),
+        val original = Value.ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU), "location", Value.of(LOCATION_RLYEH),
                 "sanity", Value.of(SANITY_THRESHOLD), "awakened", Value.of(false)));
-        var node     = ValueJsonMarshaller.toJsonNode(original);
-        var result   = ValueJsonMarshaller.fromJsonNode(node);
+        val node     = ValueJsonMarshaller.toJsonNode(original);
+        val result   = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original).isInstanceOf(ObjectValue.class);
         assertThat(node.isObject()).isTrue();
@@ -247,12 +248,12 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("Round-trip nested object preserves value")
     void whenRoundTripNestedObjectThenPreservesValue() {
-        var original = Value.ofObject(Map.of("cultist",
+        val original = Value.ofObject(Map.of("cultist",
                 Value.ofObject(Map.of("name", Value.of("Abdul Alhazred"), "title", Value.of("Mad Arab"), "sanity",
                         Value.of(0))),
                 "tome", Value.ofObject(Map.of("name", Value.of("Necronomicon"), "forbidden", Value.of(true)))));
-        var node     = ValueJsonMarshaller.toJsonNode(original);
-        var result   = ValueJsonMarshaller.fromJsonNode(node);
+        val node     = ValueJsonMarshaller.toJsonNode(original);
+        val result   = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original);
     }
@@ -260,7 +261,7 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("Round-trip complex structure preserves value")
     void whenRoundTripComplexStructureThenPreservesValue() {
-        var original = Value.ofObject(Map.of("entities",
+        val original = Value.ofObject(Map.of("entities",
                 Value.ofArray(
                         Value.ofObject(Map.of("name", Value.of(ENTITY_CTHULHU), "location", Value.of(LOCATION_RLYEH),
                                 "power", Value.of(HORROR_LEVEL_MAX))),
@@ -268,8 +269,8 @@ class ValueJsonMarshallerTests {
                                 Value.of("Court of Azathoth"), "power", Value.of(Integer.MAX_VALUE)))),
                 "investigators", Value.ofArray(Value.of("Herbert West"), Value.of("Randolph Carter")), "active",
                 Value.of(true)));
-        var node     = ValueJsonMarshaller.toJsonNode(original);
-        var result   = ValueJsonMarshaller.fromJsonNode(node);
+        val node     = ValueJsonMarshaller.toJsonNode(original);
+        val result   = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original);
     }
@@ -277,14 +278,14 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("Round-trip access control policy preserves value")
     void whenRoundTripAccessControlPolicyThenPreservesValue() {
-        var original = Value.ofObject(Map.of("subject",
+        val original = Value.ofObject(Map.of("subject",
                 Value.ofObject(Map.of("userId", Value.of("alice"), "clearanceLevel", Value.of(3), "roles",
                         Value.ofArray(Value.of("analyst"), Value.of("viewer")))),
                 "resource", Value.ofObject(Map.of("documentId", Value.of("doc-12345"), "classification",
                         Value.of("confidential"), "department", Value.of("intelligence"))),
                 "action", Value.of("read")));
-        var node     = ValueJsonMarshaller.toJsonNode(original);
-        var result   = ValueJsonMarshaller.fromJsonNode(node);
+        val node     = ValueJsonMarshaller.toJsonNode(original);
+        val result   = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original);
     }
@@ -309,7 +310,7 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonNode with error rejects error")
     void whenToJsonNodeWithErrorThenRejectsErrorValue() {
-        var error = Value.error("Eldritch horror encountered");
+        val error = Value.error("Eldritch horror encountered");
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(error)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_ERROR_VALUE.formatted(error.message()));
@@ -318,7 +319,7 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonNode with nested undefined rejects")
     void whenToJsonNodeWithNestedUndefinedThenRejectsNestedUndefined() {
-        var arrayWithUndefined = Value.ofArray(Value.of(ENTITY_CTHULHU), Value.UNDEFINED);
+        val arrayWithUndefined = Value.ofArray(Value.of(ENTITY_CTHULHU), Value.UNDEFINED);
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(arrayWithUndefined))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -328,7 +329,7 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonNode with nested error rejects")
     void whenToJsonNodeWithNestedErrorThenRejectsNestedError() {
-        var objectWithError = Value
+        val objectWithError = Value
                 .ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU), "status", Value.error("Gone mad")));
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonNode(objectWithError))
@@ -339,13 +340,13 @@ class ValueJsonMarshallerTests {
     @MethodSource("specialJsonNodes")
     @DisplayName("fromJsonNode handles special nodes correctly")
     void whenFromJsonNodeWithSpecialNodesThenHandlesCorrectly(String description, JsonNode node, Value expected) {
-        var result = ValueJsonMarshaller.fromJsonNode(node);
+        val result = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(expected);
     }
 
     static Stream<Arguments> specialJsonNodes() {
-        var objectNode = FACTORY.objectNode();
+        val objectNode = FACTORY.objectNode();
         return Stream.of(arguments("null", null, Value.NULL), arguments("null node", FACTORY.nullNode(), Value.NULL),
                 arguments("missing node", objectNode.get("nonexistent"), Value.NULL));
     }
@@ -354,7 +355,7 @@ class ValueJsonMarshallerTests {
     @MethodSource("unsupportedJsonNodes")
     @DisplayName("fromJsonNode returns error for unsupported types")
     void whenFromJsonNodeWithUnsupportedTypeThenReturnsError(String description, JsonNode node) {
-        var result = ValueJsonMarshaller.fromJsonNode(node);
+        val result = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result)
                 .isEqualTo(Value.error(ValueJsonMarshaller.ERROR_UNKNOWN_JSON_NODE_TYPE.formatted(node.getNodeType())));
@@ -437,7 +438,7 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonNode with max depth accepts")
     void whenToJsonNodeWithMaxDepthThenAccepts() {
-        var deepArray = createDeeplyNestedArray(ValueJsonMarshaller.MAX_DEPTH);
+        val deepArray = createDeeplyNestedArray(ValueJsonMarshaller.MAX_DEPTH);
 
         assertThatCode(() -> ValueJsonMarshaller.toJsonNode(deepArray)).doesNotThrowAnyException();
     }
@@ -446,7 +447,7 @@ class ValueJsonMarshallerTests {
     @MethodSource("excessivelyDeepJsonNodes")
     @DisplayName("fromJsonNode returns error for excessive depth")
     void whenFromJsonNodeWithExcessiveDepthThenReturnsError(String description, JsonNode deepNode) {
-        var result = ValueJsonMarshaller.fromJsonNode(deepNode);
+        val result = ValueJsonMarshaller.fromJsonNode(deepNode);
 
         assertThat(result).isEqualTo(Value.error(ValueJsonMarshaller.ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED));
     }
@@ -459,8 +460,8 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("fromJsonNode with max depth accepts")
     void whenFromJsonNodeWithMaxDepthThenAccepts() {
-        var deepNode = createDeeplyNestedJsonArray(ValueJsonMarshaller.MAX_DEPTH);
-        var result   = ValueJsonMarshaller.fromJsonNode(deepNode);
+        val deepNode = createDeeplyNestedJsonArray(ValueJsonMarshaller.MAX_DEPTH);
+        val result   = ValueJsonMarshaller.fromJsonNode(deepNode);
 
         assertThat(result).isNotInstanceOf(ErrorValue.class);
     }
@@ -470,8 +471,8 @@ class ValueJsonMarshallerTests {
     @ParameterizedTest(name = "ofJson parses: {0}")
     @MethodSource("validJsonStrings")
     @DisplayName("json() parses valid JSON strings")
-    void whenValidJson_thenJsonReturnsExpectedValue(String description, String json, Value expected) {
-        var result = ValueJsonMarshaller.json(json);
+    void whenValidJsonThenJsonReturnsExpectedValue(String description, String json, Value expected) {
+        val result = ValueJsonMarshaller.json(json);
 
         assertThat(result).isEqualTo(expected);
     }
@@ -497,8 +498,8 @@ class ValueJsonMarshallerTests {
     @ParameterizedTest(name = "ofJson returns error for: {0}")
     @MethodSource("invalidJsonStrings")
     @DisplayName("json() returns error for invalid JSON")
-    void whenInvalidJson_thenJsonReturnsErrorValue(String description, String json) {
-        var result = ValueJsonMarshaller.json(json);
+    void whenInvalidJsonThenJsonReturnsErrorValue(String description, String json) {
+        val result = ValueJsonMarshaller.json(json);
 
         assertThat(result).isInstanceOf(ErrorValue.class);
     }
@@ -634,8 +635,8 @@ class ValueJsonMarshallerTests {
     @ParameterizedTest(name = "toJsonString serializes: {0}")
     @MethodSource("valuesToJsonStrings")
     @DisplayName("toJsonString serializes values correctly")
-    void whenValue_thenToJsonStringReturnsExpectedJson(String description, Value value, String expectedJson) {
-        var result = ValueJsonMarshaller.toJsonString(value);
+    void whenValueThenToJsonStringReturnsExpectedJson(String description, Value value, String expectedJson) {
+        val result = ValueJsonMarshaller.toJsonString(value);
 
         assertThat(result).isEqualTo(expectedJson);
     }
@@ -668,7 +669,7 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonString with error throws")
     void whenToJsonStringWithErrorThenThrows() {
-        var error = Value.error("Eldritch horror");
+        val error = Value.error("Eldritch horror");
 
         assertThatThrownBy(() -> ValueJsonMarshaller.toJsonString(error)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage(ValueJsonMarshaller.ERROR_CANNOT_MARSHALL_ERROR_VALUE.formatted(error.message()));
@@ -680,26 +681,26 @@ class ValueJsonMarshallerTests {
     @MethodSource("edgeCaseStructures")
     @DisplayName("Round-trip edge cases preserve value")
     void whenRoundTripEdgeCaseThenPreservesValue(String description, Value original) {
-        var node   = ValueJsonMarshaller.toJsonNode(original);
-        var result = ValueJsonMarshaller.fromJsonNode(node);
+        val node   = ValueJsonMarshaller.toJsonNode(original);
+        val result = ValueJsonMarshaller.fromJsonNode(node);
 
         assertThat(result).isEqualTo(original);
     }
 
     static Stream<Arguments> edgeCaseStructures() {
         // Large structures
-        var largeArray = new Value[10000];
+        val largeArray = new Value[10000];
         for (int i = 0; i < largeArray.length; i++) {
             largeArray[i] = Value.of("investigator-" + i);
         }
 
-        var largeObjectBuilder = ObjectValue.builder();
+        val largeObjectBuilder = ObjectValue.builder();
         for (int i = 0; i < 10000; i++) {
             largeObjectBuilder.put("cultist-" + i, Value.of("investigator-" + i));
         }
 
         // Special keys object
-        var specialKeysObject = Value
+        val specialKeysObject = Value
                 .ofObject(Map.of("", Value.of("empty key"), " ", Value.of("space key"), "key with spaces",
                         Value.of("spaces in key"), "key-with-dashes", Value.of("dashes"), "key_with_underscores",
                         Value.of("underscores"), "キー", Value.of("unicode key"), "🔑", Value.of("emoji key")));
@@ -751,7 +752,7 @@ class ValueJsonMarshallerTests {
     private static JsonNode createDeeplyNestedJsonArray(int depth) {
         JsonNode current = FACTORY.numberNode(SANITY_THRESHOLD);
         for (int i = 0; i < depth - 1; i++) {
-            var array = FACTORY.arrayNode();
+            val array = FACTORY.arrayNode();
             array.add(current);
             current = array;
         }
@@ -761,7 +762,7 @@ class ValueJsonMarshallerTests {
     private static JsonNode createDeeplyNestedJsonObject() {
         JsonNode current = FACTORY.numberNode(SANITY_THRESHOLD);
         for (int i = 0; i < ValueJsonMarshallerTests.MALICIOUS_DEPTH - 1; i++) {
-            var object = FACTORY.objectNode();
+            val object = FACTORY.objectNode();
             object.set("nest", current);
             current = object;
         }
@@ -809,7 +810,7 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toPrettyString with simple array formats on one line")
     void whenToPrettyStringWithSimpleArrayThenFormatsOnOneLine() {
-        var array = Value.ofArray(Value.of(1), Value.of(2), Value.of(3));
+        val array = Value.ofArray(Value.of(1), Value.of(2), Value.of(3));
 
         assertThat(ValueJsonMarshaller.toPrettyString(array)).isNotNull().isEqualTo("[1, 2, 3]");
     }
@@ -817,11 +818,11 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toPrettyString with complex array formats with indentation")
     void whenToPrettyStringWithComplexArrayThenFormatsWithIndentation() {
-        var array = Value.ofArray(Value.ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU))),
+        val array = Value.ofArray(Value.ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU))),
                 Value.ofObject(Map.of("entity", Value.of(ENTITY_AZATHOTH))));
 
-        var result   = ValueJsonMarshaller.toPrettyString(array);
-        var expected = """
+        val result   = ValueJsonMarshaller.toPrettyString(array);
+        val expected = """
                 [
                   {
                     "entity": "Cthulhu"
@@ -837,10 +838,10 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toPrettyString with object formats with indentation")
     void whenToPrettyStringWithObjectThenFormatsWithIndentation() {
-        var object = Value.ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU), "location", Value.of(LOCATION_RLYEH),
+        val object = Value.ofObject(Map.of("entity", Value.of(ENTITY_CTHULHU), "location", Value.of(LOCATION_RLYEH),
                 "sanity", Value.of(SANITY_THRESHOLD)));
 
-        var result = ValueJsonMarshaller.toPrettyString(object);
+        val result = ValueJsonMarshaller.toPrettyString(object);
 
         assertThat(result).isNotNull().contains("\"entity\": \"Cthulhu\"").contains("\"location\": \"R'lyeh\"")
                 .contains("\"sanity\": 42").startsWith("{\n").endsWith("\n}");
@@ -849,10 +850,10 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toPrettyString with nested object formats with proper indentation")
     void whenToPrettyStringWithNestedObjectThenFormatsWithProperIndentation() {
-        var nested = Value.ofObject(Map.of("outer", Value.ofObject(Map.of("inner", Value.of("deep horror")))));
+        val nested = Value.ofObject(Map.of("outer", Value.ofObject(Map.of("inner", Value.of("deep horror")))));
 
-        var result   = ValueJsonMarshaller.toPrettyString(nested);
-        var expected = """
+        val result   = ValueJsonMarshaller.toPrettyString(nested);
+        val expected = """
                 {
                   "outer": {
                     "inner": "deep horror"
@@ -865,11 +866,11 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toPrettyString with mixed structure formats correctly")
     void whenToPrettyStringWithMixedStructureThenFormatsCorrectly() {
-        var decision = Value.ofObject(Map.of("decision", Value.of("PERMIT"), "obligations",
+        val decision = Value.ofObject(Map.of("decision", Value.of("PERMIT"), "obligations",
                 Value.ofArray(Value.of("log"), Value.of("notify")), "resource",
                 Value.ofObject(Map.of("filtered", Value.TRUE))));
 
-        var result = ValueJsonMarshaller.toPrettyString(decision);
+        val result = ValueJsonMarshaller.toPrettyString(decision);
 
         assertThat(result).isNotNull().contains("\"decision\": \"PERMIT\"")
                 .contains("\"obligations\": [\"log\", \"notify\"]")
@@ -879,9 +880,9 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toPrettyString with error with location includes location")
     void whenToPrettyStringWithErrorWithLocationThenIncludesLocation() {
-        var error = new ErrorValue("Access denied", null, new SourceLocation("policy.sapl", null, 5, 20, 10, 10));
+        val error = new ErrorValue("Access denied", null, new SourceLocation("policy.sapl", null, 5, 20, 10, 10));
 
-        var result = ValueJsonMarshaller.toPrettyString(error);
+        val result = ValueJsonMarshaller.toPrettyString(error);
 
         assertThat(result).isNotNull().contains("ERROR[").contains("message=\"Access denied\"")
                 .contains("at=policy.sapl:10 [5-20]");
@@ -890,14 +891,14 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toPrettyString with traced decision produces readable output")
     void whenToPrettyStringWithTracedDecisionThenProducesReadableOutput() {
-        var traced = Value.ofObject(Map.of("name", Value.of("permit-all"), "effect", Value.of("PERMIT"), "decision",
+        val traced = Value.ofObject(Map.of("name", Value.of("permit-all"), "effect", Value.of("PERMIT"), "decision",
                 Value.of("PERMIT"), "obligations", Value.EMPTY_ARRAY, "advice", Value.EMPTY_ARRAY, "resource",
                 Value.UNDEFINED, "attributes",
                 Value.ofArray(Value
                         .ofObject(Map.of("name", Value.of("time.now"), "value", Value.of("2025-01-01T00:00:00Z")))),
                 "errors", Value.EMPTY_ARRAY));
 
-        var result = ValueJsonMarshaller.toPrettyString(traced);
+        val result = ValueJsonMarshaller.toPrettyString(traced);
 
         assertThat(result).isNotNull().contains("\"name\": \"permit-all\"").contains("\"decision\": \"PERMIT\"")
                 .contains("\"resource\": undefined").contains("\"time.now\"");
@@ -908,7 +909,7 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonNodeLenient serializes undefined as typed object")
     void whenUndefinedThenToJsonNodeLenientSerializesAsTypedObject() {
-        var result = ValueJsonMarshaller.toJsonNodeLenient(Value.UNDEFINED);
+        val result = ValueJsonMarshaller.toJsonNodeLenient(Value.UNDEFINED);
 
         assertThat(result.isObject()).isTrue();
         assertThat(result).hasSize(1);
@@ -918,8 +919,8 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonNodeLenient serializes error as typed object with message")
     void whenErrorThenToJsonNodeLenientSerializesAsTypedObjectWithMessage() {
-        var error  = Value.error("Something went wrong");
-        var result = ValueJsonMarshaller.toJsonNodeLenient(error);
+        val error  = Value.error("Something went wrong");
+        val result = ValueJsonMarshaller.toJsonNodeLenient(error);
 
         assertThat(result.isObject()).isTrue();
         assertThat(result.get("_type").asString()).isEqualTo("error");
@@ -929,10 +930,10 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonNodeLenient serializes error with location fields")
     void whenErrorWithLocationThenToJsonNodeLenientIncludesLocationFields() {
-        var location = new SourceLocation("policy.sapl", "source code here", 10, 50, 5, 10, 5, 30);
-        var error    = new ErrorValue("Parse error", null, location);
+        val location = new SourceLocation("policy.sapl", "source code here", 10, 50, 5, 10, 5, 30);
+        val error    = new ErrorValue("Parse error", null, location);
 
-        var result = ValueJsonMarshaller.toJsonNodeLenient(error);
+        val result = ValueJsonMarshaller.toJsonNodeLenient(error);
 
         assertThat(result.get("_type").asString()).isEqualTo("error");
         assertThat(result.get("message").asString()).isEqualTo("Parse error");
@@ -947,8 +948,8 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonNodeLenient serializes nested undefined in array")
     void whenArrayWithUndefinedThenToJsonNodeLenientSerializesNestedUndefined() {
-        var array  = Value.ofArray(Value.of("visible"), Value.UNDEFINED, Value.of(42));
-        var result = ValueJsonMarshaller.toJsonNodeLenient(array);
+        val array  = Value.ofArray(Value.of("visible"), Value.UNDEFINED, Value.of(42));
+        val result = ValueJsonMarshaller.toJsonNodeLenient(array);
 
         assertThat(result.isArray()).isTrue();
         assertThat(result.get(0).asString()).isEqualTo("visible");
@@ -959,8 +960,8 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonNodeLenient serializes nested error in object")
     void whenObjectWithErrorThenToJsonNodeLenientSerializesNestedError() {
-        var object = Value.ofObject(Map.of("status", Value.of("failed"), "error", Value.error("Database timeout")));
-        var result = ValueJsonMarshaller.toJsonNodeLenient(object);
+        val object = Value.ofObject(Map.of("status", Value.of("failed"), "error", Value.error("Database timeout")));
+        val result = ValueJsonMarshaller.toJsonNodeLenient(object);
 
         assertThat(result.isObject()).isTrue();
         assertThat(result.get("status").asString()).isEqualTo("failed");
@@ -971,8 +972,8 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonStringLenient returns valid JSON for error")
     void whenErrorThenToJsonStringLenientReturnsValidJson() {
-        var error  = Value.error("Test error");
-        var result = ValueJsonMarshaller.toJsonStringLenient(error);
+        val error  = Value.error("Test error");
+        val result = ValueJsonMarshaller.toJsonStringLenient(error);
 
         assertThat(result).contains("\"_type\":\"error\"").contains("\"message\":\"Test error\"");
     }
@@ -988,10 +989,10 @@ class ValueJsonMarshallerTests {
     @Test
     @DisplayName("toJsonNodeLenient handles regular values unchanged")
     void whenRegularValueThenToJsonNodeLenientBehavesLikeToJsonNode() {
-        var value = Value.ofObject(Map.of("name", Value.of(ENTITY_CTHULHU), "sanity", Value.of(0)));
+        val value = Value.ofObject(Map.of("name", Value.of(ENTITY_CTHULHU), "sanity", Value.of(0)));
 
-        var lenientResult = ValueJsonMarshaller.toJsonNodeLenient(value);
-        var strictResult  = ValueJsonMarshaller.toJsonNode(value);
+        val lenientResult = ValueJsonMarshaller.toJsonNodeLenient(value);
+        val strictResult  = ValueJsonMarshaller.toJsonNode(value);
 
         assertThat(lenientResult).isEqualTo(strictResult);
     }

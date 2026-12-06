@@ -17,8 +17,6 @@
  */
 package io.sapl.api.model;
 
-import io.sapl.api.attributes.AttributeFinderInvocation;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -26,9 +24,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
 import lombok.ToString;
+import lombok.val;
 
 /**
  * What one evaluation depends on.
@@ -103,14 +103,14 @@ public final class AttributeDependencies {
      * @param other the dependencies to merge in
      */
     public void merge(@NonNull AttributeDependencies other) {
-        for (var entry : other.occurrences.entrySet()) {
+        for (val entry : other.occurrences.entrySet()) {
             occurrences.computeIfAbsent(entry.getKey(), k -> new ArrayList<>()).addAll(entry.getValue());
         }
-        for (var entry : other.headDependencies.entrySet()) {
+        for (val entry : other.headDependencies.entrySet()) {
             addHeadDependency(entry.getKey(), entry.getValue());
         }
-        for (var entry : other.capturedReads.entrySet()) {
-            for (var occurrence : entry.getValue()) {
+        for (val entry : other.capturedReads.entrySet()) {
+            for (val occurrence : entry.getValue()) {
                 addCapturedRead(entry.getKey(), occurrence);
             }
         }
@@ -164,16 +164,16 @@ public final class AttributeDependencies {
     /**
      * @return every attribute the evaluation read, from the attribute
      * bindings and from the captured head values, with the places that read
-     * it. This is what the trace of a decision shows
+     * it. This is what the trace of a decision shows.
      */
     public Map<AttributeFinderInvocation, List<Occurrence>> reads() {
         if (capturedReads.isEmpty()) {
             return Collections.unmodifiableMap(occurrences);
         }
-        var all = new HashMap<AttributeFinderInvocation, List<Occurrence>>(occurrences);
-        for (var entry : capturedReads.entrySet()) {
+        val all = new HashMap<AttributeFinderInvocation, List<Occurrence>>(occurrences);
+        for (val entry : capturedReads.entrySet()) {
             all.merge(entry.getKey(), entry.getValue(), (known, more) -> {
-                var joined = new ArrayList<>(known);
+                val joined = new ArrayList<>(known);
                 joined.addAll(more);
                 return joined;
             });

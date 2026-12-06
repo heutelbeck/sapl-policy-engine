@@ -17,7 +17,13 @@
  */
 package io.sapl.api.model;
 
-import lombok.val;
+import static org.assertj.core.api.Assertions.*;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,12 +32,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.util.stream.Stream;
-
-import static org.assertj.core.api.Assertions.*;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
+import lombok.val;
 
 @DisplayName("NumberValue Tests")
 class NumberValueTests {
@@ -39,13 +40,13 @@ class NumberValueTests {
     @ParameterizedTest(name = "NumberValue({0}) construction")
     @MethodSource
     @DisplayName("Constructor creates value correctly")
-    void when_constructed_then_createsValue(BigDecimal number) {
-        var value = new NumberValue(number);
+    void whenConstructedThenCreatesValue(BigDecimal number) {
+        val value = new NumberValue(number);
 
         assertThat(value.value()).isEqualByComparingTo(number);
     }
 
-    static Stream<Arguments> when_constructed_then_createsValue() {
+    static Stream<Arguments> whenConstructedThenCreatesValue() {
         return Stream.of(arguments(BigDecimal.ZERO), arguments(BigDecimal.ONE), arguments(new BigDecimal("3.41")),
                 arguments(new BigDecimal("-100")));
     }
@@ -61,14 +62,14 @@ class NumberValueTests {
 
     @Test
     @DisplayName("Constructor with null throws NullPointerException")
-    void when_constructedWithNullValue_then_throws() {
+    void whenConstructedWithNullValueThenThrows() {
         assertThatThrownBy(() -> new NumberValue(null)).isInstanceOf(NullPointerException.class);
     }
 
     @ParameterizedTest(name = "Value.of({0}L) returns singleton")
     @ValueSource(longs = { 0, 1, 10 })
     @DisplayName("Factory with singleton values returns singleton")
-    void when_factoryLongCalledWithSingletonValue_then_returnsSingleton(long value) {
+    void whenFactoryLongCalledWithSingletonValueThenReturnsSingleton(long value) {
         Value expected = switch ((int) value) {
         case 0  -> Value.ZERO;
         case 1  -> Value.ONE;
@@ -82,7 +83,7 @@ class NumberValueTests {
     @ParameterizedTest(name = "Value.of({0}) returns singleton")
     @ValueSource(doubles = { 0.0, 1.0, 10.0 })
     @DisplayName("Factory with double singleton values returns singleton")
-    void when_factoryDoubleCalledWithSingletonValue_then_returnsSingleton(double value) {
+    void whenFactoryDoubleCalledWithSingletonValueThenReturnsSingleton(double value) {
         Value expected = switch ((int) value) {
         case 0  -> Value.ZERO;
         case 1  -> Value.ONE;
@@ -95,7 +96,7 @@ class NumberValueTests {
 
     @Test
     @DisplayName("Factory with BigDecimal singletons returns singleton")
-    void when_factoryBigDecimalCalledWithSingletonValue_then_returnsSingleton() {
+    void whenFactoryBigDecimalCalledWithSingletonValueThenReturnsSingleton() {
         assertThat(Value.of(BigDecimal.ZERO)).isSameAs(Value.ZERO);
         assertThat(Value.of(BigDecimal.ONE)).isSameAs(Value.ONE);
         assertThat(Value.of(BigDecimal.TEN)).isSameAs(Value.TEN);
@@ -103,14 +104,14 @@ class NumberValueTests {
 
     @Test
     @DisplayName("Factory with NaN returns an ErrorValue")
-    void when_factoryDoubleCalledWithNaN_then_errorValue() {
+    void whenFactoryDoubleCalledWithNaNThenErrorValue() {
         assertThat(Value.of(Double.NaN)).isEqualTo(Value.error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_NAN));
     }
 
     @ParameterizedTest(name = "Value.of({0}) returns an ErrorValue")
     @ValueSource(doubles = { Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY })
     @DisplayName("Factory with infinity returns an ErrorValue")
-    void when_factoryDoubleCalledWithInfinity_then_errorValue(double value) {
+    void whenFactoryDoubleCalledWithInfinityThenErrorValue(double value) {
         assertThat(Value.of(value))
                 .isEqualTo(Value.error(Value.ERROR_CANNOT_CREATE_VALUE_FROM_INFINITE_DOUBLE.formatted(value)));
     }
@@ -118,14 +119,14 @@ class NumberValueTests {
     @ParameterizedTest(name = "{0} equals {1} numerically")
     @MethodSource
     @DisplayName("Numerically equal values are equal")
-    void when_comparedNumerically_then_equalValuesAreEqual(BigDecimal value1, BigDecimal value2) {
-        var num1 = new NumberValue(value1);
-        var num2 = new NumberValue(value2);
+    void whenComparedNumericallyThenEqualValuesAreEqual(BigDecimal value1, BigDecimal value2) {
+        val num1 = new NumberValue(value1);
+        val num2 = new NumberValue(value2);
 
         assertThat(num1).isEqualTo(num2).hasSameHashCodeAs(num2);
     }
 
-    static Stream<Arguments> when_comparedNumerically_then_equalValuesAreEqual() {
+    static Stream<Arguments> whenComparedNumericallyThenEqualValuesAreEqual() {
         return Stream.of(arguments(new BigDecimal("1"), new BigDecimal("1.0")),
                 arguments(new BigDecimal("10"), new BigDecimal("10.00")),
                 arguments(new BigDecimal("0"), new BigDecimal("0.0")),
@@ -136,9 +137,9 @@ class NumberValueTests {
 
     @Test
     @DisplayName("Different values have different hashCodes")
-    void when_equalsAndHashCodeCompared_then_differForDifferentValues() {
-        var one = new NumberValue(BigDecimal.ONE);
-        var ten = new NumberValue(BigDecimal.TEN);
+    void whenEqualsAndHashCodeComparedThenDifferForDifferentValues() {
+        val one = new NumberValue(BigDecimal.ONE);
+        val ten = new NumberValue(BigDecimal.TEN);
 
         assertThat(one).isNotEqualTo(ten).doesNotHaveSameHashCodeAs(ten);
     }
@@ -146,13 +147,13 @@ class NumberValueTests {
     @ParameterizedTest(name = "{0} toString()={1}")
     @MethodSource
     @DisplayName("toString() shows value")
-    void when_toStringCalled_then_showsValue(BigDecimal number, String expected) {
-        var value = new NumberValue(number);
+    void whenToStringCalledThenShowsValue(BigDecimal number, String expected) {
+        val value = new NumberValue(number);
 
         assertThat(value).hasToString(expected);
     }
 
-    static Stream<Arguments> when_toStringCalled_then_showsValue() {
+    static Stream<Arguments> whenToStringCalledThenShowsValue() {
         return Stream.of(arguments(new BigDecimal("3.41"), "3.41"), arguments(BigDecimal.ZERO, "0"),
                 arguments(new BigDecimal("-5"), "-5"));
     }
@@ -185,25 +186,25 @@ class NumberValueTests {
 
     @Test
     @DisplayName("Very large BigDecimal is handled correctly")
-    void when_veryLargeBigDecimalUsed_then_handlesCorrectly() {
-        var huge  = new BigDecimal("1" + "0".repeat(1000));
-        var value = new NumberValue(huge);
+    void whenVeryLargeBigDecimalUsedThenHandlesCorrectly() {
+        val huge  = new BigDecimal("1" + "0".repeat(1000));
+        val value = new NumberValue(huge);
 
         assertThat(value.value()).isEqualByComparingTo(huge);
     }
 
     @Test
     @DisplayName("Very small BigDecimal is handled correctly")
-    void when_verySmallBigDecimalUsed_then_handlesCorrectly() {
-        var tiny  = new BigDecimal("0." + "0".repeat(999) + "1");
-        var value = new NumberValue(tiny);
+    void whenVerySmallBigDecimalUsedThenHandlesCorrectly() {
+        val tiny  = new BigDecimal("0." + "0".repeat(999) + "1");
+        val value = new NumberValue(tiny);
 
         assertThat(value.value()).isEqualByComparingTo(tiny);
     }
 
     @Test
     @DisplayName("Pattern matching extracts value correctly")
-    void when_patternMatchingUsed_then_extractsValueCorrectly() {
+    void whenPatternMatchingUsedThenExtractsValueCorrectly() {
         Value accessLevel = Value.of(3);
 
         assertThat(accessLevel).isInstanceOf(NumberValue.class);
@@ -214,7 +215,7 @@ class NumberValueTests {
 
     @Test
     @DisplayName("Constants have expected types")
-    void when_constantsChecked_then_haveExpectedTypes() {
+    void whenConstantsCheckedThenHaveExpectedTypes() {
         assertThat(Value.ZERO).isInstanceOf(NumberValue.class);
         assertThat(Value.ONE).isInstanceOf(NumberValue.class);
         assertThat(Value.TEN).isInstanceOf(NumberValue.class);
@@ -225,16 +226,18 @@ class NumberValueTests {
     @ParameterizedTest(name = "Zero with scale {0} hashes identically")
     @MethodSource
     @DisplayName("Zero with different scales has same hashCode")
-    void when_zeroWithDifferentScale_then_hashesIdentically(int scale) {
-        var zero1 = new NumberValue(BigDecimal.ZERO);
-        var zero2 = new NumberValue(BigDecimal.ZERO.setScale(scale));
-        var zero3 = new NumberValue(new BigDecimal(BigInteger.ZERO, scale));
+    void whenZeroWithDifferentScaleThenHashesIdentically(int scale) {
+        val zero1 = new NumberValue(BigDecimal.ZERO);
+        val zero2 = new NumberValue(BigDecimal.ZERO.setScale(scale));
+        val zero3 = new NumberValue(new BigDecimal(BigInteger.ZERO, scale));
 
-        assertThat(zero1).isEqualTo(zero2).isEqualTo(zero3);
-        assertThat(zero1.hashCode()).isEqualTo(zero2.hashCode()).isEqualTo(zero3.hashCode());
+        assertThat(zero1).satisfies(actual -> {
+            assertThat(actual).isEqualTo(zero2).isEqualTo(zero3);
+            assertThat(actual.hashCode()).isEqualTo(zero2.hashCode()).isEqualTo(zero3.hashCode());
+        });
     }
 
-    static Stream<Integer> when_zeroWithDifferentScale_then_hashesIdentically() {
+    static Stream<Integer> whenZeroWithDifferentScaleThenHashesIdentically() {
         return Stream.of(0, 1, 2, 5, 10, 100, -1, -2, -10);
     }
 
@@ -272,13 +275,13 @@ class NumberValueTests {
 
     @Test
     @DisplayName("Common values have distinct hashes")
-    void when_commonValuesHashed_then_haveDistinctHashes() {
-        var values = Stream
+    void whenCommonValuesHashedThenHaveDistinctHashes() {
+        val values = Stream
                 .of(BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.TEN, new BigDecimal("0.1"), new BigDecimal("0.01"),
                         new BigDecimal("-1"), new BigDecimal("100"), new BigDecimal("1000"))
                 .map(NumberValue::new).toList();
 
-        var hashes = values.stream().map(NumberValue::hashCode).distinct().count();
+        val hashes = values.stream().map(NumberValue::hashCode).distinct().count();
 
         assertThat(hashes).isEqualTo(values.size());
     }
@@ -286,23 +289,23 @@ class NumberValueTests {
     @ParameterizedTest(name = "Powers of 10: {0} equals {1}")
     @MethodSource
     @DisplayName("Powers of 10 hash consistently")
-    void when_powersOfTen_then_hashConsistently(String decimalNotation, String exponentialNotation) {
-        var decimal     = new NumberValue(new BigDecimal(decimalNotation));
-        var exponential = new NumberValue(new BigDecimal(exponentialNotation));
+    void whenPowersOfTenThenHashConsistently(String decimalNotation, String exponentialNotation) {
+        val decimal     = new NumberValue(new BigDecimal(decimalNotation));
+        val exponential = new NumberValue(new BigDecimal(exponentialNotation));
 
         assertThat(decimal).isEqualTo(exponential).hasSameHashCodeAs(exponential);
     }
 
-    static Stream<Arguments> when_powersOfTen_then_hashConsistently() {
+    static Stream<Arguments> whenPowersOfTenThenHashConsistently() {
         return Stream.of(arguments("10", "1E1"), arguments("100", "1E2"), arguments("1000", "1E3"),
                 arguments("0.1", "1E-1"), arguments("0.01", "1E-2"), arguments("0.001", "1E-3"));
     }
 
     @Test
     @DisplayName("Zero hash uses fast path")
-    void when_zeroHashed_then_usesFastPath() {
-        var zero         = new NumberValue(BigDecimal.ZERO);
-        var expectedHash = BigDecimal.ZERO.hashCode();
+    void whenZeroHashedThenUsesFastPath() {
+        val zero         = new NumberValue(BigDecimal.ZERO);
+        val expectedHash = BigDecimal.ZERO.hashCode();
 
         assertThat(zero.hashCode()).isEqualTo(expectedHash);
     }
@@ -310,34 +313,34 @@ class NumberValueTests {
     @ParameterizedTest(name = "JSON number: {0}")
     @MethodSource
     @DisplayName("Typical JSON numbers hash correctly")
-    void when_typicalJsonNumbersHashed_then_hashCorrectly(String jsonValue) {
-        var value1 = new NumberValue(new BigDecimal(jsonValue));
-        var value2 = new NumberValue(new BigDecimal(jsonValue));
+    void whenTypicalJsonNumbersHashedThenHashCorrectly(String jsonValue) {
+        val value1 = new NumberValue(new BigDecimal(jsonValue));
+        val value2 = new NumberValue(new BigDecimal(jsonValue));
 
         assertThat(value1).hasSameHashCodeAs(value2);
     }
 
-    static Stream<String> when_typicalJsonNumbersHashed_then_hashCorrectly() {
+    static Stream<String> whenTypicalJsonNumbersHashedThenHashCorrectly() {
         return Stream.of("0", "1", "-1", "0.5", "1.5", "10.5", "123.456", "-789.012", "1000000", "0.000001",
                 "3.41159265", "2.71828182");
     }
 
     @Test
     @DisplayName("High precision values compare correctly")
-    void when_highPrecisionValuesCompared_then_precisionPreservedInHash() {
-        var highPrecision = new BigDecimal("1.23456789012345678901234567890");
-        var rounded       = new BigDecimal("1.23456789012345678901234567891");
+    void whenHighPrecisionValuesComparedThenPrecisionPreservedInHash() {
+        val highPrecision = new BigDecimal("1.23456789012345678901234567890");
+        val rounded       = new BigDecimal("1.23456789012345678901234567891");
 
-        var num1 = new NumberValue(highPrecision);
-        var num2 = new NumberValue(rounded);
+        val num1 = new NumberValue(highPrecision);
+        val num2 = new NumberValue(rounded);
 
         assertThat(num1).isNotEqualTo(num2);
     }
 
     @Test
     @DisplayName("NumberValue is not equal to other value types")
-    void when_comparedToOtherValueTypes_then_notEqual() {
-        var number = Value.of(42);
+    void whenComparedToOtherValueTypesThenNotEqual() {
+        val number = Value.of(42);
 
         assertThat(number).isNotEqualTo(Value.of("42")).isNotEqualTo(Value.TRUE).isNotEqualTo(Value.NULL);
     }

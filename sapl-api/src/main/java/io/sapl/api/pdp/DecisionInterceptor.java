@@ -25,9 +25,8 @@ import java.time.Instant;
  * logs any exception thrown from {@link #onDecision}. Misbehaving
  * interceptors must not affect authorization correctness.
  * <p>
- * Observe-only by design. Decisions cannot be mutated through this surface.
- * For pre- or post-evaluation transformation, register a separate
- * transformer plugin (not part of the current API).
+ * Observe-only by design. Decisions cannot be mutated through this surface,
+ * and it offers no way to transform a decision before or after evaluation.
  *
  * @since 4.1.0
  */

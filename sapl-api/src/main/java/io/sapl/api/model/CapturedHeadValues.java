@@ -17,14 +17,14 @@
  */
 package io.sapl.api.model;
 
-import io.sapl.api.attributes.AttributeFinderInvocation;
-
 import java.util.HashMap;
 import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
 import lombok.NonNull;
+import lombok.val;
 
 /**
  * The captured head values of one authorization subscription: the first value
@@ -85,11 +85,11 @@ public final class CapturedHeadValues {
     public boolean capture(@NonNull AttributeDependencies attributeDependencies,
             @NonNull Map<AttributeFinderInvocation, AttributeBinding> attributeBindings) {
         var captured = false;
-        for (var head : attributeDependencies.headDependencies().entrySet()) {
+        for (val head : attributeDependencies.headDependencies().entrySet()) {
             if (byHeadKey.containsKey(head.getKey())) {
                 continue;
             }
-            var invocation = head.getValue();
+            val invocation = head.getValue();
             var binding    = byAttributeDependency.get(invocation);
             if (binding == null) {
                 binding = attributeBindings.get(invocation);

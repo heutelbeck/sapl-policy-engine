@@ -17,6 +17,9 @@
  */
 package io.sapl.api.attributes;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,9 +30,6 @@ import org.junit.jupiter.api.Test;
 
 import io.sapl.api.model.Value;
 import lombok.val;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("AttributeFinderInvocation")
 class AttributeFinderInvocationTests {

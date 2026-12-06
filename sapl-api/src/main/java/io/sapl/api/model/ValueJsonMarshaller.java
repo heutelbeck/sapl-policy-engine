@@ -17,25 +17,24 @@
  */
 package io.sapl.api.model;
 
-import tools.jackson.core.StreamReadConstraints;
-import tools.jackson.core.StreamWriteConstraints;
-import tools.jackson.core.json.JsonFactory;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectReader;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.JsonNodeFactory;
-import io.sapl.api.SaplVersion;
-import io.sapl.api.model.jackson.SaplJacksonModule;
-import lombok.experimental.UtilityClass;
+import static java.util.stream.Collectors.joining;
 
 import java.io.Serial;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 
-import static java.util.stream.Collectors.joining;
-
+import io.sapl.api.SaplVersion;
+import io.sapl.api.model.jackson.SaplJacksonModule;
+import lombok.experimental.UtilityClass;
 import lombok.val;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamWriteConstraints;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Marshalling between SAPL Value types and JSON.
@@ -101,11 +100,11 @@ public class ValueJsonMarshaller {
             return false;
         }
         return switch (value) {
-        case ArrayValue array   -> array.stream().allMatch(item -> isJsonCompatible(item, depth + 1));
-        case ObjectValue object -> object.values().stream().allMatch(v -> isJsonCompatible(v, depth + 1));
-        case UndefinedValue u   -> false;
-        case ErrorValue e       -> false;
-        default                 -> true;
+        case ArrayValue array       -> array.stream().allMatch(item -> isJsonCompatible(item, depth + 1));
+        case ObjectValue object     -> object.values().stream().allMatch(item -> isJsonCompatible(item, depth + 1));
+        case UndefinedValue ignored -> false;
+        case ErrorValue ignored     -> false;
+        default                     -> true;
         };
     }
 
@@ -200,14 +199,14 @@ public class ValueJsonMarshaller {
             return "null";
         }
         return switch (value) {
-        case NullValue n      -> "null";
-        case BooleanValue b   -> String.valueOf(b.value());
-        case NumberValue n    -> n.value().toPlainString();
-        case TextValue t      -> quoteString(t.value());
-        case UndefinedValue u -> TYPE_UNDEFINED;
-        case ErrorValue e     -> formatError(e);
-        case ArrayValue a     -> formatArray(a, indent);
-        case ObjectValue o    -> formatObject(o, indent);
+        case NullValue ignored       -> "null";
+        case BooleanValue(var flag)  -> String.valueOf(flag);
+        case NumberValue(var number) -> number.toPlainString();
+        case TextValue(var text)     -> quoteString(text);
+        case UndefinedValue ignored  -> TYPE_UNDEFINED;
+        case ErrorValue error        -> formatError(error);
+        case ArrayValue array        -> formatArray(array, indent);
+        case ObjectValue object      -> formatObject(object, indent);
         };
     }
 
@@ -231,7 +230,7 @@ public class ValueJsonMarshaller {
             return "[]";
         }
         if (isSimpleArray(array)) {
-            return "[" + array.stream().map(v -> toPrettyString(v, 0)).collect(joining(", ")) + "]";
+            return "[" + array.stream().map(item -> toPrettyString(item, 0)).collect(joining(", ")) + "]";
         }
         val result      = new StringBuilder("[\n");
         val childIndent = indent + 1;
@@ -274,8 +273,8 @@ public class ValueJsonMarshaller {
 
     private static boolean isSimpleValue(Value value) {
         return value instanceof NullValue || value instanceof BooleanValue || value instanceof NumberValue
-                || value instanceof TextValue || (value instanceof ArrayValue a && a.isEmpty())
-                || (value instanceof ObjectValue o && o.isEmpty());
+                || value instanceof TextValue || (value instanceof ArrayValue array && array.isEmpty())
+                || (value instanceof ObjectValue object && object.isEmpty());
     }
 
     /**
@@ -320,14 +319,6 @@ public class ValueJsonMarshaller {
         }
     }
 
-    // JSON text is read by the reader that holds the rules of the value model.
-    // The holder defers it until the constraints above exist.
-    private static final class JsonTextReader {
-        private static final ObjectReader READER = JsonMapper
-                .builder(JsonFactory.builder().streamReadConstraints(STREAM_READ_CONSTRAINTS).build())
-                .addModule(new SaplJacksonModule()).build().readerFor(Value.class);
-    }
-
     private static void checkDepthForMarshalling(int depth) {
         if (depth >= MAX_DEPTH) {
             throw new IllegalArgumentException(ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED);
@@ -343,23 +334,23 @@ public class ValueJsonMarshaller {
     private static JsonNode toJsonNode(Value value, int depth, boolean lenient) {
         checkDepthForMarshalling(depth);
         return switch (value) {
-        case NullValue ignored           -> FACTORY.nullNode();
-        case BooleanValue(boolean b)     -> FACTORY.booleanNode(b);
-        case NumberValue(BigDecimal num) -> FACTORY.numberNode(num);
-        case TextValue(String text)      -> FACTORY.stringNode(text);
-        case ArrayValue array            -> toJsonArray(array, depth + 1, lenient);
-        case ObjectValue object          -> toJsonObject(object, depth + 1, lenient);
-        case UndefinedValue ignored      -> {
+        case NullValue ignored              -> FACTORY.nullNode();
+        case BooleanValue(boolean flag)     -> FACTORY.booleanNode(flag);
+        case NumberValue(BigDecimal number) -> FACTORY.numberNode(number);
+        case TextValue(String text)         -> FACTORY.stringNode(text);
+        case ArrayValue array               -> toJsonArray(array, depth + 1, lenient);
+        case ObjectValue object             -> toJsonObject(object, depth + 1, lenient);
+        case UndefinedValue ignored         -> {
             if (lenient) {
                 yield toUndefinedJsonNode();
             }
             throw new IllegalArgumentException(ERROR_CANNOT_MARSHALL_UNDEFINED_VALUE);
         }
-        case ErrorValue e                -> {
+        case ErrorValue error               -> {
             if (lenient) {
-                yield toErrorJsonNode(e);
+                yield toErrorJsonNode(error);
             }
-            throw new IllegalArgumentException(ERROR_CANNOT_MARSHALL_ERROR_VALUE.formatted(e.message()));
+            throw new IllegalArgumentException(ERROR_CANNOT_MARSHALL_ERROR_VALUE.formatted(error.message()));
         }
         };
     }
@@ -375,14 +366,14 @@ public class ValueJsonMarshaller {
         node.put(TYPE_FIELD, TYPE_ERROR);
         node.put("message", error.message());
         if (error.location() != null) {
-            val loc = error.location();
-            if (loc.documentName() != null) {
-                node.put("documentName", loc.documentName());
+            val location = error.location();
+            if (location.documentName() != null) {
+                node.put("documentName", location.documentName());
             }
-            node.put("line", loc.line());
-            node.put("column", loc.column());
-            node.put("endLine", loc.endLine());
-            node.put("endColumn", loc.endColumn());
+            node.put("line", location.line());
+            node.put("column", location.column());
+            node.put("endLine", location.endLine());
+            node.put("endColumn", location.endColumn());
         }
         return node;
     }
@@ -469,5 +460,13 @@ public class ValueJsonMarshaller {
         DepthLimitExceededException() {
             super(ERROR_MAXIMUM_NESTING_DEPTH_EXCEEDED);
         }
+    }
+
+    // JSON text is read by the reader that holds the rules of the value model.
+    // The holder defers it until the constraints above exist.
+    private static final class JsonTextReader {
+        private static final ObjectReader READER = JsonMapper
+                .builder(JsonFactory.builder().streamReadConstraints(STREAM_READ_CONSTRAINTS).build())
+                .addModule(new SaplJacksonModule()).build().readerFor(Value.class);
     }
 }

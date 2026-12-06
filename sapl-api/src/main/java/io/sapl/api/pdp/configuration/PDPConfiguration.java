@@ -31,7 +31,6 @@ import org.semver4j.processor.HyphenProcessor;
 import io.sapl.api.SaplVersion;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Value;
-
 import lombok.val;
 
 /**
@@ -121,6 +120,16 @@ public record PDPConfiguration(
     /**
      * Convenience constructor defaulting the provenance to
      * {@link UnknownProvenance#INSTANCE}.
+     *
+     * @param pdpId the PDP identifier
+     * @param configurationId the configuration version identifier
+     * @param combiningAlgorithm the policy combining algorithm
+     * @param compilerOptions the compiler options
+     * @param saplDocuments the SAPL document source strings
+     * @param data the PDP variables and secrets
+     * @param extensions the cleartext extension data
+     * @param extensionSecrets the extension secrets
+     * @param requiredExtensions the required extension names
      */
     public PDPConfiguration(String pdpId,
             String configurationId,
@@ -137,6 +146,13 @@ public record PDPConfiguration(
 
     /**
      * Convenience constructor defaulting extension data to empty.
+     *
+     * @param pdpId the PDP identifier
+     * @param configurationId the configuration version identifier
+     * @param combiningAlgorithm the policy combining algorithm
+     * @param compilerOptions the compiler options
+     * @param saplDocuments the SAPL document source strings
+     * @param data the PDP variables and secrets
      */
     public PDPConfiguration(String pdpId,
             String configurationId,
@@ -151,6 +167,12 @@ public record PDPConfiguration(
     /**
      * Convenience constructor defaulting compiler options and extension data to
      * empty.
+     *
+     * @param pdpId the PDP identifier
+     * @param configurationId the configuration version identifier
+     * @param combiningAlgorithm the policy combining algorithm
+     * @param saplDocuments the SAPL document source strings
+     * @param data the PDP variables and secrets
      */
     public PDPConfiguration(String pdpId,
             String configurationId,

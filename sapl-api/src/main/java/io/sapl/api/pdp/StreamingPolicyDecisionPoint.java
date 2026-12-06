@@ -102,6 +102,9 @@ public interface StreamingPolicyDecisionPoint {
      * Convenience overload for single-tenant or context-free callers.
      * Delegates to {@link #decide(AuthorizationSubscription, String)}
      * with {@link #DEFAULT_PDP_ID}.
+     *
+     * @param authorizationSubscription the authorization subscription
+     * @return a closeable stream of authorization decisions
      */
     default Stream<AuthorizationDecision> decide(AuthorizationSubscription authorizationSubscription) {
         return decide(authorizationSubscription, DEFAULT_PDP_ID);
@@ -112,6 +115,9 @@ public interface StreamingPolicyDecisionPoint {
      * Delegates to
      * {@link #decideOnce(AuthorizationSubscription, String)} with
      * {@link #DEFAULT_PDP_ID}.
+     *
+     * @param authorizationSubscription the authorization subscription
+     * @return the authorization decision
      */
     default AuthorizationDecision decideOnce(AuthorizationSubscription authorizationSubscription) {
         return decideOnce(authorizationSubscription, DEFAULT_PDP_ID);
@@ -122,6 +128,9 @@ public interface StreamingPolicyDecisionPoint {
      * Delegates to
      * {@link #decide(MultiAuthorizationSubscription, String)} with
      * {@link #DEFAULT_PDP_ID}.
+     *
+     * @param multiSubscription the batch of subscriptions
+     * @return a closeable stream of identifiable authorization decisions
      */
     default Stream<IdentifiableAuthorizationDecision> decide(MultiAuthorizationSubscription multiSubscription) {
         return decide(multiSubscription, DEFAULT_PDP_ID);
@@ -132,6 +141,9 @@ public interface StreamingPolicyDecisionPoint {
      * Delegates to
      * {@link #decideAll(MultiAuthorizationSubscription, String)} with
      * {@link #DEFAULT_PDP_ID}.
+     *
+     * @param multiSubscription the batch of subscriptions
+     * @return a closeable stream of combined batch decisions
      */
     default Stream<MultiAuthorizationDecision> decideAll(MultiAuthorizationSubscription multiSubscription) {
         return decideAll(multiSubscription, DEFAULT_PDP_ID);

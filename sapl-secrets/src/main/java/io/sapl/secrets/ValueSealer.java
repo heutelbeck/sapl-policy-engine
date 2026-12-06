@@ -33,7 +33,6 @@ import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.TextValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.model.ValueJsonMarshaller;
-
 import lombok.experimental.UtilityClass;
 import lombok.val;
 
@@ -61,22 +60,51 @@ public class ValueSealer {
     static final String ERROR_UNSEALABLE_VALUE         = "Refusing to seal a %s value in a secrets object.";
     static final String ERROR_UNSEALED_NOT_SCALAR      = "Refusing to unseal a %s value from a secrets leaf.";
 
-    /** Seals a {@code secrets} object to the recipient, returning an object. */
+    /**
+     * Seals a {@code secrets} object to the recipient, returning an object.
+     *
+     * @param recipientPublicKey the key of the recipient, whose public part seals
+     * @param object the object to seal
+     * @return the object with every scalar leaf sealed
+     * @throws SecretSealingException if a leaf cannot be sealed
+     */
     public static ObjectValue seal(OctetKeyPair recipientPublicKey, ObjectValue object) {
         return mapLeaves(object, leaf -> sealLeaf(recipientPublicKey, leaf));
     }
 
-    /** Seals any value. Objects and arrays are traversed, every scalar leaf sealed. */
+    /**
+     * Seals any value. Objects and arrays are traversed, every scalar leaf sealed.
+     *
+     * @param recipientPublicKey the key of the recipient, whose public part seals
+     * @param value the value to seal
+     * @return the value with every scalar leaf sealed
+     * @throws SecretSealingException if a leaf cannot be sealed
+     */
     public static Value seal(OctetKeyPair recipientPublicKey, Value value) {
         return mapLeaves(value, leaf -> sealLeaf(recipientPublicKey, leaf));
     }
 
-    /** Unseals a {@code secrets} object with the recipient's private key. */
+    /**
+     * Unseals a {@code secrets} object with the recipient's private key.
+     *
+     * @param recipientPrivateKey the private key of the recipient
+     * @param object the object to unseal
+     * @return the object with every sealed leaf restored to its original scalar
+     * @throws SecretSealingException if a leaf fails to unseal
+     */
     public static ObjectValue unseal(OctetKeyPair recipientPrivateKey, ObjectValue object) {
         return mapLeaves(object, leaf -> unsealLeaf(recipientPrivateKey, leaf));
     }
 
-    /** Unseals any value. Sealed leaves are restored to their original scalar type, non-scalar leaves are refused. */
+    /**
+     * Unseals any value. Sealed leaves are restored to their original scalar type,
+     * non-scalar leaves are refused.
+     *
+     * @param recipientPrivateKey the private key of the recipient
+     * @param value the value to unseal
+     * @return the value with every sealed leaf restored to its original scalar
+     * @throws SecretSealingException if a leaf fails to unseal
+     */
     public static Value unseal(OctetKeyPair recipientPrivateKey, Value value) {
         return mapLeaves(value, leaf -> unsealLeaf(recipientPrivateKey, leaf));
     }

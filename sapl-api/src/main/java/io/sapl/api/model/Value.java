@@ -17,14 +17,14 @@
  */
 package io.sapl.api.model;
 
-import lombok.NonNull;
-import lombok.val;
-
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+
+import lombok.NonNull;
+import lombok.val;
 
 /**
  * Central value type for policy evaluation. Represents defined values (null,
@@ -161,12 +161,15 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
      * @return a NumberValue
      */
     static NumberValue of(long value) {
-        if (value == 0L)
+        if (value == 0L) {
             return ZERO;
-        if (value == 1L)
+        }
+        if (value == 1L) {
             return ONE;
-        if (value == 10L)
+        }
+        if (value == 10L) {
             return TEN;
+        }
         return new NumberValue(BigDecimal.valueOf(value));
     }
 
@@ -193,12 +196,15 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
         if (Double.isInfinite(value)) {
             return error(ERROR_CANNOT_CREATE_VALUE_FROM_INFINITE_DOUBLE.formatted(value));
         }
-        if (value == 0.0)
+        if (value == 0.0) {
             return ZERO;
-        if (value == 1.0)
+        }
+        if (value == 1.0) {
             return ONE;
-        if (value == 10.0)
+        }
+        if (value == 10.0) {
             return TEN;
+        }
         return new NumberValue(BigDecimal.valueOf(value));
     }
 
@@ -213,14 +219,18 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
      */
     static Value of(@NonNull BigDecimal value) {
         val fitted = NumberValueLimits.fitted(value);
-        if (fitted == null)
+        if (fitted == null) {
             return error(NumberValueLimits.ERROR_NUMBER_OUT_OF_BOUNDS);
-        if (fitted.compareTo(BigDecimal.ZERO) == 0)
+        }
+        if (fitted.compareTo(BigDecimal.ZERO) == 0) {
             return ZERO;
-        if (fitted.compareTo(BigDecimal.ONE) == 0)
+        }
+        if (fitted.compareTo(BigDecimal.ONE) == 0) {
             return ONE;
-        if (fitted.compareTo(BigDecimal.TEN) == 0)
+        }
+        if (fitted.compareTo(BigDecimal.TEN) == 0) {
             return TEN;
+        }
         return new NumberValue(fitted);
     }
 
@@ -233,8 +243,9 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
      * @return a TextValue
      */
     static TextValue of(@NonNull String value) {
-        if (value.isEmpty())
+        if (value.isEmpty()) {
             return EMPTY_TEXT;
+        }
         return new TextValue(value);
     }
 
@@ -247,8 +258,9 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
      * @return an immutable ArrayValue
      */
     static ArrayValue ofArray(Value... values) {
-        if (values.length == 0)
+        if (values.length == 0) {
             return EMPTY_ARRAY;
+        }
         return new ArrayValue(values);
     }
 
@@ -262,8 +274,9 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
      * @return an immutable ArrayValue
      */
     static ArrayValue ofArray(@NonNull List<Value> values) {
-        if (values.isEmpty())
+        if (values.isEmpty()) {
             return EMPTY_ARRAY;
+        }
         return new ArrayValue(values);
     }
 
@@ -276,8 +289,9 @@ public sealed interface Value extends Serializable, CompiledExpression, StreamRe
      * @return an immutable ObjectValue
      */
     static ObjectValue ofObject(@NonNull Map<String, Value> properties) {
-        if (properties.isEmpty())
+        if (properties.isEmpty()) {
             return EMPTY_OBJECT;
+        }
         return new ObjectValue(Map.copyOf(properties));
     }
 

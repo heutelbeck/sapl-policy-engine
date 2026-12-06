@@ -23,6 +23,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 
 import lombok.experimental.UtilityClass;
+import lombok.val;
 
 /**
  * Strict UTF-8 (RFC 3629): refuses overlong forms, encoded surrogates, code
@@ -44,8 +45,8 @@ class Utf8 {
      * lie within the array.
      */
     static boolean isValid(byte[] bytes, int offset, int length) {
-        var       i   = offset;
-        final int end = offset + length;
+        var i   = offset;
+        val end = offset + length;
         while (i < end) {
             while (i + 8 <= end && ((long) LONGS.get(bytes, i) & HIGH_BITS) == 0) {
                 i += 8;
@@ -53,7 +54,7 @@ class Utf8 {
             if (i >= end) {
                 return true;
             }
-            final int lead = bytes[i] & 0xFF;
+            val lead = bytes[i] & 0xFF;
             if (lead < 0x80) {
                 i++;
             } else if (lead < 0xC2) {
@@ -81,16 +82,6 @@ class Utf8 {
         return true;
     }
 
-    /** The second byte of three: no overlong form after E0, no surrogate after ED. */
-    private static boolean isValidSecondOfThree(int lead, int second) {
-        return (second & 0xC0) == 0x80 && !(lead == 0xE0 && second < 0xA0) && !(lead == 0xED && second > 0x9F);
-    }
-
-    /** The second byte of four: no overlong form after F0, nothing beyond U+10FFFF after F4. */
-    private static boolean isValidSecondOfFour(int lead, int second) {
-        return (second & 0xC0) == 0x80 && !(lead == 0xF0 && second < 0x90) && !(lead == 0xF4 && second > 0x8F);
-    }
-
     static boolean isContinuation(byte b) {
         return (b & 0xC0) == 0x80;
     }
@@ -108,10 +99,10 @@ class Utf8 {
      * surrogate, which Java strings may and UTF-8 may not
      */
     static int encode(String text, byte[] target, int position) {
-        final int length = text.length();
-        var       p      = position;
+        val length = text.length();
+        var p      = position;
         for (var i = 0; i < length; i++) {
-            final char c = text.charAt(i);
+            val c = text.charAt(i);
             if (c < 0x80) {
                 target[p++] = (byte) c;
             } else if (c < 0x800) {
@@ -121,7 +112,7 @@ class Utf8 {
                 if (i + 1 >= length || !Character.isLowSurrogate(text.charAt(i + 1))) {
                     return -1;
                 }
-                final int codePoint = Character.toCodePoint(c, text.charAt(++i));
+                val codePoint = Character.toCodePoint(c, text.charAt(++i));
                 target[p++] = (byte) (0xF0 | (codePoint >> 18));
                 target[p++] = (byte) (0x80 | ((codePoint >> 12) & 0x3F));
                 target[p++] = (byte) (0x80 | ((codePoint >> 6) & 0x3F));
@@ -135,5 +126,15 @@ class Utf8 {
             }
         }
         return p;
+    }
+
+    /** The second byte of three: no overlong form after E0, no surrogate after ED. */
+    private static boolean isValidSecondOfThree(int lead, int second) {
+        return (second & 0xC0) == 0x80 && !(lead == 0xE0 && second < 0xA0) && !(lead == 0xED && second > 0x9F);
+    }
+
+    /** The second byte of four: no overlong form after F0, nothing beyond U+10FFFF after F4. */
+    private static boolean isValidSecondOfFour(int lead, int second) {
+        return (second & 0xC0) == 0x80 && !(lead == 0xF0 && second < 0x90) && !(lead == 0xF4 && second > 0x8F);
     }
 }

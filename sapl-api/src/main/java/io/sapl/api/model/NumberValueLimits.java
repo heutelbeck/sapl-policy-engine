@@ -19,9 +19,10 @@ package io.sapl.api.model;
 
 import java.math.BigDecimal;
 
+import org.jspecify.annotations.Nullable;
+
 import lombok.experimental.UtilityClass;
 import lombok.val;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The numbers the value model holds: a decimal of at most {@link #MAX_DIGITS}

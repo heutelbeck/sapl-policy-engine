@@ -17,9 +17,10 @@
  */
 package io.sapl.api.model;
 
+import org.jspecify.annotations.Nullable;
+
 import lombok.experimental.UtilityClass;
 import lombok.val;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Identity of values, stricter than their equality. Equal objects can have

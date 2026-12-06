@@ -136,6 +136,23 @@ final class BinaryReader {
         }
     }
 
+    /**
+     * One value. Arrays and objects open frames instead of recursing. Each value
+     * that is complete goes to the frame it belongs to, and closes every frame it
+     * completes.
+     */
+    Value value() throws SaplBinaryFormatException {
+        while (true) {
+            val value = scalarOrOpen(nextByte());
+            if (value != null) {
+                val outermost = attach(value);
+                if (outermost != null) {
+                    return outermost;
+                }
+            }
+        }
+    }
+
     private int nextByte() throws SaplBinaryFormatException {
         if (position >= payload.length) {
             throw new SaplBinaryFormatException(MALFORMED);
@@ -214,23 +231,6 @@ final class BinaryReader {
             values[i] = value();
         }
         return new ArrayValue(values);
-    }
-
-    /**
-     * One value. Arrays and objects open frames instead of recursing. Each value
-     * that is complete goes to the frame it belongs to, and closes every frame it
-     * completes.
-     */
-    Value value() throws SaplBinaryFormatException {
-        while (true) {
-            val value = scalarOrOpen(nextByte());
-            if (value != null) {
-                val outermost = attach(value);
-                if (outermost != null) {
-                    return outermost;
-                }
-            }
-        }
     }
 
     /**

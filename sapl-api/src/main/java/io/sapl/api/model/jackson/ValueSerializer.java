@@ -17,10 +17,17 @@
  */
 package io.sapl.api.model.jackson;
 
-import io.sapl.api.model.*;
-
 import java.math.BigDecimal;
 
+import io.sapl.api.model.ArrayValue;
+import io.sapl.api.model.BooleanValue;
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.NullValue;
+import io.sapl.api.model.NumberValue;
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.TextValue;
+import io.sapl.api.model.UndefinedValue;
+import io.sapl.api.model.Value;
 import lombok.val;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.SerializationContext;
@@ -49,6 +56,9 @@ public class ValueSerializer extends StdSerializer<Value> {
     static final String ERROR_CANNOT_SERIALIZE           = "Cannot serialize ErrorValue to JSON: %s";
     static final String ERROR_CANNOT_SERIALIZE_UNDEFINED = "Cannot serialize UndefinedValue to JSON.";
 
+    /**
+     * Default constructor required by Jackson 3.
+     */
     public ValueSerializer() {
         super(Value.class);
     }
@@ -85,7 +95,7 @@ public class ValueSerializer extends StdSerializer<Value> {
 
     private void serializeArray(ArrayValue array, JsonGenerator generator) {
         generator.writeStartArray();
-        for (Value element : array) {
+        for (val element : array) {
             serializeValue(element, generator);
         }
         generator.writeEndArray();

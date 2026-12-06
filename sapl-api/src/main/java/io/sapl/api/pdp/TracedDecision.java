@@ -17,16 +17,15 @@
  */
 package io.sapl.api.pdp;
 
-import io.sapl.api.attributes.AttributeFinderInvocation;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.model.AttributeBinding;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.Occurrence;
 import io.sapl.api.model.Value;
-
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
 
 /**
  * Decision artefact passed to {@link DecisionInterceptor} observers.

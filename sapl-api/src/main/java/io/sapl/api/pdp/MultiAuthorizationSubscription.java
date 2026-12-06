@@ -22,15 +22,14 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
 
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.json.JsonMapper;
-
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.UndefinedValue;
 import io.sapl.api.model.Value;
 import lombok.NonNull;
 import lombok.val;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A container for multiple authorization subscriptions, each identified by a
@@ -128,8 +127,8 @@ public class MultiAuthorizationSubscription implements Iterable<IdentifiableAuth
 
     /**
      * Adds an authorization subscription with the given ID, constructed from
-     * arbitrary objects. The objects are marshaled using a default ObjectMapper
-     * with Jdk8Module registered. Environment defaults to UNDEFINED.
+     * arbitrary objects. The objects are marshaled using a bare default
+     * JsonMapper. Environment defaults to UNDEFINED.
      *
      * @param subscriptionId unique identifier for this subscription
      * @param subject an object describing the subject
@@ -166,7 +165,7 @@ public class MultiAuthorizationSubscription implements Iterable<IdentifiableAuth
     /**
      * Adds an authorization subscription with the given ID, constructed from
      * arbitrary objects including environment. The objects are marshaled using a
-     * default ObjectMapper with Jdk8Module registered.
+     * bare default JsonMapper.
      *
      * @param subscriptionId unique identifier for this subscription
      * @param subject an object describing the subject
@@ -207,8 +206,7 @@ public class MultiAuthorizationSubscription implements Iterable<IdentifiableAuth
     /**
      * Adds an authorization subscription with the given ID, constructed from
      * arbitrary objects including environment and secrets. The objects are
-     * marshaled
-     * using a default ObjectMapper with Jdk8Module registered.
+     * marshaled using a bare default JsonMapper.
      *
      * @param subscriptionId unique identifier for this subscription
      * @param subject an object describing the subject
@@ -253,19 +251,6 @@ public class MultiAuthorizationSubscription implements Iterable<IdentifiableAuth
             Object action, Object resource, Object environment, Object secrets, ObjectMapper mapper) {
         return addSubscription(subscriptionId,
                 AuthorizationSubscription.of(subject, action, resource, environment, secrets, mapper));
-    }
-
-    private static void validateValue(Value value, String fieldName) {
-        if (value instanceof UndefinedValue) {
-            throw new IllegalArgumentException(ERROR_FIELD_CANNOT_BE_UNDEFINED.formatted(fieldName));
-        }
-        validateNotError(value, fieldName);
-    }
-
-    private static void validateNotError(Value value, String fieldName) {
-        if (value instanceof ErrorValue) {
-            throw new IllegalArgumentException(ERROR_FIELD_CANNOT_BE_ERROR_VALUE.formatted(fieldName));
-        }
     }
 
     /**
@@ -339,5 +324,18 @@ public class MultiAuthorizationSubscription implements Iterable<IdentifiableAuth
     @Override
     public int hashCode() {
         return Objects.hash(subscriptions);
+    }
+
+    private static void validateValue(Value value, String fieldName) {
+        if (value instanceof UndefinedValue) {
+            throw new IllegalArgumentException(ERROR_FIELD_CANNOT_BE_UNDEFINED.formatted(fieldName));
+        }
+        validateNotError(value, fieldName);
+    }
+
+    private static void validateNotError(Value value, String fieldName) {
+        if (value instanceof ErrorValue) {
+            throw new IllegalArgumentException(ERROR_FIELD_CANNOT_BE_ERROR_VALUE.formatted(fieldName));
+        }
     }
 }

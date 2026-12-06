@@ -23,9 +23,7 @@ import java.util.Map;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
-
 import lombok.val;
-
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.ser.std.StdSerializer;
@@ -68,6 +66,9 @@ public class PDPConfigurationSerializer extends StdSerializer<PDPConfiguration> 
 
     private final ValueSerializer valueSerializer = new ValueSerializer();
 
+    /**
+     * Default constructor required by Jackson 3.
+     */
     public PDPConfigurationSerializer() {
         super(PDPConfiguration.class);
     }
@@ -125,7 +126,7 @@ public class PDPConfigurationSerializer extends StdSerializer<PDPConfiguration> 
 
     private void serializeStringList(List<String> strings, JsonGenerator generator) {
         generator.writeStartArray();
-        for (String string : strings) {
+        for (val string : strings) {
             generator.writeString(string);
         }
         generator.writeEndArray();

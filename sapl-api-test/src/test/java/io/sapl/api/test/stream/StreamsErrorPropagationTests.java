@@ -17,15 +17,7 @@
  */
 package io.sapl.api.test.stream;
 
-import io.sapl.api.model.ErrorValue;
-import io.sapl.api.model.Poll;
-import io.sapl.api.model.Value;
-import io.sapl.api.stream.Stream;
-import io.sapl.api.stream.Streams;
-import lombok.val;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -34,7 +26,16 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.Poll;
+import io.sapl.api.model.Value;
+import io.sapl.api.stream.Stream;
+import io.sapl.api.stream.Streams;
+import lombok.val;
 
 @DisplayName("Streams error propagation")
 class StreamsErrorPropagationTests {
@@ -52,8 +53,8 @@ class StreamsErrorPropagationTests {
             val clock     = new MutableClock(T0);
             val callCount = new AtomicInteger();
             val stream    = Streams.scheduledPoll(Duration.ofSeconds(1), () -> {
-                              val n = callCount.incrementAndGet();
-                              if (n == 1) {
+                              val call = callCount.incrementAndGet();
+                              if (call == 1) {
                                   throw new RuntimeException("supplier-blew-up");
                               }
                               return Value.of("ok");
@@ -81,9 +82,7 @@ class StreamsErrorPropagationTests {
 
             try (stream) {
                 val drained = StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(1)).drain();
-                assertThat(drained).isNotEmpty();
-                val last = drained.get(drained.size() - 1);
-                assertThat(last).isInstanceOf(ErrorValue.class);
+                assertThat(drained).isNotEmpty().last().isInstanceOf(ErrorValue.class);
             }
         }
 
@@ -116,7 +115,7 @@ class StreamsErrorPropagationTests {
             try (stream) {
                 StreamAssertions.assertThat(stream)
                         .awaitsNext(v -> assertThat(v).isInstanceOfSatisfying(ErrorValue.class,
-                                err -> assertThat(err.message()).isEqualTo(supplierFailure.getMessage())))
+                                error -> assertThat(error.message()).isEqualTo(supplierFailure.getMessage())))
                         .awaitsCompletion();
             }
         }
@@ -129,31 +128,13 @@ class StreamsErrorPropagationTests {
         @Test
         @DisplayName("emits error value when a source's awaitNext throws")
         void whenSourceAwaitNextThrowsThenErrorEmitted() {
-            val poison = new Stream<Value>() {
-                @Override
-                public Value awaitNext() {
-                    throw new RuntimeException("poisoned-source");
-                }
-
-                @Override
-                public Poll<Value> tryNext() {
-                    return Poll.empty();
-                }
-
-                @Override
-                public void close() {
-                    // No resources to release: this is a poison fixture for concat
-                    // error-propagation testing.
-                }
-            };
+            val poison = poisonedStream("poisoned-source");
 
             val stream = Streams.concat(Streams.just(Value.of("a")), poison);
 
             try (stream) {
                 val drained = StreamAssertions.assertThat(stream).withinTimeout(Duration.ofSeconds(1)).drain();
-                assertThat(drained).isNotEmpty();
-                val last = drained.get(drained.size() - 1);
-                assertThat(last).isInstanceOf(ErrorValue.class);
+                assertThat(drained).isNotEmpty().last().isInstanceOf(ErrorValue.class);
             }
         }
     }
@@ -183,23 +164,7 @@ class StreamsErrorPropagationTests {
         @Test
         @DisplayName("emits error value when the source's awaitNext throws")
         void whenSourceThrowsThenErrorEmitted() {
-            val poison = new Stream<Value>() {
-                @Override
-                public Value awaitNext() {
-                    throw new RuntimeException("poisoned-distinct-source");
-                }
-
-                @Override
-                public Poll<Value> tryNext() {
-                    return Poll.empty();
-                }
-
-                @Override
-                public void close() {
-                    // No resources to release: this is a poison fixture for distinctUntilChanged
-                    // error-propagation testing.
-                }
-            };
+            val poison = poisonedStream("poisoned-distinct-source");
 
             val stream = Streams.distinctUntilChanged(poison);
 
@@ -208,6 +173,26 @@ class StreamsErrorPropagationTests {
                         .awaitsNext(v -> assertThat(v).isInstanceOf(ErrorValue.class)).awaitsCompletion();
             }
         }
+    }
+
+    /** A stream whose every await fails with the given message. */
+    private static Stream<Value> poisonedStream(String message) {
+        return new Stream<>() {
+            @Override
+            public Value awaitNext() {
+                throw new RuntimeException(message);
+            }
+
+            @Override
+            public Poll<Value> tryNext() {
+                return Poll.empty();
+            }
+
+            @Override
+            public void close() {
+                // No resources to release. The fixture only fails on await.
+            }
+        };
     }
 
     /**

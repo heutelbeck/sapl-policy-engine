@@ -37,9 +37,7 @@ import io.sapl.api.attributes.PolicyInformationPoint;
  * {@link PolicyInformationPoint} annotation.
  * <p>
  * This interface is intended to be discovered by PF4J when packaged as a plugin
- * JAR. The engine discovers all such extensions, collects their
- * {@link #policyInformationPoints()}, and registers them with the attribute
- * broker.
+ * JAR.
  *
  * @since 4.1.0
  */

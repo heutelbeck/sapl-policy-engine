@@ -20,8 +20,7 @@ package io.sapl.api.proto;
 import static com.google.protobuf.WireFormat.WIRETYPE_LENGTH_DELIMITED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-import com.google.protobuf.CodedOutputStream;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -38,6 +37,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.google.protobuf.CodedOutputStream;
+
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NumberValue;
@@ -50,8 +51,6 @@ import io.sapl.api.pdp.IdentifiableAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationDecision;
 import io.sapl.api.pdp.MultiAuthorizationSubscription;
 import lombok.val;
-
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("SaplProtobufCodec")
 class SaplProtobufCodecTests {
@@ -544,12 +543,12 @@ class SaplProtobufCodecTests {
         @Test
         @DisplayName("should round-trip identifiable decision")
         void shouldRoundTripIdentifiableDecision() throws IOException {
-            val idDec = new IdentifiableAuthorizationDecision("subscription-123",
+            val identifiableDecision = new IdentifiableAuthorizationDecision("subscription-123",
                     new AuthorizationDecision(Decision.PERMIT,
                             ArrayValue.builder().add(ObjectValue.builder().put("log", Value.of(true)).build()).build(),
                             Value.EMPTY_ARRAY, Value.UNDEFINED));
 
-            val bytes        = SaplProtobufCodec.writeIdentifiableAuthorizationDecision(idDec);
+            val bytes        = SaplProtobufCodec.writeIdentifiableAuthorizationDecision(identifiableDecision);
             val deserialized = SaplProtobufCodec.readIdentifiableAuthorizationDecision(bytes);
 
             assertThat(deserialized).satisfies(d -> {

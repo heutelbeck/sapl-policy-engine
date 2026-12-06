@@ -17,16 +17,38 @@
  */
 package io.sapl.api.model;
 
-import io.sapl.api.attributes.AttributeFinderInvocation;
+import static io.sapl.api.model.ReservedIdentifiers.ACTION;
+import static io.sapl.api.model.ReservedIdentifiers.ENVIRONMENT;
+import static io.sapl.api.model.ReservedIdentifiers.RELATIVE_LOCATION;
+import static io.sapl.api.model.ReservedIdentifiers.RELATIVE_VALUE;
+import static io.sapl.api.model.ReservedIdentifiers.RESOURCE;
+import static io.sapl.api.model.ReservedIdentifiers.SUBJECT;
 
 import java.util.Map;
 
+import io.sapl.api.attributes.AttributeFinderInvocation;
 import io.sapl.api.functions.FunctionBroker;
 import io.sapl.api.pdp.AuthorizationSubscription;
 import lombok.NonNull;
+import lombok.val;
 
-import static io.sapl.api.model.ReservedIdentifiers.*;
-
+/**
+ * What one evaluation of a policy document works with: the ids of the PDP, its
+ * configuration and the authorization subscription, the subscription itself,
+ * the function broker, the relative value and location, the attribute bindings
+ * and the captured head values.
+ *
+ * @param pdpId the id of the PDP
+ * @param configurationId the id of the PDP configuration
+ * @param subscriptionId the id of the authorization subscription
+ * @param authorizationSubscription the authorization subscription
+ * @param functionBroker the function broker that evaluates function calls
+ * @param relativeValue the relative value {@code @}
+ * @param relativeLocation the relative location {@code #}
+ * @param attributeBindings the attribute values the evaluation reads
+ * @param capturedHeadValues the captured head values of the authorization
+ * subscription
+ */
 public record EvaluationContext(
         @NonNull String pdpId,
         @NonNull String configurationId,
@@ -44,7 +66,15 @@ public record EvaluationContext(
      * Convenience constructor without attribute bindings.
      * The attribute bindings default to an empty map so callers do not
      * need to pass them. The evaluation loop uses the
-     * canonical 8-arg constructor to pass populated attribute bindings.
+     * canonical constructor to pass populated attribute bindings.
+     *
+     * @param pdpId the id of the PDP
+     * @param configurationId the id of the PDP configuration
+     * @param subscriptionId the id of the authorization subscription
+     * @param authorizationSubscription the authorization subscription
+     * @param functionBroker the function broker that evaluates function calls
+     * @param relativeValue the relative value {@code @}
+     * @param relativeLocation the relative location {@code #}
      */
     public EvaluationContext(@NonNull String pdpId,
             @NonNull String configurationId,
@@ -66,27 +96,64 @@ public record EvaluationContext(
                 Value.UNDEFINED, Map.of(), NO_CAPTURED_HEAD_VALUES);
     }
 
+    /**
+     * Creates a context without relative value, relative location, attribute
+     * bindings and captured head values.
+     *
+     * @param pdpId the id of the PDP
+     * @param configurationId the id of the PDP configuration
+     * @param subscriptionId the id of the authorization subscription
+     * @param authorizationSubscription the authorization subscription
+     * @param functionBroker the function broker that evaluates function calls
+     * @return the context
+     */
     public static EvaluationContext of(String pdpId, String configurationId, String subscriptionId,
             AuthorizationSubscription authorizationSubscription, FunctionBroker functionBroker) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker);
     }
 
+    /**
+     * The subject of the authorization subscription.
+     *
+     * @return the subject
+     */
     public Value subject() {
         return authorizationSubscription.subject();
     }
 
+    /**
+     * The action of the authorization subscription.
+     *
+     * @return the action
+     */
     public Value action() {
         return authorizationSubscription.action();
     }
 
+    /**
+     * The resource of the authorization subscription.
+     *
+     * @return the resource
+     */
     public Value resource() {
         return authorizationSubscription.resource();
     }
 
+    /**
+     * The environment of the authorization subscription.
+     *
+     * @return the environment
+     */
     public Value environment() {
         return authorizationSubscription.environment();
     }
 
+    /**
+     * The value of a reserved identifier.
+     *
+     * @param identifier a reserved identifier
+     * @return the value of the identifier, or undefined if it is not reserved
+     */
     public Value get(String identifier) {
         return switch (identifier) {
         case SUBJECT           -> subject();
@@ -99,11 +166,27 @@ public record EvaluationContext(
         };
     }
 
+    /**
+     * Returns a new context with the given relative value and location.
+     *
+     * @param relativeValue the relative value {@code @}
+     * @param relativeLocation the relative location {@code #}
+     * @return a new context with the same request data and the supplied
+     * relative value and location
+     */
     public EvaluationContext withRelativeValue(Value relativeValue, Value relativeLocation) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
                 relativeValue, relativeLocation, attributeBindings, capturedHeadValues);
     }
 
+    /**
+     * Returns a new context with the given relative value and an undefined
+     * relative location.
+     *
+     * @param relativeValue the relative value {@code @}
+     * @return a new context with the same request data and the supplied
+     * relative value
+     */
     public EvaluationContext withRelativeValue(Value relativeValue) {
         return new EvaluationContext(pdpId, configurationId, subscriptionId, authorizationSubscription, functionBroker,
                 relativeValue, Value.UNDEFINED, attributeBindings, capturedHeadValues);
@@ -145,7 +228,7 @@ public record EvaluationContext(
      * it holds none yet
      */
     public StreamResult lookup(AttributeFinderInvocation key) {
-        var entry = attributeBindings.get(key);
+        val entry = attributeBindings.get(key);
         return entry == null ? Unbound.INSTANCE : entry.value();
     }
 }

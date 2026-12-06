@@ -17,10 +17,15 @@
  */
 package io.sapl.api.coverage;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 import lombok.Getter;
 import lombok.val;
-
-import java.util.*;
 
 /**
  * Collects coverage data for a single SAPL policy or policy set.
@@ -34,8 +39,8 @@ public class PolicyCoverageData {
 
     static final String ERROR_CANNOT_MERGE_DIFFERENT_DOCUMENTS = "Cannot merge coverage for different documents: '%s' vs '%s'.";
 
-    private static final int IDX_COVERED = 0;
-    private static final int IDX_TOTAL   = 1;
+    private static final int INDEX_COVERED = 0;
+    private static final int INDEX_TOTAL   = 1;
 
     private final String               documentName;
     private String                     documentSource;
@@ -64,16 +69,6 @@ public class PolicyCoverageData {
     }
 
     /**
-     * Computes a unique position key for a condition based on its metadata
-     * location.
-     * The key combines line and character position to uniquely identify conditions
-     * even when multiple appear on the same line.
-     */
-    private static long positionKey(int startLine, int startChar) {
-        return startLine * 100_000L + startChar;
-    }
-
-    /**
      * Records a target expression evaluation result.
      *
      * @param matched true if the target matched (policy applies), false otherwise
@@ -99,13 +94,13 @@ public class PolicyCoverageData {
      */
     public void recordTargetHit(boolean matched, int startLine, int endLine) {
         recordTargetHit(matched);
-        // Store the primary target position for backwards compatibility
+        // Store the primary target position for backwards compatibility.
         if (this.targetStartLine == 0 && startLine > 0) {
             this.targetStartLine = startLine;
             this.targetEndLine   = endLine > 0 ? endLine : startLine;
         }
-        // Record as branch hit keyed by position
-        // Use negative statementId to distinguish targets from where-clause conditions
+        // Record as branch hit keyed by position. A negative statementId
+        // distinguishes targets from where-clause conditions.
         if (startLine > 0) {
             val actualEndLine     = endLine > 0 ? endLine : startLine;
             val targetStatementId = -startLine;
@@ -352,14 +347,14 @@ public class PolicyCoverageData {
         val lines = new HashSet<Integer>();
         for (val hit : branchHitsByPosition.values()) {
             if (hit.isPartiallyCovered()) {
-                // BinaryOperationCompiler all lines spanned by this condition
+                // Add all lines spanned by this condition.
                 for (int line = hit.startLine(); line <= hit.endLine(); line++) {
                     lines.add(line);
                 }
             }
         }
         if (wasTargetMatched()) {
-            // BinaryOperationCompiler all lines covered by the target expression
+            // Add all lines covered by the target expression.
             val startLine = targetStartLine > 0 ? targetStartLine : 1;
             val endLine   = targetEndLine > 0 ? targetEndLine : startLine;
             for (int line = startLine; line <= endLine; line++) {
@@ -409,10 +404,10 @@ public class PolicyCoverageData {
         val branchesByLine = new HashMap<Integer, int[]>();
         for (val hit : branchHitsByPosition.values()) {
             for (int line = hit.startLine(); line <= hit.endLine(); line++) {
-                branchesByLine.compute(line, (l, counts) -> {
+                branchesByLine.compute(line, (ignoredLine, counts) -> {
                     val result = counts != null ? counts : new int[2];
-                    result[IDX_COVERED] += hit.coveredBranchCount();
-                    result[IDX_TOTAL]   += hit.totalBranchCount();
+                    result[INDEX_COVERED] += hit.coveredBranchCount();
+                    result[INDEX_TOTAL]   += hit.totalBranchCount();
                     return result;
                 });
             }
@@ -422,7 +417,7 @@ public class PolicyCoverageData {
 
     private LineCoverageInfo createLineCoverageInfo(int line, int[] counts, int targetStart, int targetEnd) {
         if (counts != null) {
-            return LineCoverageInfo.withBranches(line, counts[IDX_COVERED], counts[IDX_TOTAL]);
+            return LineCoverageInfo.withBranches(line, counts[INDEX_COVERED], counts[INDEX_TOTAL]);
         }
         if (line >= targetStart && line <= targetEnd) {
             if (wasTargetMatched()) {
@@ -433,5 +428,15 @@ public class PolicyCoverageData {
             }
         }
         return LineCoverageInfo.irrelevant(line);
+    }
+
+    /**
+     * Computes a unique position key for a condition based on its metadata
+     * location.
+     * The key combines line and character position to uniquely identify conditions
+     * even when multiple appear on the same line.
+     */
+    private static long positionKey(int startLine, int startChar) {
+        return startLine * 100_000L + startChar;
     }
 }

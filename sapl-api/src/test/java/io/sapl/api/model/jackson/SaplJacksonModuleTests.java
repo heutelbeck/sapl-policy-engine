@@ -52,9 +52,7 @@ import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode;
 import io.sapl.api.pdp.configuration.PDPConfiguration;
 import io.sapl.api.pdp.configuration.PdpData;
-
 import lombok.val;
-
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -222,10 +220,12 @@ class SaplJacksonModuleTests {
                 {"subject":"cultist","action":"summon","resource":"shoggoth","environment":{"ritual":"complete"}}""";
         val subscription = mapper.readValue(json, AuthorizationSubscription.class);
 
-        assertThat(subscription.subject()).isEqualTo(Value.of("cultist"));
-        assertThat(subscription.action()).isEqualTo(Value.of("summon"));
-        assertThat(subscription.resource()).isEqualTo(Value.of("shoggoth"));
-        assertThat(subscription.environment()).isEqualTo(Value.ofObject(Map.of("ritual", Value.of("complete"))));
+        assertThat(subscription).satisfies(actual -> {
+            assertThat(actual.subject()).isEqualTo(Value.of("cultist"));
+            assertThat(actual.action()).isEqualTo(Value.of("summon"));
+            assertThat(actual.resource()).isEqualTo(Value.of("shoggoth"));
+            assertThat(actual.environment()).isEqualTo(Value.ofObject(Map.of("ritual", Value.of("complete"))));
+        });
     }
 
     @Test
@@ -239,9 +239,11 @@ class SaplJacksonModuleTests {
 
         // Environment becomes UNDEFINED after round-trip (not serialized), so compare
         // relevant fields
-        assertThat(restored.subject()).isEqualTo(original.subject());
-        assertThat(restored.action()).isEqualTo(original.action());
-        assertThat(restored.resource()).isEqualTo(original.resource());
+        assertThat(restored).satisfies(actual -> {
+            assertThat(actual.subject()).isEqualTo(original.subject());
+            assertThat(actual.action()).isEqualTo(original.action());
+            assertThat(actual.resource()).isEqualTo(original.resource());
+        });
     }
 
     @ParameterizedTest(name = "{index}")
@@ -297,10 +299,12 @@ class SaplJacksonModuleTests {
         val json     = mapper.writeValueAsString(original);
         val restored = mapper.readValue(json, IdentifiableAuthorizationSubscription.class);
 
-        assertThat(restored.subscriptionId()).isEqualTo(original.subscriptionId());
-        assertThat(restored.subscription().subject()).isEqualTo(original.subscription().subject());
-        assertThat(restored.subscription().action()).isEqualTo(original.subscription().action());
-        assertThat(restored.subscription().resource()).isEqualTo(original.subscription().resource());
+        assertThat(restored).satisfies(actual -> {
+            assertThat(actual.subscriptionId()).isEqualTo(original.subscriptionId());
+            assertThat(actual.subscription().subject()).isEqualTo(original.subscription().subject());
+            assertThat(actual.subscription().action()).isEqualTo(original.subscription().action());
+            assertThat(actual.subscription().resource()).isEqualTo(original.subscription().resource());
+        });
     }
 
     @Test
@@ -333,8 +337,10 @@ class SaplJacksonModuleTests {
         val json     = mapper.writeValueAsString(original);
         val restored = mapper.readValue(json, IdentifiableAuthorizationDecision.class);
 
-        assertThat(restored.subscriptionId()).isEqualTo(original.subscriptionId());
-        assertThat(restored.decision()).isEqualTo(original.decision());
+        assertThat(restored).satisfies(actual -> {
+            assertThat(actual.subscriptionId()).isEqualTo(original.subscriptionId());
+            assertThat(actual.decision()).isEqualTo(original.decision());
+        });
     }
 
     @Test
@@ -636,8 +642,10 @@ class SaplJacksonModuleTests {
         val json     = mapper.writeValueAsString(original);
         val restored = mapper.readValue(json, PDPConfiguration.class);
 
-        assertThat(restored).isEqualTo(original);
-        assertThat(restored.requiredExtensions()).containsExactly("upstreams");
+        assertThat(restored).satisfies(actual -> {
+            assertThat(actual).isEqualTo(original);
+            assertThat(actual.requiredExtensions()).containsExactly("upstreams");
+        });
     }
 
     @ParameterizedTest(name = "expected message contains {1}")
@@ -706,11 +714,13 @@ class SaplJacksonModuleTests {
                 }""";
         val configuration = mapper.readValue(json, PDPConfiguration.class);
 
-        assertThat(configuration.data().variables()).hasSize(4);
-        assertThat(configuration.data().variables().get("nested")).isInstanceOf(ObjectValue.class);
-        assertThat(configuration.data().variables().get("array")).isInstanceOf(ArrayValue.class);
-        assertThat(configuration.data().variables().get("bool")).isEqualTo(Value.TRUE);
-        assertThat(configuration.data().variables().get("nullable")).isEqualTo(Value.NULL);
+        assertThat(configuration).satisfies(actual -> {
+            assertThat(actual.data().variables()).hasSize(4);
+            assertThat(actual.data().variables().get("nested")).isInstanceOf(ObjectValue.class);
+            assertThat(actual.data().variables().get("array")).isInstanceOf(ArrayValue.class);
+            assertThat(actual.data().variables().get("bool")).isEqualTo(Value.TRUE);
+            assertThat(actual.data().variables().get("nullable")).isEqualTo(Value.NULL);
+        });
     }
 
     @Test
@@ -725,8 +735,10 @@ class SaplJacksonModuleTests {
                 }""";
         val configuration = mapper.readValue(json, PDPConfiguration.class);
 
-        assertThat(configuration.saplDocuments()).isEmpty();
-        assertThat(configuration.data().variables()).isEmpty();
+        assertThat(configuration).satisfies(actual -> {
+            assertThat(actual.saplDocuments()).isEmpty();
+            assertThat(actual.data().variables()).isEmpty();
+        });
     }
 
     @ParameterizedTest(name = "saplDocuments element {0}")
@@ -772,9 +784,11 @@ class SaplJacksonModuleTests {
         val json     = mapper.writeValueAsString(original);
         val restored = mapper.readValue(json, PDPConfiguration.class);
 
-        assertThat(restored.saplDocuments()).hasSize(1);
-        assertThat(restored.saplDocuments().getFirst()).isEqualTo(multilinePolicy);
-        assertThat(restored.saplDocuments().getFirst()).contains("\n");
+        assertThat(restored).satisfies(actual -> {
+            assertThat(actual.saplDocuments()).hasSize(1);
+            assertThat(actual.saplDocuments().getFirst()).isEqualTo(multilinePolicy);
+            assertThat(actual.saplDocuments().getFirst()).contains("\n");
+        });
     }
 
     @Nested

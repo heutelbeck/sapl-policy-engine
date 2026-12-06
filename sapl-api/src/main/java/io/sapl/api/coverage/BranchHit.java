@@ -137,7 +137,7 @@ public record BranchHit(
      */
     public static BranchHit forPolicyOutcome(int startLine, int endLine, int startChar, int endChar,
             boolean effectReturned, boolean hasConditions) {
-        int id = hasConditions ? POLICY_TWO_BRANCH_ID : POLICY_SINGLE_BRANCH_ID;
+        val id = hasConditions ? POLICY_TWO_BRANCH_ID : POLICY_SINGLE_BRANCH_ID;
         return effectReturned ? new BranchHit(id, startLine, endLine, startChar, endChar, 1, 0)
                 : new BranchHit(id, startLine, endLine, startChar, endChar, 0, 1);
     }
@@ -157,8 +157,7 @@ public record BranchHit(
             throw new IllegalArgumentException(
                     ERROR_CANNOT_MERGE_DIFFERENT_STATEMENT_IDS.formatted(statementId, other.statementId));
         }
-        return new BranchHit(statementId, startLine, endLine, startChar, endChar, trueHits + other.trueHits,
-                falseHits + other.falseHits);
+        return mergeHitCounts(other);
     }
 
     /**
@@ -193,8 +192,7 @@ public record BranchHit(
             throw new IllegalArgumentException(
                     ERROR_CANNOT_MERGE_DIFFERENT_LINES.formatted(startLine, other.startLine));
         }
-        return new BranchHit(statementId, startLine, endLine, startChar, endChar, trueHits + other.trueHits,
-                falseHits + other.falseHits);
+        return mergeHitCounts(other);
     }
 
     /**

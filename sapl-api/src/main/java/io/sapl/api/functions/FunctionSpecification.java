@@ -17,14 +17,14 @@
  */
 package io.sapl.api.functions;
 
-import io.sapl.api.model.Value;
-import io.sapl.api.shared.Match;
-import lombok.NonNull;
+import static io.sapl.api.shared.NameValidator.requireValidName;
 
 import java.util.List;
 import java.util.function.Function;
 
-import static io.sapl.api.shared.NameValidator.requireValidName;
+import io.sapl.api.model.Value;
+import io.sapl.api.shared.Match;
+import lombok.NonNull;
 
 /**
  * The registered form of a function of a function library.
@@ -45,6 +45,12 @@ public record FunctionSpecification(
         Function<FunctionInvocation, Value> function,
         boolean acceptsErrors) {
 
+    /**
+     * Checks that the namespace and the function name form a valid fully
+     * qualified name.
+     *
+     * @throws IllegalArgumentException if they do not
+     */
     public FunctionSpecification {
         requireValidName(namespace + "." + functionName);
     }
@@ -70,17 +76,34 @@ public record FunctionSpecification(
         this(namespace, functionName, parameterTypes, varArgsParameterType, function, false);
     }
 
+    /**
+     * Counts the fixed parameters.
+     *
+     * @return the number of fixed parameters
+     */
     public int numberOfArguments() {
         return parameterTypes.size();
     }
 
+    /**
+     * Tells whether the function takes variable arguments.
+     *
+     * @return true if the function takes variable arguments
+     */
     public boolean hasVariableNumberOfArguments() {
         return varArgsParameterType != null;
     }
 
-    public boolean collidesWith(FunctionSpecification otherSpec) {
-        return otherSpec.functionName().equals(functionName()) && numberOfArguments() == otherSpec.numberOfArguments()
-                && hasVariableNumberOfArguments() == otherSpec.hasVariableNumberOfArguments();
+    /**
+     * Tells whether another function has the same fully qualified name and the
+     * same parameters, so that a call could not tell the two apart.
+     *
+     * @param other the registered form of the other function
+     * @return true if the two functions collide
+     */
+    public boolean collidesWith(FunctionSpecification other) {
+        return other.functionName().equals(functionName()) && numberOfArguments() == other.numberOfArguments()
+                && hasVariableNumberOfArguments() == other.hasVariableNumberOfArguments();
     }
 
     /**
@@ -103,6 +126,12 @@ public record FunctionSpecification(
         return Match.NO_MATCH;
     }
 
+    /**
+     * The fully qualified name of the function.
+     *
+     * @return the name of the library and the name of the function, joined by
+     * a dot
+     */
     public String functionName() {
         return namespace + '.' + functionName;
     }

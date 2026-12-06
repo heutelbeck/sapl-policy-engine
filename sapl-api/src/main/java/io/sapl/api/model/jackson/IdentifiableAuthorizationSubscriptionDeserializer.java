@@ -31,17 +31,17 @@ import tools.jackson.databind.deser.std.StdDeserializer;
 public class IdentifiableAuthorizationSubscriptionDeserializer
         extends StdDeserializer<IdentifiableAuthorizationSubscription> {
 
+    static final String ERROR_EXPECTED_START_OBJECT   = "Expected START_OBJECT for IdentifiableAuthorizationSubscription.";
+    static final String ERROR_MISSING_REQUIRED_FIELDS = "IdentifiableAuthorizationSubscription requires subscriptionId and subscription fields.";
+
+    private final AuthorizationSubscriptionDeserializer subscriptionDeserializer = new AuthorizationSubscriptionDeserializer();
+
     /**
      * Default constructor required by Jackson 3.
      */
     public IdentifiableAuthorizationSubscriptionDeserializer() {
         super(IdentifiableAuthorizationSubscription.class);
     }
-
-    static final String ERROR_EXPECTED_START_OBJECT   = "Expected START_OBJECT for IdentifiableAuthorizationSubscription.";
-    static final String ERROR_MISSING_REQUIRED_FIELDS = "IdentifiableAuthorizationSubscription requires subscriptionId and subscription fields.";
-
-    private final AuthorizationSubscriptionDeserializer subscriptionDeserializer = new AuthorizationSubscriptionDeserializer();
 
     @Override
     public IdentifiableAuthorizationSubscription deserialize(JsonParser parser, DeserializationContext context) {

@@ -17,20 +17,21 @@
  */
 package io.sapl.api.test.stream;
 
-import io.sapl.api.model.Value;
-import io.sapl.api.stream.Streams;
-import lombok.val;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import io.sapl.api.model.Value;
+import io.sapl.api.stream.Streams;
+import lombok.val;
 
 @DisplayName("Streams (extended helpers)")
 class StreamsExtendedTests {
@@ -51,7 +52,7 @@ class StreamsExtendedTests {
                              });
 
             try (stream) {
-                stream.tryNext(); // repeat is lazy. The first read starts the loop
+                stream.tryNext(); // repeat is lazy. The first read starts the loop.
                 await().atMost(Duration.ofSeconds(1)).until(() -> factoryCalls.get() >= 3);
             }
 
@@ -67,7 +68,7 @@ class StreamsExtendedTests {
                                  return Streams.just(Value.of("v"));
                              });
 
-            stream.tryNext(); // repeat is lazy. The first read starts the loop
+            stream.tryNext(); // repeat is lazy. The first read starts the loop.
             await().atMost(Duration.ofSeconds(1)).until(() -> factoryCalls.get() >= 2);
             stream.close();
             val countAtClose = factoryCalls.get();

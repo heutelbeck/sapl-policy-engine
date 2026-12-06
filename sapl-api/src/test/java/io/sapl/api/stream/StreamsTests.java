@@ -17,15 +17,8 @@
  */
 package io.sapl.api.stream;
 
-import io.sapl.api.model.ErrorValue;
-import io.sapl.api.model.Poll;
-import io.sapl.api.model.Value;
-import lombok.val;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -35,8 +28,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import io.sapl.api.model.ErrorValue;
+import io.sapl.api.model.Poll;
+import io.sapl.api.model.Value;
+import lombok.val;
 
 @DisplayName("Streams")
 class StreamsTests {
@@ -53,8 +54,10 @@ class StreamsTests {
         void whenJustThenEmitsValueAndCompletes() throws InterruptedException {
             val stream = Streams.just(Value.of("hello"));
 
-            assertThat(stream.awaitNext()).isEqualTo(Value.of("hello"));
-            assertThat(stream.awaitNext()).isNull();
+            assertThat(stream).satisfies(actual -> {
+                assertThat(actual.awaitNext()).isEqualTo(Value.of("hello"));
+                assertThat(actual.awaitNext()).isNull();
+            });
         }
     }
 
@@ -116,8 +119,10 @@ class StreamsTests {
                                   return Streams.just(Value.of("a"));
                               });
 
-            assertThat(stream.awaitNext()).isEqualTo(Value.of("a"));
-            assertThat(stream.awaitNext()).isNull();
+            assertThat(stream).satisfies(actual -> {
+                assertThat(actual.awaitNext()).isEqualTo(Value.of("a"));
+                assertThat(actual.awaitNext()).isNull();
+            });
             assertThat(factoryThread.get()).isNotNull().isNotSameAs(callingThread);
         }
 
@@ -130,9 +135,11 @@ class StreamsTests {
                            return Streams.just(Value.of("once"));
                        });
 
-            assertThat(stream.awaitNext()).isEqualTo(Value.of("once"));
-            assertThat(stream.awaitNext()).isNull();
-            assertThat(stream.awaitNext()).isNull();
+            assertThat(stream).satisfies(actual -> {
+                assertThat(actual.awaitNext()).isEqualTo(Value.of("once"));
+                assertThat(actual.awaitNext()).isNull();
+                assertThat(actual.awaitNext()).isNull();
+            });
             assertThat(count.get()).isEqualTo(1);
         }
     }
@@ -159,8 +166,10 @@ class StreamsTests {
             val when   = REFERENCE.plusMillis(40);
             val stream = Streams.scheduledAt(Value.of("now"), when, scheduler);
 
-            assertThat(stream.awaitNext()).isEqualTo(Value.of("now"));
-            assertThat(stream.awaitNext()).isNull();
+            assertThat(stream).satisfies(actual -> {
+                assertThat(actual.awaitNext()).isEqualTo(Value.of("now"));
+                assertThat(actual.awaitNext()).isNull();
+            });
         }
 
         @Test
@@ -200,9 +209,11 @@ class StreamsTests {
 
             val stream = Streams.concat(phase1, phase2);
 
-            assertThat(stream.awaitNext()).isEqualTo(Value.of("phase1"));
-            assertThat(stream.awaitNext()).isEqualTo(Value.of("phase2"));
-            assertThat(stream.awaitNext()).isNull();
+            assertThat(stream).satisfies(actual -> {
+                assertThat(actual.awaitNext()).isEqualTo(Value.of("phase1"));
+                assertThat(actual.awaitNext()).isEqualTo(Value.of("phase2"));
+                assertThat(actual.awaitNext()).isNull();
+            });
         }
 
         @Test
@@ -210,8 +221,10 @@ class StreamsTests {
         void whenSingleSourceThenStreamCompletesAfterDelivery() throws InterruptedException {
             val stream = Streams.concat(Streams.just(Value.of("only")));
 
-            assertThat(stream.awaitNext()).isEqualTo(Value.of("only"));
-            assertThat(stream.awaitNext()).isNull();
+            assertThat(stream).satisfies(actual -> {
+                assertThat(actual.awaitNext()).isEqualTo(Value.of("only"));
+                assertThat(actual.awaitNext()).isNull();
+            });
         }
     }
 
@@ -345,8 +358,10 @@ class StreamsTests {
                 return () -> {};
             });
 
-            assertThat(stream.awaitNext()).isEqualTo(Value.of("only"));
-            assertThat(stream.awaitNext()).isNull();
+            assertThat(stream).satisfies(actual -> {
+                assertThat(actual.awaitNext()).isEqualTo(Value.of("only"));
+                assertThat(actual.awaitNext()).isNull();
+            });
         }
 
         @Test

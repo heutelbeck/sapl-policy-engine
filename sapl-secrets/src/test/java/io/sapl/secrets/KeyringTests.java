@@ -92,9 +92,11 @@ class KeyringTests {
     @DisplayName("a present key id resolves and an absent one yields empty")
     void whenKeyIdResolvedThenPresentOrEmpty() {
         val ring = Keyring.of(keyA);
-        assertThat(ring.privateKeyFor("a")).isPresent();
-        assertThat(ring.privateKeyFor("b")).isEmpty();
-        assertThat(ring.toString()).contains("a").doesNotContain(keyA.toJSONString());
+        assertThat(ring).satisfies(actual -> {
+            assertThat(actual.privateKeyFor("a")).isPresent();
+            assertThat(actual.privateKeyFor("b")).isEmpty();
+            assertThat(actual.toString()).contains("a").doesNotContain(keyA.toJSONString());
+        });
     }
 
     private static Keyring keyring(Map<String, OctetKeyPair> keys) {

@@ -17,11 +17,13 @@
  */
 package io.sapl.api.pdp;
 
-import io.sapl.api.model.Secrets;
-import io.sapl.api.model.TextValue;
-import io.sapl.api.model.Value;
-import io.sapl.api.model.jackson.SaplJacksonModule;
-import lombok.val;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import java.util.Map;
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -29,16 +31,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import io.sapl.api.model.Secrets;
+import io.sapl.api.model.TextValue;
+import io.sapl.api.model.Value;
+import io.sapl.api.model.jackson.SaplJacksonModule;
+import lombok.val;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.json.JsonMapper;
-
-import java.util.Map;
-import java.util.stream.Stream;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 @DisplayName("Secrets handling in authorization subscriptions")
 class AuthorizationSubscriptionSecretsTests {
@@ -51,7 +52,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("redacts secrets when present")
-        void whenSecretsPresent_thenToStringRedacts() {
+        void whenSecretsPresentThenToStringRedacts() {
             val secrets      = Value.ofObject(Map.of("apiKey", Value.of("super-secret-key-12345")));
             val subscription = new AuthorizationSubscription(Value.of("user"), Value.of("read"), Value.of("resource"),
                     Value.UNDEFINED, secrets);
@@ -64,7 +65,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("omits secrets field when empty")
-        void whenSecretsEmpty_thenToStringOmitsSecretsField() {
+        void whenSecretsEmptyThenToStringOmitsSecretsField() {
             val subscription = new AuthorizationSubscription(Value.of("user"), Value.of("read"), Value.of("resource"),
                     Value.UNDEFINED, Value.EMPTY_OBJECT);
 
@@ -80,7 +81,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("redacts secrets from nested subscriptions")
-        void whenNestedSubscriptionsHaveSecrets_thenToStringRedacts() {
+        void whenNestedSubscriptionsHaveSecretsThenToStringRedacts() {
             val secrets = Value.ofObject(Map.of("jwt", Value.of("eyJhbGciOi.payload.signature")));
             val multi   = new MultiAuthorizationSubscription().addSubscription("read-data",
                     new AuthorizationSubscription(Value.of("user"), Value.of("read"), Value.of("data"), Value.UNDEFINED,
@@ -94,7 +95,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("handles mix of subscriptions with and without secrets")
-        void whenMixedSecrets_thenOnlyRedactsThoseWithSecrets() {
+        void whenMixedSecretsThenOnlyRedactsThoseWithSecrets() {
             val secrets = Value.ofObject(Map.of("token", Value.of("secret-token-value")));
             val multi   = new MultiAuthorizationSubscription()
                     .addSubscription("with-secrets",
@@ -116,7 +117,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("Value-based overload passes secrets to inner subscription")
-        void whenAddingWithValueSecrets_thenSubscriptionContainsSecrets() {
+        void whenAddingWithValueSecretsThenSubscriptionContainsSecrets() {
             val secrets = Value.ofObject(Map.of("key", Value.of("secret-value")));
             val multi   = new MultiAuthorizationSubscription().addAuthorizationSubscription("test-sub",
                     Value.of("user"), Value.of("read"), Value.of("data"), Value.UNDEFINED, secrets);
@@ -126,7 +127,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("Object-based overload passes secrets to inner subscription")
-        void whenAddingWithObjectSecrets_thenSubscriptionContainsSecrets() {
+        void whenAddingWithObjectSecretsThenSubscriptionContainsSecrets() {
             val multi = new MultiAuthorizationSubscription().addAuthorizationSubscription("test-sub", "user", "read",
                     "data", null, Map.of("key", "secret-value"));
 
@@ -136,7 +137,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("Object-based overload with mapper passes secrets to inner subscription")
-        void whenAddingWithObjectSecretsAndMapper_thenSubscriptionContainsSecrets() {
+        void whenAddingWithObjectSecretsAndMapperThenSubscriptionContainsSecrets() {
             val mapper = JsonMapper.builder().addModule(new SaplJacksonModule()).build();
             val multi  = new MultiAuthorizationSubscription().addAuthorizationSubscription("test-sub", "user", "read",
                     "data", null, Map.of("key", "secret-value"), mapper);
@@ -151,7 +152,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("no-mapper of(...) marshals identically to an explicit bare JsonMapper")
-        void whenNoMapperGiven_thenMarshalsLikeBareDefaultJsonMapper() {
+        void whenNoMapperGivenThenMarshalsLikeBareDefaultJsonMapper() {
             val bareMapper     = JsonMapper.builder().build();
             val payload        = Map.of("k", "v");
             val withoutMapper  = AuthorizationSubscription.of("user", "read", payload);
@@ -191,7 +192,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("includes secrets in JSON wire format")
-        void whenSecretsPresent_thenJacksonSerializesSecrets() throws JacksonException {
+        void whenSecretsPresentThenJacksonSerializesSecrets() throws JacksonException {
             val secrets      = Value.ofObject(Map.of("apiKey", Value.of("wire-secret-123")));
             val subscription = new AuthorizationSubscription(Value.of("user"), Value.of("read"), Value.of("resource"),
                     Value.UNDEFINED, secrets);
@@ -203,7 +204,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("omits secrets from JSON when empty")
-        void whenSecretsEmpty_thenJacksonOmitsSecretsField() throws JacksonException {
+        void whenSecretsEmptyThenJacksonOmitsSecretsField() throws JacksonException {
             val subscription = new AuthorizationSubscription(Value.of("user"), Value.of("read"), Value.of("resource"),
                     Value.UNDEFINED, Value.EMPTY_OBJECT);
 
@@ -214,7 +215,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("round-trips secrets through serialization and deserialization")
-        void whenSecretsPresent_thenRoundTripPreservesSecrets() throws JacksonException {
+        void whenSecretsPresentThenRoundTripPreservesSecrets() throws JacksonException {
             val secrets  = Value.ofObject(Map.of("apiKey", Value.of("round-trip-secret")));
             val original = new AuthorizationSubscription(Value.of("user"), Value.of("read"), Value.of("resource"),
                     Value.UNDEFINED, secrets);
@@ -227,7 +228,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("deserializes JSON with secrets field")
-        void whenJsonContainsSecrets_thenDeserializesCorrectly() throws JacksonException {
+        void whenJsonContainsSecretsThenDeserializesCorrectly() throws JacksonException {
             val json         = """
                     {"subject":"user","action":"read","resource":"data","secrets":{"token":"deserialized-secret"}}""";
             val subscription = MAPPER.readValue(json, AuthorizationSubscription.class);
@@ -238,7 +239,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("defaults secrets to empty object when absent in JSON")
-        void whenJsonMissingSecrets_thenDefaultsToEmptyObject() throws JacksonException {
+        void whenJsonMissingSecretsThenDefaultsToEmptyObject() throws JacksonException {
             val json         = """
                     {"subject":"user","action":"read","resource":"data"}""";
             val subscription = MAPPER.readValue(json, AuthorizationSubscription.class);
@@ -249,7 +250,7 @@ class AuthorizationSubscriptionSecretsTests {
         @ParameterizedTest(name = "secrets={0}")
         @DisplayName("rejects a non-object secrets field instead of silently dropping it")
         @ValueSource(strings = { "\"x\"", "[1,2]", "42", "true", "null" })
-        void whenSecretsNotObject_thenReportsInputMismatch(String secretsValue) {
+        void whenSecretsNotObjectThenReportsInputMismatch(String secretsValue) {
             val json = """
                     {"subject":"user","action":"read","resource":"data","secrets":%s}""".formatted(secretsValue);
 
@@ -259,7 +260,7 @@ class AuthorizationSubscriptionSecretsTests {
 
         @Test
         @DisplayName("of(...) rejects a non-object secrets argument instead of silently dropping it")
-        void whenOfWithNonObjectSecrets_thenRejected() {
+        void whenOfWithNonObjectSecretsThenRejected() {
             assertThatThrownBy(
                     () -> AuthorizationSubscription.of("user", "read", "data", null, "not-an-object", MAPPER))
                     .isInstanceOf(IllegalArgumentException.class)

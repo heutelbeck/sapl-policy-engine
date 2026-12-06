@@ -30,17 +30,17 @@ import tools.jackson.databind.deser.std.StdDeserializer;
  */
 public class IdentifiableAuthorizationDecisionDeserializer extends StdDeserializer<IdentifiableAuthorizationDecision> {
 
+    static final String ERROR_EXPECTED_START_OBJECT   = "Expected START_OBJECT for IdentifiableAuthorizationDecision.";
+    static final String ERROR_MISSING_REQUIRED_FIELDS = "IdentifiableAuthorizationDecision requires subscriptionId and decision fields.";
+
+    private final AuthorizationDecisionDeserializer decisionDeserializer = new AuthorizationDecisionDeserializer();
+
     /**
      * Default constructor required by Jackson 3.
      */
     public IdentifiableAuthorizationDecisionDeserializer() {
         super(IdentifiableAuthorizationDecision.class);
     }
-
-    static final String ERROR_EXPECTED_START_OBJECT   = "Expected START_OBJECT for IdentifiableAuthorizationDecision.";
-    static final String ERROR_MISSING_REQUIRED_FIELDS = "IdentifiableAuthorizationDecision requires subscriptionId and decision fields.";
-
-    private final AuthorizationDecisionDeserializer decisionDeserializer = new AuthorizationDecisionDeserializer();
 
     @Override
     public IdentifiableAuthorizationDecision deserialize(JsonParser parser, DeserializationContext context) {

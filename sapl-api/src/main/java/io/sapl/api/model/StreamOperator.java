@@ -17,6 +17,12 @@
  */
 package io.sapl.api.model;
 
+import lombok.val;
+
+/**
+ * A compiled expression that reads attributes, so that its value follows the
+ * attribute values over time.
+ */
 public non-sealed interface StreamOperator extends CompiledExpression {
 
     /**
@@ -71,10 +77,10 @@ public non-sealed interface StreamOperator extends CompiledExpression {
     static StreamResult evalChild(CompiledExpression child, EvaluationContext ctx,
             AttributeDependencies attributeDependencies) {
         return switch (child) {
-        case Value v          -> v;
-        case PureOperator p   -> p.evaluate(ctx);
-        case StreamOperator s -> {
-            var evaluation = s.evaluate(ctx);
+        case Value value           -> value;
+        case PureOperator pure     -> pure.evaluate(ctx);
+        case StreamOperator stream -> {
+            val evaluation = stream.evaluate(ctx);
             mergeAttributeDependencies(attributeDependencies, evaluation.attributeDependencies());
             yield evaluation.result();
         }

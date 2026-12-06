@@ -17,18 +17,17 @@
  */
 package io.sapl.api.model.jackson;
 
-import tools.jackson.core.JsonParser;
-import tools.jackson.core.JsonToken;
-import tools.jackson.databind.DeserializationContext;
-import tools.jackson.databind.deser.std.StdDeserializer;
+import java.util.Arrays;
+
 import io.sapl.api.pdp.configuration.CombiningAlgorithm;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.DefaultDecision;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.ErrorHandling;
 import io.sapl.api.pdp.configuration.CombiningAlgorithm.VotingMode;
-
-import java.util.Arrays;
-
 import lombok.val;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.deser.std.StdDeserializer;
 
 /**
  * Deserializer for {@link CombiningAlgorithm} that parses the record from JSON
@@ -46,13 +45,6 @@ import lombok.val;
  */
 public class CombiningAlgorithmDeserializer extends StdDeserializer<CombiningAlgorithm> {
 
-    /**
-     * Default constructor required by Jackson 3.
-     */
-    public CombiningAlgorithmDeserializer() {
-        super(CombiningAlgorithm.class);
-    }
-
     static final String ERROR_DEFAULT_DECISION_REQUIRED = "CombiningAlgorithm requires defaultDecision field.";
     static final String ERROR_ERROR_HANDLING_REQUIRED   = "CombiningAlgorithm requires errorHandling field.";
     static final String ERROR_EXPECTED_FIELD_NAME       = "Expected field name in CombiningAlgorithm object.";
@@ -60,6 +52,13 @@ public class CombiningAlgorithmDeserializer extends StdDeserializer<CombiningAlg
     static final String ERROR_FIRST_NOT_ALLOWED         = "FIRST is not allowed as combining algorithm voting mode at PDP level. It implies an ordering that is not present here.";
     static final String ERROR_INVALID_ENUM_VALUE        = "Invalid value '%s' for field '%s'. Valid values: %s.";
     static final String ERROR_VOTING_MODE_REQUIRED      = "CombiningAlgorithm requires votingMode field.";
+
+    /**
+     * Default constructor required by Jackson 3.
+     */
+    public CombiningAlgorithmDeserializer() {
+        super(CombiningAlgorithm.class);
+    }
 
     @Override
     public CombiningAlgorithm deserialize(JsonParser parser, DeserializationContext context) {

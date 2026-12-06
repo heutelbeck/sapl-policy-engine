@@ -32,7 +32,6 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.sapl.api.model.Value;
-
 import lombok.val;
 
 @DisplayName("PDP configurations carry an optional engine version requirement")

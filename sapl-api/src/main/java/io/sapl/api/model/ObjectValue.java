@@ -17,18 +17,19 @@
  */
 package io.sapl.api.model;
 
-import io.sapl.api.SaplVersion;
-import lombok.NonNull;
-import lombok.experimental.Delegate;
-import lombok.val;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-
 import java.io.Serial;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
+
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import io.sapl.api.SaplVersion;
+import lombok.NonNull;
+import lombok.experimental.Delegate;
+import lombok.val;
 
 /**
  * Object value implementing Map semantics. The underlying map is immutable.
@@ -79,16 +80,23 @@ public final class ObjectValue implements Value, Map<String, Value> {
         this.value = Collections.unmodifiableMap(properties);
     }
 
+    /**
+     * Creates an object from alternating keys and values.
+     *
+     * @param keysAndValues the keys, each a {@link TextValue}, each followed by
+     * its value
+     * @throws IllegalArgumentException if a key has no value or is no text
+     */
     public ObjectValue(@NonNull Value[] keysAndValues) {
         if (keysAndValues.length % 2 != 0) {
             throw new IllegalArgumentException(ERROR_KEYS_VALUES_MUST_BE_PAIRS);
         }
         val properties = new LinkedHashMap<String, Value>();
         for (int i = 0; i < keysAndValues.length; i += 2) {
-            if (!(keysAndValues[i] instanceof TextValue(String val))) {
+            if (!(keysAndValues[i] instanceof TextValue(String key))) {
                 throw new IllegalArgumentException(ERROR_KEYS_MUST_BE_TEXT_VALUE);
             }
-            properties.put(val, keysAndValues[i + 1]);
+            properties.put(key, keysAndValues[i + 1]);
         }
         this.value = Collections.unmodifiableMap(properties);
     }
@@ -198,16 +206,20 @@ public final class ObjectValue implements Value, Map<String, Value> {
         if (value.isEmpty()) {
             return "{}";
         }
-        return '{' + value.entrySet().stream().map(e -> '"' + e.getKey() + '"' + "=" + e.getValue().toString())
-                .collect(Collectors.joining(", ")) + '}';
+        return '{'
+                + value.entrySet().stream().map(entry -> '"' + entry.getKey() + '"' + "=" + entry.getValue().toString())
+                        .collect(Collectors.joining(", "))
+                + '}';
     }
 
     @Override
     public boolean equals(Object that) {
-        if (this == that)
+        if (this == that) {
             return true;
-        if (!(that instanceof Map<?, ?> thatMap))
+        }
+        if (!(that instanceof Map<?, ?> thatMap)) {
             return false;
+        }
         return value.equals(thatMap);
     }
 
@@ -268,7 +280,7 @@ public final class ObjectValue implements Value, Map<String, Value> {
         }
         val valueForKey = value.get(key);
         if (valueForKey == null) {
-            // coalesce a null default so the @NotNull return contract holds
+            // Coalesce a null default so that the @NotNull return contract holds.
             return defaultValue == null ? Value.UNDEFINED : defaultValue;
         }
         return valueForKey;

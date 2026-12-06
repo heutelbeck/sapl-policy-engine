@@ -17,12 +17,12 @@
  */
 package io.sapl.api.stream;
 
-import io.sapl.api.model.Poll;
-import lombok.val;
-
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+
+import io.sapl.api.model.Poll;
+import lombok.val;
 
 /**
  * Producer-facing {@link Stream} backed by an unbounded FIFO queue.
@@ -50,6 +50,8 @@ public final class QueueStream<T> implements Stream<T> {
     /**
      * Sets the action run when {@link #close()} is called. Used to
      * release any underlying subscription that feeds this stream.
+     *
+     * @param closeAction the action to run on close
      */
     public void onClose(Runnable closeAction) {
         if (!closed.get()) {
@@ -60,6 +62,8 @@ public final class QueueStream<T> implements Stream<T> {
     /**
      * Appends a value to the queue. No effect after {@link #complete()}
      * or {@link #close()}.
+     *
+     * @param value the value to append
      */
     public void put(T value) {
         if (completed) {

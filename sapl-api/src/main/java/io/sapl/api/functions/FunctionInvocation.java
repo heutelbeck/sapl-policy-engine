@@ -17,12 +17,11 @@
  */
 package io.sapl.api.functions;
 
-import io.sapl.api.model.Value;
-import io.sapl.api.shared.Match;
-
-import io.sapl.api.shared.FullyQualifiedName;
-
 import java.util.List;
+
+import io.sapl.api.model.Value;
+import io.sapl.api.shared.FullyQualifiedName;
+import io.sapl.api.shared.Match;
 
 /**
  * The call of a function: its fully qualified name and the values of its
@@ -37,6 +36,10 @@ import java.util.List;
  */
 public record FunctionInvocation(FullyQualifiedName functionName, List<Value> arguments) {
 
+    /**
+     * Copies the arguments, so that the invocation does not change once
+     * created.
+     */
     public FunctionInvocation {
         arguments = List.copyOf(arguments);
     }
@@ -54,11 +57,22 @@ public record FunctionInvocation(FullyQualifiedName functionName, List<Value> ar
         this(new FullyQualifiedName(functionName), arguments);
     }
 
+    /**
+     * Counts the arguments of the call.
+     *
+     * @return the number of arguments
+     */
     public int argumentCount() {
         return arguments.size();
     }
 
-    public Match matches(FunctionSpecification spec) {
-        return spec.matches(functionName.full(), arguments.size());
+    /**
+     * Rates how well a function fits this call.
+     *
+     * @param specification the registered form of the function
+     * @return the quality of the match
+     */
+    public Match matches(FunctionSpecification specification) {
+        return specification.matches(functionName.full(), arguments.size());
     }
 }

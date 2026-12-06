@@ -17,9 +17,12 @@
  */
 package io.sapl.api.binary;
 
+import static io.sapl.api.binary.SaplBinaryFormatException.Reason.BLANK_SUBSCRIPTION_ID;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.DUPLICATE_SUBSCRIPTION_ID;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.INVALID_NUMBER;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.MALFORMED;
+import static io.sapl.api.binary.SaplBinaryFormatException.Reason.MEMBER_TWICE;
+import static io.sapl.api.binary.SaplBinaryFormatException.Reason.SECRETS_NOT_AN_OBJECT;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.TOO_DEEP;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.TOO_MANY_SUBSCRIPTIONS;
 import static io.sapl.api.binary.SaplBinaryFormatException.Reason.UNPAIRED_SURROGATE;
@@ -156,11 +159,11 @@ class SaplBinaryCodecTests {
             return WireCases.field(vector.expectation(), "refused").map(reason -> switch (reason) {
             case "malformed"              -> MALFORMED;
             case "invalid number"         -> INVALID_NUMBER;
-            case "member twice"           -> Reason.MEMBER_TWICE;
+            case "member twice"           -> MEMBER_TWICE;
             case "too deep"               -> TOO_DEEP;
-            case "secrets not an object"  -> Reason.SECRETS_NOT_AN_OBJECT;
+            case "secrets not an object"  -> SECRETS_NOT_AN_OBJECT;
             case "too many subscriptions" -> TOO_MANY_SUBSCRIPTIONS;
-            case "blank id"               -> Reason.BLANK_SUBSCRIPTION_ID;
+            case "blank id"               -> BLANK_SUBSCRIPTION_ID;
             case "duplicate id"           -> DUPLICATE_SUBSCRIPTION_ID;
             default                       ->
                 throw new IllegalArgumentException(vector.origin() + " names the unknown reason " + reason + ".");

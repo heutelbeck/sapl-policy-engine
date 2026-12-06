@@ -17,11 +17,6 @@
  */
 package io.sapl.api.stream;
 
-import io.sapl.api.model.Poll;
-import io.sapl.api.model.Value;
-import lombok.experimental.UtilityClass;
-import lombok.val;
-
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -33,6 +28,11 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+
+import io.sapl.api.model.Poll;
+import io.sapl.api.model.Value;
+import lombok.experimental.UtilityClass;
+import lombok.val;
 
 /**
  * Factories for building {@link Stream}{@code <Value>} instances.
@@ -72,18 +72,24 @@ public class Streams {
     private static final Duration LONGEST_GRID_INTERVAL = Duration.ofNanos(Long.MAX_VALUE);
 
     /**
-     * Stream that emits {@code v} once and completes.
+     * Stream that emits {@code value} once and completes.
+     *
+     * @param value the value to emit
+     * @return the stream
      */
-    public static Stream<Value> just(Value v) {
-        val s = new LatestSlotStream<Value>();
-        s.put(v);
-        s.complete();
-        return s;
+    public static Stream<Value> just(Value value) {
+        val out = new LatestSlotStream<Value>();
+        out.put(value);
+        out.complete();
+        return out;
     }
 
     /**
      * Stream that emits a single error value carrying {@code message}
      * and completes.
+     *
+     * @param message the message of the error value
+     * @return the stream
      */
     public static Stream<Value> error(String message) {
         return just(Value.error(message));
@@ -91,26 +97,33 @@ public class Streams {
 
     /**
      * Empty stream: completes immediately, never emits.
+     *
+     * @return the stream
      */
     public static Stream<Value> empty() {
-        val s = new LatestSlotStream<Value>();
-        s.complete();
-        return s;
+        val out = new LatestSlotStream<Value>();
+        out.complete();
+        return out;
     }
 
     /**
-     * Stream that emits {@code v} once at {@code when} and then
+     * Stream that emits {@code value} once at {@code when} and then
      * completes. If {@code when} is in the past, the value may be
      * delivered immediately.
+     *
+     * @param value the value to emit
+     * @param when the instant to emit the value at
+     * @param scheduler the scheduler that runs the emission
+     * @return the stream
      */
-    public static Stream<Value> scheduledAt(Value v, Instant when, TimeScheduler scheduler) {
-        val s      = new LatestSlotStream<Value>();
+    public static Stream<Value> scheduledAt(Value value, Instant when, TimeScheduler scheduler) {
+        val out    = new LatestSlotStream<Value>();
         val cancel = scheduler.scheduleAt(when, () -> {
-                       s.put(v);
-                       s.complete();
+                       out.put(value);
+                       out.complete();
                    });
-        s.onClose(cancel::cancel);
-        return s;
+        out.onClose(cancel::cancel);
+        return out;
     }
 
     /**
@@ -122,6 +135,9 @@ public class Streams {
      * Hot: spawns one virtual thread that pumps each source in turn.
      * Caller must {@code close()} the returned stream to release the
      * pump thread, otherwise it is leaked.
+     *
+     * @param sources the streams to emit from, in order
+     * @return the concatenated stream
      */
     @SafeVarargs
     public static Stream<Value> concat(Stream<Value>... sources) {
@@ -161,30 +177,34 @@ public class Streams {
      * Hot: spawns one virtual thread that calls {@code source} on a
      * loop. Caller must {@code close()} the returned stream to stop
      * the loop, otherwise the thread polls forever.
+     *
+     * @param interval the time between two calls of the source
+     * @param source the supplier of the values
+     * @return the polling stream
      */
     public static Stream<Value> poll(Duration interval, Supplier<Value> source) {
-        val s       = new LatestSlotStream<Value>();
+        val out     = new LatestSlotStream<Value>();
         val stopped = new AtomicBoolean(false);
         val thread  = Thread.startVirtualThread(() -> {
                         try {
                             while (!stopped.get() && !Thread.currentThread().isInterrupted()) {
-                                emitOnce(s, source);
+                                emitOnce(out, source);
                                 val sleepMillis = interval.toMillis();
                                 if (sleepMillis > 0L) {
                                     Thread.sleep(sleepMillis);
                                 }
                             }
-                        } catch (InterruptedException ie) {
+                        } catch (InterruptedException interrupted) {
                             Thread.currentThread().interrupt();
                         } finally {
-                            s.complete();
+                            out.complete();
                         }
                     });
-        s.onClose(() -> {
+        out.onClose(() -> {
             stopped.set(true);
             thread.interrupt();
         });
-        return s;
+        return out;
     }
 
     /**
@@ -197,32 +217,35 @@ public class Streams {
      * loop. Caller must {@code close()} the returned stream to
      * interrupt the call, otherwise the thread blocks forever on
      * the next invocation.
+     *
+     * @param next the blocking call that returns the next value, or null at the end
+     * @return the stream
      */
     public static Stream<Value> fromBlockingSource(Callable<Value> next) {
-        val s       = new LatestSlotStream<Value>();
+        val out     = new LatestSlotStream<Value>();
         val stopped = new AtomicBoolean(false);
         val thread  = Thread.startVirtualThread(() -> {
                         try {
                             while (!stopped.get() && !Thread.currentThread().isInterrupted()) {
-                                val v = next.call();
-                                if (v == null) {
+                                val value = next.call();
+                                if (value == null) {
                                     break;
                                 }
-                                s.put(v);
+                                out.put(value);
                             }
-                        } catch (InterruptedException ie) {
+                        } catch (InterruptedException interrupted) {
                             Thread.currentThread().interrupt();
-                        } catch (Exception e) {
-                            s.put(Value.error(messageOf(e)));
+                        } catch (Exception failure) {
+                            out.put(Value.error(messageOf(failure)));
                         } finally {
-                            s.complete();
+                            out.complete();
                         }
                     });
-        s.onClose(() -> {
+        out.onClose(() -> {
             stopped.set(true);
             thread.interrupt();
         });
-        return s;
+        return out;
     }
 
     /**
@@ -244,12 +267,15 @@ public class Streams {
      * sources built on this helper run under the broker's retrying
      * {@code AttributeStream}, which re-opens the source with backoff. A caller
      * not under such a wrapper must guard the producer itself.
+     *
+     * @param producer the producer that registers the callbacks
+     * @return the stream
      */
     public static Stream<Value> fromCallback(CallbackProducer producer) {
-        val s       = new LatestSlotStream<Value>();
-        val cleanup = producer.produce(s::put, s::complete);
-        s.onClose(cleanup);
-        return s;
+        val out     = new LatestSlotStream<Value>();
+        val cleanup = producer.produce(out::put, out::complete);
+        out.onClose(cleanup);
+        return out;
     }
 
     /**
@@ -265,6 +291,10 @@ public class Streams {
      * Caller must {@code close()} the returned stream, which also
      * closes {@code source}. Closing {@code source} directly is
      * also propagated and stops the pump.
+     *
+     * @param source the stream to transform
+     * @param mapper the transformation of each value
+     * @return the transformed stream
      */
     public static Stream<Value> map(Stream<Value> source, UnaryOperator<Value> mapper) {
         val out     = new LatestSlotStream<Value>();
@@ -272,16 +302,16 @@ public class Streams {
         val pump    = Thread.startVirtualThread(() -> {
                         try {
                             while (!stopped.get()) {
-                                val v = source.awaitNext();
-                                if (v == null) {
+                                val value = source.awaitNext();
+                                if (value == null) {
                                     return;
                                 }
-                                out.put(mapper.apply(v));
+                                out.put(mapper.apply(value));
                             }
-                        } catch (InterruptedException ie) {
+                        } catch (InterruptedException interrupted) {
                             Thread.currentThread().interrupt();
-                        } catch (RuntimeException e) {
-                            out.put(Value.error(messageOf(e)));
+                        } catch (RuntimeException failure) {
+                            out.put(Value.error(messageOf(failure)));
                         } finally {
                             out.complete();
                             source.close();
@@ -293,39 +323,6 @@ public class Streams {
             source.close();
         });
         return out;
-    }
-
-    /**
-     * Renders a Throwable as the string we put into an error
-     * {@link Value}. Falls back to {@link Throwable#toString()} when
-     * the throwable carries no message.
-     */
-    private static String messageOf(Throwable t) {
-        return t.getMessage() == null ? t.toString() : t.getMessage();
-    }
-
-    private static void pumpInto(Stream<Value> source, LatestSlotStream<Value> out, AtomicBoolean stopped) {
-        try {
-            while (!stopped.get()) {
-                val v = source.awaitNext();
-                if (v == null) {
-                    return;
-                }
-                out.put(v);
-            }
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-        } finally {
-            source.close();
-        }
-    }
-
-    private static void emitOnce(LatestSlotStream<Value> s, Supplier<Value> source) {
-        try {
-            s.put(source.get());
-        } catch (RuntimeException e) {
-            s.put(Value.error(messageOf(e)));
-        }
     }
 
     /**
@@ -341,6 +338,9 @@ public class Streams {
      * {@link #concat} has completed. Once started it spawns one virtual thread
      * that drives the loop until the stream is closed. Caller must
      * {@code close()} the returned stream to stop the loop.
+     *
+     * @param sourceFactory the factory of the source streams
+     * @return the repeating stream
      */
     public static Stream<Value> repeat(Supplier<Stream<Value>> sourceFactory) {
         val out     = new LatestSlotStream<Value>();
@@ -353,8 +353,8 @@ public class Streams {
                 pumpRef.set(Thread.startVirtualThread(() -> {
                     try {
                         while (!stopped.get()) {
-                            val src = sourceFactory.get();
-                            pumpInto(src, out, stopped);
+                            val source = sourceFactory.get();
+                            pumpInto(source, out, stopped);
                         }
                     } catch (RuntimeException loopFailure) {
                         out.put(Value.error(messageOf(loopFailure)));
@@ -405,6 +405,9 @@ public class Streams {
      * {@link Stream#awaitNext()} or {@link Stream#tryNext()}. One-shot: unlike
      * {@link #repeat}, the factory runs a single time and the returned stream
      * completes when the factory's stream completes.
+     *
+     * @param sourceFactory the factory of the source stream
+     * @return the deferred stream
      */
     public static Stream<Value> defer(Supplier<Stream<Value>> sourceFactory) {
         val out     = new LatestSlotStream<Value>();
@@ -467,6 +470,11 @@ public class Streams {
      * <p>
      * Hot: spawns one virtual thread that pulls from {@code source}.
      * Caller must {@code close()} the returned stream.
+     *
+     * @param <T> the value type carried by the streams
+     * @param source the stream to filter
+     * @param onError the mapping of a source failure to a value
+     * @return the filtered stream
      */
     public static <T> Stream<T> distinctUntilChanged(Stream<T> source, Function<Exception, T> onError) {
         val out      = new LatestSlotStream<T>();
@@ -475,14 +483,14 @@ public class Streams {
         val pump     = Thread.startVirtualThread(() -> {
                          try {
                              while (!stopped.get()) {
-                                 val v = source.awaitNext();
-                                 if (v == null) {
+                                 val value = source.awaitNext();
+                                 if (value == null) {
                                      return;
                                  }
-                                 val prev = previous.get();
-                                 if (!Objects.equals(v, prev)) {
-                                     previous.set(v);
-                                     out.put(v);
+                                 val previousValue = previous.get();
+                                 if (!Objects.equals(value, previousValue)) {
+                                     previous.set(value);
+                                     out.put(value);
                                  }
                              }
                          } catch (InterruptedException expected) {
@@ -505,10 +513,13 @@ public class Streams {
     /**
      * Convenience overload for {@link Value} streams. Equivalent to
      * {@link #distinctUntilChanged(Stream, Function)} with the error
-     * mapper {@code e -> Value.error(messageOf(e))}.
+     * mapper {@code failure -> Value.error(messageOf(failure))}.
+     *
+     * @param source the stream to filter
+     * @return the filtered stream
      */
     public static Stream<Value> distinctUntilChanged(Stream<Value> source) {
-        return distinctUntilChanged(source, e -> Value.error(messageOf(e)));
+        return distinctUntilChanged(source, failure -> Value.error(messageOf(failure)));
     }
 
     /**
@@ -528,10 +539,16 @@ public class Streams {
      * Hot: spawns nothing on its own but each tick reschedules itself
      * on {@code scheduler}. Caller must {@code close()} to cancel
      * pending ticks.
+     *
+     * @param interval the time between two emissions
+     * @param source the supplier of the values
+     * @param clock the clock the current time is read from
+     * @param scheduler the scheduler that runs the ticks
+     * @return the polling stream
      */
     public static Stream<Value> scheduledPoll(Duration interval, Supplier<Value> source, Clock clock,
             TimeScheduler scheduler) {
-        val s            = new LatestSlotStream<Value>();
+        val out          = new LatestSlotStream<Value>();
         val stopped      = new AtomicBoolean(false);
         val cancelHolder = new AtomicReference<>(Cancellable.NOOP);
         val start        = new AtomicReference<Instant>();
@@ -542,9 +559,9 @@ public class Streams {
             }
             boolean supplierEmittedError = false;
             try {
-                s.put(source.get());
+                out.put(source.get());
             } catch (RuntimeException supplierFailure) {
-                s.put(Value.error(messageOf(supplierFailure)));
+                out.put(Value.error(messageOf(supplierFailure)));
                 supplierEmittedError = true;
             }
             if (stopped.get()) {
@@ -565,19 +582,52 @@ public class Streams {
                 // overwriting it in the latest-wins slot. If only rescheduling failed,
                 // that error reaches the consumer.
                 if (!supplierEmittedError) {
-                    s.put(Value.error(messageOf(reschedulingFailure)));
+                    out.put(Value.error(messageOf(reschedulingFailure)));
                 }
                 stopped.set(true);
-                s.complete();
+                out.complete();
             }
         });
         tick.get().run();
-        s.onClose(() -> {
+        out.onClose(() -> {
             stopped.set(true);
             cancelHolder.get().cancel();
-            s.complete();
+            out.complete();
         });
-        return s;
+        return out;
+    }
+
+    /**
+     * Renders a Throwable as the string we put into an error
+     * {@link Value}. Falls back to {@link Throwable#toString()} when
+     * the throwable carries no message.
+     */
+    private static String messageOf(Throwable throwable) {
+        return throwable.getMessage() == null ? throwable.toString() : throwable.getMessage();
+    }
+
+    private static void pumpInto(Stream<Value> source, LatestSlotStream<Value> out, AtomicBoolean stopped) {
+        try {
+            while (!stopped.get()) {
+                val value = source.awaitNext();
+                if (value == null) {
+                    return;
+                }
+                out.put(value);
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } finally {
+            source.close();
+        }
+    }
+
+    private static void emitOnce(LatestSlotStream<Value> out, Supplier<Value> source) {
+        try {
+            out.put(source.get());
+        } catch (RuntimeException failure) {
+            out.put(Value.error(messageOf(failure)));
+        }
     }
 
     /**
@@ -609,6 +659,14 @@ public class Streams {
      */
     @FunctionalInterface
     public interface CallbackProducer {
+
+        /**
+         * Registers the callbacks of the producer.
+         *
+         * @param emit the consumer that pushes a value into the stream
+         * @param complete the action that signals the end of the stream
+         * @return the cleanup that runs on stream close
+         */
         Runnable produce(Consumer<Value> emit, Runnable complete);
     }
 }

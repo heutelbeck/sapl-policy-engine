@@ -17,6 +17,8 @@
  */
 package io.sapl.api.model.jackson;
 
+import java.util.ArrayList;
+
 import io.sapl.api.model.ErrorValue;
 import io.sapl.api.model.NumberValueLimits;
 import io.sapl.api.model.ObjectValue;
@@ -27,8 +29,6 @@ import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.deser.std.StdDeserializer;
-
-import java.util.ArrayList;
 
 /**
  * Jackson deserializer for the SAPL Value hierarchy.
@@ -48,14 +48,17 @@ import java.util.ArrayList;
  */
 public class ValueDeserializer extends StdDeserializer<Value> {
 
-    public ValueDeserializer() {
-        super(Value.class);
-    }
-
     static final String ERROR_NESTED_TOO_DEEPLY        = "Arrays and objects are nested more than %d deep.";
     static final String ERROR_NUMBER_NOT_REPRESENTABLE = "A number has no representation in the value model.";
     static final String ERROR_UNEXPECTED_TOKEN         = "Unexpected JSON token: %s.";
     static final String ERROR_UNPAIRED_SURROGATE       = "A JSON text holds a surrogate without its pair.";
+
+    /**
+     * Default constructor required by Jackson 3.
+     */
+    public ValueDeserializer() {
+        super(Value.class);
+    }
 
     @Override
     public Value deserialize(JsonParser parser, DeserializationContext context) {

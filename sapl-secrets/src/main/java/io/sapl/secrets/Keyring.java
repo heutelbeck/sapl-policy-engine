@@ -66,7 +66,7 @@ public record Keyring(Map<String, OctetKeyPair> privateKeysByKeyId) {
         val publicCoordinates = new HashSet<String>();
         for (val entry : privateKeysByKeyId.entrySet()) {
             val key         = Objects.requireNonNull(entry.getValue(), ERROR_PRIVATE_KEYS_BY_KEY_ID_CONTAINS_NULL_KEY);
-            val actualKeyId = entry.getValue().getKeyID();
+            val actualKeyId = key.getKeyID();
             if (actualKeyId == null || actualKeyId.isBlank()) {
                 throw new SecretSealingException(ERROR_MISSING_KEY_ID);
             }

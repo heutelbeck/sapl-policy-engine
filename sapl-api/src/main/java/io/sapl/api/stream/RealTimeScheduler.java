@@ -17,15 +17,15 @@
  */
 package io.sapl.api.stream;
 
-import lombok.extern.slf4j.Slf4j;
-import lombok.val;
-
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+
+import lombok.extern.slf4j.Slf4j;
+import lombok.val;
 
 /**
  * {@link TimeScheduler} backed by a {@link ScheduledExecutorService}
@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public final class RealTimeScheduler implements TimeScheduler, AutoCloseable {
 
-    static final String ERROR_TASK_RAISED_UNHANDLED_EXCEPTION = "Scheduled task raised an unhandled exception";
+    static final String ERROR_TASK_RAISED_UNHANDLED_EXCEPTION = "Scheduled task raised an unhandled exception.";
 
     private final Clock                    clock;
     private final ScheduledExecutorService executor;
@@ -52,6 +52,8 @@ public final class RealTimeScheduler implements TimeScheduler, AutoCloseable {
     /**
      * Creates a scheduler that runs tasks on virtual threads using
      * the supplied clock.
+     *
+     * @param clock the clock the current time is read from
      */
     public RealTimeScheduler(Clock clock) {
         this.clock    = clock;

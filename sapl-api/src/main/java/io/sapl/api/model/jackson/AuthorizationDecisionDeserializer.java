@@ -17,31 +17,23 @@
  */
 package io.sapl.api.model.jackson;
 
-import tools.jackson.core.JsonParser;
-import tools.jackson.core.JsonToken;
-import tools.jackson.databind.DeserializationContext;
-import tools.jackson.databind.deser.std.StdDeserializer;
+import java.util.ArrayList;
+import java.util.Arrays;
+
 import io.sapl.api.model.ArrayValue;
 import io.sapl.api.model.Value;
 import io.sapl.api.pdp.AuthorizationDecision;
 import io.sapl.api.pdp.Decision;
-
-import java.util.ArrayList;
-import java.util.Arrays;
-
 import lombok.val;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.deser.std.StdDeserializer;
 
 /**
  * Jackson deserializer for AuthorizationDecision.
  */
 public class AuthorizationDecisionDeserializer extends StdDeserializer<AuthorizationDecision> {
-
-    /**
-     * Default constructor required by Jackson 3.
-     */
-    public AuthorizationDecisionDeserializer() {
-        super(AuthorizationDecision.class);
-    }
 
     static final String ERROR_EXPECTED_START_ARRAY  = "Expected START_ARRAY for obligations/advice.";
     static final String ERROR_EXPECTED_START_OBJECT = "Expected START_OBJECT for AuthorizationDecision.";
@@ -49,6 +41,13 @@ public class AuthorizationDecisionDeserializer extends StdDeserializer<Authoriza
     static final String ERROR_MISSING_DECISION      = "AuthorizationDecision requires decision field.";
 
     private final ValueDeserializer valueDeserializer = new ValueDeserializer();
+
+    /**
+     * Default constructor required by Jackson 3.
+     */
+    public AuthorizationDecisionDeserializer() {
+        super(AuthorizationDecision.class);
+    }
 
     @Override
     public AuthorizationDecision deserialize(JsonParser parser, DeserializationContext context) {

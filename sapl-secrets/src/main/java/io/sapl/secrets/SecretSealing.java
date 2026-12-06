@@ -93,7 +93,14 @@ public class SecretSealing {
         }
     }
 
-    /** Seals the plaintext to the recipient, returning a compact JWE token. */
+    /**
+     * Seals the plaintext to the recipient, returning a compact JWE token.
+     *
+     * @param recipientPublicKey the key of the recipient, whose public part seals
+     * @param plaintext the secret to seal
+     * @return the compact JWE token
+     * @throws SecretSealingException if sealing fails
+     */
     public static String seal(OctetKeyPair recipientPublicKey, String plaintext) {
         try {
             val header = new JWEHeader.Builder(ALGORITHM, ENCRYPTION).keyID(recipientPublicKey.getKeyID()).build();
@@ -124,7 +131,15 @@ public class SecretSealing {
         }
     }
 
-    /** Unseals a token produced by {@link #seal}, using the recipient's private key. */
+    /**
+     * Unseals a token produced by {@link #seal}, using the recipient's private key.
+     *
+     * @param recipientPrivateKey the private key of the recipient
+     * @param sealed the compact JWE token to unseal
+     * @return the recovered plaintext
+     * @throws SecretSealingException if the token is malformed, declares another
+     * algorithm, encryption method or a compression, or cannot be decrypted
+     */
     public static String unseal(OctetKeyPair recipientPrivateKey, String sealed) {
         try {
             val jwe    = JWEObject.parse(sealed);

@@ -17,12 +17,12 @@
  */
 package io.sapl.api.stream;
 
-import io.sapl.api.model.Poll;
-import lombok.val;
-
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
+
+import io.sapl.api.model.Poll;
+import lombok.val;
 
 /**
  * Producer-facing {@link Stream} backed by a single-slot, latest-wins
@@ -52,6 +52,8 @@ public final class LatestSlotStream<T> implements Stream<T> {
     /**
      * Sets the action run when {@link #close()} is called. Used to
      * release any underlying subscription that feeds this stream.
+     *
+     * @param closeAction the action to run on close
      */
     public void onClose(Runnable closeAction) {
         if (!closed.get()) {
@@ -62,14 +64,16 @@ public final class LatestSlotStream<T> implements Stream<T> {
     /**
      * Pushes a value into the slot. Overwrites any pending unread
      * value. No effect after {@link #complete()} or {@link #close()}.
+     *
+     * @param newValue the value to push
      */
-    public void put(T v) {
+    public void put(T newValue) {
         lock.lock();
         try {
             if (completed) {
                 return;
             }
-            value    = v;
+            value    = newValue;
             hasValue = true;
             slotReady.signalAll();
         } finally {

@@ -17,12 +17,12 @@
  */
 package io.sapl.api.stream;
 
-import io.sapl.api.model.Poll;
-import lombok.val;
-
 import java.time.Duration;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+
+import io.sapl.api.model.Poll;
+import lombok.val;
 
 /**
  * A closeable handle for receiving values one at a time. Use
@@ -105,7 +105,7 @@ public interface Stream<T> extends AutoCloseable {
                                  caller.interrupt();
                              }
                          } catch (InterruptedException ignored) {
-                             // caller cancelled the watchdog because awaitNext returned in time
+                             // The caller cancelled the watchdog because awaitNext returned in time.
                          }
                      });
         try {
@@ -207,7 +207,7 @@ public interface Stream<T> extends AutoCloseable {
                 thread.join();
                 return;
             } catch (InterruptedException ignored) {
-                // keep waiting. Caller will deal with the interrupt flag
+                // Keep waiting. The caller deals with the interrupt flag.
             }
         }
     }

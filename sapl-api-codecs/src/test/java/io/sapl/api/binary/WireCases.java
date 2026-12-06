@@ -60,6 +60,9 @@ class WireCases {
     /** The marker an error value is compared as. Messages of error values are not part of the vectors. */
     static final Value ANY_ERROR = Value.error("error");
 
+    /** The message of the error value that the word {@code error} stands for in a decision. */
+    static final String ERROR_MESSAGE = "Boom.";
+
     private static final String HEADING   = "=== ";
     private static final String SEPARATOR = "---";
 
@@ -158,6 +161,45 @@ class WireCases {
         return Optional.empty();
     }
 
+    /** The subscription a case expects. */
+    static AuthorizationSubscription subscriptionOf(Case vector) {
+        final Function<String, Value> part = name -> value(field(vector.expectation(), name).orElseThrow());
+        return new AuthorizationSubscription(part.apply("subject"), part.apply("action"), part.apply("resource"),
+                part.apply("environment"), (ObjectValue) part.apply("secrets"));
+    }
+
+    /** The subscription as a case states it: an error in a part counts as any error. */
+    static AuthorizationSubscription asStated(AuthorizationSubscription subscription) {
+        return new AuthorizationSubscription(withAnyError(subscription.subject()), withAnyError(subscription.action()),
+                withAnyError(subscription.resource()), withAnyError(subscription.environment()),
+                subscription.secrets());
+    }
+
+    /** The subscription ids a case expects. */
+    static Set<String> idsOf(Case vector) {
+        val ids = (ArrayValue) value(field(vector.expectation(), "ids").orElseThrow());
+        return ids.stream().map(id -> ((TextValue) id).value()).collect(Collectors.toSet());
+    }
+
+    static Set<String> ids(MultiAuthorizationSubscription subscriptions) {
+        return StreamSupport.stream(subscriptions.spliterator(), false)
+                .map(IdentifiableAuthorizationSubscription::subscriptionId).collect(Collectors.toSet());
+    }
+
+    /** The decision a case of {@code decisions.cases} describes. */
+    static AuthorizationDecision decisionOf(Case vector) {
+        val document    = vector.document();
+        val verdict     = Decision.valueOf(field(document, "decision").orElseThrow());
+        val obligations = field(document, "obligations").map(WireCases::value).map(ArrayValue.class::cast)
+                .orElse(Value.EMPTY_ARRAY);
+        val advice      = field(document, "advice").map(WireCases::value).map(ArrayValue.class::cast)
+                .orElse(Value.EMPTY_ARRAY);
+        val resource    = field(document, "resource")
+                .map(notation -> "error".equals(notation) ? Value.error(ERROR_MESSAGE) : value(notation))
+                .orElse(Value.UNDEFINED);
+        return new AuthorizationDecision(verdict, obligations, advice, resource);
+    }
+
     private static Value valueOf(JsonNode node) {
         return switch (node.getNodeType()) {
         case NULL    -> Value.NULL;
@@ -214,47 +256,5 @@ class WireCases {
         }
         val times = inside.indexOf(" times ");
         return inside.substring(times + " times ".length()).repeat(Integer.parseInt(inside.substring(0, times)));
-    }
-
-    /** The message of the error value that the word {@code error} stands for in a decision. */
-    static final String ERROR_MESSAGE = "Boom.";
-
-    /** The subscription a case expects. */
-    static AuthorizationSubscription subscriptionOf(Case vector) {
-        final Function<String, Value> part = name -> value(field(vector.expectation(), name).orElseThrow());
-        return new AuthorizationSubscription(part.apply("subject"), part.apply("action"), part.apply("resource"),
-                part.apply("environment"), (ObjectValue) part.apply("secrets"));
-    }
-
-    /** The subscription as a case states it: an error in a part counts as any error. */
-    static AuthorizationSubscription asStated(AuthorizationSubscription subscription) {
-        return new AuthorizationSubscription(withAnyError(subscription.subject()), withAnyError(subscription.action()),
-                withAnyError(subscription.resource()), withAnyError(subscription.environment()),
-                subscription.secrets());
-    }
-
-    /** The subscription ids a case expects. */
-    static Set<String> idsOf(Case vector) {
-        val ids = (ArrayValue) value(field(vector.expectation(), "ids").orElseThrow());
-        return ids.stream().map(id -> ((TextValue) id).value()).collect(Collectors.toSet());
-    }
-
-    static Set<String> ids(MultiAuthorizationSubscription subscriptions) {
-        return StreamSupport.stream(subscriptions.spliterator(), false)
-                .map(IdentifiableAuthorizationSubscription::subscriptionId).collect(Collectors.toSet());
-    }
-
-    /** The decision a case of {@code decisions.cases} describes. */
-    static AuthorizationDecision decisionOf(Case vector) {
-        val document    = vector.document();
-        val verdict     = Decision.valueOf(field(document, "decision").orElseThrow());
-        val obligations = field(document, "obligations").map(WireCases::value).map(ArrayValue.class::cast)
-                .orElse(Value.EMPTY_ARRAY);
-        val advice      = field(document, "advice").map(WireCases::value).map(ArrayValue.class::cast)
-                .orElse(Value.EMPTY_ARRAY);
-        val resource    = field(document, "resource")
-                .map(notation -> "error".equals(notation) ? Value.error(ERROR_MESSAGE) : value(notation))
-                .orElse(Value.UNDEFINED);
-        return new AuthorizationDecision(verdict, obligations, advice, resource);
     }
 }

@@ -41,6 +41,7 @@ import com.nimbusds.jose.crypto.X25519Encrypter;
 import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.OctetKeyPair;
 import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator;
+import lombok.val;
 
 @DisplayName("Secret sealing (JWE primitive)")
 class SecretSealingTests {
@@ -50,21 +51,21 @@ class SecretSealingTests {
     @Test
     @DisplayName("a sealed secret unseals to the original plaintext")
     void whenSealedThenUnsealRestoresPlaintext() {
-        var sealed = SecretSealing.seal(recipient.toPublicJWK(), "s3cr3t-token");
+        val sealed = SecretSealing.seal(recipient.toPublicJWK(), "s3cr3t-token");
         assertThat(SecretSealing.unseal(recipient, sealed)).isEqualTo("s3cr3t-token");
     }
 
     @Test
     @DisplayName("empty plaintext round-trips")
     void whenEmptyPlaintextThenRoundTrips() {
-        var sealed = SecretSealing.seal(recipient.toPublicJWK(), "");
+        val sealed = SecretSealing.seal(recipient.toPublicJWK(), "");
         assertThat(SecretSealing.unseal(recipient, sealed)).isEmpty();
     }
 
     @Test
     @DisplayName("sealing the same secret twice yields different tokens (fresh ephemeral key)")
     void whenSealedTwiceThenTokensDiffer() {
-        var publicKey = recipient.toPublicJWK();
+        val publicKey = recipient.toPublicJWK();
         assertThat(SecretSealing.seal(publicKey, "same")).isNotEqualTo(SecretSealing.seal(publicKey, "same"));
     }
 
@@ -78,16 +79,16 @@ class SecretSealingTests {
     @Test
     @DisplayName("unsealing with the wrong recipient key is rejected")
     void whenUnsealedWithWrongKeyThenThrows() {
-        var wrongKey = SecretSealing.generateRecipientKey();
-        var sealed   = SecretSealing.seal(recipient.toPublicJWK(), "secret");
+        val wrongKey = SecretSealing.generateRecipientKey();
+        val sealed   = SecretSealing.seal(recipient.toPublicJWK(), "secret");
         assertThatThrownBy(() -> SecretSealing.unseal(wrongKey, sealed)).isInstanceOf(SecretSealingException.class);
     }
 
     @Test
     @DisplayName("a tampered token is rejected")
     void whenTokenTamperedThenThrows() {
-        var sealed   = SecretSealing.seal(recipient.toPublicJWK(), "secret");
-        var tampered = flipMiddleCharacter(sealed);
+        val sealed   = SecretSealing.seal(recipient.toPublicJWK(), "secret");
+        val tampered = flipMiddleCharacter(sealed);
         assertThatThrownBy(() -> SecretSealing.unseal(recipient, tampered)).isInstanceOf(SecretSealingException.class);
     }
 
@@ -101,7 +102,7 @@ class SecretSealingTests {
     @Test
     @DisplayName("sealing with a key whose curve is not X25519 is rejected")
     void whenSealingWithIncompatibleKeyThenThrows() throws JOSEException {
-        var ed25519 = new OctetKeyPairGenerator(Curve.Ed25519).generate().toPublicJWK();
+        val ed25519 = new OctetKeyPairGenerator(Curve.Ed25519).generate().toPublicJWK();
         assertThatThrownBy(() -> SecretSealing.seal(ed25519, "secret")).isInstanceOf(SecretSealingException.class);
     }
 
@@ -116,15 +117,15 @@ class SecretSealingTests {
     @ParameterizedTest(name = "{0}")
     @DisplayName("a token whose header is not the pinned uncompressed ECDH-ES/A256GCM is refused")
     void whenTokenHeaderNotAcceptedThenRefused(JWEHeader header) throws JOSEException {
-        var jwe = new JWEObject(header, new Payload("secret"));
+        val jwe = new JWEObject(header, new Payload("secret"));
         jwe.encrypt(new X25519Encrypter(recipient.toPublicJWK()));
-        var token = jwe.serialize();
+        val token = jwe.serialize();
         assertThatThrownBy(() -> SecretSealing.unseal(recipient, token)).isInstanceOf(SecretSealingException.class);
     }
 
     private static String flipMiddleCharacter(String token) {
-        var index       = token.length() / 2;
-        var replacement = token.charAt(index) == 'A' ? 'B' : 'A';
+        val index       = token.length() / 2;
+        val replacement = token.charAt(index) == 'A' ? 'B' : 'A';
         return token.substring(0, index) + replacement + token.substring(index + 1);
     }
 
@@ -161,16 +162,16 @@ class SecretSealingTests {
         @ParameterizedTest(name = "{0}")
         @DisplayName("a keyring routes each token to the key its own key id names")
         void whenKeyringHoldsManyKeysThenEachTokenRoutesToItsOwnKey(String plaintext, OctetKeyPair key) {
-            var ring   = Keyring.of(keyA, keyB);
-            var sealed = SecretSealing.seal(key.toPublicJWK(), plaintext);
+            val ring   = Keyring.of(keyA, keyB);
+            val sealed = SecretSealing.seal(key.toPublicJWK(), plaintext);
             assertThat(SecretSealing.unseal(ring, sealed)).isEqualTo(plaintext);
         }
 
         @Test
         @DisplayName("a token whose key id is not in the keyring is rejected")
         void whenKeyIdNotInKeyringThenThrows() {
-            var ring   = Keyring.of(keyB);
-            var sealed = SecretSealing.seal(keyA.toPublicJWK(), "secret");
+            val ring   = Keyring.of(keyB);
+            val sealed = SecretSealing.seal(keyA.toPublicJWK(), "secret");
             assertThatThrownBy(() -> SecretSealing.unseal(ring, sealed)).isInstanceOf(SecretSealingException.class)
                     .hasMessage(SecretSealing.ERROR_UNKNOWN_KEY_ID.formatted("a"));
         }
@@ -178,9 +179,9 @@ class SecretSealingTests {
         @Test
         @DisplayName("a token that names no key id is rejected")
         void whenTokenNamesNoKeyIdThenThrows() {
-            var noKid  = new OctetKeyPair.Builder(keyA.toPublicJWK()).keyID(null).build();
-            var ring   = Keyring.of(keyA);
-            var sealed = SecretSealing.seal(noKid, "secret");
+            val noKid  = new OctetKeyPair.Builder(keyA.toPublicJWK()).keyID(null).build();
+            val ring   = Keyring.of(keyA);
+            val sealed = SecretSealing.seal(noKid, "secret");
             assertThatThrownBy(() -> SecretSealing.unseal(ring, sealed)).isInstanceOf(SecretSealingException.class)
                     .hasMessage(SecretSealing.ERROR_MISSING_KEY_ID);
         }
@@ -188,8 +189,8 @@ class SecretSealingTests {
         @Test
         @DisplayName("an empty keyring rejects every token, failing closed")
         void whenKeyringEmptyThenThrows() {
-            var ring   = Keyring.of();
-            var sealed = SecretSealing.seal(keyA.toPublicJWK(), "secret");
+            val ring   = Keyring.of();
+            val sealed = SecretSealing.seal(keyA.toPublicJWK(), "secret");
             assertThatThrownBy(() -> SecretSealing.unseal(ring, sealed)).isInstanceOf(SecretSealingException.class);
         }
     }
@@ -204,8 +205,8 @@ class SecretSealingTests {
         @Test
         @DisplayName("a resealed token unseals under the target but no longer under the source")
         void whenResealedThenUnsealsUnderTargetButNotSource() {
-            var sealed   = SecretSealing.seal(keyA.toPublicJWK(), "s3cr3t");
-            var resealed = SecretSealing.reseal(Keyring.of(keyA), keyB.toPublicJWK(), sealed);
+            val sealed   = SecretSealing.seal(keyA.toPublicJWK(), "s3cr3t");
+            val resealed = SecretSealing.reseal(Keyring.of(keyA), keyB.toPublicJWK(), sealed);
             assertThat(SecretSealing.unseal(keyB, resealed)).isEqualTo("s3cr3t");
             assertThatThrownBy(() -> SecretSealing.unseal(keyA, resealed)).isInstanceOf(SecretSealingException.class);
         }

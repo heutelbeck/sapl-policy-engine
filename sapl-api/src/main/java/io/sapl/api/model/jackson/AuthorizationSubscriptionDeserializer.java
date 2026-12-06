@@ -17,20 +17,25 @@
  */
 package io.sapl.api.model.jackson;
 
+import io.sapl.api.model.ObjectValue;
+import io.sapl.api.model.Value;
+import io.sapl.api.pdp.AuthorizationSubscription;
+import lombok.val;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.deser.std.StdDeserializer;
-import io.sapl.api.model.ObjectValue;
-import io.sapl.api.model.Value;
-import io.sapl.api.pdp.AuthorizationSubscription;
-
-import lombok.val;
 
 /**
  * Jackson deserializer for AuthorizationSubscription.
  */
 public class AuthorizationSubscriptionDeserializer extends StdDeserializer<AuthorizationSubscription> {
+
+    static final String ERROR_EXPECTED_START_OBJECT  = "Expected START_OBJECT for AuthorizationSubscription.";
+    static final String ERROR_MISSING_REQUIRED_FIELD = "AuthorizationSubscription requires subject, action, and resource fields.";
+    static final String ERROR_SECRETS_NOT_OBJECT     = "AuthorizationSubscription secrets must be a JSON object.";
+
+    private final ValueDeserializer valueDeserializer = new ValueDeserializer();
 
     /**
      * Default constructor required by Jackson 3.
@@ -38,12 +43,6 @@ public class AuthorizationSubscriptionDeserializer extends StdDeserializer<Autho
     public AuthorizationSubscriptionDeserializer() {
         super(AuthorizationSubscription.class);
     }
-
-    static final String ERROR_EXPECTED_START_OBJECT  = "Expected START_OBJECT for AuthorizationSubscription.";
-    static final String ERROR_MISSING_REQUIRED_FIELD = "AuthorizationSubscription requires subject, action, and resource fields.";
-    static final String ERROR_SECRETS_NOT_OBJECT     = "AuthorizationSubscription secrets must be a JSON object.";
-
-    private final ValueDeserializer valueDeserializer = new ValueDeserializer();
 
     @Override
     public AuthorizationSubscription deserialize(JsonParser parser, DeserializationContext context) {

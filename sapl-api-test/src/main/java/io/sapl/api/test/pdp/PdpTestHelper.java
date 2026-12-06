@@ -17,14 +17,6 @@
  */
 package io.sapl.api.test.pdp;
 
-import io.sapl.api.model.Value;
-import io.sapl.api.pdp.AuthorizationSubscription;
-import io.sapl.api.pdp.configuration.CombiningAlgorithm;
-import io.sapl.api.pdp.configuration.PDPConfiguration;
-import io.sapl.api.pdp.configuration.PdpData;
-import lombok.experimental.UtilityClass;
-import lombok.val;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -38,12 +30,22 @@ import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import io.sapl.api.model.Value;
+import io.sapl.api.pdp.AuthorizationSubscription;
+import io.sapl.api.pdp.configuration.CombiningAlgorithm;
+import io.sapl.api.pdp.configuration.PDPConfiguration;
+import io.sapl.api.pdp.configuration.PdpData;
+import lombok.experimental.UtilityClass;
+import lombok.val;
+
 /**
  * Test utility for PDP tests providing common subscription creation, decision
  * verification, and configuration helpers.
  */
 @UtilityClass
 public class PdpTestHelper {
+
+    static final String ERROR_SHA_256_NOT_AVAILABLE = "SHA-256 not available.";
 
     /**
      * Creates an authorization subscription with string values for subject, action,
@@ -168,18 +170,18 @@ public class PdpTestHelper {
             files.put("policy" + i + ".sapl", policies[i]);
         }
 
-        val baos = new ByteArrayOutputStream();
-        try (val zos = new ZipOutputStream(baos)) {
+        val buffer = new ByteArrayOutputStream();
+        try (val zip = new ZipOutputStream(buffer)) {
             for (val entry : files.entrySet()) {
-                zos.putNextEntry(new ZipEntry(entry.getKey()));
-                zos.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
-                zos.closeEntry();
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
             }
-            zos.putNextEntry(new ZipEntry(".sapl-manifest.json"));
-            zos.write(manifestJson(configurationId, files).getBytes(StandardCharsets.UTF_8));
-            zos.closeEntry();
+            zip.putNextEntry(new ZipEntry(".sapl-manifest.json"));
+            zip.write(manifestJson(configurationId, files).getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
         }
-        return baos.toByteArray();
+        return buffer.toByteArray();
     }
 
     private static String manifestJson(String configurationId, Map<String, String> files) {
@@ -203,7 +205,7 @@ public class PdpTestHelper {
             return "sha256:"
                     + Base64.getEncoder().encodeToString(digest.digest(content.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available.", e);
+            throw new IllegalStateException(ERROR_SHA_256_NOT_AVAILABLE, e);
         }
     }
 }

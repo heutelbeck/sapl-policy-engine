@@ -32,16 +32,16 @@ import tools.jackson.databind.deser.std.StdDeserializer;
  */
 public class MultiAuthorizationSubscriptionDeserializer extends StdDeserializer<MultiAuthorizationSubscription> {
 
+    static final String ERROR_EXPECTED_START_OBJECT = "Expected START_OBJECT for MultiAuthorizationSubscription.";
+
+    private final AuthorizationSubscriptionDeserializer subscriptionDeserializer = new AuthorizationSubscriptionDeserializer();
+
     /**
      * Default constructor required by Jackson 3.
      */
     public MultiAuthorizationSubscriptionDeserializer() {
         super(MultiAuthorizationSubscription.class);
     }
-
-    static final String ERROR_EXPECTED_START_OBJECT = "Expected START_OBJECT for MultiAuthorizationSubscription.";
-
-    private final AuthorizationSubscriptionDeserializer subscriptionDeserializer = new AuthorizationSubscriptionDeserializer();
 
     @Override
     public MultiAuthorizationSubscription deserialize(JsonParser parser, DeserializationContext context) {

@@ -17,6 +17,11 @@
  */
 package io.sapl.api.pdp;
 
+import static io.sapl.api.model.ReservedIdentifiers.ACTION;
+import static io.sapl.api.model.ReservedIdentifiers.ENVIRONMENT;
+import static io.sapl.api.model.ReservedIdentifiers.RESOURCE;
+import static io.sapl.api.model.ReservedIdentifiers.SUBJECT;
+
 import io.sapl.api.model.ObjectValue;
 import io.sapl.api.model.Secrets;
 import io.sapl.api.model.UndefinedValue;
@@ -27,11 +32,6 @@ import lombok.val;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
-
-import static io.sapl.api.model.ReservedIdentifiers.ACTION;
-import static io.sapl.api.model.ReservedIdentifiers.ENVIRONMENT;
-import static io.sapl.api.model.ReservedIdentifiers.RESOURCE;
-import static io.sapl.api.model.ReservedIdentifiers.SUBJECT;
 
 /**
  * Represents an authorization subscription containing subject, action,
@@ -134,8 +134,12 @@ public record AuthorizationSubscription(
      * @param resource an object describing the resource
      * @param environment an object describing the environment (null becomes
      * UNDEFINED)
+     * @param secrets an object holding the named secrets (null becomes no
+     * secrets)
      * @param mapper the ObjectMapper to be used for marshaling
      * @return new AuthorizationSubscription
+     * @throws IllegalArgumentException if the secrets are not marshalled to an
+     * object
      */
     public static AuthorizationSubscription of(Object subject, Object action, Object resource, Object environment,
             Object secrets, ObjectMapper mapper) {
@@ -146,11 +150,11 @@ public record AuthorizationSubscription(
 
     private static @NonNull ObjectValue toObjectValue(Object secrets, ObjectMapper mapper) {
         val value = toValue(secrets, mapper);
-        if (value instanceof ObjectValue ov) {
-            return ov;
+        if (value instanceof ObjectValue object) {
+            return object;
         }
-        // Fail-fast: a malformed (non-object) secrets config is rejected, not silently
-        // emptied. secrets must be a JSON object.
+        // Fail fast: a malformed (non-object) secrets config is rejected, not silently
+        // emptied. The secrets must be a JSON object.
         throw new IllegalArgumentException(ERROR_SECRETS_NOT_OBJECT.formatted(value.getClass().getSimpleName()));
     }
 
