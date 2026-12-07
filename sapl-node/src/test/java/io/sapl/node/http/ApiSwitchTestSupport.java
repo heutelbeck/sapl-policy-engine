@@ -77,8 +77,12 @@ abstract class ApiSwitchTestSupport {
     private HttpResponse<String> send(String method, String path, String body)
             throws IOException, InterruptedException {
         val publisher = body == null ? BodyPublishers.noBody() : BodyPublishers.ofString(body);
-        val request   = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Content-Type", "application/json").method(method, publisher).build();
+        // The node answers for a path it does not offer without reading the body
+        // and then closes the connection. A client that is still sending the
+        // body then loses the answer, so this one waits for the answer first.
+        val request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Content-Type", "application/json").expectContinue(body != null).method(method, publisher)
+                .build();
         try (val client = HttpClient.newHttpClient()) {
             return client.send(request, BodyHandlers.ofString());
         }
